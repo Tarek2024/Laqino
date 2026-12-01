@@ -26,7 +26,7 @@ ARCHIVE_PREFIXES = (
 )
 ARCHIVE_DIRS = ("docs/steps/", "docs/phases/", "docs/implementation/", "docs/archive/")
 OPERATIONAL_DOCS = {
-    "CHANGELOG.md", "DEPLOY.md", "PLAN_PHARMACY_DELIVERY.md", "docs/SHOPS_PLAN.md",
+    "CHANGELOG.md", "docs/COURIER_RECEIVING_AUDIT.md", "DEPLOY.md", "PLAN_PHARMACY_DELIVERY.md", "docs/SHOPS_PLAN.md",
     "docs/HOMEPAGE_ASYNC_TESTS.md", "docs/HOMEPAGE_DEBUG_NOTES.md",
     "docs/HOMEPAGE_RELIABILITY.md", "docs/HOMEPAGE_TEST_RUNBOOK.md",
     "docs/INDEX.md", "docs/WORKFLOW.md",
@@ -54,7 +54,7 @@ def classify_doc(relative):
         return "unclassified"
     if relative.startswith("docs/") and Path(relative).suffix.lower() in {".md", ".txt", ".rst"}:
         return "unclassified"
-    if relative in {"CHANGELOG.md", "DEPLOY.md", "PLAN_PHARMACY_DELIVERY.md", "docs/SHOPS_PLAN.md"}:
+    if relative in {"CHANGELOG.md", "docs/COURIER_RECEIVING_AUDIT.md", "DEPLOY.md", "PLAN_PHARMACY_DELIVERY.md", "docs/SHOPS_PLAN.md"}:
         return "out-of-scope"
     return "out-of-scope"
 
