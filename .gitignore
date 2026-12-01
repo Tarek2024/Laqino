@@ -4,3 +4,18 @@ uploads/
 *.db-shm
 __pycache__/
 .env
+.env.*
+
+# Secrets and signing material must never be committed (P0 hardening).
+# The tracked template android/keystore.properties.example stays allowed via the negation below.
+keystore.properties
+!android/keystore.properties.example
+*.jks
+*.keystore
+google-services.json
+*service-account*.json
+*.pem
+*.key
+*.p12
+backups/
+*.tgz

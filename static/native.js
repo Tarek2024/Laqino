@@ -4,6 +4,20 @@
   var C = window.Capacitor;
   if (!C || typeof C.isNativePlatform !== 'function' || !C.isNativePlatform() || window.__laqNativeBooted) return;
 
+  /* حارس الرجوع داخل غلاف Android (طبقة الويب فقط): الغلاف المنشور لا يضم إضافة App، فالرجوع الأصلي = سجل WebView.
+     إذا فُتحت صفحة غير الرئيسية دون أي سجل قبلها (إشعار/فتح مباشر) كان الرجوع يُغلق التطبيق؛ نضيف مدخل حارس فيعود المستخدم للرئيسية.
+     الرئيسية نفسها بلا حارس: الرجوع منها يخرج كالمعتاد. */
+  try {
+    var deep = location.pathname !== '/' || /^#(req|orders|o|chat|\/)/.test(location.hash);
+    if (deep && history.length <= 2 && !document.referrer && !(history.state && history.state.lqGuard)) {
+      history.replaceState({ lqGuard: 1 }, '');
+      history.pushState({ lqCur: 1 }, '');
+      addEventListener('popstate', function (e) {
+        if (e.state && e.state.lqGuard) { try { location.replace('/'); } catch (_) {} }
+      });
+    }
+  } catch (_) {}
+
   function getPlugin() {
     var p = C.Plugins && C.Plugins.PushNotifications;
     if (!p && typeof C.registerPlugin === 'function') {

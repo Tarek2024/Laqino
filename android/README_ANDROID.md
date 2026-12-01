@@ -11,11 +11,11 @@
 ## المتطلبات (على كمبيوتر، لا Termux) — Capacitor 8 / API 36
 - **Node 22+**، **JDK 21**، Android Studio (إصدار حديث يحوي SDK 36)، حساب Firebase، ونطاق **HTTPS**: `https://laqino.tech` (مضبوط في `capacitor.config.json`؛ أندرويد يمنع HTTP الصريح).
 - Capacitor 8 يستهدف `compileSdk/targetSdk = 36` و`minSdk = 24` (AGP 8.13 وGradle 8.14.x). **لا تغيّر targetSdk يدويًا** (غير مدعوم من Capacitor)؛ أعلى بكثير من 35 مطلوب من Google Play للتطبيقات الجديدة والتحديثات منذ 31 أغسطس 2026 (تحقق من صفحة «Target API level requirements» في Play Console).
-- التطبيق الأصلي يحتفظ بـ`appId = com.laqino.app` — **لا يمكن تغييره بعد النشر**.
+- معرّف التطبيق `appId = com.tarekmarket.app` (هوية Google Play المعتمدة من المالك) — **لا يمكن تغييره بعد النشر**. (كان `com.laqino.app` قبل دمج فرع update-app-icon.)
 
 ## الخطوات
 1. `capacitor.config.json`: `server.url` = `https://laqino.tech` (جاهز). تأكد أن الدومين يعمل بشهادة HTTPS قبل البناء (`deploy/Caddyfile` يتكفل بها؛ `DOMAIN=laqino.tech` في `.env`).
-2. Firebase Console ← مشروع جديد ← أضف تطبيق Android بالاسم `com.laqino.app` ← نزّل `google-services.json`.
+2. Firebase Console ← مشروع جديد ← أضف تطبيق Android بالاسم `com.tarekmarket.app` ← نزّل `google-services.json`.
 3. من داخل مجلد `android/`:
    ```
    npm install
@@ -64,7 +64,7 @@
 6. `apply_signing.py` يضيف كتلة في آخر `app/build.gradle` (علامة `LAQINO-SIGNING`) تقرأ `keystore.properties`؛ بدونه يُبنى AAB غير موقّع.
 
 ## فحص AndroidManifest (خطوة 8 — phase-36)
-`python3 tools/check_manifest.py` (من `android/`، أو مرّر مسار المجلد المولَّد). يفشل (خروج 1) عند: غياب `INTERNET`/`POST_NOTIFICATIONS`/`ACCESS_COARSE_LOCATION`/`ACCESS_FINE_LOCATION`، وجود إذن حساس (SMS/جهات اتصال/ميكروفون/موقع خلفي...)، `usesCleartextTraffic=true`، `debuggable=true`، launcher بلا `exported=true`، sdk غير 36/36/24، `applicationId` غير `com.laqino.app`، غياب `versionCode` أو إعداد التوقيع أو `google-services.json`، أو `server.url` غير HTTPS. يحذّر فقط من `allowBackup=true`.
+`python3 tools/check_manifest.py` (من `android/`، أو مرّر مسار المجلد المولَّد). يفشل (خروج 1) عند: غياب `INTERNET`/`POST_NOTIFICATIONS`/`ACCESS_COARSE_LOCATION`/`ACCESS_FINE_LOCATION`، وجود إذن حساس (SMS/جهات اتصال/ميكروفون/موقع خلفي...)، `usesCleartextTraffic=true`، `debuggable=true`، launcher بلا `exported=true`، sdk غير 36/36/24، `applicationId` غير `com.tarekmarket.app`، غياب `versionCode` أو إعداد التوقيع أو `google-services.json`، أو `server.url` غير HTTPS. يحذّر فقط من `allowBackup=true`.
 **حدود الفحص:** الاختبار الآلي للفاحص على ملفات manifest نموذجية لا يغني عن تشغيله على manifest مولَّد فعليًا من إصدار Capacitor المستخدم، ومراجعة الناتج قبل رفع الإصدار. إذن `POST_NOTIFICATIONS` تضيفه إضافة push-notifications في 8.x (تحقق بعد `cap sync`؛ وإلا أضفه يدويًا في `AndroidManifest.xml`).
 
 
@@ -75,7 +75,7 @@
 ويوجد Workflow إصدار مستقل باسم `.github/workflows/android-release-aab.yml`، ويدعم التشغيل اليدوي من تبويب **Actions → Build Android Release AAB → Run workflow**، كما يعمل تلقائيًا عند الدفع إلى فرع `feature/android-aab-release-prep`، بعد إضافة الأسرار. يثبت Android Platform API 36 مع Build Tools 35.0.0، بما يتماشى مع إعدادات AGP 8.13 الافتراضية؛ رقم API الخاص بالمنصة ليس هو رقم Build Tools. لا يغيّر أي منهما Workflow الـDebug APK الموجود.
 
 أضف القيم التالية في **Settings → Secrets and variables → Actions → New repository secret** قبل التشغيل:
-- `GOOGLE_SERVICES_JSON`: محتوى ملف Firebase `google-services.json` كاملًا لتطبيق Android بالمعرّف `com.laqino.app`.
+- `GOOGLE_SERVICES_JSON`: محتوى ملف Firebase `google-services.json` كاملًا لتطبيق Android بالمعرّف `com.tarekmarket.app`.
 - `ANDROID_KEYSTORE_BASE64`: ملف مفتاح الرفع `.jks` بعد تحويله إلى Base64.
 - `ANDROID_KEYSTORE_PASSWORD`: كلمة مرور ملف المفتاح.
 - `ANDROID_KEY_ALIAS`: اسم المفتاح (alias).

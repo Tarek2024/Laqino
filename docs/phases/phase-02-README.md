@@ -53,7 +53,7 @@ cd ~/laqino-phase14
 python3 backup_restore.py backup --out ~/laqino-backups --keep 14
 mkdir -p ~/laqino-prev2 && cp server.py gsearch.py Dockerfile static/index.html static/admin.html static/pharmacy.html static/sw.js ~/laqino-prev2/
 unzip -o ~/storage/downloads/laqino-phase-02-medical-products.zip -x README.md
-python3 test_phase2_products.py     # يتوقع ALL PASSED
+python3 tests/test_phase2_products.py     # يتوقع ALL PASSED
 # أعد تشغيل الخادم (ملف بايثون جديد)
 ```
 ثم من لوحة الإدارة ← «منتجات الصيدليات» ← «إنشاء التصنيفات الافتراضية». ثم تحديث كامل للتطبيق (كاش v30).

@@ -63,7 +63,7 @@
 cd ~/laqino-phase14
 python3 backup_restore.py backup --out ~/laqino-backups --keep 14
 unzip -o ~/storage/downloads/laqino-cumulative-phase-04.zip -d ~/
-python3 test_phase4_chat.py && python3 test_phase4_sw_push.py && python3 test_phase4_chat_ui.py   # يتوقعون ALL PASSED
+python3 tests/test_phase4_chat.py && python3 tests/test_phase4_sw_push.py && python3 tests/test_phase4_chat_ui.py   # يتوقعون ALL PASSED
 # أعد تشغيل الخادم (ملف جديد chat.py + ALTER على listings)، ثم تحديث كامل للتطبيق (كاش v35)
 ```
 **الرجوع:** استرجع النسخة الاحتياطية بـ `backup_restore.py` (الجداول `chat_*` والعمود `contact_mode` لا تضر الخادم القديم).

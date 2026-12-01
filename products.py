@@ -159,9 +159,7 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
     return page, len(hit)
 
 
-def _int(v, d, lo, hi):
-    try: return max(lo, min(int(v), hi))
-    except (TypeError, ValueError): return d
+from core.helpers import clamp_int as _int  # restructure D2
 
 
 def handle(h, c, u, method, path, q):

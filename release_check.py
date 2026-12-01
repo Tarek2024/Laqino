@@ -93,13 +93,17 @@ for root, dirs, files in os.walk(ROOT):
         rel = full.relative_to(ROOT).as_posix()
         if Path(root) == ROOT and filename in {"laqino.db", "laqino.db-wal", "laqino.db-shm"}:
             continue
-        if (re.search(r"(\.db(?:-wal|-shm)?|\.env|\.pem|\.p12|\.jks|\.keystore)$", filename, re.I)
+        if (re.search(r"(\.db(?:-wal|-shm)?|\.env|\.pem|\.p12|\.jks|\.keystore|\.key|\.tgz)$", filename, re.I)
+                or re.search(r"^\.env\.", filename, re.I)
+                or (filename == "keystore.properties" and not rel.endswith(".example"))
                 or filename == "google-services.json"
                 or filename.endswith("service-account.json")):
             sensitive.append(rel)
     if Path(root).name == "uploads":
         sensitive.append(Path(root).relative_to(ROOT).as_posix() + "/")
-check("no runtime databases, secrets or uploads directory committed", not sensitive, sensitive)
+    if Path(root).name == "backups" and Path(root) != ROOT and files:
+        sensitive.append(Path(root).relative_to(ROOT).as_posix() + "/")
+check("no runtime databases, secrets or uploads/backups directory committed", not sensitive, sensitive)
 
 # Phase documentation is historical inventory only; verify numbering without crashing on an empty folder.
 phase_dir = ROOT / "docs" / "phases"
@@ -126,7 +130,7 @@ check("README current cache reference", readme_cache_ok, "current cache missing 
 
 deploy_doc = read("DEPLOY.md")
 env_example = read("deploy/env.example")
-code = server_text + read("fcm.py") + read("notif.py")
+code = server_text + read("domains/fcm.py") + read("notif.py")
 used_vars = set(re.findall(r"\bLAQINO_[A-Z0-9_]+\b", code))
 used_vars -= {"LAQINO_TEST_PRESENCE", "LAQINO_PUSH_ALLOW_ANY", "LAQINO_FCM_ALLOW_ANY", "LAQINO_FCM_BASE"}
 undocumented = sorted(v for v in used_vars if v not in readme + deploy_doc + env_example)
@@ -135,6 +139,11 @@ check("FCM service-account variable documented in env.example",
       "LAQINO_FCM_SERVICE_ACCOUNT" in env_example)
 check("Android Firebase secret file is not committed",
       not (ROOT / "android" / "app" / "google-services.json").exists())
+
+# WARN only (never fails): production must set the official mailto: address; nothing is hardcoded in code.
+_vapid = os.environ.get("LAQINO_VAPID_SUBJECT", "")
+if not _vapid.startswith("mailto:") or "@example." in _vapid:
+    print("WARN: LAQINO_VAPID_SUBJECT is unset/default in this environment; set it to the official mailto: address in production .env (see docs/ENVIRONMENT.md)")
 
 print("RELEASE CHECK: " + ("OK" if not fails else str(len(fails)) + " FAILED"))
 sys.exit(1 if fails else 0)

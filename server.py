@@ -9,6 +9,14 @@ from urllib.request import urlopen
 from urllib.error import HTTPError, URLError
 import market
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
+from core.helpers import (
+    E, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
+    wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
+    _exif_orientation, strip_image_metadata, check_admin_password,
+    PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
+)
+import domains.features
+import domains.regions
 DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 
@@ -128,7 +136,6 @@ def db():
         try: c.execute("PRAGMA journal_mode=WAL"); db.wal = True  # concurrent readers during writes; persists in the db file
         except sqlite3.Error: pass
     return c
-def hp(pw, salt): return hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200_000).hex()
 def audit(c, actor, action, target=None, detail=None):
     c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (actor, action, target, json.dumps(detail, ensure_ascii=False), int(time.time())))
 def charge_commission(c, oid):
@@ -149,20 +156,6 @@ def sweep(c):
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
 RESOLVE_RADIUS_KM = (("village", 10.0), ("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
-def geo_pair(lat, lng, required=False):
-    """يتحقق من زوج إحداثيات ويعيد (lat, lng) أو (None, None) إن لم يُرسَل؛ خطأ 400 لقيمة غير صالحة أو زوج ناقص."""
-    if lat in (None, "") and lng in (None, ""):
-        if required: raise E(400, "إحداثيات الموقع مطلوبة")
-        return None, None
-    try: la, ln = float(lat), float(lng)
-    except (TypeError, ValueError): raise E(400, "إحداثيات الموقع غير صالحة")
-    if not (-90 <= la <= 90 and -180 <= ln <= 180) or la != la or ln != ln: raise E(400, "إحداثيات الموقع غير صالحة")
-    return round(la, 6), round(ln, 6)
-def haversine_km(la1, ln1, la2, ln2):
-    import math
-    p1, p2 = math.radians(la1), math.radians(la2); dp, dl = p2 - p1, math.radians(ln2 - ln1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 6371.0088 * 2 * math.asin(min(1.0, math.sqrt(a)))
 def resolve_region(c, lat, lng):
     """يرجع (المنطقة، المسافة، الحالة). لا يختار تلقائيًا عند تعادل مرشحين قريبين؛ حينها يطلب اختيارًا يدويًا."""
     rows = c.execute("SELECT id,parent_id,level,name_ar,lat,lng FROM regions WHERE is_active=1 AND lat IS NOT NULL AND lng IS NOT NULL AND level IN ('village','zone','markaz')").fetchall()
@@ -260,7 +253,7 @@ def auto_backup(keep=5):
 def init(admin_phone=None, admin_pw=None):
     bk = auto_backup()
     if bk: print("auto-backup:", bk)
-    if os.environ.get("LAQINO_WA_VERIFY", "0") != "1": print("WARNING: LAQINO_WA_VERIFY!=1 — التسجيل بدون تحقق من الهاتف (للإنتاج فعّله)", file=sys.stderr)
+    if os.environ.get("LAQINO_WA_VERIFY", "1") != "1": print("WARNING: LAQINO_WA_VERIFY=0 — التسجيل بدون تحقق من الهاتف (للتطوير والاختبارات فقط؛ في الإنتاج اتركه الافتراضي 1)", file=sys.stderr)
     c = db(); c.executescript(SCHEMA)
     c.execute("""CREATE TABLE IF NOT EXISTS home_campaigns(
         id INTEGER PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',
@@ -280,9 +273,14 @@ def init(admin_phone=None, admin_pw=None):
                 # الأجرة التفاوضية (المرحلة 25): حدود أدنى/أقصى لكل منطقة + حالة الأجرة على الطلب. الطلبات القديمة تُعتبر «approved» فلا يتغير سلوكها
                 'ALTER TABLE region_fees ADD COLUMN min_fee REAL', 'ALTER TABLE delivery_orders ADD COLUMN comm_type TEXT', 'ALTER TABLE delivery_orders ADD COLUMN comm_value REAL', 'ALTER TABLE region_fees ADD COLUMN max_fee REAL',
                 "ALTER TABLE delivery_orders ADD COLUMN fare_status TEXT NOT NULL DEFAULT 'approved'",
-                'ALTER TABLE delivery_orders ADD COLUMN offer_fee REAL'):  # المرحلة 27: أجرة يقترحها العميل (اختيارية)
+                'ALTER TABLE delivery_orders ADD COLUMN offer_fee REAL',  # المرحلة 27: أجرة يقترحها العميل (اختيارية)
+                'ALTER TABLE phone_verifications ADD COLUMN salt TEXT'):  # P0: أكواد تحقق واتساب تُخزَّن كهاش PBKDF2 بملح؛ الصفوف القديمة (salt NULL) تُقارن كنص حتى انتهائها (10 دقائق)
         try: c.execute(ddl)
         except sqlite3.OperationalError: pass
+    # P0: الصفوف النصية القديمة (salt NULL) كانت تقارن كنص حتى انتهائها؛ نُنهيها فورًا عند الإقلاع
+    # بدل بقائها قابلة للتسريب حتى 10 دقائق. المستخدم صاحب الكود القديم يطلب كودًا جديدًا ببساطة.
+    c.execute("UPDATE phone_verifications SET expires=0 WHERE salt IS NULL")
+    c.commit()
     # Phase 1 / ج1: safe additive schema migrations. Existing rows remain rx and excluded from pharmacy distribution until explicitly enabled.
     for ddl in (
         "ALTER TABLE prescriptions ADD COLUMN kind TEXT NOT NULL DEFAULT 'rx' CHECK(kind IN('rx','item'))",
@@ -379,13 +377,6 @@ def listing_clean_fields(c, cat_id, vals):
         elif f["type"] in ("text", "date") and len(str(v)) > 1000: raise E(400, "النص طويل: " + f["label_ar"])
         clean[f["key"]] = v
     return clean, price
-def listing_flags(d, cur_cond=None, cur_neg=0):
-    cond = d["condition"] if "condition" in d else cur_cond
-    if cond not in (None, "new", "used"): raise E(400, "حالة المنتج: new أو used")
-    neg = d["negotiable"] if "negotiable" in d else cur_neg
-    if neg is None: neg = 0
-    if neg not in (0, 1, True, False): raise E(400, "قابل للتفاوض: true أو false")
-    return cond, int(neg)
 def listing_image_ids(c, uid, raw, listing_id=None):
     """يتحقق من قائمة صور: ≤8، بلا تكرار، كلها مرفوعة بواسطة هذا المستخدم عبر مسار السوق، وغير مرتبطة بإعلان آخر."""
     if raw is None: return []
@@ -398,8 +389,6 @@ def listing_image_ids(c, uid, raw, listing_id=None):
 def rm_upload(path):
     try: os.remove(os.path.join(UP, path))
     except OSError: pass
-class E(Exception):
-    def __init__(s, code, msg): s.code, s.msg = code, msg
 ACTIVE = "('assigned','heading_pickup','picked_up','heading_customer','arrived','awaiting_confirmation')"  # phones are shared between the two parties only while an order is in these states
 CONTACT_LIMIT = 30  # distinct phone numbers (listings + services + doctors + labs combined) one user may reveal per hour
 CONTACT_ACTIONS = ("listing.contact", "service.contact", "doctor.contact", "lab.contact")
@@ -410,12 +399,6 @@ def contact_guard(c, u, action, target, msg="تجاوزت الحد المسمو�
     n = c.execute("SELECT COUNT(DISTINCT action||':'||target) FROM audit_log WHERE actor_id=? AND action IN (%s) AND at>?" % ",".join("?" * len(CONTACT_ACTIONS)), (u["id"],) + CONTACT_ACTIONS + (cut,)).fetchone()[0]
     if n >= CONTACT_LIMIT: raise E(429, msg)
     audit(c, u["id"], action, t); c.commit()
-WEAK_ADMIN_PW = {"password", "password1", "password123", "admin123", "admin12345", "adminadmin", "12345678", "123456789", "1234567890", "0123456789", "qwertyuiop", "1q2w3e4r5t", "letmein123", "changeme123", "laqino123", "laqino12345"}
-def check_admin_password(pw, phone=""):
-    pw = str(pw)
-    if len(pw) < 10: raise SystemExit("كلمة مرور المدير قصيرة: الحد الأدنى 10 أحرف (يُنصح بـ 12 فأكثر).")
-    if len(set(pw)) < 4 or pw.lower() in WEAK_ADMIN_PW or pw == phone or phone and phone in pw: raise SystemExit("كلمة مرور المدير ضعيفة (متكررة أو شائعة أو تحتوي رقم الهاتف). اختر كلمة أخرى.")
-    if pw.startswith("ضع-") or "كلمة-قوية" in pw or pw.startswith("XXXX"): raise SystemExit("كلمة مرور المدير ما زالت النص التوضيحي من env.example. اكتب كلمة حقيقية.")
 LIMITS = {"orders": 5, "inquiries": 10, "prescriptions": 5, "files": 20}  # per-user caps on open items (server-side abuse guard)
 PICKUP_KINDS = (provider_delivery.KIND, shop_delivery.PICKUP)  # طلبات «استلام من مؤسسة»: بلا أجرة، قبول مباشر، وتمتد حتى التسليم للعميل (صيدلية أو محل)
 # م79: «المحل يطلب مندوب» صار بنفس مسار الصيدلية (provider_delivery.NEXT): للمحل ← استلم ← للعميل ← سلّم؛ ينتهي عند التسليم للعميل والعمولة عند الاستلام
@@ -445,69 +428,8 @@ COUNT_SQL = {
         " AND id NOT IN (SELECT logo_file_id FROM shops WHERE logo_file_id IS NOT NULL)"
         " AND id NOT IN (SELECT cover_file_id FROM shops WHERE cover_file_id IS NOT NULL)"
 }
-def _exif_orientation(seg):
-    """Read only the Orientation tag (1-8) from an APP1 'Exif' payload; None when absent or malformed."""
-    try:
-        if seg[:6] != b"Exif\0\0": return None
-        t = seg[6:]; bo = {b"II": "little", b"MM": "big"}[t[:2]]; i4 = lambda o: int.from_bytes(t[o:o + 4], bo); i2 = lambda o: int.from_bytes(t[o:o + 2], bo)
-        if i2(2) != 42: return None
-        ifd = i4(4); n = i2(ifd)
-        for k in range(min(n, 64)):
-            e = ifd + 2 + 12 * k
-            if i2(e) == 0x0112 and i2(e + 2) == 3 and i4(e + 4) == 1:
-                v = i2(e + 8); return v if 2 <= v <= 8 else None
-    except Exception: return None
-def strip_image_metadata(raw):
-    """Remove EXIF/GPS, XMP, IPTC, comments and trailing data from uploaded JPEG/PNG without re-encoding pixels.
-    JPEG keeps ICC/Adobe colour segments and, if the photo was rotated, a minimal EXIF holding only Orientation (so phone photos don't turn sideways).
-    Raises ValueError on a malformed file."""
-    if raw[:3] == b"\xff\xd8\xff":
-        out = bytearray(b"\xff\xd8"); i = 2; n = len(raw); ori = None; keep = []; scans = 0
-        while True:
-            if i >= n or raw[i] != 0xFF: raise ValueError("jpeg: bad marker")
-            while i < n and raw[i] == 0xFF: i += 1  # fill bytes
-            if i >= n: raise ValueError("jpeg: truncated")
-            mk = raw[i]; i += 1
-            if mk == 0xD9:  # EOI: everything after it (appended thumbnails, second images, junk) is discarded
-                if not scans: raise ValueError("jpeg: EOI before SOS")
-                for k in keep: out += k
-                if ori:  # minimal big-endian TIFF: one IFD0 entry, Orientation
-                    ex = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01" + ori.to_bytes(2, "big") + b"\0\0\0\0\0\0"
-                    out[2:2] = b"\xff\xe1" + (len(ex) + 2).to_bytes(2, "big") + ex
-                return bytes(out + b"\xff\xd9")
-            if mk == 0xD8 or 0xD0 <= mk <= 0xD7 or mk == 0x01: continue
-            if i + 2 > n: raise ValueError("jpeg: truncated")
-            ln = int.from_bytes(raw[i:i + 2], "big")
-            if ln < 2 or i + ln > n: raise ValueError("jpeg: bad length")
-            seg = raw[i + 2:i + ln]; i += ln
-            if mk == 0xE1:
-                o = _exif_orientation(seg); ori = o if o else ori
-            elif mk in (0xE0, 0xEE) or (mk == 0xE2 and seg[:12] == b"ICC_PROFILE\0") or not 0xE0 <= mk <= 0xFE:  # JFIF, Adobe, ICC, and every non-APPn/COM marker (tables, frame, scan)
-                keep.append(bytes([0xFF, mk]) + ln.to_bytes(2, "big") + seg)
-            if mk == 0xDA:  # entropy-coded data runs until the next real marker (FF00 is a stuffed byte, FFD0-D7 are restarts); progressive files have several scans
-                scans += 1; j = i
-                while True:
-                    j = raw.find(b"\xff", j)
-                    if j < 0 or j + 1 >= n: raise ValueError("jpeg: no EOI")
-                    if raw[j + 1] == 0 or 0xD0 <= raw[j + 1] <= 0xD7 or raw[j + 1] == 0xFF: j += 1 if raw[j + 1] == 0xFF else 2; continue
-                    break
-                keep.append(raw[i:j]); i = j
-    if raw[:8] == b"\x89PNG\r\n\x1a\n":
-        out = bytearray(raw[:8]); i = 8; n = len(raw); first = True
-        while i < n:
-            if i + 12 > n: raise ValueError("png: truncated chunk")
-            ln = int.from_bytes(raw[i:i + 4], "big"); ty = raw[i + 4:i + 8]
-            if ln > n or i + 12 + ln > n: raise ValueError("png: bad length")
-            if first and ty != b"IHDR": raise ValueError("png: no IHDR")
-            first = False
-            if ty not in (b"eXIf", b"tEXt", b"zTXt", b"iTXt", b"tIME"): out += raw[i:i + 12 + ln]  # drop metadata chunks, keep everything needed to render
-            i += 12 + ln
-            if ty == b"IEND": return bytes(out)
-        raise ValueError("png: no IEND")
-    raise ValueError("unsupported")
 def check_limit(c, what, uid, msg):
     if c.execute(COUNT_SQL[what], (uid,)).fetchone()[0] >= LIMITS[what]: raise E(429, msg)
-PHONE = re.compile(r"^01[0125]\d{8}$")
 LOGIN_MAX, LOGIN_WINDOW = 5, 900
 REG_PER_IP, REG_PER_IP_WINDOW = int(os.environ.get("LAQINO_REG_PER_HOUR", 5)), 3600
 REG_GLOBAL, REG_GLOBAL_WINDOW = int(os.environ.get("LAQINO_REG_PER_DAY", 200)), 86400
@@ -565,7 +487,6 @@ def wallet_free(c, uid):
     return bal, bal - held
 # ---- Web Push (VAPID, no payload): wakes a courier's device when a new order appears. The push carries NO data; the app fetches orders itself after login.
 PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com")  # known push services only (SSRF guard)
-def _b64u(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 def push_endpoint_ok(url):
     from urllib.parse import urlparse as _up
     try: p = _up(url)
@@ -825,41 +746,26 @@ def push_new_order(oid):
                 with _PUSH_LOCK:
                     if _PUSH_LOOPS.get(oid) is st and st["gen"] == gen: del _PUSH_LOOPS[oid]
     threading.Thread(target=run, daemon=True).start()
-_AR = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ؤ": "و", "ئ": "ي"})
-def norm_ar(t):
-    t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", str(t or "")).translate(_AR).lower()
-    t = re.sub(r"^(دكتور|دكتوره|د\.|د)\s+", "", re.sub(r"\s+", " ", t).strip())
-    return t.strip()
 bulk_import.norm_ar, bulk_import.audit = norm_ar, audit  # حقن تطبيع الاسم وسجل التدقيق (المرحلة 23)
-def toint(v, default=0):
-    try: return int(v)
-    except (TypeError, ValueError): raise E(400, "قيمة رقمية غير صحيحة")
 # ---- WhatsApp reverse verification: the CUSTOMER sends a message containing a one-time code to Laqino's WhatsApp number; the sender's number (authenticated by WhatsApp) proves ownership. Free: no outbound messages.
-WA_NUMBER = os.environ.get("LAQINO_WA_NUMBER", "01017011170")  # Laqino's WhatsApp number (local format)
 WA_CODE_TTL, WA_DONE_TTL, WA_MAX_TRIES = 600, 1800, 5  # code valid 10 min; a verified phone may register/reset within 30 min
-AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-def wa_required(): return os.environ.get("LAQINO_WA_VERIFY", "0") == "1"  # off by default so dev/tests work; set LAQINO_WA_VERIFY=1 in production
-def wa_to_local(wa_id):
-    """WhatsApp sender id (e.g. 201012345678) -> local Egyptian mobile (01012345678), or None."""
-    d = re.sub(r"\D", "", str(wa_id or "").translate(AR_DIGITS))
-    if d.startswith("20") and len(d) == 12: d = "0" + d[2:]
-    return d if PHONE.match(d) else None
-def wa_codes(text): return re.findall(r"(?<!\d)\d{6}(?!\d)", str(text or "").translate(AR_DIGITS))  # Arabic-Indic digits accepted
-def wa_link(code): return "https://wa.me/20%s?text=%s" % (WA_NUMBER.lstrip("0"), quote("كود التحقق من لاقينو: " + code))
+def wa_required(): return os.environ.get("LAQINO_WA_VERIFY", "1") == "1"  # ON by default (owner decision #1); dev/tests opt out with LAQINO_WA_VERIFY=0 (run_tests.sh and the CI workflows do)
+WA_CODE_CANDIDATES = 5  # سقف مرشحات الكود في رسالة واحدة: كل مرشح يكلّف PBKDF2 كاملًا لكل صف معلق (حماية من استنزاف المعالج)
 def wa_ingest(c, wa_from, text):
     """An incoming WhatsApp text from `wa_from`: marks matching pending verifications of THAT sender's number as verified. Returns True if something was verified."""
-    ph = wa_to_local(wa_from); codes = wa_codes(text)
+    ph = wa_to_local(wa_from); codes = list(dict.fromkeys(wa_codes(text)))[:WA_CODE_CANDIDATES]
     if not ph or not codes: return False
     now = int(time.time()); hit = False
-    for r in c.execute("SELECT purpose,code FROM phone_verifications WHERE phone=? AND verified_at IS NULL AND expires>? AND attempts<?", (ph, now, WA_MAX_TRIES)).fetchall():
-        if any(hmac.compare_digest(x, r["code"]) for x in codes):
+    for r in c.execute("SELECT purpose,code,salt FROM phone_verifications WHERE phone=? AND verified_at IS NULL AND expires>? AND attempts<?", (ph, now, WA_MAX_TRIES)).fetchall():
+        matched = next((x for x in codes if hmac.compare_digest(_wa_stored(x, r["salt"]), r["code"])), None)
+        if matched is not None:
             if c.execute("UPDATE phone_verifications SET verified_at=? WHERE phone=? AND purpose=? AND verified_at IS NULL", (now, ph, r["purpose"])).rowcount: hit = True; audit(c, None, "phone.verified", ph, {"purpose": r["purpose"], "via": "whatsapp"})
         else: c.execute("UPDATE phone_verifications SET attempts=attempts+1 WHERE phone=? AND purpose=?", (ph, r["purpose"]))
     c.commit(); return hit
 def wa_ingest_manual(c, ph, purpose, code):
-    r = c.execute("SELECT code FROM phone_verifications WHERE phone=? AND purpose=? AND verified_at IS NULL AND expires>? AND attempts<?", (ph, purpose, int(time.time()), WA_MAX_TRIES)).fetchone()
+    r = c.execute("SELECT code,salt FROM phone_verifications WHERE phone=? AND purpose=? AND verified_at IS NULL AND expires>? AND attempts<?", (ph, purpose, int(time.time()), WA_MAX_TRIES)).fetchone()
     if not r: return False
-    if not hmac.compare_digest(code, r["code"]): c.execute("UPDATE phone_verifications SET attempts=attempts+1 WHERE phone=? AND purpose=?", (ph, purpose)); c.commit(); return False
+    if not hmac.compare_digest(_wa_stored(code, r["salt"]), r["code"]): c.execute("UPDATE phone_verifications SET attempts=attempts+1 WHERE phone=? AND purpose=?", (ph, purpose)); c.commit(); return False
     return bool(c.execute("UPDATE phone_verifications SET verified_at=? WHERE phone=? AND purpose=? AND verified_at IS NULL", (int(time.time()), ph, purpose)).rowcount)
 def wa_is_verified(c, ph, purpose): return bool(c.execute("SELECT 1 FROM phone_verifications WHERE phone=? AND purpose=? AND verified_at>?", (ph, purpose, int(time.time()) - WA_DONE_TTL)).fetchone())
 # Content-Security-Policy: pages use inline scripts/handlers, so script-src keeps 'unsafe-inline'; the policy still blocks
@@ -1039,10 +945,8 @@ class H(BaseHTTPRequestHandler):
             if fcm.handle(self, c, u, method, path, q): return
             if lsocial.handle(self, c, u, method, path, q): return
             if bulk_import.handle(self, c, u, method, path, q): return
-            if method == "GET" and path == "/api/regions":
-                pid = q.get("parent_id", [None])[0]; act = q.get("all", ["0"])[0] == "1" and u and u["role"] in ("admin", "staff")
-                sql = "SELECT id,parent_id,level,slug,name_ar,is_active,lat,lng FROM regions WHERE " + ("parent_id IS ?" if pid is None else "parent_id=?") + ("" if act else " AND is_active=1") + " ORDER BY sort,name_ar"
-                return self.send(200, [dict(r) for r in c.execute(sql, (pid,))])
+            if domains.regions.handle(self, c, u, method, path, q): return
+            if domains.features.handle(self, c, u, method, path, q): return
             if method == "POST" and path == "/api/verify/start":  # customer asks for a code to send to Laqino's WhatsApp
                 d = self.body(); ph, purpose = str(d.get("phone", "")), str(d.get("purpose", "register"))
                 if not PHONE.match(ph) or purpose not in ("register", "reset"): raise E(400, "رقم الهاتف غير صحيح")
@@ -1051,7 +955,8 @@ class H(BaseHTTPRequestHandler):
                 if purpose == "register" and c.execute("SELECT 1 FROM users WHERE phone=?", (ph,)).fetchone(): raise E(409, "الرقم مسجّل بالفعل")
                 for k in ks: note_fail(c, k)
                 code = "%06d" % secrets.randbelow(10 ** 6); now = int(time.time())  # reset: identical answer whether or not the phone has an account (no enumeration)
-                c.execute("INSERT INTO phone_verifications(phone,purpose,code,expires,attempts,verified_at,created_at) VALUES(?,?,?,?,0,NULL,?) ON CONFLICT(phone,purpose) DO UPDATE SET code=excluded.code,expires=excluded.expires,attempts=0,verified_at=NULL,created_at=excluded.created_at", (ph, purpose, code, now + WA_CODE_TTL, now)); c.commit()
+                sl = secrets.token_hex(16)  # P0: only the PBKDF2 hash of the code reaches the database; the code itself is returned to the user once and never stored
+                c.execute("INSERT INTO phone_verifications(phone,purpose,code,salt,expires,attempts,verified_at,created_at) VALUES(?,?,?,?,?,0,NULL,?) ON CONFLICT(phone,purpose) DO UPDATE SET code=excluded.code,salt=excluded.salt,expires=excluded.expires,attempts=0,verified_at=NULL,created_at=excluded.created_at", (ph, purpose, hp(code, sl), sl, now + WA_CODE_TTL, now)); c.commit()
                 return self.send(200, {"code": code, "wa_number": WA_NUMBER, "wa_link": wa_link(code), "expires_in": WA_CODE_TTL})
             if method == "POST" and path == "/api/verify/status":
                 d = self.body(); ph, purpose = str(d.get("phone", "")), str(d.get("purpose", "register"))
@@ -1770,8 +1675,6 @@ class H(BaseHTTPRequestHandler):
                 ev(oid, o["status"], to)
                 if to in ("awaiting_confirmation", "completed") or (to == "picked_up" and o["origin_type"] in PICKUP_KINDS): charge_commission(c, oid)  # الطلبات العادية تُحصّل عند التأكيد؛ طلب الصيدلية عند الاستلام من الصيدلية (picked_up) — م2: التسليم للعميل بعدها لا يعيد التحصيل (charge_commission idempotent)
                 c.commit(); order_update_push(o["customer_id"]); return self.send(200, {"status": to})
-            if method == "GET" and path == "/api/features":  # أعلام عامة للواجهة (المنتجات مطفية افتراضيًا عند الإطلاق)
-                return self.send(200, {"products": products.enabled(c)})
             if method == "POST" and path == "/api/admin/features":
                 self.need(u, "admin"); d = self.body()
                 if not isinstance(d.get("products"), bool): raise E(400, "قيمة غير صالحة")

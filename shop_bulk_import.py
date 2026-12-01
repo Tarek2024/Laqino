@@ -3,11 +3,11 @@ import base64, io, re, time, zipfile
 import bulk_import
 import shops
 
-MAX_FILE = 5_000_000
-MAX_ROWS = 1000
+MAX_FILE = bulk_import.MAX_FILE
+MAX_ROWS = bulk_import.MAX_ROWS
 SHOW_ROWS = 300
-DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-AR = str.maketrans({"أ":"ا","إ":"ا","آ":"ا","ٱ":"ا","ة":"ه","ى":"ي","ؤ":"و","ئ":"ي"})
+DIGITS = bulk_import._DIG
+AR = bulk_import._AR
 SYN = {
     "name": {"الاسم", "اسم الصنف", "الصنف", "اسم المنتج", "المنتج", "name", "item", "product"},
     "price": {"السعر", "سعر", "السعر بالجنيه", "السعر الأساسي", "سعر المنتج", "base price", "price"},
@@ -106,9 +106,15 @@ def _ensure_category(c, shop_id, name, now):
     return c.execute("INSERT INTO shop_categories(shop_id,name_ar,sort,created_at,updated_at) VALUES(?,?,?,?,?)", (shop_id, name, sort, now, now)).lastrowid
 
 
-class ImportError_(Exception):
-    def __init__(self, code, message):
-        self.code, self.message = code, message
+class ImportError_(bulk_import.Bad):
+    """خطأ استيراد المحلات: نفس بنية bulk_import.Bad (code/msg) مع الاسم القديم.
+
+    كان تعريفًا مكررًا لـ __init__ نفسه؛ الآن يرثه من Bad، ويضيف خاصية message
+    فقط لأن handle() هنا يقرأ e.message بينما handle() في bulk_import يقرأ e.msg.
+    """
+    @property
+    def message(self):
+        return self.msg
 
 
 def _header(rows):
@@ -148,6 +154,33 @@ def _available(raw):
     raise ValueError("حالة التوفر اكتبها نعم أو لا")
 
 
+# قوائم مصطلحات نوع المجموعة المشتركة بين _infer_group_kind و_known_group_mode.
+# كانت القائمتان مكررتين داخل الدالتين؛ الفرق الوحيد بينهما كان:
+# - " toppings" (بمسافة بادئة) في _infer فقط، وتطبيعها عبر _group_label_norm يعطي
+#   "toppings" الموجود أصلًا، فلا أثر لها؛
+# - "اختيار متعدد" في _known فقط، وأي تسمية تحويها تحوي "متعدد" أيضًا، فاختبار
+#   any() في _known يعطي النتيجة نفسها بدونه.
+# لذا القائمتان هنا هما قائمتا _infer حرفيًا، وتستخدمهما الدالتان معًا دون أي
+# تغيير في ناتج أي منهما (تم التحقق بقائمة اختبار تشمل كل المصطلحات وتراكيبها).
+_GROUP_MULTI_TERMS = (
+    "اضافات", "اضافة", "التوبينج", "توبينج", " toppings", "topping", "extras",
+    "add on", "addon", "اختيارات متعددة", "متعدد", "المكونات الاضافية",
+    "الصوصات", "الصوص", "الصلصات", "الجبن الاضافي", "الاضافات", "المكونات", "التوابل", "البهارات",
+    "toppings", "sauces", "sauce",
+    "choose many", "multiple choices"
+)
+_GROUP_SINGLE_TERMS = (
+    "الحجم", "حجم", "الاحجام", "احجام", "المقاس", "مقاس", "المقاسات", "اللون", "لون", "الالوان", "الوان", "النوع", "نوع", "الانواع",
+    "الخامة", "خامه", "الخامات", "السعة", "سعة", "السعات", "النكهة", "نكهة", "النكهات", "الوزن", "وزن", "الاوزان",
+    "عدد القطع", "المادة", "المواد", "الموديل", "الموديلات", "الشكل", "الاشكال", "الرائحة", "الروائح", "التركيز",
+    "الطول", "العرض", "الارتفاع", "الماركة", "العلامة التجارية", "القماش",
+    "الطعم", "درجة الحرارة", "درجة التحميص", "نوع الطحن", "السن", "الجنس",
+    "size", "color", "colour", "material", "capacity", "flavor", "flavour",
+    "weight", "model", "type", "length", "width", "height", "brand", "fabric",
+    "grind", "roast", "temperature", "age"
+)
+
+
 def _group_label_norm(value):
     label = str(value or "").strip().casefold().translate(AR)
     label = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", label)
@@ -158,26 +191,9 @@ def _group_label_norm(value):
 def _infer_group_kind(group_name):
     """Infer the interaction mode from a free-form attribute label; never infer from the option value."""
     label = _group_label_norm(group_name)
-    multi_terms = (
-        "اضافات", "اضافة", "التوبينج", "توبينج", " toppings", "topping", "extras",
-        "add on", "addon", "اختيارات متعددة", "متعدد", "المكونات الاضافية",
-        "الصوصات", "الصوص", "الصلصات", "الجبن الاضافي", "الاضافات", "المكونات", "التوابل", "البهارات",
-        "toppings", "sauces", "sauce",
-        "choose many", "multiple choices"
-    )
-    single_terms = (
-        "الحجم", "حجم", "الاحجام", "احجام", "المقاس", "مقاس", "المقاسات", "اللون", "لون", "الالوان", "الوان", "النوع", "نوع", "الانواع",
-        "الخامة", "خامه", "الخامات", "السعة", "سعة", "السعات", "النكهة", "نكهة", "النكهات", "الوزن", "وزن", "الاوزان",
-        "عدد القطع", "المادة", "المواد", "الموديل", "الموديلات", "الشكل", "الاشكال", "الرائحة", "الروائح", "التركيز",
-        "الطول", "العرض", "الارتفاع", "الماركة", "العلامة التجارية", "القماش",
-        "الطعم", "درجة الحرارة", "درجة التحميص", "نوع الطحن", "السن", "الجنس",
-        "size", "color", "colour", "material", "capacity", "flavor", "flavour",
-        "weight", "model", "type", "length", "width", "height", "brand", "fabric",
-        "grind", "roast", "temperature", "age"
-    )
-    if any(_group_label_norm(term) in label for term in multi_terms):
+    if any(_group_label_norm(term) in label for term in _GROUP_MULTI_TERMS):
         return "addon"
-    if any(_group_label_norm(term) in label for term in single_terms):
+    if any(_group_label_norm(term) in label for term in _GROUP_SINGLE_TERMS):
         return "variant"
     # Conservative fallback: a named attribute is treated as a single-choice group.
     # The preview keeps this inference visible so an admin can correct it explicitly.
@@ -186,27 +202,7 @@ def _infer_group_kind(group_name):
 
 def _known_group_mode(group_name):
     label = _group_label_norm(group_name)
-    multi_terms = (
-        "اضافات", "اضافة", "التوبينج", "توبينج", "topping", "toppings",
-        "extras", "add on", "addon", "اختيارات متعددة", "اختيار متعدد",
-        "متعدد", "المكونات الاضافية", "المكونات", "التوابل", "البهارات",
-        "الصوصات", "الصوص", "الصلصات", "الجبن الاضافي", "الاضافات",
-        "sauces", "sauce", "choose many",
-        "multiple choices"
-    )
-    single_terms = (
-        "الحجم", "حجم", "الاحجام", "احجام", "المقاس", "مقاس", "المقاسات",
-        "اللون", "لون", "الالوان", "الوان", "النوع", "نوع", "الانواع",
-        "الخامة", "خامه", "الخامات", "السعة", "سعة", "السعات", "النكهة", "نكهة", "النكهات",
-        "الوزن", "وزن", "الاوزان", "عدد القطع", "المادة", "المواد", "الموديل", "الموديلات",
-        "الشكل", "الاشكال", "الرائحة", "الروائح", "التركيز",
-        "الطول", "العرض", "الارتفاع", "الماركة", "العلامة التجارية", "القماش",
-        "الطعم", "درجة الحرارة", "درجة التحميص", "نوع الطحن", "السن", "الجنس",
-        "size", "color", "colour", "material", "capacity", "flavor", "flavour",
-        "weight", "model", "type", "length", "width", "height", "brand", "fabric",
-        "grind", "roast", "temperature", "age"
-    )
-    return any(_group_label_norm(term) in label for term in multi_terms + single_terms)
+    return any(_group_label_norm(term) in label for term in _GROUP_MULTI_TERMS + _GROUP_SINGLE_TERMS)
 
 
 def _group_kind(group_name, explicit):
@@ -402,18 +398,7 @@ def template_xlsx():
         ["قميص", "250", "السعر الأساسي قبل الاختيارات", "نعم", "ملابس", "إضافات", "", "تغليف هدية", "10", "لا"],
         ["برجر", "65", "منتج عادي بدون خيارات", "نعم", "برجر", "", "", "", "", ""],
     ]
-    ct = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
-    root = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-    wb = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="الأصناف" sheetId="1" r:id="rId1"/></sheets></workbook>')
-    rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
-    b = io.BytesIO()
-    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", ct)
-        z.writestr("_rels/.rels", root)
-        z.writestr("xl/workbook.xml", wb)
-        z.writestr("xl/_rels/workbook.xml.rels", rels)
-        z.writestr("xl/worksheets/sheet1.xml", bulk_import._sheet_xml(rows, [24, 14, 30, 12, 22, 24, 22, 18, 14, 12]))
-    return b.getvalue()
+    return bulk_import._workbook_xlsx([("الأصناف", rows, [24, 14, 30, 12, 22, 24, 22, 18, 14, 12])])
 
 
 def handle(h, c, u, method, path, q):

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/smart-app-install-promotion-20261121
+      - feature/update-app-icon-2026-11-23
   workflow_dispatch:
     inputs:
       release_notes:
@@ -11,6 +12,11 @@ on:
         required: false
         type: string
         default: "تحديث تطبيق لاقينو للأندرويد."
+      publish_stable_apk:
+        description: "Update the existing permanent APK download release (leave disabled for Google Play AAB builds)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -82,8 +88,8 @@ jobs:
           data = json.loads(raw)
           names = [c.get("client_info", {}).get("android_client_info", {}).get("package_name")
                    for c in data.get("client", [])]
-          if "com.laqino.app" not in names:
-              raise SystemExit("Firebase config does not contain package com.laqino.app")
+          if "com.tarekmarket.app" not in names:
+              raise SystemExit("Firebase config does not contain package com.tarekmarket.app")
           os.makedirs("android/app", exist_ok=True)
           with open("android/app/google-services.json", "w", encoding="utf-8") as f:
               json.dump(data, f)
@@ -132,7 +138,7 @@ jobs:
           import re
           from pathlib import Path
           version_text = Path("../VERSION").read_text(encoding="utf-8")
-          release = re.search(r"^release=phase-(\d+)$", version_text, re.M)
+          release = re.search(r"^release=phase-(\d+)(?:-[A-Za-z0-9._-]+)?$", version_text, re.M)
           if not release:
               raise SystemExit("VERSION must contain release=phase-N to set Android versionCode")
           version_code = int(release.group(1))
@@ -176,7 +182,7 @@ jobs:
             *) echo "::error::APK signing certificate does not match the currently supplied Laqino APK. Refusing to publish an incompatible update."; exit 1 ;;
           esac
           echo "PASS: APK signing certificate matches the supplied installed-app reference"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.laqino.app'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.tarekmarket.app'"
           mkdir -p release
           cp "$APK" release/laqino.apk
           sha256sum release/laqino.apk | tee release/laqino.apk.sha256
@@ -211,7 +217,7 @@ jobs:
           retention-days: 14
 
       - name: Publish or update the stable Android download release
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_stable_apk == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest

@@ -267,10 +267,7 @@ def _eligible(c, type_id, region_id, exclude_user=None):
                      "AND p.owner_user_id IS NOT NULL AND p.owner_user_id<>? ORDER BY p.name_ar LIMIT 50", (type_id, *ids, exclude_user or 0)).fetchall()
 
 
-def _phone_in(text):
-    """نص يحوي 8 أرقام متتالية فأكثر (بعد توحيد الأرقام العربية وإزالة الفواصل) يُعدّ رقم هاتف."""
-    t = str(text or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
-    return bool(re.search(r"\d{8,}", re.sub(r"(?<=\d)[\s.\-_/]+(?=\d)", "", t)))
+from core.helpers import contains_phone_number as _phone_in  # restructure D4
 
 
 def _sync_quote_status(c, rid, now, actor=None, role="system"):

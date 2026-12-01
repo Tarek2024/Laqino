@@ -4,6 +4,20 @@ uploads/
 *.db-shm
 __pycache__/
 test_*
-testutil.py
+tests
 backup/
+backups/
 .git
+
+# Secrets and signing material must never enter the build context (P0 hardening).
+.env
+.env.*
+keystore.properties
+*.jks
+*.keystore
+google-services.json
+*service-account*.json
+*.pem
+*.key
+*.p12
+*.tgz

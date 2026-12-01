@@ -1,0 +1,7 @@
+# تبعيات التطوير والاختبارات — لا تُثبَّت على خادم الإنتاج.
+# اختبارات المتصفح تحتاج بعد التثبيت: python -m playwright install --with-deps chromium
+# (النسخ مطابقة لما تثبّته مسارات CI في .github/workflows/).
+-r requirements.txt
+openpyxl
+Pillow
+playwright==1.52.0

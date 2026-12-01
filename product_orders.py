@@ -53,8 +53,7 @@ def install(c):
     c.commit()
 
 
-def _int(v):
-    return None if isinstance(v, bool) or not isinstance(v, int) else v
+from core.helpers import strict_int as _int  # restructure D3 (identical copy in shop_delivery)
 
 
 def _view(r):

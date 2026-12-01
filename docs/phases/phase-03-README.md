@@ -47,7 +47,7 @@ cd ~/laqino-phase14
 python3 backup_restore.py backup --out ~/laqino-backups --keep 14
 mkdir -p ~/laqino-prev3 && cp server.py Dockerfile static/index.html static/admin.html static/pharmacy.html static/sw.js test_phase15_admin_nav.py test_phase16_compat.py ~/laqino-prev3/
 unzip -o ~/storage/downloads/laqino-phase-03-price-your-prescription.zip -x README.md
-python3 test_phase3_rx.py     # يتوقع ALL PASSED
+python3 tests/test_phase3_rx.py     # يتوقع ALL PASSED
 # أعد تشغيل الخادم (ملف بايثون جديد rx.py)، ثم تحديث كامل للتطبيق (كاش v32)
 ```
 التحويل التلقائي **مغلق**؛ فعّله من لوحة الإدارة ← الروشتات إن أردت.

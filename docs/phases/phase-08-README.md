@@ -26,7 +26,7 @@
 - خارج النطاق ولم أصلحه: تحذير `no such table: listing_reports` في `test_phase7_overview` (الجدول يُنشأ في `market.py`)؛ العدّاد يرجع 0 بأمان. لم أتحقق إن كان يحدث على قاعدة حقيقية.
 
 ## 5. التطبيق
-نسخة احتياطية (`backup_restore.py backup`) ← فك الـZIP فوق المشروع ← `python3 test_phase8_fcm.py` ← إعادة تشغيل الخادم (ينشئ `fcm_tokens` تلقائيًا). بلا `LAQINO_FCM_SERVICE_ACCOUNT` لا فرق في السلوك عن م7. الغلاف: `android/README_ANDROID.md`.
+نسخة احتياطية (`backup_restore.py backup`) ← فك الـZIP فوق المشروع ← `python3 tests/test_phase8_fcm.py` ← إعادة تشغيل الخادم (ينشئ `fcm_tokens` تلقائيًا). بلا `LAQINO_FCM_SERVICE_ACCOUNT` لا فرق في السلوك عن م7. الغلاف: `android/README_ANDROID.md`.
 الرجوع: استرجاع `server.py`/`Dockerfile`/`sw.js`/`index.html`/`courier.html` وحذف `fcm.py` و`native.js`؛ جدول `fcm_tokens` الفارغ لا يضر.
 
 ## 6. الخطوة التالية

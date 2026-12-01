@@ -1,7 +1,7 @@
 // Runs static/courier.html's real script in node against the live test server. Fake DOM only: this is NOT a browser render.
 const fs=require('fs'),vm=require('vm');
 const [,, base, token, scenario]=process.argv;
-const html=fs.readFileSync(require('path').join(__dirname,'static','courier.html'),'utf8');
+const html=require('./pagesrc').pageText('courier');
 const code=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const els={m:{innerHTML:''},ta:{value:''},tr:{value:''},tn:{value:''}};
 const alerts=[];let confirmAns=true;

@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  LAQINO_WA_VERIFY: "0"   # اختبارات التطوير تسجّل مستخدمين بلا تحقق واتساب؛ الإنتاج يستعمل الافتراضي 1
+
 jobs:
   full-project-regression:
     name: Full project regression on update branch
@@ -24,13 +27,13 @@ jobs:
           node-version: '20'
       - name: Install full-project test dependencies
         run: |
-          python -m pip install cryptography openpyxl Pillow playwright
+          python -m pip install -r requirements.txt -r requirements-dev.txt
           python -m playwright install --with-deps chromium
       - name: Compile all project Python modules and tests
         run: |
           python - <<'PY'
           import pathlib, py_compile
-          files = sorted(pathlib.Path('.').glob('*.py'))
+          files = sorted(pathlib.Path('.').glob('*.py')) + sorted(pathlib.Path('tests').glob('*.py'))
           for path in files:
               py_compile.compile(str(path), doraise=True)
           print(f"Compiled {len(files)} Python files")
@@ -44,7 +47,7 @@ jobs:
           failed=0
           : > /tmp/laqino-full-test-failures.txt
           shopt -s nullglob
-          for f in test_*.py; do
+          for f in tests/test_*.py; do
             total=$((total+1))
             echo "::group::TEST $f"
             timeout 180s python "$f"
@@ -96,7 +99,7 @@ jobs:
           node-version: '20'
       - name: Install full-project test dependencies
         run: |
-          python -m pip install cryptography openpyxl Pillow playwright
+          python -m pip install -r requirements.txt -r requirements-dev.txt
           python -m playwright install --with-deps chromium
       - name: Run doctor UI regression independently on baseline
         continue-on-error: true
@@ -108,7 +111,7 @@ jobs:
         run: |
           python - <<'PY'
           import pathlib, py_compile
-          files = sorted(pathlib.Path('.').glob('*.py'))
+          files = sorted(pathlib.Path('.').glob('*.py')) + sorted(pathlib.Path('tests').glob('*.py'))
           for path in files:
               py_compile.compile(str(path), doraise=True)
           print(f"Compiled {len(files)} Python files on main")
@@ -121,7 +124,8 @@ jobs:
           failed=0
           : > /tmp/laqino-main-test-failures.txt
           shopt -s nullglob
-          for f in test_*.py; do
+          for f in test_*.py tests/test_*.py; do
+            [ -f "$f" ] || continue
             total=$((total+1))
             echo "::group::BASELINE TEST $f"
             timeout 180s python "$f"
@@ -152,25 +156,25 @@ jobs:
           node-version: '20'
       - name: Install regression dependencies
         run: |
-          python -m pip install cryptography openpyxl Pillow playwright
+          python -m pip install -r requirements.txt -r requirements-dev.txt
           python -m playwright install --with-deps chromium
       - name: Compile targeted regression tests
         run: |
-          python -m py_compile test_phase_marketplace_ad_management.py test_phase8b_listing_social.py test_phase90_fcm.py test_phase69_shop_delivery.py test_phase87_product_orders.py test_phase68_shop_panel.py test_phase82_shop_images.py test_phase83_shop_identity.py test_phase96_delivery_unchanged.py test_phase4_chat.py test_registration_account_recovery.py test_phase91_market_ui.py test_phase95_account_orders_archive.py
+          python -m py_compile tests/test_phase_marketplace_ad_management.py tests/test_phase8b_listing_social.py tests/test_phase90_fcm.py tests/test_phase69_shop_delivery.py tests/test_phase87_product_orders.py tests/test_phase68_shop_panel.py tests/test_phase82_shop_images.py tests/test_phase83_shop_identity.py tests/test_phase96_delivery_unchanged.py tests/test_phase4_chat.py tests/test_registration_account_recovery.py tests/test_phase91_market_ui.py tests/test_phase95_account_orders_archive.py
       - name: Run marketplace and existing service regressions
         run: |
-          python test_phase_marketplace_ad_management.py
-          python test_phase8b_listing_social.py
-          python test_phase90_fcm.py
-          python test_phase69_shop_delivery.py
-          python test_phase87_product_orders.py
-          python test_phase96_delivery_unchanged.py
-          python test_phase4_chat.py
-          python test_registration_account_recovery.py
-          python test_phase91_market_ui.py
-          python test_phase95_account_orders_archive.py
+          python tests/test_phase_marketplace_ad_management.py
+          python tests/test_phase8b_listing_social.py
+          python tests/test_phase90_fcm.py
+          python tests/test_phase69_shop_delivery.py
+          python tests/test_phase87_product_orders.py
+          python tests/test_phase96_delivery_unchanged.py
+          python tests/test_phase4_chat.py
+          python tests/test_registration_account_recovery.py
+          python tests/test_phase91_market_ui.py
+          python tests/test_phase95_account_orders_archive.py
       - name: Run shop image identity regressions
         run: |
-          python test_phase68_shop_panel.py
-          python test_phase82_shop_images.py
-          python test_phase83_shop_identity.py
+          python tests/test_phase68_shop_panel.py
+          python tests/test_phase82_shop_images.py
+          python tests/test_phase83_shop_identity.py

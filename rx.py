@@ -96,10 +96,7 @@ def _notify(c, user_id, kind, title, body, link, rx_id):
         import sys; sys.stderr.write("rx notify failed: %r\n" % (e,))
 
 
-def _phone_in(text):
-    """8 أرقام متتالية فأكثر (بعد توحيد الأرقام العربية وإزالة الفواصل) تُعدّ رقم هاتف: التواصل يتم عبر المنصة فقط."""
-    t = str(text or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
-    return bool(re.search(r"\d{8,}", re.sub(r"(?<=\d)[\s.\-_/]+(?=\d)", "", t)))
+from core.helpers import contains_phone_number as _phone_in  # restructure D4
 
 
 def images_of(c, rx_id):

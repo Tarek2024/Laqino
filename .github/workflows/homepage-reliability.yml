@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  LAQINO_WA_VERIFY: "0"   # اختبارات التطوير تسجّل مستخدمين بلا تحقق واتساب؛ الإنتاج يستعمل الافتراضي 1
+
 jobs:
   backend_campaigns:
     name: "1/4 Backend, database, and campaign APIs"
@@ -17,10 +20,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install cryptography==44.0.0
+      - run: python -m pip install -r requirements.txt
       - run: python -m py_compile server.py market.py notif.py account.py
-      - run: python test_home_campaigns.py
-      - run: python test_phase18_home_sections.py
+      - run: python tests/test_home_campaigns.py
+      - run: python tests/test_phase18_home_sections.py
       - run: python release_check.py
 
   compatibility_regression:
@@ -34,10 +37,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: python -m pip install cryptography==44.0.0
-      - run: python test_phase96_delivery_unchanged.py
-      - run: python test_homepage_contract.py
-      - run: python test_phase12_home_ui.py
+      - run: python -m pip install -r requirements.txt
+      - run: python tests/test_phase96_delivery_unchanged.py
+      - run: python tests/test_homepage_contract.py
+      - run: python tests/test_phase12_home_ui.py
 
   responsive_browser:
     name: "3/4 Responsive browser checks"
@@ -47,9 +50,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install cryptography==44.0.0 playwright==1.52.0
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
-      - run: python test_phase21_app_shell.py
+      - run: python tests/test_phase21_app_shell.py
 
   full_user_experience:
     name: "4/4 Full user journey and homepage failure recovery"
@@ -62,7 +65,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: python -m pip install cryptography==44.0.0
-      - run: python test_homepage_resilience.py
-      - run: python test_home_campaigns_admin_ui.py
-      - run: python test_phase9_release_smoke.py
+      - run: python -m pip install -r requirements.txt
+      - run: python tests/test_homepage_resilience.py
+      - run: python tests/test_home_campaigns_admin_ui.py
+      - run: python tests/test_phase9_release_smoke.py

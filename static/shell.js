@@ -53,15 +53,18 @@
   net();
 
   /* ---------- go(): تمرير + انتقال + سجل المتصفح ---------- */
-  var og = window.go, SP = {}, pushedTab = false, pushedSheet = false, skip = 0, goSeq = 0;
+  var og = window.go, SP = {}, depth = 0, popping = false, pushedSheet = false, skip = 0, goSeq = 0;
   var back = function () { skip++; history.back(); };
   window.go = async function (t) {
     var seq = ++goSeq;
     var prev = window._lt, sw = prev !== undefined && prev !== t;
     if (sw) SP[prev] = window.pageYOffset || 0;
     paintHead(t);
-    if (t === 0 && pushedTab) { pushedTab = false; back(); }
-    if (t !== 0 && !pushedTab && sw) { pushedTab = true; safe(function () { history.pushState({ lq: 1 }, ''); }); }
+    /* كل تغيير تبويب يدفع مدخل سجل {lq:1,t,n}: الرجوع يعود للتبويب السابق، والرئيسية فقط حين لا شيء خلفه */
+    if (!popping) {
+      if (t === 0 && depth > 0) { var d = depth; depth = 0; if (history.state && history.state.lq === 1) { skip++; safe(function () { history.go(-d); }); } }
+      else if (t !== 0 && sw) { depth++; var dn = depth; safe(function () { history.pushState({ lq: 1, t: t, n: dn }, ''); }); }
+    }
     var r = await og.apply(this, arguments);
     if (seq !== goSeq) return r;
     if (sw) {
@@ -102,8 +105,12 @@
   };
   addEventListener('popstate', function () {
     if (skip > 0) { skip--; return; }
+    var st = history.state;
+    if (!st) depth = 0; else if (st.lq === 1) depth = st.n || 0;
+    if (window.__laqPopHandled) { window.__laqPopHandled = false; return; } /* index.html رجّع من ملف طبيب/معمل إلى القائمة: لا ترجع للرئيسية */
     if (pushedSheet) { pushedSheet = false; if (oc) oc(); return; }
-    if (pushedTab) { pushedTab = false; window.go(0); }
+    var tt = !st ? 0 : (st.lq === 1 ? st.t : -1);
+    if (tt >= 0 && tt !== window._lt) { popping = true; try { window.go(tt); } finally { popping = false; } }
   });
 
   /* ---------- سحب للتحديث ---------- */

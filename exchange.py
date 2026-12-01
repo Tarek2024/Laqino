@@ -56,9 +56,7 @@ def install(c):
     c.commit()
 
 
-def _int(v, d, lo, hi):
-    try: return max(lo, min(int(v), hi))
-    except (TypeError, ValueError): return d
+from core.helpers import clamp_int as _int  # restructure D2 (was a local copy, AST-identical to products._int)
 
 
 def _num(v, name):

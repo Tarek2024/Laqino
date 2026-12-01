@@ -1,0 +1,2 @@
+# تبعيات تشغيل الخادم فقط — مصدر الحقيقة الوحيد: Dockerfile وكل workflows تثبّت هذا الملف بـ pip install -r.
+cryptography==44.0.0

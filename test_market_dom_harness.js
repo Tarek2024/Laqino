@@ -2,7 +2,7 @@
 // usage: node test_market_dom_harness.js <base> <token|-> <hash> '<steps json>'   step: {js, wait}; helpers in page scope: $$click(textPart), $$find(textPart), $$tags(tag)
 const fs=require('fs'),vm=require('vm'),path=require('path');
 const [,, base, tokenArg, hash0, stepsJson]=process.argv; const token=tokenArg==='-'?'':tokenArg;
-const html=fs.readFileSync(path.join(__dirname,'static','market.html'),'utf8');
+const html=require('./pagesrc').pageText('market');
 const code=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 class N{constructor(t){this.tag=t;this.children=[];this.attrs={};this.ls={};this._t='';this.style={};this.value='';this.disabled=false;this.scrollTop=0;this.scrollHeight=0;this.className='';this.maxlength=''}
  setAttribute(k,v){this.attrs[k]=v;if(k==='class')this.className=v;if(k==='value')this.value=v}
@@ -14,7 +14,7 @@ class N{constructor(t){this.tag=t;this.children=[];this.attrs={};this.ls={};this
 const els={};for(const m of html.matchAll(/id="([^"]+)"/g))els[m[1]]=new N('x');
 const handlers=[];const loc={_h:hash0||'',get hash(){return this._h},set hash(v){this._h=v;setTimeout(()=>handlers.forEach(f=>f()),0)}};
 const errs=[],timers=[];let promptAns=null;
-const ctx={document:{hidden:false,title:'',getElementById:i=>els[i],createElement:t=>new N(t),createTextNode:t=>{const n=new N('#text');n._t=String(t);return n}},
+const ctx={document:{hidden:false,querySelector:()=>null,title:'',getElementById:i=>els[i],createElement:t=>new N(t),createTextNode:t=>{const n=new N('#text');n._t=String(t);return n}},
  localStorage:{getItem:k=>k==='t'?(token||null):null,setItem(){},removeItem(){}},fetch:(u,o)=>fetch(base+u,o),location:loc,history:{length:1,back(){}},
  prompt:()=>promptAns,console,Promise,JSON,Math,String,Date,Object,Array,parseInt,parseFloat,Error,RegExp,Number,setTimeout,clearTimeout,
  setInterval:(f,ms)=>{timers.push(f);return timers.length},clearInterval:i=>{if(timers[i-1])timers[i-1]=null},encodeURIComponent,isNaN};

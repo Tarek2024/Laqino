@@ -21,7 +21,7 @@
 - الصور المرفوعة قبل المرحلة 14 لم تُنظَّف من EXIF.
 
 ## 5. التطبيق
-نسخة احتياطية ← فك الـZIP فوق المشروع ← `python3 release_check.py` ← `python3 test_phase9_release_smoke.py` ← إعادة تشغيل الخادم. لا ترحيل جديد. الرجوع: استرجاع `README.md` و`DEPLOY.md` و`deploy/env.example`، وحذف `VERSION` و`release_check.py` و`test_phase9_release_smoke.py` (لا أثر على التشغيل).
+نسخة احتياطية ← فك الـZIP فوق المشروع ← `python3 release_check.py` ← `python3 tests/test_phase9_release_smoke.py` ← إعادة تشغيل الخادم. لا ترحيل جديد. الرجوع: استرجاع `README.md` و`DEPLOY.md` و`deploy/env.example`، وحذف `VERSION` و`release_check.py` و`test_phase9_release_smoke.py` (لا أثر على التشغيل).
 
 ## 6. الخطوة التالية
 جرّب على جهازك: الإقلاع على Termux أو Docker، ثم الغلاف (م8) وأبلغ بما يظهر. بعدها دفعة 8/2 أو أي بند من القائمة أعلاه.

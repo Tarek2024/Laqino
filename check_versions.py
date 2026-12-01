@@ -14,11 +14,11 @@ CURRENT_DOCS = {
 }
 OUT_OF_SCOPE_DOCS = {"android/README_ANDROID.md"}
 ARCHIVE_EXACT = {
-    "README_HISTORY.md", "PHASE18_HANDOFF.md", "UPDATE-INSTRUCTIONS.txt",
+    "docs/archive/README_HISTORY.md", "docs/archive/PHASE18_HANDOFF.md", "docs/archive/UPDATE-INSTRUCTIONS.txt",
     "docs/ROADMAP.md", "docs/PROJECT_STATUS.md", "docs/CONSOLIDATED_REPORT.md",
-    "CHANGES_PHASE11.md", "PROJECT_REVIEW_PHASE19.md",
-    "RX_AUTO_DISTRIBUTION_PHASE53.md", "TEST_RESULTS_2026-10-23.md", "TEST_RESULTS_PHASE48.md",
-    "BACKUP_AND_ROLLBACK_PHASE48.md", "PATCH_README.txt",
+    "docs/archive/CHANGES_PHASE11.md", "docs/archive/PROJECT_REVIEW_PHASE19.md",
+    "docs/archive/RX_AUTO_DISTRIBUTION_PHASE53.md", "docs/archive/TEST_RESULTS_2026-10-23.md", "docs/archive/TEST_RESULTS_PHASE48.md",
+    "docs/archive/BACKUP_AND_ROLLBACK_PHASE48.md", "docs/archive/PATCH_README.txt",
 }
 ARCHIVE_PREFIXES = (
     "README_UPDATE_PHASE", "BACKUP_AND_ROLLBACK_PHASE",
@@ -29,6 +29,10 @@ OPERATIONAL_DOCS = {
     "CHANGELOG.md", "DEPLOY.md", "PLAN_PHARMACY_DELIVERY.md", "docs/SHOPS_PLAN.md",
     "docs/HOMEPAGE_ASYNC_TESTS.md", "docs/HOMEPAGE_DEBUG_NOTES.md",
     "docs/HOMEPAGE_RELIABILITY.md", "docs/HOMEPAGE_TEST_RUNBOOK.md",
+    "docs/INDEX.md", "docs/WORKFLOW.md",
+    "docs/audit/UNIFICATION-REPORT.md", "docs/audit/OWNER-DECISIONS.md", "docs/audit/INVENTORY-branches.txt",
+    "docs/audit/DATA-SAFETY.md", "docs/audit/RESTRUCTURE-PLAN.md", "docs/audit/SCHEMA-REAL.txt", "docs/audit/FINAL-AUDIT-REPORT.md", "docs/audit/ORIGINALS-COMPARISON.md", "docs/audit/FOUNDATION-REPORT.md", "docs/NOTIFICATIONS.md", "docs/TESTING.md", "docs/DEPLOYMENT.md", "docs/ANDROID.md", "docs/SECURITY.md", "docs/MIGRATIONS.md", "docs/REFACTORING_PLAN.md", "docs/audit/STRUCTURE-CHANGELOG.md", "docs/audit/AUDIT-PROGRESS.md", "docs/audit/UNIFICATION-PLAN.md", "docs/audit/UNIFICATION-LOG.md", "docs/audit/BRANCH-MAPPING.md", "docs/audit/S2-VERIFICATION.md", "docs/audit/PROPOSAL-safe-preview-checks.md", "docs/audit/FEATURE-CATALOG.md",
+    "docs/ARCHITECTURE.md", "docs/ENVIRONMENT.md", "docs/DATABASE.md", "docs/DEVELOPMENT.md", "docs/NEW_DEVELOPER.md", "docs/DELIVERY-NOTES.md",
 }
 
 def classify_doc(relative):

@@ -8,6 +8,9 @@ concurrency:
   group: marketplace-regression-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  LAQINO_WA_VERIFY: "0"   # اختبارات التطوير تسجّل مستخدمين بلا تحقق واتساب؛ الإنتاج يستعمل الافتراضي 1
+
 jobs:
   marketplace-regression:
     runs-on: ubuntu-latest
@@ -18,38 +21,38 @@ jobs:
           python-version: '3.12'
       - name: Install marketplace regression dependencies
         run: |
-          python -m pip install cryptography Pillow playwright
-          python -m playwright install chromium
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
       - name: Compile existing marketplace Python files
-        run: python -m py_compile server.py notif.py fcm.py product_orders.py shop_delivery.py shop_bulk_import.py test_phase90_fcm.py test_phase69_shop_delivery.py test_phase87_product_orders.py test_shop_bulk_import.py test_phase95_account_orders_archive.py test_phase96_delivery_unchanged.py test_phase_marketplace_ad_management.py chat.py test_phase4_chat.py test_registration_account_recovery.py test_phase91_market_ui.py
+        run: python -m py_compile server.py notif.py fcm.py product_orders.py shop_delivery.py shop_bulk_import.py tests/test_phase90_fcm.py tests/test_phase69_shop_delivery.py tests/test_phase87_product_orders.py tests/test_shop_bulk_import.py tests/test_phase95_account_orders_archive.py tests/test_phase96_delivery_unchanged.py tests/test_phase_marketplace_ad_management.py chat.py tests/test_phase4_chat.py tests/test_registration_account_recovery.py tests/test_phase91_market_ui.py
       - name: Compile shop categories module
         run: python -m py_compile shops.py
       - name: Compile shop categories regression tests
-        run: python -m py_compile test_shop_categories.py
+        run: python -m py_compile tests/test_shop_categories.py
       - name: Validate release and service-worker cache version
         run: python check_versions.py
       - name: Run full release readiness checks
         run: python release_check.py
       - name: Run chat privacy and compatibility regression tests (early gate)
-        run: python test_phase4_chat.py
+        run: python tests/test_phase4_chat.py
       - name: Run registration recovery and account activation regression tests
-        run: python test_registration_account_recovery.py
+        run: python tests/test_registration_account_recovery.py
       - name: Run Phase 91 focused UI and marketplace share regression tests
-        run: python test_phase91_market_ui.py
+        run: python tests/test_phase91_market_ui.py
       - name: Run Phase 95 account order archive UI regression
-        run: python test_phase95_account_orders_archive.py
+        run: python tests/test_phase95_account_orders_archive.py
       - name: Run Phase 96 delivery page and lifecycle unchanged regression
-        run: python test_phase96_delivery_unchanged.py
+        run: python tests/test_phase96_delivery_unchanged.py
       - name: Run isolated marketplace regression tests
-        run: python test_phase_marketplace_ad_management.py
+        run: python tests/test_phase_marketplace_ad_management.py
       - name: Run existing marketplace favorites and reports regression tests
-        run: python test_phase8b_listing_social.py
+        run: python tests/test_phase8b_listing_social.py
       - name: Run Phase 90 FCM payload and destination regression tests
-        run: python test_phase90_fcm.py
+        run: python tests/test_phase90_fcm.py
       - name: Run shop-order native push integration regression
-        run: python test_phase69_shop_delivery.py
+        run: python tests/test_phase69_shop_delivery.py
       - name: Run pharmacy product-order push integration regression
-        run: python test_phase87_product_orders.py
+        run: python tests/test_phase87_product_orders.py
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -92,13 +95,13 @@ jobs:
           node-version: '20'
       - name: Install full-project test dependencies
         run: |
-          python -m pip install cryptography openpyxl Pillow playwright
-          python -m playwright install chromium
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
       - name: Compile all project Python modules and test scripts
         run: |
           python - <<'PY'
           import pathlib, py_compile
-          files = sorted(pathlib.Path('.').glob('*.py'))
+          files = sorted(pathlib.Path('.').glob('*.py')) + sorted(pathlib.Path('tests').glob('*.py'))
           for path in files:
               py_compile.compile(str(path), doraise=True)
           print(f"Compiled {len(files)} Python files")
@@ -111,7 +114,7 @@ jobs:
           failed=0
           skipped=0
           : > /tmp/laqino-test-failures.txt
-          for f in test_*.py; do
+          for f in tests/test_*.py; do
             [ -f "$f" ] || continue
             total=$((total+1))
             echo "::group::TEST $f"
@@ -165,13 +168,13 @@ jobs:
           node-version: '20'
       - name: Install full-project test dependencies
         run: |
-          python -m pip install cryptography openpyxl Pillow playwright
-          python -m playwright install chromium
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
       - name: Compile baseline Python modules and test scripts
         run: |
           python - <<'PY'
           import pathlib, py_compile
-          files = sorted(pathlib.Path('.').glob('*.py'))
+          files = sorted(pathlib.Path('.').glob('*.py')) + sorted(pathlib.Path('tests').glob('*.py'))
           for path in files:
               py_compile.compile(str(path), doraise=True)
           print(f"Compiled {len(files)} Python files on main")
@@ -183,7 +186,7 @@ jobs:
           total=0
           failed=0
           : > /tmp/laqino-main-test-failures.txt
-          for f in test_*.py; do
+          for f in test_*.py tests/test_*.py; do
             [ -f "$f" ] || continue
             total=$((total+1))
             echo "::group::BASELINE TEST $f"
@@ -213,17 +216,17 @@ jobs:
           python-version: '3.12'
       - name: Install shop image browser-test dependencies
         run: |
-          python -m pip install cryptography Pillow playwright
-          python -m playwright install chromium
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
       - name: Compile shop image regression tests
-        run: python -m py_compile test_phase68_shop_panel.py test_phase82_shop_images.py test_phase83_shop_identity.py
+        run: python -m py_compile tests/test_phase68_shop_panel.py tests/test_phase82_shop_images.py tests/test_phase83_shop_identity.py
       - name: Test shop dashboard image lazy loading
-        run: python test_phase68_shop_panel.py
+        run: python tests/test_phase68_shop_panel.py
       - name: Test public shop image loading and privacy
-        run: python test_phase82_shop_images.py
+        run: python tests/test_phase82_shop_images.py
       - name: Test shop logo and cover identity
-        run: python test_phase83_shop_identity.py
+        run: python tests/test_phase83_shop_identity.py
       - name: Test admin Excel bulk import for shop items
-        run: python test_shop_bulk_import.py
+        run: python tests/test_shop_bulk_import.py
       - name: Test per-shop categories and safe Excel category inference
-        run: python test_shop_categories.py
+        run: python tests/test_shop_categories.py

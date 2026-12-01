@@ -24,7 +24,7 @@
 - لم يُجرَّب على هاتف حقيقي.
 
 ## 6. التطبيق
-نسخة احتياطية ← فك الـZIP ← `python3 test_phase8b_listing_social.py` ← إعادة تشغيل الخادم. لا ترحيل (الجداول موجودة). الرجوع: استرجاع `server.py` و`Dockerfile` و`market.html` و`admin.html` و`sw.js` القديمة وحذف `lsocial.py`.
+نسخة احتياطية ← فك الـZIP ← `python3 tests/test_phase8b_listing_social.py` ← إعادة تشغيل الخادم. لا ترحيل (الجداول موجودة). الرجوع: استرجاع `server.py` و`Dockerfile` و`market.html` و`admin.html` و`sw.js` القديمة وحذف `lsocial.py`.
 
 ## 7. نتيجة التشغيل الكامل
 73 ملف اختبار، كلها exit 0 في تشغيل نظيف واحد، بلا أي سطر FAIL.
