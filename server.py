@@ -523,16 +523,17 @@ def push_send(endpoint, priv, pub, ttl):
         print("web push request failed:", type(e).__name__, repr(e), file=sys.stderr)
         return 0
 def push_targets(c, oid):
-    """Couriers to wake for an order: approved, covering the region, chose 'online' recently (heartbeat may be stale because the app is closed), enough wallet for the commission, not the customer, not already rejected it. Waking is NOT dispatch: offers/accept still require a fresh heartbeat."""
+    """Couriers to wake for an order: approved, receiving orders (couriers.is_available = the courier's standing choice), covering the region, with a registered push device, enough wallet for the commission, not the customer, not already rejected it.
+    Heartbeat freshness (last_seen) is deliberately NOT a condition: a closed app has no heartbeat. Waking is NOT dispatch: offers/accept still require a fresh heartbeat, which the courier panel resumes by itself when opened."""
     o = c.execute("SELECT customer_id,region_id,commission,search_started_at,created_at FROM delivery_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
     if not o: return []
-    reach = int(time.time()) - int(cfg(c, "push_reach_hours", 12)) * 3600; out = []
-    for r in c.execute("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.last_seen>=? AND cr.user_id!=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ") AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (reach, o["customer_id"], o["region_id"], o["region_id"], oid)).fetchall():
+    out = []
+    for r in c.execute("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ") AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["region_id"], o["region_id"], oid)).fetchall():
         if wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
     nb = neighbor_cover(c, o["region_id"])
     if nb and expansion_open(c, o["region_id"], o["search_started_at"] if o["search_started_at"] > 0 else o["created_at"], int(time.time())):  # المرحلة 64: المناطق المجاورة
         nbl = sorted(nb)
-        for r in c.execute("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.last_seen>=? AND cr.user_id!=? AND cr.region_id IN (%s) AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))" % ",".join("?" * len(nbl)), (reach, o["customer_id"], *nbl, oid)).fetchall():
+        for r in c.execute("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.region_id IN (%s) AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))" % ",".join("?" * len(nbl)), (o["customer_id"], *nbl, oid)).fetchall():
             if r["user_id"] not in out and wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
     return out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
@@ -560,14 +561,15 @@ def can_extend(c, courier_region, o, now=None):
 # ---- Repeating push (phase 17): the wake-up push is re-sent every `push_repeat_secs` (default 25s; 0 = off) while the order is still searching,
 # then ONE final "sweep" push when it is accepted / cancelled / expired so devices drop the alert. The push still carries NO data:
 # sw.js asks /api/push/state how many orders are still waiting for that device's courier and shows or clears the alert accordingly.
+PUSH_WORKERS = 16        # أقصى إرسالات Web Push متزامنة في الجولة الواحدة
 PUSH_MIN_GAP = 5          # seconds, floor for push_repeat_secs (lowered only by tests)
 PUSH_MAX_ROUNDS = 20      # hard cap of repeats per order
 _PUSH_LOOPS, _PUSH_LOCK = {}, threading.Lock()
 def push_pending(c, uid):
     """How many searching orders are currently waiting for this courier (same eligibility as push_targets). Count only, never order data."""
-    cr = c.execute("SELECT region_id,last_seen FROM couriers WHERE user_id=? AND status='approved' AND is_available=1", (uid,)).fetchone()
+    cr = c.execute("SELECT region_id FROM couriers WHERE user_id=? AND status='approved' AND is_available=1", (uid,)).fetchone()  # receiving orders; no last_seen freshness (a closed app has no heartbeat)
     now = int(time.time())
-    if not cr or cr["last_seen"] < now - int(cfg(c, "push_reach_hours", 12)) * 3600: return 0
+    if not cr: return 0
     win = int(cfg(c, "search_timeout", 300)); free = wallet_free(c, uid)[1]; n = 0
     for o in c.execute("SELECT o.commission FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND (o.region_id IN " + COVER + " OR o.region_id IN " + COVER_REV + ") AND (CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>? AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=o.id AND f.courier_id=? AND f.status IN('rejected','lost'))", (uid, cr["region_id"], cr["region_id"], now - win, uid)).fetchall():
         if free >= o["commission"]: n += 1
@@ -579,10 +581,11 @@ def _push_to_users(c, uids, ttl, native=True, kind="order", target=None):
     n = 0
     try:
         priv, pub = vapid_keys(c)
-        for uid in uids:
-            for sub in c.execute("SELECT endpoint FROM push_subs WHERE user_id=?", (uid,)).fetchall():
-                st = push_send(sub["endpoint"], priv, pub, ttl)
-                if st in (404, 410): c.execute("DELETE FROM push_subs WHERE endpoint=?", (sub["endpoint"],)); c.commit()
+        eps = [sub["endpoint"] for uid in uids for sub in c.execute("SELECT endpoint FROM push_subs WHERE user_id=?", (uid,)).fetchall()]
+        from concurrent.futures import ThreadPoolExecutor  # إرسال متوازٍ بدفعات محدودة؛ لا يغيّر من يُوقَظ، والـDB يُلمس من هذا الخيط فقط
+        with ThreadPoolExecutor(max_workers=PUSH_WORKERS) as ex:
+            for ep, st in zip(eps, ex.map(lambda e: push_send(e, priv, pub, ttl), eps)):
+                if st in (404, 410): c.execute("DELETE FROM push_subs WHERE endpoint=?", (ep,)); c.commit()  # اشتراك ميت: تنظيف
                 elif 200 <= st < 300: n += 1
     except Exception as e:
         print("web push failed:", e, file=sys.stderr)
@@ -1422,9 +1425,18 @@ class H(BaseHTTPRequestHandler):
                 if st not in ("approved", "suspended", "rejected"): raise E(400, "حالة غير صالحة")
                 if st == "approved" and c.execute("SELECT COUNT(*) FROM courier_documents WHERE courier_id=? AND kind IN('id_front','id_back')", (int(m[1]),)).fetchone()[0] < 2: raise E(409, "لا يمكن الاعتماد قبل رفع صورة البطاقة (الوجه والظهر)")
                 why = str(rd.get("reason", "")).strip()[:300] if st in ("rejected", "suspended") else ""  # optional note shown to the courier; cleared on approval
+                prev = c.execute("SELECT status,is_available FROM couriers WHERE user_id=?", (int(m[1]),)).fetchone()
                 if not c.execute("UPDATE couriers SET status=?,review_reason=? WHERE user_id=?", (st, why or None, int(m[1]))).rowcount: raise E(404, "غير موجود")
                 c.execute("UPDATE users SET role=? WHERE id=? AND role IN('customer','courier')", ("courier" if st == "approved" else "customer", int(m[1])))
-                audit(c, u["id"], "courier." + st, m[1], {"reason": why} if why else None); c.commit(); return self.send(200, {"ok": True})
+                det = {"reason": why} if why else {}
+                if st == "suspended" and prev and prev["status"] == "approved" and prev["is_available"]:  # الأدمن هو من أوقفه وهو مستقبِل: نسجّل ذلك ليعود مفعّلًا عند إعادة الاعتماد (من ضغط «إيقاف» بنفسه لا يُسجَّل)
+                    c.execute("UPDATE couriers SET is_available=0 WHERE user_id=?", (int(m[1]),)); det["was_receiving"] = 1
+                if st == "approved" and prev and prev["status"] == "suspended" and not prev["is_available"]:
+                    last = c.execute("SELECT detail FROM audit_log WHERE action='courier.suspended' AND target=? ORDER BY id DESC LIMIT 1", (m[1],)).fetchone()
+                    try: was = bool(last and json.loads(last["detail"] or "null") and json.loads(last["detail"]).get("was_receiving"))
+                    except (ValueError, AttributeError): was = False
+                    if was: c.execute("UPDATE couriers SET is_available=1 WHERE user_id=?", (int(m[1]),)); det["receiving_restored"] = 1
+                audit(c, u["id"], "courier." + st, m[1], det or None); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/admin/region-fees":
                 self.need(u, "admin"); d = self.body()
                 try:
@@ -1519,14 +1531,14 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and path in ("/api/courier/heartbeat", "/api/courier/online"):
                 cr = courier(); now = int(time.time()); bd = self.body(); on = bd.get("online") if path.endswith("online") else None
                 if path.endswith("online") and not isinstance(on, bool): raise E(400, "حدد الاتصال true أو false")
-                resume = path.endswith("heartbeat") and bd.get("resume") is True  # app just opened (e.g. from a push): resume presence ONLY if the courier explicitly chose online within the reach window; never auto-connect someone who never pressed connect
-                if on is None and resume and not (cr["last_seen"] > 0 and cr["last_seen"] >= now - int(cfg(c, "push_reach_hours", 12)) * 3600): c.commit(); return self.send(200, {"online": is_online(c, cr)})
-                if on is None: c.execute("UPDATE couriers SET last_seen=? WHERE user_id=?", (now, u["id"]))
+                # {"resume": true} (panel just opened, e.g. from a push) is the same as a plain heartbeat: it refreshes last_seen (the technical connection) whatever its age. is_available (the standing "receiving orders" choice) is never changed here: only /courier/online writes it.
+                if on is None: c.execute("UPDATE couriers SET last_seen=? WHERE user_id=? AND is_available=1", (now, u["id"]))  # الاتصال التقني يتجدد لمن استقباله مفعّل فقط؛ المتوقف لا يُلمس
                 else:
                     c.execute("UPDATE couriers SET is_available=?,last_seen=? WHERE user_id=?", (1 if on else 0, now, u["id"]))
                     if not on: c.execute("UPDATE order_offers SET status='expired',responded_at=? WHERE courier_id=? AND status='offered'", (now, u["id"]))
                     audit(c, u["id"], "courier.online" if on else "courier.offline", str(u["id"]))
-                c.commit(); return self.send(200, {"online": bool(on) if on is not None else bool(cr["is_available"])})
+                cr = c.execute("SELECT * FROM couriers WHERE user_id=?", (u["id"],)).fetchone()
+                c.commit(); return self.send(200, {"online": is_online(c, cr), "receiving": bool(cr["is_available"])})
             if method == "POST" and path == "/api/push/state":  # public on purpose: sw.js cannot read the login token. Keyed by the device's own push endpoint; answers with a COUNT only
                 ep = str(self.body().get("endpoint", "")).strip(); r = c.execute("SELECT user_id FROM push_subs WHERE endpoint=?", (ep,)).fetchone() if 0 < len(ep) <= 600 else None
                 medical = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND kind LIKE 'rx.%'", (r["user_id"],)).fetchone()[0] if r else 0
@@ -1557,12 +1569,12 @@ class H(BaseHTTPRequestHandler):
                 bal, free = wallet_free(c, u["id"]); why = []
                 if cr["status"] != "approved": why.append({"pending": "حسابك قيد المراجعة", "suspended": "حسابك موقوف", "rejected": "طلب انضمامك مرفوض"}[cr["status"]])
                 else:
-                    if not cr["is_available"]: why.append("أنت في وضع غير متصل")
+                    if not cr["is_available"]: why.append("استقبال الطلبات متوقف")
                     elif not is_online(c, cr): why.append("لا توجد إشارة اتصال حديثة من التطبيق")
                     cs = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; need = float(cs.get("commission_value", 0)) if cs.get("commission_type") != "percent" else 0
                     if need > 0 and free < need: why.append("رصيدك غير كافٍ لعمولة الطلبات")
                     if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (cr["region_id"],)).fetchone(): why.append("منطقة تغطيتك غير مفعّلة")
-                return self.send(200, {"status": cr["status"], "online": cr["status"] == "approved" and is_online(c, cr), "balance": bal, "available_balance": free, "reasons": why, "region_id": cr["region_id"],
+                return self.send(200, {"status": cr["status"], "online": cr["status"] == "approved" and is_online(c, cr), "receiving": bool(cr["is_available"]), "balance": bal, "available_balance": free, "reasons": why, "region_id": cr["region_id"],
                     "review_reason": cr["review_reason"] if cr["status"] in ("rejected", "suspended") else None, "user_id": u["id"], "has_avatar": bool(cr["avatar_file_id"]),
                     "has_documents": c.execute("SELECT COUNT(*) FROM courier_documents WHERE courier_id=? AND kind IN('id_front','id_back')", (u["id"],)).fetchone()[0] >= 2})
             if method == "GET" and path == "/api/courier/available":
@@ -1947,7 +1959,7 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/admin/couriers/online":
                 self.need(u, "admin", "staff"); out = []
                 for r in c.execute("SELECT c.*,u.name,u.phone FROM couriers c JOIN users u ON u.id=c.user_id WHERE c.status='approved' ORDER BY c.last_seen DESC").fetchall():
-                    out.append({"user_id": r["user_id"], "name": r["name"], "phone": r["phone"], "region_id": r["region_id"], "is_available": r["is_available"], "last_seen": r["last_seen"], "online": is_online(c, r), "available_balance": wallet_free(c, r["user_id"])[1]})
+                    out.append({"user_id": r["user_id"], "name": r["name"], "phone": r["phone"], "region_id": r["region_id"], "is_available": r["is_available"], "receiving": bool(r["is_available"]), "last_seen": r["last_seen"], "online": is_online(c, r), "available_balance": wallet_free(c, r["user_id"])[1]})
                 return self.send(200, out)
             m = re.fullmatch(r"/api/admin/couriers/(\d+)/wallet", path)
             if method == "GET" and m:  # read-only: one courier's balance, held commission and ledger (admin only)
