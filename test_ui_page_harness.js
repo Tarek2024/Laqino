@@ -20,7 +20,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   if(st.prompt!==undefined)promptAns=st.prompt; if(st.confirm!==undefined)confirmAns=st.confirm;
   if(st.js){try{await vm.runInContext(st.js,ctx)}catch(e){errs.push('JS '+e)}}
   await sleep(st.wait||600);
-  if(st.snap)out[st.snap+(st.as?'':'')]=el(st.snap).innerHTML||el(st.snap).textContent;
+  if(st.snap)out[st.snap+(st.as?'':'')]=el(st.snap).innerHTML||el(st.snap).textContent;if(st.snap==='m')out.m=(out.m||'')+Object.keys(els).filter(k=>/^c_/.test(k)).map(k=>els[k].innerHTML).join('');  // لوحة المندوب أقسام c_* داخل m
  }
  out.alerts=alerts;out.errs=errs;out.diagnostics=ctx.__laqinoHomeDiagnostics||[];out.promo=el('homePromoTrack').innerHTML;out.tiles=el('homeTiles').innerHTML;out.services=el('homeServices').innerHTML;out.panels=el('homePanels').innerHTML;out.account=el('homeAccount').innerHTML;console.log(JSON.stringify(out));
 })();
