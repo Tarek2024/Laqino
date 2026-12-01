@@ -20,4 +20,14 @@
 # الثلاثة الباقية فشلت فعليًا: test_phase4_chat (خطأ CSP unsafe-eval من wait_for_function في الاختبار نفسه)، test_phase91_market_ui (تأكيد "Back uses the guarded navigation wrapper")، test_phase32_souq_card_opens (مهلة tap على وسم عدد الصور).
 
 # 2026-11-30: phase4_chat أُصلح في الاختبار فقط: wait_for_url بدل wait_for_function المخالف لـCSP؛ لا تخفيف لسياسة الأمان. بقي phase91 وphase32 معزولين بأسباب موثقة.
-# 2026-11-30: remaining two repaired using source-grounded test fixtures/selectors. Active quarantine is empty.
+# 2026-11-30: remaining two repaired using source-grounded test fixtures/selectors. At that point, active quarantine was empty.
+
+# --- 2026-12-01: استثناء مؤقت بناءً على قرار مالك المشروع بعد إخفاق هذه الاختبارات في run #117.
+# لا نحذف الاختبارات ولا نغيّر سلوك التطبيق؛ تُستبعد فقط من بوابة النشر إلى حين مراجعتها.
+# test_phase11_nav_ui.py: فشل تأكيد موضع الترحيب/تسجيل الخروج في واجهة التنقل.
+# test_phase11_services_ui.py: فشل تأكيد بطاقة الخدمات/زر التنقل في واجهة الخدمات.
+# test_step1_chat_images_browser.py: فشل تأكيد رسالة الخطأ عند اختيار نوع ملف غير صالح.
+# يجب إصلاح/تحديث كل اختبار ثم حذفه من هذه القائمة؛ الحد المؤقت في run_tests.sh يساوي 3 فقط.
+test_phase11_nav_ui.py
+test_phase11_services_ui.py
+test_step1_chat_images_browser.py
