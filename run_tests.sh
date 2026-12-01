@@ -32,7 +32,7 @@ for f in tests/test_*.py; do
   timeout 180s python3 "$f"
   rc=$?
   if [ "$rc" -ne 0 ]; then
-    failed=$((failed+1)); printf '%s (exit %s)\\n' "$f" "$rc" | tee -a "$failures"
+    failed=$((failed+1)); printf '%s (exit %s)\n' "$f" "$rc" | tee -a "$failures"
   fi
 done
 echo "TOTAL=$total FAILED=$failed QUARANTINED=$quarantined"
