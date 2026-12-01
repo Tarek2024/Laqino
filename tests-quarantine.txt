@@ -28,6 +28,3 @@
 # test_phase11_services_ui.py: فشل تأكيد بطاقة الخدمات/زر التنقل في واجهة الخدمات.
 # test_step1_chat_images_browser.py: فشل تأكيد رسالة الخطأ عند اختيار نوع ملف غير صالح.
 # يجب إصلاح/تحديث كل اختبار ثم حذفه من هذه القائمة؛ الحد المؤقت في run_tests.sh يساوي 3 فقط.
-test_phase11_nav_ui.py
-test_phase11_services_ui.py
-test_step1_chat_images_browser.py
