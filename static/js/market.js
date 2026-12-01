@@ -191,7 +191,7 @@ function shrinkImg(file, cb, fail) {  // تصغير في المتصفح (حتى 
   rd.readAsDataURL(file);
 }
 function chatView(id) {
-  var app = $("app"), last = 0, title = h("h2", {class: "chat-listing-title"}), listingLink = h("a", {class: "chat-listing-link", text: "عرض الإعلان"}), context = h("div", {class: "chat-context"}), note = h("div", {class: "m chat-note"}), list = h("div", {class: "msgs chat-messages"}), inp = h("textarea", {class: "chat-input", maxlength: "1000", "aria-label": "اكتب رسالة", placeholder: "اكتب رسالتك هنا…"}), blockBtn = h("button", {text: "حظر"}), th = null;
+  var app = $("app"), last = 0, title = h("h2", {class: "chat-listing-title"}), listingLink = h("a", {class: "chat-listing-link", text: "عرض الإعلان"}), context = h("div", {class: "chat-context"}), note = h("div", {class: "m chat-note"}), reportNotice = h("div", {class: "m chat-report-notice", "aria-live": "polite"}), list = h("div", {class: "msgs chat-messages"}), inp = h("textarea", {class: "chat-input", maxlength: "1000", "aria-label": "اكتب رسالة", placeholder: "اكتب رسالتك هنا…"}), blockBtn = h("button", {text: "حظر"}), th = null;
   app.textContent = ""; app.appendChild(h("a", {class: "back", onclick: function () { location.hash = "#/chats"; }, text: "→ محادثاتي"}));
   if (!TOKEN) { app.appendChild(needLogin()); return; }
   function add(ms) { ms.forEach(function (m) { last = Math.max(last, m.id); var b = h("div", {class: "msg" + (m.mine ? " mine" : "")}); if (m.body) b.appendChild(h("span", {text: m.body})); if (m.image) chatImg(id, m.id, b); list.appendChild(b); }); if (ms.length) list.scrollTop = list.scrollHeight; }
@@ -199,7 +199,7 @@ function chatView(id) {
   function load() { return api("/api/chats/" + id + "?after=" + last).then(function (r) { state(r.data.thread); add(r.data.messages); }).catch(function (e) { note.textContent = e.message; }); }
   var send = h("button", {class: "pri", text: "إرسال", onclick: function () { var v = inp.value.trim(); if (!v) return; api("/api/chats/" + id + "/messages", {method: "POST", body: {text: v}}).then(function () { inp.value = ""; note.textContent = ""; return load(); }).catch(function (e) { note.textContent = e.message; }); }});
   blockBtn.addEventListener("click", function () { api("/api/chats/" + id + "/block", {method: "POST", body: {block: !(th && th.blocked_by_me)}}).then(load).catch(function (e) { note.textContent = e.message; }); });
-  var rep = h("button", {text: "إبلاغ", onclick: function () { var why = window.prompt("سبب البلاغ"); if (!why) return; api("/api/chats/" + id + "/report", {method: "POST", body: {reason: why}}).then(function () { note.textContent = "تم إرسال البلاغ للإدارة"; }).catch(function (e) { note.textContent = e.message; }); }});
+  var rep = h("button", {text: "إبلاغ", onclick: function () { var why = window.prompt("سبب البلاغ"); if (!why) return; reportNotice.textContent = "جارٍ إرسال البلاغ…"; api("/api/chats/" + id + "/report", {method: "POST", body: {reason: why}}).then(function () { reportNotice.textContent = "تم إرسال البلاغ للإدارة"; }).catch(function (e) { reportNotice.textContent = e.message; }); }});
   var file = h("input", {type: "file", accept: "image/jpeg,image/png,image/*", style: "display:none", "aria-label": "اختر صورة"});
   var pic = h("button", {text: "📷 صورة", onclick: function () { file.click(); }});
   file.addEventListener("change", function () {
@@ -210,7 +210,7 @@ function chatView(id) {
       api("/api/chats/" + id + "/images", {method: "POST", body: {data: b64, text: cap}}).then(function () { inp.value = ""; note.textContent = ""; return load(); }).catch(function (e) { note.textContent = e.message; }).then(function () { pic.disabled = false; });
     }, function (m) { note.textContent = m; pic.disabled = false; });
   });
-  context.appendChild(title); context.appendChild(listingLink); app.appendChild(context); [list, inp, h("div", {class: "row chat-actions"}, [send, pic, file, blockBtn, rep]), note].forEach(function (e) { app.appendChild(e); });
+  context.appendChild(title); context.appendChild(listingLink); app.appendChild(context); [list, inp, h("div", {class: "row chat-actions"}, [send, pic, file, blockBtn, rep]), note, reportNotice].forEach(function (e) { app.appendChild(e); });
   load(); poll = setInterval(function () { if (!document.hidden) load(); }, 5000);
 }
 function detail(id) {
