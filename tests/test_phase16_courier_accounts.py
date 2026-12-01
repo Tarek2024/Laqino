@@ -72,8 +72,8 @@ rv(b, "suspended", reason="مخالفة")  # (not approved yet: still allowed by
 r = ui(b, [{"snap": "m"}])
 ok("suspended screen: reason shown, no re-apply button, sign-out present", "مخالفة" in r["m"] and "موقوف" in r["m"] and "تقديم طلب جديد" not in r["m"] and "signOut()" in r["m"])
 rv(b, "approved")
-r = ui(b, [{"snap": "m"}])
-ok("approved => dashboard + sign-out button", "الرصيد" in r["m"] and "signOut()" in r["m"] and not r["errs"])
+r = ui(b, [{"snap": "m"}, {"snap": "c_bal", "wait": 300}])  # اللوحة صارت أقسامًا: الرصيد داخل بطاقة c_bal
+ok("approved => dashboard + sign-out button", "الرصيد" in r["c_bal"] and "signOut()" in r["m"] and not r["errs"])
 r = ui(b, [{"js": "signOut()", "wait": 800}, {"snap": "m"}])
 ok("sign-out returns to the login form", 'id="x_ph"' in r["m"] and not r["errs"])
 ok("sign-out revoked the server session", call("GET", "/me", None, b)[0] == 401)
