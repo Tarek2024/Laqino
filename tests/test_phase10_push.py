@@ -42,7 +42,7 @@ cust = user("01077777777")
 for t in (A, B, C, D, E): call("POST", "/courier/online", {"online": True}, t)
 call("POST", "/courier/online", {"online": False}, C)           # C chose offline
 q("UPDATE couriers SET last_seen=? WHERE user_id=?", int(time.time()) - 3600, ai)  # A: app closed an hour ago (stale heartbeat) — must still be woken
-q("UPDATE couriers SET last_seen=? WHERE user_id=?", int(time.time()) - 86400, di)  # D: last online yesterday — beyond reach window
+q("UPDATE couriers SET last_seen=? WHERE user_id=?", int(time.time()) - 86400, di)  # D: last online yesterday — the old 12h reach window no longer applies
 # --- الاشتراك
 ok("subscribe requires approved courier (customer 403)", call("POST", "/courier/push/subscribe", {"endpoint": "http://127.0.0.1:8796/x"}, cust)[0] == 403)
 ok("unapproved courier cannot subscribe (403)", sub(F, "f") == 403)
@@ -62,8 +62,8 @@ def wait(n, t=4):
     time.sleep(.3)
 st, o = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust); wait(2)
 paths = sorted(h[0] for h in HITS)
-ok("new order wakes eligible A (stale heartbeat) and B only", paths == ["/a", "/b"])
-ok("not woken: C offline-by-choice, D beyond 12h, E no balance, F unapproved", not {"/c", "/d", "/e", "/f"} & set(paths))
+ok("new order wakes every receiving courier regardless of heartbeat age (A 1h, B fresh, D 24h)", paths == ["/a", "/b", "/d"])
+ok("not woken: C stopped receiving by choice, E no balance, F unapproved", not {"/c", "/e", "/f"} & set(paths))
 h = [x for x in HITS if x[0] == "/a"][0]
 ok("push has empty body (no order data) and TTL/urgency headers", h[2] == b"" and h[1]["Ttl"] == "300" and h[1]["Urgency"] == "high")
 auth = h[1]["Authorization"]; tok, key = auth[len("vapid t="):].split(", k=")
@@ -75,9 +75,9 @@ claims = json.loads(pad(bd))
 ok("VAPID JWT signature verifies with the advertised public key", valid and json.loads(pad(hd))["alg"] == "ES256")
 ok("JWT aud = push origin, exp within 12h, key matches /push/key", claims["aud"] == "http://127.0.0.1:8796" and 0 < claims["exp"] - time.time() <= 12 * 3600 + 5 and key == call("GET", "/courier/push/key", None, A)[1]["key"])
 ok("woken courier is NOT dispatch-eligible while heartbeat stale (no offer, 403 accept)", call("GET", "/courier/available", None, A)[1] == [] and call("POST", f"/courier/orders/{o['id']}/accept", None, A)[0] == 403)
-ok("opening app (resume) with stale heartbeat but explicit online within 12h restores presence", call("POST", "/courier/heartbeat", {"resume": True}, A)[0] == 200 and call("GET", "/courier/status", None, A)[1]["online"] is True)
-ok("resume does NOT connect a courier who never pressed connect (last_seen=0)", (q("UPDATE couriers SET last_seen=0 WHERE user_id=?", bi), call("POST", "/courier/heartbeat", {"resume": True}, B), call("GET", "/courier/status", None, B)[1]["online"])[2] is False)
-ok("resume does NOT revive a courier last online >12h ago", (q("UPDATE couriers SET last_seen=? WHERE user_id=?", int(time.time()) - 86400, bi), call("POST", "/courier/heartbeat", {"resume": True}, B), call("GET", "/courier/status", None, B)[1]["online"])[2] is False)
+ok("opening app (resume) with stale heartbeat restores the technical connection of a receiving courier", call("POST", "/courier/heartbeat", {"resume": True}, A)[0] == 200 and call("GET", "/courier/status", None, A)[1]["online"] is True)
+ok("resume reconnects a receiving courier even if last_seen is >12h old or 0 (no connect button needed)", (q("UPDATE couriers SET last_seen=0 WHERE user_id=?", di), call("POST", "/courier/heartbeat", {"resume": True}, D), call("GET", "/courier/status", None, D)[1]["online"])[2] is True)
+ok("resume NEVER re-enables a courier who stopped receiving (is_available stays 0)", (call("POST", "/courier/heartbeat", {"resume": True}, C), q("SELECT is_available FROM couriers WHERE user_id=?", ci)[0][0], call("GET", "/courier/status", None, C)[1]["receiving"])[1:] == (0, False))
 call("POST", "/courier/online", {"online": True}, B)
 ok("after the courier opens the app (heartbeat) the order is offered", o["id"] in [x["id"] for x in call("GET", "/courier/available", None, A)[1]])
 ok("push audit recorded", q("SELECT COUNT(*) FROM audit_log WHERE action='push.order'")[0][0] == 1)
@@ -86,7 +86,7 @@ call("POST", f"/courier/orders/{o['id']}/reject", None, A); call("POST", "/couri
 HITS.clear(); GONE.add("/b"); call("POST", f"/delivery/orders/{o['id']}/retry", None, cust); wait(2)
 ok("retry-search wakes again; 410 from push service removes dead subscription", "/b" in [x[0] for x in HITS] and not q("SELECT 1 FROM push_subs WHERE endpoint LIKE '%/b'"))
 HITS.clear(); q("UPDATE order_offers SET status='rejected' WHERE order_id=? AND courier_id=?", o["id"], ai); q("DELETE FROM order_offers WHERE order_id=?", o["id"]); server.push_new_order(o["id"]); wait(1)
-ok("courier without subscription/with removed sub is skipped; A woken again after offers cleared", [x[0] for x in HITS] == ["/a"])
+ok("courier without subscription/with removed sub is skipped; A (and receiving D) woken again after offers cleared", sorted(x[0] for x in HITS) == ["/a", "/d"])
 q("UPDATE delivery_orders SET status='cancelled'"); HITS.clear(); server.push_new_order(o["id"]); time.sleep(.5)
 ok("no push for an order that is no longer searching", HITS == [])
 # courier who is also the customer is not pushed for own order

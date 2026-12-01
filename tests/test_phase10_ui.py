@@ -41,12 +41,12 @@ r3b = page("index", cu, [{"js": "mt='dr';go(4)", "wait": 800}, {"js": f"document
 oid = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "aaa", "dropoff_text": "bbb", "request_key": "ui1"}, cu)[1]["id"]
 r = page("index", cu, [{"js": "go(3)", "snap": "v", "wait": 1000}]); ok("customer sees order, status 'searching', no code yet", "#%d" % oid in r["v"] and "بنبحث عن مندوب" in r["v"] and "رمز التسليم" not in r["v"] and not r["errs"])
 # --- المندوب
-r = page("courier", cr, [{"js": "load()", "snap": "m", "wait": 800}]); ok("courier page offline by default with connect button", "غير متصل" in r["m"] and "اتصل بالشبكة" in r["m"])
-r = page("courier", cr, [{"js": "setOn(true)", "snap": "m", "wait": 1200}]); ok("after connect: online, offer shown with accept/reject, no address", "متصل" in r["m"] and "acc(%d)" % oid in r["m"] and "rej(%d)" % oid in r["m"] and "aaa" not in r["m"] and not r["errs"])
-r = page("courier", cr, [{"js": f"acc({oid})", "snap": "m", "wait": 1200}]); ok("accept via UI shows order with addresses and next step", "aaa" in r["m"] and "bbb" in r["m"] and "fare(%d)" % oid in r["m"] and "heading_pickup" not in r["m"])
+r = page("courier", cr, [{"js": "load()", "wait": 800, "snap": "c_top"}, {"snap": "c_avail", "wait": 10}]); ok("courier page: receiving ON by default, shown separately from technical connection, button label 'استقبال الطلبات'", "استقبال الطلبات: <b class=\"ok\">مفعّل" in r["c_top"] and "الاتصال التقني" in r["c_top"] and "استقبال الطلبات: مفعّل</button>" in r["c_top"] and "اتصل بالشبكة" not in r["c_top"] and "قطع الاتصال" not in r["c_top"])
+r = page("courier", cr, [{"js": "load()", "wait": 1200, "snap": "c_avail"}, {"snap": "c_top", "wait": 10}]); ok("opening panel resumes connection by itself: connected, offer shown with accept/reject, no address, no connect press", "متصل" in r["c_top"] and "acc(%d)" % oid in r["c_avail"] and "rej(%d)" % oid in r["c_avail"] and "aaa" not in r["c_avail"] and not r["errs"])
+r = page("courier", cr, [{"js": f"acc({oid})", "snap": "c_act", "wait": 1500}]); ok("accept via UI shows order with addresses and next step", "aaa" in r["c_act"] and "bbb" in r["c_act"] and "fare(%d)" % oid in r["c_act"] and "heading_pickup" not in r["c_act"])
 fare_ok(oid)
 for to in ("heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation"): call("POST", f"/courier/orders/{oid}/status", {"to": to}, cr)
 code = call("GET", "/delivery/orders", None, cu)[1][0]["delivery_code"]
 r = page("index", cu, [{"js": "go(3)", "snap": "v", "wait": 1000}]); ok("customer UI shows delivery code during handover", code in r["v"])
-r = page("courier", cr, [{"js": "load()", "snap": "m", "wait": 800}]); ok("courier UI offers handover input, never shows the code", "hov(%d)" % oid in r["m"] and code not in r["m"])
+r = page("courier", cr, [{"js": "load()", "snap": "c_act", "wait": 1200}]); ok("courier UI offers handover input, never shows the code", "hov(%d)" % oid in r["c_act"] and code not in r["c_act"])
 print("ALL OK")
