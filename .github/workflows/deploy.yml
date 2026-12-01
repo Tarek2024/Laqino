@@ -18,7 +18,9 @@ env:
 jobs:
   test:
     name: Full test gate (deploy is blocked on any failure)
-    runs-on: ubuntu-latest
+    # Playwright 1.52.0 does not support Chromium on ubuntu-26.04 yet.
+    # Pin CI to the supported Ubuntu 24.04 image until Playwright is upgraded.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
