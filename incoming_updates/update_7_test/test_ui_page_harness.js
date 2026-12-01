@@ -1,0 +1,26 @@
+// Generic fake-DOM harness: runs a static page's real <script> in node against a live server. NOT a browser (no layout/CSS/real clicks).
+// usage: node test_ui_page_harness.js <page> <base> <token> '<steps json>'   step: {js, prompt, confirm, snap}
+const fs=require('fs'),vm=require('vm'),path=require('path');
+const [,, page, base, token, stepsJson]=process.argv;
+const html=require('./pagesrc').pageText(page);
+const code=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const els={};const el=i=>els[i]||(els[i]={value:'',innerHTML:'',textContent:'',hidden:false,className:'',checked:false,files:[],options:[],dataset:{},style:{},querySelectorAll:()=>[],addEventListener(){},scrollIntoView(){},setAttribute(){},getAttribute(){return null},closest(){return null},querySelector(){return null},insertAdjacentHTML(){},remove(){}});
+let promptAns=null,confirmAns=true;const alerts=[],errs=[];
+const store=t=>({getItem:k=>(k==='t'||k==='at')?(token||null):(k==='rg'?'3':null),setItem(){},removeItem(){}});
+const ctx={document:{hidden:false,activeElement:{tagName:'BODY'},querySelectorAll:()=>[],getElementById:el,body:{},addEventListener(){},querySelector:()=>el('q')},localStorage:store(),sessionStorage:store(),
+ fetch:(u,o)=>fetch(base+u,o),alert:x=>alerts.push(String(x)),confirm:()=>confirmAns,prompt:()=>promptAns,console,Promise,JSON,Math,String,Date,Object,Array,parseFloat,setTimeout,clearTimeout,setInterval:()=>0,clearInterval:()=>{},Set,navigator:{},URL,URLSearchParams,location:{hash:'',pathname:'/',search:''},history:{replaceState(){},pushState(){}},MutationObserver:class{observe(){}disconnect(){}}};
+ctx.window=ctx;vm.createContext(ctx);
+if(/data-pd="shop"/.test(html)){ctx.document.currentScript={dataset:{pd:'shop'}};try{vm.runInContext(fs.readFileSync(path.join(__dirname,'static','pdelivery.js'),'utf8'),ctx)}catch(e){console.error('PDLOAD '+e)}ctx.document.currentScript=null}  // م82: المكتبة المشتركة لصفحة المحل
+process.on('unhandledRejection',e=>errs.push(String(e)));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ try{vm.runInContext(code,ctx)}catch(e){errs.push('LOAD '+e)}
+ await sleep(500);const out={};
+ for(const st of JSON.parse(stepsJson||'[]')){
+  if(st.prompt!==undefined)promptAns=st.prompt; if(st.confirm!==undefined)confirmAns=st.confirm;
+  if(st.js){try{await vm.runInContext(st.js,ctx)}catch(e){errs.push('JS '+e)}}
+  await sleep(st.wait||600);
+  if(st.snap)out[st.snap+(st.as?'':'')]=el(st.snap).innerHTML||el(st.snap).textContent;if(st.snap==='m')out.m=(out.m||'')+Object.keys(els).filter(k=>/^c_/.test(k)).map(k=>els[k].innerHTML).join('');  // لوحة المندوب أقسام c_* داخل m
+ }
+ out.alerts=alerts;out.errs=errs;out.diagnostics=ctx.__laqinoHomeDiagnostics||[];out.promo=el('homePromoTrack').innerHTML;out.tiles=el('homeTiles').innerHTML;out.services=el('homeServices').innerHTML;out.panels=el('homePanels').innerHTML;out.account=el('homeAccount').innerHTML;console.log(JSON.stringify(out));
+})();
