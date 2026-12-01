@@ -13,7 +13,7 @@ env:
 
 jobs:
   marketplace-regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -83,7 +83,7 @@ jobs:
   full-project-regression:
     name: Full project regression suite (diagnostic, non-blocking)
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -154,7 +154,7 @@ jobs:
   baseline-main-regression:
     name: Baseline regression suite (main, diagnostic, non-blocking)
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -207,7 +207,7 @@ jobs:
 
   shop-image-regression:
     name: Shop image loading and identity regression
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
