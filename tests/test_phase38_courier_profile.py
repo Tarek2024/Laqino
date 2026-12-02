@@ -133,7 +133,7 @@ with sync_playwright() as p:
     ok("new comment shown in profile", "تأخر شوية لكن محترم" in pg.inner_text("#cpv")); pg.keyboard.press("Escape")
     pg.evaluate("go(3)"); pg.wait_for_selector("text=طلباتي")
     # لوحة المندوب: كارت الصورة + تغيير
-    cp = page(cu); cp.goto(BASE + "/courier.html"); cp.wait_for_selector(".pfc")
+    cp = page(cu); cp.goto(BASE + "/courier.html"); cp.wait_for_selector(".pfc"); cp.wait_for_selector(".pfc .av img", timeout=8000)
     ok("courier sees profile card with photo", cp.locator(".pfc .av img").count() == 1 and "تغيير الصورة الشخصية" in cp.inner_text(".pfc"))
     import io; from PIL import Image
     pth = _T + "/new.png"; Image.new("RGB", (900, 700), "green").save(pth)
