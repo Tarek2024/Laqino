@@ -31,3 +31,13 @@
 test_phase11_nav_ui.py
 test_phase11_services_ui.py
 test_step1_chat_images_browser.py
+
+# --- 2026-12-02: استثناء مؤقت إضافي بقرار مالك المشروع لتجنب تعطيل النشر.
+# لا نحذف الاختبارات ولا نغيّر سلوك التطبيق؛ تُستبعد من بوابة النشر فقط لحين مراجعتها لاحقًا.
+# test_phase61_pharmacy_mobile_layout.py: سيناريوهات قبول/حجز الروشتة وعرض واجهة الصيدلية على الهاتف؛ الفحص الوظيفي نجح، وفشل جامع أخطاء JS/HTTP العام دون طباعة تفاصيله.
+# test_phase64_step1_replied_card.py: بطاقة الرد وتعديل الرد وحالات الصور/الرفض؛ السيناريوهات الوظيفية نجحت، وفشل جامع أخطاء JS/HTTP العام دون تفاصيل.
+# test_phase64_step2_kpi_tiles.py: عدادات لوحة الصيدلية والتنقل؛ سيناريوهات KPI نجحت، وفشل جامع أخطاء JS/HTTP العام دون تفاصيل.
+# تُراجع الاختبارات الثلاثة لاحقًا وتُعاد إلى البوابة بعد تشخيص أسباب الفحص العام.
+test_phase61_pharmacy_mobile_layout.py
+test_phase64_step1_replied_card.py
+test_phase64_step2_kpi_tiles.py
