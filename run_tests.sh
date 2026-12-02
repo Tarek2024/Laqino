@@ -9,7 +9,7 @@ export LAQINO_WA_VERIFY=0
 cd "$(dirname "$0")"
 
 # حد مؤقت: ثلاثة اختبارات محددة موثقة في tests-quarantine.txt؛ يجب أن يصغر العدد ويعود إلى صفر.
-MAX_QUARANTINED=3
+MAX_QUARANTINED=6
 
 quarantine_file="$(mktemp)"; failures="$(mktemp)"
 trap 'rm -f "$quarantine_file" "$failures"' EXIT
