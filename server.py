@@ -8,6 +8,7 @@ from urllib.parse import urlparse, parse_qs, quote
 from urllib.request import urlopen
 from urllib.error import HTTPError, URLError
 import market
+import community
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
 from core.helpers import (
     E, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
@@ -298,7 +299,8 @@ def init(admin_phone=None, admin_pw=None):
         c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', (key, value))
     c.execute('CREATE INDEX IF NOT EXISTS ix_providers_region_distribution ON providers(region_id,status,distribution_enabled)')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_order_reqkey ON delivery_orders(customer_id,request_key) WHERE request_key IS NOT NULL')
-    market.migrate(c, DB)  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent
+    market.migrate(c, DB)
+    community.migrate(c)  # مجتمع «لاقينو الريف»: جداول community_ إضافية وأعلام مقفولة افتراضيًا  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent
     # إصلاح إضافي آمن: أضف/صحّح حقل السعر في كل تصنيفات الملابس داخل السوق،
     # بما فيها التصنيفات التي أنشأتها الإدارة يدويًا بعد تشغيل النظام.
     # التغيير لا يلمس التصنيفات الأخرى أو الإعلانات أو الحقول غير المرتبطة بالسعر.
@@ -950,6 +952,7 @@ class H(BaseHTTPRequestHandler):
             if bulk_import.handle(self, c, u, method, path, q): return
             if domains.regions.handle(self, c, u, method, path, q): return
             if domains.features.handle(self, c, u, method, path, q): return
+            if community.handle(self, c, u, method, path, q): return  # مجتمع «لاقينو الريف» (/api/community/* و /api/admin/community/*)
             if method == "POST" and path == "/api/verify/start":  # customer asks for a code to send to Laqino's WhatsApp
                 d = self.body(); ph, purpose = str(d.get("phone", "")), str(d.get("purpose", "register"))
                 if not PHONE.match(ph) or purpose not in ("register", "reset"): raise E(400, "رقم الهاتف غير صحيح")
