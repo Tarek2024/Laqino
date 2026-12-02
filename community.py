@@ -798,6 +798,7 @@ def r_me(c, ctx, user, body, q):
         badges.append("area_lead")
     out = {"nickname": m["nickname"], "title": m["title"], "trust": trust_total(c, m["id"]), "stage": m["stage"],
            "id_status": m["id_status"], "gender": m["gender"], "area_id": m["area_id"],
+           "area_status": scalar(c, "SELECT status FROM community_areas WHERE id=?", (m["area_id"],)),
            "invites_left": _invites_left(c, m), "badges": badges,
            "stats": {"ops": w, "vouches": vouches, "reports": reps}}
     if m["status"] == "suspended" and m["suspended_until"]:
@@ -1228,7 +1229,10 @@ def r_penalties_mine(c, ctx, user, body, q):
     hrs = setting_int(c, "community_appeal_hours")
     out = []
     for p in rows(c, "SELECT id,kind,days,reason,status,created_at FROM community_penalties WHERE member_id=? ORDER BY id DESC", (m["id"],)):
-        p["appeal_open_until"] = _iso(_parse(p["created_at"]) + timedelta(hours=hrs))
+        end = _parse(p["created_at"]) + timedelta(hours=hrs)
+        p["appeal_open_until"] = _iso(end)
+        p["appealed"] = bool(scalar(c, "SELECT 1 FROM community_appeals WHERE penalty_id=?", (p["id"],)))
+        p["appealable"] = bool(p["status"] == "active" and NOW() <= end and not p["appealed"])
         out.append(p)
     return 200, out
 
@@ -1311,6 +1315,8 @@ def a_areas(c, ctx, user, body, q):
         out = [a for a in out if a["id"] in mine]
     for a in out:
         a["members"] = scalar(c, "SELECT COUNT(*) FROM community_members WHERE area_id=?", (a["id"],))
+        a["ops_week"] = scalar(c, "SELECT COUNT(*) FROM community_requests WHERE area_id=? AND status='confirmed' AND confirmed_at>=?",
+                               (a["id"], _iso(NOW() - timedelta(days=7))))
     return 200, out
 
 

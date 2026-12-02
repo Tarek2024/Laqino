@@ -17,6 +17,9 @@ const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const T = () => { try { return localStorage.getItem('t') || ''; } catch (e) { return ''; } };
 
+const CAT_AR = { road: 'في السكة', market: 'هات من السوق', lost: 'حاجة ضاعت', small_errand: 'مشوار صغير', home_repair: 'تصليح بيت' };
+const FIELD_AR = { where: 'فين', note: 'ملاحظة', what: 'إيه', when: 'إمتى' };
+const catAr = k => CAT_AR[k] || k || '';
 let ME = null;        // بيانات العضو من GET /me
 let TEMPLATES = null; // قوالب النشر
 let CUR_CAT = '';     // فلتر الفئة الحالي في الرئيسية
@@ -133,7 +136,7 @@ const renderJoin = () => {
   <div class="crd">
     <p class="mut" style="text-align:center;font-weight:700;margin:0 0 10px">رصيدك هنا مش فلوس، رصيدك ثقتك</p>
     <h2>عندك دعوة؟</h2>
-    <div class="fld"><label for="j-code">كود الدعوة</label><input class="inp" id="j-code" placeholder="LQ-XXXX" autocomplete="off" dir="ltr" style="text-align:left"></div>
+    <div class="fld"><label for="j-code">كود الدعوة</label><input class="inp" id="j-code" placeholder="اكتب كود الدعوة (٨ حروف وأرقام)" autocomplete="off" dir="ltr" style="text-align:left"></div>
     <div class="fld"><label for="j-nick">الكنية اللي هتظهر للناس</label><input class="inp" id="j-nick" value="${esc(suggestNick())}"><div class="hint">اقتراح، تقدر تغيّره — الكنية بس اللي تظهر، ممنوع أسماء أو أرقام تليفون.</div></div>
     <div class="fld"><label for="j-gender">النوع (اختياري — مطلوب لطلبات «حريمي بس»)</label>
       <select class="sel" id="j-gender"><option value="">مش هقول</option><option value="m">راجل</option><option value="f">ست</option></select></div>
@@ -153,6 +156,7 @@ const renderJoin = () => {
       if (gender) b.gender = gender;
       const r = await api('/join', b);
       ME = r.member || r;
+      try { ME = await api('/me'); } catch (e) { }
       toast('أهلاً بيك في الدايرة يا ' + (ME.nickname || ''), 'ok');
       location.hash = '#/home';
     } catch (e) { toast(String(e), 'err'); }
@@ -224,7 +228,7 @@ const catChips = () => {
   const cats = [];
   (TEMPLATES || []).forEach(t => { if (t.category && !cats.some(c => c.name === t.category)) cats.push({ name: t.category, wo: !!t.women_only }); });
   return `<div class="cmn-chips"><button class="chip${CUR_CAT === '' ? ' on' : ''}" data-act="cat" data-v="">الكل</button>` +
-    cats.map(c => `<button class="chip${c.wo ? ' wo' : ''}${CUR_CAT === c.name ? ' on' : ''}" data-act="cat" data-v="${esc(c.name)}">${esc(c.name)}</button>`).join('') + '</div>';
+    cats.map(c => `<button class="chip${c.wo ? ' wo' : ''}${CUR_CAT === c.name ? ' on' : ''}" data-act="cat" data-v="${esc(c.name)}">${esc(catAr(c.name))}</button>`).join('') + '</div>';
 };
 const reqCard = r => `
   <article class="crd" data-act="open-req" data-id="${esc(r.id)}" style="cursor:pointer">
@@ -234,7 +238,7 @@ const reqCard = r => `
     </div>
     ${r.summary ? `<p class="req-desc">${esc(r.summary)}</p>` : ''}
     <div class="tagrow">
-      <span class="tag">${esc(r.category || '')}</span>
+      <span class="tag">${esc(catAr(r.category))}</span>
       ${r.budget ? `<span class="tag warn">${esc(r.budget)} جنيه</span>` : ''}
       ${r.title_rank ? `<span class="tag ok">✔ ${esc(r.title_rank)}</span>` : ''}
       ${r.status && r.status !== 'open' ? statusTag(r.status) : ''}
@@ -372,20 +376,21 @@ const renderDetail = async id => {
   let r;
   try { r = CUR_REQ = await api('/requests/' + id); } catch (e) { el('m').innerHTML = emptyBox('📡', String(e)); return; }
   const mine = !!r.is_mine;
-  const canAccept = ME && ME.id_status === 'approved' && !mine && r.status === 'open';
+  const canAccept = ME && ME.id_status === 'approved' && ME.area_status !== 'collecting' && !mine && r.status === 'open';
   const dataRows = r.data && typeof r.data === 'object'
-    ? Object.entries(r.data).map(([k, v]) => `<p class="req-desc"><small class="mut">${esc(k)}:</small> ${esc(typeof v === 'object' ? '[صورة]' : v)}</p>`).join('') : '';
+    ? Object.entries(r.data).map(([k, v]) => `<p class="req-desc"><small class="mut">${esc(FIELD_AR[k] || ((TEMPLATES || []).flatMap(t => t.fields || []).find(f => f.key === k) || {}).label || k)}:</small> ${esc(typeof v === 'object' ? '[صورة]' : v)}</p>`).join('') : '';
   el('m').innerHTML = `
     <div class="crd">
       <div class="req-head">
         <div class="av" style="background:${avColor(r.nickname)}">${initial(r.nickname)}</div>
         <div class="tt"><b>${esc(r.title)}</b><span class="meta">${esc(r.nickname)} — رصيد ثقة ${esc(r.trust != null ? r.trust : '—')}</span></div>
       </div>
-      <div class="tagrow">${statusTag(r.status)}${r.category ? `<span class="tag">${esc(r.category)}</span>` : ''}${r.women_only ? '<span class="tag pink">حريمي بس</span>' : ''}</div>
+      <div class="tagrow">${statusTag(r.status)}${r.category ? `<span class="tag">${esc(catAr(r.category))}</span>` : ''}${r.women_only ? '<span class="tag pink">حريمي بس</span>' : ''}</div>
       ${r.description ? `<p class="req-desc">${esc(r.description)}</p>` : ''}${dataRows}
+      ${r.status === 'open' && !mine && ME && ME.area_status === 'collecting' ? '<p class="mut">منطقتك لسه بتجمّع أعضاء — قبول الطلبات بيتفتح أول ما المنطقة تتفعّل.</p>' : ''}
       <p class="mut">${ago(r.created_at)}${r.budget ? ' — الميزانية ' + esc(r.budget) + ' جنيه' : ''}</p>
       <div class="btn-row">
-        ${r.status === 'open' && !mine ? `<button class="btn btn-ok" data-act="accept" ${canAccept ? '' : 'disabled'}>اقبل الطلب${canAccept ? '' : ' (بطاقة مرحلة 2)'}</button>` : ''}
+        ${r.status === 'open' && !mine ? `<button class="btn btn-ok" data-act="accept" ${canAccept ? '' : 'disabled'}>اقبل الطلب${canAccept ? '' : (ME && ME.area_status === 'collecting' ? ' (المنطقة لسه مفتحتش)' : ' (بطاقة مرحلة 2)')}</button>` : ''}
         ${mine && r.status === 'open' ? '<button class="btn btn-bad-o" data-act="cancel-req">إلغاء الطلب</button>' : ''}
         <button class="btn btn-bad-o" data-act="report">بلاغ</button>
       </div>
@@ -436,12 +441,13 @@ const detailAction = async (act, btn) => {
         <h3>بلاغ على الطلب</h3>
         <div class="fld"><label for="rp-reason">السبب</label>
           <select class="sel" id="rp-reason">
-            <option value="تلفون أو اسم في الكلام">تلفون أو اسم في الكلام</option>
-            <option value="اتفاق بره التطبيق">اتفاق بره التطبيق</option>
-            <option value="كلام جارح أو تحرش">كلام جارح أو تحرش</option>
-            <option value="محتوى طبي ممنوع">محتوى طبي ممنوع</option>
-            <option value="نصب أو احتيال">نصب أو احتيال</option>
-            <option value="أخرى">أخرى</option>
+            <option value="off_app_deal">تلفون أو اسم أو اتفاق بره التطبيق</option>
+            <option value="unsafe">خطر على السلامة</option>
+            <option value="fake_request">طلب وهمي</option>
+            <option value="harassment">كلام جارح أو تحرش</option>
+            <option value="medical">محتوى طبي ممنوع</option>
+            <option value="fraud">نصب أو احتيال</option>
+            <option value="other">أخرى</option>
           </select></div>
         <div class="fld"><label for="rp-body">الوصف (إجباري)</label><textarea class="inp" id="rp-body" placeholder="اشرح اللي حصل…"></textarea></div>
         <div class="fld"><div class="upl" id="rp-upl">صورة توضيح (اختياري)<input type="file" accept="image/jpeg,image/png,image/webp"></div></div>
@@ -582,12 +588,12 @@ const renderAppeals = async () => {
   try { reports = await api('/reports/mine'); } catch (e) { }
   try { appeals = await api('/appeals/mine'); } catch (e) { }
   try { pens = await api('/penalties/mine'); } catch (e) { /* v1.1 */ }
-  const AP_ST = { pending: 'قيد النظر', accepted: 'اتقبل', rejected: 'اترفض' };
+  const AP_ST = { open: 'قيد النظر', pending: 'قيد النظر', accepted: 'اتقبل', rejected: 'اترفض' };
   el('m').innerHTML = `
     <div class="crd">
       <h3>عقوبات وتظلم</h3>
       ${pens.length ? pens.map(x => `
-        <div class="ev"><span class="rs">${esc(x.reason || x.kind || 'عقوبة')}${x.until ? ' — حتى ' + esc(x.until) : ''}${x.appealed ? ' <span class="tag gray">متظلَّم منها</span>' : ''}</span>
+        <div class="ev"><span class="rs">${esc(x.reason || x.kind || 'عقوبة')}${x.appeal_open_until && x.appealable ? ' — التظلم متاح لحد ' + esc(String(x.appeal_open_until).slice(0, 16).replace('T', ' ')) : ''}${x.appealed ? ' <span class="tag gray">متظلَّم منها</span>' : ''}</span>
         ${x.appealable && !x.appealed ? `<button class="btn btn-bad-o" data-act="appeal-open" data-id="${esc(x.id)}">تظلّم</button>` : ''}</div>`).join('')
       : '<p class="mut">مفيش عقوبات عليك — كله تمام.</p>'}
       <div class="hint mut">التظلم خلال 48 ساعة من العقوبة، والقرار معلن بسبب.</div>

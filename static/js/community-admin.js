@@ -13,7 +13,7 @@
 const P='/admin/community';
 const _esc=(typeof esc=='function')?esc:x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _api=(typeof api=='function')?api:async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw j.error||('خطأ '+r.status);return j};
-const _dt=(typeof dt=='function')?dt:t=>new Date((+t>1e12?+t:+t*1000)).toLocaleString('ar-EG');
+const _dt=t=>{if(t==null||t==='')return '—';if(typeof t=='string'&&/^\d{4}-\d{2}-\d{2}/.test(t))return t.slice(0,16).replace('T',' ');return (typeof dt=='function')?dt(t):new Date((+t>1e12?+t:+t*1000)).toLocaleString('ar-EG')};
 const _fail=m=>{const x=document.getElementById('err');if(x){x.className='';x.textContent=String(m)}};
 const _okm=m=>{const x=document.getElementById('err');if(x){x.className='good';x.textContent=String(m)}};
 const host=()=>document.getElementById('v');
@@ -50,6 +50,7 @@ const ACCESS={
 };
 const CTABS={metrics:'لوحة المقاييس',invites:'الدعوات والبذور',idqueue:'طابور البطاقات',members:'دليل الأعضاء',areas:'إدارة المناطق',pickup:'محلات التسليم',requests:'مراقب الطلبات',reports:'البلاغات والعقوبات',titles:'الألقاب والكبراء',trust:'رصيد الثقة وأوزانه',fees:'الرسوم والدفتر التقديري',fund:'دفتر الصندوق',templates:'قوالب الطلبات',settings:'الإعدادات',audit:'سجل التدقيق',team:'فريق الإدارة'};
 const LBL_SET={community_enabled:'تفعيل الدايرة (0 = كل المسارات 404)',community_pilot_regions:'مناطق التجربة',community_daily_post_limit:'حد النشر اليومي',community_id_grace_days:'مهلة البطاقة قبل المراجعة (أيام)',community_fee_type:'نوع الرسوم',community_fee_value:'قيمة الرسوم',community_limit_stage1:'حد قيمة جار جديد (ج)',community_limit_stage2:'حد قيمة جدع (ج)',community_appeal_hours:'مهلة التظلم (ساعة)',community_code_attempts:'محاولات كود التسليم',community_confirm_hours:'قفل التأكيد التلقائي (ساعة)'};
+const RSN={fraud:'نصب أو احتيال',harassment:'كلام جارح أو تحرش',fake_request:'طلب وهمي',off_app_deal:'تلفون أو اتفاق بره التطبيق',unsafe:'خطر على السلامة',medical:'محتوى طبي ممنوع',other:'أخرى'};
 const CGROUPS=[['نظرة عامة',['metrics']],['الدخول والتوثيق',['invites','idqueue']],['الأعضاء',['members']],['المناطق',['areas','pickup']],['النشاط',['requests','reports','templates']],['الثقة والألقاب',['titles','trust']],['المال',['fees','fund']],['النظام',['settings','audit','team']]];
 /* حالة الوحدة */
 const S={tab:null,role:null,pg:{},flt:{}};
@@ -136,7 +137,7 @@ async function rMembers(){loading();if(!guard('members'))return;
  let l;try{l=await _api(P+'/members?'+q.join('&'))}catch(e){return render(noAccess())}
  const items=l.items||l||[];c.next=items.length?items[items.length-1].id:null;c.last=items.length<50;
  let h=card('دليل الأعضاء','<div class="ca-filters"><label>المنطقة<input data-flt="members:area" value="'+_esc(f.area||'')+'" placeholder="اسم المنطقة"></label><label>المرحلة<select data-flt="members:stage"><option value="">الكل</option><option value="basic"'+(f.stage=='basic'?' selected':'')+'>أساسي</option><option value="id"'+(f.stage=='id'?' selected':'')+'>بطاقة</option></select></label>'+btn('flt:members','تصفية','s')+'</div>');
- h+=tbl(['الكنية','اللقب','الثقة','المرحلة','الحالة','المنطقة','إجراء'],items.map(m=>'<tr><td><b>'+_esc(m.nickname)+'</b></td><td>'+_esc(m.title||'—')+'</td><td>'+_esc(m.trust??0)+'</td><td>'+chip(ID_ST[m.id_status]||m.id_status,stChip(m.id_status))+'</td><td>'+chip(MEM_ST[m.status]||m.status,stChip(m.status))+'</td><td>'+_esc(m.area_name||'—')+'</td><td>'
+ h+=tbl(['رقم','الكنية','اللقب','الثقة','المرحلة','الحالة','المنطقة','إجراء'],items.map(m=>'<tr><td>'+_esc(m.id)+'</td><td><b>'+_esc(m.nickname)+'</b></td><td>'+_esc(m.title||'—')+'</td><td>'+_esc(m.trust??0)+'</td><td>'+chip(ID_ST[m.id_status]||m.id_status,stChip(m.id_status))+'</td><td>'+chip(MEM_ST[m.status]||m.status,stChip(m.status))+'</td><td>'+_esc(m.area_name||'—')+'</td><td>'
   +(canW('members')?btn('mem:reveal','كشف هوية','s','data-id="'+_esc(m.id)+'"')+' '+btn('mem:status','إيقاف/رفع','','data-id="'+_esc(m.id)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
  h+=pager('members');
  h+='<div class="ca-note">الاسم والتليفون مقفولان: الكشف للمدير فقط وبسبب إلزامي، وكل كشف مسجل في التدقيق (community.identity.reveal).</div><div id="ca-reveal"></div>';
@@ -188,9 +189,9 @@ async function rReports(){loading();if(!guard('reports'))return;
  let l;try{l=await _api(P+'/reports?status='+encodeURIComponent(f.status)+'&limit=50'+(c.hist.length?'&before_id='+c.hist[c.hist.length-1]:''))}catch(e){return render(noAccess())}
  const items=l.items||l||[];c.next=items.length?items[items.length-1].id:null;c.last=items.length<50;
  let h=card('البلاغات','<div class="ca-filters"><label>الحالة<select data-flt="reports:status">'+['open','resolved','dismissed',''].map(s=>'<option value="'+s+'"'+(f.status==s?' selected':'')+'>'+({open:'مفتوح',resolved:'محلول',dismissed:'مرفوض','':'الكل'})[s]+'</option>').join('')+'</select></label>'+btn('flt:reports','تصفية','s')+'</div>');
- h+=items.length?items.map(r=>'<div class="card"><b>'+_esc(r.reason)+'</b> <small>على الطلب #'+_esc(r.request_id)+' — من '+_esc(r.reporter_nickname||'—')+' — '+_dt(r.created_at)+'</small><p>'+_esc(r.body)+'</p>'
+ h+=items.length?items.map(r=>'<div class="card"><b>'+_esc(RSN[r.reason]||r.reason)+'</b> <small>على الطلب #'+_esc(r.request_id)+' — من '+_esc(r.reporter_nickname||'—')+' — '+_dt(r.created_at)+'</small><p>'+_esc(r.body)+'</p>'
   +(r.has_image?btn('rep:img','عرض صورة البلاغ','s','data-id="'+_esc(r.id)+'"'):'')
-  +(canW('reports')?'<form data-cf="rep:resolve" data-id="'+_esc(r.id)+'"><div class="ca-filters"><label>القرار<input name="resolution" required></label><label>عقوبة (اختياري)<select name="penalty"><option value="">بدون</option><option value="warn">تحذير</option><option value="suspend">إيقاف مؤقت</option></select></label><button class="s">حسم</button></div></form>':'')+'</div>').join(''):empty('لا توجد بلاغات بهذه الحالة.');
+  +(canW('reports')?'<form data-cf="rep:resolve" data-id="'+_esc(r.id)+'"><div class="ca-filters"><label>القرار<select name="resolution" required><option value="dismiss">رفض البلاغ</option><option value="uphold">قبول البلاغ (على المبلَّغ عنه)</option><option value="false_report">بلاغ كاذب (على المُبلِّغ)</option></select></label><label>عقوبة (اختياري)<select name="penalty"><option value="">بدون</option><option value="warning">تحذير</option><option value="suspend">إيقاف مؤقت</option><option value="ban">حظر (للمدير فقط)</option></select></label><label>الأيام (للإيقاف)<input name="days" type="number" min="1" max="7" value="3"></label><label>سبب العقوبة<input name="penalty_reason"></label><button class="s">حسم</button></div></form>':'')+'</div>').join(''):empty('لا توجد بلاغات بهذه الحالة.');
  h+=pager('reports');
  if(S.role=='admin'||S.role=='manager'){
   const ca=CUR.appeals||(CUR.appeals={hist:[]});
@@ -307,7 +308,7 @@ const FORM={
  'req:mod':async f=>{const a=val('action',f),r=val('reason',f);if(a!='approve'&&!r)return _fail('السبب إلزامي للرفض/الإخفاء');
   await _api(P+'/requests/'+f.dataset.id+'/moderate',{action:a,reason:r||undefined});_okm('تم');rRequests()},
  'pickup:add':async f=>{await _api(P+'/pickup-points',{area_id:num(val('area_id',f)),shop_id:num(val('shop_id',f))});_okm('تم الربط');rPickup()},
- 'rep:resolve':async f=>{await _api(P+'/reports/'+f.dataset.id+'/resolve',{resolution:val('resolution',f),penalty:val('penalty',f)||undefined});_okm('تم الحسم');rReports()},
+ 'rep:resolve':async f=>{const pt=val('penalty',f),pr=val('penalty_reason',f);if(pt&&!pr)return _fail('اكتب سبب العقوبة');await _api(P+'/reports/'+f.dataset.id+'/resolve',{resolution:val('resolution',f),penalty:pt?{type:pt,days:pt=='suspend'?num(val('days',f))||1:undefined,reason:pr}:undefined});_okm('تم الحسم');rReports()},
  'appeal:decide':async(f,sub)=>{if(!sub||!sub.value)return _fail('تعذّر تحديد زر القرار — أعد المحاولة');await _api(P+'/appeals/'+f.dataset.id+'/decide',{accept:sub.value=='1',reason:val('reason',f)});_okm('تم تسجيل القرار');rReports()},
  'title:promote':async f=>{await _api(P+'/titles/promote',{member_id:num(val('member_id',f)),title:val('title',f)});_okm('تمت الترقية');f.reset()},
  'title:demote':async f=>{await _api(P+'/titles/demote',{member_id:num(val('member_id',f)),reason:val('reason',f)});_okm('تم السحب');f.reset()},
