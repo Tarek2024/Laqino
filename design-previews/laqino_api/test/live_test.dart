@@ -27,4 +27,34 @@ void main() {
     expect(o.deliveryCode, isNotNull);
     expect(() => LaqinoApi(base: url).login('01090001001', 'wrong'), throwsA(isA<ApiError>()));
   }, skip: skip);
+
+  test('full trip: shops accept, courier proposes, customer approves fare, pick, deliver', () async {
+    final cust = LaqinoApi(base: url); await cust.login('01090001001', 'test1234');
+    final cour = LaqinoApi(base: url); await cour.login('01090002001', 'test1234');
+    final shopTok = <int, LaqinoApi>{};
+    for (final sid in [1, 2]) { shopTok[sid] = LaqinoApi(base: url); await shopTok[sid]!.login('0109000000$sid', 'test1234'); }
+    await cust.clearCart();
+    final m1 = await cust.menu(1), m2 = await cust.menu(2);
+    await cust.addToCart(1, m1.first.id); await cust.addToCart(2, m2.first.id);
+    final r = await cust.checkout('عمارة 5 شقة 3', 'trip-${DateTime.now().microsecondsSinceEpoch}');
+    final oid = r['id'] as int;
+    for (final sid in [1, 2]) {
+      for (final s in await shopTok[sid]!.raw('GET', '/cart/shop/$sid/stops') as List) {
+        if (s['order_id'] == oid && s['status'] == 'new') await shopTok[sid]!.raw('POST', '/cart/shop/$sid/stops/${s['stop_id']}/accept', {});
+      }
+    }
+    await cour.raw('POST', '/courier/online', {'online': true}); await cour.raw('POST', '/courier/heartbeat', {});
+    await cour.raw('POST', '/cart/courier/$oid/accept', {});
+    await cour.raw('POST', '/cart/courier/$oid/fare', {'fee': 30});
+    var o = await cust.cartOrder(oid);
+    expect(o.fareStatus, 'proposed'); expect(o.fee, 30);
+    await cust.approveFare(oid);
+    o = await cust.cartOrder(oid);
+    expect(o.fareStatus, 'approved');
+    for (final s in o.stops) { await cour.raw('POST', '/cart/courier/$oid/stops/${s.id}/picked', {}); }
+    await cour.raw('POST', '/cart/courier/$oid/advance', {'to': 'heading_customer'});
+    await cour.raw('POST', '/cart/courier/$oid/advance', {'to': 'arrived'});
+    await cour.raw('POST', '/cart/courier/$oid/handover', {'code': o.deliveryCode});
+    expect((await cust.cartOrder(oid)).status, 'completed');
+  }, skip: skip);
 }

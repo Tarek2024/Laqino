@@ -110,6 +110,9 @@ class LaqinoApi {
     return data;
   }
 
+  /// Escape hatch for test tooling (play courier/shop on a test server). Not for app screens.
+  Future<dynamic> raw(String method, String path, [Map? body]) => _call(method, path, body);
+
   // ---- auth / profile
   Future<Map> login(String phone, String password) async {
     final r = await _call('POST', '/login', {'phone': phone, 'password': password});
@@ -140,7 +143,17 @@ class LaqinoApi {
       _call('POST', '/cart/checkout', {'dropoff_text': dropoffText, 'request_key': requestKey, if (note != null) 'note': note}).then((r) => r as Map);
   Future<List<CartOrder>> cartOrders() async => [for (final j in (await _call('GET', '/cart/orders') as List)) CartOrder.fromJson(j)];
   Future<CartOrder> cartOrder(int id) async => CartOrder.fromJson(await _call('GET', '/cart/orders/$id'));
-  Future<void> approveFare(int orderId) => _call('POST', '/cart/orders/$orderId/fare/approve', {});
+  /// The server needs the fare the customer saw ("fee") and answers 409 if it changed since.
+  /// Pass [seenFee] with the number shown on screen; if null, the current proposed fare is read from the order.
+  Future<void> approveFare(int orderId, {double? seenFee}) async {
+    var fee = seenFee;
+    if (fee == null) {
+      final o = await cartOrder(orderId);
+      if (o.fareStatus != 'proposed' || o.fee == null) throw ApiError(409, 'لا توجد أجرة مقترحة للموافقة عليها');
+      fee = o.fee;
+    }
+    await _call('POST', '/cart/orders/$orderId/fare/approve', {'fee': fee});
+  }
   Future<void> rejectFare(int orderId) => _call('POST', '/cart/orders/$orderId/fare/reject', {});
   Future<void> cancelOrder(int orderId) => _call('POST', '/cart/orders/$orderId/cancel', {});
 }
