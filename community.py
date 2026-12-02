@@ -449,6 +449,12 @@ def migrate(c):
         for name, cat, aud, wo, fields in SEED_TEMPLATES:
             fl = [{"key": k, "label": l, "type": t, "required": bool(r)} for k, l, t, r in fields]
             _create_template(c, name, cat, aud, wo, fl, None)
+    # One-time backfill: areas created before templates were auto-linked would show "no templates".
+    # INSERT OR IGNORE keeps any row an admin already set (including active=0).
+    if not scalar(c, "SELECT 1 FROM community_meta WHERE k='tpl_area_backfill_v1'"):
+        c.execute("""INSERT OR IGNORE INTO community_template_areas(template_id,area_id,active)
+                     SELECT t.id,a.id,1 FROM community_templates t CROSS JOIN community_areas a WHERE t.active=1""")
+        c.execute("INSERT OR IGNORE INTO community_meta(k,v) VALUES('tpl_area_backfill_v1','1')")
     c.commit()
 
 
@@ -1296,6 +1302,8 @@ def a_areas(c, ctx, user, body, q):
             raise E(400, "حزمة غير صالحة")
         cur = c.execute("INSERT INTO community_areas(name,region,pack,status,created_at) VALUES(?,?,?,?,?)",
                         (name, str(body.get("region", ""))[:60], pack, "locked", _ts()))
+        c.execute("""INSERT OR IGNORE INTO community_template_areas(template_id,area_id,active)
+                     SELECT id,?,1 FROM community_templates WHERE active=1""", (cur.lastrowid,))
         audit_log(c, ctx["audit"], user, "community.area.create", cur.lastrowid, {"after": {"name": name, "pack": pack}})
         return 201, {"id": cur.lastrowid, "status": "locked"}
     out = rows(c, "SELECT id,name,region,pack,status,lead_member_id,created_at FROM community_areas ORDER BY id")
