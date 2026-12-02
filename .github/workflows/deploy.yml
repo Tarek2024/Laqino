@@ -30,7 +30,7 @@ jobs:
           HOST: ${{ secrets.SERVER_HOST }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$SSH_KEY" > ~/.ssh/id
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id
           chmod 600 ~/.ssh/id
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
           ssh -i ~/.ssh/id "root@$HOST" "bash -s" < deploy/server-deploy.sh
