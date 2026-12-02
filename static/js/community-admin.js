@@ -339,11 +339,13 @@ async function open(tab){if(!CTABS[tab])return;S.tab=tab;await detectRole();
  qsa('nav button[data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k==tab||b.dataset.k=='c_'+tab)});
  try{await R[tab]()}catch(e){_fail(e)}}
 async function badges(){try{const m=await _api(P+'/metrics');const c=m.counters||m;const o={};if(c.id_pending)o.idqueue=c.id_pending;const rv=(c.requests&&c.requests.review)??c.requests_review;if(rv)o.requests=rv;if(c.reports_open)o.reports=c.reports_open;if(c.appeals_open)o.reports=(o.reports||0)+c.appeals_open;return o}catch(e){return{}}}
-function install(){const keys=Object.keys(CTABS);
- const glob=n=>{try{return (0,eval)('typeof '+n+'!=="undefined"?'+n+':null')}catch(e){return null}};
- const T=glob('TABS'),V=glob('V'),G=glob('NAV_GROUPS');
+let installed=false;
+function installInto(T,V,G){
+ if(installed)return true;
  if(!T||!V||!Array.isArray(G))return false;
- try{keys.forEach(k=>{T['c_'+k]=CTABS[k];V['c_'+k]=()=>open(k)});
-  CGROUPS.forEach(([g,ks])=>G.push([g,ks.map(k=>'c_'+k)]));return true}catch(e){return false}}
-window.LaqinoCommunityAdmin={version:'1.1.0',prefix:P,tabs:CTABS,groups:CGROUPS,open,badges,install,role:()=>S.role};
+ try{Object.keys(CTABS).forEach(k=>{T['c_'+k]=CTABS[k];V['c_'+k]=()=>open(k)});
+  CGROUPS.forEach(([g,ks])=>G.push([g,ks.map(k=>'c_'+k)]));installed=true;return true}catch(e){return false}}
+function install(){const glob=n=>{try{return (0,eval)('typeof '+n+'!=="undefined"?'+n+':null')}catch(e){return null}};
+ return installInto(glob('TABS'),glob('V'),glob('NAV_GROUPS'))}
+window.LaqinoCommunityAdmin={version:'1.2.0',prefix:P,tabs:CTABS,groups:CGROUPS,open,badges,install,installInto,role:()=>S.role};
 })();
