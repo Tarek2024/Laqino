@@ -18,4 +18,6 @@ assert 'a["ops_week"] =' in py and '"area_status":' in py
 assert "CAT_AR" in js and "FIELD_AR" in js and "LQ-XXXX" not in js
 assert "ME = await api('/me')" in js.replace("try { ", "")
 assert "tbl(['رقم','الكنية'" in adm and "const _dt=t=>" in adm
+assert "const tsMs" in js and "Africa/Cairo" in js and "fdt(r.created_at)" in js, "timestamps are UTC: parse as UTC, show Cairo time"
+assert "نوع" and "const SRL=" in adm and "w[i.name]=num(i.value)" in adm
 print("OK test_community_review")

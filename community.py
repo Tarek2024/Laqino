@@ -49,6 +49,7 @@ DEFAULT_SETTINGS = {
     "community_appeal_hours": "48",
     "community_code_attempts": "3",
     "community_confirm_hours": "72",
+    "community_accept_hours": "72",
     "community_trust_weights": json.dumps({
         "new_person_op": 6, "repeat_op": 1, "repeat_op_max_per_pair": 3,
         "vouch": 3, "id_approved": 10, "clean_week": 1,
@@ -188,7 +189,7 @@ def norm_digits(s):
 
 
 def has_phone(s):
-    t = re.sub(r"[\s\-\.\(\)\+]", "", norm_digits(s))
+    t = re.sub(r"[\s\-\.\(\)\+/\\_,،٫|:*~]", "", norm_digits(s))
     return re.search(r"\d{7,}", t) is not None
 
 
@@ -206,9 +207,15 @@ def clean_text(v, label, maxlen=1000, required=True):
     return v
 
 
+CONTACT_WORDS = ["whatsapp", "واتساب", "واتس اب", "واتس", "telegram", "تليجرام", "تيليجرام", "تلجرام", "@"]
+
+
 def no_contact(v, label):
     if has_phone(v):
         raise E(400, "ممنوع كتابة أرقام تليفون في %s" % label)
+    low = str(v).lower()
+    if any(w in low for w in CONTACT_WORDS):
+        raise E(400, "ممنوع حسابات واتساب أو تليجرام أو إيميل في %s" % label)
 
 
 def hash_code(code):
@@ -609,6 +616,7 @@ def _create_template(c, name, category, audience, women_only, fields, user_id):
                     (name, category, audience, 1 if women_only else 0, _ts()))
     tid = cur.lastrowid
     _new_version(c, tid, fields, user_id)
+    c.execute("INSERT OR IGNORE INTO community_template_areas(template_id,area_id,active) SELECT ?,id,1 FROM community_areas", (tid,))
     return tid
 
 
@@ -661,6 +669,12 @@ def sweep(c, notify=None):
     """Write-side maintenance, run by handle() at the start of every write route (inside BEGIN IMMEDIATE).
     1) ask both parties once (sets deliveries.warned_at) when the confirm window is within 24h or past;
     2) freeze delivered requests whose window passed after both were asked."""
+    ahrs = setting_int(c, "community_accept_hours")
+    cutoff = _iso(NOW() - timedelta(hours=ahrs))
+    for r in rows(c, "SELECT id, member_id, accepted_by FROM community_requests WHERE status='accepted' AND accepted_at IS NOT NULL AND accepted_at<?", (cutoff,)):
+        if transition(c, r["id"], "accepted", "frozen", review_reason="accept_timeout"):
+            for mid in (r["member_id"], r["accepted_by"]):
+                notify_member(c, notify, mid, "accepts", {"request_id": r["id"]})
     hrs = setting_int(c, "community_confirm_hours")
     for r in rows(c, "SELECT r.id, r.member_id, r.accepted_by, r.delivered_at, r.status FROM community_requests r WHERE r.status='delivered'"):
         deadline = _parse(r["delivered_at"]) + timedelta(hours=hrs)
@@ -683,6 +697,8 @@ def _get_request(c, notify, rid, m=None, lock=True):
         if r["women_only"] and m["id"] not in (r["member_id"], r["accepted_by"]) and not _viewer_ok_for(m, True, "all"):
             raise E(404, "الطلب مش موجود")
         if r["hidden"] and m["id"] != r["member_id"]:
+            raise E(404, "الطلب مش موجود")
+        if r["status"] != "open" and m["id"] not in (r["member_id"], r["accepted_by"]):
             raise E(404, "الطلب مش موجود")
     if lock:
         _lazy_lock(c, notify, r)
@@ -713,6 +729,7 @@ def _validate_data(fields, data):
                 float(norm_digits(v))
             except ValueError:
                 raise E(400, "الحقل «%s» لازم يكون رقم" % f["label"])
+            no_contact(norm_digits(v), "الطلب")
             out[f["key"]] = norm_digits(v).strip()
         elif f["type"] == "select":
             if v not in f.get("options", []):
@@ -964,7 +981,9 @@ def r_request_list(c, ctx, user, body, q):
         if r["women_only"] and not _viewer_ok_for(m, True, "all") and m["id"] not in (r["member_id"], r["accepted_by"]):
             continue
         _lazy_lock(c, ctx["notify"], r)
-        out.append(_req_list_item(c, r))
+        it = _req_list_item(c, r)
+        it["is_mine"] = r["member_id"] == m["id"]
+        out.append(it)
     return 200, out
 
 
@@ -1020,7 +1039,12 @@ def r_accept(c, ctx, user, body, q, rid):
     # handle() already holds BEGIN IMMEDIATE, so eligibility checks and the UPDATE are one critical section.
     m = member_of(c, user)
     writable(m)
-    r = _get_request(c, ctx["notify"], int(rid), m)
+    try:
+        r = _get_request(c, ctx["notify"], int(rid), m)
+    except E as e:
+        if e.code == 404 and scalar(c, "SELECT 1 FROM community_requests WHERE id=? AND area_id=? AND status<>'open'", (int(rid), m["area_id"])):
+            raise E(409, "الطلب ده اتقبل قبل كده")
+        raise
     area = row(c, "SELECT status FROM community_areas WHERE id=?", (m["area_id"],))
     if not area or area["status"] != "active":
         raise E(403, "المنطقة مش مفعّلة")
@@ -1329,9 +1353,11 @@ def a_area_status(c, ctx, user, body, q, aid):
     if not a:
         raise E(404, "المنطقة مش موجودة")
     if st == "active":
-        n = scalar(c, "SELECT COUNT(*) FROM community_members WHERE area_id=?", (a["id"],))
+        n = scalar(c, "SELECT COUNT(*) FROM community_members WHERE area_id=? AND status<>'banned'", (a["id"],))
         if n < AREA_PACKS.get(a["pack"], 20) or not a["lead_member_id"]:
             raise E(409, "شرط التفعيل: عدد أعضاء %d على الأقل + كبير حتة" % AREA_PACKS.get(a["pack"], 20))
+        if scalar(c, "SELECT id_status FROM community_members WHERE id=?", (a["lead_member_id"],)) != "approved":
+            raise E(409, "كبير الحتة لازم بطاقته تكون موثقة الأول")
     c.execute("UPDATE community_areas SET status=? WHERE id=?", (st, a["id"]))
     audit_log(c, ctx["audit"], user, "community.area.status", a["id"], {"from": a["status"], "to": st})
     return 200, {"ok": True, "status": st}
@@ -1558,11 +1584,14 @@ def a_member_status(c, ctx, user, body, q, mid):
 
 def a_requests(c, ctx, user, body, q):
     need(c, user, "moderator")
-    st = q.get("status") or "review"
+    st = q.get("status", "review")
+    if st == "":
+        st = "all"
     out = []
     n, before = page_args(q)
-    for r in rows(c, "SELECT * FROM community_requests WHERE status=? AND (? IS NULL OR id<?) ORDER BY id DESC LIMIT ?", (st, before, before, n)):
+    for r in rows(c, "SELECT * FROM community_requests WHERE (?='all' OR status=?) AND (? IS NULL OR id<?) ORDER BY id DESC LIMIT ?", (st, st, before, before, n)):
         o = _req_list_item(c, r)
+        o["code_attempts"] = scalar(c, "SELECT attempts FROM community_deliveries WHERE request_id=?", (r["id"],))
         o["review_reason"] = r["review_reason"]
         o["data"] = json.loads(r["data"])
         out.append(o)
@@ -1914,12 +1943,22 @@ def a_pickup(c, ctx, user, body, q):
         audit_log(c, ctx["audit"], user, "community.pickup.create", cur.lastrowid, {"area_id": aid, "shop_id": sid})
         return 201, {"id": cur.lastrowid}
     mine = my_area_ids(c, user)
-    return 200, [p for p in rows(c, "SELECT id,area_id,shop_id,status,created_at FROM community_pickup_points ORDER BY id DESC") if mine is None or p["area_id"] in mine]
+    out = [p for p in rows(c, "SELECT id,area_id,shop_id,status,created_at FROM community_pickup_points ORDER BY id DESC") if mine is None or p["area_id"] in mine]
+    for p in out:
+        p["active"] = p["status"] == "active"
+        p["area_name"] = scalar(c, "SELECT name FROM community_areas WHERE id=?", (p["area_id"],))
+        try:
+            p["shop_name"] = scalar(c, "SELECT name FROM shops WHERE id=?", (p["shop_id"],))
+        except Exception:
+            p["shop_name"] = None
+    return 200, out
 
 
 def a_pickup_status(c, ctx, user, body, q, pid):
     need(c, user, "area_lead")
     st = body.get("status")
+    if st is None and "active" in body:
+        st = "active" if body.get("active") else "inactive"
     if st not in ("active", "inactive"):
         raise E(400, "حالة غير صالحة")
     pp = row(c, "SELECT area_id FROM community_pickup_points WHERE id=?", (int(pid),))
@@ -1968,7 +2007,7 @@ SETTING_RULES = {
     "community_fee_type": ("enum", ("fixed", "percent")), "community_fee_value": ("num", (0, 100000)),
     "community_limit_stage1": ("int", (0, 100000)), "community_limit_stage2": ("int", (0, 100000)),
     "community_appeal_hours": ("int", (1, 720)), "community_code_attempts": ("int", (1, 10)),
-    "community_confirm_hours": ("int", (2, 720)), "community_code_regen_max": ("int", (0, 10)),
+    "community_confirm_hours": ("int", (2, 720)), "community_accept_hours": ("int", (2, 720)), "community_code_regen_max": ("int", (0, 10)),
     "community_owner_user_id": ("owner_uid", None),
 }
 

@@ -13,7 +13,7 @@
 const P='/admin/community';
 const _esc=(typeof esc=='function')?esc:x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _api=(typeof api=='function')?api:async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw j.error||('خطأ '+r.status);return j};
-const _dt=t=>{if(t==null||t==='')return '—';if(typeof t=='string'&&/^\d{4}-\d{2}-\d{2}/.test(t))return t.slice(0,16).replace('T',' ');return (typeof dt=='function')?dt(t):new Date((+t>1e12?+t:+t*1000)).toLocaleString('ar-EG')};
+const _dt=t=>{if(t==null||t==='')return '—';if(typeof t=='string'&&/^\d{4}-\d{2}-\d{2}/.test(t)){const d=new Date(t.replace(' ','T').slice(0,19)+'Z');return isNaN(d)?t.slice(0,16):d.toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'})}return (typeof dt=='function')?dt(t):new Date((+t>1e12?+t:+t*1000)).toLocaleString('ar-EG')};
 const _fail=m=>{const x=document.getElementById('err');if(x){x.className='';x.textContent=String(m)}};
 const _okm=m=>{const x=document.getElementById('err');if(x){x.className='good';x.textContent=String(m)}};
 const host=()=>document.getElementById('v');
@@ -34,16 +34,16 @@ const ACCESS={
  metrics:{r:['admin','manager','id_reviewer','moderator','area_lead','finance','observer']},
  invites:{r:['admin','manager','area_lead','moderator','observer'],w:['admin','manager','area_lead']},
  idqueue:{r:['admin','manager','id_reviewer'],w:['admin','manager','id_reviewer']},
- members:{r:['admin','manager','moderator','id_reviewer','area_lead','observer'],w:['admin','manager','moderator']},
- areas:{r:['admin','manager','area_lead','moderator','observer'],w:['admin','manager','area_lead']},
- pickup:{r:['admin','manager','area_lead','moderator','observer'],w:['admin','manager','area_lead']},
- requests:{r:['admin','manager','moderator','area_lead','observer'],w:['admin','manager','moderator']},
- reports:{r:['admin','manager','moderator','observer'],w:['admin','manager','moderator']},
+ members:{r:['admin','manager','moderator'],w:['admin','manager','moderator']},
+ areas:{r:['admin','manager','area_lead'],w:['admin','manager','area_lead']},
+ pickup:{r:['admin','manager','area_lead'],w:['admin','manager','area_lead']},
+ requests:{r:['admin','manager','moderator'],w:['admin','manager','moderator']},
+ reports:{r:['admin','manager','moderator'],w:['admin','manager','moderator']},
  titles:{r:['admin','manager'],w:['admin','manager']},
- trust:{r:['admin','manager','moderator','area_lead','observer'],w:['admin','manager']},
+ trust:{r:['admin','manager'],w:['admin','manager']},
  fees:{r:['admin','manager','finance'],w:['admin','manager','finance']},
  fund:{r:['admin','manager','finance'],w:['admin','manager','finance']},
- templates:{r:['admin','manager','moderator','area_lead','observer'],w:['admin','manager']},
+ templates:{r:['admin','manager','moderator','area_lead','id_reviewer','finance','observer'],w:['admin','manager']},
  settings:{r:['admin','manager'],w:['admin','manager']},
  audit:{r:['admin','manager','moderator','finance']},
  team:{r:['admin','manager'],w:['admin','manager']}
@@ -84,10 +84,12 @@ async function rMetrics(){loading();if(!guard('metrics'))return;
  const c=m.counters||m;
  const tile=(k,l)=>'<div class="k"><b>'+_esc(k??0)+'</b>'+_esc(l)+'</div>';
  let h=card('مقاييس الدايرة','<div class="g">'
-  +tile(c.members,'أعضاء')+tile(c.areas_active,'مناطق مفعّلة')+tile((c.requests&&c.requests.open)??c.requests_open??0,'طلبات مفتوحة')
-  +tile(c.ops_week,'عمليات مؤكدة هذا الأسبوع')+tile(c.id_pending,'بطاقات بالطابور')+tile(c.reports_open,'بلاغات مفتوحة')
+  +tile(typeof c.members=='object'?Object.values(c.members||{}).reduce((x,y)=>x+y,0):c.members,'أعضاء')+tile(c.areas_active??(c.areas&&c.areas.active)??0,'مناطق مفعّلة')+tile((c.requests&&c.requests.open)??c.requests_open??0,'طلبات مفتوحة')
+  +tile(c.ops_week??c.confirmed_last_7d,'عمليات مؤكدة هذا الأسبوع')+tile(c.id_pending,'بطاقات بالطابور')+tile(c.reports_open,'بلاغات مفتوحة')
   +tile(c.appeals_open,'تظلمات مفتوحة')+tile(c.confirm_72h_pct!=null?c.confirm_72h_pct+'%':'—','تأكيد خلال 72س')+tile(c.disputes_per_100??'—','خلافات/100 عملية')+'</div>');
- const rules=(m.stop_rules||[]).map(r=>'<span class="ca-stop '+(r.breached?'bad':'ok')+'">'+(r.breached?'✗':'✓')+' '+_esc(r.label)+' <b>'+_esc(r.value??'')+'</b></span>').join('');
+ const SRL={weekly_confirmed_below_5:'أقل من 5 عمليات مؤكدة في الأسبوع',unresolved_trust_issue:'بلاغ جسيم مفتوح',freeze_recommended:'يُنصح بتجميد التوسع'};
+ const sr=m.stop_rules||{};const srl=Array.isArray(sr)?sr:Object.keys(sr).map(k=>({label:SRL[k]||k,breached:!!sr[k]}));
+ const rules=srl.map(r=>'<span class="ca-stop '+(r.breached?'bad':'ok')+'">'+(r.breached?'✗':'✓')+' '+_esc(r.label)+' <b>'+_esc(r.value??'')+'</b></span>').join('');
  h+=card('قواعد الإيقاف (خ17)',rules||'<small>لا توجد قواعد معرّفة.</small>');
  render(h)}
 /* 2) الدعوات والبذور (خ7) */
@@ -101,8 +103,8 @@ async function rInvites(){loading();if(!guard('invites'))return;
 /* 3) طابور البطاقات (خ8): صور بعلامة مائية، بلا تحميل، كشف/قرار مسجل */
 async function rIdq(){loading();if(!guard('idqueue'))return;
  let l,ar;try{l=await _api(P+'/id-queue')}catch(e){return render(empty(e))}
- try{ar=await _api(P+'/areas')}catch(e){ar={}}
- const amap={};((ar&&ar.items)||ar||[]).forEach(a=>amap[a.id]=a.name);
+ try{ar=await _api(P+'/areas')}catch(e){ar=[]}
+ const amap={};(Array.isArray(ar)?ar:((ar&&ar.items)||[])).forEach(a=>amap[a.id]=a.name);
  const items=l.items||l||[];
  let h=card('طابور مراجعة البطاقات','<small>الصور تُعرض فوقها علامة مائية رادعة (دورك ووقت العرض) وبدون تحميل، وكل عرض مسجل في التدقيق (community.id_view). الهدف: قرار خلال 24 ساعة.</small>');
  if(!items.length){render(h+empty('لا توجد بطاقات بانتظار المراجعة.'));return}
@@ -138,7 +140,7 @@ async function rMembers(){loading();if(!guard('members'))return;
  const items=l.items||l||[];c.next=items.length?items[items.length-1].id:null;c.last=items.length<50;
  let h=card('دليل الأعضاء','<div class="ca-filters"><label>المنطقة<input data-flt="members:area" value="'+_esc(f.area||'')+'" placeholder="اسم المنطقة"></label><label>المرحلة<select data-flt="members:stage"><option value="">الكل</option><option value="basic"'+(f.stage=='basic'?' selected':'')+'>أساسي</option><option value="id"'+(f.stage=='id'?' selected':'')+'>بطاقة</option></select></label>'+btn('flt:members','تصفية','s')+'</div>');
  h+=tbl(['رقم','الكنية','اللقب','الثقة','المرحلة','الحالة','المنطقة','إجراء'],items.map(m=>'<tr><td>'+_esc(m.id)+'</td><td><b>'+_esc(m.nickname)+'</b></td><td>'+_esc(m.title||'—')+'</td><td>'+_esc(m.trust??0)+'</td><td>'+chip(ID_ST[m.id_status]||m.id_status,stChip(m.id_status))+'</td><td>'+chip(MEM_ST[m.status]||m.status,stChip(m.status))+'</td><td>'+_esc(m.area_name||'—')+'</td><td>'
-  +(canW('members')?btn('mem:reveal','كشف هوية','s','data-id="'+_esc(m.id)+'"')+' '+btn('mem:status','إيقاف/رفع','','data-id="'+_esc(m.id)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
+  +(canW('members')?((S.role=='admin'||S.role=='manager')?btn('mem:reveal','كشف هوية','s','data-id="'+_esc(m.id)+'"')+' ':'')+btn('mem:status','إيقاف/رفع','','data-id="'+_esc(m.id)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
  h+=pager('members');
  h+='<div class="ca-note">الاسم والتليفون مقفولان: الكشف للمدير فقط وبسبب إلزامي، وكل كشف مسجل في التدقيق (community.identity.reveal).</div><div id="ca-reveal"></div>';
  render(h)}
@@ -209,8 +211,7 @@ async function rTitles(){loading();if(!guard('titles'))return;
 async function rTrust(){loading();if(!guard('trust'))return;
  let w;try{w=await _api(P+'/trust-weights')}catch(e){return render(noAccess())}
  w=w.weights||w;
- const TRUST_KEYS=['op_new','op_repeat','vouch','id_verified','clean_week','report_confirmed','vouched_violation','idle_week'];
-const LBL={op_new:'عملية مع شخص جديد',op_repeat:'تكرار عملية (بحد أقصى)',vouch:'تزكية ناجحة',id_verified:'بطاقة موثقة',clean_week:'أسبوع نظيف',report_true:'بلاغ مؤكد (−)',vouchee_violation:'مزكّى خالف (−)',idle_week:'خمول بعد 30 يوم (−/أسبوع)'};
+const LBL={new_person_op:'عملية مع شخص جديد',repeat_op:'تكرار عملية',repeat_op_max_per_pair:'أقصى تكرار لنفس الزوج',vouch:'تزكية ناجحة',id_approved:'بطاقة موثقة',clean_week:'أسبوع نظيف',report_upheld:'بلاغ مؤكد (−)',vouch_violation:'مزكّى خالف (−)',false_report:'بلاغ كاذب (−)',idle_week:'خمول (−/أسبوع)',auto_promote_gad3_min:'حد الترقية التلقائية لجدع'};
  let h=card('أوزان الثقة','<small>نقاط سمعة وليست فلوسًا. كل حركة رصيد تُسجل في community_trust_events بسبب ومرجع.</small>');
  if(canW('trust'))h+='<div class="card"><form data-cf="trust:save">'+Object.keys(LBL).map(k=>'<label style="display:inline-block;margin:4px 8px">'+_esc(LBL[k])+' <input name="'+k+'" type="number" step="1" value="'+_esc(w[k]??0)+'" style="width:80px"></label>').join('')+'<br><button class="s" style="margin-top:6px">حفظ الأوزان</button></form></div>';
  else h+=tbl(['البند','الوزن'],Object.keys(LBL).map(k=>'<tr><td>'+_esc(LBL[k])+'</td><td><b>'+_esc(w[k]??0)+'</b></td></tr>'));
@@ -230,9 +231,9 @@ async function rFund(){loading();if(!guard('fund'))return;
  let l;try{l=await _api(P+'/fund')}catch(e){return render(noAccess())}
  const items=l.items||l.entries||[];
  let h=card('دفتر الصندوق','<small>منفصل تمامًا عن wallet_entries. أي حركة تحتاج اثنين: المالي ينشئ والمدير يعتمد (community.fund.*). سقف الصفقة 200–300 ج.</small>');
- h+='<div class="g"><div class="k"><b>'+_esc(l.balance??'—')+' ج</b>رصيد الصندوق</div><div class="k"><b>'+_esc(l.month_used??'—')+' ج</b>المستخدم هذا الشهر</div><div class="k"><b>'+_esc(l.month_cap??'—')+' ج</b>السقف الشهري</div></div>';
- if(S.role=='finance'||S.role=='admin')h+='<div class="card"><b>قيد جديد (يحتاج اعتماد المدير)</b><form data-cf="fund:add"><div class="ca-filters"><label>النوع<select name="kind"><option value="loan">سلفة</option><option value="repay">سداد</option><option value="deposit">إيداع</option><option value="withdraw">سحب</option></select></label><label>المبلغ<input name="amount" type="number" min="1" required></label><label>البيان<input name="note" required></label><button class="s">إنشاء القيد</button></div></form></div>';
- h+=tbl(['التاريخ','النوع','المبلغ','البيان','أنشأه','الحالة','إجراء'],items.map(x=>'<tr><td><small>'+_dt(x.created_at)+'</small></td><td>'+_esc(({loan:'سلفة',repay:'سداد',deposit:'إيداع',withdraw:'سحب'})[x.kind]||x.kind)+'</td><td>'+_esc(x.amount)+' ج</td><td>'+_esc(x.note||'')+'</td><td>'+_esc(x.created_by||'—')+'</td><td>'+chip(x.status=='approved'?'معتمد':'بانتظار اعتماد',x.status=='approved'?'on':'warn')+'</td><td>'
+ h+='<div class="g"><div class="k"><b>'+_esc(l.balance??'—')+' ج</b>رصيد الصندوق</div></div>';
+ if(S.role=='finance'||S.role=='admin')h+='<div class="card"><b>قيد جديد (يحتاج اعتماد المدير)</b><form data-cf="fund:add"><div class="ca-filters"><label>النوع<select name="kind"><option value="deposit">إيداع</option><option value="payout">صرف</option><option value="refund">استرداد</option><option value="adjust">تسوية (تضاف للرصيد)</option></select></label><label>المبلغ<input name="amount" type="number" min="1" required></label><label>البيان<input name="note" required></label><button class="s">إنشاء القيد</button></div></form></div>';
+ h+=tbl(['التاريخ','النوع','المبلغ','البيان','أنشأه','الحالة','إجراء'],items.map(x=>'<tr><td><small>'+_dt(x.created_at)+'</small></td><td>'+_esc(({deposit:'إيداع',payout:'صرف',refund:'استرداد',adjust:'تسوية'})[x.kind]||x.kind)+'</td><td>'+_esc(x.amount)+' ج</td><td>'+_esc(x.note||'')+'</td><td>'+_esc(x.created_by||'—')+'</td><td>'+chip(x.status=='approved'?'معتمد':'بانتظار اعتماد',x.status=='approved'?'on':'warn')+'</td><td>'
   +(x.status!='approved'&&(S.role=='manager'||S.role=='admin')?btn('fund:approve','اعتماد','s','data-id="'+_esc(x.id)+'"'):'')+'</td></tr>'));
  render(h)}
 /* 13) قوالب الطلبات (خ9): إدارة بدون كود، نسخ جديدة عند النشر */
@@ -240,13 +241,13 @@ async function rTemplates(){loading();if(!guard('templates'))return;
  let l;try{l=await _api(P+'/templates')}catch(e){return render(noAccess())}
  const items=l.items||l||[];
  let h=card('قوالب الطلبات (إضافة وتعديل بدون كود)','<small>كل تعديل ينشئ نسخة جديدة (رقم + تاريخ) وتبقى الطلبات المفتوحة على نسختها؛ ممنوع حذف قالب له طلبات. الفئات الطبية ممنوعة (قرار).</small>');
- const FT={text:'نص',textarea:'نص طويل',number:'رقم',select:'اختيار',image:'صورة'};
+ const FT={text:'نص',textarea:'نص طويل',number:'رقم',select:'اختيار'};
  h+=tbl(['القالب','الفئة','الجمهور','مين يشوفه','الحالة','إجراء'],items.map(t=>'<tr><td><b>'+_esc(t.name)+'</b> <small>نسخة '+_esc(t.version??1)+'</small></td><td>'+_esc(t.category||'—')+'</td><td>'+(t.women_only?chip('حريمي بس','warn'):chip('الكل','info'))+'</td><td>'+_esc(t.audience||'الكل')+'</td><td>'+chip(t.active?'مفعّل':'معطّل',t.active?'on':'off')+'</td><td>'
   +(canW('templates')?btn('tpl:edit','تعديل','s','data-id="'+_esc(t.id)+'"')+' '+btn('tpl:toggle',t.active?'تعطيل':'تفعيل',t.active?'r':'s','data-id="'+_esc(t.id)+'" data-active="'+(t.active?1:0)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
- if(canW('templates'))h+='<div class="card"><b>قالب جديد</b><form data-cf="tpl:add"><div class="ca-filters"><label>الاسم<input name="name" required></label><label>الفئة<input name="category" required></label><label><input type="checkbox" name="women_only" style="width:auto"> حريمي بس</label><button class="s">إضافة</button></div><small>الحقول تُضاف من شاشة التعديل بعد إنشاء القالب (حتى 6 حقول).</small></form></div>';
+ if(canW('templates'))h+='<div class="card"><b>قالب جديد</b><form data-cf="tpl:add"><div class="ca-filters"><label>الاسم<input name="name" required></label><label>الفئة<input name="category" required></label><label><input type="checkbox" name="women_only" style="width:auto"> حريمي بس</label><button class="s">إضافة</button></div><small>بيتعمل بحقل «التفاصيل» افتراضي، وتعدّل الحقول من زر تعديل (حتى 6 حقول).</small></form></div>';
  h+='<div id="ca-tpledit"></div>';render(h)}
 async function tplEdit(id){try{const t=await _api(P+'/templates/'+id);const box=qs('#ca-tpledit');if(!box)return;
- const FT=[['text','نص'],['textarea','نص طويل'],['number','رقم'],['select','اختيار'],['image','صورة']];
+ const FT=[['text','نص'],['textarea','نص طويل'],['number','رقم'],['select','اختيار']];
  const fields=(t.fields||[]).map((f,i)=>'<tr><td>'+(i+1)+'</td><td><input type="hidden" name="fk" value="'+_esc(f.key||'')+'"><input name="fl" value="'+_esc(f.label||f.key)+'"></td><td><select name="ft">'+FT.map(([v,l])=>'<option value="'+v+'"'+(f.type==v?' selected':'')+'>'+l+'</option>').join('')+'</select></td><td><input name="fo" value="'+_esc((f.options||[]).join(','))+'" placeholder="اختيارات بفواصل"></td><td><input type="checkbox" name="fr" '+(f.required?'checked':'')+'></td></tr>').join('');
  box.innerHTML='<div class="card" style="border:2px solid var(--navy)"><b>تعديل قالب: '+_esc(t.name)+'</b><form data-cf="tpl:save" data-id="'+_esc(t.id)+'"><div class="ca-wrap"><table class="ca-tbl"><thead><tr><th>#</th><th>اسم الحقل</th><th>النوع</th><th>اختيارات (select)</th><th>مطلوب</th></tr></thead><tbody>'+fields+'</tbody></table></div><div class="row" style="margin-top:6px">'+btn('tpl:addfield','＋ حقل','s')+'<button class="s">نشر (نسخة جديدة)</button></div><small>النشر يستبدل القالب بنسخة جديدة ويبقي الطلبات المفتوحة على نسختها.</small></form></div>';
  let ar=[];try{const x=await _api(P+'/areas');ar=x.items||x||[]}catch(e){}
@@ -293,7 +294,7 @@ const CLICK={
  'tpl:edit':el=>tplEdit(el.dataset.id),
  'tpl:toggle':async el=>{try{await _api(P+'/templates/'+el.dataset.id+'/toggle',{active:el.dataset.active=='1'?false:true});_okm('تم');rTemplates()}catch(e){_fail(e)}},
 
- 'tpl:addfield':el=>{const tb=el.closest('form').querySelector('tbody');const n=tb.rows.length+1;tb.insertAdjacentHTML('beforeend','<tr><td>'+n+'</td><td><input type="hidden" name="fk" value=""><input name="fl"></td><td><select name="ft"><option value="text">نص</option><option value="textarea">نص طويل</option><option value="number">رقم</option><option value="select">اختيار</option><option value="image">صورة</option></select></td><td><input name="fo" placeholder="اختيارات بفواصل"></td><td><input type="checkbox" name="fr"></td></tr>')},
+ 'tpl:addfield':el=>{const tb=el.closest('form').querySelector('tbody');const n=tb.rows.length+1;tb.insertAdjacentHTML('beforeend','<tr><td>'+n+'</td><td><input type="hidden" name="fk" value=""><input name="fl"></td><td><select name="ft"><option value="text">نص</option><option value="textarea">نص طويل</option><option value="number">رقم</option><option value="select">اختيار</option></select></td><td><input name="fo" placeholder="اختيارات بفواصل"></td><td><input type="checkbox" name="fr"></td></tr>')},
  'team:del':async el=>{if(!confirm('إزالة العضو من فريق الدايرة؟'))return;try{await _api(P+'/team/remove',{user_id:num(el.dataset.id),role:el.dataset.role});_okm('تمت الإزالة');rTeam()}catch(e){_fail(e)}}
 };
 const FORM={
@@ -312,11 +313,11 @@ const FORM={
  'appeal:decide':async(f,sub)=>{if(!sub||!sub.value)return _fail('تعذّر تحديد زر القرار — أعد المحاولة');await _api(P+'/appeals/'+f.dataset.id+'/decide',{accept:sub.value=='1',reason:val('reason',f)});_okm('تم تسجيل القرار');rReports()},
  'title:promote':async f=>{await _api(P+'/titles/promote',{member_id:num(val('member_id',f)),title:val('title',f)});_okm('تمت الترقية');f.reset()},
  'title:demote':async f=>{await _api(P+'/titles/demote',{member_id:num(val('member_id',f)),reason:val('reason',f)});_okm('تم السحب');f.reset()},
- 'trust:save':async f=>{const w={};TRUST_KEYS.forEach(k=>{w[k]=num(val(k,f))});await _api(P+'/trust-weights',w);_okm('تم حفظ الأوزان')},
+ 'trust:save':async f=>{const w={};qsa('input[type=number]',f).forEach(i=>{w[i.name]=num(i.value)});await _api(P+'/trust-weights',w);_okm('تم حفظ الأوزان')},
  'fees:save':async f=>{await _api(P+'/fees/settings',{fee_type:val('fee_type',f),fee_value:num(val('fee_value',f))});_okm('تم الحفظ');rFees()},
  'fund:add':async f=>{await _api(P+'/fund/entry',{kind:val('kind',f),amount:num(val('amount',f)),note:val('note',f)});_okm('تم إنشاء القيد — بانتظار اعتماد المدير');rFund()},
  'tpl:areas':async f=>{const id=f.dataset.id;for(const x of qsa('[name=ar]',f)){await _api(P+'/templates/'+id+'/areas',{area_id:num(x.value),active:!!x.checked})}_okm('تم حفظ المناطق');tplEdit(id)},
- 'tpl:add':async f=>{await _api(P+'/templates',{name:val('name',f),category:val('category',f),women_only:chk('women_only',f)});_okm('تمت الإضافة');rTemplates()},
+ 'tpl:add':async f=>{await _api(P+'/templates',{name:val('name',f),category:val('category',f),women_only:chk('women_only',f),fields:[{key:'details',label:'التفاصيل',type:'textarea',required:true}]});_okm('تمت الإضافة، عدّل الحقول من زر تعديل');rTemplates()},
  'tpl:save':async f=>{const K=qsa('[name=fk]',f),L=qsa('[name=fl]',f),T=qsa('[name=ft]',f),R=qsa('[name=fr]',f),O=qsa('[name=fo]',f);
   const fields=[];L.forEach((x,i)=>{if(!x.value.trim())return;const o={key:(K[i]&&K[i].value)||('f'+(i+1)+'_'+Date.now().toString(36)),label:x.value.trim(),type:T[i].value,required:!!R[i].checked};if(o.type=='select'&&O[i]&&O[i].value.trim())o.options=O[i].value.split(',').map(z=>z.trim()).filter(Boolean);fields.push(o)});
   if(!confirm('النشر ينشئ نسخة جديدة وتبقى الطلبات المفتوحة على نسختها. متابعة؟'))return;

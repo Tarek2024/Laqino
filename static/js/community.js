@@ -85,9 +85,13 @@ const toast = (m, kind) => {
 const AV_COLORS = ['#1b3f86', '#f28c1b', '#c2437f', '#0a7a3b', '#6a4fb3', '#b3541e'];
 const avColor = n => AV_COLORS[[...String(n || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_COLORS.length];
 const initial = n => esc((String(n || '؟').trim()[0]) || '؟');
+// السيرفر بيخزّن UTC بصيغة "YYYY-MM-DD HH:MM:SS" من غير منطقة: لازم نقراها UTC مش توقيت الجهاز
+const tsMs = ts => typeof ts === 'number' ? (ts < 1e12 ? ts * 1000 : ts)
+  : (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(String(ts)) ? Date.parse(String(ts).replace(' ', 'T') + 'Z') : +new Date(ts));
+const fdt = ts => { const d = new Date(tsMs(ts)); if (isNaN(d)) return ''; return d.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }); };
 const ago = ts => {
   if (!ts) return '';
-  const d = typeof ts === 'number' && ts < 1e12 ? ts * 1000 : +new Date(ts);
+  const d = tsMs(ts);
   const m = Math.max(0, Math.round((Date.now() - d) / 60000));
   if (m < 1) return 'دلوقتي';
   if (m < 60) return 'من ' + m + ' دقيقة';
@@ -122,6 +126,12 @@ const setHomeHeader = () => {
       <div class="cmn-greet">أهلاً يا ${esc(n)}</div>
       <p class="cmn-sub" id="hd-sub">طلبات قريبتك منهاردة</p>
       <div class="cmn-pill"><span class="dot"></span>${esc(ME.title || '')} • رصيد الثقة ${esc(ME.trust)}${ME.id_status === 'approved' ? ' • بطاقة موثقة ✔' : ''}</div>
+      <div class="cmn-quick">
+        <button data-act="go" data-h="#/mine">طلباتي</button>
+        <button data-act="go" data-h="#/verify">التوثيق${ME.id_status === 'approved' ? ' ✔' : ME.id_status === 'pending' ? ' (قيد المراجعة)' : ''}</button>
+        <button data-act="go" data-h="#/notifs">الإشعارات</button>
+        <button data-act="go" data-h="#/me">حسابي</button>
+      </div>
     </div>`;
 };
 
@@ -244,8 +254,10 @@ const reqCard = r => `
       ${r.status && r.status !== 'open' ? statusTag(r.status) : ''}
     </div>
     <div class="btn-row">
-      <button class="btn btn-ghost" data-act="ask-req" data-id="${esc(r.id)}">اسأل</button>
-      <button class="btn btn-ok" data-act="open-req" data-id="${esc(r.id)}">اقبل الطلب</button>
+      ${r.is_mine
+        ? `<span class="tag ok">طلبك</span><button class="btn btn-ghost" data-act="open-req" data-id="${esc(r.id)}">افتح / رد على الأسئلة</button>`
+        : `<button class="btn btn-ghost" data-act="ask-req" data-id="${esc(r.id)}">اسأل</button>
+      <button class="btn btn-ok" data-act="open-req" data-id="${esc(r.id)}">${ME && ME.id_status === 'approved' && ME.area_status !== 'collecting' ? 'اقبل الطلب' : 'التفاصيل'}</button>`}
     </div>
   </article>`;
 const loadRequests = async reset => {
@@ -266,11 +278,21 @@ const loadRequests = async reset => {
     if (reset) list.innerHTML = emptyBox('📡', 'تعذّر التحميل: ' + String(e));
   }
 };
+const homeBanners = () => {
+  if (!ME) return '';
+  let h = '';
+  const st = ME.id_status || 'none';
+  if (st === 'none') h += '<div class="crd" style="border:2px solid #f0b429"><b>وثّق بطاقتك عشان تقبل الطلبات</b><p class="mut">لحد ما توثّق تقدر تنشر طلب في اليوم بس، ومش هتقدر تقبل طلب حد. خد دقيقتين.</p><button class="btn btn-pri" data-act="go" data-h="#/verify">ابدأ التوثيق</button></div>';
+  else if (st === 'pending') h += '<div class="crd"><b>بطاقتك قيد المراجعة</b><p class="mut">هيوصلك إشعار بالنتيجة. لحد وقتها مش هتقدر تقبل طلبات.</p></div>';
+  else if (st === 'rejected') h += '<div class="crd" style="border:2px solid #e5484d"><b>التوثيق اترفض</b><p class="mut">ارفع صور أوضح وحاول تاني.</p><button class="btn btn-pri" data-act="go" data-h="#/verify">حاول تاني</button></div>';
+  if (st === 'approved' && ME.area_status === 'collecting') h += '<div class="crd"><b>منطقتك لسه بتجمّع أعضاء</b><p class="mut">قبول الطلبات بيتفتح أول ما المنطقة تتفعّل. تقدر تنشر طلباتك من دلوقتي.</p></div>';
+  return h;
+};
 const renderHome = async () => {
   setHomeHeader(); showFab(true);
   el('m').innerHTML = skelCards(3);
   if (!TEMPLATES) { try { TEMPLATES = await api('/templates'); } catch (e) { TEMPLATES = []; } }
-  el('m').innerHTML = `<div class="ptr" id="ptr"><span class="spin"></span>بنحدّث…</div>${catChips()}<div id="req-list">${skelCards(3)}</div><div id="more-wrap"></div>`;
+  el('m').innerHTML = `<div class="ptr" id="ptr"><span class="spin"></span>بنحدّث…</div>${homeBanners()}${catChips()}<div id="req-list">${skelCards(3)}</div><div id="more-wrap"></div>`;
   loadRequests(true);
   setupPtr();
 };
@@ -288,6 +310,19 @@ const setupPtr = () => {
     if (ptr.classList.contains('on')) { await loadRequests(true); }
     ptr.classList.remove('on');
   });
+};
+
+/* ================= طلباتي ================= */
+const renderMine = async () => {
+  setHeader('طلباتي', true); showFab(true);
+  el('m').innerHTML = skelCards(2);
+  let rs = [];
+  try { rs = await api('/requests?mine=1&limit=50'); } catch (e) { rs = []; }
+  el('m').innerHTML = rs.length ? rs.map(r => `
+    <article class="crd" data-act="open-req" data-id="${esc(r.id)}" style="cursor:pointer">
+      <div class="tt"><b>${esc(r.title)}</b><span class="meta">${r.is_mine ? 'طلبك' : 'انت المنفّذ'} • ${esc(fdt(r.created_at))}</span></div>
+      <div class="tagrow">${statusTag(r.status)}<span class="tag">${esc(catAr(r.category))}</span>${r.budget ? `<span class="tag warn">${esc(r.budget)} جنيه</span>` : ''}</div>
+    </article>`).join('') : emptyBox('📋', 'لسه ما نشرتش ولا نفّذت أي طلب.');
 };
 
 /* ================= نشر طلب من قالب (خ9/خ10) ================= */
@@ -388,19 +423,19 @@ const renderDetail = async id => {
       <div class="tagrow">${statusTag(r.status)}${r.category ? `<span class="tag">${esc(catAr(r.category))}</span>` : ''}${r.women_only ? '<span class="tag pink">حريمي بس</span>' : ''}</div>
       ${r.description ? `<p class="req-desc">${esc(r.description)}</p>` : ''}${dataRows}
       ${r.status === 'open' && !mine && ME && ME.area_status === 'collecting' ? '<p class="mut">منطقتك لسه بتجمّع أعضاء — قبول الطلبات بيتفتح أول ما المنطقة تتفعّل.</p>' : ''}
-      <p class="mut">${ago(r.created_at)}${r.budget ? ' — الميزانية ' + esc(r.budget) + ' جنيه' : ''}</p>
+      <p class="mut">اتنشر ${esc(fdt(r.created_at))} (${ago(r.created_at)})${r.budget ? ' — الميزانية ' + esc(r.budget) + ' جنيه' : ''}</p>
       <div class="btn-row">
         ${r.status === 'open' && !mine ? `<button class="btn btn-ok" data-act="accept" ${canAccept ? '' : 'disabled'}>اقبل الطلب${canAccept ? '' : (ME && ME.area_status === 'collecting' ? ' (المنطقة لسه مفتحتش)' : ' (بطاقة مرحلة 2)')}</button>` : ''}
         ${mine && r.status === 'open' ? '<button class="btn btn-bad-o" data-act="cancel-req">إلغاء الطلب</button>' : ''}
-        <button class="btn btn-bad-o" data-act="report">بلاغ</button>
+        ${(mine ? ['accepted', 'delivered', 'confirmed', 'frozen'].includes(r.status) : (r.status === 'open' || r.accepted_by_me)) ? '<button class="btn btn-bad-o" data-act="report">بلاغ</button>' : ''}
       </div>
     </div>
     ${handoverHtml(r)}
     <div class="crd">
       <h3>الأسئلة والردود (كلها بالكنية)</h3>
       <div id="qa-list">${qaHtml(r.messages) || '<p class="mut">لسه مفيش أسئلة — اسأل براحتك.</p>'}</div>
-      <div class="fld" style="margin-top:12px"><input class="inp" id="qa-in" placeholder="اسأل سؤال… (بيظهر بكنيتك بس)"></div>
-      <button class="btn btn-navy" data-act="ask-send">ابعت السؤال</button>
+      ${(r.status === 'open' || (mine && r.status === 'accepted')) ? `<div class="fld" style="margin-top:12px"><input class="inp" id="qa-in" placeholder="${mine ? 'اكتب ردك…' : 'اسأل سؤال… (بيظهر بكنيتك بس)'}"></div>
+      <button class="btn btn-navy" data-act="ask-send">${mine ? 'ابعت الرد' : 'ابعت السؤال'}</button>` : ''}
       ${mine ? '<div class="hint mut" style="margin-top:6px">أنت صاحب الطلب — ردودك بتظهر بلون مميز.</div>' : ''}
     </div>
     <div class="note-dashed">ليه؟ مفيش أسماء ولا تليفونات. التواصل على الطلب نفسه لحد ما العملية تتأكد بالكود. رقمك مش بيظهر لأي حد.</div>`;
@@ -560,7 +595,7 @@ const renderNotifs = async () => {
   try { prefs = await api('/notif-prefs'); } catch (e) { /* نكمل */ }
   try {
     const r = await fetch('/api/notifications?limit=50', { headers: { Authorization: 'Bearer ' + T() } });
-    if (r.ok) notes = (await r.json()) || [];
+    if (r.ok) { const j = await r.json(); notes = Array.isArray(j) ? j : ((j && j.items) || []); }
   } catch (e) { /* نظام الإشعارات الحالي اختياري هنا */ }
   const p = prefs || {};
   el('m').innerHTML = `
@@ -621,16 +656,20 @@ const route = async () => {
     el('m').innerHTML = `<div class="crd" style="text-align:center"><h2>سجّل دخولك الأول</h2><p class="mut">الدايرة جزء من حساب لاقينو بتاعك — نفس رقم الموبايل، مفيش باسورد جديد.</p><a class="btn btn-pri" href="/index.html">تسجيل الدخول</a></div>`;
     return;
   }
-  if (!ME) {
-    try { ME = await api('/me'); }
-    catch (e) { ME = undefined; }
-    if (ME === undefined) { renderJoin(); return; }
+  try { ME = await api('/me'); }
+  catch (e) {
+    ME = undefined;
+    let on = true;
+    try { on = (await (await fetch('/api/community/status')).json()).enabled !== false; } catch (e2) { }
+    if (!on) { setHeader('دايرة لاقينو', false); showFab(false); el('m').innerHTML = '<div class="crd" style="text-align:center"><h2>الدايرة مقفولة حاليًا</h2><p class="mut">هنبلغك أول ما تتفتح.</p></div>'; return; }
+    renderJoin(); return;
   }
   if (ME && ME.id_status === 'none' && h === '#/verify') { renderVerify(); return; }
   if (h.startsWith('#/r/')) return renderDetail(h.slice(4));
   if (h === '#/post') return renderPost();
   if (h === '#/verify') return renderVerify();
   if (h === '#/me') return renderProfile();
+  if (h === '#/mine') return renderMine();
   if (h === '#/notifs') return renderNotifs();
   if (h === '#/appeal') return renderAppeals();
   return renderHome();
