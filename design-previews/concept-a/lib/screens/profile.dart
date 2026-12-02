@@ -1,0 +1,334 @@
+import 'package:flutter/material.dart';
+import '../data.dart';
+import '../theme.dart';
+import 'tracking.dart';
+
+/// Screen 7 — Profile + notifications.
+class ProfileTab extends StatefulWidget {
+  final VoidCallback onLogout;
+  const ProfileTab({super.key, required this.onLogout});
+
+  @override
+  State<ProfileTab> createState() => _ProfileTabState();
+}
+
+class _ProfileTabState extends State<ProfileTab> {
+  bool _darkMode = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 56, 16, 24),
+          decoration: const BoxDecoration(
+            color: AppColors.navy,
+            borderRadius: BorderRadius.only(
+              bottomLeft: Radius.circular(24),
+              bottomRight: Radius.circular(24),
+            ),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: AppColors.orange,
+                      borderRadius: BorderRadius.circular(36),
+                      border: Border.all(color: Colors.white, width: 3),
+                    ),
+                    child: Center(
+                        child: Text('م',
+                            style: t(30,
+                                weight: FontWeight.w900, color: Colors.white))),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text('محمد أحمد',
+                                style: t(20,
+                                    weight: FontWeight.w800,
+                                    color: Colors.white)),
+                            const SizedBox(width: 6),
+                            const Icon(Icons.verified_outlined,
+                                size: 18, color: AppColors.green),
+                          ],
+                        ),
+                        Text('01012345678 • عميل موثّق',
+                            style: t(12,
+                                weight: FontWeight.w600,
+                                color: Colors.white70)),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text('تعديل',
+                        style: t(12,
+                            weight: FontWeight.w800, color: Colors.white)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  _stat('24', 'طلب'),
+                  _stat('350', 'نقطة'),
+                  _stat('4.8', 'تقييمك'),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Notifications
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(title: 'الإشعارات', action: 'عرض الكل'),
+        ),
+        const SizedBox(height: 12),
+        ...notifications.map((n) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+              child: AppCard(
+                onTap: () {
+                  if (n.$1 == 'دليفري في الطريق') {
+                    Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => const TrackingPage()));
+                  }
+                },
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: (n.$5).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(n.$4, color: n.$5, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                  child: Text(n.$1, style: titleSm)),
+                              Text(n.$3, style: caption),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(n.$2, style: t(12, color: AppColors.muted)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )),
+        const SizedBox(height: 20),
+        // Campaigns
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(title: 'حملات وعروض'),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 110,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              _campaign('خصم 50%', 'أول طلب من بيتزا كينج',
+                  AppColors.orange, AppColors.orangeDark, Icons.local_pizza_outlined),
+              _campaign('توصيل مجاني', 'أول 3 طلبات من الماركت',
+                  AppColors.navy2, AppColors.navy, Icons.shopping_basket_outlined),
+              _campaign('خصم 30%', 'أدوية الصيدلية أونلاين',
+                  const Color(0xFF00B15E), const Color(0xFF065F46),
+                  Icons.local_pharmacy_outlined),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        // Settings
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text('الإعدادات', style: titleMd),
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _setting(Icons.location_on_outlined, 'عنواني', 'مركز الرياض – شارع الجلاء'),
+                _divider(),
+                _setting(Icons.payments_outlined, 'طرق الدفع', 'كاش عند الاستلام'),
+                _divider(),
+                _setting(Icons.language_outlined, 'اللغة', 'العربية'),
+                _divider(),
+                _setting(Icons.dark_mode_outlined, 'الوضع الليلي', '',
+                    trailing: Switch(
+                      value: _darkMode,
+                      activeThumbColor: AppColors.orange,
+                      onChanged: (v) => setState(() => _darkMode = v),
+                    )),
+                _divider(),
+                _setting(Icons.info_outlined, 'عن التطبيق', 'لاقينو • الإصدار 1.0.0'),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        // WhatsApp support
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            height: 52,
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => showAppSnack(context, 'جاري فتح واتساب مع الدعم...',
+                  icon: Icons.chat_outlined),
+              icon: const Icon(Icons.chat_outlined, size: 20),
+              label: Text('تواصل مع الدعم عبر واتساب',
+                  style:
+                      t(15, weight: FontWeight.w800, color: Colors.white)),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.green,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            height: 52,
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: widget.onLogout,
+              icon: const Icon(Icons.logout_outlined, size: 20),
+              label: Text('تسجيل الخروج',
+                  style:
+                      t(15, weight: FontWeight.w800, color: AppColors.red)),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: AppColors.red),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 110),
+      ],
+    );
+  }
+
+  Widget _stat(String value, String label) {
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Text(value,
+                style: t(18, weight: FontWeight.w900, color: Colors.white)),
+            Text(label,
+                style: t(12, weight: FontWeight.w600, color: Colors.white70)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _campaign(String big, String sub, Color from, Color to, IconData icon) {
+    return Container(
+      width: 240,
+      margin: const EdgeInsets.only(left: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+            colors: [from, to],
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(big,
+                    style: t(18, weight: FontWeight.w900, color: Colors.white)),
+                Text(sub,
+                    style: t(12,
+                        weight: FontWeight.w600, color: Colors.white)),
+              ],
+            ),
+          ),
+          Icon(icon, color: Colors.white.withValues(alpha: 0.4), size: 44),
+        ],
+      ),
+    );
+  }
+
+  Widget _setting(IconData icon, String title, String sub, {Widget? trailing}) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => showAppSnack(context, title, icon: icon),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icon, color: AppColors.orange, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: bodyBold),
+                    if (sub.isNotEmpty) Text(sub, style: caption),
+                  ],
+                ),
+              ),
+              trailing ??
+                  const Icon(Icons.chevron_right_outlined,
+                      color: AppColors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _divider() => const Divider(height: 1, indent: 48, color: AppColors.line);
+}

@@ -1,0 +1,298 @@
+import 'package:flutter/material.dart';
+import '../theme.dart';
+
+/// Screen 1 — Login / signup, rebuilt to the owner's reference:
+/// cream background, real logo lockup, navy-pill tabs, outlined fields
+/// with floating labels, orange pill CTA, guest link, Google button.
+/// No role picker on login — roles live on the signup tab.
+class LoginScreen extends StatefulWidget {
+  final VoidCallback onLogin;
+  const LoginScreen({super.key, required this.onLogin});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  bool _isSignup = false;
+  bool _showPass = false;
+  bool _showPass2 = false;
+  String _role = 'عميل';
+
+  final _phone = TextEditingController();
+  final _pass = TextEditingController();
+  final _name = TextEditingController();
+
+  static const roles = [
+    ('عميل', Icons.person_outlined),
+    ('بائع', Icons.store_outlined),
+    ('مقدم طبي', Icons.local_pharmacy_outlined),
+    ('دليفري', Icons.delivery_dining_outlined),
+  ];
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _pass.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  InputDecoration _field(String label,
+      {Widget? prefixIcon, Widget? prefix, Widget? suffixIcon}) {
+    const navyBorder = BorderSide(color: AppColors.navy, width: 1.5);
+    return InputDecoration(
+      labelText: label,
+      labelStyle: t(14, weight: FontWeight.w600, color: AppColors.muted),
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      floatingLabelStyle:
+          t(14, weight: FontWeight.w700, color: AppColors.navy),
+      prefixIcon: prefixIcon,
+      prefix: prefix,
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12), borderSide: navyBorder),
+      enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12), borderSide: navyBorder),
+      focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.orange, width: 2)),
+    );
+  }
+
+  Widget _phoneField() {
+    return TextField(
+      controller: _phone,
+      keyboardType: TextInputType.phone,
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.right,
+      style: t(16, weight: FontWeight.w700),
+      decoration: _field('رقم الموبايل',
+          prefixIcon: const Icon(Icons.phone_android_outlined,
+              color: AppColors.navy),
+          prefix: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Text('+20',
+                  style: t(15,
+                      weight: FontWeight.w700, color: AppColors.navy)),
+            ),
+          )),
+    );
+  }
+
+  Widget _passwordField({required bool show, required VoidCallback onEye}) {
+    return TextField(
+      controller: _pass,
+      obscureText: !show,
+      style: t(16, weight: FontWeight.w700),
+      decoration: _field('كلمة المرور',
+          prefixIcon:
+              const Icon(Icons.lock_outlined, color: AppColors.navy),
+          suffixIcon: IconButton(
+            icon: Icon(
+                show
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: AppColors.muted),
+            onPressed: onEye,
+          )),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      body: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 64, 24, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Real brand lockup: pin mark + wordmark + tagline.
+              const LaqinoLockup(markSize: 112, wordSize: 34),
+              const SizedBox(height: 28),
+              // Tabs: active = filled navy pill, inactive = grey text.
+              Row(
+                children: [
+                  Expanded(child: _tabButton('تسجيل الدخول', !_isSignup)),
+                  Expanded(child: _tabButton('إنشاء حساب', _isSignup)),
+                ],
+              ),
+              const SizedBox(height: 26),
+              if (!_isSignup) ...[
+                _phoneField(),
+                const SizedBox(height: 16),
+                _passwordField(
+                    show: _showPass,
+                    onEye: () => setState(() => _showPass = !_showPass)),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => showAppSnack(
+                        context, 'هنبعتلك كود استرجاع على واتساب',
+                        icon: Icons.lock_reset_outlined),
+                    style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4)),
+                    child: Text('نسيت كلمة المرور؟',
+                        style: t(13,
+                            weight: FontWeight.w700, color: AppColors.navy)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _primaryButton('تسجيل الدخول'),
+              ] else ...[
+                TextField(
+                  controller: _name,
+                  style: t(16, weight: FontWeight.w700),
+                  decoration: _field('الاسم الكامل',
+                      prefixIcon: const Icon(Icons.person_outlined,
+                          color: AppColors.navy)),
+                ),
+                const SizedBox(height: 16),
+                _phoneField(),
+                const SizedBox(height: 16),
+                _passwordField(
+                    show: _showPass2,
+                    onEye: () => setState(() => _showPass2 = !_showPass2)),
+                const SizedBox(height: 16),
+                Text('أنت داخل كـ', style: titleSm),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: roles.map((r) {
+                    final selected = _role == r.$1;
+                    return ChoiceChip(
+                      label: Text(r.$1,
+                          style: t(14,
+                              weight: FontWeight.w700,
+                              color:
+                                  selected ? Colors.white : AppColors.ink)),
+                      avatar: Icon(r.$2,
+                          size: 18,
+                          color: selected
+                              ? Colors.white
+                              : AppColors.orange),
+                      selected: selected,
+                      showCheckmark: false,
+                      selectedColor: AppColors.navy,
+                      backgroundColor: Colors.white,
+                      side: BorderSide(
+                          color: selected ? AppColors.navy : AppColors.line,
+                          width: 1.5),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      onSelected: (_) => setState(() => _role = r.$1),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 24),
+                _primaryButton('إنشاء الحساب'),
+              ],
+              const SizedBox(height: 16),
+              // Guest entry.
+              Center(
+                child: TextButton(
+                  onPressed: widget.onLogin,
+                  child: Text('تصفح كضيف',
+                      style: t(14,
+                          weight: FontWeight.w800, color: AppColors.navy)),
+                ),
+              ),
+              const SizedBox(height: 8),
+              // Continue with Google.
+              SizedBox(
+                height: 52,
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () {
+                    showAppSnack(context, 'المتابعة مع Google — تجريبي',
+                        icon: Icons.login_outlined);
+                    widget.onLogin();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: AppColors.navy, width: 1.5),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const GoogleGIcon(size: 22),
+                      const SizedBox(width: 10),
+                      Text('المتابعة مع Google',
+                          style: t(15,
+                              weight: FontWeight.w800, color: AppColors.ink)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Center(
+                child: Text(
+                    'بالدخول أنت توافق على شروط الاستخدام وسياسة الخصوصية',
+                    style: t(11, color: AppColors.muted),
+                    textAlign: TextAlign.center),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tabButton(String label, bool active) {
+    final child = Center(
+      child: Text(label,
+          style: t(15,
+              weight: FontWeight.w800,
+              color: active ? Colors.white : AppColors.muted)),
+    );
+    if (active) {
+      return Container(
+        height: 48,
+        decoration: BoxDecoration(
+          color: AppColors.navy,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: child,
+      );
+    }
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => setState(() => _isSignup = label == 'إنشاء حساب'),
+        borderRadius: BorderRadius.circular(999),
+        child: SizedBox(height: 48, child: child),
+      ),
+    );
+  }
+
+  /// Wide filled orange PILL button.
+  Widget _primaryButton(String label) {
+    return SizedBox(
+      height: 54,
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: widget.onLogin,
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.orange,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999)),
+        ),
+        child: Text(label,
+            style: t(17, weight: FontWeight.w800, color: Colors.white)),
+      ),
+    );
+  }
+}

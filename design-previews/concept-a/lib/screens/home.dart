@@ -1,0 +1,780 @@
+import 'package:flutter/material.dart';
+import '../cart.dart';
+import '../data.dart';
+import '../theme.dart';
+import 'cart_page.dart';
+import 'restaurants.dart';
+
+/// Screen 2 — Home tab, rebuilt to the owner's reference:
+/// light header (location "القاهرة - مدينة نصر" + bell/cart circles),
+/// greeting "أهلاً بك، محمد", search bar with filter icon, photo banner
+/// PageView with dots, solid-color category tiles, "عروض اليوم" photo
+/// cards, nearest restaurants with real photos.
+class HomeTab extends StatefulWidget {
+  final CartModel cart;
+  final void Function(int tab) onGoToTab;
+  const HomeTab({super.key, required this.cart, required this.onGoToTab});
+
+  @override
+  State<HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends State<HomeTab> {
+  bool _loading = true;
+  int _bannerIndex = 0;
+  String _sort = 'الكل';
+  final _bannerCtl = PageController();
+  static const _sorts = [
+    'الكل',
+    'الأعلى تقييمًا',
+    'الأسرع توصيلًا',
+    'الأقل رسوم توصيل'
+  ];
+
+  static const _banners = [
+    (
+      'assets/img/pizza.jpg',
+      'خصم 50% على أول طلب',
+      'من بيتزا كينج — لفترة محدودة',
+      'اطلب الآن',
+      'restaurant'
+    ),
+    (
+      'assets/img/vegetables.jpg',
+      'توصيل مجاني',
+      'على أول 3 طلبات من الماركت',
+      'تسوّق الآن',
+      'market'
+    ),
+    (
+      'assets/img/pharmacy.jpg',
+      'خصم 30% على الأدوية',
+      'اطلب دواك أونلاين من الصيدلية',
+      'شوف العروض',
+      'pharmacy'
+    ),
+  ];
+
+  static const _catTiles = [
+    ('مطاعم', Icons.restaurant_outlined, Color(0xFFFF6B00), 1),
+    ('ماركت', Icons.shopping_basket_outlined, Color(0xFF00B8A9), 2),
+    ('صيدلية', Icons.local_pharmacy_outlined, Color(0xFF2563EB), 3),
+    ('خضار وفواكه', Icons.eco_outlined, Color(0xFF22A06B), 2),
+    ('حلويات', Icons.cake_outlined, Color(0xFF8B5CF6), 1),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _loading = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _bannerCtl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _loading = true);
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+    setState(() => _loading = false);
+    showAppSnack(context, 'تم تحديث الرئيسية',
+        icon: Icons.check_circle_outlined);
+  }
+
+  List<Restaurant> get _nearest {
+    final list = List<Restaurant>.from(restaurants);
+    switch (_sort) {
+      case 'الأعلى تقييمًا':
+        list.sort((a, b) => b.rating.compareTo(a.rating));
+      case 'الأسرع توصيلًا':
+        list.sort((a, b) => a.time.compareTo(b.time));
+      case 'الأقل رسوم توصيل':
+        list.sort((a, b) => a.fee.compareTo(b.fee));
+    }
+    return list;
+  }
+
+  void _openFilterSheet() {
+    var picked = _sort;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(28),
+              topRight: Radius.circular(28),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.line,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('ترتيب المطاعم', style: titleLg),
+              const SizedBox(height: 8),
+              RadioGroup<String>(
+                groupValue: picked,
+                onChanged: (v) => setSheetState(() => picked = v!),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: _sorts
+                      .map((s) => RadioListTile<String>(
+                            value: s,
+                            title: Text(s, style: bodyBold),
+                            activeColor: AppColors.orange,
+                            contentPadding: EdgeInsets.zero,
+                          ))
+                      .toList(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OrangeButton(
+                label: 'تطبيق الترتيب',
+                icon: Icons.tune_outlined,
+                onTap: () {
+                  setState(() => _sort = picked);
+                  Navigator.of(sheetCtx).pop();
+                  showAppSnack(context, 'تم تطبيق الترتيب: $picked',
+                      icon: Icons.tune_outlined);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _bannerTap(String target) {
+    switch (target) {
+      case 'restaurant':
+        Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => RestaurantPage(cart: widget.cart)));
+      case 'market':
+        widget.onGoToTab(2);
+      case 'pharmacy':
+        widget.onGoToTab(3);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      color: AppColors.orange,
+      backgroundColor: Colors.white,
+      child: _loading ? _skeletonList() : _contentList(),
+    );
+  }
+
+  Widget _skeletonList() {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        const SizedBox(height: 52),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              SkeletonBox(height: 40, width: 150, radius: 20),
+              Spacer(),
+              SkeletonBox(height: 40, width: 40, radius: 20),
+              SizedBox(width: 8),
+              SkeletonBox(height: 40, width: 40, radius: 20),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkeletonBox(height: 26, width: 180),
+        ),
+        const SizedBox(height: 14),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkeletonBox(height: 52),
+        ),
+        const SizedBox(height: 16),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkeletonBox(height: 172, radius: 16),
+        ),
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(
+                5, (_) => const SkeletonBox(height: 64, width: 64)),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkeletonBox(height: 200),
+        ),
+        const SizedBox(height: 110),
+      ],
+    );
+  }
+
+  Widget _contentList() {
+    final cart = widget.cart;
+    final onGoToTab = widget.onGoToTab;
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        // Light header: location (right) + bell/cart circles (left).
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 52, 16, 0),
+          child: Row(
+            children: [
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => showAppSnack(
+                      context, 'منطقتك الحالية: القاهرة - مدينة نصر',
+                      icon: Icons.location_on_outlined),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.line),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 16, color: AppColors.orange),
+                        const SizedBox(width: 4),
+                        Text('القاهرة - مدينة نصر',
+                            style: t(13,
+                                weight: FontWeight.w700,
+                                color: AppColors.navy)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              _headerCircle(
+                icon: Icons.notifications_outlined,
+                dot: true,
+                onTap: () => onGoToTab(4),
+              ),
+              const SizedBox(width: 8),
+              ListenableBuilder(
+                listenable: cart,
+                builder: (_, __) => _headerCircle(
+                  icon: Icons.shopping_cart_outlined,
+                  badge: cart.count,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => CartPage(cart: cart))),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Greeting with the real logo mark.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              const LaqinoLogoMark(size: 44),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('أهلاً بك، محمد',
+                      style: t(20,
+                          weight: FontWeight.w800, color: AppColors.navy)),
+                  Text('اطلب اللي نفسك فيه من مكان واحد',
+                      style: t(13, color: AppColors.muted)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Search bar with filter icon.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => showAppSnack(context, 'اكتب اللي بتدوّر عليه',
+                  icon: Icons.search_outlined),
+              borderRadius: BorderRadius.circular(16),
+              child: Ink(
+                height: 52,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.line),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.navy.withValues(alpha: 0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.search_outlined,
+                        color: AppColors.orange, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text('دوّر على مطعم، منتج، صيدلية...',
+                          style: t(14, color: AppColors.muted)),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.tune_outlined,
+                          color: AppColors.navy, size: 22),
+                      onPressed: _openFilterSheet,
+                      tooltip: 'فلترة',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Banner carousel: real photos, swipeable PageView + dots.
+        SizedBox(
+          height: 172,
+          child: PageView.builder(
+            controller: _bannerCtl,
+            itemCount: _banners.length,
+            onPageChanged: (i) => setState(() => _bannerIndex = i),
+            itemBuilder: (_, i) {
+              final b = _banners[i];
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(b.$1, fit: BoxFit.cover),
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              AppColors.navy.withValues(alpha: 0.88),
+                              AppColors.navy.withValues(alpha: 0.45),
+                              Colors.transparent,
+                            ],
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(b.$2,
+                                style: t(20,
+                                    weight: FontWeight.w900,
+                                    color: AppColors.orange)),
+                            const SizedBox(height: 4),
+                            Text(b.$3,
+                                style: t(13,
+                                    weight: FontWeight.w600,
+                                    color: Colors.white)),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              height: 36,
+                              child: FilledButton(
+                                onPressed: () => _bannerTap(b.$5),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AppColors.orange,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                ),
+                                child: Text(b.$4,
+                                    style: t(13,
+                                        weight: FontWeight.w800,
+                                        color: Colors.white)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        // Page dots (active = orange).
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(
+            _banners.length,
+            (i) => AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: _bannerIndex == i ? 20 : 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: _bannerIndex == i
+                    ? AppColors.orange
+                    : AppColors.muted.withValues(alpha: 0.4),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        // Categories: solid-color rounded square tiles.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(
+              title: 'الأقسام',
+              action: 'عرض الكل',
+              actionColor: AppColors.amber,
+              onAction: () => onGoToTab(1)),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 88,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: _catTiles.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final c = _catTiles[i];
+              return Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => onGoToTab(c.$4),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 60,
+                        height: 60,
+                        decoration: BoxDecoration(
+                          color: c.$3,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: c.$3.withValues(alpha: 0.35),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Icon(c.$2, color: Colors.white, size: 30),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(c.$1, style: t(12, weight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        // Today's offers: horizontal photo cards.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(
+              title: 'عروض اليوم',
+              action: 'عرض الكل',
+              onAction: () => onGoToTab(1)),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 206,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: restaurants.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => _offerCard(context, restaurants[i], cart),
+          ),
+        ),
+        const SizedBox(height: 20),
+        // Nearest restaurants.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(
+              title: 'الأقرب إليك',
+              action: 'عرض الكل',
+              onAction: () => onGoToTab(1)),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 216,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: _nearest.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) =>
+                _restaurantCard(context, _nearest[i], cart),
+          ),
+        ),
+        const SizedBox(height: 110), // room for floating nav + cart bar
+      ],
+    );
+  }
+
+  Widget _headerCircle(
+      {required IconData icon,
+      required VoidCallback onTap,
+      bool dot = false,
+      int badge = 0}) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.line),
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Center(child: Icon(icon, color: AppColors.navy, size: 20)),
+              if (dot)
+                Positioned(
+                  top: 9,
+                  left: 9,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: AppColors.orange,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                  ),
+                ),
+              if (badge > 0)
+                Positioned(
+                  top: -4,
+                  left: -4,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: AppColors.orange,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text('$badge',
+                        style: t(10,
+                            weight: FontWeight.w800, color: Colors.white)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _offerCard(BuildContext context, Restaurant r, CartModel cart) {
+    return SizedBox(
+      width: 240,
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => RestaurantPage(cart: cart, restaurant: r))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 118,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  FoodPhoto(
+                    asset: r.photo,
+                    seed: r.name,
+                    icon: r.icon,
+                    iconSize: 44,
+                    radius: const BorderRadius.only(
+                      topLeft: Radius.circular(16),
+                      topRight: Radius.circular(16),
+                    ),
+                  ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.star_outlined,
+                              size: 13, color: AppColors.amber),
+                          const SizedBox(width: 2),
+                          Text('${r.rating}',
+                              style: t(12, weight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(r.name, style: t(14, weight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.access_time_outlined,
+                          size: 14, color: AppColors.muted),
+                      const SizedBox(width: 4),
+                      Text(r.time, style: captionBold),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.greenSoft,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text('توصيل مجاني',
+                            style: t(11,
+                                weight: FontWeight.w800,
+                                color: AppColors.green)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _restaurantCard(BuildContext context, Restaurant r, CartModel cart) {
+    return SizedBox(
+      width: 200,
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => RestaurantPage(cart: cart, restaurant: r))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 104,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  FoodPhoto(
+                    asset: r.photo,
+                    seed: r.name,
+                    icon: r.icon,
+                    iconSize: 44,
+                    radius: const BorderRadius.only(
+                      topLeft: Radius.circular(16),
+                      topRight: Radius.circular(16),
+                    ),
+                  ),
+                  if (r.open)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.green,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text('مفتوح',
+                            style: t(10,
+                                weight: FontWeight.w800,
+                                color: Colors.white)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(r.name, style: t(14, weight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(r.cat, style: caption),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_outlined,
+                          size: 14, color: AppColors.amber),
+                      Text(' ${r.rating} ',
+                          style: t(12, weight: FontWeight.w800)),
+                      Text('(${r.reviews})', style: caption),
+                      const Spacer(),
+                      Text(r.time, style: captionBold),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text('توصيل ${r.fee} ج',
+                      style: t(12,
+                          weight: FontWeight.w700, color: AppColors.orange)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

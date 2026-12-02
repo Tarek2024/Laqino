@@ -1,0 +1,400 @@
+import 'package:flutter/material.dart';
+import '../data.dart';
+import '../theme.dart';
+
+/// Screen 5 — Pharmacy & care, rebuilt per the owner's reference:
+/// big title, search with orange filter, orange Rx banner, WhatsApp
+/// support card, available-doctors section with drawn avatars +
+/// status badges, nearby pharmacies, then the Rx offers.
+class PharmacyTab extends StatelessWidget {
+  const PharmacyTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        // Light header (per the owner's 4th reference): navy title on the
+        // light background + white search field with a light border.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 52, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('الصيدلية والرعاية',
+                  style: t(22,
+                      weight: FontWeight.w800, color: AppColors.navy)),
+              const SizedBox(height: 4),
+              Text('دواءك يوصلك لحد البيت — وصيدليات بترد بعروض',
+                  style:
+                      t(13, weight: FontWeight.w600, color: AppColors.muted)),
+              const SizedBox(height: 14),
+              Container(
+                height: 46,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 12),
+                    const Icon(Icons.search_outlined,
+                        color: AppColors.orange),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('ابحث عن دواء أو صيدلية...',
+                          style: t(13, color: AppColors.muted)),
+                    ),
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => showAppSnack(
+                            context, 'فلاتر البحث — قريبًا',
+                            icon: Icons.tune_outlined),
+                        borderRadius: BorderRadius.circular(10),
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.tune_outlined,
+                              color: AppColors.orange, size: 22),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Orange Rx banner.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: const LinearGradient(
+                colors: [AppColors.orange, AppColors.orangeDark],
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('ابعت الروشتة',
+                    style:
+                        t(18, weight: FontWeight.w800, color: Colors.white)),
+                const SizedBox(height: 4),
+                Text('صوّر الروشتة وهنجهز لك الدواء ونوصله لباب البيت',
+                    style:
+                        t(13, weight: FontWeight.w600, color: Colors.white)),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 44,
+                  child: FilledButton(
+                    onPressed: () => showAppSnack(context, 'تم اختيار الروشتة',
+                        icon: Icons.check_circle_outlined),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.orange,
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.camera_alt_outlined, size: 20),
+                        const SizedBox(width: 8),
+                        Text('ارفع صورة',
+                            style: t(14,
+                                weight: FontWeight.w800,
+                                color: AppColors.orange)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        // WhatsApp support card.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppCard(
+            onTap: () => showAppSnack(context, 'بيتم تحويلك لدعم واتساب...',
+                icon: Icons.chat_outlined),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppColors.greenSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.chat_outlined,
+                      color: AppColors.green, size: 26),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('دعم واتساب', style: titleSm),
+                      const SizedBox(height: 2),
+                      Text('اسأل الصيدلي عن أي دواء - رد سريع',
+                          style: caption),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_outlined,
+                    color: AppColors.muted, size: 22),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        // Doctors section.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(
+            title: 'دكاترة متاحين دلوقتي',
+            action: 'كل الدكاترة',
+            onAction: () => showAppSnack(context, 'كل الدكاترة — قريبًا',
+                icon: Icons.medical_services_outlined),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...doctors.map((d) => Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+              child: AppCard(
+                onTap: () => showAppSnack(
+                    context,
+                    d.available
+                        ? 'تم حجز موعد مع ${d.name}'
+                        : '${d.name} مشغول دلوقتي — جرّب وقت تاني',
+                    icon: d.available
+                        ? Icons.check_circle_outlined
+                        : Icons.schedule_outlined),
+                child: Row(
+                  children: [
+                    // Drawn avatar (DiceBear) or warm initial fallback.
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: SizedBox(
+                        width: 56,
+                        height: 56,
+                        child: d.avatar != null
+                            ? Image.asset(d.avatar!, fit: BoxFit.cover)
+                            : Container(
+                                color: AppColors.cream,
+                                child: Center(
+                                  child: Text(
+                                      d.name
+                                          .replaceFirst('د. ', '')
+                                          .characters
+                                          .first,
+                                      style: t(20,
+                                          weight: FontWeight.w900,
+                                          color: AppColors.orange)),
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                  child: Text(d.name, style: titleSm)),
+                              _statusBadge(d.available),
+                            ],
+                          ),
+                          Text(d.spec, style: caption),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.star_outlined,
+                                  size: 13, color: AppColors.amber),
+                              Text(' ${d.rating}',
+                                  style:
+                                      t(12, weight: FontWeight.w800)),
+                              const SizedBox(width: 10),
+                              Text('الكشف ${d.fee} ج.م',
+                                  style: t(12,
+                                      weight: FontWeight.w700,
+                                      color: AppColors.orange)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )),
+        const SizedBox(height: 20),
+        // Nearby pharmacies.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(title: 'صيدليات قريبة'),
+        ),
+        const SizedBox(height: 12),
+        ...pharmacyOffers.map((p) => Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+              child: AppCard(
+                onTap: () => showAppSnack(context, 'تم اختيار ${p.name}',
+                    icon: Icons.local_pharmacy_outlined),
+                child: Row(
+                  children: [
+                    const IconTile(
+                        icon: Icons.local_pharmacy_outlined,
+                        from: Color(0xFF0EA5E9),
+                        to: Color(0xFF0369A1),
+                        size: 56),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(p.name, style: titleSm),
+                          Text('${p.area} • ${p.distance}', style: caption),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.star_outlined,
+                                  size: 13, color: AppColors.amber),
+                              Text(' ${p.rating}',
+                                  style:
+                                      t(12, weight: FontWeight.w800)),
+                              const SizedBox(width: 10),
+                              Icon(Icons.circle,
+                                  size: 8,
+                                  color: p.open
+                                      ? AppColors.green
+                                      : AppColors.muted),
+                              const SizedBox(width: 4),
+                              Text(p.open ? 'مفتوح الآن' : 'مغلق',
+                                  style: t(12,
+                                      weight: FontWeight.w700,
+                                      color: p.open
+                                          ? AppColors.green
+                                          : AppColors.muted)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_outlined,
+                        color: AppColors.muted, size: 22),
+                  ],
+                ),
+              ),
+            )),
+        const SizedBox(height: 20),
+        // Rx offers (kept from the previous design: pharmacies reply
+        // to the uploaded prescription with named prices).
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(title: 'عروض الصيدليات على روشتتك'),
+        ),
+        const SizedBox(height: 12),
+        ...pharmacyOffers.map((p) => Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    const IconTile(
+                        icon: Icons.local_pharmacy_outlined,
+                        from: Color(0xFF0EA5E9),
+                        to: Color(0xFF0369A1),
+                        size: 56),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                  child: Text(p.name, style: titleSm)),
+                              Row(
+                                children: [
+                                  const Icon(Icons.star_outlined,
+                                      size: 14, color: AppColors.amber),
+                                  Text(' ${p.rating}',
+                                      style: t(12,
+                                          weight: FontWeight.w800)),
+                                ],
+                              ),
+                            ],
+                          ),
+                          Text('${p.area} • ${p.time}', style: caption),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              priceText(p.price,
+                                  size: 15, color: AppColors.orange),
+                              const SizedBox(width: 6),
+                              Text('شامل التوصيل', style: caption),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 38,
+                      child: FilledButton(
+                        onPressed: () => showAppSnack(
+                            context, 'تم اختيار عرض ${p.name}',
+                            icon: Icons.check_circle_outlined),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.orange,
+                          foregroundColor: Colors.white,
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text('اختر العرض',
+                            style: t(12,
+                                weight: FontWeight.w800,
+                                color: Colors.white)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )),
+        const SizedBox(height: 110),
+      ],
+    );
+  }
+
+  /// Status badge: "متاح" light green, "مشغول" grey.
+  static Widget _statusBadge(bool available) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: available ? AppColors.greenSoft : AppColors.line,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(available ? 'متاح' : 'مشغول',
+          style: t(11,
+              weight: FontWeight.w800,
+              color: available ? AppColors.green : AppColors.muted)),
+    );
+  }
+}
