@@ -7,12 +7,13 @@
 - backup: نسخة متسقة أثناء عمل الخادم (SQLite online backup) + فحص سلامة، ثم تغليف laqino.db + uploads/ في .tgz، وحذف الأقدم من N نسخة.
 - restore: يتحقق من الأرشيف (مسارات آمنة + سلامة القاعدة) قبل لمس أي شيء؛ لا يستبدل قاعدة موجودة إلا بـ --force،
   وعندها يحتفظ بالقديم بجانبه باسم .before-restore-<وقت> (لا يحذف أي بيانات). أوقف الخادم قبل الاستعادة.
-المسارات من LAQINO_DB (الافتراضي laqino.db) و LAQINO_UPLOADS (الافتراضي uploads).
+المسارات من LAQINO_DB (الافتراضي laqino.db) و LAQINO_UPLOADS (الافتراضي uploads). ومجلد مجتمع «لاقينو الريف» الخاص من COMMUNITY_PRIVATE_DIR (الافتراضي: شقيق LAQINO_UPLOADS باسم community_private).
 """
 import argparse, os, re, shutil, sqlite3, sys, tarfile, tempfile, time
 
 DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
+COM = os.environ.get("COMMUNITY_PRIVATE_DIR") or (os.path.join(os.path.dirname(os.path.abspath(UP)), "community_private") if os.environ.get("LAQINO_UPLOADS") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "community_private"))  # صور البطاقات/البلاغات (مجتمع لاقينو الريف)
 PATTERN = re.compile(r"^laqino-\d{8}-\d{6}\.tgz$")
 
 
@@ -43,6 +44,7 @@ def do_backup(out, keep):
         with tarfile.open(part, "w:gz") as t:
             t.add(snap, arcname="laqino.db")
             if os.path.isdir(UP): t.add(UP, arcname="uploads")
+            if os.path.isdir(COM): t.add(COM, arcname="community_private")  # يحتفظ بصلاحيات 0700/0600 داخل الأرشيف
         os.replace(part, final)  # a half-written archive never carries the final name
     olds = sorted(f for f in os.listdir(out) if PATTERN.match(f))
     for f in olds[:-keep] if keep > 0 else []:
@@ -55,7 +57,7 @@ def safe_members(t):
     names = []
     for m in t.getmembers():
         n = m.name
-        if n.startswith("/") or ".." in n.split("/") or not (n == "laqino.db" or n == "uploads" or n.startswith("uploads/")): die("الأرشيف يحوي مسارًا غير مسموح: " + n)
+        if n.startswith("/") or ".." in n.split("/") or not (n == "laqino.db" or n == "uploads" or n.startswith("uploads/") or n == "community_private" or n.startswith("community_private/")): die("الأرشيف يحوي مسارًا غير مسموح: " + n)
         if not (m.isfile() or m.isdir()): die("الأرشيف يحوي عنصرًا غير مسموح (روابط/أجهزة): " + n)
         names.append(n)
     if "laqino.db" not in names: die("الأرشيف لا يحوي laqino.db")
@@ -84,6 +86,12 @@ def do_restore(archive, force):
         up_src = os.path.join(tmp, "uploads")
         if os.path.isdir(up_src): shutil.move(up_src, UP)
         else: os.makedirs(UP, exist_ok=True)
+        if os.path.isdir(COM): shutil.move(COM, "%s.before-restore-%s" % (COM.rstrip("/"), stamp)); kept.append(COM)
+        com_src = os.path.join(tmp, "community_private")
+        if os.path.isdir(com_src): shutil.move(com_src, COM)
+        else: os.makedirs(COM, exist_ok=True)
+        try: os.chmod(COM, 0o700)
+        except OSError: pass
     print("تمت الاستعادة إلى %s و%s" % (DB, UP))
     for k in kept: print("نُسخ القديم إلى %s.before-restore-%s" % (k.rstrip("/"), stamp))
 

@@ -6,7 +6,7 @@ COPY server.py notif.py account.py market.py market_seed.py gsearch.py products.
 COPY core ./core
 COPY domains ./domains
 COPY static ./static
-ENV HOST=0.0.0.0 PORT=8000 LAQINO_DB=/data/laqino.db LAQINO_UPLOADS=/data/uploads
+ENV HOST=0.0.0.0 PORT=8000 LAQINO_DB=/data/laqino.db LAQINO_UPLOADS=/data/uploads COMMUNITY_PRIVATE_DIR=/data/community_private
 VOLUME /data
 EXPOSE 8000
 RUN useradd -m app && mkdir /data && chown app /data

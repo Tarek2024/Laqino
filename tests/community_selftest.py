@@ -303,7 +303,7 @@ call("DELETE", "/api/admin/community/id-docs/%d" % sara, MGR, expect=403)
 call("DELETE", "/api/admin/community/id-docs/%d" % sara, ADMIN2, expect=403)
 dd = call("DELETE", "/api/admin/community/id-docs/%d" % sara, OWNER, expect=200)[1]
 check("owner delete removed files from disk", dd["deleted_files"] == 3 and len(os.listdir(os.environ["COMMUNITY_PRIVATE_DIR"])) == 6)
-call("GET", "/api/admin/community/id-docs/%d/front" % sara, IDR, expect=404)
+call("GET", "/api/admin/community/id-docs/%d/front" % sara, IDR, expect=403)  # بوابة المراجعة: ليست قيد المراجعة فيُحجب قبل فحص الوجود
 check("os.remove only in owner delete + manual orphan cleanup (used=0), never auto-called", len(re.findall(r"os\.remove", open("community.py", encoding="utf-8").read())) == 2 and "cleanup_orphan_uploads(" not in re.sub(r"def cleanup_orphan_uploads\(", "", open("community.py", encoding="utf-8").read()))
 call("PATCH", "/api/community/me", U(10), expect=404 if False else 404) if False else None
 call("GET", "/api/community/nope", U(10), expect=404); call("DELETE", "/api/community/me", U(10), expect=405); call("GET", "/api/community/me", None, expect=401)
@@ -366,6 +366,9 @@ call("GET", "/api/admin/community/invites", PLAIN, expect=403)
 check("settings validation did not disable flag", cm.setting(c, "community_enabled") == "1")
 
 # C review: image bytes route, doc_id, area_name, metrics keys, pagination
+_st_omda = c.execute("SELECT id_status FROM community_members WHERE id=?", (omda,)).fetchone()[0]
+c.execute("UPDATE community_members SET id_status='pending' WHERE id=?", (omda,))  # بوابة المراجعة الجديدة: المراجع يرى المعلَّق فقط
+c.commit()
 dm = call("GET", "/api/admin/community/id-docs/%d/front" % omda, IDR, expect=200, q={"doc_id": c.execute("SELECT id FROM community_id_documents WHERE member_id=?", (omda,)).fetchone()[0]})[1]
 check("meta route returns doc_id + image_path", dm["doc_id"] and "/image?doc_id=" in dm["image_path"])
 call("GET", "/api/admin/community/id-docs/%d/front" % omda, IDR, expect=404, q={"doc_id": 999999})
@@ -375,6 +378,10 @@ check("image route returns bytes with no-store and no Content-Disposition", im["
 check("image fetch audited", c.execute("SELECT COUNT(*) FROM community_audit WHERE action='community.id_view'").fetchone()[0] == before_views + 1)
 for u_ in (MOD, FIN, PLAIN, LEAD): call("GET", "/api/admin/community/id-docs/%d/front/image" % omda, u_, expect=403)
 call("GET", "/api/admin/community/id-docs/%d/nose/image" % omda, IDR, expect=404)  # unknown kind not routed
+c.execute("UPDATE community_members SET id_status=? WHERE id=?", (_st_omda, omda))
+c.commit()
+call("GET", "/api/admin/community/id-docs/%d/front/image" % omda, IDR, expect=403, q={"doc_id": dm["doc_id"]})  # بعد انتهاء المراجعة يُحجب عن المراجع
+call("GET", "/api/admin/community/id-docs/%d/front/image" % omda, MGR, expect=200, q={"doc_id": dm["doc_id"]})  # ويبقى متاحًا للمدير
 mt_ = call("GET", "/api/admin/community/metrics", MOD, expect=200)[1]
 check("metrics expose requests.review, reports_open, id_pending", "review" in mt_["requests"] and "reports_open" in mt_ and "id_pending" in mt_)
 # id queue with area_name: fresh member in the same area with pending docs

@@ -120,6 +120,13 @@ async function viewIdDoc(mid,kind,btnEl){const box=qs('#ca-docs-'+mid);if(!box)r
   const wm='<span class="ca-wmk">'+_esc((S.role||'')+' — '+new Date().toLocaleString('ar-EG'))+'</span>';
   box.insertAdjacentHTML('beforeend','<span class="ca-wm">'+wm+wm+wm+'<img alt="مستند هوية — عرض مراجعة فقط" src="'+u+'"></span>');
  }catch(e){_fail(e)}finally{btnEl.disabled=false}}
+async function viewReportImg(el){el.disabled=true;
+ try{const r=await fetch('/api'+P+'/report-images/'+encodeURIComponent(el.dataset.id),{headers:{Authorization:'Bearer '+(sessionStorage.getItem('at')||'')}});
+  if(!r.ok)throw 'تعذّر عرض الصورة';
+  const u=URL.createObjectURL(await r.blob());URLS.push(u);
+  const wm='<span class="ca-wmk">'+_esc((S.role||'')+' — '+new Date().toLocaleString('ar-EG'))+'</span>';
+  el.insertAdjacentHTML('afterend','<span class="ca-wm">'+wm+wm+wm+'<img alt="صورة بلاغ — عرض مراجعة فقط" src="'+u+'"></span>');
+ }catch(e){_fail(e)}finally{el.disabled=false}}
 /* 4) دليل الأعضاء (خ15): جهة الكنية، والهوية مقفولة بكشف مسجل بسبب */
 async function rMembers(){loading();if(!guard('members'))return;
  const f=S.flt.members||{};
@@ -181,6 +188,7 @@ async function rReports(){loading();if(!guard('reports'))return;
  const items=l.items||l||[];c.next=items.length?items[items.length-1].id:null;c.last=items.length<50;
  let h=card('البلاغات','<div class="ca-filters"><label>الحالة<select data-flt="reports:status">'+['open','resolved','dismissed',''].map(s=>'<option value="'+s+'"'+(f.status==s?' selected':'')+'>'+({open:'مفتوح',resolved:'محلول',dismissed:'مرفوض','':'الكل'})[s]+'</option>').join('')+'</select></label>'+btn('flt:reports','تصفية','s')+'</div>');
  h+=items.length?items.map(r=>'<div class="card"><b>'+_esc(r.reason)+'</b> <small>على الطلب #'+_esc(r.request_id)+' — من '+_esc(r.reporter_nickname||'—')+' — '+_dt(r.created_at)+'</small><p>'+_esc(r.body)+'</p>'
+  +(r.has_image?btn('rep:img','عرض صورة البلاغ','s','data-id="'+_esc(r.id)+'"'):'')
   +(canW('reports')?'<form data-cf="rep:resolve" data-id="'+_esc(r.id)+'"><div class="ca-filters"><label>القرار<input name="resolution" required></label><label>عقوبة (اختياري)<select name="penalty"><option value="">بدون</option><option value="warn">تحذير</option><option value="suspend">إيقاف مؤقت</option></select></label><button class="s">حسم</button></div></form>':'')+'</div>').join(''):empty('لا توجد بلاغات بهذه الحالة.');
  h+=pager('reports');
  if(S.role=='admin'||S.role=='manager'){
@@ -270,6 +278,7 @@ async function rTeam(){loading();if(!guard('team'))return;
 /* ===== الأحداث (تفويض، بدون inline onclick) ===== */
 const CLICK={
  'idq:view':el=>viewIdDoc(el.dataset.mid,el.dataset.kind,el),
+ 'rep:img':el=>viewReportImg(el),
  'mem:reveal':el=>revealMember(el.dataset.id),
  'mem:status':el=>memberStatus(el.dataset.id),
  'area:status':el=>areaStatus(el.dataset.id),

@@ -13,6 +13,10 @@ def call(m, p, d=None, t=None):
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read() or b"{}")
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
+def raw(m, p, t=None):
+    r = urllib.request.Request(BASE + "/api" + p, None, ({"Authorization": "Bearer " + t} if t else {}), method=m)
+    try: x = urllib.request.urlopen(r); return x.status, x.headers, x.read()
+    except urllib.error.HTTPError as e: return e.code, e.headers, e.read()
 def user(ph, nm):
     call("POST", "/register", {"phone": ph, "name": nm, "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
@@ -99,6 +103,12 @@ ok("id view audited", dbx().execute("SELECT COUNT(*) FROM audit_log WHERE action
 ok("reviewer cannot reveal identity", call("POST", f"/admin/community/members/{mid1}/reveal-identity", {"reason": "فضول"}, stafft)[0] == 403)
 ok("reviewer approves", call("POST", "/admin/community/id-review", {"member_id": mid1, "decision": "approve"}, stafft)[0] == 200)
 ok("stage id after approval", call("GET", "/community/me", None, m1)[1]["stage"] == "id")
+# قرار معماري (4): المراجع يرى الصور وهي قيد المراجعة فقط؛ المدير/المالك دائمًا
+ok("reviewer meta blocked after approval", call("GET", f"/admin/community/id-docs/{mid1}/front", None, stafft)[0] == 403)
+ok("reviewer bytes blocked after approval", raw("GET", f"/admin/community/id-docs/{mid1}/front/image", stafft)[0] == 403)
+_st, _hd, _by = raw("GET", f"/admin/community/id-docs/{mid1}/front/image", at)
+ok("manager bytes allowed after approval", _st == 200 and _by[:4] == b"\x89PNG")
+ok("id bytes route: no-store, no Content-Disposition", "no-store" in (_hd.get("Cache-Control") or "") and _hd.get("Content-Disposition") is None)
 ok("trust +10 for id", any(e["delta"] == 10 for e in call("GET", "/community/trust", None, m1)[1]["events"]))
 # شروط التفعيل: 20 عضو + كبير حتة موثق — نزرع 16 عضوًا إضافيًا مباشرة ونوثق m1 عبر قاعدة الاختبار
 _ts = int(time.time())
@@ -199,4 +209,14 @@ ok("audit only community actions", all(str(x["action"]).startswith("community.")
 # عزل المال والسلوك الحالي
 ok("wallet_entries untouched", dbx().execute("SELECT COUNT(*) FROM wallet_entries").fetchone()[0] == snap0)
 ok("no wallet refs in community.py", not any(w in open("community.py", encoding="utf-8").read() for w in ("wallet_entries", "charge_commission", "delivery_orders", "commission_for")))
+# قرار معماري (5): مسار بايتات لصور البلاغات
+st, ru = call("POST", "/community/report-upload", {"data": png()}, m1)
+ok("report image upload token", st in (200, 201) and ru.get("token"))
+st, rep2 = call("POST", f"/community/requests/{req2['id']}/report", {"reason": "off_app_deal", "body": "بلاغ مع صورة", "image_token": ru["token"]}, m1)
+ok("report with image created", st == 201)
+ok("report image bytes: id_reviewer blocked (moderator only)", raw("GET", f"/admin/community/report-images/{rep2['id']}", stafft)[0] == 403)
+_st, _hd, _by = raw("GET", f"/admin/community/report-images/{rep2['id']}", at)
+ok("report image bytes served to manager", _st == 200 and _by[:4] == b"\x89PNG")
+ok("report image: no-store, no download header, audited", "no-store" in (_hd.get("Cache-Control") or "") and _hd.get("Content-Disposition") is None and dbx().execute("SELECT COUNT(*) FROM community_audit WHERE action='community.report_image_view'").fetchone()[0] >= 1)
+ok("reports listing exposes has_image", any(x["id"] == rep2["id"] and x.get("has_image") for x in call("GET", "/admin/community/reports", None, at)[1]))
 print("ALL PASSED")

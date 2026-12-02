@@ -237,7 +237,10 @@ def _code_hash(c, request_id, salt, code):
 
 
 def upload_dir():
-    d = os.environ.get("COMMUNITY_PRIVATE_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "community_private")
+    d = os.environ.get("COMMUNITY_PRIVATE_DIR")
+    if not d:  # الافتراضي: شقيق LAQINO_UPLOADS (على وحدة تخزين /data في الإنتاج) وإلا data/community_private داخل المستودع
+        up = os.environ.get("LAQINO_UPLOADS")
+        d = os.path.join(os.path.dirname(os.path.abspath(up)), "community_private") if up else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "community_private")
     os.makedirs(d, mode=0o700, exist_ok=True)
     try:
         os.chmod(d, 0o700)
@@ -1405,8 +1408,20 @@ def _id_doc_row(c, mid, kind, q):
     return d
 
 
+def _id_doc_need(c, user, mid):
+    """قرار معماري: المالك/المدير يرى الصور دائمًا؛ المراجع يراها فقط ما دامت البطاقة قيد المراجعة."""
+    rs = _roles(c, user)
+    if "admin" in rs or "manager" in rs:
+        return
+    if "id_reviewer" not in rs:
+        raise E(403, "مالكش صلاحية لده")
+    m = row(c, "SELECT id_status FROM community_members WHERE id=?", (int(mid),))
+    if not m or m["id_status"] != "pending":
+        raise E(403, "عرض صور البطاقة متاح وهي قيد المراجعة فقط")
+
+
 def a_id_doc_get(c, ctx, user, body, q, mid, kind):
-    need(c, user, "id_reviewer")
+    _id_doc_need(c, user, mid)
     d = _id_doc_row(c, mid, kind, q)
     wm = "reviewer:%s %s" % (user["id"], _ts())
     audit_log(c, ctx["audit"], user, "community.id_view", mid, {"kind": kind, "doc_id": d["id"], "via": "meta"})
@@ -1418,7 +1433,7 @@ def a_id_doc_image(c, ctx, user, body, q, mid, kind):
     """Bytes route. Role is re-checked here and every fetch is audited. The wrapper must send
     obj["_headers"] (Cache-Control no-store, X-Content-Type-Options nosniff) and must NOT send Content-Disposition.
     Return convention: obj has "_binary" (bytes) and "_mime"; there is no JSON body."""
-    need(c, user, "id_reviewer")
+    _id_doc_need(c, user, mid)
     d = _id_doc_row(c, mid, kind, q)
     data, mime = read_private(c, d["tok"])
     audit_log(c, ctx["audit"], user, "community.id_view", mid, {"kind": kind, "doc_id": d["id"], "via": "bytes"})
@@ -1427,12 +1442,15 @@ def a_id_doc_image(c, ctx, user, body, q, mid, kind):
 
 
 def a_report_image(c, ctx, user, body, q, rid):
+    """Bytes route مثل مسار صور البطاقات: إعادة فحص الدور + تدقيق لكل عرض + ترويسات no-store، ولا Content-Disposition."""
     need(c, user, "moderator")
     r = row(c, "SELECT id, image_file_id tok FROM community_reports WHERE id=?", (int(rid),))
     if not r or not r["tok"]:
         raise E(404, "مفيش صورة")
-    audit_log(c, ctx["audit"], user, "community.report_image_view", r["id"], {})
-    return 200, {"token": r["tok"], "watermark": "moderator:%s %s" % (user["id"], _ts()), "download": False}
+    data, mime = read_private(c, r["tok"])
+    audit_log(c, ctx["audit"], user, "community.report_image_view", r["id"], {"via": "bytes"})
+    return 200, {"_binary": data, "_mime": mime,
+                 "_headers": {"Cache-Control": "no-store, private", "Pragma": "no-cache", "X-Content-Type-Options": "nosniff"}}
 
 
 def a_id_doc_delete(c, ctx, user, body, q, mid):
@@ -1637,7 +1655,7 @@ def a_reports(c, ctx, user, body, q):
     sql += " ORDER BY id DESC LIMIT %d" % n
     return 200, [{"id": r["id"], "request_id": r["request_id"], "reason": r["reason"], "body": r["body"], "grave": bool(r["grave"]),
                   "status": r["status"], "reporter": _nick(c, r["reporter_member_id"]), "reported": _nick(c, r["reported_member_id"]),
-                  "reported_member_id": r["reported_member_id"], "created_at": r["created_at"]} for r in rows(c, sql, args)]
+                  "reported_member_id": r["reported_member_id"], "created_at": r["created_at"], "has_image": bool(r["image_file_id"])} for r in rows(c, sql, args)]
 
 
 def _apply_penalty(c, ctx, user, mid, kind, days, reason, report_id):
