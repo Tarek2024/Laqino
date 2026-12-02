@@ -1,9 +1,337 @@
-/* community-admin.js — خطاف مجموعة «المجتمع» في لوحة الإدارة (stub للدمج؛ تستبدله الحزمة C).
-   يسجّل تبويباته في TABS/NAV_GROUPS/V بعد تحميل admin.js، بدون تعديل أي ملف موجود. */
-(function(){try{
-if(typeof TABS==='undefined'||typeof NAV_GROUPS==='undefined')return;
-const CTABS={community_metrics:'لوحة المقاييس',community_invites:'الدعوات والبذور',community_idq:'طابور البطاقات',community_members:'دليل الأعضاء',community_areas:'إدارة المناطق',community_pickup:'محلات التسليم',community_requests:'مراقب الطلبات',community_reports:'البلاغات والعقوبات',community_titles:'الألقاب والكبراء',community_trust:'رصيد الثقة وأوزانه',community_money:'الرسوم والصندوق',community_templates:'قوالب الطلبات',community_settings:'إعدادات المجتمع',community_audit:'تدقيق المجتمع',community_team:'فريق الإدارة'};
-Object.assign(TABS,CTABS);
-NAV_GROUPS.push(['المجتمع',Object.keys(CTABS)]);
-if(typeof V==='object'&&V){for(const k of Object.keys(CTABS))if(!V[k])V[k]=async()=>{v('<div class="card"><b>'+esc(CTABS[k])+'</b><p>شاشة المجتمع — الحزمة C لم تُدمج بعد.</p></div>')}}
-}catch(e){console.warn('community-admin stub',e)}})();
+/* لاقينو — إدارة المجتمع (الحزمة C، خطة خ15، عقد الواجهات v1.1). ملف جديد بالكامل؛ لا يعدّل أي ملف قائم.
+   يعتمد على globals من admin.js: api, esc, fail, okm, dt (مع بدائل محلية عند غيابها).
+   الدمج (على المدمج فقط):
+     1) <link rel="stylesheet" href="/community-admin.css"> داخل <head> في admin.html
+     2) <script src="/js/community-admin.js"></script> بعد admin.js
+     3) خطاف التنقل بإحدى طريقتين:
+        أ) زر ينادي LaqinoCommunityAdmin.open('metrics') وتُعرض الشاشة في #v
+        ب) LaqinoCommunityAdmin.install() تسجّل التبويبات في TABS/NAV_GROUPS/V إن وُجدت.
+   لا يوجد inline onclick (تعليمات v1.1): كل الأحداث بتفويض مستمع واحد.
+   كود التسليم لا يُعرض هنا أبدًا (لا يصل من الخادم أصلًا). الهوية تُكشف فقط للمدير وبسبب إلزامي. */
+(()=>{
+'use strict';
+const P='/admin/community';
+const _esc=(typeof esc=='function')?esc:x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _api=(typeof api=='function')?api:async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw j.error||('خطأ '+r.status);return j};
+const _dt=(typeof dt=='function')?dt:t=>new Date((+t>1e12?+t:+t*1000)).toLocaleString('ar-EG');
+const _fail=m=>{const x=document.getElementById('err');if(x){x.className='';x.textContent=String(m)}};
+const _okm=m=>{const x=document.getElementById('err');if(x){x.className='good';x.textContent=String(m)}};
+const host=()=>document.getElementById('v');
+const render=h=>{const x=host();if(x)x.innerHTML=h};
+const loading=()=>render('<div class="card"><small>جارٍ التحميل…</small></div>');
+const empty=t=>'<div class="card"><small>'+_esc(t)+'</small></div>';
+const noAccess=()=>empty('هذه الشاشة غير متاحة لدورك.');
+const card=(t,b)=>'<div class="card"><b>'+t+'</b>'+(b?'<div style="margin-top:6px">'+b+'</div>':'')+'</div>';
+const qs=(s,el)=>(el||document).querySelector(s);
+const qsa=(s,el)=>[...(el||document).querySelectorAll(s)];
+const val=(n,root)=>{const x=qs('[name="'+n+'"]',root);return x?x.value.trim():''};
+const chk=(n,root)=>{const x=qs('[name="'+n+'"]',root);return x?!!x.checked:false};
+const num=n=>{const v=Number(n);return Number.isFinite(v)?v:0};
+/* أدوار فريق المجتمع (community_team_roles) + admin العام = كل الصلاحيات */
+const RN={admin:'مدير عام',manager:'مدير المجتمع',id_reviewer:'مراجع هوية',moderator:'مشرف مجتمع',area_lead:'مسؤول مناطق',finance:'مالي',observer:'مراقب'};
+/* مصفوفة الوصول للشاشات (الواجهة ترشّح فقط؛ الفرز النهائي على الخادم): r=قراءة، w=كتابة */
+const ACCESS={
+ metrics:{r:['admin','manager','id_reviewer','moderator','area_lead','finance','observer']},
+ invites:{r:['admin','manager','area_lead','moderator','observer'],w:['admin','manager','area_lead']},
+ idqueue:{r:['admin','manager','id_reviewer'],w:['admin','manager','id_reviewer']},
+ members:{r:['admin','manager','moderator','id_reviewer','area_lead','observer'],w:['admin','manager','moderator']},
+ areas:{r:['admin','manager','area_lead','moderator','observer'],w:['admin','manager','area_lead']},
+ pickup:{r:['admin','manager','area_lead','moderator','observer'],w:['admin','manager','area_lead']},
+ requests:{r:['admin','manager','moderator','area_lead','observer'],w:['admin','manager','moderator']},
+ reports:{r:['admin','manager','moderator','observer'],w:['admin','manager','moderator']},
+ titles:{r:['admin','manager'],w:['admin','manager']},
+ trust:{r:['admin','manager','moderator','area_lead','observer'],w:['admin','manager']},
+ fees:{r:['admin','manager','finance'],w:['admin','manager','finance']},
+ fund:{r:['admin','manager','finance'],w:['admin','manager','finance']},
+ templates:{r:['admin','manager','moderator','area_lead','observer'],w:['admin','manager']},
+ settings:{r:['admin','manager'],w:['admin','manager']},
+ audit:{r:['admin','manager','moderator','finance']},
+ team:{r:['admin','manager'],w:['admin','manager']}
+};
+const CTABS={metrics:'لوحة المقاييس',invites:'الدعوات والبذور',idqueue:'طابور البطاقات',members:'دليل الأعضاء',areas:'إدارة المناطق',pickup:'محلات التسليم',requests:'مراقب الطلبات',reports:'البلاغات والعقوبات',titles:'الألقاب والكبراء',trust:'رصيد الثقة وأوزانه',fees:'الرسوم والدفتر التقديري',fund:'دفتر الصندوق',templates:'قوالب الطلبات',settings:'الإعدادات',audit:'سجل التدقيق',team:'فريق الإدارة'};
+const CGROUPS=[['نظرة عامة',['metrics']],['الدخول والتوثيق',['invites','idqueue']],['الأعضاء',['members']],['المناطق',['areas','pickup']],['النشاط',['requests','reports','templates']],['الثقة والألقاب',['titles','trust']],['المال',['fees','fund']],['النظام',['settings','audit','team']]];
+/* حالة الوحدة */
+const S={tab:null,role:null,pg:{},flt:{}};
+const canR=t=>!!S.role&&(S.role=='admin'||(ACCESS[t]&&ACCESS[t].r.includes(S.role)));
+const canW=t=>S.role&&ACCESS[t]&&ACCESS[t].w&&ACCESS[t].w.includes(S.role);
+const guard=t=>{if(S.role=='admin')return true;if(!canR(t)){render(empty(S.role?'هذه الشاشة غير متاحة لدورك.':'تعذّر التحقق من دورك.'));return false}return true};
+async function detectRole(){
+ if(S.role)return S.role;
+ try{const m=await _api(P+'/me');S.role=m.is_admin?'admin':(m.role||'observer')}
+ catch(e){try{const m=await _api(P+'/metrics');S.role=m.role||(m.is_admin?'admin':null)}catch(_){S.role=null}}
+ return S.role;
+}
+/* عناصر مشتركة */
+const chip=(txt,cls)=>'<span class="chip '+(cls||'info')+'">'+_esc(txt)+'</span>';
+const stChip=s=>({open:'on',active:'on',approved:'on',confirmed:'on',resolved:'on',review:'warn',pending:'warn',collecting:'warn',suspended:'warn',frozen:'warn',rejected:'off',banned:'off',locked:'off',cancelled:'off',hidden:'off'})[s]||'info';
+const REQ_ST={open:'مفتوح',accepted:'مقبول',delivered:'تم التسليم',confirmed:'مؤكد',cancelled:'ملغي',review:'قيد المراجعة',rejected:'مرفوض',frozen:'مجمّد'};
+const MEM_ST={active:'نشط',suspended:'موقوف',banned:'محظور'};
+const ID_ST={none:'غير موثق',pending:'قيد المراجعة',approved:'موثق ✔',rejected:'مرفوض'};
+const TITLES={'جار':'جار','جدع':'جدع','ابن بلد':'ابن بلد','سَنَد':'سَنَد','كبير الحتة':'كبير الحتة'};
+const AREA_ST={collecting:'تجميع',active:'مفعّلة',frozen:'مجمّدة',locked:'مقفولة'};
+const tbl=(heads,rows)=>'<div class="ca-wrap"><table class="ca-tbl"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td colspan="'+heads.length+'"><small>لا توجد بيانات.</small></td></tr>')+'</tbody></table></div>';
+const btn=(act,label,cls,attrs)=>'<button type="button" data-ca="'+act+'" class="'+(cls||'')+'" '+(attrs||'')+'>'+label+'</button>';
+const CUR={};
+const pager=t=>{if(t=='audit'){const p=S.pg[t]||{page:1};return '<div class="ca-pg">'+btn('pg:'+t+':prev','‹ السابق','s',p.page<=1?'disabled':'')+'<small>صفحة '+p.page+'</small>'+btn('pg:'+t+':next','التالي ›','s',p.last?'disabled':'')+'</div>'}
+ const c=CUR[t]||{hist:[]};return '<div class="ca-pg">'+btn('pg:'+t+':prev','‹ السابق','s',c.hist.length?'':'disabled')+'<small>صفحة '+(c.hist.length+1)+'</small>'+btn('pg:'+t+':next','التالي ›','s',c.last?'disabled':'')+'</div>'};
+const setPg=(t,page,last)=>{S.pg[t]={page,last}};
+/* ===== الشاشات ===== */
+/* 1) لوحة المقاييس + قواعد الإيقاف (خ15، خ17) */
+async function rMetrics(){loading();if(!guard('metrics'))return;
+ let m;try{m=await _api(P+'/metrics')}catch(e){return render(empty(e))}
+ const c=m.counters||m;
+ const tile=(k,l)=>'<div class="k"><b>'+_esc(k??0)+'</b>'+_esc(l)+'</div>';
+ let h=card('مقاييس المجتمع','<div class="g">'
+  +tile(c.members,'أعضاء')+tile(c.areas_active,'مناطق مفعّلة')+tile((c.requests&&c.requests.open)??c.requests_open??0,'طلبات مفتوحة')
+  +tile(c.ops_week,'عمليات مؤكدة هذا الأسبوع')+tile(c.id_pending,'بطاقات بالطابور')+tile(c.reports_open,'بلاغات مفتوحة')
+  +tile(c.appeals_open,'تظلمات مفتوحة')+tile(c.confirm_72h_pct!=null?c.confirm_72h_pct+'%':'—','تأكيد خلال 72س')+tile(c.disputes_per_100??'—','خلافات/100 عملية')+'</div>');
+ const rules=(m.stop_rules||[]).map(r=>'<span class="ca-stop '+(r.breached?'bad':'ok')+'">'+(r.breached?'✗':'✓')+' '+_esc(r.label)+' <b>'+_esc(r.value??'')+'</b></span>').join('');
+ h+=card('قواعد الإيقاف (خ17)',rules||'<small>لا توجد قواعد معرّفة.</small>');
+ render(h)}
+/* 2) الدعوات والبذور (خ7) */
+async function rInvites(){loading();if(!guard('invites'))return;
+ let areas=[];try{const a=await _api(P+'/areas');areas=a.items||a||[]}catch(e){}
+ let h=card('توليد كودات دعوة (بذور)','<small>الكودات تظهر <b>مرة واحدة فقط</b> عند التوليد — انسخها فورًا. الحد الشهري: جار 2 / جدع 5 / ابن بلد 10.</small>');
+ if(canW('invites')){
+  h+='<div class="card"><form data-cf="invites.gen"><div class="ca-filters"><label>المنطقة<select name="area_id" required>'+areas.map(a=>'<option value="'+_esc(a.id)+'">'+_esc(a.name)+'</option>').join('')+'</select></label><label>العدد<input name="count" type="number" min="1" max="50" value="10" required></label><button class="s">توليد</button></div></form><div id="ca-codes"></div></div>';
+ }else h+='<div class="ca-note">دورك قراءة فقط هنا؛ التوليد لمسؤول المناطق والمدير.</div>';
+ render(h)}
+/* 3) طابور البطاقات (خ8): صور بعلامة مائية، بلا تحميل، كشف/قرار مسجل */
+async function rIdq(){loading();if(!guard('idqueue'))return;
+ let l,ar;try{l=await _api(P+'/id-queue')}catch(e){return render(empty(e))}
+ try{ar=await _api(P+'/areas')}catch(e){ar={}}
+ const amap={};((ar&&ar.items)||ar||[]).forEach(a=>amap[a.id]=a.name);
+ const items=l.items||l||[];
+ let h=card('طابور مراجعة البطاقات','<small>الصور تُعرض فوقها علامة مائية رادعة (دورك ووقت العرض) وبدون تحميل، وكل عرض مسجل في التدقيق (community.id_view). الهدف: قرار خلال 24 ساعة.</small>');
+ if(!items.length){render(h+empty('لا توجد بطاقات بانتظار المراجعة.'));return}
+ h+=items.map(m=>'<div class="card"><div class="row"><b>'+_esc(m.nickname)+'</b> '+chip(m.area_name||amap[m.area_id]||'—','info')+chip(ID_ST[m.id_status]||m.id_status,stChip(m.id_status))+'<small>'+_dt(m.submitted_at)+'</small></div>'
+  +'<div class="row" style="margin-top:6px">'+['front','back','selfie'].map(k=>'<button type="button" class="s" data-ca="idq:view" data-mid="'+_esc(m.member_id??m.id)+'" data-kind="'+k+'" data-docid="'+_esc((m.doc_ids&&m.doc_ids[k])||'')+'">'+(k=='front'?'وجه':k=='back'?'ظهر':'سيلفي')+'</button>').join('')+'</div>'
+  +'<div class="ca-docs" id="ca-docs-'+_esc(m.member_id??m.id)+'"></div>'
+  +(canW('idqueue')?'<form data-cf="idq:decide" data-mid="'+_esc(m.member_id??m.id)+'"><div class="ca-filters"><label>سبب (للرفض/إعادة الطلب)<input name="reason"></label><button class="s" name="decision" value="approve">قبول</button><button class="r" name="decision" value="reject">رفض</button><button name="decision" value="retry">طلب إعادة</button></div></form>':'')+'</div>').join('');
+ render(h)}
+const URLS=[];
+function revokeUrls(){while(URLS.length)URL.revokeObjectURL(URLS.pop())}
+async function viewIdDoc(mid,kind,btnEl){const box=qs('#ca-docs-'+mid);if(!box)return;btnEl.disabled=true;
+ try{const dq=btnEl.dataset.docid?'?doc_id='+encodeURIComponent(btnEl.dataset.docid):'';
+  await _api(P+'/id-docs/'+encodeURIComponent(mid)+'/'+kind+dq);
+  const r=await fetch('/api'+P+'/id-docs/'+encodeURIComponent(mid)+'/'+kind+'/image'+dq,{headers:{Authorization:'Bearer '+(sessionStorage.getItem('at')||'')}});
+  if(!r.ok)throw 'تعذّر عرض الصورة';
+  const u=URL.createObjectURL(await r.blob());URLS.push(u);
+  const wm='<span class="ca-wmk">'+_esc((S.role||'')+' — '+new Date().toLocaleString('ar-EG'))+'</span>';
+  box.insertAdjacentHTML('beforeend','<span class="ca-wm">'+wm+wm+wm+'<img alt="مستند هوية — عرض مراجعة فقط" src="'+u+'"></span>');
+ }catch(e){_fail(e)}finally{btnEl.disabled=false}}
+/* 4) دليل الأعضاء (خ15): جهة الكنية، والهوية مقفولة بكشف مسجل بسبب */
+async function rMembers(){loading();if(!guard('members'))return;
+ const f=S.flt.members||{};
+ const q=['limit=50'];if(f.area)q.push('area='+encodeURIComponent(f.area));if(f.stage)q.push('stage='+encodeURIComponent(f.stage));
+ const c=CUR.members||(CUR.members={hist:[]});if(c.hist.length)q.push('before_id='+c.hist[c.hist.length-1]);
+ let l;try{l=await _api(P+'/members?'+q.join('&'))}catch(e){return render(noAccess())}
+ const items=l.items||l||[];c.next=items.length?items[items.length-1].id:null;c.last=items.length<50;
+ let h=card('دليل الأعضاء','<div class="ca-filters"><label>المنطقة<input data-flt="members:area" value="'+_esc(f.area||'')+'" placeholder="اسم المنطقة"></label><label>المرحلة<select data-flt="members:stage"><option value="">الكل</option><option value="basic"'+(f.stage=='basic'?' selected':'')+'>أساسي</option><option value="id"'+(f.stage=='id'?' selected':'')+'>بطاقة</option></select></label>'+btn('flt:members','تصفية','s')+'</div>');
+ h+=tbl(['الكنية','اللقب','الثقة','المرحلة','الحالة','المنطقة','إجراء'],items.map(m=>'<tr><td><b>'+_esc(m.nickname)+'</b></td><td>'+_esc(m.title||'—')+'</td><td>'+_esc(m.trust??0)+'</td><td>'+chip(ID_ST[m.id_status]||m.id_status,stChip(m.id_status))+'</td><td>'+chip(MEM_ST[m.status]||m.status,stChip(m.status))+'</td><td>'+_esc(m.area_name||'—')+'</td><td>'
+  +(canW('members')?btn('mem:reveal','كشف هوية','s','data-id="'+_esc(m.id)+'"')+' '+btn('mem:status','إيقاف/رفع','','data-id="'+_esc(m.id)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
+ h+=pager('members');
+ h+='<div class="ca-note">الاسم والتليفون مقفولان: الكشف للمدير فقط وبسبب إلزامي، وكل كشف مسجل في التدقيق (community.identity.reveal).</div><div id="ca-reveal"></div>';
+ render(h)}
+async function revealMember(id){const f=qs('#ca-reveal');if(!f)return;
+ f.innerHTML='<div class="ca-reveal"><b>كشف هوية العضو #'+_esc(id)+'</b><form data-cf="mem:reveal" data-id="'+_esc(id)+'"><label>سبب الكشف (إلزامي، يُسجل في التدقيق)</label><input name="reason" required minlength="4" style="width:100%"><button class="r" style="margin-top:6px">تأكيد الكشف</button></form></div>'}
+function memberStatus(id){const f=qs('#ca-reveal');if(!f)return;
+ f.innerHTML='<div class="ca-note blue"><b>إجراء على العضو #'+_esc(id)+'</b><form data-cf="mem:status" data-id="'+_esc(id)+'"><div class="ca-filters"><label>الإجراء<select name="action"><option value="suspend">إيقاف مؤقت</option><option value="lift">رفع الإيقاف</option><option value="ban">حظر (للمدير فقط)</option></select></label><label>المدة بالأيام (للإيقاف، حد 7 للمشرف)<input name="days" type="number" min="1" max="7" value="3"></label><label>السبب (إلزامي)<input name="reason" required></label><button class="s">تنفيذ</button></div></form></div>'}
+/* 5) إدارة المناطق (خ7): حالات + كبير حتة */
+async function rAreas(){loading();if(!guard('areas'))return;
+ let l;try{l=await _api(P+'/areas')}catch(e){return render(noAccess())}
+ const items=l.items||l||[];
+ let h=card('إدارة المناطق','<small>الحالات: تجميع ← مفعّلة ← مجمّدة/مقفولة. تغيير الحالة للمدير (community.area.status).</small>');
+ if(canW('areas'))h+='<div class="card"><form data-cf="area:add"><div class="ca-filters"><label>اسم المنطقة<input name="name" required></label><label>حزمة الإعداد<select name="pack"><option value="village">قرية</option><option value="town">بلدة</option><option value="city">مدينة</option></select></label><button class="s">إضافة</button></div></form></div>';
+ h+='<div id="ca-areact"></div>';
+ h+=tbl(['المنطقة','الحالة','الأعضاء','عمليات الأسبوع','إجراءات'],items.map(a=>'<tr><td><b>'+_esc(a.name)+'</b></td><td>'+chip(AREA_ST[a.status]||a.status,stChip(a.status))+'</td><td>'+_esc(a.members_count??'—')+'</td><td>'+_esc(a.ops_week??'—')+'</td><td>'
+  +(canW('areas')?btn('area:status','تغيير الحالة','s','data-id="'+_esc(a.id)+'"')+' '+btn('area:lead','تعيين كبير','','data-id="'+_esc(a.id)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
+ render(h)}
+function areaStatus(id){const f=qs('#ca-areact');if(!f)return;
+ f.innerHTML='<div class="card" style="border:2px solid var(--navy)"><b>تغيير حالة المنطقة #'+_esc(id)+'</b><form data-cf="area:status" data-id="'+_esc(id)+'"><div class="ca-filters"><label>الحالة<select name="status"><option value="collecting">تجميع</option><option value="active">تفعيل</option><option value="frozen">تجميد</option><option value="locked">قفل</option></select></label><button class="s">حفظ</button></div></form></div>'}
+function areaLead(id){const f=qs('#ca-areact');if(!f)return;
+ f.innerHTML='<div class="card" style="border:2px solid var(--navy)"><b>تعيين كبير حتة للمنطقة #'+_esc(id)+'</b><form data-cf="area:lead" data-id="'+_esc(id)+'"><div class="ca-filters"><label>رقم العضو (member_id)<input name="member_id" type="number" required></label><button class="s">تعيين</button></div><small>يُسجل في التدقيق (community.areas.lead) — الترشيح من الميدان والتعيين للمدير.</small></form></div>'}
+/* 6) محلات التسليم (خ14) */
+async function rPickup(){loading();if(!guard('pickup'))return;
+ let l;try{l=await _api(P+'/pickup-points')}catch(e){return render(noAccess())}
+ const items=l.items||l||[];
+ let areas=[];try{const a=await _api(P+'/areas');areas=a.items||a||[]}catch(e){}
+ let h=card('محلات التسليم','<small>محلات معتمدة كنقاط استلام داخل كل منطقة (تُقرأ من جدول shops الحالي قراءة فقط).</small>');
+ if(canW('pickup'))h+='<div class="card"><form data-cf="pickup:add"><div class="ca-filters"><label>المنطقة<select name="area_id">'+areas.map(a=>'<option value="'+_esc(a.id)+'">'+_esc(a.name)+'</option>').join('')+'</select></label><label>رقم المحل (shop_id)<input name="shop_id" type="number" required></label><button class="s">ربط</button></div></form></div>';
+ h+=tbl(['المحل','المنطقة','الحالة','إجراء'],items.map(x=>'<tr><td><b>'+_esc(x.shop_name||('#'+x.shop_id))+'</b></td><td>'+_esc(x.area_name||'—')+'</td><td>'+chip(x.active?'مفعّل':'موقوف',x.active?'on':'off')+'</td><td>'+(canW('pickup')?btn('pickup:toggle',x.active?'إيقاف':'تفعيل',x.active?'r':'s','data-id="'+_esc(x.id)+'" data-active="'+(x.active?1:0)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
+ render(h)}
+/* 7) مراقب الطلبات (خ10، خ11) — كود التسليم لا يظهر للإدارة أبدًا */
+async function rRequests(){loading();if(!guard('requests'))return;
+ const f=S.flt.requests||{status:'review'};
+ const c=CUR.requests||(CUR.requests={hist:[]});
+ let l;try{l=await _api(P+'/requests?status='+encodeURIComponent(f.status||'')+'&limit=50'+(c.hist.length?'&before_id='+c.hist[c.hist.length-1]:''))}catch(e){return render(noAccess())}
+ const items=l.items||l||[];c.next=items.length?items[items.length-1].id:null;c.last=items.length<50;
+ let h=card('مراقب الطلبات','<div class="ca-filters"><label>الحالة<select data-flt="requests:status">'+['review','open','accepted','delivered','confirmed','frozen','rejected','cancelled',''].map(s=>'<option value="'+s+'"'+(f.status==s?' selected':'')+'>'+(REQ_ST[s]||'الكل')+'</option>').join('')+'</select></label>'+btn('flt:requests','تصفية','s')+'</div>');
+ h+='<div class="ca-note blue">كود التسليم (4 أرقام) لا يظهر للإدارة نهائيًا ولا يُسجل — المراقبة على الحالات والمحاولات فقط.</div>';
+ h+=tbl(['الطلب','الفئة','صاحبه','الحالة','محاولات الكود','التاريخ','إجراء'],items.map(r=>'<tr><td><b>'+_esc(r.title)+'</b></td><td>'+_esc(r.category||'—')+'</td><td>'+_esc(r.nickname)+'</td><td>'+chip(REQ_ST[r.status]||r.status,stChip(r.status))+'</td><td>'+_esc(r.code_attempts??'—')+'</td><td><small>'+_dt(r.created_at)+'</small></td><td>'
+  +(canW('requests')?btn('req:mod','مراجعة','s','data-id="'+_esc(r.id)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
+ h+='<div id="ca-reqact"></div>'+pager('requests');render(h)}
+function reqModerate(id){const f=qs('#ca-reqact');if(!f)return;
+ f.innerHTML='<div class="card" style="border:2px solid var(--navy)"><b>مراجعة الطلب #'+_esc(id)+'</b><form data-cf="req:mod" data-id="'+_esc(id)+'"><div class="ca-filters"><label>الإجراء<select name="action"><option value="approve">إظهار</option><option value="reject">رفض</option><option value="hide">إخفاء</option></select></label><label>السبب (إلزامي للرفض/الإخفاء)<input name="reason"></label><button class="s">تنفيذ</button></div></form></div>'}
+/* 8) البلاغات والعقوبات والتظلمات (خ13) */
+async function rReports(){loading();if(!guard('reports'))return;
+ const f=S.flt.reports||{status:'open'};
+ let l;try{l=await _api(P+'/reports?status='+encodeURIComponent(f.status))}catch(e){return render(noAccess())}
+ const items=l.items||l||[];
+ let h=card('البلاغات','<div class="ca-filters"><label>الحالة<select data-flt="reports:status">'+['open','resolved','dismissed',''].map(s=>'<option value="'+s+'"'+(f.status==s?' selected':'')+'>'+({open:'مفتوح',resolved:'محلول',dismissed:'مرفوض','':'الكل'})[s]+'</option>').join('')+'</select></label>'+btn('flt:reports','تصفية','s')+'</div>');
+ h+=items.length?items.map(r=>'<div class="card"><b>'+_esc(r.reason)+'</b> <small>على الطلب #'+_esc(r.request_id)+' — من '+_esc(r.reporter_nickname||'—')+' — '+_dt(r.created_at)+'</small><p>'+_esc(r.body)+'</p>'
+  +(canW('reports')?'<form data-cf="rep:resolve" data-id="'+_esc(r.id)+'"><div class="ca-filters"><label>القرار<input name="resolution" required></label><label>عقوبة (اختياري)<select name="penalty"><option value="">بدون</option><option value="warn">تحذير</option><option value="suspend">إيقاف مؤقت</option></select></label><button class="s">حسم</button></div></form>':'')+'</div>').join(''):empty('لا توجد بلاغات بهذه الحالة.');
+ if(S.role=='admin'||S.role=='manager'){
+  let ap=[];try{const a=await _api(P+'/appeals');ap=a.items||a||[]}catch(e){}
+  h+=card('التظلمات (قرار خلال 48 ساعة)',ap.length?ap.map(a=>'<div class="card" style="background:#f8fafd"><b>تظلم #'+_esc(a.id)+'</b> <small>على عقوبة #'+_esc(a.penalty_id)+' — '+_esc(a.nickname||'')+' — '+_dt(a.created_at)+'</small><p>'+_esc(a.body)+'</p><form data-cf="appeal:decide" data-id="'+_esc(a.id)+'"><div class="ca-filters"><label>سبب القرار<input name="reason" required></label><button class="s" name="accept" value="1">قبول التظلم</button><button class="r" name="accept" value="0">رفض</button></div></form></div>').join(''):'<small>لا توجد تظلمات بانتظار القرار.</small>')}
+ render(h)}
+/* 9) الألقاب والكبراء (خ12) */
+async function rTitles(){loading();if(!guard('titles'))return;
+ let h=card('الألقاب والكبراء','<small>الترقية الآلية لجار وجدع فقط؛ ابن بلد وسَنَد باعتماد المدير. المخالفة الجسيمة تسحب اللقب. كل ترقية/سحب مسجلة (community.titles.*).</small>');
+ h+='<div class="card"><b>ترقية عضو</b><form data-cf="title:promote"><div class="ca-filters"><label>رقم العضو<input name="member_id" type="number" required></label><label>اللقب<select name="title">'+Object.keys(TITLES).map(t=>'<option>'+_esc(t)+'</option>').join('')+'</select></label><button class="s">ترقية</button></div></form></div>'
+ +'<div class="card"><b>سحب لقب</b><form data-cf="title:demote"><div class="ca-filters"><label>رقم العضو<input name="member_id" type="number" required></label><label>السبب (إلزامي)<input name="reason" required></label><button class="r">سحب</button></div></form></div>'
+ +'<div class="ca-note">ترشيح كبير الحتة يتم من شاشة إدارة المناطق (تعيين كبير).</div>';
+ render(h)}
+/* 10) رصيد الثقة وأوزانه (خ12) */
+async function rTrust(){loading();if(!guard('trust'))return;
+ let w;try{w=await _api(P+'/trust-weights')}catch(e){return render(noAccess())}
+ w=w.weights||w;
+ const TRUST_KEYS=['op_new','op_repeat','vouch','id_verified','clean_week','report_confirmed','vouched_violation','idle_week'];
+const LBL={op_new:'عملية مع شخص جديد',op_repeat:'تكرار عملية (بحد أقصى)',vouch:'تزكية ناجحة',id_verified:'بطاقة موثقة',clean_week:'أسبوع نظيف',report_true:'بلاغ مؤكد (−)',vouchee_violation:'مزكّى خالف (−)',idle_week:'خمول بعد 30 يوم (−/أسبوع)'};
+ let h=card('أوزان الثقة','<small>نقاط سمعة وليست فلوسًا. كل حركة رصيد تُسجل في community_trust_events بسبب ومرجع.</small>');
+ if(canW('trust'))h+='<div class="card"><form data-cf="trust:save">'+Object.keys(LBL).map(k=>'<label style="display:inline-block;margin:4px 8px">'+_esc(LBL[k])+' <input name="'+k+'" type="number" step="1" value="'+_esc(w[k]??0)+'" style="width:80px"></label>').join('')+'<br><button class="s" style="margin-top:6px">حفظ الأوزان</button></form></div>';
+ else h+=tbl(['البند','الوزن'],Object.keys(LBL).map(k=>'<tr><td>'+_esc(LBL[k])+'</td><td><b>'+_esc(w[k]??0)+'</b></td></tr>'));
+ render(h)}
+/* 11) الرسوم والدفتر التقديري (خ14): الرسوم صفر افتراضيًا */
+async function rFees(){loading();if(!guard('fees'))return;
+ let f,sh;try{f=await _api(P+'/fees')}catch(e){return render(noAccess())}
+ try{sh=await _api(P+'/fees/shadow')}catch(e){sh=null}
+ let h=card('الرسوم','<small>الرسوم <b>صفر</b> افتراضيًا ومقفولة بمفتاح — لا يتم تحصيل أي مبلغ فعلي.</small>');
+ if(canW('fees'))h+='<div class="card"><form data-cf="fees:save"><div class="ca-filters"><label>النوع<select name="fee_type"><option value="fixed"'+(f.fee_type=='fixed'?' selected':'')+'>ثابت</option><option value="percent"'+(f.fee_type=='percent'?' selected':'')+'>نسبة %</option></select></label><label>القيمة<input name="fee_value" type="number" min="0" step="0.5" value="'+_esc(f.fee_value??0)+'"></label><button class="s">حفظ</button></div></form></div>';
+ else h+='<p>النوع: <b>'+_esc(f.fee_type=='percent'?'نسبة %':'ثابت')+'</b> — القيمة: <b>'+_esc(f.fee_value??0)+' ج</b></p>';
+ if(sh){const rows=(sh.items||[]).map(x=>'<tr><td>'+_esc(x.category||'—')+'</td><td>'+_esc(x.ops??0)+'</td><td>'+_esc(x.estimated??0)+' ج</td></tr>');
+  h+=card('الدفتر التقديري (ظل — للقياس فقط)','<small>قيمة الرسوم التقديرية لو كانت مفعّلة؛ يغذي قرار التسعير لاحقًا ولا يحرك أي فلوس.</small>'+tbl(['الفئة','العمليات','التقديري'],rows)+'<p>الإجمالي التقديري: <b>'+_esc(sh.total??0)+' ج</b></p>')}
+ render(h)}
+/* 12) دفتر الصندوق (خ14): حركة باثنين — المالي ينشئ والمدير يعتمد */
+async function rFund(){loading();if(!guard('fund'))return;
+ let l;try{l=await _api(P+'/fund')}catch(e){return render(noAccess())}
+ const items=l.items||l.entries||[];
+ let h=card('دفتر الصندوق','<small>منفصل تمامًا عن wallet_entries. أي حركة تحتاج اثنين: المالي ينشئ والمدير يعتمد (community.fund.*). سقف الصفقة 200–300 ج.</small>');
+ h+='<div class="g"><div class="k"><b>'+_esc(l.balance??'—')+' ج</b>رصيد الصندوق</div><div class="k"><b>'+_esc(l.month_used??'—')+' ج</b>المستخدم هذا الشهر</div><div class="k"><b>'+_esc(l.month_cap??'—')+' ج</b>السقف الشهري</div></div>';
+ if(S.role=='finance'||S.role=='admin')h+='<div class="card"><b>قيد جديد (يحتاج اعتماد المدير)</b><form data-cf="fund:add"><div class="ca-filters"><label>النوع<select name="kind"><option value="loan">سلفة</option><option value="repay">سداد</option><option value="deposit">إيداع</option><option value="withdraw">سحب</option></select></label><label>المبلغ<input name="amount" type="number" min="1" required></label><label>البيان<input name="note" required></label><button class="s">إنشاء القيد</button></div></form></div>';
+ h+=tbl(['التاريخ','النوع','المبلغ','البيان','أنشأه','الحالة','إجراء'],items.map(x=>'<tr><td><small>'+_dt(x.created_at)+'</small></td><td>'+_esc(({loan:'سلفة',repay:'سداد',deposit:'إيداع',withdraw:'سحب'})[x.kind]||x.kind)+'</td><td>'+_esc(x.amount)+' ج</td><td>'+_esc(x.note||'')+'</td><td>'+_esc(x.created_by||'—')+'</td><td>'+chip(x.status=='approved'?'معتمد':'بانتظار اعتماد',x.status=='approved'?'on':'warn')+'</td><td>'
+  +(x.status!='approved'&&(S.role=='manager'||S.role=='admin')?btn('fund:approve','اعتماد','s','data-id="'+_esc(x.id)+'"'):'')+'</td></tr>'));
+ render(h)}
+/* 13) قوالب الطلبات (خ9): إدارة بدون كود، نسخ جديدة عند النشر */
+async function rTemplates(){loading();if(!guard('templates'))return;
+ let l;try{l=await _api(P+'/templates')}catch(e){return render(noAccess())}
+ const items=l.items||l||[];
+ let h=card('قوالب الطلبات (إضافة وتعديل بدون كود)','<small>كل تعديل ينشئ نسخة جديدة (رقم + تاريخ) وتبقى الطلبات المفتوحة على نسختها؛ ممنوع حذف قالب له طلبات. الفئات الطبية ممنوعة (قرار).</small>');
+ const FT={text:'نص',textarea:'نص طويل',number:'رقم',select:'اختيار',image:'صورة'};
+ h+=tbl(['القالب','الفئة','الجمهور','مين يشوفه','الحالة','إجراء'],items.map(t=>'<tr><td><b>'+_esc(t.name)+'</b> <small>نسخة '+_esc(t.version??1)+'</small></td><td>'+_esc(t.category||'—')+'</td><td>'+(t.women_only?chip('حريمي بس','warn'):chip('الكل','info'))+'</td><td>'+_esc(t.audience||'الكل')+'</td><td>'+chip(t.active?'مفعّل':'معطّل',t.active?'on':'off')+'</td><td>'
+  +(canW('templates')?btn('tpl:edit','تعديل','s','data-id="'+_esc(t.id)+'"')+' '+btn('tpl:toggle',t.active?'تعطيل':'تفعيل',t.active?'r':'s','data-id="'+_esc(t.id)+'" data-active="'+(t.active?1:0)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
+ if(canW('templates'))h+='<div class="card"><b>قالب جديد</b><form data-cf="tpl:add"><div class="ca-filters"><label>الاسم<input name="name" required></label><label>الفئة<input name="category" required></label><label><input type="checkbox" name="women_only" style="width:auto"> حريمي بس</label><button class="s">إضافة</button></div><small>الحقول تُضاف من شاشة التعديل بعد إنشاء القالب (حتى 6 حقول).</small></form></div>';
+ h+='<div id="ca-tpledit"></div>';render(h)}
+async function tplEdit(id){try{const t=await _api(P+'/templates/'+id);const box=qs('#ca-tpledit');if(!box)return;
+ const FT=[['text','نص'],['textarea','نص طويل'],['number','رقم'],['select','اختيار'],['image','صورة']];
+ const fields=(t.fields||[]).map((f,i)=>'<tr><td>'+(i+1)+'</td><td><input type="hidden" name="fk" value="'+_esc(f.key||'')+'"><input name="fl" value="'+_esc(f.label||f.key)+'"></td><td><select name="ft">'+FT.map(([v,l])=>'<option value="'+v+'"'+(f.type==v?' selected':'')+'>'+l+'</option>').join('')+'</select></td><td><input name="fo" value="'+_esc((f.options||[]).join(','))+'" placeholder="اختيارات بفواصل"></td><td><input type="checkbox" name="fr" '+(f.required?'checked':'')+'></td></tr>').join('');
+ box.innerHTML='<div class="card" style="border:2px solid var(--navy)"><b>تعديل قالب: '+_esc(t.name)+'</b><form data-cf="tpl:save" data-id="'+_esc(t.id)+'"><div class="ca-wrap"><table class="ca-tbl"><thead><tr><th>#</th><th>اسم الحقل</th><th>النوع</th><th>اختيارات (select)</th><th>مطلوب</th></tr></thead><tbody>'+fields+'</tbody></table></div><div class="row" style="margin-top:6px">'+btn('tpl:addfield','＋ حقل','s')+'<button class="s">نشر (نسخة جديدة)</button></div><small>النشر يستبدل القالب بنسخة جديدة ويبقي الطلبات المفتوحة على نسختها.</small></form></div>'}catch(e){_fail(e)}}
+/* 14) الإعدادات: مفاتيح التفعيل والحدود (خ6، خ14) */
+async function rSettings(){loading();if(!guard('settings'))return;
+ let l;try{l=await _api(P+'/settings')}catch(e){return render(noAccess())}
+ const s=l.settings||l;
+ const LBL_SET={community_enabled:'تفعيل المجتمع (0 = كل المسارات 404)',community_pilot_regions:'مناطق التجربة',community_daily_post_limit:'حد النشر اليومي',community_id_grace_days:'مهلة البطاقة قبل المراجعة (أيام)',community_fee_type:'نوع الرسوم',community_fee_value:'قيمة الرسوم',community_limit_stage1:'حد قيمة جار جديد (ج)',community_limit_stage2:'حد قيمة جدع (ج)',community_appeal_hours:'مهلة التظلم (ساعة)',community_code_attempts:'محاولات كود التسليم',community_confirm_hours:'قفل التأكيد التلقائي (ساعة)'};
+ const FLAG='community_enabled';
+ let h=card('مفاتيح التفعيل والحدود','<small>أي تغيير يتسجل في التدقيق بقيمة قبل/بعد (community.settings.update) ويحتاج تأكيد المدير.</small>');
+ if(canW('settings')){h+='<div class="card"><form data-cf="settings:save">'+tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td>'+(k==FLAG?'<select name="'+k+'"><option value="0"'+(String(s[k])!='1'?' selected':'')+'>0 — مطفي</option><option value="1"'+(String(s[k])=='1'?' selected':'')+'>1 — شغال</option></select>':'<input name="'+k+'" value="'+_esc(s[k]??'')+'">')+'</td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'))+'<div class="ca-note">تغيير مفاتيح التفعيل يحتاج تأكيد المدير ويُسجل قبل/بعد.</div><button class="s">حفظ الإعدادات</button></form></div>'}
+ else h+=tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td><b>'+_esc(s[k]??'—')+'</b></td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'));
+ render(h)}
+/* 15) سجل التدقيق (خ15): ترقيم 50/صفحة + مرشحات */
+async function rAudit(){loading();if(!guard('audit'))return;
+ const f=S.flt.audit||{};const p=S.pg.audit||{page:1};
+ const q=['page='+p.page];if(f.actor)q.push('actor='+encodeURIComponent(f.actor));if(f.action)q.push('action='+encodeURIComponent(f.action));if(f.from)q.push('from='+encodeURIComponent(f.from));if(f.to)q.push('to='+encodeURIComponent(f.to));
+ let l;try{l=await _api(P+'/audit?'+q.join('&'))}catch(e){return render(noAccess())}
+ const items=l.items||l||[];setPg('audit',p.page,items.length<50);
+ let h=card('سجل التدقيق','<small>المدير يرى كل أفعال community.*؛ المشرف يرى أفعاله؛ المالي يرى المالية. ترقيم 50 لكل صفحة.</small>'
+  +'<div class="ca-filters"><label>الفاعل<input data-flt="audit:actor" value="'+_esc(f.actor||'')+'"></label><label>الإجراء<input data-flt="audit:action" value="'+_esc(f.action||'')+'" placeholder="community."></label><label>من تاريخ<input type="date" data-flt="audit:from" value="'+_esc(f.from||'')+'"></label><label>إلى<input type="date" data-flt="audit:to" value="'+_esc(f.to||'')+'"></label>'+btn('flt:audit','تصفية','s')+'</div>');
+ h+=tbl(['الوقت','الفاعل','الإجراء','الهدف','تفاصيل'],items.map(a=>'<tr><td><small>'+_dt(a.at||a.created_at)+'</small></td><td>'+_esc(a.actor||'—')+'</td><td><code>'+_esc(a.action)+'</code></td><td>'+_esc(a.target||'—')+'</td><td><small>'+_esc(a.detail||'')+'</small></td></tr>'));
+ h+=pager('audit');render(h)}
+/* 16) فريق الإدارة (خ6): الأدوار الستة فوق admin/staff */
+async function rTeam(){loading();if(!guard('team'))return;
+ let l;try{l=await _api(P+'/team')}catch(e){return render(noAccess())}
+ const items=l.items||l||[];
+ let h=card('فريق الإدارة والأدوار','<small>أدوار فريق المجتمع فوق admin/staff الحاليين من غير تغيير users.role. الإضافة والإزالة للمدير وتُسجل (community.team.*).</small>');
+ h+=tbl(['الاسم','الدور','آخر دخول','إجراء'],items.map(m=>'<tr><td><b>'+_esc(m.name||('#'+m.user_id))+'</b></td><td>'+chip(RN[m.role]||m.role,'info')+'</td><td><small>'+(m.last_login?_dt(m.last_login):'—')+'</small></td><td>'+btn('team:del','إزالة','r','data-id="'+_esc(m.user_id)+'" data-role="'+_esc(m.role)+'"')+'</td></tr>'));
+ if(canW('team'))h+='<div class="card"><b>إضافة عضو فريق (من مستخدمي admin/staff)</b><form data-cf="team:add"><div class="ca-filters"><label>رقم المستخدم<input name="user_id" type="number" required></label><label>الدور<select name="role">'+['manager','id_reviewer','moderator','area_lead','finance','observer'].map(r=>'<option value="'+r+'">'+RN[r]+'</option>').join('')+'</select></label><button class="s">إضافة</button></div></form></div>';
+ render(h)}
+/* ===== الأحداث (تفويض، بدون inline onclick) ===== */
+const CLICK={
+ 'idq:view':el=>viewIdDoc(el.dataset.mid,el.dataset.kind,el),
+ 'mem:reveal':el=>revealMember(el.dataset.id),
+ 'mem:status':el=>memberStatus(el.dataset.id),
+ 'area:status':el=>areaStatus(el.dataset.id),
+ 'area:lead':el=>areaLead(el.dataset.id),
+ 'pickup:toggle':async el=>{try{await _api(P+'/pickup-points/'+el.dataset.id+'/status',{active:el.dataset.active=='1'?false:true});_okm('تم');rPickup()}catch(e){_fail(e)}},
+ 'req:mod':el=>reqModerate(el.dataset.id),
+ 'fund:approve':async el=>{if(!confirm('اعتماد القيد؟ الاعتماد يحتاج شخصًا غير منشئه.'))return;try{await _api(P+'/fund/'+el.dataset.id+'/approve',{});_okm('تم الاعتماد');rFund()}catch(e){_fail(e)}},
+ 'tpl:edit':el=>tplEdit(el.dataset.id),
+ 'tpl:toggle':async el=>{try{await _api(P+'/templates/'+el.dataset.id+'/toggle',{active:el.dataset.active=='1'?false:true});_okm('تم');rTemplates()}catch(e){_fail(e)}},
+
+ 'tpl:addfield':el=>{const tb=el.closest('form').querySelector('tbody');const n=tb.rows.length+1;tb.insertAdjacentHTML('beforeend','<tr><td>'+n+'</td><td><input type="hidden" name="fk" value=""><input name="fl"></td><td><select name="ft"><option value="text">نص</option><option value="textarea">نص طويل</option><option value="number">رقم</option><option value="select">اختيار</option><option value="image">صورة</option></select></td><td><input name="fo" placeholder="اختيارات بفواصل"></td><td><input type="checkbox" name="fr"></td></tr>')},
+ 'team:del':async el=>{if(!confirm('إزالة العضو من فريق المجتمع؟'))return;try{await _api(P+'/team/remove',{user_id:num(el.dataset.id),role:el.dataset.role});_okm('تمت الإزالة');rTeam()}catch(e){_fail(e)}}
+};
+const FORM={
+ 'invites.gen':async f=>{const r=await _api(P+'/invites/generate',{area_id:num(val('area_id',f)),count:num(val('count',f))});qs('#ca-codes').innerHTML='<div class="card"><b>الكودات (تظهر الآن فقط):</b><br>'+(r.codes||[]).map(c=>'<span class="ca-codebox">'+_esc(c)+'</span>').join('')+'</div>';_okm('تم توليد الكودات — انسخها الآن')},
+ 'idq:view0':async()=>{},
+ 'idq:dec':async()=>{},
+ 'area:add':async f=>{await _api(P+'/areas',{name:val('name',f),pack:val('pack',f)});_okm('تمت الإضافة');rAreas()},
+ 'area:status':async f=>{await _api(P+'/areas/'+f.dataset.id+'/status',{status:val('status',f)});_okm('تم تحديث الحالة');rAreas()},
+ 'area:lead':async f=>{await _api(P+'/areas/'+f.dataset.id+'/lead',{member_id:num(val('member_id',f))});_okm('تم تعيين كبير الحتة (مسجل في التدقيق)');f.reset()},
+ 'mem:status':async f=>{const a=val('action',f);if(a=='ban'&&!confirm('تأكيد الحظر النهائي؟ الحظر للمدير فقط ويُسجل.'))return;
+  await _api(P+'/members/'+f.dataset.id+'/status',{action:a,days:num(val('days',f))||undefined,reason:val('reason',f)});_okm('تم تنفيذ الإجراء');rMembers()},
+ 'req:mod':async f=>{const a=val('action',f),r=val('reason',f);if(a!='approve'&&!r)return _fail('السبب إلزامي للرفض/الإخفاء');
+  await _api(P+'/requests/'+f.dataset.id+'/moderate',{action:a,reason:r||undefined});_okm('تم');rRequests()},
+ 'pickup:add':async f=>{await _api(P+'/pickup-points',{area_id:num(val('area_id',f)),shop_id:num(val('shop_id',f))});_okm('تم الربط');rPickup()},
+ 'rep:resolve':async f=>{await _api(P+'/reports/'+f.dataset.id+'/resolve',{resolution:val('resolution',f),penalty:val('penalty',f)||undefined});_okm('تم الحسم');rReports()},
+ 'appeal:decide':async(f,sub)=>{if(!sub||!sub.value)return _fail('تعذّر تحديد زر القرار — أعد المحاولة');await _api(P+'/appeals/'+f.dataset.id+'/decide',{accept:sub.value=='1',reason:val('reason',f)});_okm('تم تسجيل القرار');rReports()},
+ 'title:promote':async f=>{await _api(P+'/titles/promote',{member_id:num(val('member_id',f)),title:val('title',f)});_okm('تمت الترقية');f.reset()},
+ 'title:demote':async f=>{await _api(P+'/titles/demote',{member_id:num(val('member_id',f)),reason:val('reason',f)});_okm('تم السحب');f.reset()},
+ 'trust:save':async f=>{const w={};TRUST_KEYS.forEach(k=>{w[k]=num(val(k,f))});await _api(P+'/trust-weights',w);_okm('تم حفظ الأوزان')},
+ 'fees:save':async f=>{await _api(P+'/fees/settings',{fee_type:val('fee_type',f),fee_value:num(val('fee_value',f))});_okm('تم الحفظ');rFees()},
+ 'fund:add':async f=>{await _api(P+'/fund/entry',{kind:val('kind',f),amount:num(val('amount',f)),note:val('note',f)});_okm('تم إنشاء القيد — بانتظار اعتماد المدير');rFund()},
+ 'tpl:add':async f=>{await _api(P+'/templates',{name:val('name',f),category:val('category',f),women_only:chk('women_only',f)});_okm('تمت الإضافة');rTemplates()},
+ 'tpl:save':async f=>{const K=qsa('[name=fk]',f),L=qsa('[name=fl]',f),T=qsa('[name=ft]',f),R=qsa('[name=fr]',f),O=qsa('[name=fo]',f);
+  const fields=[];L.forEach((x,i)=>{if(!x.value.trim())return;const o={key:(K[i]&&K[i].value)||('f'+(i+1)+'_'+Date.now().toString(36)),label:x.value.trim(),type:T[i].value,required:!!R[i].checked};if(o.type=='select'&&O[i]&&O[i].value.trim())o.options=O[i].value.split(',').map(z=>z.trim()).filter(Boolean);fields.push(o)});
+  if(!confirm('النشر ينشئ نسخة جديدة وتبقى الطلبات المفتوحة على نسختها. متابعة؟'))return;
+  await _api(P+'/templates/'+f.dataset.id+'/publish',{fields});_okm('تم النشر كنسخة جديدة');rTemplates()},
+ 'settings:save':async f=>{const o={};Object.keys(LBL_SET).forEach(k=>{o[k]=val(k,f)});if(!confirm('تأكيد حفظ الإعدادات؟ يُسجل التغيير قبل/بعد.'))return;await _api(P+'/settings',o);_okm('تم حفظ الإعدادات');rSettings()},
+ 'team:add':async f=>{await _api(P+'/team',{user_id:num(val('user_id',f)),role:val('role',f)});_okm('تمت الإضافة');rTeam()},
+ 'mem:reveal':async f=>{const r=await _api(P+'/members/'+f.dataset.id+'/reveal-identity',{reason:val('reason',f)});qs('#ca-reveal').innerHTML='<div class="ca-reveal"><b>هوية العضو (ظهرت لمرة واحدة — الكشف مسجل):</b><p>الاسم: <b>'+_esc(r.name)+'</b><br>التليفون: <b>'+_esc(r.phone)+'</b></p><small>لا تنسخ البيانات إلا لغرض السبب المسجل.</small></div>'}
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-ca]');if(!el)return;
+ const k=el.dataset.ca;
+ if(k.startsWith('pg:')){const[,t,d]=k.split(':');
+  if(t=='audit'){const p=S.pg[t]||{page:1};S.pg[t]={page:Math.max(1,p.page+(d=='next'?1:-1))}}
+  else{const c=CUR[t]||(CUR[t]={hist:[]});if(d=='next'&&c.next!=null)c.hist.push(c.next);else if(d=='prev')c.hist.pop()}
+  open(t);return}
+ if(k.startsWith('flt:')){const t=k.slice(4);S.flt[t]=S.flt[t]||{};qsa('[data-flt^="'+t+':"]').forEach(x=>{S.flt[t][x.dataset.flt.split(':')[1]]=x.value});S.pg[t]={page:1};CUR[t]={hist:[]};open(t);return}
+ if(k.startsWith('idq:')&&k=='idq:dec')return;
+ const fn=CLICK[k];if(fn){e.preventDefault();Promise.resolve(fn(el)).catch(x=>_fail(x))}});
+document.addEventListener('submit',e=>{const f=e.target.closest('form[data-cf]');if(!f)return;e.preventDefault();
+ const k=f.dataset.cf,sub=e.submitter;
+ if(k.startsWith('idq:')){const dec=sub&&sub.value;if(!dec)return _fail('تعذّر تحديد زر القرار — أعد المحاولة');
+  return _api(P+'/id-review',{member_id:num(f.dataset.mid||f.dataset.id),decision:dec,reason:val('reason',f)||undefined}).then(()=>{_okm('تم تسجيل القرار');rIdq()}).catch(x=>_fail(x))}
+ const fn=FORM[k];if(fn)Promise.resolve(fn(f,sub)).catch(x=>_fail(x))});
+const R={metrics:rMetrics,invites:rInvites,idqueue:rIdq,members:rMembers,areas:rAreas,pickup:rPickup,requests:rRequests,reports:rReports,titles:rTitles,trust:rTrust,fees:rFees,fund:rFund,templates:rTemplates,settings:rSettings,audit:rAudit,team:rTeam};
+async function open(tab){if(!CTABS[tab])return;S.tab=tab;await detectRole();
+ qsa('nav button[data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k==tab||b.dataset.k=='c_'+tab)});
+ try{await R[tab]()}catch(e){_fail(e)}}
+async function badges(){try{const m=await _api(P+'/metrics');const c=m.counters||m;const o={};if(c.id_pending)o.idqueue=c.id_pending;const rv=(c.requests&&c.requests.review)??c.requests_review;if(rv)o.requests=rv;if(c.reports_open)o.reports=c.reports_open;if(c.appeals_open)o.reports=(o.reports||0)+c.appeals_open;return o}catch(e){return{}}}
+function install(){const keys=Object.keys(CTABS);
+ const glob=n=>{try{return (0,eval)('typeof '+n+'!=="undefined"?'+n+':null')}catch(e){return null}};
+ const T=glob('TABS'),V=glob('V'),G=glob('NAV_GROUPS');
+ if(!T||!V||!Array.isArray(G))return false;
+ try{keys.forEach(k=>{T['c_'+k]=CTABS[k];V['c_'+k]=()=>open(k)});
+  CGROUPS.forEach(([g,ks])=>G.push([g,ks.map(k=>'c_'+k)]));return true}catch(e){return false}}
+window.LaqinoCommunityAdmin={version:'1.1.0',prefix:P,tabs:CTABS,groups:CGROUPS,open,badges,install,role:()=>S.role};
+})();
