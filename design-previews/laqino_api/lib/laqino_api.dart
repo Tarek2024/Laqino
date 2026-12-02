@@ -1,0 +1,146 @@
+/// Thin client for the Laqino backend. Base URL comes from --dart-define=API_BASE=https://host
+/// Auth: POST /api/login returns a Bearer token (30 days). No cookies, no CORS needed on native.
+library laqino_api;
+
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+const String kApiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:8000');
+
+class ApiError implements Exception {
+  final int status;
+  final String message; // Arabic message straight from the server, safe to show
+  ApiError(this.status, this.message);
+  @override
+  String toString() => 'ApiError($status): $message';
+}
+
+class Shop {
+  final int id;
+  final String name, typeName, regionName, address;
+  final bool isOpen;
+  final int itemCount;
+  final int? logoFileId, coverFileId;
+  Shop(this.id, this.name, this.typeName, this.regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId);
+  factory Shop.fromJson(Map j) => Shop(j['id'], j['name_ar'], j['type_name'] ?? '', j['region_name'] ?? '', j['address'] ?? '',
+      j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id']);
+}
+
+class MenuItem {
+  final int id;
+  final String name, description;
+  final double price;
+  final List<int> imageIds;
+  MenuItem(this.id, this.name, this.description, this.price, this.imageIds);
+  factory MenuItem.fromJson(Map j) => MenuItem(j['id'], j['name_ar'], j['description'] ?? '', (j['price'] as num).toDouble(),
+      [for (final x in (j['image_ids'] ?? [])) x as int]);
+}
+
+class CartLine {
+  final int id, qty;
+  final String name;
+  final double price;
+  CartLine(this.id, this.name, this.price, this.qty);
+}
+
+class CartShop {
+  final int shopId;
+  final String name;
+  final bool isOpen, orderable;
+  final double subtotal;
+  final List<CartLine> lines;
+  CartShop(this.shopId, this.name, this.isOpen, this.orderable, this.subtotal, this.lines);
+}
+
+class Cart {
+  final bool enabled;
+  final int maxStops;
+  final double itemsTotal;
+  final double? referenceFee; // reference only: the real fare is proposed by the courier
+  final List<CartShop> shops;
+  Cart(this.enabled, this.maxStops, this.itemsTotal, this.referenceFee, this.shops);
+  factory Cart.fromJson(Map j) => Cart(j['enabled'] == true, j['max_stops'] ?? 3, (j['items_total'] as num? ?? 0).toDouble(),
+      (j['reference_fee'] as num?)?.toDouble(), [
+        for (final s in (j['shops'] ?? []))
+          CartShop(s['shop_id'], s['shop_name'], s['is_open'] == true, s['orderable'] == true, (s['subtotal'] as num).toDouble(), [
+            for (final l in s['lines']) CartLine(l['id'], l['name'], (l['price'] as num).toDouble(), l['qty'])
+          ])
+      ]);
+}
+
+class CartStop {
+  final int id, seq, shopId;
+  final String shopName, stopStatus; // new, accepted, ready, picked, rejected
+  final String? rejectReason;
+  CartStop(this.id, this.seq, this.shopId, this.shopName, this.stopStatus, this.rejectReason);
+}
+
+class CartOrder {
+  final int id;
+  final String status, fareStatus; // status: searching, ... ; fareStatus: none, proposed, approved
+  final double? fee, referenceFee;
+  final double itemsTotal;
+  final String? dropoffText, deliveryCode;
+  final List<CartStop> stops;
+  CartOrder(this.id, this.status, this.fareStatus, this.fee, this.referenceFee, this.itemsTotal, this.dropoffText, this.deliveryCode, this.stops);
+  factory CartOrder.fromJson(Map j) => CartOrder(j['id'], j['status'], j['fare_status'] ?? 'none', (j['fee'] as num?)?.toDouble(),
+      (j['reference_fee'] as num?)?.toDouble(), (j['items_total'] as num? ?? 0).toDouble(), j['dropoff_text'], j['delivery_code'], [
+        for (final s in (j['stops'] ?? []))
+          CartStop(s['id'], s['seq'], s['shop_id'], s['shop_name'] ?? '', s['stop_status'], s['reject_reason'])
+      ]);
+}
+
+class LaqinoApi {
+  final String base;
+  final http.Client _c;
+  String? token;
+  LaqinoApi({String? base, http.Client? client, this.token})
+      : base = (base ?? kApiBase).replaceFirst(RegExp(r'/+$'), ''),
+        _c = client ?? http.Client();
+
+  Future<dynamic> _call(String method, String path, [Map? body]) async {
+    final req = http.Request(method, Uri.parse('$base/api$path'));
+    req.headers['Content-Type'] = 'application/json';
+    if (token != null) req.headers['Authorization'] = 'Bearer $token';
+    if (body != null) req.body = jsonEncode(body);
+    final res = await http.Response.fromStream(await _c.send(req).timeout(const Duration(seconds: 20)));
+    final text = utf8.decode(res.bodyBytes);
+    final data = text.isEmpty ? null : jsonDecode(text);
+    if (res.statusCode >= 300) throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}');
+    return data;
+  }
+
+  // ---- auth / profile
+  Future<Map> login(String phone, String password) async {
+    final r = await _call('POST', '/login', {'phone': phone, 'password': password});
+    token = r['token'];
+    return r;
+  }
+  Future<Map> register(String phone, String name, String password) => _call('POST', '/register', {'phone': phone, 'name': name, 'password': password}).then((r) => r as Map);
+  Future<Map> me() => _call('GET', '/me').then((r) => r as Map);
+  Future<void> logout() async { await _call('POST', '/logout'); token = null; }
+
+  // ---- shops / menu. Image URL needs no login (browser/native cacheable).
+  String shopImageUrl(int shopId, int fileId) => '$base/api/shops/$shopId/images/$fileId';
+  Future<List<Shop>> shops({int? typeId, String? q}) async {
+    final qs = <String, String>{if (typeId != null) 'type_id': '$typeId', if (q != null && q.isNotEmpty) 'q': q};
+    final r = await _call('GET', '/shops${qs.isEmpty ? '' : '?${Uri(queryParameters: qs).query}'}');
+    return [for (final j in (r['items'] as List)) Shop.fromJson(j)];
+  }
+  Future<List<MenuItem>> menu(int shopId) async {
+    final r = await _call('GET', '/shops/$shopId/menu');
+    return [for (final j in (r['items'] as List)) MenuItem.fromJson(j)];
+  }
+
+  // ---- cart (needs feature/cart-multishop with cart_enabled=1)
+  Future<Cart> cart() async => Cart.fromJson(await _call('GET', '/cart'));
+  Future<void> addToCart(int shopId, int itemId, {int qty = 1}) => _call('POST', '/cart/items', {'shop_id': shopId, 'item_id': itemId, 'qty': qty});
+  Future<void> clearCart() => _call('POST', '/cart/clear', {});
+  Future<Map> checkout(String dropoffText, String requestKey, {String? note}) =>
+      _call('POST', '/cart/checkout', {'dropoff_text': dropoffText, 'request_key': requestKey, if (note != null) 'note': note}).then((r) => r as Map);
+  Future<List<CartOrder>> cartOrders() async => [for (final j in (await _call('GET', '/cart/orders') as List)) CartOrder.fromJson(j)];
+  Future<CartOrder> cartOrder(int id) async => CartOrder.fromJson(await _call('GET', '/cart/orders/$id'));
+  Future<void> approveFare(int orderId) => _call('POST', '/cart/orders/$orderId/fare/approve', {});
+  Future<void> rejectFare(int orderId) => _call('POST', '/cart/orders/$orderId/fare/reject', {});
+  Future<void> cancelOrder(int orderId) => _call('POST', '/cart/orders/$orderId/cancel', {});
+}
