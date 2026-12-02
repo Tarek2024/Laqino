@@ -5,6 +5,7 @@
 |---|---|---|---|
 | `LAQINO_DB` | `laqino.db` (Docker: `/data/laqino.db`) | مسار قاعدة SQLite. **لا يُغيَّر في الإنتاج** | كل |
 | `LAQINO_UPLOADS` | `uploads` (Docker: `/data/uploads`) | مجلد الصور والمرفقات. **لا يُغيَّر في الإنتاج** | كل |
+| `LAQINO_COMMUNITY_UPLOADS` | غير مضبوط؛ الافتراضي مجلد `community_private` بجوار مجلد الرفع | مسار مستقل لصور بطاقات وبلاغات «الدايرة» الخاصة؛ يُمرر إلى `COMMUNITY_PRIVATE_DIR` ويظل خارج `/api/files`. في الإنتاج يُفضّل ضبطه على مجلد دائم مثل `/data/community_private` بصلاحية `0700` | اختياري |
 | `HOST` / `PORT` | `0.0.0.0` / `8000` | عنوان الخادم | كل |
 | `LAQINO_ADMIN_PHONE` / `LAQINO_ADMIN_PASSWORD` | لا شيء | إنشاء حساب الأدمن أول تشغيل (كلمة ضعيفة ترفض الإقلاع) | إنتاج |
 | `LAQINO_WA_VERIFY` | `1` | تحقق الهاتف عبر واتساب إلزامي. `0` للتطوير/الاختبارات فقط | إنتاج=1 |
