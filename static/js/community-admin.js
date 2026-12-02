@@ -49,6 +49,7 @@ const ACCESS={
  team:{r:['admin','manager'],w:['admin','manager']}
 };
 const CTABS={metrics:'لوحة المقاييس',invites:'الدعوات والبذور',idqueue:'طابور البطاقات',members:'دليل الأعضاء',areas:'إدارة المناطق',pickup:'محلات التسليم',requests:'مراقب الطلبات',reports:'البلاغات والعقوبات',titles:'الألقاب والكبراء',trust:'رصيد الثقة وأوزانه',fees:'الرسوم والدفتر التقديري',fund:'دفتر الصندوق',templates:'قوالب الطلبات',settings:'الإعدادات',audit:'سجل التدقيق',team:'فريق الإدارة'};
+const LBL_SET={community_enabled:'تفعيل الدايرة (0 = كل المسارات 404)',community_pilot_regions:'مناطق التجربة',community_daily_post_limit:'حد النشر اليومي',community_id_grace_days:'مهلة البطاقة قبل المراجعة (أيام)',community_fee_type:'نوع الرسوم',community_fee_value:'قيمة الرسوم',community_limit_stage1:'حد قيمة جار جديد (ج)',community_limit_stage2:'حد قيمة جدع (ج)',community_appeal_hours:'مهلة التظلم (ساعة)',community_code_attempts:'محاولات كود التسليم',community_confirm_hours:'قفل التأكيد التلقائي (ساعة)'};
 const CGROUPS=[['نظرة عامة',['metrics']],['الدخول والتوثيق',['invites','idqueue']],['الأعضاء',['members']],['المناطق',['areas','pickup']],['النشاط',['requests','reports','templates']],['الثقة والألقاب',['titles','trust']],['المال',['fees','fund']],['النظام',['settings','audit','team']]];
 /* حالة الوحدة */
 const S={tab:null,role:null,pg:{},flt:{}};
@@ -251,8 +252,7 @@ async function tplEdit(id){try{const t=await _api(P+'/templates/'+id);const box=
 async function rSettings(){loading();if(!guard('settings'))return;
  let l;try{l=await _api(P+'/settings')}catch(e){return render(noAccess())}
  const s=l.settings||l;
- const LBL_SET={community_enabled:'تفعيل الدايرة (0 = كل المسارات 404)',community_pilot_regions:'مناطق التجربة',community_daily_post_limit:'حد النشر اليومي',community_id_grace_days:'مهلة البطاقة قبل المراجعة (أيام)',community_fee_type:'نوع الرسوم',community_fee_value:'قيمة الرسوم',community_limit_stage1:'حد قيمة جار جديد (ج)',community_limit_stage2:'حد قيمة جدع (ج)',community_appeal_hours:'مهلة التظلم (ساعة)',community_code_attempts:'محاولات كود التسليم',community_confirm_hours:'قفل التأكيد التلقائي (ساعة)'};
- const FLAG='community_enabled';
+  const FLAG='community_enabled';
  let h=card('مفاتيح التفعيل والحدود','<small>أي تغيير يتسجل في التدقيق بقيمة قبل/بعد (community.settings.update) ويحتاج تأكيد المدير.</small>');
  if(canW('settings')){h+='<div class="card"><form data-cf="settings:save">'+tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td>'+(k==FLAG?'<select name="'+k+'"><option value="0"'+(String(s[k])!='1'?' selected':'')+'>0 — مطفي</option><option value="1"'+(String(s[k])=='1'?' selected':'')+'>1 — شغال</option></select>':'<input name="'+k+'" value="'+_esc(s[k]??'')+'">')+'</td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'))+'<div class="ca-note">تغيير مفاتيح التفعيل يحتاج تأكيد المدير ويُسجل قبل/بعد.</div><button class="s">حفظ الإعدادات</button></form></div>'}
  else h+=tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td><b>'+_esc(s[k]??'—')+'</b></td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'));
