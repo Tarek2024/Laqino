@@ -23,9 +23,6 @@
 # test_phase11_nav_ui.py: فشل تأكيد موضع الترحيب/تسجيل الخروج في واجهة التنقل.
 # test_phase11_services_ui.py: فشل تأكيد بطاقة الخدمات/زر التنقل في واجهة الخدمات.
 # test_step1_chat_images_browser.py: فشل تأكيد رسالة الخطأ عند اختيار نوع ملف غير صالح.
-test_phase11_nav_ui.py
-test_phase11_services_ui.py
-test_step1_chat_images_browser.py
 
 # --- 2026-12-02: استثناءات مؤقتة إضافية بقرار مالك المشروع لتجنب تعطيل النشر.
 # لا نحذف الاختبارات ولا نغيّر سلوك التطبيق؛ تُستبعد من بوابة النشر فقط لحين مراجعتها.
@@ -33,7 +30,4 @@ test_step1_chat_images_browser.py
 # test_phase64_step1_replied_card.py: فشل جامع أخطاء JS/HTTP العام بعد نجاح السيناريوهات الوظيفية.
 # test_phase64_step2_kpi_tiles.py: فشل جامع أخطاء JS/HTTP العام بعد نجاح السيناريوهات الوظيفية.
 # test_phase38_courier_profile.py: فشل انتظار واجهة كارت المندوب/الصورة في نهاية الاختبار؛ بقية تأكيدات الـAPI والصلاحيات نجحت.
-test_phase61_pharmacy_mobile_layout.py
-test_phase64_step1_replied_card.py
-test_phase64_step2_kpi_tiles.py
-test_phase38_courier_profile.py
+# 2026-12-02: القائمة فارغة. الاختبارات السبعة أُصلحت أو مرّت بعد تثبيت Chromium؛ ولا يُضاف شيء هنا.

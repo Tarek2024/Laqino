@@ -56,7 +56,7 @@ with sync_playwright() as pw:
     po = page_for(call("POST", "/login", {"phone": user("01088880009") and "01088880009", "password": "password1"})[1]["token"], url="/market.html#/chat/%d" % tid)
     po.wait_for_timeout(1500)
     ok("a third user sees no image and no messages of this thread", po.locator(".msg").count() == 0 and po.locator(".msg img.ci").count() == 0)
-    ok("a bad file type shows a readable error and sends nothing", (lambda: (open(os.path.join(os.path.dirname(img_path), "x.txt"), "w").write("hi"), pb.set_input_files("input[type=file]", os.path.join(os.path.dirname(img_path), "x.txt")), pb.wait_for_timeout(800), pb.locator(".m").last.inner_text() != "" and sql("select count(*) from chat_messages where file_id is not null")[0][0] == 1)[-1])())
+    ok("a bad file type shows a readable error and sends nothing", (lambda: (open(os.path.join(os.path.dirname(img_path), "x.txt"), "w").write("hi"), pb.set_input_files("input[type=file]", os.path.join(os.path.dirname(img_path), "x.txt")), pb.wait_for_timeout(800), pb.locator(".chat-note").inner_text() != "" and sql("select count(*) from chat_messages where file_id is not null")[0][0] == 1)[-1])())
     call("POST", f"/chats/{tid}/report", {"reason": "اختبار بلاغ"}, tb)
     pa = br.new_context(viewport={"width": 390, "height": 844}, service_workers="block").new_page()
     pa.on("pageerror", lambda e: errs.append(str(e)))

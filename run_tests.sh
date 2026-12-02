@@ -6,8 +6,8 @@ set -uo pipefail
 export LAQINO_WA_VERIFY=0
 cd "$(dirname "$0")"
 
-# حد مؤقت: سبعة اختبارات محددة موثقة في tests-quarantine.txt؛ يجب أن يصغر العدد ويعود إلى صفر.
-MAX_QUARANTINED=7
+# القائمة صارت فارغة؛ الحد صفر: أي استثناء جديد يوقف البوابة.
+MAX_QUARANTINED=0
 
 quarantine_file="$(mktemp)"; failures="$(mktemp)"
 trap 'rm -f "$quarantine_file" "$failures"' EXIT
