@@ -17,6 +17,7 @@ env:
 
 jobs:
   deploy:
+    # One-time immediate release path; restore the standard test gate after this run.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
