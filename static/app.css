@@ -93,6 +93,7 @@ body.app .sc.souq .ti{background:var(--sand-bg);color:var(--orange-d)}
 body.app .sc.svc .ti{background:var(--sky-bg);color:var(--navy2)}
 body.app .sc.shops .ti{background:var(--sand-bg);color:var(--orange-d)}
 body.app .sc.dlv .ti{background:var(--orange);color:var(--navy-d)}
+body.app .sc.comm .ti{background:var(--sky-bg);color:var(--navy2)}
 body.app .sc.soon{background:#f6f8fc;border:1.5px dashed #b9c4dc;cursor:default;box-shadow:none!important;opacity:1}
 body.app .sc.soon .ti{background:#e3e9f4;color:var(--mute)}
 body.app .sc.soon .h{color:var(--mute)}

@@ -8,6 +8,8 @@ from urllib.parse import urlparse, parse_qs, quote
 from urllib.request import urlopen
 from urllib.error import HTTPError, URLError
 import market
+import community
+
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
 from core.helpers import (
     E, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
@@ -16,6 +18,43 @@ from core.helpers import (
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
 )
 import domains.features
+
+# «الدايرة» — ربط حزمة A ببيئة الخادم (عمل المُدمِج، مراجعة المعمارية 2:34):
+if os.environ.get("LAQINO_COMMUNITY_UPLOADS"):
+    os.environ.setdefault("COMMUNITY_PRIVATE_DIR", os.environ["LAQINO_COMMUNITY_UPLOADS"])  # صور البطاقات/البلاغات في مجلد مستقل 0700 خارج /api/files
+community.E = E  # أخطاء الحزمة من فئة الخادم (E(code,msg)) فلا يصل 500 للعميل
+def _community_strip(raw, mime):
+    try: return strip_image_metadata(raw)  # strip_image_metadata من core/helpers: يزيل EXIF/GPS ويحفظ الاتجاه والألوان
+    except ValueError: raise E(400, "الصورة تالفة أو غير مدعومة، جرّب صورة أخرى")
+community.strip_hook = _community_strip
+_COMMUNITY_NOTIF_TEXT = {"community.replies": "رد جديد على طلبك في الدايرة", "community.accepts": "طلبك اتقبل في الدايرة", "community.code": "تحديث كود التسليم", "community.id_result": "نتيجة توثيق البطاقة", "community.area_new": "خبر منطقتك في الدايرة", "community.appeals": "تحديث على التظلم", "community.admin_news": "خبر من إدارة الدايرة"}
+def _community_handle(h, c, u, method, path, q):
+    """موائم handle(h,c,u,method,path,q) لحزمة الدايرة A؛ قرار مسجل: لا تشفير ثابت للصور (لا مكتبة في stdlib) — نعتمد صلاحيات المجلد وتشفير القرص."""
+    if not community.is_community_path(path): return False
+    body = None
+    if method in ("POST", "PUT", "PATCH", "DELETE"):
+        body = h.body(6_000_000 if path.endswith(("/id-docs-upload", "/report-upload")) else 100_000)
+    user = {"id": u["id"], "role": u["role"]} if u else None
+    pushes = []
+    def _notify(uid, kind, payload):  # نفس اتصال المعاملة، والدفع الخارجي بعد نجاح الرد فقط؛ الحمولة نوع ورقم طلب فقط
+        try:
+            c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                      (uid, "community", "دايرة لاقينو", _COMMUNITY_NOTIF_TEXT.get(kind, "تحديث جديد في الدايرة"), "/community.html", "community_request", (payload or {}).get("request_id"), int(time.time())))
+            pushes.append(uid)
+        except Exception as e: print("community notify failed:", e, file=sys.stderr)
+    r = community.handle(c, method, path, q, body, user, audit=audit, notify=_notify)
+    if r is None: return False
+    status, obj = r
+    if isinstance(obj, dict) and isinstance(obj.get("_binary"), (bytes, bytearray)):
+        # مسار الحزمة أعاد فحص الدور وكتب community.id_view في التدقيق؛ نبث البايتات بترويسات الحزمة (no-store) وبلا Content-Disposition أبدًا
+        h.send(status, None, obj.get("_mime") or "application/octet-stream", bytes(obj["_binary"]), dict(obj.get("_headers") or {}))
+    else:
+        h.send(status, obj)
+    for uid in set(pushes):
+        try: _user_event_push(uid, "community", "/community.html")
+        except Exception as e: print("community push failed:", e, file=sys.stderr)
+    return True
+
 import domains.regions
 DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
@@ -151,6 +190,7 @@ def sweep(c):
             if c.execute("UPDATE delivery_orders SET status='completed',updated_at=? WHERE id=? AND status='awaiting_confirmation' AND updated_at<=?", (now, r["id"], cut)).rowcount:
                 c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,NULL,'awaiting_confirmation','completed',?)", (r["id"], now))
                 charge_commission(c, r["id"]); audit(c, None, "order.auto_confirm", str(r["id"]), {"hours": hrs})
+        community.cleanup_orphan_uploads(c)  # «الدايرة»: حذف رفوع لم تُقدَّم بعد 48 ساعة (المرفوعات المقدَّمة لا يحذفها إلا المالك)
         c.commit()
     except (sqlite3.Error, ValueError): c.rollback()
 # ---- الموقع الموحد (المرحلة 22) ----
@@ -298,7 +338,8 @@ def init(admin_phone=None, admin_pw=None):
         c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', (key, value))
     c.execute('CREATE INDEX IF NOT EXISTS ix_providers_region_distribution ON providers(region_id,status,distribution_enabled)')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_order_reqkey ON delivery_orders(customer_id,request_key) WHERE request_key IS NOT NULL')
-    market.migrate(c, DB)  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent
+    market.migrate(c, DB)
+    community.migrate(c)  # «الدايرة»: جداول community_ إضافية وأعلام مقفولة افتراضيًا  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent
     # إصلاح إضافي آمن: أضف/صحّح حقل السعر في كل تصنيفات الملابس داخل السوق،
     # بما فيها التصنيفات التي أنشأتها الإدارة يدويًا بعد تشغيل النظام.
     # التغيير لا يلمس التصنيفات الأخرى أو الإعلانات أو الحقول غير المرتبطة بالسعر.
@@ -340,6 +381,7 @@ def init(admin_phone=None, admin_pw=None):
     if admin_phone and admin_pw and not c.execute("SELECT 1 FROM users WHERE phone=?", (admin_phone,)).fetchone():
         check_admin_password(admin_pw, admin_phone); s = secrets.token_hex(16)
         c.execute("INSERT INTO users(phone,name,pw_hash,salt,role,created_at) VALUES(?,?,?,?,?,?)", (admin_phone, "مدير النظام", hp(admin_pw, s), s, "admin", int(time.time())))
+        community.migrate(c)  # «الدايرة»: إعادة تشغيل idempotent بعد إنشاء المدير ليُضبط community_owner_user_id على أقل admin id
     c.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))  # purge expired sessions at startup
     account.ensure_column(c)  # حذف الحساب (Google Play): users.deleted_at
     notif.install(c)
@@ -950,6 +992,7 @@ class H(BaseHTTPRequestHandler):
             if bulk_import.handle(self, c, u, method, path, q): return
             if domains.regions.handle(self, c, u, method, path, q): return
             if domains.features.handle(self, c, u, method, path, q): return
+            if _community_handle(self, c, u, method, path, q): return  # «الدايرة» (/api/community/* و /api/admin/community/*)
             if method == "POST" and path == "/api/verify/start":  # customer asks for a code to send to Laqino's WhatsApp
                 d = self.body(); ph, purpose = str(d.get("phone", "")), str(d.get("purpose", "register"))
                 if not PHONE.match(ph) or purpose not in ("register", "reset"): raise E(400, "رقم الهاتف غير صحيح")
@@ -2649,6 +2692,7 @@ class H(BaseHTTPRequestHandler):
         finally: c.close()
     def do_GET(self): self.route("GET")
     def do_POST(self): self.route("POST")
+    def do_DELETE(self): self.route("DELETE")  # «الدايرة»: حذف صور البطاقات (المالك) وحذف عضو فريق
     def log_message(self, *a): pass
 def push_resume():
     """After a restart the in-memory repeat-push loops are gone. Re-arm one loop for every order still searching inside its window (data-less push, a duplicate wake is harmless:

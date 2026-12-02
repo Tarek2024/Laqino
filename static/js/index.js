@@ -243,6 +243,7 @@ else{const cached=readCachedFeature('shops');if(cached!==null){shopsEnabled=cach
 let productsEnabled=null,productsState='error';
 if(featuresResult.status==='fulfilled'&&featuresResult.value&&typeof featuresResult.value.products==='boolean'){productsEnabled=featuresResult.value.products;productsState='ready';saveFeature('products',productsEnabled)}
 else{const cached=readCachedFeature('products');if(cached!==null){productsEnabled=cached;productsState='ready'}}
+let communityEnabled=false,communityState='error';
 if(T){
 if(results[4]&&results[4].status==='fulfilled')ME=results[4].value;
 if(results[5]&&results[5].status==='fulfilled')AP=results[5].value;
@@ -259,6 +260,7 @@ if(sectionsState==='ready')tileHtml+=homeSectionCards(card,svOn,homeCfg);
 else tileHtml+=homeStateMessage('إعدادات الأقسام',sectionsState);
 if(shopsState==='ready'&&shopsEnabled)tileHtml+=card('shops',I3('shop'),'محلات في منطقتك','مطاعم وسوبر ماركت وحلويات وملابس',"location.href='/shops.html'");
 else if(shopsState==='error')tileHtml+=homeStateMessage('إعدادات المحلات',shopsState);
+if(communityState==='ready'&&communityEnabled)tileHtml+=card('comm',I3('sup'),'دايرة لاقينو','اسأل أهل منطقتك وساعدهم',"location.href='/community.html'");
 tiles.innerHTML=tileHtml;tiles.setAttribute('aria-busy','false');
 };
 // الخدمات المحلية تظل في مكانها، لكنها لا تصبح قابلة للضغط قبل التأكد من وجود مقدّمي خدمة منشورين.
@@ -277,12 +279,14 @@ else if(canApplyPharmacy()&&!pharmacyLink)footer.insertAdjacentHTML('beforeend',
 const hydrateExtras=async()=>{
 const extras=await Promise.allSettled([
 timeout(signal=>api('/listings?limit=6'+(R?'&region_id='+R:''),undefined,signal),2200),
-timeout(signal=>api('/services'+(R?'?region_id='+R:''),undefined,signal),2200)
+timeout(signal=>api('/services'+(R?'?region_id='+R:''),undefined,signal),2200),
+timeout(signal=>fetch('/api/community/me',{signal}).then(r=>r.status!==404,()=>false),2200)
 ]);
 if(loadId!==window.__homeLoadId||window._lt!==0)return;
-extras.forEach((x,i)=>{if(x.status==='rejected')window.__laqinoHomeLog('api:'+['market-listings','local-services'][i],x.reason,{fallback:'optional-home-content-omitted'})});
+extras.forEach((x,i)=>{if(x.status==='rejected')window.__laqinoHomeLog('api:'+['market-listings','local-services','community-probe'][i],x.reason,{fallback:'optional-home-content-omitted'})});
 const ads=extras[0].status==='fulfilled'&&Array.isArray(extras[0].value)?extras[0].value:[];
 const providers=extras[1].status==='fulfilled'&&Array.isArray(extras[1].value)?extras[1].value:[];
+communityState='ready';communityEnabled=extras[2].status==='fulfilled'&&extras[2].value===true;
 const svOn=Array.isArray(providers)&&providers.length>0;renderHomeTiles(svOn);
 const latest=document.getElementById('homeLatestAds');
 if(latest){const recent=ads.slice(0,6);latest.innerHTML=recent.length?recent.map(a=>`<a class="home-latest-card" href="/market.html#/l/${Number(a.id)|0}">${a.images&&a.images.length?`<img src="/api/listings/${Number(a.id)|0}/images/${Number(a.images[0])|0}" alt="" loading="lazy" decoding="async">`:'<span class="home-latest-placeholder">لاقينو</span>'}<b>${esc(a.title)}</b>${a.price!=null?`<small>${esc(Number(a.price).toLocaleString('ar-EG'))} ج</small>`:''}</a>`).join(''):'<p class="home-latest-empty">مفيش إعلانات جديدة في الوقت الحالي.</p>'}

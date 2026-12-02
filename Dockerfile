@@ -2,11 +2,11 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY server.py notif.py account.py market.py market_seed.py gsearch.py products.py product_orders.py provider_delivery.py shops.py shop_delivery.py shop_delivery_stats.py rx.py chat.py svc.py overview.py fcm.py lsocial.py bulk_import.py shop_bulk_import.py exchange.py setup_initial.py backup_restore.py ./
+COPY server.py notif.py account.py market.py market_seed.py gsearch.py products.py product_orders.py provider_delivery.py shops.py shop_delivery.py shop_delivery_stats.py rx.py chat.py svc.py overview.py fcm.py lsocial.py bulk_import.py shop_bulk_import.py exchange.py setup_initial.py backup_restore.py community.py ./
 COPY core ./core
 COPY domains ./domains
 COPY static ./static
-ENV HOST=0.0.0.0 PORT=8000 LAQINO_DB=/data/laqino.db LAQINO_UPLOADS=/data/uploads
+ENV HOST=0.0.0.0 PORT=8000 LAQINO_DB=/data/laqino.db LAQINO_UPLOADS=/data/uploads COMMUNITY_PRIVATE_DIR=/data/community_private
 VOLUME /data
 EXPOSE 8000
 RUN useradd -m app && mkdir /data && chown app /data
