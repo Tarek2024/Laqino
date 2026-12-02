@@ -2190,7 +2190,16 @@ def handle(c, method, path, query, body, user, audit=None, notify=None, delete_f
     path = path.split("?")[0]
     if not is_community_path(path):
         return None
-    if scalar(c, "SELECT value FROM settings WHERE key='community_enabled'") not in ("1", 1, "true", "True"):
+    enabled = scalar(c, "SELECT value FROM settings WHERE key='community_enabled'") in ("1", 1, "true", "True")
+    # Public, read-only feature discovery: the homepage must know whether to show the section
+    # without requiring the visitor to be logged in or already enrolled in the community.
+    if path == "/api/community/status":
+        if method != "GET":
+            raise E(405, "طريقة غير مسموحة")
+        return 200, {"enabled": bool(enabled)}
+    # Keep the manager bootstrap reachable while the feature is off, but expose no member data
+    # or operational endpoints until the owner enables the feature.
+    if not enabled and path not in ("/api/admin/community/me", "/api/admin/community/settings"):
         raise E(404, "غير موجود")
     if not user or not user.get("id"):
         raise E(401, "لازم تسجل دخول")

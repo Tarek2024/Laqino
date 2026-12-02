@@ -280,7 +280,7 @@ const hydrateExtras=async()=>{
 const extras=await Promise.allSettled([
 timeout(signal=>api('/listings?limit=6'+(R?'&region_id='+R:''),undefined,signal),2200),
 timeout(signal=>api('/services'+(R?'?region_id='+R:''),undefined,signal),2200),
-timeout(signal=>fetch('/api/community/me',{signal}).then(r=>r.status!==404,()=>false),2200)
+timeout(signal=>fetch('/api/community/status',{signal}).then(r=>{if(!r.ok)throw new Error('community status unavailable');return r.json()}).then(x=>!!x.enabled),2200)
 ]);
 if(loadId!==window.__homeLoadId||window._lt!==0)return;
 extras.forEach((x,i)=>{if(x.status==='rejected')window.__laqinoHomeLog('api:'+['market-listings','local-services','community-probe'][i],x.reason,{fallback:'optional-home-content-omitted'})});
