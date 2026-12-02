@@ -50,6 +50,8 @@ def classify_doc(relative):
         return "historical"
     if re.match(r"^(?:PHASE|.*_PHASE)\d", name, re.I):
         return "historical"
+    if relative.startswith("design-previews/"):  # معاينات تصميم Flutter (Concept A/B): مش جزء من التطبيق المنشور ولا من جرد التوثيق
+        return "out-of-scope"
     if name.lower().startswith("readme"):
         return "unclassified"
     if relative.startswith("docs/") and Path(relative).suffix.lower() in {".md", ".txt", ".rst"}:
