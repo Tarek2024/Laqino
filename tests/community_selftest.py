@@ -96,6 +96,7 @@ for member in (10, 11, 12):
     call("POST", "/api/community/id-docs", U(member), {"id_front_token": tok[member][0], "id_back_token": tok[member][1], "selfie_token": tok[member][2]}, expect=201)
 call("POST", "/api/community/id-docs", U(10), {"id_front_token": tok[10][0], "id_back_token": tok[10][1], "selfie_token": tok[10][2]}, expect=409)
 q = call("GET", "/api/admin/community/id-queue", IDR, expect=200)[1]
+check("queue has doc_ids per kind + doc_id", all(x["doc_ids"] == {"front": x["doc_id"], "back": x["doc_id"], "selfie": x["doc_id"]} for x in q))
 check("queue has area_name", all(x["area_name"] == "قرية 1" for x in q))
 check("queue shows nickname, no real names", len(q) == 3 and "Real" not in json.dumps(q, ensure_ascii=False))
 call("GET", "/api/admin/community/id-queue", MOD, expect=403)

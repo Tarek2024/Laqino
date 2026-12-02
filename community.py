@@ -1346,10 +1346,13 @@ def a_invites_generate(c, ctx, user, body, q):
 def a_id_queue(c, ctx, user, body, q):
     need(c, user, "id_reviewer")
     n, before = page_args(q)
-    return 200, rows(c, """SELECT m.id member_id, m.nickname, m.area_id, a.name area_name, d.created_at submitted_at, d.id doc_id FROM community_members m
-                           LEFT JOIN community_areas a ON a.id=m.area_id
-                           JOIN community_id_documents d ON d.member_id=m.id AND d.status='pending' AND d.deleted_at IS NULL
-                           WHERE m.id_status='pending' AND (? IS NULL OR d.id<?) ORDER BY d.id DESC LIMIT ?""", (before, before, n))
+    out = rows(c, """SELECT m.id member_id, m.nickname, m.area_id, a.name area_name, d.created_at submitted_at, d.id doc_id FROM community_members m
+                     LEFT JOIN community_areas a ON a.id=m.area_id
+                     JOIN community_id_documents d ON d.member_id=m.id AND d.status='pending' AND d.deleted_at IS NULL
+                     WHERE m.id_status='pending' AND (? IS NULL OR d.id<?) ORDER BY d.id DESC LIMIT ?""", (before, before, n))
+    for o in out:  # one submission holds all three photos, so every kind shares the pending doc id
+        o["doc_ids"] = {"front": o["doc_id"], "back": o["doc_id"], "selfie": o["doc_id"]}
+    return 200, out
 
 
 def a_id_review(c, ctx, user, body, q):

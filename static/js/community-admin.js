@@ -176,14 +176,17 @@ function reqModerate(id){const f=qs('#ca-reqact');if(!f)return;
 /* 8) البلاغات والعقوبات والتظلمات (خ13) */
 async function rReports(){loading();if(!guard('reports'))return;
  const f=S.flt.reports||{status:'open'};
- let l;try{l=await _api(P+'/reports?status='+encodeURIComponent(f.status))}catch(e){return render(noAccess())}
- const items=l.items||l||[];
+ const c=CUR.reports||(CUR.reports={hist:[]});
+ let l;try{l=await _api(P+'/reports?status='+encodeURIComponent(f.status)+'&limit=50'+(c.hist.length?'&before_id='+c.hist[c.hist.length-1]:''))}catch(e){return render(noAccess())}
+ const items=l.items||l||[];c.next=items.length?items[items.length-1].id:null;c.last=items.length<50;
  let h=card('البلاغات','<div class="ca-filters"><label>الحالة<select data-flt="reports:status">'+['open','resolved','dismissed',''].map(s=>'<option value="'+s+'"'+(f.status==s?' selected':'')+'>'+({open:'مفتوح',resolved:'محلول',dismissed:'مرفوض','':'الكل'})[s]+'</option>').join('')+'</select></label>'+btn('flt:reports','تصفية','s')+'</div>');
  h+=items.length?items.map(r=>'<div class="card"><b>'+_esc(r.reason)+'</b> <small>على الطلب #'+_esc(r.request_id)+' — من '+_esc(r.reporter_nickname||'—')+' — '+_dt(r.created_at)+'</small><p>'+_esc(r.body)+'</p>'
   +(canW('reports')?'<form data-cf="rep:resolve" data-id="'+_esc(r.id)+'"><div class="ca-filters"><label>القرار<input name="resolution" required></label><label>عقوبة (اختياري)<select name="penalty"><option value="">بدون</option><option value="warn">تحذير</option><option value="suspend">إيقاف مؤقت</option></select></label><button class="s">حسم</button></div></form>':'')+'</div>').join(''):empty('لا توجد بلاغات بهذه الحالة.');
+ h+=pager('reports');
  if(S.role=='admin'||S.role=='manager'){
-  let ap=[];try{const a=await _api(P+'/appeals');ap=a.items||a||[]}catch(e){}
-  h+=card('التظلمات (قرار خلال 48 ساعة)',ap.length?ap.map(a=>'<div class="card" style="background:#f8fafd"><b>تظلم #'+_esc(a.id)+'</b> <small>على عقوبة #'+_esc(a.penalty_id)+' — '+_esc(a.nickname||'')+' — '+_dt(a.created_at)+'</small><p>'+_esc(a.body)+'</p><form data-cf="appeal:decide" data-id="'+_esc(a.id)+'"><div class="ca-filters"><label>سبب القرار<input name="reason" required></label><button class="s" name="accept" value="1">قبول التظلم</button><button class="r" name="accept" value="0">رفض</button></div></form></div>').join(''):'<small>لا توجد تظلمات بانتظار القرار.</small>')}
+  const ca=CUR.appeals||(CUR.appeals={hist:[]});
+  let ap=[];try{const a=await _api(P+'/appeals?limit=50'+(ca.hist.length?'&before_id='+ca.hist[ca.hist.length-1]:''));ap=a.items||a||[];ca.next=ap.length?ap[ap.length-1].id:null;ca.last=ap.length<50}catch(e){ap=[];ca.last=true}
+  h+=card('التظلمات (قرار خلال 48 ساعة)',ap.length?ap.map(a=>'<div class="card" style="background:#f8fafd"><b>تظلم #'+_esc(a.id)+'</b> <small>على عقوبة #'+_esc(a.penalty_id)+' — '+_esc(a.nickname||'')+' — '+_dt(a.created_at)+'</small><p>'+_esc(a.body)+'</p><form data-cf="appeal:decide" data-id="'+_esc(a.id)+'"><div class="ca-filters"><label>سبب القرار<input name="reason" required></label><button class="s" name="accept" value="1">قبول التظلم</button><button class="r" name="accept" value="0">رفض</button></div></form></div>').join(''):'<small>لا توجد تظلمات بانتظار القرار.</small>')+pager('appeals')}
  render(h)}
 /* 9) الألقاب والكبراء (خ12) */
 async function rTitles(){loading();if(!guard('titles'))return;
