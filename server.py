@@ -342,6 +342,7 @@ def init(admin_phone=None, admin_pw=None):
     if admin_phone and admin_pw and not c.execute("SELECT 1 FROM users WHERE phone=?", (admin_phone,)).fetchone():
         check_admin_password(admin_pw, admin_phone); s = secrets.token_hex(16)
         c.execute("INSERT INTO users(phone,name,pw_hash,salt,role,created_at) VALUES(?,?,?,?,?,?)", (admin_phone, "مدير النظام", hp(admin_pw, s), s, "admin", int(time.time())))
+        community.migrate(c)  # مجتمع «لاقينو الريف»: إعادة تشغيل idempotent بعد إنشاء المدير ليُضبط community_owner_user_id على أقل admin id
     c.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))  # purge expired sessions at startup
     account.ensure_column(c)  # حذف الحساب (Google Play): users.deleted_at
     notif.install(c)
