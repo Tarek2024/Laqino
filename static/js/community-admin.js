@@ -152,7 +152,7 @@ async function rAreas(){loading();if(!guard('areas'))return;
  let h=card('إدارة المناطق','<small>الحالات: تجميع ← مفعّلة ← مجمّدة/مقفولة. تغيير الحالة للمدير (community.area.status).</small>');
  if(canW('areas'))h+='<div class="card"><form data-cf="area:add"><div class="ca-filters"><label>اسم المنطقة<input name="name" required></label><label>حزمة الإعداد<select name="pack"><option value="village">قرية</option><option value="town">بلدة</option><option value="city">مدينة</option></select></label><button class="s">إضافة</button></div></form></div>';
  h+='<div id="ca-areact"></div>';
- h+=tbl(['المنطقة','الحالة','الأعضاء','عمليات الأسبوع','إجراءات'],items.map(a=>'<tr><td><b>'+_esc(a.name)+'</b></td><td>'+chip(AREA_ST[a.status]||a.status,stChip(a.status))+'</td><td>'+_esc(a.members_count??'—')+'</td><td>'+_esc(a.ops_week??'—')+'</td><td>'
+ h+=tbl(['#','المنطقة','الحالة','الأعضاء','عمليات الأسبوع','إجراءات'],items.map(a=>'<tr><td><code>'+_esc(a.id)+'</code></td><td><b>'+_esc(a.name)+'</b></td><td>'+chip(AREA_ST[a.status]||a.status,stChip(a.status))+'</td><td>'+_esc(a.members_count??a.members??'—')+'</td><td>'+_esc(a.ops_week??'—')+'</td><td>'
   +(canW('areas')?btn('area:status','تغيير الحالة','s','data-id="'+_esc(a.id)+'"')+' '+btn('area:lead','تعيين كبير','','data-id="'+_esc(a.id)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
  render(h)}
 function areaStatus(id){const f=qs('#ca-areact');if(!f)return;
