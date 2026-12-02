@@ -1,4 +1,4 @@
-/* لاقينو — إدارة المجتمع (الحزمة C، خطة خ15، عقد الواجهات v1.1). ملف جديد بالكامل؛ لا يعدّل أي ملف قائم.
+/* لاقينو — إدارة الدايرة (الحزمة C، خطة خ15، عقد الواجهات v1.1). ملف جديد بالكامل؛ لا يعدّل أي ملف قائم.
    يعتمد على globals من admin.js: api, esc, fail, okm, dt (مع بدائل محلية عند غيابها).
    الدمج (على المدمج فقط):
      1) <link rel="stylesheet" href="/community-admin.css"> داخل <head> في admin.html
@@ -27,8 +27,8 @@ const qsa=(s,el)=>[...(el||document).querySelectorAll(s)];
 const val=(n,root)=>{const x=qs('[name="'+n+'"]',root);return x?x.value.trim():''};
 const chk=(n,root)=>{const x=qs('[name="'+n+'"]',root);return x?!!x.checked:false};
 const num=n=>{const v=Number(n);return Number.isFinite(v)?v:0};
-/* أدوار فريق المجتمع (community_team_roles) + admin العام = كل الصلاحيات */
-const RN={admin:'مدير عام',manager:'مدير المجتمع',id_reviewer:'مراجع هوية',moderator:'مشرف مجتمع',area_lead:'مسؤول مناطق',finance:'مالي',observer:'مراقب'};
+/* أدوار فريق الدايرة (community_team_roles) + admin العام = كل الصلاحيات */
+const RN={admin:'مدير عام',manager:'مدير الدايرة',id_reviewer:'مراجع هوية',moderator:'مشرف مجتمع',area_lead:'مسؤول مناطق',finance:'مالي',observer:'مراقب'};
 /* مصفوفة الوصول للشاشات (الواجهة ترشّح فقط؛ الفرز النهائي على الخادم): r=قراءة، w=كتابة */
 const ACCESS={
  metrics:{r:['admin','manager','id_reviewer','moderator','area_lead','finance','observer']},
@@ -81,7 +81,7 @@ async function rMetrics(){loading();if(!guard('metrics'))return;
  let m;try{m=await _api(P+'/metrics')}catch(e){return render(empty(e))}
  const c=m.counters||m;
  const tile=(k,l)=>'<div class="k"><b>'+_esc(k??0)+'</b>'+_esc(l)+'</div>';
- let h=card('مقاييس المجتمع','<div class="g">'
+ let h=card('مقاييس الدايرة','<div class="g">'
   +tile(c.members,'أعضاء')+tile(c.areas_active,'مناطق مفعّلة')+tile((c.requests&&c.requests.open)??c.requests_open??0,'طلبات مفتوحة')
   +tile(c.ops_week,'عمليات مؤكدة هذا الأسبوع')+tile(c.id_pending,'بطاقات بالطابور')+tile(c.reports_open,'بلاغات مفتوحة')
   +tile(c.appeals_open,'تظلمات مفتوحة')+tile(c.confirm_72h_pct!=null?c.confirm_72h_pct+'%':'—','تأكيد خلال 72س')+tile(c.disputes_per_100??'—','خلافات/100 عملية')+'</div>');
@@ -251,7 +251,7 @@ async function tplEdit(id){try{const t=await _api(P+'/templates/'+id);const box=
 async function rSettings(){loading();if(!guard('settings'))return;
  let l;try{l=await _api(P+'/settings')}catch(e){return render(noAccess())}
  const s=l.settings||l;
- const LBL_SET={community_enabled:'تفعيل المجتمع (0 = كل المسارات 404)',community_pilot_regions:'مناطق التجربة',community_daily_post_limit:'حد النشر اليومي',community_id_grace_days:'مهلة البطاقة قبل المراجعة (أيام)',community_fee_type:'نوع الرسوم',community_fee_value:'قيمة الرسوم',community_limit_stage1:'حد قيمة جار جديد (ج)',community_limit_stage2:'حد قيمة جدع (ج)',community_appeal_hours:'مهلة التظلم (ساعة)',community_code_attempts:'محاولات كود التسليم',community_confirm_hours:'قفل التأكيد التلقائي (ساعة)'};
+ const LBL_SET={community_enabled:'تفعيل الدايرة (0 = كل المسارات 404)',community_pilot_regions:'مناطق التجربة',community_daily_post_limit:'حد النشر اليومي',community_id_grace_days:'مهلة البطاقة قبل المراجعة (أيام)',community_fee_type:'نوع الرسوم',community_fee_value:'قيمة الرسوم',community_limit_stage1:'حد قيمة جار جديد (ج)',community_limit_stage2:'حد قيمة جدع (ج)',community_appeal_hours:'مهلة التظلم (ساعة)',community_code_attempts:'محاولات كود التسليم',community_confirm_hours:'قفل التأكيد التلقائي (ساعة)'};
  const FLAG='community_enabled';
  let h=card('مفاتيح التفعيل والحدود','<small>أي تغيير يتسجل في التدقيق بقيمة قبل/بعد (community.settings.update) ويحتاج تأكيد المدير.</small>');
  if(canW('settings')){h+='<div class="card"><form data-cf="settings:save">'+tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td>'+(k==FLAG?'<select name="'+k+'"><option value="0"'+(String(s[k])!='1'?' selected':'')+'>0 — مطفي</option><option value="1"'+(String(s[k])=='1'?' selected':'')+'>1 — شغال</option></select>':'<input name="'+k+'" value="'+_esc(s[k]??'')+'">')+'</td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'))+'<div class="ca-note">تغيير مفاتيح التفعيل يحتاج تأكيد المدير ويُسجل قبل/بعد.</div><button class="s">حفظ الإعدادات</button></form></div>'}
@@ -271,7 +271,7 @@ async function rAudit(){loading();if(!guard('audit'))return;
 async function rTeam(){loading();if(!guard('team'))return;
  let l;try{l=await _api(P+'/team')}catch(e){return render(noAccess())}
  const items=l.items||l||[];
- let h=card('فريق الإدارة والأدوار','<small>أدوار فريق المجتمع فوق admin/staff الحاليين من غير تغيير users.role. الإضافة والإزالة للمدير وتُسجل (community.team.*).</small>');
+ let h=card('فريق الإدارة والأدوار','<small>أدوار فريق الدايرة فوق admin/staff الحاليين من غير تغيير users.role. الإضافة والإزالة للمدير وتُسجل (community.team.*).</small>');
  h+=tbl(['الاسم','الدور','آخر دخول','إجراء'],items.map(m=>'<tr><td><b>'+_esc(m.name||('#'+m.user_id))+'</b></td><td>'+chip(RN[m.role]||m.role,'info')+'</td><td><small>'+(m.last_login?_dt(m.last_login):'—')+'</small></td><td>'+btn('team:del','إزالة','r','data-id="'+_esc(m.user_id)+'" data-role="'+_esc(m.role)+'"')+'</td></tr>'));
  if(canW('team'))h+='<div class="card"><b>إضافة عضو فريق (من مستخدمي admin/staff)</b><form data-cf="team:add"><div class="ca-filters"><label>رقم المستخدم<input name="user_id" type="number" required></label><label>الدور<select name="role">'+['manager','id_reviewer','moderator','area_lead','finance','observer'].map(r=>'<option value="'+r+'">'+RN[r]+'</option>').join('')+'</select></label><button class="s">إضافة</button></div></form></div>';
  render(h)}
@@ -290,7 +290,7 @@ const CLICK={
  'tpl:toggle':async el=>{try{await _api(P+'/templates/'+el.dataset.id+'/toggle',{active:el.dataset.active=='1'?false:true});_okm('تم');rTemplates()}catch(e){_fail(e)}},
 
  'tpl:addfield':el=>{const tb=el.closest('form').querySelector('tbody');const n=tb.rows.length+1;tb.insertAdjacentHTML('beforeend','<tr><td>'+n+'</td><td><input type="hidden" name="fk" value=""><input name="fl"></td><td><select name="ft"><option value="text">نص</option><option value="textarea">نص طويل</option><option value="number">رقم</option><option value="select">اختيار</option><option value="image">صورة</option></select></td><td><input name="fo" placeholder="اختيارات بفواصل"></td><td><input type="checkbox" name="fr"></td></tr>')},
- 'team:del':async el=>{if(!confirm('إزالة العضو من فريق المجتمع؟'))return;try{await _api(P+'/team/remove',{user_id:num(el.dataset.id),role:el.dataset.role});_okm('تمت الإزالة');rTeam()}catch(e){_fail(e)}}
+ 'team:del':async el=>{if(!confirm('إزالة العضو من فريق الدايرة؟'))return;try{await _api(P+'/team/remove',{user_id:num(el.dataset.id),role:el.dataset.role});_okm('تمت الإزالة');rTeam()}catch(e){_fail(e)}}
 };
 const FORM={
  'invites.gen':async f=>{const r=await _api(P+'/invites/generate',{area_id:num(val('area_id',f)),count:num(val('count',f))});qs('#ca-codes').innerHTML='<div class="card"><b>الكودات (تظهر الآن فقط):</b><br>'+(r.codes||[]).map(c=>'<span class="ca-codebox">'+_esc(c)+'</span>').join('')+'</div>';_okm('تم توليد الكودات — انسخها الآن')},

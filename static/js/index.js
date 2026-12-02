@@ -260,7 +260,7 @@ if(sectionsState==='ready')tileHtml+=homeSectionCards(card,svOn,homeCfg);
 else tileHtml+=homeStateMessage('إعدادات الأقسام',sectionsState);
 if(shopsState==='ready'&&shopsEnabled)tileHtml+=card('shops',I3('shop'),'محلات في منطقتك','مطاعم وسوبر ماركت وحلويات وملابس',"location.href='/shops.html'");
 else if(shopsState==='error')tileHtml+=homeStateMessage('إعدادات المحلات',shopsState);
-if(communityState==='ready'&&communityEnabled)tileHtml+=card('comm',I3('sup'),'مجتمع لاقينو','اسأل أهل منطقتك وساعدهم',"location.href='/community.html'");
+if(communityState==='ready'&&communityEnabled)tileHtml+=card('comm',I3('sup'),'دايرة لاقينو','اسأل أهل منطقتك وساعدهم',"location.href='/community.html'");
 tiles.innerHTML=tileHtml;tiles.setAttribute('aria-busy','false');
 };
 // الخدمات المحلية تظل في مكانها، لكنها لا تصبح قابلة للضغط قبل التأكد من وجود مقدّمي خدمة منشورين.

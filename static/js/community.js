@@ -1,4 +1,4 @@
-/* لاقينو — مجتمع «لاقينو الريف» — منطق شاشات العضو (حزمة B)
+/* لاقينو — «الدايرة» — منطق شاشات العضو (حزمة B)
    يستهلك عقد /api/community/* فقط (v1.1). بدون مكتبات، بدون onclick مضمّن:
    كل الأحداث مفوَّضة عبر data-act. خطتنا: خ2 (واجهة) وخ6-خ13 لمسارات العضو.
    ملاحظات v1.1 المطبَّقة هنا:
@@ -109,8 +109,8 @@ const closeSheet = () => { el('sheet-ov').classList.remove('on'); el('sheet').cl
 /* ---------- الهيدر ---------- */
 const setHeader = (title, back) => {
   el('hd').innerHTML = back
-    ? `<div class="row-top"><button class="back" data-act="back" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><h1 class="ttl">${esc(title)}</h1><span class="brand">لاقينو المجتمع</span></div>`
-    : `<div class="row-top"><h1 class="ttl" style="font-size:1rem;opacity:.9">لاقينو المجتمع</h1></div>`;
+    ? `<div class="row-top"><button class="back" data-act="back" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><h1 class="ttl">${esc(title)}</h1><span class="brand">دايرة لاقينو</span></div>`
+    : `<div class="row-top"><h1 class="ttl" style="font-size:1rem;opacity:.9">دايرة لاقينو</h1></div>`;
 };
 const setHomeHeader = () => {
   const n = ME ? ME.nickname : '';
@@ -131,12 +131,13 @@ const renderJoin = () => {
   setHeader('انضمام بالدعوة', true); showFab(false);
   el('m').innerHTML = `
   <div class="crd">
+    <p class="mut" style="text-align:center;font-weight:700;margin:0 0 10px">رصيدك هنا مش فلوس، رصيدك ثقتك</p>
     <h2>عندك دعوة؟</h2>
     <div class="fld"><label for="j-code">كود الدعوة</label><input class="inp" id="j-code" placeholder="LQ-XXXX" autocomplete="off" dir="ltr" style="text-align:left"></div>
     <div class="fld"><label for="j-nick">الكنية اللي هتظهر للناس</label><input class="inp" id="j-nick" value="${esc(suggestNick())}"><div class="hint">اقتراح، تقدر تغيّره — الكنية بس اللي تظهر، ممنوع أسماء أو أرقام تليفون.</div></div>
     <div class="fld"><label for="j-gender">النوع (اختياري — مطلوب لطلبات «حريمي بس»)</label>
       <select class="sel" id="j-gender"><option value="">مش هقول</option><option value="m">راجل</option><option value="f">ست</option></select></div>
-    <button class="btn btn-pri btn-block" data-act="join">ادخل المجتمع</button>
+    <button class="btn btn-pri btn-block" data-act="join">ادخل الدايرة</button>
   </div>
   <div class="crd">
     <h3>الدعوة جاية منين؟</h3>
@@ -152,7 +153,7 @@ const renderJoin = () => {
       if (gender) b.gender = gender;
       const r = await api('/join', b);
       ME = r.member || r;
-      toast('أهلاً بيك في المجتمع يا ' + (ME.nickname || ''), 'ok');
+      toast('أهلاً بيك في الدايرة يا ' + (ME.nickname || ''), 'ok');
       location.hash = '#/home';
     } catch (e) { toast(String(e), 'err'); }
   });
@@ -488,7 +489,7 @@ const trustRing = total => {
     <div class="num"><b>${esc(total)}</b><span>نقطة ثقة</span></div></div>`;
 };
 const renderProfile = async () => {
-  setHeader('حسابي في المجتمع', true); showFab(false);
+  setHeader('حسابي في الدايرة', true); showFab(false);
   el('m').innerHTML = skelCards(2);
   let trust = { total: 0, events: [] }, invites = [];
   try { trust = await api('/trust'); } catch (e) { /* نكمل بالباقي */ }
@@ -496,6 +497,7 @@ const renderProfile = async () => {
   const st = ME.stats || {};
   el('m').innerHTML = `
     <div class="crd">
+      <p class="mut" style="text-align:center;font-weight:700;margin:0 0 10px">رصيدك هنا مش فلوس، رصيدك ثقتك</p>
       <div class="trust-hero">
         ${trustRing(trust.total != null ? trust.total : ME.trust)}
         <div>
@@ -543,7 +545,7 @@ const PREFS = [
   ['id_result', 'نتيجة مراجعة البطاقة', 'قبول أو رفض التوثيق'],
   ['area_new', 'طلب جديد في قريتك', 'طلبات جديدة في منطقتك'],
   ['appeals', 'قرار التظلم', 'نتيجة تظلمك من عقوبة'],
-  ['admin_news', 'أخبار الإدارة', 'إعلانات عامة عن المجتمع']
+  ['admin_news', 'أخبار الإدارة', 'إعلانات عامة عن الدايرة']
 ];
 const renderNotifs = async () => {
   setHeader('الإشعارات والتحكم', true); showFab(false);
@@ -609,8 +611,8 @@ const route = async () => {
   closeSheet();
   const h = location.hash || '#/home';
   if (!T()) {
-    setHeader('لاقينو المجتمع', false); showFab(false);
-    el('m').innerHTML = `<div class="crd" style="text-align:center"><h2>سجّل دخولك الأول</h2><p class="mut">المجتمع جزء من حساب لاقينو بتاعك — نفس رقم الموبايل، مفيش باسورد جديد.</p><a class="btn btn-pri" href="/index.html">تسجيل الدخول</a></div>`;
+    setHeader('دايرة لاقينو', false); showFab(false);
+    el('m').innerHTML = `<div class="crd" style="text-align:center"><h2>سجّل دخولك الأول</h2><p class="mut">الدايرة جزء من حساب لاقينو بتاعك — نفس رقم الموبايل، مفيش باسورد جديد.</p><a class="btn btn-pri" href="/index.html">تسجيل الدخول</a></div>`;
     return;
   }
   if (!ME) {

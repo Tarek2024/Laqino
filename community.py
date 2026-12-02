@@ -515,9 +515,9 @@ def audit_log(c, hook, user, action, target, detail=None):
 def member_of(c, user, allow_banned=False):
     m = row(c, "SELECT * FROM community_members WHERE user_id=?", (user["id"],))
     if not m:
-        raise E(403, "لازم تنضم للمجتمع الأول بكود دعوة")
+        raise E(403, "لازم تنضم للدايرة الأول بكود دعوة")
     if m["status"] == "banned" and not allow_banned:
-        raise E(403, "الحساب محظور من المجتمع")
+        raise E(403, "الحساب محظور من الدايرة")
     if m["status"] == "suspended" and m["suspended_until"] and _parse(m["suspended_until"]) <= NOW():
         c.execute("UPDATE community_members SET status='active', suspended_until=NULL WHERE id=?", (m["id"],))
         m["status"] = "active"
@@ -529,7 +529,7 @@ def writable(m):
     if m["status"] == "suspended":
         raise E(403, "حسابك موقوف مؤقتًا")
     if m["status"] == "banned":
-        raise E(403, "الحساب محظور من المجتمع")
+        raise E(403, "الحساب محظور من الدايرة")
 
 
 def trust_total(c, mid):

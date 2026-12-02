@@ -7,13 +7,13 @@
 - backup: نسخة متسقة أثناء عمل الخادم (SQLite online backup) + فحص سلامة، ثم تغليف laqino.db + uploads/ في .tgz، وحذف الأقدم من N نسخة.
 - restore: يتحقق من الأرشيف (مسارات آمنة + سلامة القاعدة) قبل لمس أي شيء؛ لا يستبدل قاعدة موجودة إلا بـ --force،
   وعندها يحتفظ بالقديم بجانبه باسم .before-restore-<وقت> (لا يحذف أي بيانات). أوقف الخادم قبل الاستعادة.
-المسارات من LAQINO_DB (الافتراضي laqino.db) و LAQINO_UPLOADS (الافتراضي uploads). ومجلد مجتمع «لاقينو الريف» الخاص من COMMUNITY_PRIVATE_DIR (الافتراضي: شقيق LAQINO_UPLOADS باسم community_private).
+المسارات من LAQINO_DB (الافتراضي laqino.db) و LAQINO_UPLOADS (الافتراضي uploads). ومجلد «الدايرة» الخاص من COMMUNITY_PRIVATE_DIR (الافتراضي: شقيق LAQINO_UPLOADS باسم community_private).
 """
 import argparse, os, re, shutil, sqlite3, sys, tarfile, tempfile, time
 
 DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
-COM = os.environ.get("COMMUNITY_PRIVATE_DIR") or (os.path.join(os.path.dirname(os.path.abspath(UP)), "community_private") if os.environ.get("LAQINO_UPLOADS") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "community_private"))  # صور البطاقات/البلاغات (مجتمع لاقينو الريف)
+COM = os.environ.get("COMMUNITY_PRIVATE_DIR") or (os.path.join(os.path.dirname(os.path.abspath(UP)), "community_private") if os.environ.get("LAQINO_UPLOADS") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "community_private"))  # صور البطاقات/البلاغات (مجتمع دايرة لاقينو)
 PATTERN = re.compile(r"^laqino-\d{8}-\d{6}\.tgz$")
 
 

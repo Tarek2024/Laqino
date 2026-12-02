@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# مجتمع «لاقينو الريف»: مجلد الصور الخاص يدخل النسخ الاحتياطي والاستعادة مع صلاحيات 0700/0600 (قرار معماري 2)
+# «الدايرة»: مجلد الصور الخاص يدخل النسخ الاحتياطي والاستعادة مع صلاحيات 0700/0600 (قرار معماري 2)
 import os, subprocess, sys, tarfile, tempfile, shutil, sqlite3
 
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
