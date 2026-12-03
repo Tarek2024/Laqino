@@ -268,11 +268,13 @@ def handle(h, c, u, method, path, q):
         if c.execute(_H["count_sql"], (u["id"],)).fetchone()[0] >= _H["cust_limit"]: return err(429, "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
         comm = _H["commission_for"](c, f["fee"], ct, cv); now = int(time.time()); code = "%06d" % secrets.randbelow(10 ** 6)
+        vt = str(d.get("vehicle_type") or "motorcycle").strip()
+        if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
         pk = ("محل " + s["name_ar"] + (" — " + s["address"] if s["address"] else ""))[:300]
         det = "\n".join("%d× %s%s" % (x["qty"], x["name"], (" (" + "، ".join(o["name"] for o in x.get("options", [])) + ")") if x.get("options") else "") for x in lines) + ("\nملاحظة: " + note if note else "")
         try:
-            cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?,?,?)",
-                            (u["id"], s["region_id"], pk, dr[:300], "", f["fee"], round(comm, 2), now, now, now, code, rk, dla, dln, ORDER, ct, cv))
+            cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,origin_type,comm_type,comm_value,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?,?,?,?)",
+                            (u["id"], s["region_id"], pk, dr[:300], "", f["fee"], round(comm, 2), now, now, now, code, rk, dla, dln, ORDER, ct, cv, vt))
         except sqlite3.IntegrityError:  # م6: سباق مفتاح الطلب المكرر (طلبان متزامنان) ← نُرجع الأول
             c.rollback(); dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
             if dup: return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
@@ -371,9 +373,11 @@ def handle(h, c, u, method, path, q):
         except (TypeError, ValueError): return err(400, "السعر غير صالح")
         if not (0 <= pr <= 1000000): return err(400, "السعر غير صالح")  # يرفض NaN/inf/سالب
     else: pr = None
+    vt = str(d.get("vehicle_type") or "motorcycle").strip()
+    if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
     pk = ("محل " + s["name_ar"] + (" — " + s["address"] if s["address"] else ""))[:300]
-    cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,'approved',?,'fixed',?)",
-                    (u["id"], rid, pk, dr, "طلب استلام من محل", comm, now, now, now, "%06d" % secrets.randbelow(10 ** 6), rk, PICKUP, comm))
+    cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,fare_status,origin_type,comm_type,comm_value,vehicle_type) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,'approved',?,'fixed',?,?)",
+                    (u["id"], rid, pk, dr, "طلب استلام من محل", comm, now, now, now, "%06d" % secrets.randbelow(10 ** 6), rk, PICKUP, comm, vt))
     oid = cur.lastrowid
     if cn or pr is not None or pnote: c.execute("UPDATE delivery_orders SET pd_cust_phone=?,pd_cust_norm=?,pd_price=?,pd_note=? WHERE id=?", (cn, cn, pr, pnote or None, oid))
     c.execute("INSERT INTO shop_delivery_links(order_id,shop_id,kind,created_at) VALUES(?,?,?,?)", (oid, sid, PICKUP, now))

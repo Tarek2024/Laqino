@@ -372,9 +372,11 @@ def handle(h, c, u, method, path, q):
         except (TypeError, ValueError): return err(400, "السعر غير صالح")
         if not (0 <= pr <= 1000000): return err(400, "السعر غير صالح")  # يرفض NaN/inf/سالب
     else: pr = None
+    vt = str(d.get("vehicle_type") or "motorcycle").strip()
+    if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
     pk = ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300]
-    cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,'approved',?,'fixed',?)",
-                    (u["id"], rid, pk, dr, "طلب استلام من صيدلية", comm, now, now, now, "%06d" % secrets.randbelow(10 ** 6), rk, KIND, comm))
+    cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,fare_status,origin_type,comm_type,comm_value,vehicle_type) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,'approved',?,'fixed',?,?)",
+                    (u["id"], rid, pk, dr, "طلب استلام من صيدلية", comm, now, now, now, "%06d" % secrets.randbelow(10 ** 6), rk, KIND, comm, vt))
     oid = cur.lastrowid
     if cn or pr is not None or pnote: c.execute("UPDATE delivery_orders SET pd_cust_phone=?,pd_cust_norm=?,pd_price=?,pd_note=? WHERE id=?", (cn, cn, pr, pnote or None, oid))
     c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,?,?,?,?)", (oid, u["id"], None, "searching", now))
