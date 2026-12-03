@@ -23,6 +23,8 @@ class CartLine {
   final Color to;
   final String? photo;
   final String shop;
+  final int shopId; // server ids (0 = demo)
+  final int itemId;
   int qty;
   // icon/colors are presentation fallbacks (used only when a line has no
   // photo); demo lines from DemoOrder rely on the defaults.
@@ -32,6 +34,8 @@ class CartLine {
       this.to = const Color(0xFFC2410C),
       this.qty = 1,
       this.photo,
+      this.shopId = 0,
+      this.itemId = 0,
       required this.shop});
 }
 
@@ -107,13 +111,13 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void add(MenuItem item, {String shop = 'بيتزا كينج'}) {
+  void add(MenuItem item, {String shop = 'بيتزا كينج', int shopId = 0}) {
     final line = _lines[item.name];
     if (line == null) {
       _lines[item.name] = CartLine(item.name, item.description, item.price,
           icon: item.icon, from: item.from, to: item.to,
           photo: item.images.isEmpty ? null : item.images.first,
-          shop: shop);
+          shop: shop, shopId: shopId, itemId: item.id);
     } else {
       line.qty++;
     }

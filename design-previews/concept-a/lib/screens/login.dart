@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import '../live.dart';
 
 /// Screen 1 — Login / signup, rebuilt to the owner's reference:
 /// cream background, real logo lockup, navy-pill tabs, outlined fields
@@ -29,6 +30,64 @@ class _LoginScreenState extends State<LoginScreen> {
     ('مقدم طبي', Icons.local_pharmacy_outlined),
     ('دليفري', Icons.delivery_dining_outlined),
   ];
+
+  bool _busy = false;
+
+  /// Real login/registration against the test server. Falls back with an
+  /// Arabic message; on success the app enters with live data.
+  Future<void> _submit() async {
+    if (_busy) return;
+    if (_phone.text.trim().isEmpty || _pass.text.isEmpty) {
+      showAppSnack(context, 'اكتب رقم الموبايل وكلمة المرور',
+          icon: Icons.info_outline);
+      return;
+    }
+    setState(() => _busy = true);
+    final err = _isSignup
+        ? await live.register(_phone.text, _name.text, _pass.text)
+        : await live.login(_phone.text, _pass.text);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (err == null) {
+      widget.onLogin();
+    } else {
+      showAppSnack(context, err, icon: Icons.error_outline);
+    }
+  }
+
+  /// Hidden settings: long-press the logo to change the server address.
+  Future<void> _serverDialog() async {
+    final c = TextEditingController(text: live.baseUrl);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: AlertDialog(
+          title: const Text('Server URL (test)'),
+          content: TextField(
+              controller: c,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(hintText: 'https://...')),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            TextButton(
+                onPressed: () async {
+                  await live.setBase(c.text);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    showAppSnack(context, 'تم حفظ عنوان السيرفر',
+                        icon: Icons.check_circle_outline);
+                  }
+                },
+                child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    c.dispose();
+  }
 
   @override
   void dispose() {
@@ -116,7 +175,9 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Real brand lockup: pin mark + wordmark + tagline.
-              const LaqinoLockup(markSize: 112, wordSize: 34),
+              GestureDetector(
+                  onLongPress: _serverDialog,
+                  child: const LaqinoLockup(markSize: 112, wordSize: 34)),
               const SizedBox(height: 28),
               // Tabs: active = filled navy pill, inactive = grey text.
               Row(
@@ -283,7 +344,7 @@ class _LoginScreenState extends State<LoginScreen> {
       height: 54,
       width: double.infinity,
       child: FilledButton(
-        onPressed: widget.onLogin,
+        onPressed: _busy ? null : _submit,
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.orange,
           foregroundColor: Colors.white,

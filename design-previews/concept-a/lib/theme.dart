@@ -363,7 +363,7 @@ class FoodPhoto extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(asset!, fit: BoxFit.cover),
+            netOrAsset(asset!),
             if (child != null) child!,
           ],
         ),
@@ -623,4 +623,15 @@ class _GoogleGPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Asset path or (live mode) full http(s) URL from the test server.
+Widget netOrAsset(String path, {BoxFit fit = BoxFit.cover}) {
+  if (path.startsWith('http')) {
+    return Image.network(path,
+        fit: fit,
+        errorBuilder: (_, __, ___) =>
+            Container(color: AppColors.line, child: const Icon(Icons.image_not_supported_outlined, color: Colors.white)));
+  }
+  return Image.asset(path, fit: fit);
 }

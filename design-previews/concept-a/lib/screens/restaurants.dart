@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
+import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'cart_page.dart';
@@ -24,7 +25,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   List<Restaurant> get _list {
     var list = _chip == 'الكل'
         ? List<Restaurant>.from(restaurants)
-        : restaurants.where((r) => r.type.contains(_chip)).toList();
+        : restaurants.where((r) => r.type.contains(_chip) || r.name.contains(_chip)).toList();
     switch (_sort) {
       case 'المفتوح أولًا':
         list.sort((a, b) => (b.open ? 1 : 0).compareTo(a.open ? 1 : 0));
@@ -340,7 +341,23 @@ class _RestaurantPageState extends State<RestaurantPage> {
     'فراخ': Icons.fastfood_outlined,
   };
 
+  List<MenuItem>? _liveMenu;
+
+  @override
+  void initState() {
+    super.initState();
+    if (live.active && widget.restaurant.id > 0) {
+      live.menu(widget.restaurant.id).then((m) {
+        if (mounted) setState(() => _liveMenu = m);
+      }).catchError((_) {
+        if (mounted) showAppSnack(context, 'تعذّر تحميل المنيو', icon: Icons.error_outline);
+      });
+    }
+  }
+
   List<MenuItem> get _menu {
+    if (_liveMenu != null) return _liveMenu!;
+    if (live.active && widget.restaurant.id > 0) return const [];
     final isKing = widget.restaurant.name == 'بيتزا كينج';
     final all = isKing ? pizzaMenu : pizzaMenu.sublist(0, 4);
     if (_tab == 'فطير') {
@@ -443,7 +460,9 @@ class _RestaurantPageState extends State<RestaurantPage> {
             color: Colors.transparent,
             child: InkWell(
               onTap: () {
-                widget.cart.add(m);
+                widget.cart.add(m,
+                    shop: widget.restaurant.name,
+                    shopId: widget.restaurant.id);
                 showAppSnack(context, 'تمت إضافة ${m.name} للسلة',
                     icon: Icons.shopping_cart_outlined);
               },
@@ -676,7 +695,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                 fit: StackFit.expand,
                 children: [
                   if (r.coverImage != null)
-                    Image.asset(r.coverImage!, fit: BoxFit.cover)
+                    netOrAsset(r.coverImage!)
                   else
                     WarmVisual(
                         seed: r.name,
@@ -721,7 +740,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(16),
                         child: r.coverImage != null
-                            ? Image.asset(r.coverImage!, fit: BoxFit.cover)
+                            ? netOrAsset(r.coverImage!)
                             : Icon(r.icon,
                                 color: AppColors.orange, size: 36),
                       ),

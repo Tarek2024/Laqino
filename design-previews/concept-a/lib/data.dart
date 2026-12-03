@@ -41,8 +41,9 @@ class MenuItem {
   final IconData icon;
   final Color from;
   final Color to;
+  final int id; // server item id (0 = demo)
   const MenuItem(this.name, this.description, this.price, this.icon,
-      this.from, this.to, {this.images = const []});
+      this.from, this.to, {this.images = const [], this.id = 0});
 }
 
 /// Server fields only (laqino_api contract): name, type, region, address,
@@ -61,9 +62,10 @@ class Restaurant {
   final IconData icon;
   final Color from;
   final Color to;
+  final int id; // server shop id (0 = demo)
   const Restaurant(this.name, this.type, this.region, this.address,
       this.itemCount, this.icon, this.from, this.to,
-      {this.open = true, this.coverImage});
+      {this.open = true, this.coverImage, this.id = 0});
 }
 
 class MarketAd {
@@ -178,7 +180,7 @@ const pizzaKing = Restaurant('بيتزا كينج', 'بيتزا • فطير •
     Color(0xFFFF6B00), Color(0xFFC2410C),
     coverImage: 'assets/img/pizza.jpg');
 
-const restaurants = [
+List<Restaurant> restaurants = [
   pizzaKing,
   Restaurant('كبابجي الحاتي', 'مشويات • كباب', 'مدينة نصر',
       'شارع مصطفى النحاس', 24, Icons.restaurant_outlined,

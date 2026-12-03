@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../cart.dart';
+import '../live.dart';
+import 'live_screens.dart';
 import '../data.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -127,6 +129,7 @@ class _CartPageState extends State<CartPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (live.active) return LiveCartPage(cart: widget.cart);
     return PageScaffold(
       child: ListenableBuilder(
         listenable: widget.cart,

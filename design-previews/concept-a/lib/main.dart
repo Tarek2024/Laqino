@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'cart.dart';
 import 'data.dart';
+import 'live.dart';
 import 'screens/cart_page.dart';
 import 'screens/home.dart';
 import 'screens/login.dart';
@@ -11,7 +12,11 @@ import 'screens/restaurants.dart';
 import 'screens/tracking.dart';
 import 'theme.dart';
 
-void main() => runApp(const LaqinoConceptA());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await live.init();
+  runApp(const LaqinoConceptA());
+}
 
 class LaqinoConceptA extends StatelessWidget {
   const LaqinoConceptA({super.key});
