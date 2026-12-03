@@ -1,0 +1,78 @@
+/* لاقينو — لوحة الإدارة — الهوية الجديدة (Concept A: كحلي + برتقالي). تنسيق فقط، لا يغيّر أي وظيفة. يُحمَّل آخر ملف CSS في admin.html */
+:root{--navy:#0C1A30;--navy2:#12285A;--orange:#FF6B00;--orange-d:#E05E00;--cream:#FFF2E6;--bg:#F7F9FC;--line:#E2E8F2;--ink:#16213A;--muted:#667085}
+body{background:var(--bg);color:var(--ink);font-family:Cairo,"Noto Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;padding-bottom:0!important}
+body.adm{overflow-x:hidden}
+/* الشريط العلوي */
+header.adm-top{position:sticky;top:0;z-index:30;background:#fff!important;color:var(--navy);border-bottom:1px solid var(--line);box-shadow:0 1px 6px rgba(12,26,48,.06)!important;padding:8px 18px!important;gap:12px;min-height:58px}
+header.adm-top img{width:34px;height:34px;border:0;box-shadow:none}
+header.adm-top b{font-size:1.05rem;color:var(--navy)}
+header.adm-top .menu-btn{display:none;background:var(--navy);color:#fff;width:42px;min-height:42px;padding:0;font-size:18px;box-shadow:none}
+.pend-chip{display:inline-flex;align-items:center;gap:8px;background:var(--cream);border:1px solid #F7D2A5;color:#7B4100;border-radius:99px;padding:5px 14px;font-weight:700;font-size:.9rem}
+.pend-chip[hidden]{display:none}
+.pend-chip svg{width:18px;height:18px;fill:currentColor}
+.pend-chip b{background:var(--orange);color:#fff!important;border-radius:99px;min-width:24px;height:24px;display:grid;place-items:center;padding:0 6px;font-size:.85rem}
+header.adm-top #out{background:var(--navy);box-shadow:none}
+/* التخطيط */
+#app{display:grid;grid-template-columns:260px minmax(0,1fr);align-items:start;min-height:calc(100vh - 58px)}
+#app>nav{position:sticky;top:58px;height:calc(100vh - 58px);max-height:none;background:var(--navy);border:0;box-shadow:none;padding:0 10px 18px;gap:6px;overflow-y:auto;color:#fff}
+#app>nav .brand{display:flex;align-items:center;gap:10px;padding:16px 6px 14px;border-bottom:1px solid rgba(255,255,255,.12);margin-bottom:6px}
+.brand-mark{width:40px;height:40px;flex:none;background:#fff;border-radius:12px;display:grid;place-items:center}
+.brand-text{display:flex;flex-direction:column;line-height:1.2}
+.brand-text b{font-size:19px;font-weight:800;color:#fff}
+.brand-text small{color:#F5C99B;font-size:12px}
+#app>nav .nav-group{gap:2px;margin-bottom:4px}
+#app>nav .nav-title{display:flex;align-items:center;gap:8px;color:#9FB0CC;font-size:.74rem;font-weight:800;padding:10px 8px 4px;letter-spacing:.2px}
+.nav-ic{width:18px;height:18px;flex:none;display:inline-grid;place-items:center}
+.nav-ic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#app>nav button{color:#DCE6F5;background:transparent;border:1px solid transparent;border-radius:12px!important;min-height:40px;padding:8px 12px;font-weight:600;box-shadow:none!important;font-size:.93rem}
+#app>nav button:hover{background:rgba(255,255,255,.09);color:#fff}
+#app>nav button.on{background:var(--orange);color:#fff;font-weight:800;border-color:transparent;box-shadow:0 4px 12px rgba(255,107,0,.35)!important}
+#app>nav .nl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app>nav .bd{background:#fff;color:var(--orange-d);font-weight:800}
+#app>nav button.on .bd{background:#fff;color:var(--orange-d)}
+.adm-col{min-width:0}
+.adm-crumb{padding:14px 24px 0;color:var(--muted);font-size:.86rem}
+.adm-crumb b{color:var(--navy)}
+#app main{max-width:1120px!important;width:100%;margin:0 auto;padding:14px 24px 32px}
+/* بطاقات وأزرار */
+.card{background:#fff;border:1px solid var(--line)!important;border-radius:16px!important;padding:16px!important;box-shadow:0 2px 8px rgba(12,26,48,.06)!important}
+.card b{color:var(--navy)}
+button{background:var(--orange);border-radius:12px!important;box-shadow:none;font-family:inherit}
+button:hover{background:var(--orange-d)}
+button.s{background:var(--navy);box-shadow:none}
+button.s:hover{background:var(--navy2)}
+button.r{background:#B3261E;box-shadow:none}
+input,select,textarea{border:1px solid #CCD4E0!important;border-radius:10px!important;font-size:15px!important;min-height:42px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--orange)!important;border-color:var(--orange)!important;box-shadow:none!important}
+.k{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.k b{color:var(--navy);font-size:1.35rem}
+.ov{border-radius:14px;border-color:var(--line)}
+.ov:hover{border-color:var(--orange);background:var(--cream)}
+.ov b{background:var(--orange)}
+.ca-tbl th{background:var(--navy)}
+h3{color:var(--navy)}
+#err:empty{display:none}
+#err{border-radius:12px;padding:10px 14px;margin:0 0 12px;background:#FCE8E6;color:#9C2520;font-weight:700}
+#err.good{background:#E4F6EA;color:#176B38}
+#v.ld{padding:20px}
+.bad-t{color:#9C2520;font-weight:700}
+.adm-scrim{display:none}
+#v table{max-width:100%}
+#v img{max-width:100%}
+/* موبايل: الأقسام شريط أفقي قابل للتمرير (كحلي) فوق المحتوى */
+@media(max-width:860px){
+ header.adm-top .menu-btn{display:none}
+ #app{display:flex;flex-direction:column}
+ #app>nav{position:static;top:auto;width:100%;height:auto;max-height:none;flex-direction:row;align-items:flex-start;gap:14px;overflow-x:auto;overflow-y:hidden;padding:8px 10px 10px}
+ #app>nav .brand{display:none}
+ #app>nav .nav-group{min-width:160px;flex:none}
+ #app>nav .nav-title{white-space:nowrap}
+ #app>nav button{white-space:nowrap;padding:8px 10px}
+ .adm-crumb{padding:10px 14px 0}
+ #app main{padding:10px 12px 28px}
+}
+/* جرس الإشعارات (notif.js) مصمم لشريط كحلي؛ الشريط الآن أبيض */
+header.adm-top .lqn-b{background:var(--navy)!important;color:#fff!important;box-shadow:none}
+header.adm-top .lqn-c{border-color:#fff}
+header.adm-top{flex-wrap:nowrap}
+@media(max-width:860px){header.adm-top{padding:8px 10px!important;gap:8px}header.adm-top>img{display:none}header.adm-top b:not(#pendCount){font-size:.95rem;white-space:nowrap}}
