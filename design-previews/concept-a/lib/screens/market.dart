@@ -405,26 +405,23 @@ class _MarketTabState extends State<MarketTab> {
                   FilledButton.icon(
                     // a15b — demo mode opens the in-app add-listing
                     // screen (the contact-method choice lives there).
-                    // LIVE mode keeps the old behavior EXACTLY: the
-                    // SnackBar text is unchanged (adding is from the
-                    // Laqino website, not the app).
+                    // a15-live — live mode opens the same screen wired
+                    // to the real API (POST /listings + /listings/images);
+                    // on publish we refresh so the pending listing shows.
                     onPressed: () async {
-                      if (live.active) {
-                        showAppSnack(
-                            context,
-                            'إضافة الإعلانات لسه مش متوفرة من التطبيق — ضيف إعلانك من موقع لقينو',
-                            icon: Icons.add_outlined);
-                        return;
-                      }
                       final published =
                           await Navigator.of(context).push<bool>(
                               MaterialPageRoute(
                                   builder: (_) =>
                                       const AddListingScreen()));
-                      // Published → the new ad is already at the top
-                      // of marketAds; rebuild so it shows immediately.
+                      // Published → demo: the new ad is already at
+                      // the top of marketAds; live: reload listings.
                       if (published == true && mounted) {
-                        setState(() {});
+                        if (live.active) {
+                          _refresh();
+                        } else {
+                          setState(() {});
+                        }
                       }
                     },
                     icon: const Icon(Icons.add_outlined, size: 18),
