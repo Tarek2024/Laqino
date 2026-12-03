@@ -7,6 +7,7 @@ import 'circle/circle_home.dart';
 import 'courier_dashboard.dart';
 import 'pharmacy_dashboard.dart';
 import 'join.dart';
+import 'notifications.dart';
 import 'region.dart';
 import 'shop_dashboard.dart';
 import 'tracking.dart';
@@ -132,13 +133,19 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
         ),
         const SizedBox(height: 16),
-        // Notifications (demo data: hidden in live mode)
-        if (!live.active) ...[
+        // Notifications: demo cards only in demo mode; live mode shows the
+        // header only and «عرض الكل» opens the real list.
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SectionHeader(title: 'الإشعارات', action: 'عرض الكل'),
+          child: SectionHeader(
+            title: 'الإشعارات',
+            action: 'عرض الكل',
+            onAction: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const NotificationsScreen())),
+          ),
         ),
         const SizedBox(height: 12),
+        if (!live.active) ...[
         ...notifications.map((n) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
               child: AppCard(
