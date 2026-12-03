@@ -225,7 +225,16 @@ class _RootShellState extends State<RootShell> {
       ProfileTab(onLogout: () => setState(() => _loggedIn = false)),
     ];
 
-    return Scaffold(
+    // Android back: a pushed route pops first (Navigator default); on a
+    // tab other than الرئيسية, back returns to الرئيسية instead of
+    // dropping the user out of the app — same expectation as the main
+    // web app's browser-back.
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tab != 0) setState(() => _tab = 0);
+      },
+      child: Scaffold(
       backgroundColor: AppColors.navy,
       body: Center(
         child: Container(
@@ -331,6 +340,7 @@ class _RootShellState extends State<RootShell> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

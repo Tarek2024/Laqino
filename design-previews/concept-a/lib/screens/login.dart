@@ -198,7 +198,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: () => showAppSnack(
-                        context, 'هنبعتلك كود استرجاع على واتساب',
+                        context, 'لاسترجاع كلمة المرور تواصل مع الإدارة لإصدار كود جديد',
                         icon: Icons.lock_reset_outlined),
                     style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 4)),
@@ -255,6 +255,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     );
                   }).toList(),
                 ),
+                if (_role != 'عميل') ...[
+                  const SizedBox(height: 8),
+                  Text(
+                      'التسجيل بيفتح حساب عميل — طلب البائع أو الصيدلية أو المندوب بيتقدّم من «حسابي» بعد الدخول',
+                      style: t(12,
+                          weight: FontWeight.w600, color: AppColors.muted)),
+                ],
                 const SizedBox(height: 24),
                 _primaryButton('إنشاء الحساب'),
               ],
