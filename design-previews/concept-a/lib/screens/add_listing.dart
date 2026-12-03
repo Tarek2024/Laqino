@@ -785,7 +785,10 @@ class _AddListingScreenState extends State<AddListingScreen> {
                 ),
                 const SizedBox(height: 8),
                 Center(
-                  child: Text('الإعلان تجريبي — بيظهر في السوق فورًا',
+                  child: Text(
+                      live.active
+                          ? 'الإعلان بيعدي مراجعة قبل ما يظهر في السوق'
+                          : 'الإعلان تجريبي — بيظهر في السوق فورًا',
                       style: caption),
                 ),
               ],

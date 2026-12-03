@@ -220,6 +220,10 @@ class LaqinoApi {
   /// a15-live — إنشاء إعلان سوق: POST /api/listings. الصور لازم تترفع
   /// الأول بـ uploadMarketImageBase64 (سوق/إعلانات) وإلا السيرفر يرفضها.
   /// contact_mode واحدة من chat/phone/both (chat.MODES). يرجع {id, status, images}.
+  /// السعر حقل تصنيف إجباري (category_fields key=price type=price) —
+  /// يروح جوه fields مش كبراميتر لوحده. تصنيفات فيها حقول إجبارية
+  /// تانية (زي سيارات: الماركة/السنة) هيرفضها السيرفر برسالة واضحة
+  /// لحد ما الفورم يعرض الحقول الديناميكية.
   Future<Map> createListing({
     required int categoryId,
     required int regionId,
@@ -234,6 +238,7 @@ class LaqinoApi {
         'region_id': regionId,
         'title': title,
         'price': price,
+        'fields': {'price': price},
         if (description != null && description.isNotEmpty)
           'description': description,
         'contact_mode': contactMode,
