@@ -79,4 +79,16 @@ void main() {
     expect(first.offers.first.price, greaterThan(0));
     expect(first.stage, isNotEmpty);
   }, skip: skip);
+
+  test('profile: me fields and orders list', () async {
+    final api = LaqinoApi(base: url);
+    await api.login('01090001001', 'test1234');
+    final me = await api.me();
+    expect(me['name'], isNotEmpty);
+    expect(me['phone'], '01090001001');
+    expect(me['role'], 'customer');
+    expect(await api.cartOrders(), isA<List<CartOrder>>());
+    await api.logout();
+    expect(api.token, isNull);
+  }, skip: skip);
 }

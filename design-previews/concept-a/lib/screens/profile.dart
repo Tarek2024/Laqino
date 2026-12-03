@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data.dart';
+import '../live.dart';
 import '../theme.dart';
 import 'tracking.dart';
 
@@ -14,6 +15,25 @@ class ProfileTab extends StatefulWidget {
 
 class _ProfileTabState extends State<ProfileTab> {
   bool _darkMode = false;
+
+  static const _roleLabels = {
+    'customer': 'عميل',
+    'courier': 'مندوب',
+    'owner': 'صاحب محل',
+    'provider': 'صيدلية',
+    'admin': 'إدارة',
+    'staff': 'إدارة',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    if (live.active) {
+      live.loadProfile().then((_) {
+        if (mounted) setState(() {});
+      }).catchError((_) {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +63,10 @@ class _ProfileTabState extends State<ProfileTab> {
                       border: Border.all(color: Colors.white, width: 3),
                     ),
                     child: Center(
-                        child: Text('م',
+                        child: Text(
+                            live.active && (live.userName ?? '').isNotEmpty
+                                ? live.userName!.characters.first
+                                : 'م',
                             style: t(30,
                                 weight: FontWeight.w900, color: Colors.white))),
                   ),
@@ -54,16 +77,25 @@ class _ProfileTabState extends State<ProfileTab> {
                       children: [
                         Row(
                           children: [
-                            Text('محمد أحمد',
-                                style: t(20,
-                                    weight: FontWeight.w800,
-                                    color: Colors.white)),
+                            Flexible(
+                              child: Text(
+                                  live.active
+                                      ? (live.userName ?? 'مستخدم')
+                                      : 'محمد أحمد',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: t(20,
+                                      weight: FontWeight.w800,
+                                      color: Colors.white)),
+                            ),
                             const SizedBox(width: 6),
                             const Icon(Icons.verified_outlined,
                                 size: 18, color: AppColors.green),
                           ],
                         ),
-                        Text('01012345678 • عميل موثّق',
+                        Text(
+                            live.active
+                                ? '${live.userPhone ?? ''} • ${_roleLabels[live.userRole] ?? 'مستخدم'}'
+                                : '01012345678 • عميل موثّق',
                             style: t(12,
                                 weight: FontWeight.w600,
                                 color: Colors.white70)),
@@ -86,9 +118,9 @@ class _ProfileTabState extends State<ProfileTab> {
               const SizedBox(height: 18),
               Row(
                 children: [
-                  _stat('24', 'طلب'),
-                  _stat('350', 'نقطة'),
-                  _stat('4.8', 'تقييمك'),
+                  _stat(live.active ? '${live.orderCount ?? 0}' : '24', 'طلب'),
+                  _stat(live.active ? '—' : '350', 'نقطة'),
+                  _stat(live.active ? '—' : '4.8', 'تقييمك'),
                 ],
               ),
             ],
@@ -225,7 +257,10 @@ class _ProfileTabState extends State<ProfileTab> {
             height: 52,
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: widget.onLogout,
+              onPressed: () async {
+                if (live.active) await live.signOut();
+                widget.onLogout();
+              },
               icon: const Icon(Icons.logout_outlined, size: 20),
               label: Text('تسجيل الخروج',
                   style:

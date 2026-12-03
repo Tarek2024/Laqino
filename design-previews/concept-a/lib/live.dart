@@ -12,6 +12,7 @@ class Live extends ChangeNotifier {
   bool active = false; // true after a successful real login
   String? userName;
   String? userPhone;
+  String? userRole;
   int? userRegionId;
   String baseUrl = api.kApiBase;
   static const _kUrl = 'api_base_override';
@@ -49,6 +50,7 @@ class Live extends ChangeNotifier {
         final me = await client.me();
         userName = me['name'] as String?;
         userPhone = me['phone'] as String?;
+        userRole = me['role'] as String?;
         userRegionId = me['region_id'] as int?;
       } catch (_) {}
       await loadShops();
@@ -57,6 +59,9 @@ class Live extends ChangeNotifier {
       } catch (_) {}
       try {
         await loadPharmacy();
+      } catch (_) {}
+      try {
+        await loadProfile();
       } catch (_) {}
       notifyListeners();
       return null;
@@ -134,6 +139,29 @@ class Live extends ChangeNotifier {
 
   Future<void> loadPharmacy() async {
     prescriptions = await client.prescriptions();
+    notifyListeners();
+  }
+
+  /// Real order count for the profile stats row.
+  int? orderCount;
+
+  Future<void> loadProfile() async {
+    orderCount = (await client.cartOrders()).length;
+    notifyListeners();
+  }
+
+  /// Server logout + back to demo mode.
+  Future<void> signOut() async {
+    try {
+      await client.logout();
+    } catch (_) {}
+    active = false;
+    userName = null;
+    userPhone = null;
+    userRole = null;
+    userRegionId = null;
+    orderCount = null;
+    prescriptions = [];
     notifyListeners();
   }
 
