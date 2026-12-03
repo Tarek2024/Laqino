@@ -24,6 +24,11 @@ class Live extends ChangeNotifier {
   String? userPhone;
   String? userRole;
   int? userRegionId;
+  // لوحاتك (وضع متصل): تظهر اللوحة فقط لو الحساب مؤهل لها فعلًا
+  // (قرار الـ user: مرايا للنسخة الحقيقية — عميل عادي يشوف شاشات العميل بس).
+  bool canCourier = false;
+  bool canPharmacy = false;
+  bool canShop = false;
   String baseUrl = api.kApiBase;
   static const _kUrl = 'api_base_override';
   static const _kTok = 'auth_token'; // جلسة محفوظة: تبقى بعد غلق التطبيق
@@ -212,6 +217,20 @@ class Live extends ChangeNotifier {
       // it to a Region so the header can show the name. This closes
       // the a5 honest limit (id without a name).
       if (userRegionId != null) await resolveRegion(userRegionId);
+      canCourier = userRole == 'courier';
+      canPharmacy = false;
+      canShop = false;
+      if (userRole == 'medical_provider') {
+        try {
+          final apps = await client.myApplications();
+          canPharmacy =
+              (apps['pharmacy'] as Map?)?['status'] == 'approved';
+        } catch (_) {}
+      }
+      try {
+        final shops = await client.ownerShops();
+        canShop = shops.any((s) => s is Map && s['status'] == 'approved');
+      } catch (_) {}
     } catch (_) {}
     await loadShops();
     try {
@@ -323,6 +342,9 @@ class Live extends ChangeNotifier {
     userPhone = null;
     userRole = null;
     userRegionId = null;
+    canCourier = false;
+    canPharmacy = false;
+    canShop = false;
     // a7 — region: clear the saved region too.
     currentRegion = null;
     try {

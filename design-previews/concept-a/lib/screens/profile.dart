@@ -187,53 +187,64 @@ class _ProfileTabState extends State<ProfileTab> {
             )),
         ], // end demo notifications
         const SizedBox(height: 20),
-        // a8-merged — لوحاتك: courier + pharmacy dashboards (demo data,
-        // badged تجريبي). Visible in the trial build (a6b rule: everything
-        // visible and testable). NOT gated on the circle flag.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text('لوحاتك', style: titleMd),
-        ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: AppCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                _setting(
-                  Icons.delivery_dining_outlined,
-                  'لوحة الدليفري',
-                  'حالة المندوب والطلبات المتاحة والمحفظة',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (_) => const CourierDashboardScreen()),
-                  ),
-                ),
-                _divider(),
-                _setting(
-                  Icons.local_pharmacy_outlined,
-                  'لوحة الصيدلية',
-                  'المخزون والاستفسارات والروشتات والتوصيلات',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (_) => const PharmacyDashboardScreen()),
-                  ),
-                ),
-                _divider(),
-                _setting(
-                  Icons.storefront_outlined,
-                  'لوحة المحل',
-                  'فتح وقفل المحل والمنيو والطلبات',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (_) => const ShopDashboardScreen()),
-                  ),
-                ),
-              ],
+        // لوحاتك — في الوضع المتصل تظهر اللوحة فقط لو الحساب مؤهل لها فعلًا
+        // (مندوب / صيدلية معتمدة / مالك محل معتمد)، زي النسخة الحقيقية:
+        // عميل عادي مش بيشوف أي لوحة ولا ملاحظات تجريبية.
+        if (!live.active ||
+            live.canCourier ||
+            live.canPharmacy ||
+            live.canShop) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text('لوحاتك', style: titleMd),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AppCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  if (!live.active || live.canCourier) ...[
+                    _setting(
+                      Icons.delivery_dining_outlined,
+                      'لوحة الدليفري',
+                      'حالة المندوب والطلبات المتاحة والمحفظة',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const CourierDashboardScreen()),
+                      ),
+                    ),
+                  ],
+                  if (!live.active || live.canPharmacy) ...[
+                    _divider(),
+                    _setting(
+                      Icons.local_pharmacy_outlined,
+                      'لوحة الصيدلية',
+                      'المخزون والاستفسارات والروشتات والتوصيلات',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const PharmacyDashboardScreen()),
+                      ),
+                    ),
+                  ],
+                  if (!live.active || live.canShop) ...[
+                    _divider(),
+                    _setting(
+                      Icons.storefront_outlined,
+                      'لوحة المحل',
+                      'فتح وقفل المحل والمنيو والطلبات',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const ShopDashboardScreen()),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
-        ),
+        ],
         const SizedBox(height: 20),
         // Settings
         Padding(

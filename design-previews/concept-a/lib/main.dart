@@ -212,14 +212,18 @@ class _RootShellState extends State<RootShell> {
           //  &demo=error | &demo=empty to preview the 3 states).
           // a13 adds the third dashboard (?page=shop-dashboard).
           case 'courier-dashboard':
+            // وضع متصل: اللوحة للمؤهلين بس (زي النسخة الحقيقية)
+            if (live.active && !live.canCourier) break;
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => CourierDashboardScreen(
                     demoState: _dashboardDemo(qp['demo']))));
           case 'pharmacy-dashboard':
+            if (live.active && !live.canPharmacy) break;
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => PharmacyDashboardScreen(
                     demoState: _dashboardDemo(qp['demo']))));
           case 'shop-dashboard':
+            if (live.active && !live.canShop) break;
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => ShopDashboardScreen(
                     demoState: _dashboardDemo(qp['demo']))));
