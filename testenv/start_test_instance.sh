@@ -10,4 +10,5 @@ SRV=$!
 for i in $(seq 1 40); do python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:$PORT/api/shop-types')" 2>/dev/null && break; sleep 1; done
 python testenv/seed_test_instance.py "http://127.0.0.1:$PORT" testenv/seed_images > /tmp/test/seed.log 2>&1 || cat /tmp/test/seed.log
 python testenv/seed_market.py "http://127.0.0.1:$PORT" testenv/seed_images > /tmp/test/seed_market.log 2>&1 || cat /tmp/test/seed_market.log
+python testenv/seed_pharmacy.py "http://127.0.0.1:$PORT" testenv/seed_images > /tmp/test/seed_pharmacy.log 2>&1 || cat /tmp/test/seed_pharmacy.log
 wait $SRV
