@@ -33,6 +33,15 @@ typedef ApiCartShop = api.CartShop;
 typedef ApiCartLine = api.CartLine;
 typedef ApiCartOrder = api.CartOrder;
 typedef ApiCartStop = api.CartStop;
+
+/// Preview vs connected mode (single source of truth).
+/// False = preview/mock mode (demo data, menu category tabs visible).
+/// Ahmed's binding sets this true in connected mode (real server,
+/// which has no menu categories) and the tabs hide.
+abstract final class AppConfig {
+  static const bool connectedMode = false;
+}
+
 class MenuItem {
   final String name;
   final String description;
@@ -80,18 +89,25 @@ class MarketAd {
       this.from, this.to, {this.badge, this.photo});
 }
 
+/// Server fields only (laqino_api contract): name, type, region, address,
+/// open/closed, itemCount, coverImage. No rating, no distance — the server
+/// does not return those.
 class Shop {
   final String name;
-  final String cat;
-  final double rating;
-  final String area;
-  final String distance;
+  final String type;
+  final String region;
+  final String address;
+  final int itemCount;
   final bool open;
+  final String? coverImage;
+  // Presentation fallbacks (not server fields): gradient + icon shown
+  // when there is no cover image.
   final IconData icon;
   final Color from;
   final Color to;
-  const Shop(this.name, this.cat, this.rating, this.area, this.distance,
-      this.open, this.icon, this.from, this.to);
+  const Shop(this.name, this.type, this.region, this.address, this.itemCount,
+      this.icon, this.from, this.to,
+      {this.open = true, this.coverImage});
 }
 
 class PharmacyOffer {
@@ -244,18 +260,20 @@ const marketAds = [
 ];
 
 const marketShops = [
-  Shop('سوبر ماركت أولاد رجب', 'سوبر ماركت', 4.6, 'مدينة نصر', '0.9 كم', true,
-      Icons.shopping_basket_outlined, Color(0xFF00B15E), Color(0xFF065F46)),
-  Shop('مخبز الفرن الذهبي', 'مخبوزات', 4.8, 'مصر الجديدة', '1.2 كم', true,
+  Shop('سوبر ماركت أولاد رجب', 'سوبر ماركت', 'مدينة نصر', 'شارع عباس العقاد',
+      120, Icons.shopping_basket_outlined, Color(0xFF00B15E),
+      Color(0xFF065F46)),
+  Shop('مخبز الفرن الذهبي', 'مخبوزات', 'مصر الجديدة', 'شارع روكسي', 45,
       Icons.bakery_dining_outlined, Color(0xFFB45309), Color(0xFF78350F)),
-  Shop('صيدلية النور', 'صيدلية', 4.8, 'الدقي', '0.7 كم', true,
+  Shop('صيدلية النور', 'صيدلية', 'الدقي', 'شارع التحرير', 300,
       Icons.local_pharmacy_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1)),
-  Shop('تك ستور للموبايلات', 'موبايلات', 4.5, 'المعادي', '2.3 كم', true,
+  Shop('تك ستور للموبايلات', 'موبايلات', 'المعادي', 'شارع 9', 85,
       Icons.smartphone_outlined, Color(0xFF1B2433), Color(0xFF475569)),
-  Shop('مطعم كبابجي الأصيل', 'مطاعم', 4.7, 'مدينة نصر', '1.5 كم', true,
+  Shop('مطعم كبابجي الأصيل', 'مطاعم', 'مدينة نصر', 'شارع مكرم عبيد', 60,
       Icons.restaurant_outlined, Color(0xFF7C3AED), Color(0xFF4C1D95)),
-  Shop('كافيه روسترو', 'مقاهي', 4.4, 'مصر الجديدة', '1.8 كم', false,
-      Icons.local_cafe_outlined, Color(0xFFB45309), Color(0xFF78350F)),
+  Shop('كافيه روسترو', 'مقاهي', 'مصر الجديدة', 'شارع الكوربة', 25,
+      Icons.local_cafe_outlined, Color(0xFFB45309), Color(0xFF78350F),
+      open: false),
 ];
 
 const pharmacyOffers = [
