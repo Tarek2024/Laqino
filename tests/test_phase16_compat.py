@@ -32,7 +32,7 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelectorAll('nav button').length >= %d" % n)
     live = pg.evaluate("Object.keys(TABS).length")
     ok("all %d static + injected sections render one button each on a 360px phone (live TABS=%d)" % (n, live), live >= n and pg.locator("nav button").count() == live)
-    ok("mobile nav uses grouped horizontal scrolling without page overflow", pg.evaluate("(()=>{const n=document.querySelector('nav');return n.querySelectorAll('.nav-group').length>=8&&getComputedStyle(n).overflowX==='auto'&&n.scrollWidth>n.clientWidth&&document.documentElement.scrollWidth<=innerWidth})()"))
+    ok("mobile nav is grouped (accordion on narrow phones, admin-mobile-nav) without any page overflow", pg.evaluate("(()=>{const n=document.querySelector('nav');return n.querySelectorAll('.nav-group').length>=8&&n.scrollWidth<=n.clientWidth&&document.documentElement.scrollWidth<=innerWidth})()"))
     pg.locator("nav button").last.scroll_into_view_if_needed()
     ok("last group is reachable within the navigation viewport", pg.evaluate("(()=>{const n=document.querySelector('nav'),a=n.querySelectorAll('nav button'),b=a[a.length-1],r=b.getBoundingClientRect(),q=n.getBoundingClientRect();return r.left>=q.left-1&&r.right<=q.right+1})()"))
     bad = []
