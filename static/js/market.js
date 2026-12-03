@@ -55,7 +55,7 @@ function api(path, opt) {
     });
   });
 }
-function money(v) { return v == null ? "بدون سعر" : Number(v).toLocaleString("ar-EG") + " ج.م"; }
+function money(v) { return v == null ? "بدون سعر" : fmtPrice(v); }
 function ago(ts) { var d = Math.max(0, Date.now() / 1000 - ts), m = Math.floor(d / 60); if (m < 1) return "الآن"; if (m < 60) return "منذ " + m + " دقيقة"; var hr = Math.floor(m / 60); if (hr < 24) return "منذ " + hr + " ساعة"; return "منذ " + Math.floor(hr / 24) + " يوم"; }
 function isFeatured(x) { return !!x && (x.featured === true || x.featured === 1 || x.featured === "1"); }
 function img(lid, fid) { return "/api/listings/" + lid + "/images/" + fid; }
@@ -123,7 +123,7 @@ function contactBox(d) {
   }}));
   if (mode !== "chat") box.appendChild(h("button", {class: "alt", text: "إظهار رقم البائع", onclick: function () {
     if (!TOKEN) { out.textContent = ""; out.appendChild(needLogin()); return; }
-    api("/api/listings/" + d.id + "/contact").then(function (r) { out.textContent = ""; var ph = String(r.data.phone || ""); out.appendChild(/^[0-9+]+$/.test(ph) ? h("a", {href: "tel:" + ph, text: r.data.seller + " — " + ph}) : document.createTextNode(r.data.seller + " — " + ph)); }).catch(function (e) { out.textContent = e.message; });
+    api("/api/listings/" + d.id + "/contact").then(function (r) { out.textContent = ""; var ph = String(r.data.phone || ""); out.appendChild(/^[0-9+]+$/.test(ph) ? h("a", {href: "tel:" + ph}, [document.createTextNode(r.data.seller + " — "), h("span", {dir: "ltr", text: ph})]) : h("span", {}, [document.createTextNode(r.data.seller + " — "), h("span", {dir: "ltr", text: ph})])); }).catch(function (e) { out.textContent = e.message; });
   }}));
   box.appendChild(out); return box;
 }
