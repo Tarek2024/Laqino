@@ -277,8 +277,14 @@ def ensure_fts(c):
         n_l = c.execute("SELECT COUNT(*) FROM listings").fetchone()[0]; n_f = c.execute("SELECT COUNT(*) FROM listings_fts_docsize").fetchone()[0]
         if n_l != n_f: c.execute("INSERT INTO listings_fts(listings_fts) VALUES('rebuild')")  # first run on an existing DB, or drift after a table rebuild
         c.commit(); FTS_OK = True
-    except sqlite3.OperationalError as e:
+    except sqlite3.Error as e:  # OperationalError و/أو DatabaseError (بعض إصدارات SQLite ترفع «vtable constructor failed» كـDatabaseError)
         c.rollback(); print("FTS5 trigram unavailable, search uses LIKE:", e)
+        # Broken FTS leftovers (triggers/shadow tables from an older DB) fail every INSERT INTO listings
+        # with "vtable constructor failed". Drop them so writes work and search falls back to LIKE.
+        for stmt in ("DROP TRIGGER IF EXISTS listings_fts_ai", "DROP TRIGGER IF EXISTS listings_fts_ad",
+                     "DROP TRIGGER IF EXISTS listings_fts_au", "DROP TABLE IF EXISTS listings_fts"):
+            try: c.execute(stmt); c.commit()
+            except sqlite3.Error: c.rollback()
 def auto_backup(keep=5):
     """نسخة احتياطية متسقة (sqlite backup API) قبل أي ترحيل تلقائي للمخطط. لا تعمل إن لم توجد قاعدة، أو إن LAQINO_AUTO_BACKUP=0.
     تُحفظ في مجلد backups بجوار القاعدة، ويُبقى آخر keep نسخ فقط. فشل النسخ لا يوقف الخادم (يُطبع تحذير)."""
