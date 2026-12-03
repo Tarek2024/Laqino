@@ -1,0 +1,9 @@
+/* لاقينو — أساس الوضع الداكن (متغيرات + عناصر عامة). يُحمَّل فقط لما المستخدم يختار الداكن.
+   باقي الألوان لكل صفحة في dark/<page>.css (مولَّد بـ tools/gen_dark.py). */
+html[data-theme=dark]{color-scheme:dark;--bg:#0d1422;--ink:#e6ebf4;--mute:#9aa7bd;--line:#2a3850;--ok:#4cc38a;--bad:#ff8f86}
+html[data-theme=dark] body{background:#0d1422;color:#e6ebf4}
+html[data-theme=dark] input,html[data-theme=dark] select,html[data-theme=dark] textarea{background:#131d30;color:#e6ebf4;border-color:#33445f!important}
+html[data-theme=dark] ::placeholder{color:#7f8da6;opacity:1}
+html[data-theme=dark] a{color:#8fb2f0}
+html[data-theme=dark] img{filter:brightness(.92)}
+html[data-theme=dark] ::-webkit-scrollbar-thumb{background:#33445f}

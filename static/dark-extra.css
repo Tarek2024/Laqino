@@ -1,0 +1,12 @@
+/* إصلاحات يدوية للوضع الداكن */
+html[data-theme=dark] body.app>nav{background:#0d1626f5!important;border-top-color:#22304a!important}
+html[data-theme=dark] body.app>nav button{color:#9fb2d6}
+html[data-theme=dark] body.app .feebox{background:#2a2113}
+html[data-theme=dark] body.app .lq-tg{background:#ffffff1f!important}
+html[data-theme=dark]{--card:#141e30;--bd:#2a3850}
+html[data-theme=dark] .grid>.card:not(.featured-card),html[data-theme=dark] .card.ad:not(.featured-card){background:#141e30!important;border-color:#2a3850!important}
+html[data-theme=dark] .card.ad.featured-card{background:linear-gradient(145deg,#1b2740,#2a2217)!important;border-color:#79552b!important}
+html[data-theme=dark] .card.ad h3,html[data-theme=dark] .card.ad .top h3,html[data-theme=dark] .grid>.card h3,html[data-theme=dark] .market-edit summary{color:#eaf1ff!important}
+html[data-theme=dark] .card.ad .meta,html[data-theme=dark] .card.ad p,html[data-theme=dark] .card.ad small,html[data-theme=dark] .grid>.card .meta,html[data-theme=dark] .grid>.card small{color:#aab8d3!important}
+html[data-theme=dark] body,html[data-theme=dark] body.app{--mute:#a3b0c7;--line:#2a3850}
+html[data-theme=dark] .lq-float .lq-tg{background:#ffffff26!important;color:#fff!important}

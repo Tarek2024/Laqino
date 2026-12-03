@@ -1,0 +1,12 @@
+/* مولَّد بـ tools/gen_dark.py — لا تعدّله يدويًا. التعديلات اليدوية في static/dark-extra.css */
+html[data-theme=dark] body{background:#232a43;color:#b8c3e0}
+html[data-theme=dark] h1{color:#a9c2ef}
+html[data-theme=dark] h2{color:#a9c2ef}
+html[data-theme=dark] .card{background:#172033}
+html[data-theme=dark] a{color:#a9c2ef}
+html[data-theme=dark] .m{color:#b2b2bd}
+html[data-theme=dark] [style*="background:#f6f7fb;"],html[data-theme=dark] [style$="background:#f6f7fb"]{background:#232a43!important}
+html[data-theme=dark] [style*="color:#1b2540;"],html[data-theme=dark] [style$="color:#1b2540"]{color:#b8c3e0!important}
+html[data-theme=dark] [style*="color:#0f2a5c;"],html[data-theme=dark] [style$="color:#0f2a5c"]{color:#a9c2ef!important}
+html[data-theme=dark] [style*="background:#fff;"],html[data-theme=dark] [style$="background:#fff"]{background:#172033!important}
+html[data-theme=dark] [style*="color:#667;"],html[data-theme=dark] [style$="color:#667"]{color:#b2b2bd!important}
