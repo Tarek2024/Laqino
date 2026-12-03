@@ -25,6 +25,10 @@ void main() {
     expect(o.status, 'searching');
     expect(o.stops.length, 2);
     expect(o.deliveryCode, isNotNull);
+    expect(o.createdAt, greaterThan(0));
+    expect(o.courierName, isNull); // no courier yet
+    expect(LaqinoApi.cartReplyMinutesDefault, 30);
+    await api.cancelOrder(o.id); // leave no open order behind (the server caps them)
     expect(() => LaqinoApi(base: url).login('01090001001', 'wrong'), throwsA(isA<ApiError>()));
   }, skip: skip);
 
@@ -48,6 +52,7 @@ void main() {
     await cour.raw('POST', '/cart/courier/$oid/fare', {'fee': 30});
     var o = await cust.cartOrder(oid);
     expect(o.fareStatus, 'proposed'); expect(o.fee, 30);
+    expect(o.courierName, isNotNull); // assigned courier visible to the customer
     await cust.approveFare(oid);
     o = await cust.cartOrder(oid);
     expect(o.fareStatus, 'approved');

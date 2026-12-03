@@ -81,10 +81,13 @@ class CartOrder {
   final double? fee, referenceFee;
   final double itemsTotal;
   final String? dropoffText, deliveryCode;
+  final int createdAt; // epoch seconds (stops are created with the order)
+  final String? courierName, courierPhone; // set once a courier is assigned
   final List<CartStop> stops;
-  CartOrder(this.id, this.status, this.fareStatus, this.fee, this.referenceFee, this.itemsTotal, this.dropoffText, this.deliveryCode, this.stops);
+  CartOrder(this.id, this.status, this.fareStatus, this.fee, this.referenceFee, this.itemsTotal, this.dropoffText, this.deliveryCode, this.createdAt, this.courierName, this.courierPhone, this.stops);
   factory CartOrder.fromJson(Map j) => CartOrder(j['id'], j['status'], j['fare_status'] ?? 'none', (j['fee'] as num?)?.toDouble(),
-      (j['reference_fee'] as num?)?.toDouble(), (j['items_total'] as num? ?? 0).toDouble(), j['dropoff_text'], j['delivery_code'], [
+      (j['reference_fee'] as num?)?.toDouble(), (j['items_total'] as num? ?? 0).toDouble(), j['dropoff_text'], j['delivery_code'],
+      j['created_at'] ?? 0, j['courier']?['name'], j['courier']?['phone'], [
         for (final s in (j['stops'] ?? []))
           CartStop(s['id'], s['seq'], s['shop_id'], s['shop_name'] ?? '', s['stop_status'], s['reject_reason'])
       ]);
@@ -196,6 +199,10 @@ class LaqinoApi {
   Future<void> clearCart() => _call('POST', '/cart/clear', {});
   Future<Map> checkout(String dropoffText, String requestKey, {String? note}) =>
       _call('POST', '/cart/checkout', {'dropoff_text': dropoffText, 'request_key': requestKey, if (note != null) 'note': note}).then((r) => r as Map);
+  /// Minutes a shop has to reply before its stop auto-rejects. The server
+  /// setting (cart_stop_reply_minutes) is admin-only; the agreed default is
+  /// 30 and the server is authoritative for the actual auto-reject.
+  static const int cartReplyMinutesDefault = 30;
   Future<List<CartOrder>> cartOrders() async => [for (final j in (await _call('GET', '/cart/orders') as List)) CartOrder.fromJson(j)];
   Future<CartOrder> cartOrder(int id) async => CartOrder.fromJson(await _call('GET', '/cart/orders/$id'));
   /// The server needs the fare the customer saw ("fee") and answers 409 if it changed since.

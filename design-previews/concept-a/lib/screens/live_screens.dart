@@ -214,6 +214,9 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
   String? _err;
   Timer? _timer;
   bool _busy = false;
+  // Server-side reply window (cart_stop_reply_minutes) is an admin-only
+  // setting; the agreed default is 30 and the server auto-rejects on expiry.
+  static const int _replyMin = api.LaqinoApi.cartReplyMinutesDefault;
 
   @override
   void initState() {
@@ -221,6 +224,10 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
   }
+
+  /// Seconds left for a shop to reply before its stop auto-rejects.
+  int _stopSecondsLeft(api.CartOrder o) =>
+      o.createdAt + _replyMin * 60 - DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
   @override
   void dispose() {
@@ -314,6 +321,27 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                       Text(o.deliveryCode!, style: t(30, weight: FontWeight.w900, color: AppColors.navy)),
                     ])),
                   const SizedBox(height: 10),
+                  if (o.courierName != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: AppCard(
+                          child: Row(children: [
+                        const IconTile(
+                            icon: Icons.delivery_dining_outlined,
+                            from: AppColors.orange,
+                            to: AppColors.orangeDark,
+                            size: 48),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(o.courierName!, style: t(14, weight: FontWeight.w800)),
+                            if (o.courierPhone != null)
+                              Text(o.courierPhone!, style: t(12, color: AppColors.muted)),
+                          ]),
+                        ),
+                        Text('المندوب', style: t(12, weight: FontWeight.w700, color: AppColors.muted)),
+                      ])),
+                    ),
                   _fareCard(o),
                   const SizedBox(height: 10),
                   Text('المحلات', style: t(14, weight: FontWeight.w800, color: AppColors.navy)),
@@ -328,6 +356,14 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                           Expanded(child: Text(s.shopName, style: t(14, weight: FontWeight.w800))),
                           Text(st.label, style: t(12, weight: FontWeight.w800, color: st.color)),
                         ]),
+                        if (!done && s.stopStatus == 'new') ...[
+                          const SizedBox(height: 4),
+                          Text(
+                              _stopSecondsLeft(o) > 0
+                                  ? 'يفاضل للمحل ~${_stopSecondsLeft(o) ~/ 60 + 1} دقيقة يرد وإلا بيتقفل تلقائي'
+                                  : 'انتهت مهلة رد المحل — بيتقفل تلقائي',
+                              style: t(12, color: AppColors.muted)),
+                        ],
                         if (st == OrderStatus.rejected) ...[
                           const SizedBox(height: 4),
                           Text('${s.rejectReason ?? 'المحل اعتذر'} — الأجرة زي ما هي والأصناف دي اتشالت.',

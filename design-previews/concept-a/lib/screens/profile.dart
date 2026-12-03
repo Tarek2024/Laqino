@@ -137,6 +137,11 @@ class _ProfileTabState extends State<ProfileTab> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
               child: AppCard(
                 onTap: () {
+                  if (live.active) {
+                    showAppSnack(context, 'تتبع طلباتك المباشرة من صفحة السلة',
+                        icon: Icons.local_shipping_outlined);
+                    return;
+                  }
                   if (n.$1 == 'دليفري في الطريق') {
                     Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => const TrackingPage()));

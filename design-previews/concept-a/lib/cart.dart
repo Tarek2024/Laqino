@@ -167,6 +167,13 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drop demo lines (itemId 0: market ads + demo menu items) on live login,
+  /// so the live checkout never sends a line the server does not know.
+  void dropDemoLines() {
+    _lines.removeWhere((_, l) => l.itemId == 0);
+    notifyListeners();
+  }
+
   void clear() {
     _lines.clear();
     _shopStatus.clear();

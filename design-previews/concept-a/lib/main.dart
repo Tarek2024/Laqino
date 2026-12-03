@@ -128,7 +128,10 @@ class _RootShellState extends State<RootShell> {
   @override
   Widget build(BuildContext context) {
     if (!_loggedIn) {
-      return LoginScreen(onLogin: () => setState(() => _loggedIn = true));
+      return LoginScreen(onLogin: () {
+        _cart.dropDemoLines(); // demo lines (itemId 0) must not reach live checkout
+        setState(() => _loggedIn = true);
+      });
     }
 
     final tabs = [

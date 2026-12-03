@@ -183,6 +183,12 @@ class _HomeTabState extends State<HomeTab> {
   void _bannerTap(String target) {
     switch (target) {
       case 'restaurant':
+        // In live mode there is no single default restaurant: go to the
+        // live shops list instead of the demo pizza page.
+        if (live.active) {
+          widget.onGoToTab(1);
+          return;
+        }
         Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => RestaurantPage(cart: widget.cart)));
       case 'market':
