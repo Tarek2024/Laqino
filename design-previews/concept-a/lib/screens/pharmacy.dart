@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data.dart';
+import '../live.dart';
 import '../theme.dart';
 
 /// Screen 5 — Pharmacy & care, rebuilt per the owner's reference:
@@ -8,12 +9,175 @@ import '../theme.dart';
 /// status badges, nearby pharmacies, then the Rx offers.
 /// v1: doctor cards are DISPLAY ONLY (name, spec, rating, fee, status) —
 /// no booking buttons, no booking navigation on tap.
-class PharmacyTab extends StatelessWidget {
+class PharmacyTab extends StatefulWidget {
   const PharmacyTab({super.key});
 
   @override
+  State<PharmacyTab> createState() => _PharmacyTabState();
+}
+
+class _PharmacyTabState extends State<PharmacyTab> {
+  @override
+  void initState() {
+    super.initState();
+    if (live.active) {
+      live.loadPharmacy().then((_) {
+        if (mounted) setState(() {});
+      }).catchError((_) {});
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (live.active) {
+      try {
+        await live.loadPharmacy();
+      } catch (_) {}
+    } else {
+      await Future.delayed(const Duration(milliseconds: 600));
+    }
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  static const _stageLabels = {
+    'review': 'بانتظار مراجعة الإدارة',
+    'at_pharmacies': 'عند الصيدليات',
+    'quoted': 'وصلت ردود',
+    'completed': 'اكتملت',
+    'closed': 'مغلقة',
+  };
+
+  static const _statusLabels = {
+    'available': 'متوفر',
+    'unavailable': 'غير متوفر',
+    'needs_confirmation': 'محتاج تأكيد',
+  };
+
+  /// Live prescriptions + their approved offers, one block per prescription.
+  List<Widget> _liveRxBlocks() {
+    if (live.prescriptions.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+          child: AppCard(
+            child: Row(
+              children: [
+                const Icon(Icons.receipt_long_outlined,
+                    color: AppColors.muted, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                      'مفيش روشتات لسه — ارفع روشتتك من موقع لقينو وهتظهر عروض الصيدليات هنا',
+                      style: caption),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    return [
+      for (final rx in live.prescriptions) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+          child: Text('روشتة #${rx.id} — ${_stageLabels[rx.stage] ?? rx.stage}',
+              style: t(12, weight: FontWeight.w700, color: AppColors.muted)),
+        ),
+        if (rx.offers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+            child: AppCard(
+              child: Text('لسه مفيش ردود معتمدة على الروشتة دي',
+                  style: caption),
+            ),
+          ),
+        for (final o in rx.offers)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+            child: AppCard(
+              child: Row(
+                children: [
+                  const IconTile(
+                      icon: Icons.local_pharmacy_outlined,
+                      from: Color(0xFF0EA5E9),
+                      to: Color(0xFF0369A1),
+                      size: 56),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: Text(o.pharmacy, style: titleSm)),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: o.status == 'available'
+                                    ? AppColors.greenSoft
+                                    : AppColors.line,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                  _statusLabels[o.status] ?? o.status,
+                                  style: t(11,
+                                      weight: FontWeight.w800,
+                                      color: o.status == 'available'
+                                          ? AppColors.green
+                                          : AppColors.muted)),
+                            ),
+                          ],
+                        ),
+                        if (o.note.isNotEmpty) Text(o.note, style: caption),
+                        const SizedBox(height: 4),
+                        if (o.price != null)
+                          Row(
+                            children: [
+                              priceText(o.price!.round(),
+                                  size: 15, color: AppColors.orange),
+                              const SizedBox(width: 6),
+                              Text('سعر الدواء', style: caption),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 38,
+                    child: FilledButton(
+                      onPressed: o.status == 'available'
+                          ? () => showAppSnack(context,
+                              'طلب التوصيل من الصيدلية هيتوصل في الدفعة الجاية',
+                              icon: Icons.local_shipping_outlined)
+                          : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.orange,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text('اختر العرض',
+                          style: t(12,
+                              weight: FontWeight.w800, color: Colors.white)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ];
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ListView(
+    return RefreshIndicator(
+      color: AppColors.orange,
+      onRefresh: _refresh,
+      child: ListView(
       padding: EdgeInsets.zero,
       children: [
         // Light header (per the owner's 4th reference): navy title on the
@@ -97,7 +261,11 @@ class PharmacyTab extends StatelessWidget {
                 SizedBox(
                   height: 44,
                   child: FilledButton(
-                    onPressed: () => showAppSnack(context, 'تم اختيار الروشتة',
+                    onPressed: () => showAppSnack(
+                        context,
+                        live.active
+                            ? 'رفع الروشتة بالكاميرا لسه مش متوصل — ارفعها من موقع لقينو وهتظهر عروضها هنا'
+                            : 'تم اختيار الروشتة',
                         icon: Icons.check_circle_outlined),
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white,
@@ -304,77 +472,80 @@ class PharmacyTab extends StatelessWidget {
           child: SectionHeader(title: 'عروض الصيدليات على روشتتك'),
         ),
         const SizedBox(height: 12),
-        ...pharmacyOffers.map((p) => Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-              child: AppCard(
-                child: Row(
-                  children: [
-                    const IconTile(
-                        icon: Icons.local_pharmacy_outlined,
-                        from: Color(0xFF0EA5E9),
-                        to: Color(0xFF0369A1),
-                        size: 56),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                  child: Text(p.name, style: titleSm)),
-                              Row(
-                                children: [
-                                  const Icon(Icons.star_outlined,
-                                      size: 14, color: AppColors.amber),
-                                  Text(' ${p.rating}',
-                                      style: t(12,
-                                          weight: FontWeight.w800)),
-                                ],
-                              ),
-                            ],
-                          ),
-                          Text('${p.area} • ${p.time}', style: caption),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              priceText(p.price,
-                                  size: 15, color: AppColors.orange),
-                              const SizedBox(width: 6),
-                              Text('شامل التوصيل', style: caption),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      height: 38,
-                      child: FilledButton(
-                        onPressed: () => showAppSnack(
-                            context, 'تم اختيار عرض ${p.name}',
-                            icon: Icons.check_circle_outlined),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.orange,
-                          foregroundColor: Colors.white,
-                          padding:
-                              const EdgeInsets.symmetric(horizontal: 12),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+        if (live.active) ..._liveRxBlocks(),
+        if (!live.active)
+          ...pharmacyOffers.map((p) => Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      const IconTile(
+                          icon: Icons.local_pharmacy_outlined,
+                          from: Color(0xFF0EA5E9),
+                          to: Color(0xFF0369A1),
+                          size: 56),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                    child: Text(p.name, style: titleSm)),
+                                Row(
+                                  children: [
+                                    const Icon(Icons.star_outlined,
+                                        size: 14, color: AppColors.amber),
+                                    Text(' ${p.rating}',
+                                        style: t(12,
+                                            weight: FontWeight.w800)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            Text('${p.area} • ${p.time}', style: caption),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                priceText(p.price,
+                                    size: 15, color: AppColors.orange),
+                                const SizedBox(width: 6),
+                                Text('شامل التوصيل', style: caption),
+                              ],
+                            ),
+                          ],
                         ),
-                        child: Text('اختر العرض',
-                            style: t(12,
-                                weight: FontWeight.w800,
-                                color: Colors.white)),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 38,
+                        child: FilledButton(
+                          onPressed: () => showAppSnack(
+                              context, 'تم اختيار عرض ${p.name}',
+                              icon: Icons.check_circle_outlined),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.orange,
+                            foregroundColor: Colors.white,
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text('اختر العرض',
+                              style: t(12,
+                                  weight: FontWeight.w800,
+                                  color: Colors.white)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            )),
+              )),
         const SizedBox(height: 110),
       ],
+    ),
     );
   }
 

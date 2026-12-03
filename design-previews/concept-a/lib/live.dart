@@ -55,6 +55,9 @@ class Live extends ChangeNotifier {
       try {
         await loadMarket();
       } catch (_) {}
+      try {
+        await loadPharmacy();
+      } catch (_) {}
       notifyListeners();
       return null;
     } catch (e) {
@@ -123,6 +126,14 @@ class Live extends ChangeNotifier {
               photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
         }()
     ];
+    notifyListeners();
+  }
+
+  /// The customer's own prescriptions with admin-approved pharmacy offers.
+  List<api.Prescription> prescriptions = [];
+
+  Future<void> loadPharmacy() async {
+    prescriptions = await client.prescriptions();
     notifyListeners();
   }
 

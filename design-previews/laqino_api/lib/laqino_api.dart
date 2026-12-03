@@ -108,6 +108,31 @@ class Listing {
       j['category_id'], j['region_id'], j['seller'] ?? '', [for (final x in (j['images'] ?? [])) x as int]);
 }
 
+class RxOffer {
+  final int providerId;
+  final String pharmacy, status;
+  final double? price;
+  final String note;
+  final int updatedAt;
+  final int? deliveryOrderId;
+  RxOffer(this.providerId, this.pharmacy, this.status, this.price, this.note, this.updatedAt, this.deliveryOrderId);
+  factory RxOffer.fromJson(Map j) => RxOffer(j['provider_id'], j['pharmacy'] ?? '', j['status'] ?? '',
+      (j['price'] as num?)?.toDouble(), j['note'] ?? '', j['updated_at'] ?? 0, j['delivery_order_id']);
+}
+
+class Prescription {
+  final int id;
+  final String kind, status, note, stage, aggregateStatus;
+  final int createdAt;
+  final List<int> imageIds;
+  final List<RxOffer> offers; // admin-approved pharmacy replies only (what the customer may see)
+  Prescription(this.id, this.kind, this.status, this.note, this.createdAt, this.stage, this.aggregateStatus, this.imageIds, this.offers);
+  factory Prescription.fromJson(Map j) => Prescription(j['id'], j['kind'] ?? 'rx', j['status'] ?? '', j['note'] ?? '',
+      j['created_at'] ?? 0, j['stage'] ?? '', j['aggregate_status'] ?? '',
+      [for (final x in (j['images'] ?? [])) x as int],
+      [for (final x in (j['responses'] ?? [])) RxOffer.fromJson(x)]);
+}
+
 class LaqinoApi {
   final String base;
   final http.Client _c;
@@ -160,6 +185,10 @@ class LaqinoApi {
     final qs = <String, String>{'limit': '$limit', if (categoryId != null) 'category_id': '$categoryId', if (q != null && q.isNotEmpty) 'q': q};
     return [for (final j in (await _call('GET', '/listings?${Uri(queryParameters: qs).query}') as List)) Listing.fromJson(j)];
   }
+
+  // ---- pharmacy (prescriptions): the customer's own prescriptions + approved offers
+  String prescriptionImageUrl(int fileId) => '$base/api/files/$fileId';
+  Future<List<Prescription>> prescriptions() async => [for (final j in (await _call('GET', '/medical/prescriptions') as List)) Prescription.fromJson(j)];
 
   // ---- cart (needs feature/cart-multishop with cart_enabled=1)
   Future<Cart> cart() async => Cart.fromJson(await _call('GET', '/cart'));

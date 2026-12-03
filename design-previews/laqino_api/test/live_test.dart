@@ -67,4 +67,16 @@ void main() {
     expect(l.first.imageIds, isNotEmpty);
     expect(api.listingImageUrl(l.first.id, l.first.imageIds.first), contains('/api/listings/'));
   }, skip: skip);
+
+  test('pharmacy: prescriptions with approved offers', () async {
+    final api = LaqinoApi(base: url);
+    await api.login('01090001001', 'test1234');
+    final rx = await api.prescriptions();
+    expect(rx, isNotEmpty);
+    final first = rx.first;
+    expect(first.offers.length, greaterThanOrEqualTo(2));
+    expect(first.offers.first.pharmacy, isNotEmpty);
+    expect(first.offers.first.price, greaterThan(0));
+    expect(first.stage, isNotEmpty);
+  }, skip: skip);
 }
