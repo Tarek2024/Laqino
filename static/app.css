@@ -995,3 +995,5 @@ body.app .rri li{display:flex;justify-content:space-between;gap:10px;padding:7px
 body.app .rrm{margin:10px 0;padding:12px;border-radius:14px;background:#fff7ec;border:1px solid #f6d9b0}
 body.app .rrm b{display:block;color:#9a5300;margin-bottom:4px}body.app .rrm small{display:block;color:#5b6577;line-height:1.6}
 body.app .rrb{display:flex;gap:8px;margin-top:10px}body.app .rrb button{flex:1;margin:0}
+body.app .rrw{cursor:pointer}body.app .rrw .rrh{display:flex;justify-content:space-between;align-items:center}
+body.app .rre{border-inline-start-color:#c0392b}
