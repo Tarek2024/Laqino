@@ -105,11 +105,11 @@ class _LiveCartPageState extends State<LiveCartPage> {
                     Expanded(child: Text(l.name, style: t(13, weight: FontWeight.w700))),
                     IconButton(
                         icon: const Icon(Icons.remove_circle_outline, size: 20),
-                        onPressed: () => cart.setQty(l.name, l.qty - 1)),
+                        onPressed: () => cart.setQty(l.name, l.qty - 1, shopId: l.shopId)),
                     Text('${l.qty}', style: t(14, weight: FontWeight.w800)),
                     IconButton(
                         icon: const Icon(Icons.add_circle_outline, size: 20),
-                        onPressed: () => cart.setQty(l.name, l.qty + 1)),
+                        onPressed: () => cart.setQty(l.name, l.qty + 1, shopId: l.shopId)),
                     SizedBox(width: 56, child: priceText(l.price * l.qty, size: 13)),
                   ]),
                 )),

@@ -10,6 +10,9 @@ import 'data.dart';
 class Live extends ChangeNotifier {
   api.LaqinoApi client = api.LaqinoApi();
   bool active = false; // true after a successful real login
+  String? userName;
+  String? userPhone;
+  int? userRegionId;
   String baseUrl = api.kApiBase;
   static const _kUrl = 'api_base_override';
 
@@ -42,6 +45,12 @@ class Live extends ChangeNotifier {
     try {
       await client.login(phone.trim(), password);
       active = true;
+      try {
+        final me = await client.me();
+        userName = me['name'] as String?;
+        userPhone = me['phone'] as String?;
+        userRegionId = me['region_id'] as int?;
+      } catch (_) {}
       await loadShops();
       notifyListeners();
       return null;

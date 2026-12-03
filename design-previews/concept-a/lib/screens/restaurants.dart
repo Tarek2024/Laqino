@@ -454,7 +454,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     return ListenableBuilder(
       listenable: widget.cart,
       builder: (_, __) {
-        final qty = widget.cart.qtyOf(m.name);
+        final qty = widget.cart.qtyOf(m.name, shopId: widget.restaurant.id);
         if (qty == 0) {
           return Material(
             color: Colors.transparent,
@@ -502,7 +502,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               IconButton(
                 icon: const Icon(Icons.add_outlined, size: 16),
                 color: AppColors.orange,
-                onPressed: () => widget.cart.setQty(m.name, qty + 1),
+                onPressed: () => widget.cart.setQty(m.name, qty + 1, shopId: widget.restaurant.id),
                 constraints:
                     const BoxConstraints(minWidth: 28, minHeight: 34),
                 padding: EdgeInsets.zero,
@@ -511,7 +511,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               IconButton(
                 icon: const Icon(Icons.remove_outlined, size: 16),
                 color: AppColors.orange,
-                onPressed: () => widget.cart.setQty(m.name, qty - 1),
+                onPressed: () => widget.cart.setQty(m.name, qty - 1, shopId: widget.restaurant.id),
                 constraints:
                     const BoxConstraints(minWidth: 28, minHeight: 34),
                 padding: EdgeInsets.zero,

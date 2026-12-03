@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
+import '../live.dart';
 import '../theme.dart';
 import 'cart_page.dart';
 import 'restaurants.dart';
@@ -80,7 +81,20 @@ class _HomeTabState extends State<HomeTab> {
 
   Future<void> _refresh() async {
     setState(() => _loading = true);
-    await Future.delayed(const Duration(milliseconds: 900));
+    if (live.active) {
+      try {
+        await live.loadShops();
+      } catch (_) {
+        if (mounted) {
+          setState(() => _loading = false);
+          showAppSnack(context, 'تعذّر تحديث الرئيسية من السيرفر',
+              icon: Icons.error_outline);
+        }
+        return;
+      }
+    } else {
+      await Future.delayed(const Duration(milliseconds: 900));
+    }
     if (!mounted) return;
     setState(() => _loading = false);
     showAppSnack(context, 'تم تحديث الرئيسية',
@@ -309,7 +323,7 @@ class _HomeTabState extends State<HomeTab> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('أهلاً بك، محمد',
+                  Text('أهلاً بك، ${live.active ? (live.userName ?? '') : 'محمد'}',
                       style: t(20,
                           weight: FontWeight.w800, color: AppColors.navy)),
                   Text('اطلب اللي نفسك فيه من مكان واحد',

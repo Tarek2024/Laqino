@@ -104,7 +104,10 @@ class CartModel extends ChangeNotifier {
 
   bool get canConfirm => feeAccepted && _lines.isNotEmpty;
 
-  int qtyOf(String name) => _lines[name]?.qty ?? 0;
+  /// Lines are keyed by shop + item (two shops may sell an item with the same name).
+  static String _k(int shopId, String name) => '$shopId|$name';
+
+  int qtyOf(String name, {int shopId = 0}) => _lines[_k(shopId, name)]?.qty ?? 0;
 
   void acceptFee() {
     feeAccepted = true;
@@ -112,9 +115,9 @@ class CartModel extends ChangeNotifier {
   }
 
   void add(MenuItem item, {String shop = 'بيتزا كينج', int shopId = 0}) {
-    final line = _lines[item.name];
+    final line = _lines[_k(shopId, item.name)];
     if (line == null) {
-      _lines[item.name] = CartLine(item.name, item.description, item.price,
+      _lines[_k(shopId, item.name)] = CartLine(item.name, item.description, item.price,
           icon: item.icon, from: item.from, to: item.to,
           photo: item.images.isEmpty ? null : item.images.first,
           shop: shop, shopId: shopId, itemId: item.id);
@@ -125,9 +128,9 @@ class CartModel extends ChangeNotifier {
   }
 
   void addAd(MarketAd ad) {
-    final line = _lines[ad.title];
+    final line = _lines[_k(0, ad.title)];
     if (line == null) {
-      _lines[ad.title] = CartLine(ad.title, ad.cat, ad.price,
+      _lines[_k(0, ad.title)] = CartLine(ad.title, ad.cat, ad.price,
           icon: ad.icon, from: ad.from, to: ad.to,
           photo: ad.photo, shop: 'السوق');
     } else {
@@ -136,11 +139,11 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setQty(String name, int qty) {
+  void setQty(String name, int qty, {int shopId = 0}) {
     if (qty <= 0) {
-      _lines.remove(name);
+      _lines.remove(_k(shopId, name));
     } else {
-      _lines[name]!.qty = qty;
+      _lines[_k(shopId, name)]!.qty = qty;
     }
     notifyListeners();
   }
@@ -155,7 +158,7 @@ class CartModel extends ChangeNotifier {
     _shopStatus.clear();
     _replyMinutes.clear();
     for (final l in DemoOrder.demoLines) {
-      _lines[l.$1] = CartLine(l.$1, l.$2, l.$3,
+      _lines[_k(0, l.$1)] = CartLine(l.$1, l.$2, l.$3,
           qty: l.$4, photo: l.$6, shop: l.$5);
     }
     _shopStatus.addAll(DemoOrder.demoShopStatuses);
