@@ -347,7 +347,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('form[data-cf]')
  const fn=FORM[k];if(fn)Promise.resolve(fn(f,sub)).catch(x=>_fail(x))});
 const R={metrics:rMetrics,invites:rInvites,idqueue:rIdq,members:rMembers,areas:rAreas,pickup:rPickup,requests:rRequests,reports:rReports,titles:rTitles,trust:rTrust,fees:rFees,fund:rFund,templates:rTemplates,settings:rSettings,audit:rAudit,team:rTeam};
 async function open(tab){if(!CTABS[tab])return;S.tab=tab;await detectRole();
- qsa('nav button[data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k==tab||b.dataset.k=='c_'+tab)});
+ qsa('nav button[data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k=='c_'+tab)});
  try{await R[tab]()}catch(e){_fail(e)}}
 async function badges(){try{const m=await _api(P+'/metrics');const c=m.counters||m;const o={};if(c.id_pending)o.idqueue=c.id_pending;const rv=(c.requests&&c.requests.review)??c.requests_review;if(rv)o.requests=rv;if(c.reports_open)o.reports=c.reports_open;if(c.appeals_open)o.reports=(o.reports||0)+c.appeals_open;return o}catch(e){return{}}}
 let installed=false;

@@ -76,3 +76,19 @@ header.adm-top .lqn-b{background:var(--navy)!important;color:#fff!important;box-
 header.adm-top .lqn-c{border-color:#fff}
 header.adm-top{flex-wrap:nowrap}
 @media(max-width:860px){header.adm-top{padding:8px 10px!important;gap:8px}header.adm-top>img{display:none}header.adm-top b:not(#pendCount){font-size:.95rem;white-space:nowrap}}
+
+/* شاشات الموبايل الضيقة (حتى 480px): عمود واحد مرتب، أكورديون بمجموعات، بلا أي سحب أفقي. المجموعة النشطة مفتوحة افتراضيًا */
+.nav-chev{display:none}
+@media(max-width:480px){
+ #app>nav{flex-direction:column;align-items:stretch;gap:2px;overflow-x:hidden;overflow-y:visible;padding:6px 10px 10px;width:100%}
+ #app>nav .nav-group{min-width:0;width:100%;flex:none;margin:0}
+ #app>nav .nav-title{cursor:pointer;min-height:44px;padding:10px 8px;font-size:.88rem;color:#DCE6F5;border-radius:12px;white-space:normal}
+ #app>nav .nav-title:hover{background:rgba(255,255,255,.07)}
+ #app>nav .nav-title span{flex:1;min-width:0}
+ .nav-chev{display:inline-block;width:8px;height:8px;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s;margin-inline-end:4px;flex:none}
+ #app>nav .nav-group.open .nav-chev{transform:rotate(-135deg)}
+ #app>nav .nav-group:not(.open) button{display:none}
+ #app>nav .nav-group.open button{display:flex;width:100%;white-space:normal;text-align:start;min-height:44px}
+ #app>nav .nl{white-space:normal;overflow:visible}
+ .adm-crumb{padding:10px 12px 0}
+}

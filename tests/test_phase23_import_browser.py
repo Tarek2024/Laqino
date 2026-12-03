@@ -10,6 +10,13 @@ _T = tempfile.mkdtemp(prefix="lq23b-"); os.environ["LAQINO_DB"] = _T + "/t.db"; 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server
 from http.server import ThreadingHTTPServer
+
+def _nv(pg, sel):
+    # mobile nav is an accordion: open the button's group before clicking
+    pg.locator(sel).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}")
+    pg.click(sel)
+
+
 server.init("01000000000", "AdminPass123")
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
 BASE = "http://127.0.0.1:%d" % srv.server_address[1]
@@ -23,7 +30,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(BASE + "/admin.html"); pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click("#app button"); pg.wait_for_selector("nav")
     for tab, label in (("doctors", "الأطباء"), ("labs", "المعامل")):
-        pg.click("nav button[data-k=%s]" % tab); pg.wait_for_selector("#impcard", timeout=8000)
+        _nv(pg, "nav button[data-k=%s]" % tab); pg.wait_for_selector("#impcard", timeout=8000)
         ok("[%s] import card appended under the existing screen" % tab, pg.locator("#impcard").count() == 1 and pg.locator("#v .card").count() >= 2)
         ok("[%s] original add form still there" % tab, pg.locator("#v input[placeholder^='اسم']").count() >= 1)
     with pg.expect_download() as d: pg.click("text=تنزيل نموذج Excel")

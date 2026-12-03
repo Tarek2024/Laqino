@@ -12,6 +12,13 @@ os.environ["LAQINO_DB"] = os.path.join(_TMP, "test.db"); os.environ["LAQINO_UPLO
 import server
 assert os.path.realpath(server.DB).startswith(os.path.realpath(_TMP)) and os.path.realpath(server.UP).startswith(os.path.realpath(_TMP)), "ISOLATION BROKEN: refusing to run"
 from http.server import ThreadingHTTPServer
+
+def _nv(pg, sel):
+    # mobile nav is an accordion: open the button's group before clicking
+    pg.locator(sel).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}")
+    pg.click(sel)
+
+
 server.init("01000000000", "AdminPass123")
 _srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
 BASE = "http://127.0.0.1:%d" % _srv.server_address[1]; SH = os.environ.get("LAQINO_SHOTS"); T = tempfile.mkdtemp()
@@ -43,7 +50,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append("ADMIN " + str(e) + " | " + str(getattr(e, "stack", ""))[:300])); pg.on("dialog", lambda d: d.accept())
     # ---------------- الإدارة ----------------
     pg.goto(BASE + "/admin.html"); pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click('button:has-text("دخول")'); pg.wait_for_selector("nav button")
-    pg.click('nav button:has-text("الأطباء والتخصصات")'); pg.wait_for_selector("#dn")
+    _nv(pg, 'nav button:has-text("الأطباء والتخصصات")'); pg.wait_for_selector("#dn")
     ok("doctor form shows an empty-photo placeholder and no remove button", pg.locator("#dpv .phe").count() == 1 and pg.locator("#dpx").is_hidden())
     pg.set_input_files("#dpf", bad); pg.wait_for_timeout(200)
     ok("text file rejected with a clear Arabic error", "غير مدعوم" in pg.inner_text("#err") and pg.locator("#dpv img").count() == 0)
@@ -69,12 +76,12 @@ with sync_playwright() as p:
     with urllib.request.urlopen(BASE + pub2["photo_url"]) as r: size2 = Image.open(io.BytesIO(r.read())).size
     ok("photo replaced (new URL, portrait 675x900) and published state kept", pub2["photo_url"] != pub["photo_url"] and size2 == (675, 900) and [x for x in d2 if x["id"] == nd["id"]][0]["is_published"] == 1 and pub2["clinic_name"] == "عيادة الأمل")
     # المعامل
-    pg.click('nav button:has-text("المعامل")'); pg.wait_for_selector("#lbn"); pg.set_input_files("#lpf", logo); pg.wait_for_selector("#lpv img")
+    _nv(pg, 'nav button:has-text("المعامل")'); pg.wait_for_selector("#lbn"); pg.set_input_files("#lpf", logo); pg.wait_for_selector("#lpv img")
     pg.fill("#lbn", "معمل النور للتحاليل"); pg.fill("#lba", "شارع الجمهورية"); pg.fill("#lbp", "0473555555"); pg.fill("#lbt", "سكر، دهون، وظائف كبد")
     pg.click('#v button:has-text("إضافة")'); pg.wait_for_selector("img.th")
     nl = [x for x in call("GET", "/admin/labs", None, at)[1] if x["name_ar"] == "معمل النور للتحاليل"][0]; ok("lab saved with logo", nl["photo_file_id"] and "بنجاح" in pg.inner_text("#err"))
     call("POST", f"/admin/labs/{nl['id']}/publish", {"published": True}, at)
-    pg.reload(); pg.wait_for_selector("nav button"); pg.click('nav button:has-text("المعامل")'); pg.wait_for_selector("img.th"); pg.click(f'button[onclick="el({nl["id"]})"]'); pg.wait_for_selector("#lpv img")
+    pg.reload(); pg.wait_for_selector("nav button"); _nv(pg, 'nav button:has-text("المعامل")'); pg.wait_for_selector("img.th"); pg.click(f'button[onclick="el({nl["id"]})"]'); pg.wait_for_selector("#lpv img")
     pg.click("#lpx"); ok("remove button clears preview and explains", pg.locator("#lpv .phe").count() == 1 and "ستُزال" in pg.inner_text("#lpm"))
     pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
     ok("lab photo removed on save; data kept", call("GET", f"/labs/{nl['id']}")[1]["photo_url"] is None and call("GET", f"/labs/{nl['id']}")[1]["tests"] == "سكر، دهون، وظائف كبد")
