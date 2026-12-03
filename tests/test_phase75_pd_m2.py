@@ -27,6 +27,7 @@ for t, u in ((c1, u1), (c2, u2)):
 for tp in call("GET", "/admin/topups", None, at)[1]: call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
 for t in (c1, c2): call("POST", "/courier/online", {"online": True}, t)
 call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at)
+sql("UPDATE providers SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 mk = lambda t=ph, **x: call("POST", "/provider/delivery-request", x, t)
 cord = lambda t, oid: ([o for o in call("GET", "/courier/orders", None, t)[1] if o["id"] == oid] or [None])[0]
 mine = lambda oid, t=ph: ([o for o in call("GET", "/provider/delivery-requests", None, t)[1]["items"] if o["id"] == oid] or [None])[0]

@@ -38,6 +38,7 @@ for bad in ({"enabled": "yes"}, {"enabled": True, "commission": -1}, {"enabled":
 ok("request refused while off", mk()[0] == 403 and sql("SELECT COUNT(*) FROM delivery_orders")[0][0] == 0)
 ok("list shows enabled=false", call("GET", "/provider/delivery-requests", None, ph)[1] == {"enabled": False, "late_minutes": 45, "items": []})
 ok("admin enables (free)", call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at)[1] == {"enabled": True, "commission": 0.0, "late_minutes": 45})
+sql("UPDATE providers SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 
 # ---- 2) الصلاحيات: صيدلية معتمدة فقط
 ok("customer cannot request", call("POST", "/provider/delivery-request", {}, cust)[0] == 403)

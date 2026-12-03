@@ -42,6 +42,9 @@ def _best_effort_push(key, uid):
 def install(c):
     """جدول الربط + إشعار المحل بطلب العميل. آمن للتكرار؛ يُستدعى بعد shops.install (الذي يعيد كتابة triggers ntf_shop_)."""
     c.executescript(SCHEMA)
+    try: c.execute("ALTER TABLE shops ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 0")  # زر «اطلب مندوب» لكل محل على حدة: مقفول افتراضيًا ويفتحه الأدمن (قرار المالك)
+    except sqlite3.OperationalError as e:
+        if "duplicate column name" not in str(e).lower(): raise
     cols = {r[1] for r in c.execute("PRAGMA table_info(shop_delivery_links)")}  # م85 (phase-85): دورة المحل (new→accepted→ready) في أعمدة جديدة هنا فقط؛ حالات delivery_orders لا تتغيّر. ترحيل idempotent بلا حذف شيء
     for col, ddl in (("shop_status", "TEXT NOT NULL DEFAULT 'new'"), ("shop_accepted_at", "INTEGER"), ("shop_ready_at", "INTEGER")):
         if col not in cols: c.execute("ALTER TABLE shop_delivery_links ADD COLUMN %s %s" % (col, ddl))
@@ -89,7 +92,8 @@ def handle(h, c, u, method, path, q):
     mo = re.fullmatch(r"/api/owner/shops/(\d{1,9})/(delivery-request|delivery-requests|orders)(?:/(\d{1,9})/(reject|accept|ready))?", path)
     mc = re.fullmatch(r"/api/shops/(\d{1,9})/(menu|order)", path)
     md = re.fullmatch(r"/api/owner/shops/(\d{1,9})/delivery-requests/(\d{1,9})/delivered", path)  # م79: «تم التسليم» يدويًا من المحل (مثل الصيدلية)
-    if path != "/api/admin/shop-delivery" and not mo and not mc and not md: return False
+    ts = re.fullmatch(r"/api/admin/shop-delivery/(\d{1,9})/toggle", path)  # تفعيل الزر لكل محل على حدة (قرار المالك)
+    if path != "/api/admin/shop-delivery" and not ts and not mo and not mc and not md: return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
     audit = lambda act, tgt, det=None: _H["audit"](c, u["id"], act, tgt, det)
@@ -116,6 +120,17 @@ def handle(h, c, u, method, path, q):
             c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, x))
         audit("settings.shop_delivery", None, {"enabled": en, "commission": comm, "late_minutes": late_minutes(c)}); c.commit()
         return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c)})
+
+    # ---- الإدارة: تفعيل الزر لكل محل على حدة؛ المفتاح العام يظل سيد الموقف
+    if ts:
+        if method != "POST": return False
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
+        en = h.body().get("enabled")
+        if not isinstance(en, bool): return err(400, "قيمة التفعيل غير صالحة")
+        if not c.execute("UPDATE shops SET delivery_enabled=? WHERE id=?", (1 if en else 0, int(ts[1]))).rowcount: return err(404, "غير موجود")
+        audit("shop.delivery_toggle", ts[1], {"enabled": en}); c.commit()
+        return ok({"ok": True, "delivery_enabled": en})
 
     # ---- العميل: قائمة أصناف المحل (نص فقط) وطلب من المحل
     if mc:
@@ -301,7 +316,7 @@ def handle(h, c, u, method, path, q):
             r = pd.timing(dict(r), now, lm, s["owner_id"])
             if r.get("delivered_by") == "pharmacy": r["delivered_by"] = "shop"
             rows.append(r)
-        return ok({"enabled": on, "late_minutes": lm, "items": rows})
+        return ok({"enabled": on and bool(s["delivery_enabled"]), "late_minutes": lm, "items": rows})  # الزر يظهر فقط لو المفتاح العام وعلم المحل مفعّلان معًا
     if what == "orders" and not mo[4]:
         rows = []  # م84: اسم/رقم المندوب يظهران للمحل فور القبول (قبل موافقة العميل على الأجرة)
         for r in c.execute(
@@ -337,6 +352,7 @@ def handle(h, c, u, method, path, q):
         return ok({"status": "cancelled"})
     # POST delivery-request: ضغطة واحدة — بلا أجرة ولا تفاصيل؛ عنوان العميل اختياري (نفس منطق الصيدلية)
     if not on: return err(403, "طلب المندوب من المحل غير مفعّل حاليًا")
+    if not s["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لهذا المحل — راجع الإدارة لتفعيله")  # قرار المالك: التفعيل لكل محل على حدة
     d = h.body(); rid = s["region_id"]
     if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): return err(400, "منطقة المحل غير مفعّلة — راجع الإدارة لتفعيلها")  # لا منطقة افتراضية: نوقف برسالة صريحة بدل الافتراض
     rk = str(d.get("request_key", "")).strip()[:64] or None

@@ -51,6 +51,7 @@ for bad in ({"enabled": "yes"}, {"enabled": True, "commission": -1}, {"enabled":
 ok("both directions refused while off", pk(S1)[0] == 403 and ordr(**GOOD)[0] == 403 and sql("SELECT COUNT(*) FROM delivery_orders")[0][0] == 0)
 ok("shop list says enabled=false while off", call("GET", "/owner/shops/%d/delivery-requests" % S1, None, own)[1] == {"enabled": False, "late_minutes": 45, "items": []})
 ok("admin enables with commission 2", call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 2}, at)[1] == {"enabled": True, "commission": 2.0, "late_minutes": 45})
+sql("UPDATE shops SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 call("POST", "/admin/shops-settings", {"enabled": False}, at); ok("shops_enabled off also blocks (both switches required)", pk(S1)[0] == 403 and ordr(**GOOD)[0] == 403)
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
 

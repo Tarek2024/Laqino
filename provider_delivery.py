@@ -32,6 +32,9 @@ def install(c):
         try: c.execute("ALTER TABLE delivery_orders ADD COLUMN " + col)
         except sqlite3.OperationalError as e:
             if "duplicate column name" not in str(e).lower(): raise
+    try: c.execute("ALTER TABLE providers ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 0")  # زر «اطلب دليفري» لكل صيدلية على حدة: مقفول افتراضيًا ويفتحه الأدمن (قرار المالك)
+    except sqlite3.OperationalError as e:
+        if "duplicate column name" not in str(e).lower(): raise
 
 
 _AR = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
@@ -282,14 +285,24 @@ def dash(h, c, u, path, q):
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
     dm = re.fullmatch(r"/api/provider/delivery-requests/(\d+)/delivered", path)
-    if not dm and path not in ("/api/provider/delivery-request", "/api/provider/delivery-requests", "/api/admin/provider-delivery") + DASH + ADM: return False
+    tm = re.fullmatch(r"/api/admin/provider-delivery/(\d{1,9})/toggle", path)  # تفعيل الزر لكل صيدلية على حدة (قرار المالك)
+    if not dm and not tm and path not in ("/api/provider/delivery-request", "/api/provider/delivery-requests", "/api/admin/provider-delivery") + DASH + ADM: return False
     if (path in DASH or path in ADM) and method != "GET": return False
     if dm and method != "POST": return False
+    if tm and method != "POST": return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     if path in ADM:
         if not u: return err(401, "سجّل الدخول أولًا")
         if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
         return admin_dash(h, c, u, path, q)
+    if tm:  # الأدمن يفتح/يقفل زر «اطلب دليفري» لصيدلية بعينها؛ المفتاح العام يظل سيد الموقف
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
+        en = h.body().get("enabled")
+        if not isinstance(en, bool): return err(400, "قيمة التفعيل غير صالحة")
+        if not c.execute("UPDATE providers SET delivery_enabled=? WHERE user_id=?", (1 if en else 0, int(tm[1]))).rowcount: return err(404, "غير موجود")
+        _H["audit"](c, u["id"], "provider.delivery_toggle", tm[1], {"enabled": en}); c.commit()
+        h.send(200, {"ok": True, "delivery_enabled": en}); return True
     if path == "/api/admin/provider-delivery":
         if method not in ("GET", "POST"): return False
         if not u: return err(401, "سجّل الدخول أولًا")
@@ -337,9 +350,10 @@ def handle(h, c, u, method, path, q):
             "FROM delivery_orders o LEFT JOIN users cu ON cu.id=o.courier_id WHERE o.customer_id=? AND o.origin_type=? ORDER BY o.id DESC LIMIT 20", (u["id"], KIND))]
         now = int(time.time()); lm = late_minutes(c)
         for r in rows: timing(r, now, lm, r.pop("customer_id"))
-        h.send(200, {"enabled": on, "late_minutes": lm, "items": rows}); return True
+        h.send(200, {"enabled": on and bool(pv["delivery_enabled"]), "late_minutes": lm, "items": rows}); return True  # الزر يظهر فقط لو المفتاح العام وعلم الصيدلية مفعّلان معًا
     # POST: ضغطة واحدة — بلا أجرة ولا تفاصيل؛ عنوان العميل اختياري
     if not on: return err(403, "طلب المندوب من الصيدلية غير مفعّل حاليًا")
+    if not pv["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لصيدليتك — راجع الإدارة لتفعيله")  # قرار المالك: التفعيل لكل صيدلية على حدة
     d = h.body(); rid = pv["region_id"]
     if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): return err(400, "منطقة الصيدلية غير مفعّلة — راجع الإدارة لتفعيلها")  # لا منطقة افتراضية: نوقف برسالة صريحة بدل الافتراض
     rk = str(d.get("request_key", "")).strip()[:64] or None  # مفتاح من الواجهة لكل ضغطة: الضغط المزدوج أو إعادة المحاولة يرجعان نفس الطلب

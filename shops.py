@@ -372,7 +372,7 @@ def handle(h, c, u, method, path, q):
                 w.append("(s.name_ar LIKE ? ESCAPE '\\' OR ow.name LIKE ? ESCAPE '\\' OR ow.phone LIKE ? ESCAPE '\\')"); a += [like, like, like]
             rows = c.execute(SHOP_SEL.replace("FROM shops s", "FROM shops s JOIN users ow ON ow.id=s.owner_id", 1).replace("SELECT s.*,", "SELECT s.*,ow.name owner_name,ow.phone owner_phone,", 1)
                              + "WHERE " + " AND ".join(w) + " ORDER BY s.id DESC LIMIT 200", a).fetchall()
-            return ok([{**_shop_row(r), "owner_id": r["owner_id"], "owner_name": r["owner_name"], "owner_phone": r["owner_phone"]} for r in rows])
+            return ok([{**_shop_row(r), "delivery_enabled": bool(r["delivery_enabled"]), "owner_id": r["owner_id"], "owner_name": r["owner_name"], "owner_phone": r["owner_phone"]} for r in rows])
         m = re.fullmatch(r"/api/admin/shops/(\d{1,9})/(review|edit)", path)
         if m and method == "POST":
             s = c.execute("SELECT * FROM shops WHERE id=?", (int(m[1]),)).fetchone()
