@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
+import 'chat_list.dart';
 import 'circle/circle_home.dart';
 import 'courier_dashboard.dart';
 import 'pharmacy_dashboard.dart';
@@ -309,6 +310,46 @@ class _ProfileTabState extends State<ProfileTab> {
                     ),
                   ),
                 ],
+                _divider(),
+                // a15 — محادثاتي: in-app chat with sellers. Outside the
+                // role gate so customers see it too. The badge is the
+                // total unread count; it clears when threads are read.
+                ListenableBuilder(
+                  listenable: chatStore,
+                  builder: (_, __) {
+                    final unread = chatStore.totalUnread;
+                    return _setting(
+                      Icons.chat_outlined,
+                      'محادثاتي',
+                      'رسايلك مع البائعين',
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (unread > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppColors.orange,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text('$unread',
+                                  style: t(11,
+                                      weight: FontWeight.w800,
+                                      color: Colors.white)),
+                            ),
+                          if (unread > 0) const SizedBox(width: 6),
+                          const Icon(Icons.chevron_right_outlined,
+                              color: AppColors.muted),
+                        ],
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const ChatListScreen()),
+                      ),
+                    );
+                  },
+                ),
                 _divider(),
                 _setting(Icons.payments_outlined, 'طرق الدفع', 'كاش عند الاستلام'),
                 _divider(),

@@ -3,6 +3,8 @@ import 'cart.dart';
 import 'data.dart';
 import 'live.dart';
 import 'screens/cart_page.dart';
+import 'screens/chat_list.dart';
+import 'screens/chat_thread.dart';
 import 'screens/circle/circle_home.dart';
 import 'screens/circle/delivery_code.dart';
 import 'screens/circle/invite.dart';
@@ -227,6 +229,33 @@ class _RootShellState extends State<RootShell> {
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => ShopDashboardScreen(
                     demoState: _dashboardDemo(qp['demo']))));
+          // a15 deep links (dev only): the in-app buyer↔seller chat
+          // (?page=chat-list | chat-thread&listing=<ad title>, with
+          //  &demo=error | &demo=empty to preview the 3 states).
+          // An unknown listing falls back to the chat list.
+          case 'chat-list':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => ChatListScreen(
+                    demoState: _dashboardDemo(qp['demo']))));
+          case 'chat-thread':
+            {
+              MarketAd? ad;
+              for (final a in marketAds) {
+                if (a.title == qp['listing']) {
+                  ad = a;
+                  break;
+                }
+              }
+              final thread =
+                  ad == null ? null : chatStore.threadForListing(ad);
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => thread == null
+                      ? ChatListScreen(
+                          demoState: _dashboardDemo(qp['demo']))
+                      : ChatThreadScreen(
+                          thread: thread,
+                          demoState: _dashboardDemo(qp['demo']))));
+            }
         }
       });
     }

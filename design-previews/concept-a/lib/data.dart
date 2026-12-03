@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'live.dart';
+import 'theme.dart';
 
 /// SINGLE BINDING POINT — all screen data comes from this file
 /// (DemoOrder + the demo lists below). Widgets read these named fields,
@@ -69,6 +71,17 @@ class Restaurant {
       {this.open = true, this.coverImage, this.id = 0});
 }
 
+/// a15 — how the buyer reaches the seller for one listing.
+/// «شات» hides the seller's number entirely.
+enum ContactMethod {
+  chat('شات'),
+  phone('رقم'),
+  both('الاتنين');
+
+  const ContactMethod(this.label);
+  final String label;
+}
+
 class MarketAd {
   final String title;
   final String cat;
@@ -83,15 +96,32 @@ class MarketAd {
   // Preview ads leave these null and use `area` instead.
   final String? seller;
   final String? desc;
-  // a12: seller's WhatsApp number for the market contact button
-  // (wa.me/<phone>). Null for demo ads — and for live listings until
-  // the listing API returns a seller phone (it does not yet).
+  // a12: seller's phone number. a15: display-only — NEVER launched
+  // (no external-app link, no dialer). WhatsApp is cancelled. Null for
+  // demo ads — and for live listings until the contact route returns it.
   final String? phone;
-  // a12: live listing id — lets the contact button reveal the
-  // seller's phone on tap via GET /api/listings/<id>/contact.
+  // a12: live listing id (GET /api/listings/<id>/contact, POST /api/listings/<id>/chat).
   final int? listingId;
+  // a15: how the buyer reaches the seller for THIS listing.
+  // chat → the number is hidden everywhere; phone/both → the number
+  // is shown as text in the listing detail (ProductPage).
+  final ContactMethod contactMethod;
+  // a15: anonymous listing — the seller shows as «مستخدم مجهول».
+  final bool anonymous;
+  // a15: false when the listing is gone — its thread stays readable
+  // but sending is disabled.
+  final bool available;
   const MarketAd(this.title, this.cat, this.price, this.area, this.icon,
-      this.from, this.to, {this.badge, this.photo, this.seller, this.desc, this.phone, this.listingId});
+      this.from, this.to,
+      {this.badge,
+      this.photo,
+      this.seller,
+      this.desc,
+      this.phone,
+      this.listingId,
+      this.contactMethod = ContactMethod.both,
+      this.anonymous = false,
+      this.available = true});
 }
 
 /// Server fields only (laqino_api contract): name, type, region, address,
@@ -598,21 +628,31 @@ const pizzaMenu = [
 List<String> marketChips = ['الكل', 'سيارات', 'ملابس', 'موبايلات', 'أثاث', 'عقارات'];
 
 List<MarketAd> marketAds = [
+  // a15 demo values: Honda is chat-only (its number stays hidden);
+  // عباية بيتي shows the number (both); فستان سهرة is phone-only;
+  // العباية السوداء is anonymous; الآيفون is unavailable.
   MarketAd('هوندا سيتي 2016', 'سيارات', 615000, 'مدينة نصر',
       Icons.directions_car_outlined, Color(0xFF0C1A30), Color(0xFF1D3A6E),
-      photo: 'assets/img/ad-honda-city.jpg'),
+      photo: 'assets/img/ad-honda-city.jpg',
+      phone: '01011112222',
+      contactMethod: ContactMethod.chat),
   MarketAd('عباية بيتي', 'ملابس', 1500, 'مصر الجديدة', Icons.checkroom_outlined,
       Color(0xFFEC4899), Color(0xFF9D174D),
-      badge: 'جديد', photo: 'assets/img/ad-abaya-home.jpg'),
+      badge: 'جديد',
+      photo: 'assets/img/ad-abaya-home.jpg',
+      phone: '01012345678',
+      contactMethod: ContactMethod.both),
   MarketAd('فستان سهرة', 'ملابس', 350, 'المعادي', Icons.checkroom_outlined,
       Color(0xFF7C3AED), Color(0xFF4C1D95),
-      photo: 'assets/img/ad-evening-dress.jpg'),
+      photo: 'assets/img/ad-evening-dress.jpg',
+      phone: '01098765432',
+      contactMethod: ContactMethod.phone),
   MarketAd('عباية سوداء مطرزة', 'ملابس', 800, 'الدقي', Icons.checkroom_outlined,
       Color(0xFF0EA5E9), Color(0xFF0369A1),
-      photo: 'assets/img/ad-abaya-black.jpg'),
+      photo: 'assets/img/ad-abaya-black.jpg', anonymous: true),
   MarketAd('آيفون 13 - 128GB', 'موبايلات', 18500, 'مدينة نصر',
       Icons.smartphone_outlined, Color(0xFF1B2433), Color(0xFF475569),
-      photo: 'assets/img/ad-iphone.jpg'),
+      photo: 'assets/img/ad-iphone.jpg', available: false),
   MarketAd('كنبة 3 مقاعد', 'أثاث', 4200, 'مصر الجديدة', Icons.weekend_outlined,
       Color(0xFFB45309), Color(0xFF78350F),
       photo: 'assets/img/ad-sofa.jpg'),
@@ -677,3 +717,418 @@ const categories = [
   ('مشروبات', Icons.local_cafe_outlined, Color(0xFFB45309)),
   ('مخبوزات', Icons.bakery_dining_outlined, Color(0xFF7C3AED)),
 ];
+
+/// a15 — in-app buyer↔seller chat (demo only, replaces WhatsApp).
+/// No network anywhere: the store is in-memory; sending a message
+/// only appends it locally. The thread screen polls with a Timer
+/// placeholder (see chat_thread.dart) — it never calls the network.
+class ChatMessage {
+  final String id;
+  final String text; // empty when the message is an image
+  final String? image; // asset path, null for a text message
+  final bool mine;
+  final String time; // display string, e.g. '10:24 ص'
+  // connected mode: server message id; remoteImage = an image fetched
+  // from GET /api/chats/<thread>/images/<id> (needs the auth header).
+  final int? serverId;
+  final bool remoteImage;
+  const ChatMessage(this.id, this.text,
+      {this.image,
+      required this.mine,
+      required this.time,
+      this.serverId,
+      this.remoteImage = false});
+  bool get isImage => image != null || remoteImage;
+}
+
+class ChatThread {
+  final String id; // listing title (stable demo id)
+  final String listingTitle;
+  final int listingPrice;
+  final String? listingPhoto;
+  final String sellerName;
+  final bool anonymousSeller;
+  bool listingAvailable;
+  bool blocked;
+  bool blockedByMe = false;
+  // connected mode: real thread id (null = local demo thread).
+  int? serverId;
+  int? lastServerMsgId;
+  String? sellerNameLive;
+  String? listingTitleLive;
+  String? lastTimeLive;
+  String? reportedReason;
+  final List<ChatMessage> messages;
+  int unread;
+  ChatThread({
+    required this.id,
+    required this.listingTitle,
+    required this.listingPrice,
+    this.listingPhoto,
+    required this.sellerName,
+    this.anonymousSeller = false,
+    this.listingAvailable = true,
+    this.blocked = false,
+    this.reportedReason,
+    List<ChatMessage>? messages,
+    this.unread = 0,
+  }) : messages = messages ?? [];
+
+  bool get hasMessages => messages.isNotEmpty;
+  ChatMessage? get lastMessage =>
+      messages.isEmpty ? null : messages.last;
+
+  /// List preview: an image message shows the word «صورة».
+  String get lastPreview {
+    final m = lastMessage;
+    if (m == null) return '';
+    return m.isImage ? 'صورة' : m.text;
+  }
+
+  String get lastTime => lastTimeLive ?? lastMessage?.time ?? '';
+  String get sellerDisplay =>
+      anonymousSeller ? 'مستخدم مجهول' : (sellerNameLive ?? sellerName);
+  String get titleDisplay => listingTitleLive ?? listingTitle;
+
+  /// Sending is off when the listing is gone or the thread is blocked.
+  bool get canSend => listingAvailable && !blocked;
+}
+
+/// a15 — the in-memory chat store. Single source of truth for the
+/// chat list, the thread screens and the Profile «محادثاتي» badge.
+/// Demo threads cover every case: unread, image last message,
+/// blocked, anonymous seller, unavailable listing.
+class ChatStore extends ChangeNotifier {
+  final List<ChatThread> _threads = _demoThreads();
+  List<ChatThread> get threads => List.unmodifiable(_threads);
+
+  /// Threads with at least one message, most recent first. Empty
+  /// threads never appear in the list.
+  List<ChatThread> get visibleThreads => live.active
+      ? List.unmodifiable(_liveThreads)
+      : _threads.where((t) => t.hasMessages).toList(growable: false);
+
+  int get totalUnread => (live.active ? _liveThreads : _threads)
+      .where((t) => t.hasMessages)
+      .fold(0, (sum, t) => sum + t.unread);
+
+  // ---------------- connected mode (real chat.py endpoints) ----------------
+  // POST /api/listings/<id>/chat, GET /api/chats, GET /api/chats/<id>?after=,
+  // POST .../messages, .../images, .../block, .../report. Polling, no socket.
+  final List<ChatThread> _liveThreads = [];
+
+  static String _fmtTime(int epoch) {
+    final d = DateTime.fromMillisecondsSinceEpoch(epoch * 1000);
+    final n = DateTime.now();
+    var h = d.hour % 12;
+    if (h == 0) h = 12;
+    final m = d.minute.toString().padLeft(2, '0');
+    final t = '$h:$m ${d.hour < 12 ? 'ص' : 'م'}';
+    if (d.year == n.year && d.month == n.month && d.day == n.day) return t;
+    return '${d.day}/${d.month} $t';
+  }
+
+  ChatThread _liveThread(int sid,
+      {String title = '', String seller = '', bool anon = false}) {
+    for (final t in _liveThreads) {
+      if (t.serverId == sid) return t;
+    }
+    final t = ChatThread(
+        id: 's$sid',
+        listingTitle: title,
+        listingPrice: 0,
+        sellerName: seller,
+        anonymousSeller: anon)
+      ..serverId = sid;
+    _liveThreads.add(t);
+    return t;
+  }
+
+  /// GET /api/chats → the chat list (threads with at least one message).
+  Future<void> refreshList() async {
+    if (!live.active) return;
+    final raw = await live.client.chats();
+    final seen = <int>{};
+    for (final j in raw.whereType<Map>()) {
+      final sid = (j['id'] as num).toInt();
+      seen.add(sid);
+      final t = _liveThread(sid,
+          title: '${j['listing_title'] ?? ''}', seller: '${j['other_name'] ?? ''}');
+      t.listingAvailable = j['listing_status'] == 'approved';
+      t.blocked = j['blocked'] == true;
+      t.unread = ((j['unread'] as num?) ?? 0).toInt();
+      final last = j['last'];
+      if (last is Map && t.lastServerMsgId == null) {
+        t.messages
+          ..clear()
+          ..add(ChatMessage('last$sid', '${last['body'] ?? ''}',
+              mine: last['mine'] == true,
+              time: _fmtTime((last['at'] as num).toInt()),
+              remoteImage: last['image'] == true));
+      }
+      if (last is Map) t.lastTimeLive = _fmtTime((last['at'] as num).toInt());
+      _threads.remove(t);
+    }
+    _liveThreads.removeWhere((t) => !seen.contains(t.serverId) && !t.hasMessages);
+    notifyListeners();
+  }
+
+  /// Open (or create) the real thread for a live listing. Returns null and
+  /// shows the server's message on failure (e.g. phone-only seller).
+  Future<ChatThread?> openForListing(BuildContext context, MarketAd ad) async {
+    if (!live.active || ad.listingId == null) return threadForListing(ad);
+    try {
+      final sid = await live.client.openListingChat(ad.listingId!);
+      final t = _liveThread(sid,
+          title: ad.title, seller: ad.seller ?? '', anon: ad.anonymous);
+      return t;
+    } on api.ApiError catch (e) {
+      if (context.mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (context.mounted) showAppSnack(context, 'اتأكد من الاتصال وحاول تاني');
+    }
+    return null;
+  }
+
+  /// GET /api/chats/<id>?after=<last> → appends new messages, marks read.
+  Future<void> loadThread(ChatThread t) async {
+    final sid = t.serverId;
+    if (sid == null || !live.active) return;
+    final after = t.lastServerMsgId ?? 0;
+    final r = await live.client.chatThread(sid, after: after);
+    final th = r['thread'] as Map? ?? const {};
+    if (after == 0 && t.messages.length == 1 && t.lastServerMsgId == null) {
+      t.messages.clear(); // placeholder from the list
+    }
+    final msgs = (r['messages'] as List? ?? const []).whereType<Map>();
+    for (final m in msgs) {
+      final id = (m['id'] as num).toInt();
+      t.messages.add(ChatMessage('s$id', '${m['body'] ?? ''}',
+          mine: m['mine'] == true,
+          time: _fmtTime((m['created_at'] as num).toInt()),
+          serverId: id,
+          remoteImage: m['image'] == true));
+      t.lastServerMsgId = id;
+    }
+    t.blocked = th['blocked'] == true;
+    t.blockedByMe = th['blocked_by_me'] == true;
+    t.listingAvailable = th['listing_status'] == 'approved';
+    final on = '${th['other_name'] ?? ''}';
+    if (on.isNotEmpty) t.sellerNameLive = on;
+    final lt = '${th['listing_title'] ?? ''}';
+    if (lt.isNotEmpty) t.listingTitleLive = lt;
+    t.unread = 0;
+    notifyListeners();
+  }
+
+  /// Returns null on success, or the server's Arabic error message.
+  Future<String?> send(ChatThread t, String text) async {
+    final sid = t.serverId;
+    if (sid == null || !live.active) {
+      sendMessage(t, text);
+      return null;
+    }
+    try {
+      await live.client.sendChatMessage(sid, text);
+      await loadThread(t);
+      return null;
+    } on api.ApiError catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'اتأكد من الاتصال وحاول تاني';
+    }
+  }
+
+  Future<String?> sendImageLive(ChatThread t, String base64Data) async {
+    final sid = t.serverId;
+    if (sid == null) return 'غير متاح';
+    try {
+      await live.client.sendChatImage(sid, base64Data);
+      await loadThread(t);
+      return null;
+    } on api.ApiError catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'اتأكد من الاتصال وحاول تاني';
+    }
+  }
+
+  Future<String?> blockLive(ChatThread t, bool block) async {
+    final sid = t.serverId;
+    if (sid == null) {
+      setBlocked(t, block);
+      return null;
+    }
+    try {
+      await live.client.blockChat(sid, block);
+      await loadThread(t);
+      return null;
+    } on api.ApiError catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'اتأكد من الاتصال وحاول تاني';
+    }
+  }
+
+  Future<String?> reportLive(ChatThread t, String reason) async {
+    final sid = t.serverId;
+    if (sid == null) {
+      report(t, reason);
+      return null;
+    }
+    try {
+      await live.client.reportChat(sid, reason);
+      t.reportedReason = reason;
+      notifyListeners();
+      return null;
+    } on api.ApiError catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'اتأكد من الاتصال وحاول تاني';
+    }
+  }
+
+  /// The thread for a listing — the existing one, or a new empty one
+  /// (starts empty and stays out of the list until the first message
+  /// is sent).
+  ChatThread threadForListing(MarketAd ad) {
+    for (final t in _threads) {
+      if (t.id == ad.title) return t;
+    }
+    final t = ChatThread(
+      id: ad.title,
+      listingTitle: ad.title,
+      listingPrice: ad.price,
+      listingPhoto: ad.photo,
+      // Demo ads carry no seller name (server field) — same fallback
+      // the ProductPage shows: 'أحمد م.'.
+      sellerName: ad.seller ?? 'أحمد م.',
+      anonymousSeller: ad.anonymous,
+      listingAvailable: ad.available,
+    );
+    _threads.add(t);
+    notifyListeners();
+    return t;
+  }
+
+  /// Opening a thread marks it read (unread → 0).
+  void markRead(ChatThread t) {
+    if (t.unread != 0) {
+      t.unread = 0;
+      notifyListeners();
+    }
+  }
+
+  void sendMessage(ChatThread t, String text, {String? image}) {
+    t.messages.add(ChatMessage(
+        'm${t.messages.length}_${DateTime.now().millisecondsSinceEpoch}',
+        text,
+        image: image,
+        mine: true,
+        time: 'الآن'));
+    // Most recent first.
+    _threads.remove(t);
+    _threads.insert(0, t);
+    notifyListeners();
+  }
+
+  void setBlocked(ChatThread t, bool blocked) {
+    t.blocked = blocked;
+    notifyListeners();
+  }
+
+  void report(ChatThread t, String reason) {
+    t.reportedReason = reason;
+    notifyListeners();
+  }
+
+  static List<ChatThread> _demoThreads() => [
+        ChatThread(
+          id: 'هوندا سيتي 2016',
+          listingTitle: 'هوندا سيتي 2016',
+          listingPrice: 615000,
+          listingPhoto: 'assets/img/ad-honda-city.jpg',
+          sellerName: 'أحمد م.',
+          unread: 2,
+          messages: [
+            const ChatMessage('h1', 'أهلًا، العربية لسه متاحة',
+                mine: false, time: '10:02 ص'),
+            const ChatMessage('h2', 'تمام، ممكن أشوفها النهاردة؟',
+                mine: true, time: '10:05 ص'),
+            const ChatMessage('h3', 'أيوه، المعاينة في مدينة نصر بعد العصر',
+                mine: false, time: '10:20 ص'),
+            const ChatMessage('h4', 'والسعر قابل للتفاوض البسيط',
+                mine: false, time: '10:21 ص'),
+          ],
+        ),
+        ChatThread(
+          id: 'عباية بيتي',
+          listingTitle: 'عباية بيتي',
+          listingPrice: 1500,
+          listingPhoto: 'assets/img/ad-abaya-home.jpg',
+          sellerName: 'سارة ع.',
+          unread: 1,
+          messages: [
+            const ChatMessage('a1', 'العباية لسه متاحة؟',
+                mine: true, time: 'أمس 8:10 م'),
+            const ChatMessage('a2', 'أيوه متاحة، المقاس M',
+                mine: false, time: 'أمس 8:12 م'),
+            const ChatMessage('a3', '',
+                image: 'assets/img/ad-abaya-home.jpg',
+                mine: false,
+                time: 'أمس 8:13 م'),
+          ],
+        ),
+        ChatThread(
+          id: 'فستان سهرة',
+          listingTitle: 'فستان سهرة',
+          listingPrice: 350,
+          listingPhoto: 'assets/img/ad-evening-dress.jpg',
+          sellerName: 'محمد س.',
+          blocked: true,
+          messages: [
+            const ChatMessage('f1', 'الفستان لسه موجود؟',
+                mine: true, time: 'أمس 6:00 م'),
+            const ChatMessage('f2', 'موجود، بس السعر نهائي',
+                mine: false, time: 'أمس 6:05 م'),
+            const ChatMessage('f3', 'تمام، هكلمك بكرة',
+                mine: true, time: 'أمس 6:10 م'),
+          ],
+        ),
+        ChatThread(
+          id: 'عباية سوداء مطرزة',
+          listingTitle: 'عباية سوداء مطرزة',
+          listingPrice: 800,
+          listingPhoto: 'assets/img/ad-abaya-black.jpg',
+          sellerName: 'بائع',
+          anonymousSeller: true,
+          messages: [
+            const ChatMessage('b1', 'أهلًا، العباية مقاس L',
+                mine: false, time: 'أمس 2:30 م'),
+            const ChatMessage('b2', 'ممكن صورة أوضح للتطريز؟',
+                mine: true, time: 'أمس 2:35 م'),
+            const ChatMessage('b3', 'حاضر، هبعتها دلوقتي',
+                mine: false, time: 'أمس 2:40 م'),
+          ],
+        ),
+        ChatThread(
+          id: 'آيفون 13 - 128GB',
+          listingTitle: 'آيفون 13 - 128GB',
+          listingPrice: 18500,
+          listingPhoto: 'assets/img/ad-iphone.jpg',
+          sellerName: 'كريم ح.',
+          listingAvailable: false,
+          messages: [
+            const ChatMessage('i1', 'الآيفون لسه متاح؟',
+                mine: true, time: 'أول أمس 11:00 ص'),
+            const ChatMessage('i2', 'أيوه، البطارية 92%',
+                mine: false, time: 'أول أمس 11:05 ص'),
+            const ChatMessage('i3', 'تمام، هتواصل معاك',
+                mine: true, time: 'أول أمس 11:10 ص'),
+          ],
+        ),
+      ];
+}
+
+/// a15 — the single in-memory chat store (demo only).
+final chatStore = ChatStore();

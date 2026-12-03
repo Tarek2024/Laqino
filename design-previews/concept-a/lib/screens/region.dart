@@ -117,6 +117,8 @@ class _RegionScreenState extends State<RegionScreen> {
             accuracy: LocationAccuracy.high,
             timeLimit: Duration(seconds: 8),
           ));
+      live.gpsLat = pos.latitude;
+      live.gpsLng = pos.longitude;
       final result = await live.resolveGps(pos.latitude, pos.longitude);
       if (!mounted) return;
       setState(() {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
@@ -35,6 +36,42 @@ class Live extends ChangeNotifier {
 
   // a7 — region ------------------------------------------------------------
   Region? currentRegion;
+
+  /// Last GPS fix we saw (set by the region screen on first open).
+  double? gpsLat;
+  double? gpsLng;
+
+  // a15 — «صيدليات قريبة منك» (connected mode): real approved
+  // pharmacies from GET /api/medical/pharmacies, nearest first.
+  List<Map> nearbyPharmacies = [];
+  bool nearbyLoading = false;
+
+  /// Loads the nearby pharmacies. Uses the stored GPS fix; when none
+  /// exists it quietly tries the OS last-known position (no prompt).
+  Future<void> loadNearbyPharmacies() async {
+    if (!active) return;
+    nearbyLoading = true;
+    notifyListeners();
+    try {
+      if (gpsLat == null || gpsLng == null) {
+        try {
+          final pos = await Geolocator.getLastKnownPosition();
+          if (pos != null) {
+            gpsLat = pos.latitude;
+            gpsLng = pos.longitude;
+          }
+        } catch (_) {}
+      }
+      nearbyPharmacies = (await client.nearbyPharmacies(
+              lat: gpsLat, lng: gpsLng))
+          .whereType<Map>()
+          .toList();
+    } finally {
+      nearbyLoading = false;
+      notifyListeners();
+    }
+  }
+
 
   /// True once a region is known (saved locally or resolved from /me).
   bool get hasRegion => currentRegion != null;

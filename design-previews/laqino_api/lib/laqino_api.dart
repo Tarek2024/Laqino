@@ -218,6 +218,27 @@ class LaqinoApi {
     return r is Map && r['enabled'] == true;
   }
 
+  // ---- in-app buyer<->seller chat (chat.py). No WebSocket: poll GET /chats/<id>?after=
+  Future<int> openListingChat(int listingId) async =>
+      ((await _call('POST', '/listings/$listingId/chat', {})) as Map)['thread_id'] as int;
+  Future<List> chats() async => (await _call('GET', '/chats')) as List;
+  Future<Map> chatThread(int id, {int after = 0}) async =>
+      (await _call('GET', '/chats/$id?after=$after')) as Map;
+  Future<void> sendChatMessage(int id, String text) => _call('POST', '/chats/$id/messages', {'text': text});
+  Future<void> sendChatImage(int id, String base64Data, {String? text}) =>
+      _call('POST', '/chats/$id/images', {'data': base64Data, if (text != null) 'text': text});
+  Future<bool> blockChat(int id, bool block) async =>
+      ((await _call('POST', '/chats/$id/block', {'block': block})) as Map)['blocked'] == true;
+  Future<void> reportChat(int id, String reason) => _call('POST', '/chats/$id/report', {'reason': reason});
+  String chatImageUrl(int threadId, int msgId) => '$base/api/chats/$threadId/images/$msgId';
+
+  /// «صيدليات قريبة منك»: approved pharmacies, distance_km when
+  /// lat/lng are passed (public endpoint, sorted by distance).
+  Future<List> nearbyPharmacies({double? lat, double? lng}) {
+    final qs = (lat != null && lng != null) ? '?lat=$lat&lng=$lng' : '';
+    return _call('GET', '/medical/pharmacies$qs').then((r) => r as List);
+  }
+
   Future<List> ownerShops() async {
     final r = await _call('GET', '/owner/shops');
     return r is Map ? (r['items'] as List? ?? const []) : (r as List? ?? const []);

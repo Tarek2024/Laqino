@@ -1,57 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:laqino_api/laqino_api.dart' as api;
-import 'package:url_launcher/url_launcher.dart';
 import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'chat_thread.dart';
 
-/// a12 — market "contact seller": opens the seller's WhatsApp when the ad
-/// carries a phone number (wa.me/<phone>); otherwise says so plainly.
-/// No fake "opening WhatsApp" SnackBar — the button never pretends to
-/// have done something it did not.
-String _waDigits(String raw) {
-  var d = raw.replaceAll(RegExp(r'[^0-9]'), '');
-  if (d.startsWith('00')) d = d.substring(2);
-  if (d.startsWith('0')) d = '20${d.substring(1)}'; // Egyptian local -> intl
-  return d;
-}
-
+/// a15 — market "contact seller": opens the in-app chat thread for the
+/// ad. WhatsApp is cancelled — the number is never opened in any
+/// external app and never dialled. Connected mode opens/creates the
+/// real thread (POST /api/listings/<id>/chat); demo mode uses the
+/// local store.
 Future<void> _contactSeller(BuildContext context, MarketAd ad) async {
-  var phone = ad.phone;
-  // Live listing without a prefetched phone: reveal it on tap from the
-  // server's rate-limited contact route (same as the main app).
-  if ((phone == null || phone.isEmpty) && ad.listingId != null && live.active) {
-    try {
-      final c = await live.client.listingContact(ad.listingId!);
-      phone = '${c['phone'] ?? ''}';
-    } catch (e) {
-      if (context.mounted) {
-        showAppSnack(
-            context,
-            e is api.ApiError ? e.message : 'حصل خطأ في الاتصال — حاول تاني',
-            icon: Icons.chat_outlined);
-      }
-      return;
-    }
-  }
-  if (phone == null || phone.isEmpty) {
-    // No number on the ad: demo ads have none by design; a live listing
-    // has none either until the listing API returns a seller phone.
-    showAppSnack(
-      context,
-      ad.seller == null
-          ? 'رقم البائع مش متاح في الإعلان ده'
-          : 'رقم البائع مش متاح في الإعلان ده',
-      icon: Icons.chat_outlined,
-    );
-    return;
-  }
-  final opened = await launchUrl(Uri.parse('https://wa.me/${_waDigits(phone!)}'));
-  if (!opened && context.mounted) {
-    showAppSnack(context, 'مفيش واتساب متسطب على الجهاز',
-        icon: Icons.chat_outlined);
-  }
+  final thread = await chatStore.openForListing(context, ad);
+  if (thread == null || !context.mounted) return;
+  Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ChatThreadScreen(thread: thread)));
 }
 
 /// Screen 4a — Market tab: 2-column ad grid, Hero cards, filter sheet,
@@ -249,13 +212,13 @@ class _MarketTabState extends State<MarketTab> {
                     Text(ad.desc!, style: body),
                   ] else if (ad.seller == null) ...[
                     const SizedBox(height: 6),
-                    Text('حالة ممتازة، استخدام خفيف. المعاينة في ${ad.area} والتواصل واتساب في أي وقت.',
+                    Text('حالة ممتازة، استخدام خفيف. المعاينة في ${ad.area} والتواصل من الشات في أي وقت.',
                         style: body),
                   ],
                   const SizedBox(height: 16),
                   if (ad.seller != null)
                     OrangeButton(
-                      label: 'تواصل واتساب مع البائع',
+                      label: 'تواصل مع البائع',
                       icon: Icons.chat_outlined,
                       color: AppColors.green,
                       height: 48,
@@ -854,7 +817,7 @@ class ProductPage extends StatelessWidget {
                   Text('تفاصيل الإعلان', style: titleMd),
                   const SizedBox(height: 8),
                   Text(
-                    'حالة ممتازة، استخدام خفيف، السعر قابل للتفاوض البسيط. المعاينة في ${ad.area} والتواصل واتساب في أي وقت. البائع موثّق من لاقينو.',
+                    'حالة ممتازة، استخدام خفيف، السعر قابل للتفاوض البسيط. المعاينة في ${ad.area} والتواصل من الشات في أي وقت. البائع موثّق من لاقينو.',
                     style: body,
                   ),
                 ],
@@ -879,11 +842,27 @@ class ProductPage extends StatelessWidget {
                           children: [
                             // Live: the seller name from the server
                             // only — no invented rating or "موثّق" claim.
+                            // a15: an anonymous listing shows
+                            // «مستخدم مجهول» instead of a name.
                             Text(
-                                ad.seller != null
-                                    ? ad.seller!
-                                    : 'أحمد م. — بائع موثّق',
+                                ad.anonymous
+                                    ? 'مستخدم مجهول'
+                                    : ad.seller != null
+                                        ? ad.seller!
+                                        : 'أحمد م. — بائع موثّق',
                                 style: titleSm),
+                            // a15 — contact method for THIS listing:
+                            // chat → the number is hidden entirely;
+                            // phone/both → the number shows as text
+                            // (never launched in any external app).
+                            Text(
+                              ad.contactMethod == ContactMethod.chat
+                                  ? 'التواصل: شات فقط — الرقم مخفي'
+                                  : (ad.phone == null || ad.phone!.isEmpty)
+                                      ? 'التواصل: ${ad.contactMethod.label}'
+                                      : 'التواصل: ${ad.contactMethod.label} • ${ad.phone}',
+                              style: caption,
+                            ),
                           ],
                         ),
                       ),

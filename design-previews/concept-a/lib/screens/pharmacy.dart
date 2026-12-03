@@ -55,6 +55,9 @@ class _PharmacyTabState extends State<PharmacyTab> {
       live.loadPharmacy().then((_) {
         if (mounted) setState(() {});
       }).catchError((_) {});
+      live.loadNearbyPharmacies().then((_) {
+        if (mounted) setState(() {});
+      }).catchError((_) {});
     }
   }
 
@@ -618,6 +621,99 @@ class _PharmacyTabState extends State<PharmacyTab> {
               ),
             )),
         ], // end demo pharmacies in your area
+        const SizedBox(height: 20),
+        // a15 — connected mode: real approved pharmacies from
+        // GET /api/medical/pharmacies, nearest first (GPS fix from
+        // first open / OS last-known). Registered + approved only.
+        // Storefront tap is NOT wired in live mode yet — the list is
+        // display-only for now.
+        if (live.active) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SectionHeader(title: 'صيدليات في منطقتك'),
+          ),
+          const SizedBox(height: 12),
+          ListenableBuilder(
+            listenable: live,
+            builder: (_, __) {
+              if (live.nearbyLoading && live.nearbyPharmacies.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (live.nearbyPharmacies.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: AppCard(
+                    child: Text('مفيش صيدليات معتمدة في منطقتك لسه',
+                        style: caption, textAlign: TextAlign.center),
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  for (final ph in live.nearbyPharmacies)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 5),
+                      child: AppCard(
+                        child: Row(
+                          children: [
+                            const IconTile(
+                                icon: Icons.local_pharmacy_outlined,
+                                from: Color(0xFF0EA5E9),
+                                to: Color(0xFF0369A1),
+                                size: 56),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text('${ph['name_ar'] ?? ''}',
+                                      style: titleSm),
+                                  Text(
+                                      '${ph['region_name'] ?? ''} • صيدلية معتمدة',
+                                      style: caption),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: [
+                                      Icon(Icons.circle,
+                                          size: 8,
+                                          color: ph['is_open'] == true
+                                              ? AppColors.green
+                                              : AppColors.muted),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                          ph['is_open'] == true
+                                              ? 'مفتوح الآن'
+                                              : 'مغلق',
+                                          style: t(12,
+                                              weight: FontWeight.w700,
+                                              color:
+                                                  ph['is_open'] == true
+                                                      ? AppColors.green
+                                                      : AppColors.muted)),
+                                      if (ph['distance_km'] != null) ...[
+                                        const SizedBox(width: 8),
+                                        Text('• ${ph['distance_km']} كم',
+                                            style: caption),
+                                      ],
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ], // end live nearby pharmacies
         const SizedBox(height: 20),
         // Products catalog (a6, demo data until the server exposes
         // products — hidden in live mode like the doctors section).
