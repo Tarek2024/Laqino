@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
+import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 
@@ -34,6 +36,21 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   bool _firstLoad = true;
   bool _deliveryOpen = true;
   int _tab = 0; // 0 = مخزون، 1 = استفسارات، 2 = روشتات، 3 = توصيلات
+
+  // ---- وضع الربط الحي (a8 phase 2) ----
+  bool _liveMode = false;
+  bool _actionBusy = false;
+  String? _liveNote;
+  List<dynamic> _liveInquiries = [];
+  List<dynamic> _liveRxs = [];
+  List<dynamic> _liveDeliveries = [];
+  // مخزون الجلسة: مفيش endpoint بيرجع قائمة مخزون الصيدلية من السيرفر،
+  // فاللوحة بتحتفظ بالأصناف اللي اتضافت في الجلسة دي وبتقول كده بصراحة.
+  final List<Map<String, dynamic>> _liveStock = [];
+  final _stockNameController = TextEditingController();
+  final _stockPriceController = TextEditingController();
+  String _replyStatus = 'available';
+  final _replyPriceController = TextEditingController();
 
   List<_StockItem> _stock = [];
   List<_Inquiry> _inquiries = [];
@@ -96,15 +113,127 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _loadDemo();
+    _load();
   }
 
   @override
   void dispose() {
     _replyController.dispose();
     _offerController.dispose();
+    _stockNameController.dispose();
+    _stockPriceController.dispose();
+    _replyPriceController.dispose();
     super.dispose();
   }
+
+  /// تحميل اللوحة: حي لو المستخدم مسجل دخول، وإلا ديمو.
+  void _load() {
+    if (widget.demoState.isNotEmpty || !live.active) {
+      _loadDemo();
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _loadError = false;
+    });
+    final c = live.client;
+    Future.wait([
+      c.providerInquiries(),
+      c.providerPrescriptions(),
+      c.providerDeliveries(),
+    ]).then((r) {
+      if (!mounted) return;
+      setState(() {
+        _liveMode = true;
+        _liveInquiries = r[0];
+        _liveRxs = r[1];
+        _liveDeliveries = r[2];
+        _loading = false;
+        _firstLoad = false;
+      });
+    }).catchError((e) {
+      if (!mounted) return;
+      if (e is api.ApiError &&
+          (e.status == 401 || e.status == 403 || e.status == 404)) {
+        // مش صيدلية معتمدة → عرض تجريبي بملاحظة صادقة.
+        setState(() {
+          _liveMode = false;
+          _liveNote =
+              'الحساب ده مش مسجل كصيدلية معتمدة — اللوحة بتعرض بيانات تجريبية.';
+          _loading = false;
+          _firstLoad = false;
+        });
+        _restoreDemoLists(silent: true);
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _loadError = true;
+      });
+    });
+  }
+
+  Future<void> _refreshLive() async {
+    if (!_liveMode) return;
+    final c = live.client;
+    try {
+      final r = await Future.wait([
+        c.providerInquiries(),
+        c.providerPrescriptions(),
+        c.providerDeliveries(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _liveInquiries = r[0];
+        _liveRxs = r[1];
+        _liveDeliveries = r[2];
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _runLive(Future<void> Function() fn) async {
+    if (_actionBusy) return;
+    setState(() => _actionBusy = true);
+    try {
+      await fn();
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'حصل خطأ في الاتصال — حاول تاني');
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  String _ago(dynamic createdAt) {
+    final ts = (createdAt as num?)?.toInt() ?? 0;
+    if (ts <= 0) return '';
+    final diff = DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts;
+    if (diff < 120) return 'دلوقتي';
+    if (diff < 3600) return 'منذ ${diff ~/ 60} دقيقة';
+    if (diff < 86400) return 'منذ ${diff ~/ 3600} ساعة';
+    return 'منذ ${diff ~/ 86400} يوم';
+  }
+
+  String _respStatusLabel(String s) => switch (s) {
+        'available' => 'متوفر',
+        'unavailable' => 'غير متوفر',
+        'needs_confirmation' => 'محتاج تأكيد',
+        _ => s,
+      };
+
+  String _deliveryStatusLabel(String s) => switch (s) {
+        'searching' => 'بيدور على مندوب',
+        'assigned' => 'المندوب قبل الطلب',
+        'heading_pickup' => 'المندوب في الطريق ليك',
+        'picked_up' => 'المندوب استلم الطلب',
+        'heading_customer' => 'في الطريق للعميل',
+        'arrived' => 'المندوب وصل للعميل',
+        'awaiting_confirmation' => 'بانتظار تأكيد التسليم',
+        'completed' => 'تم التوصيل',
+        'cancelled' => 'اتلغى',
+        _ => s,
+      };
 
   /// تحميل الديمو: تحميل قصير، ثم محتوى — أو خطأ في أول تحميل لو
   /// demoState == 'error' (زرار إعادة المحاولة بيحمل المحتوى عادي)، أو
@@ -189,8 +318,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           children: [
             PageHeader(
               title: 'لوحة الصيدلية',
-              subtitle: 'صيدلية النور • مدينة نصر',
-              action: const DemoBadge(),
+              subtitle: _liveMode
+                  ? (live.userName ?? 'صيدليتك')
+                  : 'صيدلية النور • مدينة نصر',
+              action: _liveMode ? null : const DemoBadge(),
             ),
             if (_loading) ...[
               const SizedBox(height: 120),
@@ -208,14 +339,14 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                       const SizedBox(height: 12),
                       Text('حصل خطأ في تحميل البيانات', style: titleSm),
                       const SizedBox(height: 4),
-                      Text('اتأكد من الاتصال وحاول تاني — تجريبي',
+                      Text('اتأكد من الاتصال وحاول تاني',
                           style: caption),
                       const SizedBox(height: 16),
                       SizedBox(
                         height: 48,
                         width: double.infinity,
                         child: FilledButton(
-                          onPressed: _loadDemo,
+                          onPressed: _load,
                           style: FilledButton.styleFrom(
                             backgroundColor: AppColors.orange,
                             shape: RoundedRectangleBorder(
@@ -237,13 +368,28 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_liveNote != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.amber.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(_liveNote!, style: caption),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     _deliveryStateCard(),
                     const SizedBox(height: 8),
-                    Text(
-                      'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.',
-                      style: caption,
-                    ),
-                    const SizedBox(height: 16),
+                    if (!_liveMode) ...[
+                      Text(
+                        'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.',
+                        style: caption,
+                      ),
+                      const SizedBox(height: 16),
+                    ] else
+                      const SizedBox(height: 16),
                     Row(
                       children: [
                         Expanded(
@@ -304,14 +450,18 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
               Switch(
                 value: _deliveryOpen,
                 activeThumbColor: AppColors.green,
-                onChanged: (v) {
-                  setState(() => _deliveryOpen = v);
-                  showAppSnack(
-                      context,
-                      v
-                          ? 'التوصيل اتفتح لمحلك — تجريبي'
-                          : 'التوصيل اتقفل لمحلك — تجريبي');
-                },
+                // في الوضع الحي الأدمن هو اللي بيفتح التوصيل (مفيش endpoint
+                // للصيدلية نفسها) — فالسويتش معطّل.
+                onChanged: _liveMode
+                    ? null
+                    : (v) {
+                        setState(() => _deliveryOpen = v);
+                        showAppSnack(
+                            context,
+                            v
+                                ? 'التوصيل اتفتح لمحلك — تجريبي'
+                                : 'التوصيل اتقفل لمحلك — تجريبي');
+                      },
               ),
             ],
           ),
@@ -376,6 +526,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   }
 
   Widget _stockTab() {
+    if (_liveMode) return _liveStockTab();
     if (_stock.isEmpty) {
       return _emptyCard(
         'مفيش أصناف في المخزون',
@@ -431,6 +582,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   }
 
   Widget _inquiriesTab() {
+    if (_liveMode) return _liveInquiriesTab();
     if (_inquiries.isEmpty) {
       return _emptyCard(
         'مفيش استفسارات لسه',
@@ -539,6 +691,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   }
 
   Widget _rxTab() {
+    if (_liveMode) return _liveRxTab();
     if (_rxs.isEmpty) {
       return _emptyCard(
         'مفيش روشتات لسه',
@@ -661,6 +814,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   }
 
   Widget _deliveriesTab() {
+    if (_liveMode) return _liveDeliveriesTab();
     if (_deliveries.isEmpty) {
       return _emptyCard(
         'مفيش توصيلات لسه',
@@ -722,6 +876,648 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                 ),
               ),
             )),
+      ],
+    );
+  }
+
+  /// تبويب المخزون الحي: مفيش endpoint بيرجع قائمة المخزون، فبنعرض
+  /// الأصناف اللي اتضافت في الجلسة ونبعت كل تعديل للسيرفر فورًا.
+  Widget _liveStockTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('أضف صنف للمخزون', style: titleSm),
+              const SizedBox(height: 4),
+              Text(
+                'السيرفر بيحفظ توفر الصنف وسعره بس ومش بيرجع قائمة كاملة — الأصناف اللي بتضيفها هنا بتفضل ظاهرة في الجلسة دي.',
+                style: caption,
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _stockNameController,
+                decoration: InputDecoration(
+                  hintText: 'اسم الدواء',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: AppColors.bg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _stockPriceController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  hintText: 'السعر (ج)',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: AppColors.bg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 46,
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _actionBusy
+                      ? null
+                      : () {
+                          final name = _stockNameController.text.trim();
+                          final price =
+                              int.tryParse(_stockPriceController.text.trim()) ??
+                                  0;
+                          if (name.length < 2) {
+                            showAppSnack(context, 'اكتب اسم الدواء');
+                            return;
+                          }
+                          if (price <= 0) {
+                            showAppSnack(context, 'اكتب سعر صحيح أكبر من صفر');
+                            return;
+                          }
+                          _runLive(() async {
+                            await live.client.providerStockSet(
+                                medicineName: name,
+                                available: true,
+                                price: price.toDouble());
+                            if (mounted) {
+                              setState(() {
+                                _liveStock.removeWhere((s) =>
+                                    '${s['medicine_name']}'.toLowerCase() ==
+                                    name.toLowerCase());
+                                _liveStock.insert(0, {
+                                  'medicine_name': name,
+                                  'price': price,
+                                  'available': true,
+                                });
+                                _stockNameController.clear();
+                                _stockPriceController.clear();
+                              });
+                              showAppSnack(context, 'اتحفظ الصنف');
+                            }
+                          });
+                        },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.orange,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text('أضف الصنف',
+                      style: t(13,
+                          weight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (_liveStock.isEmpty)
+          _emptyCard(
+            'مفيش أصناف اتضافت في الجلسة دي',
+            'أضف صنف من الفورم فوق وهيظهر هنا.',
+            _refreshLive,
+          )
+        else ...[
+          const SectionHeader(title: 'أصناف الجلسة دي'),
+          const SizedBox(height: 12),
+          ..._liveStock.map((s) {
+            final name = '${s['medicine_name']}';
+            final price = (s['price'] as num?)?.toInt() ?? 0;
+            final available = s['available'] == true;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, style: titleSm),
+                          const SizedBox(height: 2),
+                          Text('$price ج', style: caption),
+                        ],
+                      ),
+                    ),
+                    Text(available ? 'متوفر' : 'غير متوفر', style: caption),
+                    Switch(
+                      value: available,
+                      activeThumbColor: AppColors.green,
+                      onChanged: _actionBusy
+                          ? null
+                          : (v) => _runLive(() async {
+                                await live.client.providerStockSet(
+                                    medicineName: name,
+                                    available: v,
+                                    price: v ? price.toDouble() : null);
+                                if (mounted) {
+                                  setState(() => s['available'] = v);
+                                }
+                              }),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ],
+    );
+  }
+
+  /// تبويب الاستفسارات الحي: /provider/inquiries + رد حقيقي.
+  Widget _liveInquiriesTab() {
+    if (_liveInquiries.isEmpty) {
+      return _emptyCard(
+        'مفيش استفسارات مفتوحة دلوقتي',
+        'استفسارات العملاء عن الأدوية في منطقتك هتظهر هنا.',
+        _refreshLive,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'استفسارات العملاء'),
+        const SizedBox(height: 12),
+        ..._liveInquiries.map((raw) {
+          final q = raw as Map;
+          final id = (q['id'] as num?)?.toInt() ?? 0;
+          final myStatus = q['my_status'];
+          final replying = _replyingIndex == id;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                          child: Text('${q['medicine_name'] ?? ''}',
+                              style: titleSm)),
+                      Text(_ago(q['created_at']), style: caption),
+                    ],
+                  ),
+                  if ('${q['note'] ?? ''}'.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text('${q['note']}', style: body),
+                  ],
+                  if (myStatus != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.greenSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'ردك: ${_respStatusLabel('$myStatus')}'
+                        '${q['my_price'] != null ? ' — ${(q['my_price'] as num).round()} ج' : ''}',
+                        style: bodyBold,
+                      ),
+                    ),
+                  ] else if (replying) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (st, lb) in [
+                          ('available', 'متوفر'),
+                          ('unavailable', 'غير متوفر'),
+                          ('needs_confirmation', 'محتاج تأكيد'),
+                        ])
+                          ChoiceChip(
+                            label: Text(lb,
+                                style: t(12, weight: FontWeight.w700)),
+                            selected: _replyStatus == st,
+                            onSelected: (_) =>
+                                setState(() => _replyStatus = st),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (_replyStatus == 'available') ...[
+                      TextField(
+                        controller: _replyPriceController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly
+                        ],
+                        decoration: InputDecoration(
+                          hintText: 'السعر (ج) — مطلوب عند تأكيد التوفر',
+                          hintStyle: caption,
+                          filled: true,
+                          fillColor: AppColors.bg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                const BorderSide(color: AppColors.line),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    TextField(
+                      controller: _replyController,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        hintText: 'ملاحظة للعميل (اختياري)',
+                        hintStyle: caption,
+                        filled: true,
+                        fillColor: AppColors.bg,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide:
+                              const BorderSide(color: AppColors.line),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 44,
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _actionBusy
+                            ? null
+                            : () {
+                                final price = int.tryParse(
+                                        _replyPriceController.text.trim()) ??
+                                    0;
+                                if (_replyStatus == 'available' &&
+                                    price <= 0) {
+                                  showAppSnack(context,
+                                      'اكتب السعر عند تأكيد التوفر');
+                                  return;
+                                }
+                                final note = _replyController.text.trim();
+                                _runLive(() async {
+                                  await live.client.providerInquiryRespond(
+                                    id,
+                                    status: _replyStatus,
+                                    price: _replyStatus == 'available'
+                                        ? price.toDouble()
+                                        : null,
+                                    note: note.isEmpty ? null : note,
+                                  );
+                                  if (mounted) {
+                                    setState(() {
+                                      _replyingIndex = null;
+                                      _replyController.clear();
+                                      _replyPriceController.clear();
+                                    });
+                                    showAppSnack(context, 'اتبعت الرد');
+                                  }
+                                  await _refreshLive();
+                                });
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.navy,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text('ابعت الرد',
+                            style: t(13,
+                                weight: FontWeight.w800,
+                                color: Colors.white)),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 44,
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: () => setState(() {
+                          _replyingIndex = id;
+                          _replyStatus = 'available';
+                          _replyController.clear();
+                          _replyPriceController.clear();
+                        }),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.orange),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text('رد',
+                            style: t(13,
+                                weight: FontWeight.w800,
+                                color: AppColors.orange)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  /// تبويب الروشتات الحي: /provider/prescriptions + رد بعرض سعر.
+  Widget _liveRxTab() {
+    if (_liveRxs.isEmpty) {
+      return _emptyCard(
+        'مفيش روشتات لسه',
+        'روشتات العملاء اللي محتاجة عرض سعر هتظهر هنا.',
+        _refreshLive,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'روشتات بانتظار عرض سعر'),
+        const SizedBox(height: 12),
+        ..._liveRxs.map((raw) {
+          final rx = raw as Map;
+          final id = (rx['id'] as num?)?.toInt() ?? 0;
+          final key = '$id';
+          final myStatus = rx['my_status'];
+          final offering = _offeringRxId == key;
+          final items = (rx['requested_items'] as List?) ?? const [];
+          final images = (rx['images'] as List?) ?? const [];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                          child: Text('روشتة #$id', style: titleSm)),
+                      Text(_ago(rx['created_at']), style: caption),
+                    ],
+                  ),
+                  if ('${rx['note'] ?? ''}'.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text('${rx['note']}', style: body),
+                  ],
+                  const SizedBox(height: 6),
+                  ...items.map((it) => Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.medication_outlined,
+                                size: 16, color: AppColors.orange),
+                            const SizedBox(width: 6),
+                            Expanded(child: Text('$it', style: body)),
+                          ],
+                        ),
+                      )),
+                  if (items.isEmpty && images.isNotEmpty)
+                    Text(
+                        'الروشتة صورة (${images.length}) — افتحها من التطبيق الرئيسي.',
+                        style: caption),
+                  if (rx['claim_expires_at'] != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                        'الروشتة محجوزة ليك لفترة محدودة — رد قبل انتهاء المهلة.',
+                        style: t(12,
+                            weight: FontWeight.w700,
+                            color: AppColors.orange)),
+                  ],
+                  if (myStatus != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.greenSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'ردك: ${_respStatusLabel('$myStatus')}'
+                        '${rx['my_price'] != null ? ' — ${(rx['my_price'] as num).round()} ج' : ''}'
+                        '${rx['my_review'] != null && rx['my_review'] != 'approved' ? ' (قيد مراجعة الإدارة)' : ''}',
+                        style: bodyBold,
+                      ),
+                    ),
+                  ] else if (offering) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _offerController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly
+                      ],
+                      decoration: InputDecoration(
+                        hintText: 'اكتب سعر العرض (ج)',
+                        hintStyle: caption,
+                        filled: true,
+                        fillColor: AppColors.bg,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide:
+                              const BorderSide(color: AppColors.line),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _replyController,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        hintText: 'ملاحظة للعميل (اختياري)',
+                        hintStyle: caption,
+                        filled: true,
+                        fillColor: AppColors.bg,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide:
+                              const BorderSide(color: AppColors.line),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 44,
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _actionBusy
+                            ? null
+                            : () {
+                                final v = int.tryParse(
+                                        _offerController.text.trim()) ??
+                                    0;
+                                if (v <= 0) {
+                                  showAppSnack(context,
+                                      'اكتب سعر عرض صحيح أكبر من صفر');
+                                  return;
+                                }
+                                final note = _replyController.text.trim();
+                                _runLive(() async {
+                                  await live.client
+                                      .providerPrescriptionRespond(
+                                    id,
+                                    status: 'available',
+                                    price: v.toDouble(),
+                                    note: note.isEmpty ? null : note,
+                                  );
+                                  if (mounted) {
+                                    setState(() {
+                                      _offeringRxId = null;
+                                      _offerController.clear();
+                                      _replyController.clear();
+                                    });
+                                    showAppSnack(context, 'اتبعت العرض');
+                                  }
+                                  await _refreshLive();
+                                });
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.navy,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text('ابعت العرض',
+                            style: t(13,
+                                weight: FontWeight.w800,
+                                color: Colors.white)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 44,
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: _actionBusy
+                            ? null
+                            : () => _runLive(() async {
+                                  await live.client
+                                      .providerPrescriptionRespond(
+                                    id,
+                                    status: 'unavailable',
+                                  );
+                                  if (mounted) {
+                                    setState(() => _offeringRxId = null);
+                                    showAppSnack(
+                                        context, 'اتسجل إنها غير متوفرة');
+                                  }
+                                  await _refreshLive();
+                                }),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.red),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text('غير متوفر عندي',
+                            style: t(13,
+                                weight: FontWeight.w800,
+                                color: AppColors.red)),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 44,
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: () => setState(() {
+                          _offeringRxId = key;
+                          _offerController.clear();
+                          _replyController.clear();
+                        }),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.orange),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text('رد بعرض سعر',
+                            style: t(13,
+                                weight: FontWeight.w800,
+                                color: AppColors.orange)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  /// تبويب التوصيلات الحي: /provider/deliveries.
+  Widget _liveDeliveriesTab() {
+    if (_liveDeliveries.isEmpty) {
+      return _emptyCard(
+        'مفيش توصيلات لسه',
+        'توصيلات الصيدلية هتظهر هنا.',
+        _refreshLive,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'توصيلات الصيدلية'),
+        const SizedBox(height: 12),
+        ..._liveDeliveries.map((raw) {
+          final d = raw as Map;
+          final orderId = (d['order_id'] as num?)?.toInt() ?? 0;
+          final status = '${d['status'] ?? ''}';
+          final src = d['source_type'] == 'inquiry'
+              ? ('${d['medicine_name'] ?? 'استفسار دواء'}')
+              : 'طلب من روشتة #${d['source_id'] ?? ''}';
+          final courier = d['courier_name'];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppCard(
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.cream,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.local_shipping_outlined,
+                        color: AppColors.orange, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('توصيلة #$orderId', style: titleSm),
+                        const SizedBox(height: 2),
+                        Text(src, style: caption),
+                        if (courier != null)
+                          Text('المندوب: $courier', style: caption),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.cream,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(_deliveryStatusLabel(status),
+                        style: t(12,
+                            weight: FontWeight.w800,
+                            color: AppColors.orange)),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
       ],
     );
   }
