@@ -109,7 +109,7 @@ class _RootShellState extends State<RootShell> {
     ('الرئيسية', Icons.home_outlined),
     ('المطاعم', Icons.restaurant_outlined),
     ('السوق', Icons.storefront_outlined),
-    ('الصيدلية', Icons.local_pharmacy_outlined),
+    ('صحة', Icons.local_pharmacy_outlined),
     ('حسابي', Icons.person_outlined),
   ];
 
@@ -308,7 +308,7 @@ class _RootShellState extends State<RootShell> {
           onGoToTab: (i) => setState(() => _tab = i),
           onUnauthorized: () => setState(() => _loggedIn = false)),
       RestaurantsTab(cart: _cart),
-      MarketTab(),
+      MarketTab(cart: _cart),
       PharmacyTab(cart: _cart),
       ProfileTab(onLogout: () => setState(() => _loggedIn = false)),
     ];

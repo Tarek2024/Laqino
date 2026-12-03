@@ -4,6 +4,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'tracking.dart';
+import 'delivery_live.dart';
 
 /// شاشة الإشعارات — «عرض الكل» من البروفايل.
 /// الوضع المتصل: GET /api/notifications (الحقيقي) والفتح بيعلّم الإشعار مقروء.
@@ -24,8 +25,9 @@ class _Item {
   final Color color;
   final bool unread;
   final bool tracking;
+  final int? orderId; // وضع متصل: طلب توصيل العميل (order.status فقط)
   const _Item(this.id, this.title, this.body, this.time, this.icon, this.color,
-      {this.unread = false, this.tracking = false});
+      {this.unread = false, this.tracking = false, this.orderId});
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
@@ -88,6 +90,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       icon,
       color,
       unread: m['read_at'] == null,
+      orderId: kind == 'order.status' && m['ref_type'] == 'order' && m['ref_id'] is int
+          ? m['ref_id'] as int
+          : null,
     );
   }
 
@@ -122,17 +127,28 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _open(_Item n) async {
-    if (n.tracking) {
+    if (live.active && n.orderId != null) {
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => DeliveryLiveTrackingPage(orderId: n.orderId!)));
+    } else if (!live.active && n.tracking) {
       Navigator.of(context)
           .push(MaterialPageRoute(builder: (_) => const TrackingPage()));
+    }
+    if ((live.active && n.orderId != null) || (!live.active && n.tracking)) {
+      _markRead(n);
       return;
     }
+    _markRead(n);
+  }
+
+  Future<void> _markRead(_Item n) async {
     if (n.id != null && n.unread) {
       setState(() {
         _items = [
           for (final i in _items)
             i.id == n.id
-                ? _Item(i.id, i.title, i.body, i.time, i.icon, i.color)
+                ? _Item(i.id, i.title, i.body, i.time, i.icon, i.color,
+                    tracking: i.tracking, orderId: i.orderId)
                 : i
         ];
       });
@@ -147,7 +163,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _items = [
         for (final i in _items)
           _Item(i.id, i.title, i.body, i.time, i.icon, i.color,
-              tracking: i.tracking)
+              tracking: i.tracking, orderId: i.orderId)
       ];
     });
     try {

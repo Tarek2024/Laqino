@@ -171,6 +171,8 @@ class LaqinoApi {
   }
   Future<Map> register(String phone, String name, String password) => _call('POST', '/register', {'phone': phone, 'name': name, 'password': password}).then((r) => r as Map);
   Future<Map> me() => _call('GET', '/me').then((r) => r as Map);
+  Future<void> fcmRegister(String token) async { await _call('POST', '/fcm/register', {'token': token}); }
+  Future<void> fcmUnregister(String token) async { await _call('POST', '/fcm/unregister', {'token': token}); }
   Future<void> logout() async { await _call('POST', '/logout'); token = null; }
 
   // ---- join requests (role applications) — mirrors the main app's حسابي flows

@@ -5,6 +5,8 @@ import '../page.dart';
 import '../theme.dart';
 import 'add_listing.dart';
 import 'chat_thread.dart';
+import '../cart.dart';
+import 'restaurants.dart';
 
 /// a15 — market "contact seller": opens the in-app chat thread for the
 /// ad. WhatsApp is cancelled — the number is never opened in any
@@ -40,7 +42,8 @@ Widget _featuredChip({double size = 10}) {
 /// Screen 4a — Market tab: 2-column ad grid, Hero cards, filter sheet,
 /// skeleton loaders + pull-to-refresh.
 class MarketTab extends StatefulWidget {
-  const MarketTab({super.key});
+  final CartModel? cart;
+  const MarketTab({super.key, this.cart});
 
   @override
   State<MarketTab> createState() => _MarketTabState();
@@ -371,8 +374,17 @@ class _MarketTabState extends State<MarketTab> {
       itemBuilder: (_, i) {
         final shop = shops[i];
         return AppCard(
-          onTap: () => showAppSnack(context, 'جاري فتح "${shop.name}"...',
-              icon: Icons.store_outlined),
+          onTap: () {
+            if (live.active && i < restaurants.length) {
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => RestaurantPage(
+                      cart: widget.cart ?? CartModel(),
+                      restaurant: restaurants[i])));
+            } else {
+              showAppSnack(context, 'جاري فتح "${shop.name}"...',
+                  icon: Icons.store_outlined);
+            }
+          },
           child: Row(
             children: [
               Container(

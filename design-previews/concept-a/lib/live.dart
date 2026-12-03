@@ -4,6 +4,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
 import 'region_api.dart';
+import 'push.dart';
 
 /// Live connection to a Laqino test server (Ahmed). The URL comes from
 /// --dart-define=API_BASE and can be changed inside the app (long-press the
@@ -275,6 +276,7 @@ class Live extends ChangeNotifier {
         canShop = shops.any((s) => s is Map && s['status'] == 'approved');
       } catch (_) {}
     } catch (_) {}
+    Push.register(client); // لا ننتظره: فشله ما يعطّلش الدخول
     await loadShops();
     try {
       await loadMarket();
@@ -385,6 +387,9 @@ class Live extends ChangeNotifier {
 
   /// Server logout + back to demo mode.
   Future<void> signOut() async {
+    try {
+      await Push.unregister(client);
+    } catch (_) {}
     try {
       await client.logout();
     } catch (_) {}
