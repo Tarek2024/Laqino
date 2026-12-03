@@ -39,6 +39,7 @@ def build_stop(c, uid, rid, pid):
     if not pv: return None, (404, "الصيدلية غير موجودة")
     q = next((d for d in rx.customer_quotes(c, rid) if int(d["provider_id"]) == pid), None)
     if not q: return None, (409, "رد الصيدلية غير ظاهر أو غير معتمد")
+    if not q.get("fresh"): return None, (409, "السعر ده قديم. افتح الروشتة وحدّث الرد من الصيدلية قبل ما تضيفه للسلة.")  # مراجعة كريم 4:31: رد أقدم من stock_fresh_hours ميتدفعش — بوابة التوصيل بترفضه
     if q.get("delivery_order_id"): return None, (409, "الرد ده ليه طلب توصيل قائم بالفعل")
     if q["status"] != "available" and not q["partial"]: return None, (409, "الصيدلية ما أكدتش أي صنف متاح")
     lines = []
@@ -139,7 +140,7 @@ def handle(h, c, u, method, path, err, ok, audit, now):
     if not pv: return err(403, "حساب الصيدلية غير معتمد")
     if path == "/api/cart/provider/stops":
         if method != "GET": return False
-        rows = c.execute("SELECT s.*,o.status order_status,o.fare_status FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.provider_id=? ORDER BY s.id DESC LIMIT 50", (u["id"],)).fetchall()
+        rows = c.execute("SELECT s.*,o.status order_status,o.fare_status FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.provider_id=? AND o.status!='cancelled' ORDER BY s.id DESC LIMIT 50", (u["id"],)).fetchall()  # مراجعة كريم 4:31: وقفات الطلب الملغي مبتظهرش في قايمة الصيدلية
         return ok([{"stop_id": r["id"], "order_id": r["cart_order_id"], "prescription_id": r["prescription_id"], "status": r["stop_status"], "order_status": r["order_status"], "items": json.loads(r["items_json"]), "items_total": r["items_total"], "created_at": r["created_at"],
                     "multi": c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=?)", (r["cart_order_id"], r["cart_order_id"])).fetchone()[0] > 1} for r in rows])
     m = re.fullmatch(r"/api/cart/provider/stops/(\d+)/(accept|ready|reject)", path)
