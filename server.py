@@ -56,6 +56,7 @@ def _community_handle(h, c, u, method, path, q):
     return True
 
 import domains.regions
+import domains.prefs as prefs
 DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 
@@ -870,6 +871,9 @@ class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
     def send(self, code, obj, ctype="application/json", raw=None, extra=None):
+        if raw is None and isinstance(obj, dict) and prefs.wants_en(self.headers):  # X-Lang: en -> رسائل النجاح/الخطأ بالإنجليزي
+            for k in ("error", "message", "msg"):
+                if isinstance(obj.get(k), str): obj = {**obj, k: prefs.tr(obj[k], "en")}
         b = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code); self.send_header("Content-Type", ctype + ("; charset=utf-8" if "json" in ctype or "text" in ctype else ""))
         self.send_header("Content-Length", str(len(b))); self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("X-Frame-Options", "DENY"); self.send_header("Referrer-Policy", "same-origin")
@@ -1116,6 +1120,12 @@ class H(BaseHTTPRequestHandler):
                 self.need(u); c.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256((self.headers.get("Authorization") or "").removeprefix("Bearer ").encode()).hexdigest(),)); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/me":
                 self.need(u); return self.send(200, {k: u[k] for k in ("id", "name", "phone", "role", "region_id")})
+            if path == "/api/me/prefs" and method in ("GET", "POST"):  # تفضيل اللغة/الوضع الداكن للحساب
+                self.need(u)
+                if method == "GET": return self.send(200, prefs.get(c, u["id"]))
+                ok, em = prefs.save(c, u["id"], self.body())
+                if not ok: raise E(400, em)
+                return self.send(200, {"ok": True, **prefs.get(c, u["id"])})
             if method == "POST" and path == "/api/me/password":
                 self.need(u); d = self.body(); key = "chg|%d" % u["id"]
                 if throttled(c, key, 5, 900): raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")

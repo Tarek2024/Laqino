@@ -1,0 +1,99 @@
+/* مولَّد بـ tools/gen_dark.py — لا تعدّله يدويًا. التعديلات اليدوية في static/dark-extra.css */
+html[data-theme=dark] .card{border:1px solid #30394a}
+html[data-theme=dark] select,html[data-theme=dark] input,html[data-theme=dark] textarea{background:#172033}
+html[data-theme=dark] .e{background:#47231f}
+html[data-theme=dark] a{color:#a9c4f5}
+html[data-theme=dark] body>nav{border-top:1px solid #30384a}
+html[data-theme=dark] body>nav button.on{color:#cfe0ff!important}
+html[data-theme=dark] #app>nav button.on,html[data-theme=dark] header+nav button.on{color:#cfe0ff}
+html[data-theme=dark] body.panel .card{background:#172033;border:1px solid #30394a!important}
+html[data-theme=dark] body.panel .card>b:first-child{color:#cfe0ff}
+html[data-theme=dark] body.panel h2.sec{color:#cfe0ff}
+html[data-theme=dark] body.panel a{color:#cfe0ff}
+html[data-theme=dark] body.panel p.e{background:#47231f}
+html[data-theme=dark] body.panel input,html[data-theme=dark] body.panel select{background:#172033}
+html[data-theme=dark] body.panel button.s{background:#172033;color:#cfe0ff}
+html[data-theme=dark] body.panel .k{background:#1f2c47;border:1px solid #30394a}
+html[data-theme=dark] body.panel .k b{color:#cfe0ff}
+html[data-theme=dark] body.panel button.line{background:#172033;color:#cfe0ff}
+html[data-theme=dark] body.panel p.okm{color:#a6f2ea}
+html[data-theme=dark] body.pharm .kt{background:#172033;border:1px solid #30394a}
+html[data-theme=dark] body.pharm .kt b{color:#cfe0ff}
+html[data-theme=dark] body.pharm details.acc>summary{color:#cfe0ff}
+html[data-theme=dark] body.pharm details.acc[open]>summary{border-bottom:1px solid #30394a}
+html[data-theme=dark] body.pharm details.acc>.acb>b:first-child{color:#cfe0ff}
+html[data-theme=dark] body.pharm details.hint>summary{color:#cfe0ff}
+html[data-theme=dark] body.pharm .tb{background:#172033}
+html[data-theme=dark] body.pharm .tb button.on{color:#cfe0ff}
+html[data-theme=dark] .imph{background:#1f2e47;color:#a9c2ef}
+html[data-theme=dark] .lgw{border:3px solid #3d3d3d;background:#1f2e47}
+html[data-theme=dark] .bd.on{background:#1f4729;color:#69d393}
+html[data-theme=dark] .bd.off{background:#202d44;color:#b8b8b8}
+html[data-theme=dark] .gi{background:#172033}
+html[data-theme=dark] .zb{background:#1f2e47}
+html[data-theme=dark] .gb .pr{color:#a9c2ef}
+html[data-theme=dark] .lgw .imph{color:#a9c2ef}
+html[data-theme=dark] #lb .th button.on{outline:2px solid #3d3d3d}
+html[data-theme=dark] .shop-apply{border:1px solid #303a4a}
+html[data-theme=dark] .shop-apply h3{color:#a9c2ef}
+html[data-theme=dark] .shop-apply form input,html[data-theme=dark] .shop-apply form select{border:1px solid #333b48;background:#172033}
+html[data-theme=dark] .menu-tools{background:var(--bg,#172033)}
+html[data-theme=dark] .menu-cats button{border:1px solid #313b4a;background:#172033;color:#bcc9dc}
+html[data-theme=dark] .menu-swipe-hint{color:#9ba6b5}
+html[data-theme=dark] .opt-sheet{background:#172033;color:#b7c7e1}
+html[data-theme=dark] .opt-sheet fieldset{border:1px solid #303b4a}
+html[data-theme=dark] .opt-choice{border-bottom:1px solid #343c47}
+html[data-theme=dark] .opt-close{background:#223044}
+html[data-theme=dark] .cart-line{border-bottom:1px solid #333b48}
+html[data-theme=dark] .cart-line-info small{color:#aeb5c2}
+html[data-theme=dark] .cart-line-actions button{border:1px solid #323b49;background:#222d44;color:#afc7e9}
+html[data-theme=dark] .cart-line-actions .cart-remove{color:#fc877e;background:#47221f;border-color:#4a3330}
+html[data-theme=dark] .menu-more-wrap button{border:1px solid #303b4a;background:#1f2c47;color:#afc7e9}
+html[data-theme=dark] .menu-more-wrap button:active{background:#1f2e47}
+html[data-theme=dark] .popular-row button{background:#172033;border:1px solid #313b49}
+html[data-theme=dark] .popular-row button small{color:#adb6c3}
+html[data-theme=dark] [style*="background:#eef2f9;"],html[data-theme=dark] [style$="background:#eef2f9"]{background:#1f2e47!important}
+html[data-theme=dark] [style*="color:#0f2a5c;"],html[data-theme=dark] [style$="color:#0f2a5c"]{color:#a9c2ef!important}
+html[data-theme=dark] [style*="border:3px solid #fff;"],html[data-theme=dark] [style$="border:3px solid #fff"]{border:3px solid #3d3d3d!important}
+html[data-theme=dark] [style*="background:#e3f6e8;"],html[data-theme=dark] [style$="background:#e3f6e8"]{background:#1f4729!important}
+html[data-theme=dark] [style*="color:#14753a;"],html[data-theme=dark] [style$="color:#14753a"]{color:#69d393!important}
+html[data-theme=dark] [style*="background:#f1f1f1;"],html[data-theme=dark] [style$="background:#f1f1f1"]{background:#202d44!important}
+html[data-theme=dark] [style*="color:#666;"],html[data-theme=dark] [style$="color:#666"]{color:#b8b8b8!important}
+html[data-theme=dark] [style*="background:#fff;"],html[data-theme=dark] [style$="background:#fff"]{background:#172033!important}
+html[data-theme=dark] [style*="outline:2px solid #fff;"],html[data-theme=dark] [style$="outline:2px solid #fff"]{outline:2px solid #3d3d3d!important}
+html[data-theme=dark] [style*="border:1px solid #dbe4f3;"],html[data-theme=dark] [style$="border:1px solid #dbe4f3"]{border:1px solid #303a4a!important}
+html[data-theme=dark] [style*="border:1px solid #ccd5e3;"],html[data-theme=dark] [style$="border:1px solid #ccd5e3"]{border:1px solid #333b48!important}
+html[data-theme=dark] [style*="background:var(--bg,#fff);"],html[data-theme=dark] [style$="background:var(--bg,#fff)"]{background:var(--bg,#172033)!important}
+html[data-theme=dark] [style*="border:1px solid #d8e0ec;"],html[data-theme=dark] [style$="border:1px solid #d8e0ec"]{border:1px solid #313b4a!important}
+html[data-theme=dark] [style*="color:#26364d;"],html[data-theme=dark] [style$="color:#26364d"]{color:#bcc9dc!important}
+html[data-theme=dark] [style*="color:#718096;"],html[data-theme=dark] [style$="color:#718096"]{color:#9ba6b5!important}
+html[data-theme=dark] [style*="color:#17243a;"],html[data-theme=dark] [style$="color:#17243a"]{color:#b7c7e1!important}
+html[data-theme=dark] [style*="border:1px solid #dce4ef;"],html[data-theme=dark] [style$="border:1px solid #dce4ef"]{border:1px solid #303b4a!important}
+html[data-theme=dark] [style*="border-bottom:1px solid #eef1f5;"],html[data-theme=dark] [style$="border-bottom:1px solid #eef1f5"]{border-bottom:1px solid #343c47!important}
+html[data-theme=dark] [style*="background:#eef2f8;"],html[data-theme=dark] [style$="background:#eef2f8"]{background:#223044!important}
+html[data-theme=dark] [style*="border-bottom:1px solid #edf0f5;"],html[data-theme=dark] [style$="border-bottom:1px solid #edf0f5"]{border-bottom:1px solid #333b48!important}
+html[data-theme=dark] [style*="color:#68758a;"],html[data-theme=dark] [style$="color:#68758a"]{color:#aeb5c2!important}
+html[data-theme=dark] [style*="border:1px solid #dbe2ec;"],html[data-theme=dark] [style$="border:1px solid #dbe2ec"]{border:1px solid #323b49!important}
+html[data-theme=dark] [style*="background:#f5f7fb;"],html[data-theme=dark] [style$="background:#f5f7fb"]{background:#222d44!important}
+html[data-theme=dark] [style*="color:#17345e;"],html[data-theme=dark] [style$="color:#17345e"]{color:#afc7e9!important}
+html[data-theme=dark] [style*="color:#b42318;"],html[data-theme=dark] [style$="color:#b42318"]{color:#fc877e!important}
+html[data-theme=dark] [style*="background:#fff5f4;"],html[data-theme=dark] [style$="background:#fff5f4"]{background:#47221f!important}
+html[data-theme=dark] [style*="border-color:#f2c7c3;"],html[data-theme=dark] [style$="border-color:#f2c7c3"]{border-color:#4a3330!important}
+html[data-theme=dark] [style*="border:1px solid #d8e2f0;"],html[data-theme=dark] [style$="border:1px solid #d8e2f0"]{border:1px solid #303b4a!important}
+html[data-theme=dark] [style*="background:#f6f8fc;"],html[data-theme=dark] [style$="background:#f6f8fc"]{background:#1f2c47!important}
+html[data-theme=dark] [style*="background:#eaf0fa;"],html[data-theme=dark] [style$="background:#eaf0fa"]{background:#1f2e47!important}
+html[data-theme=dark] [style*="border:1px solid #e0e6ef;"],html[data-theme=dark] [style$="border:1px solid #e0e6ef"]{border:1px solid #313b49!important}
+html[data-theme=dark] [style*="color:#66758b;"],html[data-theme=dark] [style$="color:#66758b"]{color:#adb6c3!important}
+html[data-theme=dark] [style*="color:#14203a;"],html[data-theme=dark] [style$="color:#14203a"]{color:#b4c3e4!important}
+html[data-theme=dark] [style*="border:1px solid #d6deed;"],html[data-theme=dark] [style$="border:1px solid #d6deed"]{border:1px solid #30394a!important}
+html[data-theme=dark] [style*="border-bottom:1px solid #d6deed;"],html[data-theme=dark] [style$="border-bottom:1px solid #d6deed"]{border-bottom:1px solid #30394a!important}
+html[data-theme=dark] [style*="color:#0f2a5c!important;"],html[data-theme=dark] [style$="color:#0f2a5c!important"]{color:#a9c2ef!important!important}
+html[data-theme=dark] [style*="border-bottom:1px solid #eef2f8;"],html[data-theme=dark] [style$="border-bottom:1px solid #eef2f8"]{border-bottom:1px solid #303b4a!important}
+html[data-theme=dark] [style*="background:#fff!important;"],html[data-theme=dark] [style$="background:#fff!important"]{background:#172033!important!important}
+html[data-theme=dark] [style*="color:#14203a!important;"],html[data-theme=dark] [style$="color:#14203a!important"]{color:#b4c3e4!important!important}
+html[data-theme=dark] [style*="background:#fff7ec!important;"],html[data-theme=dark] [style$="background:#fff7ec!important"]{background:#47361f!important!important}
+html[data-theme=dark] [style*="background:#eef2f8!important;"],html[data-theme=dark] [style$="background:#eef2f8!important"]{background:#223044!important!important}
+html[data-theme=dark] [style*="color:#5b6783;"],html[data-theme=dark] [style$="color:#5b6783"]{color:#abb2c4!important}
+html[data-theme=dark] [style*="color:#8a94ab;"],html[data-theme=dark] [style$="color:#8a94ab"]{color:#9aa3b7!important}
+html[data-theme=dark] [style*="color:#1b2540;"],html[data-theme=dark] [style$="color:#1b2540"]{color:#b8c3e0!important}
+html[data-theme=dark] [style*="border:1px solid #c8cfe0;"],html[data-theme=dark] [style$="border:1px solid #c8cfe0"]{border:1px solid #333947!important}

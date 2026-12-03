@@ -1,0 +1,68 @@
+/* مولَّد بـ tools/gen_dark.py — لا تعدّله يدويًا. التعديلات اليدوية في static/dark-extra.css */
+html[data-theme=dark] .card.ad.featured-card{background:linear-gradient(145deg,var(--card,#172033),#47381f)!important}
+html[data-theme=dark] .card.ad:not(.featured-card){border:1px solid var(--bd,#373d43)!important;border-inline-start:1px solid var(--bd,#373d43)!important;background:var(--card,#172033)!important}
+html[data-theme=dark] .market-edit small{color:var(--mut,#b2b7bd)}
+html[data-theme=dark] .lt{background:#172033}
+html[data-theme=dark] .lt-tools .main-pick{background:#47391f;color:#fcd39c}
+html[data-theme=dark] .grid>.card:not(.featured-card){border:1px solid var(--bd,#373d43)!important;border-inline-start:1px solid var(--bd,#373d43)!important;background:var(--card,#172033)!important}
+html[data-theme=dark] .grid>.card:not(.featured-card) .t{color:var(--tx,#e8eaee)}
+html[data-theme=dark] .market-edit-images img{background:#202d44}
+html[data-theme=dark] .grid>.card.featured-card{background:linear-gradient(145deg,#473e1f 0%,#473d1f 55%,#172033 100%)!important}
+html[data-theme=dark] .grid>.card.featured-card::after{background:linear-gradient(135deg,#473f1f 0%,#f8cd63 42%,#d99a18 100%)}
+html[data-theme=dark] .grid>.card.featured-card .gold{background:linear-gradient(135deg,#473f1f 0%,#f8cd63 42%,#d99a18 100%)}
+html[data-theme=dark] .chat-context{background:linear-gradient(135deg,#1f2b47,#172033);border:1px solid var(--market-line,#303a4a)}
+html[data-theme=dark] .chat-listing-title{color:var(--market-navy,#a9c2ef)}
+html[data-theme=dark] .chat-listing-link{background:#1f2b47;color:var(--market-navy,#a9c2ef)}
+html[data-theme=dark] .chat-messages{background:#222d44;border:1px solid #313949}
+html[data-theme=dark] .chat-messages .msg{background:#172033;border:1px solid #303a4a}
+html[data-theme=dark] .chat-messages .msg.mine{background:#1f2d47;border-color:#30384a}
+html[data-theme=dark] .chat-input{border:1px solid #313a4a;background:var(--card,#172033)}
+html[data-theme=dark] .home-negotiable{background:#1f472c;color:#69d398}
+html[data-theme=dark] .grid>.card .seller-only{border-top:1px solid var(--bd,#373d43);color:#a9b4c6}
+html[data-theme=dark] .msgs.chat-messages{background:#1f2d47!important}
+html[data-theme=dark] .msgs.chat-messages .msg{color:#b4c5e4!important;background:#172033!important}
+html[data-theme=dark] .msgs.chat-messages .msg.mine{color:#a9c2ef!important;background:#1f2e47!important}
+html[data-theme=dark] .chat-input{color:#b4c5e4!important;background:#172033!important}
+@media (prefers-color-scheme:dark){html[data-theme=dark] .msgs.chat-messages .msg.mine{border-color:#303a4a!important}}
+html[data-theme=dark] .lb-controls button,html[data-theme=dark] .lb .lb-close{background:#172033;color:#b6c4e2}
+html[data-theme=dark] .card .t{color:#b4c5e4!important}
+html[data-theme=dark] .card .p{color:#a9c2ef!important}
+html[data-theme=dark] .card .m{color:#abb5c4!important}
+html[data-theme=dark] .det h2{color:#b6c4e2}
+html[data-theme=dark] .err{color:#fc8a7e}
+html[data-theme=dark] header #q{background:#172033;color:#b6c4e2}
+html[data-theme=dark] header .row select,html[data-theme=dark] header .row input{background:#172033;color:#b6c4e2}
+html[data-theme=dark] .card .ph{background:linear-gradient(135deg,#1f2b47,#1f2b47)}
+html[data-theme=dark] .tag{background:#1f2b47;color:#87a8e9}
+html[data-theme=dark] .tag.new{background:#1f2b47;color:#87a8e9}
+html[data-theme=dark] .tag.used{background:#234331;color:#69d396}
+html[data-theme=dark] .tag.neg{background:#47361f;color:#fbb974}
+html[data-theme=dark] .tag.closed{background:#47231f;color:#fc877e}
+html[data-theme=dark] .det .main{background:linear-gradient(135deg,#1f2b47,#1f2b47)}
+html[data-theme=dark] .lb button{background:#172033;color:#b6c4e2}
+html[data-theme=dark] .fc .ph{background:linear-gradient(135deg,#47371f,#f6b25e)}
+html[data-theme=dark] .fc .star{background:linear-gradient(180deg,#473c1f,#f5b02e)}
+html[data-theme=dark] .card .gold{background:linear-gradient(180deg,#473c1f,#f5b02e)}
+html[data-theme=dark] .tag.gold{background:#473b1f;color:#fcd89c}
+html[data-theme=dark] [style*="color:#c0392b;"],html[data-theme=dark] [style$="color:#c0392b"]{color:#fc8a7e!important}
+html[data-theme=dark] [style*="background:#fff;"],html[data-theme=dark] [style$="background:#fff"]{background:#172033!important}
+html[data-theme=dark] [style*="color:#16213a;"],html[data-theme=dark] [style$="color:#16213a"]{color:#b6c4e2!important}
+html[data-theme=dark] [style*="background:linear-gradient(135deg,#dbe5fb,#b9c9ee);"],html[data-theme=dark] [style$="background:linear-gradient(135deg,#dbe5fb,#b9c9ee)"]{background:linear-gradient(135deg,#1f2b47,#1f2b47)!important}
+html[data-theme=dark] [style*="color:#2a1600;"],html[data-theme=dark] [style$="color:#2a1600"]{color:#fcce9c!important}
+html[data-theme=dark] [style*="background:#e4ecff;"],html[data-theme=dark] [style$="background:#e4ecff"]{background:#1f2b47!important}
+html[data-theme=dark] [style*="color:#17408f;"],html[data-theme=dark] [style$="color:#17408f"]{color:#87a8e9!important}
+html[data-theme=dark] [style*="background:#e3f3ea;"],html[data-theme=dark] [style$="background:#e3f3ea"]{background:#234331!important}
+html[data-theme=dark] [style*="color:#0a6a33;"],html[data-theme=dark] [style$="color:#0a6a33"]{color:#69d396!important}
+html[data-theme=dark] [style*="background:#fff1de;"],html[data-theme=dark] [style$="background:#fff1de"]{background:#47361f!important}
+html[data-theme=dark] [style*="color:#a35300;"],html[data-theme=dark] [style$="color:#a35300"]{color:#fbb974!important}
+html[data-theme=dark] [style*="background:#fde7e4;"],html[data-theme=dark] [style$="background:#fde7e4"]{background:#47231f!important}
+html[data-theme=dark] [style*="color:#9a1f15;"],html[data-theme=dark] [style$="color:#9a1f15"]{color:#fc877e!important}
+html[data-theme=dark] [style*="background:linear-gradient(135deg,#ffe2b8,#f6b25e);"],html[data-theme=dark] [style$="background:linear-gradient(135deg,#ffe2b8,#f6b25e)"]{background:linear-gradient(135deg,#47371f,#f6b25e)!important}
+html[data-theme=dark] [style*="color:#5a3600;"],html[data-theme=dark] [style$="color:#5a3600"]{color:#fcd69c!important}
+html[data-theme=dark] [style*="background:linear-gradient(180deg,#ffe29a,#f5b02e);"],html[data-theme=dark] [style$="background:linear-gradient(180deg,#ffe29a,#f5b02e)"]{background:linear-gradient(180deg,#473c1f,#f5b02e)!important}
+html[data-theme=dark] [style*="color:#3a2300;"],html[data-theme=dark] [style$="color:#3a2300"]{color:#fcd69c!important}
+html[data-theme=dark] [style*="background:#ffeab8;"],html[data-theme=dark] [style$="background:#ffeab8"]{background:#473b1f!important}
+html[data-theme=dark] [style*="color:#6b4300;"],html[data-theme=dark] [style$="color:#6b4300"]{color:#fcd89c!important}
+html[data-theme=dark] [style*="color:#1b2540;"],html[data-theme=dark] [style$="color:#1b2540"]{color:#b8c3e0!important}
+html[data-theme=dark] [style*="color:#0f2a5c;"],html[data-theme=dark] [style$="color:#0f2a5c"]{color:#a9c2ef!important}
+html[data-theme=dark] [style*="border:1px solid #c8cfe0;"],html[data-theme=dark] [style$="border:1px solid #c8cfe0"]{border:1px solid #333947!important}

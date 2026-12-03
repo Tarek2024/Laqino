@@ -1,0 +1,5 @@
+/* إصلاحات يدوية للوضع الداكن */
+html[data-theme=dark] body.app>nav{background:#0d1626f5!important;border-top-color:#22304a!important}
+html[data-theme=dark] body.app>nav button{color:#9fb2d6}
+html[data-theme=dark] body.app .feebox{background:#2a2113}
+html[data-theme=dark] body.app .lq-tg{background:#ffffff1f!important}
