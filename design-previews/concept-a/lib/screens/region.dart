@@ -201,8 +201,17 @@ class _RegionScreenState extends State<RegionScreen> {
       _manualItems = null;
     });
     try {
-      final items = await live.loadRegions(
+      final fetched = await live.loadRegions(
           parentId: _trail.isEmpty ? null : _trail.last.id);
+      // Server list rows carry no path field, and Region.path's demo-tree
+      // fallback would show DEMO parent names for live ids (the demo and
+      // server trees share ids). Stamp the real path from the drill trail.
+      final prefix = _trail.map((t) => t.name).join(' — ');
+      final items = [
+        for (final r in fetched)
+          r.copyWith(
+              pathOverride: prefix.isEmpty ? r.name : '$prefix — ${r.name}')
+      ];
       if (!mounted) return;
       setState(() {
         _manualItems = items;
@@ -677,18 +686,46 @@ class _RegionScreenState extends State<RegionScreen> {
               ],
             ),
           )
-        else if (_manualItems != null && _manualItems!.isEmpty)
+        else if (_manualItems != null && _manualItems!.isEmpty) ...[
           AppCard(
             child: Row(
               children: [
                 const Icon(Icons.info_outlined, color: AppColors.muted),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('مفيش مناطق هنا دلوقتي', style: body),
+                  child: Text('مفيش مناطق أدق تحتها — تقدر تختارها زي ما هي',
+                      style: body),
                 ),
               ],
             ),
-          )
+          ),
+          // A region can be active with no active children under it
+          // (e.g. a markaz with no districts yet). The level fallback in
+          // Region.fromJson marks it hasChildren, so without this card
+          // the picker dead-ends here. Offer the region itself.
+          if (_trail.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: AppCard(
+                onTap: _saving
+                    ? null
+                    : () => setState(() => _manualSelected = _trail.last),
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_on_outlined,
+                        color: AppColors.orange),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Text('اختر «${_trail.last.name}»',
+                            style: bodyBold)),
+                    if (_manualSelected?.id == _trail.last.id)
+                      const Icon(Icons.check_circle_outlined,
+                          color: AppColors.orange, size: 20),
+                  ],
+                ),
+              ),
+            ),
+        ]
         else if (_manualItems != null)
           ..._manualItems!.map((r) {
             final isCurrent = live.currentRegion?.id == r.id;

@@ -382,8 +382,16 @@ class _RegionSheetState extends State<_RegionSheet> {
       _error = null;
     });
     try {
-      final items = await live.loadRegions(
+      final fetched = await live.loadRegions(
           parentId: _trail.isEmpty ? null : _trail.last.id);
+      // Same demo-tree fallback issue as the region screen: stamp the
+      // real path from the drill trail (see region.dart).
+      final prefix = _trail.map((t) => t.name).join(' — ');
+      final items = [
+        for (final r in fetched)
+          r.copyWith(
+              pathOverride: prefix.isEmpty ? r.name : '$prefix — ${r.name}')
+      ];
       if (!mounted) return;
       setState(() {
         _items = items;
@@ -446,7 +454,23 @@ class _RegionSheetState extends State<_RegionSheet> {
                         body: '',
                         actionLabel: 'إعادة المحاولة',
                         onAction: _load)
-                    : ListView.builder(
+                    : _items!.isEmpty && _trail.isNotEmpty
+                        ? ListView(
+                            children: [
+                              ListTile(
+                                leading: const Icon(
+                                    Icons.location_on_outlined,
+                                    color: AppColors.orange),
+                                title: Text('اختر «${_trail.last.name}»',
+                                    style: t(14, weight: FontWeight.w700)),
+                                subtitle: Text('مفيش مناطق أدق تحتها',
+                                    style: t(12, color: AppColors.muted)),
+                                onTap: () => Navigator.of(context)
+                                    .pop(_trail.last),
+                              ),
+                            ],
+                          )
+                        : ListView.builder(
                         itemCount: _items!.length,
                         itemBuilder: (_, i) {
                           final r = _items![i];
