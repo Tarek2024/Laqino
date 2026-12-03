@@ -1155,7 +1155,7 @@ def handle(h, c, u, method, path, q):
             if not _claim_mode_for_request(c, rid): c.rollback(); return err(409, 'البحث التلقائي غير مفعّل')
             if search_state(c, rid, now) != 'ended_none': c.rollback(); return err(409, 'إعادة البحث متاحة فقط بعد انتهاء البحث بلا ردود')
             cnt, last = research_state(c, rid)
-            if cnt >= RESEARCH_MAX: c.rollback(); return err(409, 'خلصت المحاولات على الروشتة دي. تقدر ترفعها في بحث جديد')
+            if cnt >= RESEARCH_MAX: c.rollback(); return err(409, 'خلصت المحاولات على الروشتة دي. تقدر تدوّر على الدوا بالاسم.')
             if last and now - last < RESEARCH_COOLDOWN: c.rollback(); return err(429, 'لسه فيه بحث شغال، استنى شوية')
             c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,'rx.research',?,?,?)", (u['id'], str(rid), None, now))  # الصف نفسه هو عدّاد الجولة وموعدها
             c.execute("DELETE FROM rx_claim_attempts WHERE prescription_id=?", (rid,))
