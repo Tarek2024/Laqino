@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
 import '../page.dart';
@@ -8,8 +7,7 @@ import '../theme.dart';
 /// Screen 4a — Market tab: 2-column ad grid, Hero cards, filter sheet,
 /// skeleton loaders + pull-to-refresh.
 class MarketTab extends StatefulWidget {
-  final CartModel cart;
-  const MarketTab({super.key, required this.cart});
+  const MarketTab({super.key});
 
   @override
   State<MarketTab> createState() => _MarketTabState();
@@ -228,20 +226,19 @@ class _MarketTabState extends State<MarketTab> {
                               Navigator.of(sheetCtx).pop();
                               Navigator.of(context).push(MaterialPageRoute(
                                   builder: (_) =>
-                                      ProductPage(ad: ad, cart: widget.cart)));
+                                      ProductPage(ad: ad)));
                             },
                           ),
                         ),
                         const SizedBox(width: 10),
                         TonalButton(
-                          label: 'أضف للسلة',
-                          icon: Icons.shopping_cart_outlined,
+                          label: 'تواصل مع البائع',
+                          icon: Icons.chat_outlined,
                           onTap: () {
-                            widget.cart.addAd(ad);
                             Navigator.of(sheetCtx).pop();
                             showAppSnack(
-                                context, 'تمت إضافة "${ad.title}" للسلة',
-                                icon: Icons.shopping_cart_outlined);
+                                context, 'هيتوصل بواتساب البائع — تجريبي',
+                                icon: Icons.chat_outlined);
                           },
                         ),
                       ],
@@ -562,7 +559,7 @@ class _MarketTabState extends State<MarketTab> {
                         onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                                 builder: (_) =>
-                                    ProductPage(ad: ad, cart: widget.cart))),
+                                    ProductPage(ad: ad))),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -703,19 +700,11 @@ class _MarketTabState extends State<MarketTab> {
 /// Screen 4b — Product details page (Hero target).
 class ProductPage extends StatelessWidget {
   final MarketAd ad;
-  final CartModel cart;
-  const ProductPage({super.key, required this.ad, required this.cart});
+  const ProductPage({super.key, required this.ad});
 
   @override
   Widget build(BuildContext context) {
     return PageScaffold(
-      floatingBottom: OrangeButton(
-        label: 'تواصل واتساب مع البائع',
-        icon: Icons.chat_outlined,
-        color: AppColors.green,
-        onTap: () => showAppSnack(context, 'جاري فتح واتساب مع البائع...',
-            icon: Icons.chat_outlined),
-      ),
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -881,7 +870,7 @@ class ProductPage extends StatelessWidget {
                   children: [
                     Expanded(
                       // Live: market listings are sold by contacting
-                      // the seller, never through the cart.
+                      // the seller directly.
                       child: ad.seller != null
                           ? OrangeButton(
                               label: 'تواصل مع البائع',
@@ -892,14 +881,12 @@ class ProductPage extends StatelessWidget {
                                   icon: Icons.chat_outlined),
                             )
                           : OrangeButton(
-                              label: 'أضف للسلة',
-                              icon: Icons.shopping_cart_outlined,
-                              onTap: () {
-                                cart.addAd(ad);
-                                showAppSnack(
-                                    context, 'تمت إضافة "${ad.title}" للسلة',
-                                    icon: Icons.shopping_cart_outlined);
-                              },
+                              label: 'تواصل مع البائع',
+                              icon: Icons.chat_outlined,
+                              color: AppColors.green,
+                              onTap: () => showAppSnack(
+                                  context, 'هيتوصل بواتساب البائع — تجريبي',
+                                  icon: Icons.chat_outlined),
                             ),
                     ),
                     const SizedBox(width: 10),

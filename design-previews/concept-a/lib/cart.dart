@@ -127,18 +127,6 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addAd(MarketAd ad) {
-    final line = _lines[_k(0, ad.title)];
-    if (line == null) {
-      _lines[_k(0, ad.title)] = CartLine(ad.title, ad.cat, ad.price,
-          icon: ad.icon, from: ad.from, to: ad.to,
-          photo: ad.photo, shop: 'السوق');
-    } else {
-      line.qty++;
-    }
-    notifyListeners();
-  }
-
   void setQty(String name, int qty, {int shopId = 0}) {
     if (qty <= 0) {
       _lines.remove(_k(shopId, name));
@@ -167,7 +155,7 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Drop demo lines (itemId 0: market ads + demo menu items) on live login,
+  /// Drop demo lines (itemId 0: demo menu items) on live login,
   /// so the live checkout never sends a line the server does not know.
   void dropDemoLines() {
     _lines.removeWhere((_, l) => l.itemId == 0);

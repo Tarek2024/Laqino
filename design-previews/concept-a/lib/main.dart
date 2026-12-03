@@ -124,7 +124,7 @@ class _RootShellState extends State<RootShell> {
                 MaterialPageRoute(builder: (_) => CartPage(cart: _cart)));
           case 'product':
             Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => ProductPage(ad: marketAds[0], cart: _cart)));
+                builder: (_) => ProductPage(ad: marketAds[0])));
           case 'tracking':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const TrackingPage()));
@@ -239,7 +239,7 @@ class _RootShellState extends State<RootShell> {
           onGoToTab: (i) => setState(() => _tab = i),
           onUnauthorized: () => setState(() => _loggedIn = false)),
       RestaurantsTab(cart: _cart),
-      MarketTab(cart: _cart),
+      MarketTab(),
       PharmacyTab(cart: _cart),
       ProfileTab(onLogout: () => setState(() => _loggedIn = false)),
     ];
