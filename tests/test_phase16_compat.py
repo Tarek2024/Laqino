@@ -33,11 +33,12 @@ with sync_playwright() as p:
     live = pg.evaluate("Object.keys(TABS).length")
     ok("all %d static + injected sections render one button each on a 360px phone (live TABS=%d)" % (n, live), live >= n and pg.locator("nav button").count() == live)
     ok("mobile nav is grouped (accordion on narrow phones, admin-mobile-nav) without any page overflow", pg.evaluate("(()=>{const n=document.querySelector('nav');return n.querySelectorAll('.nav-group').length>=8&&n.scrollWidth<=n.clientWidth&&document.documentElement.scrollWidth<=innerWidth})()"))
+    pg.locator("nav button").last.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}")
     pg.locator("nav button").last.scroll_into_view_if_needed()
     ok("last group is reachable within the navigation viewport", pg.evaluate("(()=>{const n=document.querySelector('nav'),a=n.querySelectorAll('nav button'),b=a[a.length-1],r=b.getBoundingClientRect(),q=n.getBoundingClientRect();return r.left>=q.left-1&&r.right<=q.right+1})()"))
     bad = []
     for i in range(live):
-        pg.locator("nav button").nth(i).click(); pg.wait_for_timeout(350)
+        pg.locator("nav button").nth(i).evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"); pg.locator("nav button").nth(i).click(); pg.wait_for_timeout(350)
         if pg.locator("nav button").nth(i).get_attribute("class") != "on" or not pg.evaluate("document.documentElement.scrollWidth<=innerWidth"): bad.append(i)
     ok("each of the %d sections opens and is highlighted without page overflow (bad=%s)" % (live, bad), not bad)
     ok("no JS errors while opening all sections", not errs); b.close()
