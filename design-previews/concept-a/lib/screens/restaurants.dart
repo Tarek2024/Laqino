@@ -18,7 +18,11 @@ class RestaurantsTab extends StatefulWidget {
 class _RestaurantsTabState extends State<RestaurantsTab> {
   String _chip = 'الكل';
   String _sort = 'الكل';
-  static const chips = ['الكل', 'بيتزا', 'برجر', 'مشويات', 'فطير', 'حلويات'];
+  static const _demoChips = ['الكل', 'بيتزا', 'برجر', 'مشويات', 'فطير', 'حلويات'];
+  // وضع متصل: أنواع المحلات الحقيقية من السيرفر بدل الأنواع الثابتة.
+  List<String> get chips => live.active
+      ? ['الكل', ...{for (final r in restaurants) if (r.type.isNotEmpty) r.type}]
+      : _demoChips;
   // Server fields only — no rating, no delivery time, no fee to sort by.
   static const sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
 
