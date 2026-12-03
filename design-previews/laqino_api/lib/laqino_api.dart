@@ -175,13 +175,17 @@ class LaqinoApi {
       (await _call('POST', '/files', {'data': dataB64}) as Map)['id'] as int;
 
   /// Courier application. id_front/id_back required; selfie optional.
-  Future<Map> courierApply({required int regionId, required int idFrontFileId, required int idBackFileId, int? selfieFileId}) =>
+  Future<Map> courierApply({required int regionId, required int idFrontFileId, required int idBackFileId, int? selfieFileId, String? vehicleType}) =>
       _call('POST', '/couriers/apply', {
         'region_id': regionId,
         'id_front_file_id': idFrontFileId,
         'id_back_file_id': idBackFileId,
         if (selfieFileId != null) 'selfie_file_id': selfieFileId,
+        if (vehicleType != null) 'vehicle_type': vehicleType,
       }).then((r) => r as Map);
+
+  /// Active vehicle types for the courier application dropdown (motorcycle default).
+  Future<List> vehicleTypes() async => (await _call('GET', '/vehicle-types')) as List;
 
   /// Pharmacy application: display name + active region (+ optional address).
   /// a12: reveal a listing seller's phone (rate-limited on the server,

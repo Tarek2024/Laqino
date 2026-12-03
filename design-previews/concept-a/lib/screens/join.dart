@@ -613,6 +613,26 @@ class _CourierApplyPageState extends State<CourierApplyPage>
   Region? _region;
   final _picker = ImagePicker();
   XFile? _front, _back, _selfie;
+  List? _vtypes;
+  String _vehicleType = 'motorcycle';
+  String? _vtypesError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVtypes();
+  }
+
+  Future<void> _loadVtypes() async {
+    try {
+      final types = await live.client.vehicleTypes();
+      if (!mounted) return;
+      setState(() => _vtypes = types);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _vtypesError = 'تعذّر تحميل أنواع المركبات');
+    }
+  }
 
   Future<void> _pick(String kind) async {
     final src = await showModalBottomSheet<ImageSource>(
@@ -688,7 +708,8 @@ class _CourierApplyPageState extends State<CourierApplyPage>
           regionId: _region!.id,
           idFrontFileId: frontId,
           idBackFileId: backId,
-          selfieFileId: selfieId);
+          selfieFileId: selfieId,
+          vehicleType: _vehicleType);
       if (!mounted) return;
       okAndPop('تم إرسال طلبك للإدارة.');
     } catch (e) {
@@ -753,6 +774,42 @@ class _CourierApplyPageState extends State<CourierApplyPage>
               value: _region,
               onPicked: (r) => setState(() => _region = r)),
           const SizedBox(height: 14),
+          if (_vtypesError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: OutlinedButton(
+                  onPressed: _loadVtypes, child: Text(_vtypesError!)),
+            )
+          else if (_vtypes != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: DropdownButtonFormField<String>(
+                initialValue: _vehicleType,
+                items: [
+                  for (final vt in (_vtypes ?? const []))
+                    DropdownMenuItem<String>(
+                      value: vt['key'] as String,
+                      child: Text('${vt['name_ar']}',
+                          style: t(14, weight: FontWeight.w700)),
+                    ),
+                ],
+                onChanged: (v) =>
+                    setState(() => _vehicleType = v ?? 'motorcycle'),
+                decoration: InputDecoration(
+                  labelText: 'نوع المركبة',
+                  prefixIcon: const Icon(Icons.two_wheeler_outlined,
+                      color: AppColors.navy),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: AppColors.line)),
+                  enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: AppColors.line)),
+                ),
+              ),
+            ),
           _docTile('صورة البطاقة — الوجه', _front, 'front', true),
           _docTile('صورة البطاقة — الظهر', _back, 'back', true),
           _docTile('صورة شخصية (اختياري)', _selfie, 'selfie', false),
