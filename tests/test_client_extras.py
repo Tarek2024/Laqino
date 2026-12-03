@@ -64,3 +64,12 @@ ok("release", call("POST", f"/provider/prescriptions/{rx}/release", {}, phm)[1][
 ok("released hidden from customer", call("GET", f"/medical/prescriptions/{rx}/reservations", None, cust)[1]["items"] == [])
 ok("existing prescription response untouched", db.execute("SELECT status,price FROM prescription_responses WHERE prescription_id=?", (rx,)).fetchone()[0] == "available")
 print("ALL OK")
+
+# FCM env bootstrap (no real key: structure only)
+import os as _os, json as _json, importlib as _il
+_os.environ.pop("LAQINO_FCM_SERVICE_ACCOUNT", None)
+_os.environ["LAQINO_FCM_SERVICE_ACCOUNT_JSON"] = _json.dumps({"client_email": "a@b", "private_key": "k", "project_id": "p"})
+import client_extras as _ce; _il.reload(_ce)
+_p = _os.environ.get("LAQINO_FCM_SERVICE_ACCOUNT")
+assert _p and _json.load(open(_p))["project_id"] == "p" and oct(_os.stat(_p).st_mode & 0o777) == "0o600"
+print("FCM ENV OK")

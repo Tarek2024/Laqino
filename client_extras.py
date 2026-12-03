@@ -6,7 +6,27 @@
 #   POST /api/provider/prescriptions/<id>/release     إلغاء الحجز
 #   GET  /api/medical/prescriptions/<id>/reservations العميل يشوف حجوزات روشتته
 # وحدة مستقلة بنمط chat.py: جداولها الجديدة فقط، ولا تعدّل delivery_orders ولا prescription_*.
-import re, time, math
+import re, time, math, os, json, tempfile
+
+
+def _fcm_from_env():
+    """اختياري: لو LAQINO_FCM_SERVICE_ACCOUNT_JSON فيه JSON خام (وLAQINO_FCM_SERVICE_ACCOUNT مش مضبوط) نكتبه في ملف 0600 مؤقت ونضبط المسار.
+    إضافة فقط: لا تغيّر fcm.py ولا تطبع المفتاح."""
+    raw = os.environ.get("LAQINO_FCM_SERVICE_ACCOUNT_JSON", "").strip()
+    if not raw or os.environ.get("LAQINO_FCM_SERVICE_ACCOUNT", "").strip():
+        return
+    try:
+        json.loads(raw)
+        fd, p = tempfile.mkstemp(prefix="fcm-sa-", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf8") as f:
+            f.write(raw)
+        os.chmod(p, 0o600)
+        os.environ["LAQINO_FCM_SERVICE_ACCOUNT"] = p
+    except Exception:
+        pass
+
+
+_fcm_from_env()
 
 ACTIVE = ("assigned", "heading_pickup", "picked_up", "heading_customer", "arrived")
 FRESH_SECS = 600  # أقدم من 10 دقايق = مفيش موقع حديث
