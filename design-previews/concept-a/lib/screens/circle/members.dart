@@ -26,11 +26,15 @@ class _MembersScreenState extends State<MembersScreen> {
     if (live.active) _load();
   }
 
+  List<Map> _members2 = [];
+
   Future<void> _load() async {
     try {
       final me = await live.client.circleMe();
       final inv = await live.client.circleInvites();
-      if (mounted) setState(() { _invitesLeft = ((me['invites_left'] ?? 0) as num).toInt(); _invites = inv.cast<Map>(); _error = null; });
+      List mem = const [];
+      try { mem = await live.client.circleMembers(); } catch (_) {}
+      if (mounted) setState(() { _members2 = mem.cast<Map>(); _invitesLeft = ((me['invites_left'] ?? 0) as num).toInt(); _invites = inv.cast<Map>(); _error = null; });
     } catch (e) {
       if (mounted) setState(() => _error = circleErr(e));
     }
@@ -232,6 +236,17 @@ class _MembersScreenState extends State<MembersScreen> {
                   child: AppCard(child: Row(children: [
                     Expanded(child: Text('${i['code']}', style: titleSm)),
                     Text(i['status'] == 'used' ? 'اتستخدمت${i['used_by_nickname'] != null ? ' (${i['used_by_nickname']})' : ''}' : 'متاحة', style: caption),
+                  ])),
+                ),
+            if (live.active)
+              for (final m in _members2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AppCard(child: Row(children: [
+                    const Icon(Icons.person_outlined, color: AppColors.orange),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('${m['nickname']}', style: titleSm)),
+                    Text('${m['title'] ?? ''}', style: caption),
                   ])),
                 ),
             ...(live.active ? const <(String, String, int)>[] : _members).map(

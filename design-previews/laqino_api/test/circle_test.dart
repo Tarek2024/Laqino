@@ -138,4 +138,9 @@ void main() {
     expect(r['id_status'], 'pending');
     expect((await a.circleMe())['id_status'], 'pending');
   }, skip: skip);
+  test('members list shows area neighbours (nickname/title only)', () async {
+    final m = await a.circleMembers();
+    expect(m, isNotEmpty);
+    expect((m.first as Map).keys.toSet(), {'nickname', 'title', 'joined_at'});
+  }, skip: skip);
 }

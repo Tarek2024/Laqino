@@ -74,3 +74,11 @@ import client_extras as _ce; _il.reload(_ce)
 _p = _os.environ.get("LAQINO_FCM_SERVICE_ACCOUNT")
 assert _p and _json.load(open(_p))["project_id"] == "p" and oct(_os.stat(_p).st_mode & 0o777) == "0o600"
 print("FCM ENV OK")
+
+# C3: GET /api/community/members: closed when community_enabled=0, 401 anonymous
+_s, _b = call("GET", "/community/members")
+assert _s == 401, _s
+_adm = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1].get("token")
+_s, _b = call("GET", "/community/members", None, _adm)
+assert _s == 404, (_s, _b)  # الدايرة مقفولة افتراضيًا
+print("MEMBERS CLOSED OK")

@@ -331,6 +331,7 @@ class LaqinoApi {
       '${((await _call('POST', '/community/id-docs-upload', {'data': base64Data})) as Map)['token']}';
   Future<Map> circleSubmitIdDocs(String front, String back, String selfie) async =>
       (await _call('POST', '/community/id-docs', {'id_front_token': front, 'id_back_token': back, 'selfie_token': selfie})) as Map;
+  Future<List> circleMembers() async => ((await _call('GET', '/community/members')) as Map)['items'] as List;
   Future<List> circleInvites() async => (await _call('GET', '/community/invites')) as List;
   Future<Map> circleCreateInvite() async => (await _call('POST', '/community/invites', {})) as Map;
 

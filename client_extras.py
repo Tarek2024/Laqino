@@ -52,10 +52,21 @@ def _num(v, lo, hi):
 
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب."""
-    if not path.startswith(("/api/provider/stock", "/api/courier/location", "/api/delivery/orders/", "/api/provider/prescriptions/", "/api/medical/prescriptions/")):
+    if not path.startswith(("/api/provider/stock", "/api/courier/location", "/api/delivery/orders/", "/api/provider/prescriptions/", "/api/medical/prescriptions/", "/api/community/members")):
         return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     now = int(time.time())
+
+    if path == "/api/community/members" and method == "GET":
+        # قراءة فقط: أعضاء منطقتي النشطين (اللقب والتاريخ، من غير بيانات اتصال). للأعضاء بس ولما الدايرة مفتوحة.
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if c.execute("SELECT value FROM settings WHERE key='community_enabled'").fetchone() is None or str(c.execute("SELECT value FROM settings WHERE key='community_enabled'").fetchone()[0]) not in ("1", "true", "True"):
+            return err(404, "غير موجود")
+        me = c.execute("SELECT area_id,status FROM community_members WHERE user_id=?", (u["id"],)).fetchone()
+        if not me: return err(403, "لازم تنضم للدايرة الأول بكود دعوة")
+        if me["status"] == "banned": return err(403, "الحساب محظور من الدايرة")
+        rows = c.execute("SELECT nickname,title,joined_at FROM community_members WHERE area_id=? AND status='active' ORDER BY id LIMIT 200", (me["area_id"],)).fetchall()
+        h.send(200, {"items": [dict(r) for r in rows]}); return True
 
     if path == "/api/provider/stock" and method == "GET":
         if not u: return err(401, "سجّل الدخول أولًا")
