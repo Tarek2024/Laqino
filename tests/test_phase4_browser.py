@@ -5,6 +5,13 @@ import os, sys, json, threading, urllib.request, urllib.error, tempfile, time, s
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
 from http.server import ThreadingHTTPServer
+
+def _nv(pg, sel):
+    # mobile nav is an accordion: open the button's group before clicking
+    pg.locator(sel).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}")
+    pg.click(sel)
+
+
 try:
     from playwright.sync_api import sync_playwright
 except Exception:
@@ -71,7 +78,7 @@ with sync_playwright() as p:
     ok("index creation flow loads without JS errors", not errs)
     # ---- إدارة: تبويب بلاغات المحادثات
     ap = page(None, "/admin.html", 360, 740); ap.fill("#p", "01000000000"); ap.fill("#w", "AdminPass123"); ap.click("button:has-text('دخول')"); ap.wait_for_selector("nav button")
-    ap.click("nav button:has-text('بلاغات المحادثات')"); ap.wait_for_selector("text=ألفاظ مسيئة")
+    _nv(ap, "nav button:has-text('بلاغات المحادثات')"); ap.wait_for_selector("text=ألفاظ مسيئة")
     ok("admin tab lists the open chat report", "غسالة للبيع" in ap.inner_text("#v") and noscroll(ap))
     ap.click("button:has-text('عرض المحادثة')"); ap.wait_for_selector("text=نعم متاحة")
     ok("admin can read the reported thread (messages escaped, shown as text)", INJ in ap.inner_text("#v") and ap.evaluate("window.__x === undefined"))
