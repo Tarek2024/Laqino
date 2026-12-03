@@ -1087,7 +1087,8 @@ def handle(h, c, u, method, path, q):
             c.execute("INSERT INTO rx_partial_accepts VALUES(?,?,?)", (rid, pid_, now))
             c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "rx.partial_accepted", str(rid), json.dumps({"provider_id": pid_}), now))
         c.commit()
-        h.send(200, {"ok": True, "search_state": "partial_accepted", "message": "تم تسجيل قبول العرض الجزئي. هذا لا يعني شراء الأدوية تلقائيًا؛ اضغط «ابحث عن صنف ناقص» لمتابعة البحث عن الأصناف الناقصة، أو اطلب التوصيل لاحقًا."}); return True  # قراره 15:44: نص الرسالة يسمّي الزرار بنفس اسمه في index.js (rxMissingBtn)
+        msg = "تم تسجيل قبول العرض الجزئي. هذا لا يعني شراء الأدوية تلقائيًا؛ اضغط «ابحث عن صنف ناقص» لمتابعة البحث عن الأصناف الناقصة" + ("، أو اطلب التوصيل لاحقًا." if partial_delivery_enabled(c) else ".")  # قراره 15:44: نص الرسالة يسمّي الزرار بنفس اسمه في index.js (rxMissingBtn)؛ مراجعة كريم: الوعد بالتوصيل ميظهرش والمفتاح مطفي
+        h.send(200, {"ok": True, "search_state": "partial_accepted", "message": msg}); return True
 
     m_children = re.fullmatch(r"/api/medical/prescriptions/(\d+)/children", path)
     if m_children and method == "GET":
@@ -1098,7 +1099,7 @@ def handle(h, c, u, method, path, q):
         h.send(200, [dict(r) for r in rows]); return True
 
     # ---------- عميل ----------
-    m = re.fullmatch(r"/api/medical/prescriptions/(\d+)/(quotes|close|remaining)", path)
+    m = re.fullmatch(r"/api/medical/prescriptions/(\d+)/(quotes|close|remaining|research)", path)
     if m:
         if not u: return err(401, "سجّل الدخول أولًا")
         rid = int(m[1])
@@ -1117,7 +1118,7 @@ def handle(h, c, u, method, path, q):
                     for _q in customer_quotes(c, int(_ch[0]), now):
                         _q["delivery_source_id"] = int(_ch[0]); quotes.append(_q)
             bp = best_partial(c, rid); sstate = search_state(c, rid, now)
-            h.send(200, {"id": rid, "status": rx["status"], "stage": customer_stage(c, rid, rx["status"], now), "images": images_of(c, rid), "quotes": quotes, "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": (lambda z: z[0] if z else None)(c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rid,)).fetchone()), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
+            h.send(200, {"id": rid, "status": rx["status"], "stage": customer_stage(c, rid, rx["status"], now), "images": images_of(c, rid), "quotes": quotes, "partial_delivery_enabled": partial_delivery_enabled(c), "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": (lambda z: z[0] if z else None)(c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rid,)).fetchone()), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
         if m[2] == "remaining" and method == "POST":
             if rx['status'] == 'closed': return err(409, 'الطلب مغلق بالفعل')
             if not _claim_mode_for_request(c, rid): return err(409, 'ميزة البحث عن باقي الأصناف غير مفعّلة بعد')
@@ -1134,6 +1135,22 @@ def handle(h, c, u, method, path, q):
             nxt = _claim_next(c, rid, now, requested_items=remaining)
             c.commit()
             h.send(200 if nxt else 409, {"ok": bool(nxt), "provider_assigned": bool(nxt), "message": 'تم إرسال الطلب لصيدلية أخرى للبحث عن باقي الأصناف' if nxt else 'لم تعد هناك صيدليات مؤهلة لم تجرب هذا الطلب'}); return True
+        if m[2] == "research" and method == "POST":
+            # مراجعة كريم: «انتهى البحث» كانت طريقًا مسدودًا — جولة بحث جديدة لنفس الروشتة (الصورة لا يمكن إعادة رفعها كروشتة جديدة).
+            if rx['status'] == 'closed': return err(409, 'الطلب مغلق بالفعل')
+            if not _claim_mode_for_request(c, rid): return err(409, 'البحث التلقائي غير مفعّل')
+            if search_state(c, rid, now) != 'ended_none': return err(409, 'إعادة البحث متاحة فقط بعد انتهاء البحث بلا ردود')
+            c.execute("DELETE FROM rx_claim_attempts WHERE prescription_id=?", (rid,))
+            c.execute("DELETE FROM rx_claims WHERE prescription_id=?", (rid,))
+            c.execute("DELETE FROM rx_offers WHERE prescription_id=?", (rid,))
+            c.execute("DELETE FROM prescription_access WHERE prescription_id=? AND provider_id NOT IN (" + _keep_delivery_access_sql() + ")", (rid, rid))
+            c.execute("DELETE FROM notifications WHERE ref_type='prescription' AND ref_id=? AND kind IN ('rx.search_ended','rx.claim_timeout','rx.no_pharmacy')", (rid,))
+            c.execute("UPDATE prescriptions SET created_at=?, status='pending' WHERE id=?", (now, rid))  # المهلة الكلية تُحسب من created_at — الجولة الجديدة تبدأ عدّها من الآن
+            try: c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,'rx.research',?,?,?)", (u['id'], str(rid), None, now))
+            except Exception: pass
+            c.commit()
+            auto_forward(c, rid)
+            h.send(200, {"ok": True, "search_state": search_state(c, rid)}); return True
         if m[2] == "close" and method == "POST":
             if rx["status"] == "closed": return err(409, "الروشتة مغلقة بالفعل")
             c.execute("UPDATE prescriptions SET status='closed' WHERE id=?", (rid,))
