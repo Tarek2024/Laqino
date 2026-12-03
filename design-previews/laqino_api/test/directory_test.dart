@@ -54,4 +54,12 @@ void main() {
     await expectLater(a.rateDeliveryOrder(999999, 5), throwsA(isA<ApiError>().having((e) => e.status, 'status', 404)));
     await expectLater(a.retryDeliverySearch(999999), throwsA(isA<ApiError>()));
   }, skip: skip);
+  test('global search shape, empty favorites, favorite/report on a missing listing', () async {
+    final r = await a.globalSearch('باراسيتامول');
+    expect(r.keys, containsAll(['medicines', 'pharmacies', 'listings', 'specialties', 'service_types']));
+    await expectLater(a.globalSearch('ا'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)));
+    expect(await a.myFavorites(), isEmpty);
+    await expectLater(a.listingFavorite(999999, true), throwsA(isA<ApiError>()));
+    await expectLater(a.listingReport(999999, 'spam'), throwsA(isA<ApiError>()));
+  }, skip: skip);
 }

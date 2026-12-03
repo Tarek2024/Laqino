@@ -181,6 +181,12 @@ class LaqinoApi {
   Future<void> deleteAccount(String password) async { await _call('POST', '/me/delete', {'password': password}); token = null; }
   Future<void> rateDeliveryOrder(int id, int stars, {String comment = ''}) => _call('POST', '/delivery/orders/$id/rate', {'stars': stars, 'comment': comment});
   Future<void> retryDeliverySearch(int id) => _call('POST', '/delivery/orders/$id/retry', {});
+  Future<void> listingFavorite(int id, bool on) => _call('POST', '/listings/$id/favorite', {'on': on});
+  Future<List> myFavorites() async => (await _call('GET', '/my/favorites')) as List;
+  /// reason: spam | scam | prohibited | wrong_info | sold | other
+  Future<void> listingReport(int id, String reason, {String details = ''}) => _call('POST', '/listings/$id/report', {'reason': reason, 'details': details});
+  /// البحث الشامل: {medicines, pharmacies, listings, specialties, service_types, products, needs_region}
+  Future<Map> globalSearch(String q, {int? regionId}) async => (await _call('GET', '/search?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as Map;
   Future<void> fcmRegister(String token) async { await _call('POST', '/fcm/register', {'token': token}); }
   Future<void> fcmUnregister(String token) async { await _call('POST', '/fcm/unregister', {'token': token}); }
   Future<void> logout() async { await _call('POST', '/logout'); token = null; }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
 import '../live.dart';
 import '../page.dart';
@@ -61,6 +62,11 @@ class _MarketTabState extends State<MarketTab> {
   @override
   void initState() {
     super.initState();
+    if (live.active) {
+      live.client.myFavorites().then((l) {
+        if (mounted) setState(() => _favs.addAll(l.whereType<Map>().map((m) => '${m['title']}')));
+      }).catchError((_) {});
+    }
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
@@ -775,6 +781,14 @@ class _MarketTabState extends State<MarketTab> {
                                                     ? _favs.remove(ad.title)
                                                     : _favs.add(ad.title);
                                               });
+                                              if (live.active && ad.listingId != null) {
+                                                live.client.listingFavorite(ad.listingId!, !fav).catchError((e) {
+                                                  if (mounted) {
+                                                    setState(() => fav ? _favs.add(ad.title) : _favs.remove(ad.title));
+                                                    showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر حفظ المفضلة');
+                                                  }
+                                                });
+                                              }
                                               showAppSnack(
                                                   context,
                                                   fav
@@ -1067,9 +1081,18 @@ class ProductPage extends StatelessWidget {
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: () => showAppSnack(
-                            context, 'تمت إضافة "${ad.title}" للمفضلة',
-                            icon: Icons.favorite_outlined),
+                        onTap: () {
+                          if (live.active && ad.listingId != null) {
+                            live.client.listingFavorite(ad.listingId!, true).then((_) {
+                              if (context.mounted) showAppSnack(context, 'تمت إضافة "${ad.title}" للمفضلة', icon: Icons.favorite_outlined);
+                            }).catchError((e) {
+                              if (context.mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر حفظ المفضلة');
+                            });
+                            return;
+                          }
+                          showAppSnack(context, 'تمت إضافة "${ad.title}" للمفضلة', icon: Icons.favorite_outlined);
+                        },
+                        onLongPress: (live.active && ad.listingId != null) ? () => _reportListing(context, ad) : null,
                         borderRadius: BorderRadius.circular(12),
                         child: Ink(
                           width: 52,
@@ -1093,5 +1116,35 @@ class ProductPage extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+const _reportReasons = {
+  'spam': 'مكرر أو إعلان مزعج',
+  'scam': 'احتيال أو نصب',
+  'prohibited': 'سلعة أو محتوى ممنوع',
+  'wrong_info': 'بيانات أو صور مضللة',
+  'sold': 'تم البيع ولم يُغلق الإعلان',
+  'other': 'سبب آخر',
+};
+
+/// بلاغ عن إعلان (ضغطة مطوّلة على زر المفضلة في صفحة الإعلان).
+Future<void> _reportListing(BuildContext context, MarketAd ad) async {
+  final reason = await showDialog<String>(
+    context: context,
+    builder: (c) => SimpleDialog(
+      title: const Text('بلّغ عن الإعلان'),
+      children: [
+        for (final e in _reportReasons.entries)
+          SimpleDialogOption(key: Key('report_${e.key}'), onPressed: () => Navigator.pop(c, e.key), child: Text(e.value)),
+      ],
+    ),
+  );
+  if (reason == null || !context.mounted) return;
+  try {
+    await live.client.listingReport(ad.listingId!, reason);
+    if (context.mounted) showAppSnack(context, 'وصلنا بلاغك، شكرًا');
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر إرسال البلاغ');
   }
 }

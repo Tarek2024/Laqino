@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
+import 'search_live.dart';
 import '../theme.dart';
 import 'cart_page.dart';
 import 'circle/circle_home.dart';
@@ -397,6 +398,19 @@ class _HomeTabState extends State<HomeTab> {
           ),
         ),
         const SizedBox(height: 16),
+        if (live.active)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: AppCard(
+              key: const Key('home_search'),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchLivePage())),
+              child: Row(children: [
+                const Icon(Icons.search, color: AppColors.muted),
+                const SizedBox(width: 10),
+                Text('دوّر على دوا، صيدلية، إعلان...', style: t(13, color: AppColors.muted)),
+              ]),
+            ),
+          ),
         // a19 hero — one wide offer card (was a three-slide carousel).
         _heroCard(),
         const SizedBox(height: 20),
