@@ -386,7 +386,8 @@ class _HomeTabState extends State<HomeTab> {
           ),
         ),
         const SizedBox(height: 16),
-        // Banner carousel: real photos, swipeable PageView + dots.
+        // Banner carousel (static demo banners: hidden in live mode).
+        if (!live.active) ...[
         SizedBox(
           height: 172,
           child: PageView.builder(
@@ -479,7 +480,9 @@ class _HomeTabState extends State<HomeTab> {
           ),
         ),
         const SizedBox(height: 20),
-        // Categories: solid-color rounded square tiles.
+        ], // end demo banner carousel
+        // Categories (static demo tiles: hidden in live mode).
+        if (!live.active) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(
@@ -530,6 +533,7 @@ class _HomeTabState extends State<HomeTab> {
             },
           ),
         ),
+        ], // end demo categories
         const SizedBox(height: 8),
         // Today's offers: horizontal photo cards.
         Padding(

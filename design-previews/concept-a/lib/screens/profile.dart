@@ -127,7 +127,8 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
         ),
         const SizedBox(height: 16),
-        // Notifications
+        // Notifications (demo data: hidden in live mode)
+        if (!live.active) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(title: 'الإشعارات', action: 'عرض الكل'),
@@ -180,8 +181,10 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
               ),
             )),
+        ], // end demo notifications
         const SizedBox(height: 20),
-        // Campaigns
+        // Campaigns (demo data: hidden in live mode)
+        if (!live.active) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(title: 'حملات وعروض'),
@@ -203,6 +206,7 @@ class _ProfileTabState extends State<ProfileTab> {
             ],
           ),
         ),
+        ], // end demo campaigns
         const SizedBox(height: 20),
         // Settings
         Padding(

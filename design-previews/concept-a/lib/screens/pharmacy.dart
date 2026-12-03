@@ -329,7 +329,8 @@ class _PharmacyTabState extends State<PharmacyTab> {
           ),
         ),
         const SizedBox(height: 20),
-        // Doctors section.
+        // Doctors section (demo data: hidden in live mode; no booking in v1).
+        if (!live.active) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(
@@ -405,8 +406,10 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 ),
               ),
             )),
+        ], // end demo doctors
         const SizedBox(height: 20),
-        // Nearby pharmacies.
+        // Nearby pharmacies (demo data: hidden in live mode).
+        if (!live.active) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(title: 'صيدليات قريبة'),
@@ -464,6 +467,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 ),
               ),
             )),
+        ], // end demo nearby pharmacies
         const SizedBox(height: 20),
         // Rx offers (kept from the previous design: pharmacies reply
         // to the uploaded prescription with named prices).
