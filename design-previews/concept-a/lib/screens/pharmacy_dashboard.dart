@@ -145,7 +145,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       if (!mounted) return;
       setState(() {
         _liveMode = true;
-        _liveInquiries = r[0];
+        // قرار الـ user: الصيدلية اللي ردّت على استفسار مش بتشوفه تاني.
+        _liveInquiries =
+            r[0].where((q) => (q as Map)['my_status'] == null).toList();
         _liveRxs = r[1];
         _liveDeliveries = r[2];
         _loading = false;
@@ -184,7 +186,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       ]);
       if (!mounted) return;
       setState(() {
-        _liveInquiries = r[0];
+        _liveInquiries =
+            r[0].where((q) => (q as Map)['my_status'] == null).toList();
         _liveRxs = r[1];
         _liveDeliveries = r[2];
       });
