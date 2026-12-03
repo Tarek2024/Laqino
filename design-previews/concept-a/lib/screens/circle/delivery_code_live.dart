@@ -31,8 +31,10 @@ class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
   Future<void> _refreshStatus() async {
     try {
       final r = await live.client.circleRequest(widget.requestId);
-      if (mounted) setState(() => _status = '${r['status']}');
-    } catch (_) {}
+      if (mounted) setState(() { _status = '${r['status']}'; _note = null; });
+    } catch (e) {
+      if (mounted) setState(() => _note = 'مقدرناش نحدّث حالة الطلب: ${circleErr(e)}');
+    }
   }
 
   Future<void> _run(Future<void> Function() fn) async {

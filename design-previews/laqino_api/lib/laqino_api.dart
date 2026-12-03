@@ -370,7 +370,11 @@ class LaqinoApi {
   /// مخزون الصيدلية نفسها (إضافة جديدة): [{medicine_name,available,price,confirmed_at}]
   Future<List> providerStockList() async => (await _call('GET', '/provider/stock')) as List;
   /// حجز دوا لعميل على روشتة (إضافة جديدة).
-  Future<Map> providerPrescriptionReserve(int id, {int hours = 12}) async =>
+  /// ساعات الحجز الافتراضية (نفس الافتراضي في السيرفر client_extras.py).
+  static const int kRxReserveHours = 12;
+  Future<Map> providerPrescriptionRelease(int id) async =>
+      (await _call('POST', '/provider/prescriptions/$id/release', {})) as Map;
+  Future<Map> providerPrescriptionReserve(int id, {int hours = kRxReserveHours}) async =>
       (await _call('POST', '/provider/prescriptions/$id/reserve', {'hours': hours})) as Map;
   Future<Map> prescriptionReservation(int id) async =>
       (await _call('GET', '/medical/prescriptions/$id/reservations')) as Map;

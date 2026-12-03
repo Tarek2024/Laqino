@@ -41,11 +41,15 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
 
   void _pick(Map tpl) {
     _tpl = tpl;
+    // الإجابات اللي بنفس المفتاح (where/note...) بتفضل لما نغيّر النوع؛ باقي الحقول بتبدأ فاضية.
+    final old = Map<String, TextEditingController>.from(_ctl);
     _ctl.clear();
-    _sel.clear();
     for (final f in (tpl['fields'] as List).cast<Map>()) {
-      _ctl['${f['key']}'] = TextEditingController();
+      final k = '${f['key']}';
+      _ctl[k] = old.remove(k) ?? TextEditingController();
     }
+    for (final c in old.values) { c.dispose(); }
+    _sel.removeWhere((k, _) => !_ctl.containsKey(k));
   }
 
   Future<void> _publish() async {
@@ -56,6 +60,14 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
       final k = '${f['key']}';
       final v = f['type'] == 'select' ? (_sel[k] ?? '') : _ctl[k]!.text.trim();
       if (v.isNotEmpty) data[k] = v;
+      if (f['required'] == true && v.isEmpty) {
+        showAppSnack(context, 'املا الحقل ده: ${f['label']}');
+        return;
+      }
+    }
+    if (_budget.text.trim().isNotEmpty && num.tryParse(_budget.text.trim()) == null) {
+      showAppSnack(context, 'الميزانية لازم تكون رقم');
+      return;
     }
     final body = <String, dynamic>{
       'template_id': tpl['id'],

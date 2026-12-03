@@ -978,7 +978,17 @@ class _RxReservations extends StatelessWidget {
     return FutureBuilder<Map>(
       future: live.client.prescriptionReservation(rxId),
       builder: (context, snap) {
-        final items = ((snap.data?['items'] as List?) ?? const []).cast<Map>();
+        if (snap.hasError) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+            child: Text('تعذّر تحميل حجوزات الروشتة', key: Key('rx_reserved_err_$rxId'), style: t(12, color: AppColors.muted)),
+          );
+        }
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final items = ((snap.data?['items'] as List?) ?? const [])
+            .cast<Map>()
+            .where((r) => r['expires_at'] is! num || (r['expires_at'] as num) > now) // الحجز المنتهي ميتعرضش
+            .toList();
         if (items.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),

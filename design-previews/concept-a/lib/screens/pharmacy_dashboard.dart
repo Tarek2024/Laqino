@@ -1363,8 +1363,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                                 onPressed: _actionBusy
                                     ? null
                                     : () => _runLive(() async {
-                                          await live.client.raw('POST',
-                                              '/provider/prescriptions/$id/release', {});
+                                          await live.client.providerPrescriptionRelease(id);
                                           if (mounted) setState(() => _reservedRx.remove(id));
                                           if (mounted) showAppSnack(context, 'اتلغى الحجز');
                                         }),
@@ -1378,10 +1377,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                                     : () => _runLive(() async {
                                           await live.client.providerPrescriptionReserve(id);
                                           if (mounted) setState(() => _reservedRx.add(id));
-                                          if (mounted) showAppSnack(context, 'اتحجز الصنف للعميل 12 ساعة');
+                                          if (mounted) showAppSnack(context, 'اتحجز الصنف للعميل ${api.LaqinoApi.kRxReserveHours} ساعة');
                                         }),
                                 style: FilledButton.styleFrom(backgroundColor: AppColors.green),
-                                child: Text('احجز الصنف للعميل (12 ساعة)',
+                                child: Text('احجز الصنف للعميل (${api.LaqinoApi.kRxReserveHours} ساعة)',
                                     style: t(13, weight: FontWeight.w800, color: Colors.white)),
                               ),
                       ),

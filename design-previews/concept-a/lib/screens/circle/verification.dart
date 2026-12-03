@@ -57,8 +57,13 @@ class _VerificationScreenState extends State<VerificationScreen> {
   Future<void> _pickLive(String key) async {
     final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
     if (x == null || !mounted) return;
+    final bytes = await x.readAsBytes();
+    if (bytes.length > 3 * 1024 * 1024) { // السيرفر حده 4 ميجا بعد الـ base64 (حوالي +33%)
+      if (mounted) showAppSnack(context, 'الصورة كبيرة (أكتر من 3 ميجا). اختار صورة أصغر.');
+      return;
+    }
     setState(() => _busy = true);
-    final tok = await circleRun(context, () async => live.client.circleUploadIdImage(base64Encode(await x.readAsBytes())));
+    final tok = await circleRun(context, () async => live.client.circleUploadIdImage(base64Encode(bytes)));
     if (!mounted) return;
     setState(() {
       _busy = false;
