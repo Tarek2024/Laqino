@@ -187,6 +187,22 @@ class LaqinoApi {
   Future<void> listingReport(int id, String reason, {String details = ''}) => _call('POST', '/listings/$id/report', {'reason': reason, 'details': details});
   /// البحث الشامل: {medicines, pharmacies, listings, specialties, service_types, products, needs_region}
   Future<Map> globalSearch(String q, {int? regionId}) async => (await _call('GET', '/search?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as Map;
+  // ---- طلبات الخدمات (svc.py)
+  Future<List> serviceTypes() async => (await _call('GET', '/service-types')) as List;
+  Future<Map> createServiceRequest({required int typeId, required int regionId, required String description, String? address, num? budgetMin, num? budgetMax}) async =>
+      (await _call('POST', '/service-requests', {'type_id': typeId, 'region_id': regionId, 'description': description, if (address != null && address.isNotEmpty) 'address': address, if (budgetMin != null) 'budget_min': budgetMin, if (budgetMax != null) 'budget_max': budgetMax})) as Map;
+  Future<List> myServiceRequests() async => (await _call('GET', '/service-requests')) as List;
+  Future<Map> serviceRequest(int id) async => (await _call('GET', '/service-requests/$id')) as Map;
+  Future<void> cancelServiceRequest(int id) => _call('POST', '/service-requests/$id/cancel', {});
+  Future<void> requestServiceQuotes(int id, {List<int>? providerIds}) => _call('POST', '/service-requests/$id/request-quotes', {if (providerIds != null) 'provider_ids': providerIds});
+  /// {request_status, can_select, invited_count, quotes:[{id,provider_name,price,note,selected,rating_avg..}]}
+  Future<Map> serviceQuotes(int id) async => (await _call('GET', '/service-requests/$id/quotes')) as Map;
+  Future<void> selectServiceQuote(int id, int quoteId) => _call('POST', '/service-requests/$id/select', {'quote_id': quoteId});
+  Future<void> disputeServiceRequest(int id, String reason) => _call('POST', '/service-requests/$id/dispute', {'reason': reason});
+  Future<void> rateServiceRequest(int id, int stars) => _call('POST', '/service-requests/$id/rate', {'stars': stars});
+  /// مقدم الخدمة: {providers, jobs}
+  Future<Map> myServiceJobs() async => (await _call('GET', '/my/service-jobs')) as Map;
+  Future<void> serviceJobAction(int id, String action, [Map? body]) => _call('POST', '/my/service-jobs/$id/$action', body ?? {});
   Future<void> fcmRegister(String token) async { await _call('POST', '/fcm/register', {'token': token}); }
   Future<void> fcmUnregister(String token) async { await _call('POST', '/fcm/unregister', {'token': token}); }
   Future<void> logout() async { await _call('POST', '/logout'); token = null; }

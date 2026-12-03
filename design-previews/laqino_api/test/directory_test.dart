@@ -62,4 +62,12 @@ void main() {
     await expectLater(a.listingFavorite(999999, true), throwsA(isA<ApiError>()));
     await expectLater(a.listingReport(999999, 'spam'), throwsA(isA<ApiError>()));
   }, skip: skip);
+  test('service requests: lists, validation, provider jobs for a non-provider', () async {
+    expect(await a.serviceTypes(), isA<List>());
+    expect(await a.myServiceRequests(), isEmpty);
+    await expectLater(a.createServiceRequest(typeId: 999999, regionId: 999999, description: 'وصف طويل كفاية للطلب'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)));
+    final j = await a.myServiceJobs();
+    expect(j['jobs'], isEmpty);
+    await expectLater(a.serviceRequest(999999), throwsA(isA<ApiError>()));
+  }, skip: skip);
 }
