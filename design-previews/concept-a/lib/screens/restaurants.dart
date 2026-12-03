@@ -161,6 +161,10 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
           height: 40,
           child: Row(
             children: [
+              // Category chips are static demo categories (the server has no
+              // shop categories): hidden in live mode. The sort button stays —
+              // its sorts work on live server fields (open, itemCount, name).
+              if (!live.active)
               Expanded(
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
