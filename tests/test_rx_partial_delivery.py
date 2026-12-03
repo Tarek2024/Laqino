@@ -210,7 +210,12 @@ try:
     def deliver3(rxid, pid):
         return call('POST', '/medical/delivery', {'source_type': 'prescription', 'source_id': rxid, 'provider_id': pid, 'dropoff_text': 'شارع البحر'}, cust3)
     def cart_stop(rxid, pid, order_status='searching', stop_status='new', parent_id=None):
-        sql("INSERT INTO cart_orders(status) VALUES(?)", (order_status,))
+        cols = [r['name'] for r in sql("PRAGMA table_info(cart_orders)")]
+        if 'customer_id' in cols:
+            now = int(time.time())
+            sql("INSERT INTO cart_orders(customer_id,region_id,dropoff_text,delivery_code,search_started_at,created_at,updated_at,status) VALUES(?,?,?,?,?,?,?,?)", (cust3, rid, 'عنوان اختبار', '000000', now, now, now, order_status))
+        else:
+            sql("INSERT INTO cart_orders(status) VALUES(?)", (order_status,))
         oid = sql("SELECT MAX(id) id FROM cart_orders")[0]['id']
         sql("INSERT INTO cart_rx_stops(cart_order_id,provider_id,prescription_id,parent_prescription_id,stop_status) VALUES(?,?,?,?,?)", (oid, pid, rxid, parent_id, stop_status))
     flag(1)
