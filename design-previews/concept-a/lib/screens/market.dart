@@ -18,6 +18,25 @@ Future<void> _contactSeller(BuildContext context, MarketAd ad) async {
       builder: (_) => ChatThreadScreen(thread: thread)));
 }
 
+/// a14d (تصميم محمد) — شيب «مميز» الذهبي للإعلانات المميزة، على كارت
+/// السوق وفي صفحة الإعلان. ذهبي مصمت (0xFFC9A227) بنص أبيض — متميز عن
+/// البادج الأخضر والأزرار البرتقالية. بلا أيقونة نجمة (مفيش تقييمات).
+/// القراءة لايف من حقل featured الحقيقي في الـ API.
+Widget _featuredChip({double size = 10}) {
+  final large = size > 10;
+  return Container(
+    padding: EdgeInsets.symmetric(
+        horizontal: large ? 10 : 8, vertical: large ? 5 : 3),
+    decoration: BoxDecoration(
+      color: const Color(0xFFC9A227),
+      borderRadius: BorderRadius.circular(large ? 8 : 6),
+    ),
+    child: Text('مميز',
+        style:
+            t(size, weight: FontWeight.w800, color: Colors.white)),
+  );
+}
+
 /// Screen 4a — Market tab: 2-column ad grid, Hero cards, filter sheet,
 /// skeleton loaders + pull-to-refresh.
 class MarketTab extends StatefulWidget {
@@ -697,57 +716,39 @@ class _MarketTabState extends State<MarketTab> {
                                   ),
                                   child: Stack(
                                     children: [
-                                      if (ad.badge != null)
+                                      if (ad.featured || ad.badge != null)
                                         Positioned(
                                           top: 8,
                                           right: 8,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.green,
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                            child: Text(ad.badge!,
-                                                style: t(10,
-                                                    weight: FontWeight.w800,
-                                                    color: Colors.white)),
-                                          ),
-                                        ),
-                                      if (ad.featured)
-                                        Positioned(
-                                          bottom: 8,
-                                          right: 8,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              gradient: const LinearGradient(
-                                                begin: Alignment.topCenter,
-                                                end: Alignment.bottomCenter,
-                                                colors: [
-                                                  Color(0xFFFFE29A),
-                                                  Color(0xFFF5B02E),
-                                                ],
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const Icon(Icons.star,
-                                                    size: 12,
-                                                    color: Color(0xFF3A2300)),
-                                                const SizedBox(width: 2),
-                                                Text('مميز',
-                                                    style: t(10,
-                                                        weight: FontWeight.w900,
-                                                        color: const Color(
-                                                            0xFF3A2300))),
-                                              ],
-                                            ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.end,
+                                            children: [
+                                              if (ad.featured)
+                                                _featuredChip(),
+                                              if (ad.featured &&
+                                                  ad.badge != null)
+                                                const SizedBox(height: 4),
+                                              if (ad.badge != null)
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors.green,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                  ),
+                                                  child: Text(ad.badge!,
+                                                      style: t(10,
+                                                          weight:
+                                                              FontWeight.w800,
+                                                          color:
+                                                              Colors.white)),
+                                                ),
+                                            ],
                                           ),
                                         ),
                                       Positioned(
@@ -895,21 +896,30 @@ class ProductPage extends StatelessWidget {
                             Navigator.of(context).maybePop(),
                       ),
                     ),
-                    if (ad.badge != null)
+                    if (ad.featured || ad.badge != null)
                       Positioned(
                         top: 48,
                         left: 16,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: AppColors.green,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(ad.badge!,
-                              style: t(12,
-                                  weight: FontWeight.w800,
-                                  color: Colors.white)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (ad.featured) _featuredChip(size: 12),
+                            if (ad.featured && ad.badge != null)
+                              const SizedBox(height: 6),
+                            if (ad.badge != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: AppColors.green,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(ad.badge!,
+                                    style: t(12,
+                                        weight: FontWeight.w800,
+                                        color: Colors.white)),
+                              ),
+                          ],
                         ),
                       ),
                   ],
