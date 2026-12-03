@@ -90,6 +90,9 @@ try:
     check('A: search ends partial with one participating pharmacy', q['search_state'] == 'ended_partial' and q['best_partial_provider_id'] == p1)
     st, ap = call('POST', f'/medical/prescriptions/{rxA}/accept-partial', {'provider_id': p1}, cust)
     check('A: accept-partial works and its message names the missing-items button verbatim', st == 200 and 'ابحث عن صنف ناقص' in ap.get('message', ''))
+    check('A: flag OFF the accept message does not promise delivery', 'توصيل' not in ap.get('message', ''))
+    q0 = call('GET', f'/medical/prescriptions/{rxA}/quotes', None, cust)[1]
+    check('A: quotes payload tells the client the flag is off', q0.get('partial_delivery_enabled') == False)
     st, r = deliver(rxA, p1)
     check('A: flag OFF keeps the old 409', st == 409 and 'مخوّلة' in r.get('error', ''))
     flag(1)
@@ -98,6 +101,11 @@ try:
     check('A: access re-granted to the accepted pharmacy', len(sql('SELECT 1 FROM prescription_access WHERE prescription_id=? AND provider_id=?', (rxA, p1))) == 1)
     st, r = deliver(rxA, p1)
     check('A: second delivery for the same reply still 409', st == 409)
+    rxA2 = new_rx(); quote(rxA2, t1, PARTIAL); approve(rxA2, p1)
+    st, ap2 = call('POST', f'/medical/prescriptions/{rxA2}/accept-partial', {'provider_id': p1}, cust)
+    check('A: flag ON the accept message promises later delivery', st == 200 and 'اطلب التوصيل لاحقًا' in ap2.get('message', ''))
+    q1 = call('GET', f'/medical/prescriptions/{rxA2}/quotes', None, cust)[1]
+    check('A: quotes payload tells the client the flag is on', q1.get('partial_delivery_enabled') == True)
 
     # ---- مشية 2: أفضل عرض جزئي بلا ضغطة قبول
     rxB = new_rx(); quote(rxB, t1, PARTIAL); approve(rxB, p1)
@@ -137,6 +145,13 @@ try:
     call('GET', '/provider/prescriptions', None, t1)  # يشغّل refresh_claims
     st1 = next(x for x in call('GET', '/medical/prescriptions', None, cust)[1] if x['id'] == rxF)
     check('list shows search_ended after the search ends with no replies', st1['stage'] == 'search_ended')
+    st, rr_ = call('POST', f'/medical/prescriptions/{rxF}/research', {}, cust)
+    check('research restarts a dead search: 200 and searching again', st == 200 and rr_.get('search_state') == 'searching')
+    check('research re-claims a pharmacy', len(sql("SELECT 1 FROM rx_claims WHERE prescription_id=? AND status='active'", (rxF,))) == 1)
+    st2 = next(x for x in call('GET', '/medical/prescriptions', None, cust)[1] if x['id'] == rxF)
+    check('list is back to at_pharmacies after research', st2['stage'] == 'at_pharmacies')
+    st, _ = call('POST', f'/medical/prescriptions/{rxF}/research', {}, cust)
+    check('research on a live search is refused: 409', st == 409)
 
     # ---- مشية 5: انتهاء الحجز وانتقاله (مرجعية)
     set_dist(1, p2)
@@ -184,7 +199,7 @@ try:
     cart_stop(rxH, p1)
     flag(0)
     st, r = deliver3(rxH, p1)
-    check('F: flag OFF leaves the old behavior (no cart guard)', st == 201)
+    check('F: money guard stays on with the flag OFF (no two couriers ever)', st == 409)
     flag(1)
     rxI = new_rx3(); quote(rxI, t1, FULL, full=True); approve(rxI, p1)
     cart_stop(rxI, p1, order_status='cancelled')

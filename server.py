@@ -2768,7 +2768,7 @@ class H(BaseHTTPRequestHandler):
                     if not rx.is_completed(c, sid) and not rx.partial_delivery_ok(c, sid, pid_): raise E(409, "الصيدلية لم تعد مخوّلة بهذه الروشتة")  # سحب إداري/يدوي للصلاحية يفضل مانع؛ قراره 15:44: استثناء الجزئي المقبول/أفضل عرض جزئي بعد نهاية البحث (المفتاح rx_partial_delivery)
                     c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (sid, pid_))
                 if c.execute("SELECT 1 FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE l.source_type=? AND l.source_id=? AND l.provider_id=? AND o.status!='cancelled'", (st, sid, pid_)).fetchone(): raise E(409, "يوجد طلب توصيل لهذا الرد بالفعل")
-                if st == "prescription" and rx.partial_delivery_enabled(c) and rx.reply_in_live_cart(c, sid, pid_): raise E(409, "هذا الرد ضمن طلب سلة جارٍ بالفعل — أكمل طلب السلة أو ألغِه بدل طلب توصيل منفصل")  # حارس فلوس: ممنوع مندوبين لنفس الرد (نفس منطق المفتاح)
+                if st == "prescription" and rx.reply_in_live_cart(c, sid, pid_): raise E(409, "هذا الرد ضمن طلب سلة جارٍ بالفعل — أكمل طلب السلة أو ألغِه بدل طلب توصيل منفصل")  # حارس فلوس (قرار المدير 3:57): دايمًا شغال، خامل من غير جداول سلة؛ ممنوع مندوبين لنفس الرد
                 f = region_fee(c, pv["region_id"])
                 if not f: raise E(400, "الدليفري غير متاح في منطقة الصيدلية")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
@@ -2777,6 +2777,7 @@ class H(BaseHTTPRequestHandler):
                 now = int(time.time()); cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; comm = float(cm.get("commission_value", 0)) * (f["fee"] / 100 if cm.get("commission_type") == "percent" else 1)
                 # the courier sees only a reference code: never the medicine name or the prescription
                 code = "%06d" % secrets.randbelow(10 ** 6)  # كان ناقصًا: بدون رمز لا يستطيع المندوب إنهاء التسليم بالرمز ولا يراه العميل
+                # TODO(مراجعة كريم، مسجّلة بلا تنفيذ الآن): التوصيل الجزئي يُرسل كطلب استلام عام — لا الكورير ولا العميل يرى أي الأصناف داخلة في الطلب؛ يحتاج قائمة الأصناف المؤكدة في تفاصيل الطلب وإشعار الكورير.
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), f["fee"], round(comm, 2), now, now, now, code, dla, dln, vt))
                 c.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (cur.lastrowid, st, sid, pid_, now))
                 if st == "inquiry": c.execute("UPDATE medicine_inquiries SET status='closed' WHERE id=? AND status='open'", (sid,))  # قرار الـ user: اختيار العميل صيدلية يقفل السؤال لباقي الصيدليات؛ لا يمس إنشاء طلب التوصيل نفسه
