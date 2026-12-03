@@ -288,6 +288,12 @@ class LaqinoApi {
   Future<int> openListingChat(int listingId) async =>
       ((await _call('POST', '/listings/$listingId/chat', {})) as Map)['thread_id'] as int;
   Future<List> chats() async => (await _call('GET', '/chats')) as List;
+
+  // ---- notifications (notif.py): GET /notifications -> {items, unread, latest_id}
+  Future<Map> notifications({int limit = 50}) async =>
+      (await _call('GET', '/notifications?limit=$limit')) as Map;
+  Future<void> markNotificationsRead({List<int>? ids, bool all = false}) =>
+      _call('POST', '/notifications/read', all ? {'all': true} : {'ids': ids ?? []});
   Future<Map> chatThread(int id, {int after = 0}) async =>
       (await _call('GET', '/chats/$id?after=$after')) as Map;
   Future<void> sendChatMessage(int id, String text) => _call('POST', '/chats/$id/messages', {'text': text});
