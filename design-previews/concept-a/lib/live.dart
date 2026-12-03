@@ -14,8 +14,12 @@ class Live extends ChangeNotifier {
   // a6b — الدايرة (community circle): NOT adopted yet. Mirrors the
   // server-side `community_enabled` flag (default "0" — off). The home
   // sections grid shows a reserved الدايرة tile only while this is
-  // true; it is false, so the tile stays hidden for now.
-  bool communityEnabled = false;
+  // true.
+  // asm2 — test builds show the circle by default (TEST_BUILD=true);
+  // a production build hides it with --dart-define=TEST_BUILD=false.
+  static const bool _testBuild =
+      bool.fromEnvironment('TEST_BUILD', defaultValue: true);
+  bool communityEnabled = _testBuild;
   String? userName;
   String? userPhone;
   String? userRole;

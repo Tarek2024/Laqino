@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../theme.dart';
 
 /// شاشة الأعضاء والدعوات — دائرة الجيران (تجريبي).
@@ -138,7 +139,13 @@ class _MembersScreenState extends State<MembersScreen> {
                         SizedBox(
                           height: 38,
                           child: FilledButton(
-                            onPressed: () {},
+                            onPressed: () async {
+                              await Clipboard.setData(const ClipboardData(
+                                  text: 'LAQINO-2026-4821'));
+                              if (context.mounted) {
+                                showAppSnack(context, 'الكود اتنسخ');
+                              }
+                            },
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.navy,
                               foregroundColor: Colors.white,

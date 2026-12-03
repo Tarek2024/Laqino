@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import '../../page.dart';
 import '../../theme.dart';
 import 'invite.dart';
+import 'members.dart';
 import 'new_request.dart';
+import 'penalties.dart';
 import 'request_detail.dart';
+import 'trust_points.dart';
+import 'verification.dart';
 
 /// Circle a9 — circle home (demo only, not wired in yet).
 /// Demo data inline; no API calls. Trust points live in the header.
@@ -159,6 +163,40 @@ class _CircleHomePageState extends State<CircleHomePage> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                const SectionHeader(title: 'أقسام الدايرة'),
+                const SizedBox(height: 12),
+                _circleRow(
+                  Icons.group_outlined,
+                  'أعضاء الدايرة',
+                  'شوف مين في دايرتك وادعُ جيران جدد',
+                  () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const MembersScreen())),
+                ),
+                const SizedBox(height: 10),
+                _circleRow(
+                  Icons.gavel_outlined,
+                  'الجزاءات',
+                  'عقوباتك وحقك في الاعتراض',
+                  () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const PenaltiesScreen())),
+                ),
+                const SizedBox(height: 10),
+                _circleRow(
+                  Icons.emoji_events_outlined,
+                  'نقاط الثقة',
+                  'رصيدك وسجل النقاط',
+                  () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const TrustPointsScreen())),
+                ),
+                const SizedBox(height: 10),
+                _circleRow(
+                  Icons.verified_user_outlined,
+                  'التوثيق',
+                  'أكّد إنك جار حقيقي في منطقتك',
+                  () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const VerificationScreen())),
+                ),
+                const SizedBox(height: 16),
                 Row(
                   children: [
                     Expanded(
@@ -232,6 +270,36 @@ class _CircleHomePageState extends State<CircleHomePage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // asm2 — entry row to one of the a10 circle screens.
+  Widget _circleRow(
+      IconData icon, String title, String subtitle, VoidCallback onTap) {
+    return AppCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          IconTile(
+            icon: icon,
+            from: AppColors.navy2,
+            to: AppColors.navy,
+            size: 48,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: titleSm),
+                const SizedBox(height: 2),
+                Text(subtitle, style: t(12, color: AppColors.muted)),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_left_outlined, color: AppColors.muted),
+        ],
       ),
     );
   }
