@@ -34,7 +34,7 @@ call("POST", f"/provider/inquiries/{iid}/respond", {"status": "available", "pric
 call("POST", "/medical/delivery", {"source_type": "inquiry", "source_id": iid, "provider_id": pid, "dropoff_text": "منزل العميل بالتفصيل"}, cu)
 av = call("GET", "/courier/available", None, co)[1]
 ok("two open orders offered to the courier", len(av) == 2)
-ok("offer fields: region name added, no addresses/details/customer", all(set(x) == {"id", "region_id", "region_name", "offer_fee", "created_at", "expires_in", "taken"} for x in av))
+ok("offer fields: region name added, no addresses/details/customer", all(set(x) == {"id", "region_id", "region_name", "offer_fee", "created_at", "expires_in", "taken", "vehicle_type"} for x in av))
 ok("village order shows the village name", any(x["region_name"] == "قرية السلام" for x in av))
 raw = json.dumps(av, ensure_ascii=False)
 ok("no pickup text, medicine, pharmacy name or reference leaks before accept", not any(w in raw for w in ("المخبز", "دواء-خاص", "صيدلية", "تفاصيل", "منزل", "M1")))
