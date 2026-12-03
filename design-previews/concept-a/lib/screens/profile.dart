@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
+import 'region.dart';
 import 'tracking.dart';
 
 /// Screen 7 — Profile + notifications.
@@ -218,6 +219,29 @@ class _ProfileTabState extends State<ProfileTab> {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
+                // a7 — region row, first in Settings: current region +
+                // «تغيير» opens the region screen in changeMode.
+                ListenableBuilder(
+                  listenable: live,
+                  builder: (_, __) => _setting(
+                    Icons.location_on_outlined,
+                    'منطقتك',
+                    live.regionDisplay,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => RegionScreen(
+                          changeMode: true,
+                          onSaved: () => Navigator.of(context).maybePop(),
+                          onUnauthorized: () {
+                            Navigator.of(context).maybePop();
+                            widget.onLogout();
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                _divider(),
                 _setting(Icons.payments_outlined, 'طرق الدفع', 'كاش عند الاستلام'),
                 _divider(),
                 _setting(Icons.language_outlined, 'اللغة', 'العربية'),
@@ -339,11 +363,12 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Widget _setting(IconData icon, String title, String sub, {Widget? trailing}) {
+  Widget _setting(IconData icon, String title, String sub,
+      {Widget? trailing, VoidCallback? onTap}) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => showAppSnack(context, title, icon: icon),
+        onTap: onTap ?? () => showAppSnack(context, title, icon: icon),
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

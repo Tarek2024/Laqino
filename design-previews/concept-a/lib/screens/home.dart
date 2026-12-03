@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
 import 'cart_page.dart';
+import 'delivery.dart';
+import 'live_screens.dart';
+import 'region.dart';
 import 'restaurants.dart';
+import 'tracking.dart';
 
 /// Screen 2 — Home tab, rebuilt to the owner's reference:
 /// light header (location "القاهرة - مدينة نصر" + bell/cart circles),
@@ -14,7 +19,14 @@ import 'restaurants.dart';
 class HomeTab extends StatefulWidget {
   final CartModel cart;
   final void Function(int tab) onGoToTab;
-  const HomeTab({super.key, required this.cart, required this.onGoToTab});
+  // a7 — region save returning 401 while changing the region from
+  // the header pill routes back to login (via RootShell).
+  final VoidCallback? onUnauthorized;
+  const HomeTab(
+      {super.key,
+      required this.cart,
+      required this.onGoToTab,
+      this.onUnauthorized});
 
   @override
   State<HomeTab> createState() => _HomeTabState();
@@ -25,6 +37,12 @@ class _HomeTabState extends State<HomeTab> {
   int _bannerIndex = 0;
   String _sort = 'الكل';
   final _bannerCtl = PageController();
+  // a6b — «طلباتك»: real orders from the server in live mode
+  // (cartOrders). Null = still loading, _ordersFailed = the call
+  // failed (honest error card, not an empty state). Demo mode shows
+  // the static demo order instead.
+  List<api.CartOrder>? _orders;
+  bool _ordersFailed = false;
   // Server fields only — no rating, no delivery time, no fee to sort by.
   static const _sorts = [
     'الكل',
@@ -57,13 +75,27 @@ class _HomeTabState extends State<HomeTab> {
     ),
   ];
 
+  // a6: the «التوصيل» tile (tab -1) opens the delivery-request
+  // screen instead of a tab — same tile style as its neighbours.
+  // a6b: the last field marks tiles whose screen still runs on demo
+  // data in live mode (only التوصيل) — those carry a تجريبي badge.
+  // Tab -2 is the reserved الدايرة slot (appended by _sectionTiles).
   static const _catTiles = [
-    ('مطاعم', Icons.restaurant_outlined, Color(0xFFFF6B00), 1),
-    ('ماركت', Icons.shopping_basket_outlined, Color(0xFF00B8A9), 2),
-    ('صيدلية', Icons.local_pharmacy_outlined, Color(0xFF2563EB), 3),
-    ('خضار وفواكه', Icons.eco_outlined, Color(0xFF22A06B), 2),
-    ('حلويات', Icons.cake_outlined, Color(0xFF8B5CF6), 1),
+    ('مطاعم', Icons.restaurant_outlined, Color(0xFFFF6B00), 1, false),
+    ('ماركت', Icons.shopping_basket_outlined, Color(0xFF00B8A9), 2, false),
+    ('صيدلية', Icons.local_pharmacy_outlined, Color(0xFF2563EB), 3, false),
+    ('التوصيل', Icons.delivery_dining_outlined, AppColors.navy, -1, true),
+    ('خضار وفواكه', Icons.eco_outlined, Color(0xFF22A06B), 2, false),
+    ('حلويات', Icons.cake_outlined, Color(0xFF8B5CF6), 1, false),
   ];
+
+  /// The sections grid: the 6 tiles + the reserved الدايرة slot,
+  /// which appears only while the circle flag is on (off for now).
+  List<(String, IconData, Color, int, bool)> get _sectionTiles => [
+        ..._catTiles,
+        if (live.communityEnabled)
+          ('الدايرة', Icons.groups_outlined, AppColors.navy2, -2, false),
+      ];
 
   @override
   void initState() {
@@ -71,12 +103,29 @@ class _HomeTabState extends State<HomeTab> {
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
+    // a6b — load the real orders for «طلباتك» (live mode only).
+    _loadOrders();
   }
 
   @override
   void dispose() {
     _bannerCtl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadOrders() async {
+    if (!live.active) return;
+    try {
+      final o = await live.client.cartOrders();
+      if (mounted) {
+        setState(() {
+          _orders = o;
+          _ordersFailed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _ordersFailed = true);
+    }
   }
 
   Future<void> _refresh() async {
@@ -92,6 +141,7 @@ class _HomeTabState extends State<HomeTab> {
         }
         return;
       }
+      await _loadOrders();
     } else {
       await Future.delayed(const Duration(milliseconds: 900));
     }
@@ -209,9 +259,8 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Widget _skeletonList() {
-    // Live mode has no banner carousel or category tiles, so the
-    // skeleton shows only the parts that exist in live mode.
-    final demo = !live.active;
+    // a6b — the home shows the same sections in live and demo mode,
+    // so the skeleton mirrors the full layout in both modes.
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -239,25 +288,34 @@ class _HomeTabState extends State<HomeTab> {
           child: SkeletonBox(height: 52),
         ),
         const SizedBox(height: 16),
-        if (demo) ...[
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: SkeletonBox(height: 172, radius: 16),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkeletonBox(height: 172, radius: 16),
+        ),
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(
+                5, (_) => const SkeletonBox(height: 64, width: 64)),
           ),
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: List.generate(
-                  5, (_) => const SkeletonBox(height: 64, width: 64)),
-            ),
-          ),
-          const SizedBox(height: 20),
-        ],
+        ),
+        const SizedBox(height: 20),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: SkeletonBox(height: 200),
+        ),
+        const SizedBox(height: 20),
+        // a6b — «طلباتك» skeleton.
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkeletonBox(height: 20, width: 100),
+        ),
+        const SizedBox(height: 12),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkeletonBox(height: 64),
         ),
         const SizedBox(height: 110),
       ],
@@ -275,31 +333,46 @@ class _HomeTabState extends State<HomeTab> {
           padding: const EdgeInsets.fromLTRB(16, 52, 16, 0),
           child: Row(
             children: [
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => showAppSnack(
-                      context, 'منطقتك الحالية: القاهرة - مدينة نصر',
-                      icon: Icons.location_on_outlined),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.line),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.location_on_outlined,
-                            size: 16, color: AppColors.orange),
-                        const SizedBox(width: 4),
-                        Text('القاهرة - مدينة نصر',
-                            style: t(13,
-                                weight: FontWeight.w700,
-                                color: AppColors.navy)),
-                      ],
+              // a7 — live region pill: text follows live.regionDisplay
+              // and updates after a region change; tap opens the
+              // region screen in changeMode (manual flow immediately
+              // available, current region shown selected).
+              ListenableBuilder(
+                listenable: live,
+                builder: (_, __) => Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => RegionScreen(
+                                  changeMode: true,
+                                  onSaved: () =>
+                                      Navigator.of(context).maybePop(),
+                                  onUnauthorized: () {
+                                    Navigator.of(context).maybePop();
+                                    widget.onUnauthorized?.call();
+                                  },
+                                ))),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.line),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.location_on_outlined,
+                              size: 16, color: AppColors.orange),
+                          const SizedBox(width: 4),
+                          Text(live.regionDisplay,
+                              style: t(13,
+                                  weight: FontWeight.w700,
+                                  color: AppColors.navy)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -391,8 +464,9 @@ class _HomeTabState extends State<HomeTab> {
           ),
         ),
         const SizedBox(height: 16),
-        // Banner carousel (static demo banners: hidden in live mode).
-        if (!live.active) ...[
+        // Banner carousel (a6b — shown in live mode too; the banner
+        // copy is still demo, so it carries a تجريبي badge in live
+        // mode).
         SizedBox(
           height: 172,
           child: PageView.builder(
@@ -457,6 +531,13 @@ class _HomeTabState extends State<HomeTab> {
                           ],
                         ),
                       ),
+                      // a6b — demo banner copy in a live app.
+                      if (live.active)
+                        const Positioned(
+                          top: 12,
+                          left: 12,
+                          child: DemoBadge(),
+                        ),
                     ],
                   ),
                 ),
@@ -485,9 +566,8 @@ class _HomeTabState extends State<HomeTab> {
           ),
         ),
         const SizedBox(height: 20),
-        ], // end demo banner carousel
-        // Categories (static demo tiles: hidden in live mode).
-        if (!live.active) ...[
+        // Categories (a6b — shown in live mode too; the grid is the
+        // home's navigation in both modes now).
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(
@@ -498,18 +578,33 @@ class _HomeTabState extends State<HomeTab> {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 88,
+          // Room for the تجريبي badge under a tile (live mode only).
+          height: live.active ? 108 : 88,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _catTiles.length,
+            itemCount: _sectionTiles.length,
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (_, i) {
-              final c = _catTiles[i];
+              final c = _sectionTiles[i];
               return Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  onTap: () => onGoToTab(c.$4),
+                  onTap: () {
+                    // Tab -1 is the delivery-request screen, not a tab;
+                    // tab -2 is the reserved الدايرة slot (no screen
+                    // yet — the flag is off, so it never renders).
+                    if (c.$4 == -1) {
+                      Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => DeliveryPage(
+                              regionName: live.regionCenterName)));
+                    } else if (c.$4 == -2) {
+                      showAppSnack(context, 'الدايرة قريبًا',
+                          icon: Icons.groups_outlined);
+                    } else {
+                      onGoToTab(c.$4);
+                    }
+                  },
                   borderRadius: BorderRadius.circular(16),
                   child: Column(
                     children: [
@@ -531,6 +626,12 @@ class _HomeTabState extends State<HomeTab> {
                       ),
                       const SizedBox(height: 6),
                       Text(c.$1, style: t(12, weight: FontWeight.w700)),
+                      // a6b — a tile whose screen still runs on demo
+                      // data in live mode carries the تجريبي badge.
+                      if (c.$5 && live.active) ...[
+                        const SizedBox(height: 4),
+                        const DemoBadge(),
+                      ],
                     ],
                   ),
                 ),
@@ -538,7 +639,6 @@ class _HomeTabState extends State<HomeTab> {
             },
           ),
         ),
-        ], // end demo categories
         const SizedBox(height: 8),
         // Live mode has no offers (the server returns no discounts),
         // so the first section is just the shops list. When the server
@@ -604,9 +704,134 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ),
         ],
+        // a6b — «طلباتك»: real server orders in live mode, the static
+        // demo order in demo mode (badged تجريبي), honest empty/error
+        // states — never demo orders in live mode.
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(title: 'طلباتك'),
+        ),
+        const SizedBox(height: 12),
+        ..._ordersSection(),
         const SizedBox(height: 110), // room for floating nav + cart bar
       ],
     );
+  }
+
+  /// a6b — «طلباتك» section content. Demo mode shows the static demo
+  /// journey (badged تجريبي); live mode shows the real server orders
+  /// (cartOrders) with an honest empty/error state. Demo orders never
+  /// appear in live mode.
+  List<Widget> _ordersSection() {
+    if (!live.active) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppCard(
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const TrackingPage())),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                      'طلب #${DemoOrder.orderId} • رحلة من محلين',
+                      style: t(13, weight: FontWeight.w700)),
+                ),
+                const DemoBadge(),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    if (_orders == null && !_ordersFailed) {
+      return const [
+        Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: CircularProgressIndicator(color: AppColors.orange),
+          ),
+        ),
+      ];
+    }
+    if (_ordersFailed) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppCard(
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline,
+                    color: AppColors.muted, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                      'تعذّر تحميل طلباتك — اسحب لتحت عشان تحاول تاني',
+                      style: caption),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    if (_orders!.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppCard(
+            child: Row(
+              children: [
+                const Icon(Icons.receipt_long_outlined,
+                    color: AppColors.muted, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('مفيش طلبات لسه',
+                          style: t(14, weight: FontWeight.w800)),
+                      const SizedBox(height: 2),
+                      Text('لما تطلب، هتظهر طلباتك هنا', style: caption),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    // Same row as the «طلباتي» list on the live cart screen:
+    // order number + shop count, status chip, tap opens tracking.
+    return _orders!
+        .map((o) => Padding(
+              padding:
+                  const EdgeInsets.only(left: 16, right: 16, bottom: 8),
+              child: AppCard(
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => LiveTrackingPage(orderId: o.id))),
+                child: Row(children: [
+                  Expanded(
+                      child: Text('طلب #${o.id} • ${o.stops.length} محل',
+                          style: t(13, weight: FontWeight.w700))),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.cream,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(orderStatusLabel(o.status),
+                        style: t(12,
+                            weight: FontWeight.w800,
+                            color: AppColors.orange)),
+                  ),
+                ]),
+              ),
+            ))
+        .toList();
   }
 
   Widget _headerCircle(

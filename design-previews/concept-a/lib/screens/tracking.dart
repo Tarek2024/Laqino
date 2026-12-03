@@ -3,6 +3,165 @@ import '../data.dart';
 import '../page.dart';
 import '../theme.dart';
 
+/// Navy pickup-code block — shared by the demo order tracking page
+/// and the a6 delivery-request confirmation (same card, different code).
+class PickupCodeCard extends StatelessWidget {
+  final String code;
+  final String title;
+  final String hint;
+  const PickupCodeCard(
+      {super.key,
+      required this.code,
+      this.title = 'كود الاستلام',
+      this.hint = 'شارك الكود مع الدليفري عند الاستلام'});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.navy,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Text(title,
+              style:
+                  t(13, weight: FontWeight.w700, color: Colors.white70)),
+          const SizedBox(height: 6),
+          Text(code,
+              style: t(36, weight: FontWeight.w900, color: Colors.white)),
+          const SizedBox(height: 4),
+          Text(hint,
+              style:
+                  t(12, weight: FontWeight.w600, color: Colors.white70)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 4-step order timeline — shared by the demo order tracking page and
+/// the a6 delivery-request confirmation (same dots/connectors/progress,
+/// different steps). One timeline component, two callers — never a
+/// second, divergent timeline.
+class OrderTimelineCard extends StatelessWidget {
+  final String statusLabel;
+  final Color badgeBg;
+  final Color badgeColor;
+  final double progress;
+  final List<(String, String, bool, bool)> steps;
+  final IconData activeIcon;
+  const OrderTimelineCard(
+      {super.key,
+      required this.statusLabel,
+      required this.badgeBg,
+      required this.badgeColor,
+      required this.progress,
+      required this.steps,
+      this.activeIcon = Icons.restaurant_outlined});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('حالة الطلب', style: titleMd),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(statusLabel,
+                    style: t(12, weight: FontWeight.w800, color: badgeColor)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: progress,
+            backgroundColor: AppColors.line,
+            valueColor:
+                const AlwaysStoppedAnimation<Color>(AppColors.orange),
+            borderRadius: BorderRadius.circular(4),
+            minHeight: 8,
+          ),
+          const SizedBox(height: 16),
+          ...steps.asMap().entries.map((e) {
+            final i = e.key;
+            final s = e.value;
+            final done = s.$3;
+            final active = s.$4;
+            final last = i == steps.length - 1;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Column(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: done
+                            ? AppColors.green
+                            : active
+                                ? AppColors.orange
+                                : AppColors.line,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        done
+                            ? Icons.check_outlined
+                            : active
+                                ? activeIcon
+                                : Icons.circle_outlined,
+                        color: done || active ? Colors.white : AppColors.muted,
+                        size: 15,
+                      ),
+                    ),
+                    if (!last)
+                      Container(
+                        width: 2,
+                        height: 28,
+                        color: done ? AppColors.green : AppColors.line,
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.$1,
+                            style: t(14,
+                                weight: FontWeight.w800,
+                                color: done || active
+                                    ? AppColors.ink
+                                    : AppColors.muted)),
+                        Text(s.$2, style: caption),
+                        const SizedBox(height: 14),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
 /// Screen 6 — Order tracking (v1, NO map): pickup code, 4-step timeline,
 /// courier card as text only, summary on the new cart rules (COD = the
 /// captain's fee only). Delivery address matches the cart.
@@ -31,131 +190,16 @@ class TrackingPage extends StatelessWidget {
             child: Column(
               children: [
                 // Delivery code
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppColors.navy,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    children: [
-                      Text('كود الاستلام',
-                          style: t(13,
-                              weight: FontWeight.w700, color: Colors.white70)),
-                      const SizedBox(height: 6),
-                      Text(DemoOrder.pickupCode,
-                          style: t(36,
-                              weight: FontWeight.w900, color: Colors.white)),
-                      const SizedBox(height: 4),
-                      Text('شارك الكود مع الدليفري عند الاستلام',
-                          style: t(12,
-                              weight: FontWeight.w600, color: Colors.white70)),
-                    ],
-                  ),
-                ),
+                PickupCodeCard(code: DemoOrder.pickupCode),
                 const SizedBox(height: 16),
-                // Progress
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text('حالة الطلب', style: titleMd),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.cream,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text('قيد التحضير',
-                                style: t(12,
-                                    weight: FontWeight.w800,
-                                    color: AppColors.orange)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      LinearProgressIndicator(
-                        value: 0.45,
-                        backgroundColor: AppColors.line,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.orange),
-                        borderRadius: BorderRadius.circular(4),
-                        minHeight: 8,
-                      ),
-                      const SizedBox(height: 16),
-                      ...steps.asMap().entries.map((e) {
-                        final i = e.key;
-                        final s = e.value;
-                        final done = s.$3;
-                        final active = s.$4;
-                        final last = i == steps.length - 1;
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Column(
-                              children: [
-                                Container(
-                                  width: 28,
-                                  height: 28,
-                                  decoration: BoxDecoration(
-                                    color: done
-                                        ? AppColors.green
-                                        : active
-                                            ? AppColors.orange
-                                            : AppColors.line,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    done
-                                        ? Icons.check_outlined
-                                        : active
-                                            ? Icons.restaurant_outlined
-                                            : Icons.circle_outlined,
-                                    color: done || active
-                                        ? Colors.white
-                                        : AppColors.muted,
-                                    size: 15,
-                                  ),
-                                ),
-                                if (!last)
-                                  Container(
-                                    width: 2,
-                                    height: 28,
-                                    color: done
-                                        ? AppColors.green
-                                        : AppColors.line,
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(s.$1,
-                                        style: t(14,
-                                            weight: FontWeight.w800,
-                                            color: done || active
-                                                ? AppColors.ink
-                                                : AppColors.muted)),
-                                    Text(s.$2, style: caption),
-                                    const SizedBox(height: 14),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }),
-                    ],
-                  ),
+                // Progress — shared timeline card (a6 reuses it for the
+                // delivery-request confirmation).
+                OrderTimelineCard(
+                  statusLabel: 'قيد التحضير',
+                  badgeBg: AppColors.cream,
+                  badgeColor: AppColors.orange,
+                  progress: 0.45,
+                  steps: steps,
                 ),
                 const SizedBox(height: 12),
                 // Delivery address only (no map in v1 — timeline + code +

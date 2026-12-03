@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
+import 'region_api.dart';
 
 /// Live connection to a Laqino test server (Ahmed). The URL comes from
 /// --dart-define=API_BASE and can be changed inside the app (long-press the
@@ -10,6 +11,11 @@ import 'data.dart';
 class Live extends ChangeNotifier {
   api.LaqinoApi client = api.LaqinoApi();
   bool active = false; // true after a successful real login
+  // a6b — الدايرة (community circle): NOT adopted yet. Mirrors the
+  // server-side `community_enabled` flag (default "0" — off). The home
+  // sections grid shows a reserved الدايرة tile only while this is
+  // true; it is false, so the tile stays hidden for now.
+  bool communityEnabled = false;
   String? userName;
   String? userPhone;
   String? userRole;
@@ -17,13 +23,118 @@ class Live extends ChangeNotifier {
   String baseUrl = api.kApiBase;
   static const _kUrl = 'api_base_override';
 
+  // a7 — region ------------------------------------------------------------
+  Region? currentRegion;
+
+  /// True once a region is known (saved locally or resolved from /me).
+  bool get hasRegion => currentRegion != null;
+
+  /// Header text: full region path, or the previous static text
+  /// while no region is saved yet.
+  String get regionDisplay => currentRegion?.path ?? 'القاهرة — مدينة نصر';
+
+  /// City/center name for the delivery map fallback (regionCenterFor
+  /// in data.dart). The path is «governorate — city — district», so
+  /// the level-1 segment is parts[1]; a district resolves to its
+  /// parent city, a bare governorate to itself (then the map falls
+  /// back to its demo point). Default مدينة نصر when nothing saved.
+  String get regionCenterName {
+    final p = currentRegion?.path;
+    if (p == null || p.isEmpty) return 'مدينة نصر';
+    final parts = p.split(' — ');
+    return parts.length > 1 ? parts[1] : parts[0];
+  }
+
+  static const _kRegionId = 'saved_region_id';
+  static const _kRegionPath = 'saved_region_path';
+  int? _savedRegionId;
+
+  Future<List<Region>> loadRegions({int? parentId}) async {
+    if (!active) return demoChildRegions(parentId: parentId);
+    return RegionApi(client).regions(parentId: parentId);
+  }
+
+  /// a7b — real GPS resolve (POST /api/location/resolve, public).
+  /// Returns the parsed ResolveResult; ApiError propagates to the
+  /// caller (the region screen maps state → clear/ambiguous/
+  /// unspecified and falls back to manual on failure).
+  Future<ResolveResult> resolveGps(double lat, double lng) =>
+      RegionApi(client).resolve(lat, lng);
+
+  /// Returns null on success; on a 400 the server message verbatim
+  /// (expected «المنطقة غير مفعّلة»); on a 401 signs out and returns
+  /// the sentinel '__unauthorized__' so the caller routes to login.
+  Future<String?> saveRegion(Region r) async {
+    if (active) {
+      try {
+        await RegionApi(client).saveRegion(r.id);
+      } on api.ApiError catch (e) {
+        if (e.status == 401) {
+          await signOut();
+          return '__unauthorized__';
+        }
+        return e.message;
+      } catch (e) {
+        return _err(e);
+      }
+    }
+    currentRegion = r;
+    userRegionId = r.id;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setInt(_kRegionId, r.id);
+      await p.setString(_kRegionPath, r.path);
+    } catch (_) {}
+    notifyListeners();
+    return null;
+  }
+
+  /// Resolve a region id to a Region and set it as current. Demo
+  /// mode looks the id up in the demo tree; live mode walks the
+  /// /regions tree so the full path (governorate — city — district)
+  /// is built from the server's own names.
+  Future<void> resolveRegion(int? id) async {
+    if (id == null) return;
+    try {
+      Region? found;
+      if (!active) {
+        found = demoRegionById[id];
+      } else {
+        found = await _findRegion(id);
+      }
+      if (found != null) {
+        currentRegion = found;
+        userRegionId = found.id;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<Region?> _findRegion(int id,
+      {int? parentId, String parentPath = ''}) async {
+    final list = await loadRegions(parentId: parentId);
+    for (final r in list) {
+      final full = parentPath.isEmpty ? r.name : '$parentPath — ${r.name}';
+      if (r.id == id) return r.copyWith(pathOverride: full);
+      if (r.hasChildren) {
+        final found = await _findRegion(id, parentId: r.id, parentPath: full);
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
   Future<void> init() async {
     try {
       final p = await SharedPreferences.getInstance();
       final saved = p.getString(_kUrl);
       if (saved != null && saved.isNotEmpty) baseUrl = saved;
+      _savedRegionId = p.getInt(_kRegionId);
     } catch (_) {}
     client = api.LaqinoApi(base: baseUrl);
+    // a7 — region: restore a previously saved region (demo tree
+    // until a live login resolves it from /me).
+    if (_savedRegionId != null) await resolveRegion(_savedRegionId);
   }
 
   Future<void> setBase(String url) async {
@@ -52,6 +163,10 @@ class Live extends ChangeNotifier {
         userPhone = me['phone'] as String?;
         userRole = me['role'] as String?;
         userRegionId = me['region_id'] as int?;
+        // a7 — region: /me returns only region_id, no name — resolve
+        // it to a Region so the header can show the name. This closes
+        // the a5 honest limit (id without a name).
+        if (userRegionId != null) await resolveRegion(userRegionId);
       } catch (_) {}
       await loadShops();
       try {
@@ -165,6 +280,13 @@ class Live extends ChangeNotifier {
     userPhone = null;
     userRole = null;
     userRegionId = null;
+    // a7 — region: clear the saved region too.
+    currentRegion = null;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_kRegionId);
+      await p.remove(_kRegionPath);
+    } catch (_) {}
     orderCount = null;
     prescriptions = [];
     notifyListeners();

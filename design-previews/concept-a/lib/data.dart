@@ -132,6 +132,363 @@ class Doctor {
       {this.available = true, this.avatar});
 }
 
+/// a6 — Pharmacy product catalog (demo until the server exposes
+/// products). SWAP POINT: replace `pharmacyProducts` with the
+/// approved-pharmacies products endpoint; screens read these named
+/// fields only (name / section / price / pharmacy). No rating,
+/// no distance — the server does not return those.
+/// `storeCategory` is the storefront taxonomy (see
+/// `pharmacyStoreCategories`); `section` is the catalog chip taxonomy.
+class PharmacyProduct {
+  final String name;
+  final String section;
+  final String storeCategory;
+  final int price;
+  final String pharmacy;
+  final IconData icon;
+  final Color from;
+  final Color to;
+  const PharmacyProduct(this.name, this.section, this.price, this.pharmacy,
+      this.icon, this.from, this.to,
+      {required this.storeCategory});
+}
+
+const pharmacyProductSections = [
+  'الكل',
+  'مسكنات',
+  'فيتامينات',
+  'عناية بالبشرة',
+  'أطفال',
+];
+
+/// a6 — Approved pharmacies (demo until the server exposes them).
+/// SWAP POINT: replace `approvedPharmacies` with the pharmacies
+/// endpoint; screens read name / region / open only. No rating,
+/// no distance — the server does not return those.
+class Pharmacy {
+  final String name;
+  final String region;
+  final bool open;
+  const Pharmacy(this.name, this.region, {this.open = true});
+}
+
+const approvedPharmacies = [
+  Pharmacy('صيدلية النور', 'مدينة نصر'),
+  Pharmacy('صيدلية الشفاء', 'الدقي'),
+  Pharmacy('صيدلية الحياة', 'المعادي'),
+  Pharmacy('صيدلية السلام', 'مصر الجديدة', open: false),
+];
+
+/// a6 — Storefront category taxonomy (fixed, Egyptian, no Gulf
+/// category). Each category is (name, icon).
+const pharmacyStoreCategories = [
+  ('فيتامينات ومكملات', Icons.medication_liquid_outlined),
+  ('العناية بالبشرة', Icons.spa_outlined),
+  ('الاسعافات الأولية', Icons.medical_services_outlined),
+  ('الأدوية', Icons.medication_outlined),
+  ('العناية بالطفل والأم', Icons.child_care_outlined),
+  ('مستحضرات التجميل', Icons.face_outlined),
+  ('المعدات والرعاية المنزلية', Icons.home_outlined),
+  ('اللياقة والنظام الغذائي', Icons.fitness_center_outlined),
+  ('تنظيم الأسرة', Icons.family_restroom_outlined),
+  ('العناية بالمرأة', Icons.woman_outlined),
+  ('نظر', Icons.visibility_outlined),
+  ('العناية الشخصية', Icons.person_outlined),
+];
+
+const pharmacyProducts = [
+  PharmacyProduct('بانادول إكسترا 24 قرص', 'مسكنات', 45, 'صيدلية النور',
+      Icons.medication_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
+      storeCategory: 'الأدوية'),
+  PharmacyProduct('بروفين 400 مجم 20 قرص', 'مسكنات', 38, 'صيدلية الشفاء',
+      Icons.medication_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
+      storeCategory: 'الأدوية'),
+  PharmacyProduct('كتافلام 50 مجم 20 قرص', 'مسكنات', 52, 'صيدلية الحياة',
+      Icons.medication_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
+      storeCategory: 'الأدوية'),
+  PharmacyProduct('فيتامين سي 1000 مجم 10 أقراص فوارة', 'فيتامينات', 65,
+      'صيدلية النور', Icons.medication_liquid_outlined, Color(0xFF00B15E),
+      Color(0xFF065F46),
+      storeCategory: 'فيتامينات ومكملات'),
+  PharmacyProduct('فيتامين د 5000 وحدة 30 كبسولة', 'فيتامينات', 120,
+      'صيدلية الشفاء', Icons.medication_liquid_outlined, Color(0xFF00B15E),
+      Color(0xFF065F46),
+      storeCategory: 'فيتامينات ومكملات'),
+  PharmacyProduct('كريم مرطب للبشرة 100 مل', 'عناية بالبشرة', 95,
+      'صيدلية الحياة', Icons.spa_outlined, Color(0xFFEC4899),
+      Color(0xFF9D174D),
+      storeCategory: 'العناية بالبشرة'),
+  PharmacyProduct('واقي شمس SPF 50+ 50 مل', 'عناية بالبشرة', 180,
+      'صيدلية النور', Icons.spa_outlined, Color(0xFFEC4899),
+      Color(0xFF9D174D),
+      storeCategory: 'العناية بالبشرة'),
+  PharmacyProduct('شراب خافض حرارة للأطفال 120 مل', 'أطفال', 42,
+      'صيدلية الشفاء', Icons.child_care_outlined, Color(0xFF7C3AED),
+      Color(0xFF4C1D95),
+      storeCategory: 'العناية بالطفل والأم'),
+];
+
+/// a6 — Drug availability search (demo until the server exposes
+/// stock). SWAP POINT: replace `drugAvailability` with the
+/// availability endpoint; the results page reads these named fields
+/// only (drug / pharmacy / region / price). No rating, no distance.
+class DrugStock {
+  final String pharmacy;
+  final String region;
+  final int price;
+  const DrugStock(this.pharmacy, this.region, this.price);
+}
+
+class DrugAvailability {
+  final String drug;
+  final List<DrugStock> stocks;
+  const DrugAvailability(this.drug, this.stocks);
+}
+
+const drugAvailability = [
+  DrugAvailability('بانادول', [
+    DrugStock('صيدلية النور', 'مدينة نصر', 45),
+    DrugStock('صيدلية الشفاء', 'الدقي', 48),
+    DrugStock('صيدلية الحياة', 'المعادي', 45),
+  ]),
+  DrugAvailability('أوجمنتين', [
+    DrugStock('صيدلية النور', 'مدينة نصر', 120),
+    DrugStock('صيدلية الحياة', 'المعادي', 125),
+  ]),
+  DrugAvailability('كونجستال', [
+    DrugStock('صيدلية الشفاء', 'الدقي', 28),
+    DrugStock('صيدلية النور', 'مدينة نصر', 30),
+  ]),
+  DrugAvailability('فيتامين سي', [
+    DrugStock('صيدلية النور', 'مدينة نصر', 65),
+    DrugStock('صيدلية الشفاء', 'الدقي', 68),
+    DrugStock('صيدلية الحياة', 'المعادي', 65),
+  ]),
+  DrugAvailability('ريفوا', [
+    DrugStock('صيدلية الحياة', 'المعادي', 18),
+  ]),
+  DrugAvailability('فلاجيل', [
+    DrugStock('صيدلية الشفاء', 'الدقي', 35),
+    DrugStock('صيدلية النور', 'مدينة نصر', 35),
+  ]),
+];
+
+/// Substring search over the demo drug index (Arabic, case-insensitive
+/// for the Latin letters that may appear in a typed name).
+List<DrugAvailability> searchDrugAvailability(String query) {
+  final q = query.trim();
+  if (q.isEmpty) return const [];
+  return drugAvailability
+      .where((d) => d.drug.contains(q))
+      .toList(growable: false);
+}
+
+/// a6 — Labs (display only, demo until the server exposes labs).
+/// SWAP POINT: replace `labs` with the labs endpoint; screens read
+/// these named fields only (name / tests / homeSampling / fromPrice).
+/// No rating, no distance.
+class Lab {
+  final String name;
+  final String tests;
+  final bool homeSampling;
+  final int fromPrice;
+  final String region;
+  const Lab(this.name, this.tests, this.homeSampling, this.fromPrice,
+      this.region);
+}
+
+const labs = [
+  Lab('معمل المختبر', 'تحاليل دم • سكر • كوليسترول • وظائف كبد', true, 150,
+      'مدينة نصر'),
+  Lab('معمل ألفا', 'تحاليل دم • هرمونات • فيتامين د', true, 180,
+      'مصر الجديدة'),
+  Lab('معمل النيل', 'تحاليل بول • مزرعة • سكر تراكمي', false, 120, 'الدقي'),
+  Lab('معمل الشفاء', 'تحاليل دم • سيولة • وظائف كلى', true, 140, 'المعادي'),
+];
+
+/// a6 (map centring) — approximate centres of the demo regions
+/// (latitude, longitude). The delivery map opens on the centre of
+/// the user's selected region when GPS is unavailable; the region
+/// step (a7) passes the real saved region name here.
+/// SWAP POINT: replace with the server's region geometry when it exists.
+const regionCenters = {
+  'مدينة نصر': (30.05, 31.32),
+  'مصر الجديدة': (30.09, 31.32),
+  'المعادي': (29.96, 31.25),
+  'عين شمس': (30.13, 31.32),
+  'حلوان': (29.84, 31.30),
+  'الدقي': (30.04, 31.21),
+  'المهندسين': (30.05, 31.20),
+  'فيصل': (30.00, 31.18),
+  'الهرم': (29.99, 31.13),
+  '6 أكتوبر': (29.97, 30.92),
+  'مركز الرياض': (31.10, 30.94),
+  'كفر الشيخ': (31.11, 30.94),
+  'دسوق': (31.13, 30.65),
+  'فوه': (31.20, 30.55),
+};
+
+/// Centre of a region by name (demo coordinates above); null when unknown.
+(double, double)? regionCenterFor(String name) => regionCenters[name];
+
+/// a7 — Regions (governorate → city/center → district).
+/// CONFIRMED server shape (Ahmed, 2026-12-03): GET /api/regions
+/// returns a direct list of {id, parent_id, level, slug, name_ar,
+/// is_active, lat, lng}; level is one of country / governorate /
+/// markaz / village / zone (a STRING, not an int — there is NO
+/// has_children field; Region.fromJson derives it from the level:
+/// country/governorate/markaz drill down, village/zone are leaves).
+/// RegionApi (region_api.dart) is the single call site.
+/// Demo tree is Egyptian only — «الرياض» appears only as
+/// «مركز الرياض» in كفر الشيخ, never as a Saudi city.
+class Region {
+  final int id;
+  final String name;
+  final int? parentId;
+  final int level; // demo tree: 0 = governorate, 1 = city/center, 2 = district
+  final String? levelName; // server level string, null for demo regions
+  final bool hasChildren;
+  final String? slug;
+  final bool isActive;
+  final double? lat;
+  final double? lng;
+  final String? pathOverride;
+  const Region(this.id, this.name,
+      {this.parentId,
+      required this.level,
+      this.levelName,
+      this.hasChildren = false,
+      this.slug,
+      this.isActive = true,
+      this.lat,
+      this.lng,
+      this.pathOverride});
+
+  /// Full path built from the tree, e.g. «القاهرة — مدينة نصر».
+  /// Live regions resolved through the API carry their path in
+  /// [pathOverride]; demo regions walk the demo tree via parentId.
+  String get path {
+    if (pathOverride != null && pathOverride!.isNotEmpty) {
+      return pathOverride!;
+    }
+    final parts = <String>[name];
+    var p = parentId;
+    final seen = <int>{id};
+    while (p != null && !seen.contains(p)) {
+      seen.add(p);
+      final parent = demoRegionById[p];
+      if (parent == null) break;
+      parts.insert(0, parent.name);
+      p = parent.parentId;
+    }
+    return parts.join(' — ');
+  }
+
+  Region copyWith({String? pathOverride}) => Region(id, name,
+      parentId: parentId,
+      level: level,
+      levelName: levelName,
+      hasChildren: hasChildren,
+      slug: slug,
+      isActive: isActive,
+      lat: lat,
+      lng: lng,
+      pathOverride: pathOverride ?? this.pathOverride);
+
+  /// Server level string → int (the int is not compared anywhere;
+  /// kept for the demo tree's int field). An int level passes
+  /// through unchanged.
+  static int _levelInt(Object? v) {
+    if (v is int) return v;
+    return switch (v) {
+      'country' => 0,
+      'governorate' => 1,
+      'markaz' => 2,
+      'village' => 3,
+      'zone' => 4,
+      _ => 0,
+    };
+  }
+
+  /// Drill-down levels (have children); village/zone are leaves.
+  /// Used only when the response carries no has_children field
+  /// (the confirmed /regions contract has none).
+  static bool _levelHasChildren(Object? v) {
+    if (v is String) {
+      return v == 'country' || v == 'governorate' || v == 'markaz';
+    }
+    return false;
+  }
+
+  /// Display path from a resolve response: a list of names (or
+  /// {name_ar} objects) — the village name stays visible in the
+  /// address even when the resolved region is the markaz.
+  static String? _pathFromJson(Object? v) {
+    if (v is! List || v.isEmpty) return null;
+    final parts = <String>[
+      for (final e in v)
+        if (e is String && e.isNotEmpty)
+          e
+        else if (e is Map && (e['name_ar'] ?? e['name']) is String)
+          (e['name_ar'] ?? e['name']) as String,
+    ];
+    if (parts.isEmpty) return null;
+    return parts.join(' — ');
+  }
+
+  factory Region.fromJson(Map j) => Region(
+        j['id'] as int,
+        (j['name_ar'] ?? j['name'] ?? '') as String,
+        parentId: j['parent_id'] as int?,
+        level: _levelInt(j['level']),
+        levelName: j['level'] is String ? j['level'] as String : null,
+        hasChildren: j['has_children'] is bool
+            ? j['has_children'] as bool
+            : _levelHasChildren(j['level']),
+        slug: j['slug'] as String?,
+        isActive: j['is_active'] != false,
+        lat: (j['lat'] as num?)?.toDouble(),
+        lng: (j['lng'] as num?)?.toDouble(),
+        pathOverride: _pathFromJson(j['path']),
+      );
+}
+
+/// a7 — Demo region tree (same shape as the API: id / name /
+/// parent_id / level). Level-2 children exist only under مدينة نصر,
+/// to demonstrate the third level; every other level-1 node is a leaf.
+const demoRegions = [
+  Region(1, 'القاهرة', level: 0, hasChildren: true),
+  Region(11, 'مدينة نصر', parentId: 1, level: 1, hasChildren: true),
+  Region(111, 'الحي الثامن', parentId: 11, level: 2),
+  Region(112, 'الحي العاشر', parentId: 11, level: 2),
+  Region(113, 'زهراء مدينة نصر', parentId: 11, level: 2),
+  Region(12, 'مصر الجديدة', parentId: 1, level: 1),
+  Region(13, 'المعادي', parentId: 1, level: 1),
+  Region(14, 'عين شمس', parentId: 1, level: 1),
+  Region(15, 'حلوان', parentId: 1, level: 1),
+  Region(2, 'الجيزة', level: 0, hasChildren: true),
+  Region(21, 'الدقي', parentId: 2, level: 1),
+  Region(22, 'المهندسين', parentId: 2, level: 1),
+  Region(23, 'فيصل', parentId: 2, level: 1),
+  Region(24, 'الهرم', parentId: 2, level: 1),
+  Region(25, '6 أكتوبر', parentId: 2, level: 1),
+  Region(3, 'كفر الشيخ', level: 0, hasChildren: true),
+  Region(31, 'مركز الرياض', parentId: 3, level: 1),
+  Region(32, 'كفر الشيخ', parentId: 3, level: 1),
+  Region(33, 'دسوق', parentId: 3, level: 1),
+  Region(34, 'فوه', parentId: 3, level: 1),
+];
+
+final Map<int, Region> demoRegionById = {
+  for (final r in demoRegions) r.id: r,
+};
+
+/// Demo slice of the tree: children of [parentId], or the
+/// governorates when [parentId] is null. Same shape as the API.
+List<Region> demoChildRegions({int? parentId}) => demoRegions
+    .where((r) => r.parentId == parentId)
+    .toList(growable: false);
+
 /// Shop/order status — the exact API values (English) for laqino_api
 /// binding. `new` is a Dart keyword, so the enum value is `newOrder`
 /// with apiValue 'new'. Labels are the 1:1 Arabic renderings

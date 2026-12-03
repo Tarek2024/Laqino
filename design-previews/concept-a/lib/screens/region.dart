@@ -1,0 +1,761 @@
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import '../data.dart';
+import '../live.dart';
+import '../page.dart';
+import '../theme.dart';
+
+/// Demo GPS outcomes (the web demo / preview has no server to resolve
+/// against). The state is chosen by the dev deep link
+/// (?page=region&gps=...) — there is NO visible switcher on this
+/// screen. In live mode the real geolocation + resolve is used
+/// instead; the demo resolver below runs only in demo mode.
+enum GpsDemo { clear, ambiguous, unspecified, denied }
+
+enum _Phase { prompt, gps, manual }
+
+/// Screen a7 — «فين توصلك؟»: location-first, first thing after
+/// login, no skip.
+///
+/// GPS result — three states, all implemented, never guessed:
+/// clear (one region, confirm it), ambiguous (NO candidates from
+/// the server — the user must choose manually), unspecified
+/// (honest «not working in your area» + manual selection from
+/// activated regions only). A GPS failure (permission denied)
+/// shows a short message + manual selection. No invented
+/// distances, no stars anywhere on this screen.
+///
+/// a7b — real GPS: the button tries a real geolocation fix and
+/// POST /api/location/resolve. The demo resolver runs ONLY in
+/// demo/preview mode (no server); when it produced the outcome, a
+/// DemoBadge marks the GPS block. Real resolve shows no badge.
+class RegionScreen extends StatefulWidget {
+  final GpsDemo gpsDemo;
+  final bool changeMode;
+  final void Function()? onSaved;
+  final void Function()? onUnauthorized;
+  const RegionScreen({
+    super.key,
+    this.gpsDemo = GpsDemo.clear,
+    this.changeMode = false,
+    this.onSaved,
+    this.onUnauthorized,
+  });
+
+  @override
+  State<RegionScreen> createState() => _RegionScreenState();
+}
+
+class _RegionScreenState extends State<RegionScreen> {
+  _Phase _phase = _Phase.prompt;
+  bool _resolvingGps = false;
+
+  /// GPS outcome, once resolved (real resolve — see _resolveGps — or
+  /// the demo resolver in demo/preview mode, see _resolveGpsDemo).
+  Region? _gpsRegion; // clear outcome
+  bool _gpsAmbiguous = false; // ambiguous: NO candidates, manual only
+  bool _gpsUnspecified = false;
+  bool _gpsDenied = false;
+  String? _gpsError; // resolve/network failure — error card + manual
+  /// True when the GPS outcome came from the demo resolver: the GPS
+  /// block carries a DemoBadge. Real resolve shows no badge.
+  bool _gpsDemoUsed = false;
+
+  // Manual flow state.
+  List<Region> _trail = []; // breadcrumb: governorate → city → district
+  List<Region>? _manualItems;
+  String? _manualError;
+  bool _manualLoading = false;
+  Region? _manualSelected;
+
+  bool _saving = false;
+
+  void _resetGpsOutcome() {
+    _gpsRegion = null;
+    _gpsAmbiguous = false;
+    _gpsUnspecified = false;
+    _gpsDenied = false;
+    _gpsError = null;
+    _gpsDemoUsed = false;
+  }
+
+  /// a7b — real GPS: a real geolocation fix + POST
+  /// /api/location/resolve, mapped onto the three states.
+  /// Demo/preview mode (no server) uses the demo resolver instead.
+  /// Denied/unavailable geolocation shows the honest denied UI —
+  /// the demo resolver NEVER runs in live mode: it would auto-select
+  /// a demo region (مدينة نصر), which the confirmed contract
+  /// forbids (no default region).
+  Future<void> _resolveGps() async {
+    if (_resolvingGps) return;
+    setState(() {
+      _resolvingGps = true;
+      _resetGpsOutcome();
+    });
+    // Demo/preview mode: no server to resolve against — the
+    // deep-link harness is the only path (badged as demo).
+    if (!live.active) {
+      _resolveGpsDemo();
+      return;
+    }
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        _showGpsDenied();
+        return;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        _showGpsDenied();
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 8),
+          ));
+      final result = await live.resolveGps(pos.latitude, pos.longitude);
+      if (!mounted) return;
+      setState(() {
+        _resolvingGps = false;
+        _phase = _Phase.gps;
+        switch (result.state) {
+          case 'clear':
+            if (result.region != null) {
+              _gpsRegion = result.region;
+            } else {
+              _gpsUnspecified = true;
+            }
+          case 'ambiguous':
+            // NO candidates from the server — manual selection only.
+            _gpsAmbiguous = true;
+          case 'unspecified':
+          default:
+            _gpsUnspecified = true;
+        }
+      });
+    } catch (_) {
+      // Position timeout, network or server error: honest error
+      // card + manual selection. Never fabricate a region.
+      if (!mounted) return;
+      setState(() {
+        _resolvingGps = false;
+        _phase = _Phase.gps;
+        _gpsError = 'تعذّر تحديد موقعك';
+      });
+    }
+  }
+
+  void _showGpsDenied() {
+    if (!mounted) return;
+    setState(() {
+      _resolvingGps = false;
+      _phase = _Phase.gps;
+      _gpsDenied = true;
+    });
+  }
+
+  // -- DEMO GPS resolver (demo/preview mode ONLY) -------------------------
+  // No server to resolve against: the button resolves
+  // deterministically from widget.gpsDemo (dev deep link only).
+  // Default clear result is مدينة نصر (id 11); ambiguous shows the
+  // manual-only state (no candidates — confirmed contract);
+  // unspecified resolves outside the activated areas.
+  // NEVER runs in live mode (see _resolveGps).
+  void _resolveGpsDemo() {
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      setState(() {
+        _resolvingGps = false;
+        _gpsDemoUsed = true;
+        _phase = _Phase.gps;
+        switch (widget.gpsDemo) {
+          case GpsDemo.clear:
+            _gpsRegion = demoRegionById[11]; // مدينة نصر — القاهرة
+          case GpsDemo.ambiguous:
+            _gpsAmbiguous = true;
+          case GpsDemo.unspecified:
+            _gpsUnspecified = true;
+          case GpsDemo.denied:
+            _gpsDenied = true;
+        }
+      });
+    });
+  }
+
+  void _openManual() {
+    setState(() {
+      _phase = _Phase.manual;
+      _manualSelected = null;
+    });
+    if (_manualItems == null && !_manualLoading) _loadManual();
+  }
+
+  Future<void> _loadManual() async {
+    setState(() {
+      _manualLoading = true;
+      _manualError = null;
+      _manualItems = null;
+    });
+    try {
+      final items = await live.loadRegions(
+          parentId: _trail.isEmpty ? null : _trail.last.id);
+      if (!mounted) return;
+      setState(() {
+        _manualItems = items;
+        _manualLoading = false;
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      if (e.status == 401) {
+        setState(() => _manualLoading = false);
+        widget.onUnauthorized?.call();
+        return;
+      }
+      setState(() {
+        _manualError = e.message;
+        _manualLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _manualError = 'تعذّر تحميل المناطق';
+        _manualLoading = false;
+      });
+    }
+  }
+
+  void _tapManual(Region r) {
+    if (r.hasChildren) {
+      setState(() {
+        _trail = [..._trail, r];
+        _manualSelected = null;
+      });
+      _loadManual();
+    } else {
+      setState(() => _manualSelected = r);
+    }
+  }
+
+  void _manualBack() {
+    if (_trail.isNotEmpty) {
+      setState(() {
+        _trail = _trail.sublist(0, _trail.length - 1);
+        _manualSelected = null;
+      });
+      _loadManual();
+    } else {
+      setState(() => _phase = _Phase.prompt);
+    }
+  }
+
+  Future<void> _save(Region r) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    String? err;
+    try {
+      err = await live.saveRegion(r);
+    } catch (_) {
+      err = 'تعذّر الاتصال بالسيرفر';
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (err == '__unauthorized__') {
+      widget.onUnauthorized?.call();
+      return;
+    }
+    if (err != null) {
+      showAppSnack(context, err, icon: Icons.error_outline);
+      return;
+    }
+    widget.onSaved?.call();
+  }
+
+  String get _manualTitle {
+    switch (_trail.length) {
+      case 0:
+        return 'اختار المحافظة';
+      case 1:
+        return 'اختار المدينة / المركز';
+      default:
+        return 'اختار المنطقة / الحي';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PageScaffold(
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          PageHeader(
+            title: 'فين توصلك؟',
+            subtitle: widget.changeMode
+                ? 'غيّر المنطقة اللي بتوصلك'
+                : 'عشان نوصّلك صح من أول مرة',
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: switch (_phase) {
+              _Phase.prompt => _prompt(),
+              _Phase.gps => _gpsResult(),
+              _Phase.manual => _manual(),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _currentRegionCard() {
+    final r = live.currentRegion;
+    if (r == null) return const SizedBox.shrink();
+    return AppCard(
+      child: Row(
+        children: [
+          const Icon(Icons.check_circle_outlined, color: AppColors.green),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('منطقتك الحالية', style: caption),
+                Text(r.path, style: bodyBold),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _prompt() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.changeMode) ...[
+          _currentRegionCard(),
+          const SizedBox(height: 20),
+        ],
+        const SizedBox(height: 24),
+        // LARGE GPS button in the middle.
+        Center(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: _resolvingGps ? null : _resolveGps,
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 120,
+                height: 120,
+                decoration: BoxDecoration(
+                  color: AppColors.orange,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.orange.withValues(alpha: 0.35),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: const Icon(Icons.my_location_outlined,
+                    size: 52, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: Text('حدد موقعي',
+              style: t(20, weight: FontWeight.w800, color: AppColors.navy)),
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: Text('هنستخدم موقعك مرة واحدة بس عشان نعرف منطقتك',
+              style: caption, textAlign: TextAlign.center),
+        ),
+        if (_resolvingGps) ...[
+          const SizedBox(height: 20),
+          const Center(
+              child:
+                  CircularProgressIndicator(color: AppColors.orange)),
+          const SizedBox(height: 8),
+          Center(child: Text('بنحدد موقعك...', style: caption)),
+        ],
+        const SizedBox(height: 20),
+        TextButton(
+          onPressed: _resolvingGps ? null : _openManual,
+          child: Text('أو اختار منطقتك بنفسك',
+              style: t(15,
+                  weight: FontWeight.w800, color: AppColors.orange)),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  /// DemoBadge on the GPS block — shown ONLY when the GPS outcome
+  /// came from the demo resolver (demo/preview mode). Real resolve
+  /// shows no badge.
+  Widget _demoBadgeRow() {
+    if (!_gpsDemoUsed) return const SizedBox.shrink();
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 12),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: DemoBadge(),
+      ),
+    );
+  }
+
+  Widget _gpsResult() {
+    // GPS failure: short message + manual selection, no dead end.
+    if (_gpsDenied) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _demoBadgeRow(),
+          AppCard(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.location_off_outlined,
+                    color: AppColors.orange, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('مقدرناش نوصل لموقعك', style: titleSm),
+                      const SizedBox(height: 4),
+                      Text(
+                          'اتأكد إن الـ GPS مفتوح وإنك سمحت للتطبيق يستخدم موقعك، أو اختار منطقتك بنفسك.',
+                          style: t(13, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          OrangeButton(
+            label: 'اختار منطقتك بنفسك',
+            icon: Icons.edit_location_outlined,
+            onTap: _openManual,
+          ),
+        ],
+      );
+    }
+    // Unspecified: honest message + manual selection from
+    // ACTIVATED regions only. No invented lists.
+    if (_gpsUnspecified) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _demoBadgeRow(),
+          AppCard(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.info_outlined,
+                    color: AppColors.orange, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('إحنا لسه مش شغالين في منطقتك', style: titleSm),
+                      const SizedBox(height: 4),
+                      Text(
+                          'موقعك برّه المناطق المفعّلة دلوقتي — اختار من المناطق المفعّلة بس.',
+                          style: t(13, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          OrangeButton(
+            label: 'اختار من المناطق المفعّلة',
+            icon: Icons.edit_location_outlined,
+            onTap: _openManual,
+          ),
+        ],
+      );
+    }
+    // Ambiguous: the server returns NO candidates (region == null)
+    // — the user must choose manually. No invented cards.
+    if (_gpsAmbiguous) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _demoBadgeRow(),
+          AppCard(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.location_searching_outlined,
+                    color: AppColors.orange, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('مقدرناش نحدد منطقتك بدقة', style: titleSm),
+                      const SizedBox(height: 4),
+                      Text(
+                          'موقعك قريب من أكتر من منطقة — اختار منطقتك بنفسك من المناطق المفعّلة.',
+                          style: t(13, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          OrangeButton(
+            label: 'اختار منطقتك بنفسك',
+            icon: Icons.edit_location_outlined,
+            onTap: _openManual,
+          ),
+        ],
+      );
+    }
+    // Resolve/network failure: honest error + manual selection.
+    // Never fabricate a region.
+    if (_gpsError != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _demoBadgeRow(),
+          AppCard(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.error_outline,
+                    color: AppColors.orange, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('تعذّر تحديد موقعك', style: titleSm),
+                      const SizedBox(height: 4),
+                      Text(
+                          'حصلت مشكلة في الاتصال بالسيرفر — اختار منطقتك بنفسك.',
+                          style: t(13, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          OrangeButton(
+            label: 'اختار منطقتك بنفسك',
+            icon: Icons.edit_location_outlined,
+            onTap: _openManual,
+          ),
+        ],
+      );
+    }
+    // Clear: one region, confirm it.
+    final r = _gpsRegion;
+    if (r != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _demoBadgeRow(),
+          AppCard(
+            child: Column(
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: const BoxDecoration(
+                    color: AppColors.greenSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.check_outlined,
+                      color: AppColors.green, size: 34),
+                ),
+                const SizedBox(height: 12),
+                Text('دي منطقتك؟', style: titleLg),
+                const SizedBox(height: 4),
+                Text(r.name,
+                    style: t(20,
+                        weight: FontWeight.w900, color: AppColors.navy)),
+                Text(r.path, style: caption),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          OrangeButton(
+            label: 'أيوه، دي منطقتي',
+            icon: Icons.check_circle_outline,
+            onTap: _saving ? null : () => _save(r),
+          ),
+          if (_saving) ...[
+            const SizedBox(height: 12),
+            const Center(
+                child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        color: AppColors.orange, strokeWidth: 2.5))),
+          ],
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: _saving ? null : _openManual,
+            child: Text('مش دي؟ اختار بنفسك',
+                style: t(14,
+                    weight: FontWeight.w800, color: AppColors.orange)),
+          ),
+        ],
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _manual() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.changeMode) ...[
+          _currentRegionCard(),
+          const SizedBox(height: 16),
+        ],
+        Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.arrow_back_outlined, size: 20),
+              color: AppColors.navy,
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: AppColors.line)),
+              ),
+              onPressed: _manualBack,
+              tooltip: 'رجوع',
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(_manualTitle, style: titleLg)),
+          ],
+        ),
+        if (_trail.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(_trail.map((r) => r.name).join(' › '), style: caption),
+        ],
+        const SizedBox(height: 12),
+        if (_manualLoading)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: CircularProgressIndicator(color: AppColors.orange),
+            ),
+          )
+        else if (_manualError != null)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('تعذّر تحميل المناطق', style: titleSm),
+                const SizedBox(height: 4),
+                Text(_manualError!, style: caption),
+                const SizedBox(height: 12),
+                TonalButton(
+                  label: 'حاول تاني',
+                  icon: Icons.refresh_outlined,
+                  onTap: _loadManual,
+                ),
+              ],
+            ),
+          )
+        else if (_manualItems != null && _manualItems!.isEmpty)
+          AppCard(
+            child: Row(
+              children: [
+                const Icon(Icons.info_outlined, color: AppColors.muted),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('مفيش مناطق هنا دلوقتي', style: body),
+                ),
+              ],
+            ),
+          )
+        else if (_manualItems != null)
+          ..._manualItems!.map((r) {
+            final isCurrent = live.currentRegion?.id == r.id;
+            final isSelected = _manualSelected?.id == r.id;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: AppCard(
+                onTap: _saving ? null : () => _tapManual(r),
+                child: Row(
+                  children: [
+                    Icon(
+                        r.hasChildren
+                            ? Icons.folder_outlined
+                            : Icons.location_on_outlined,
+                        color: AppColors.orange),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(r.name, style: bodyBold)),
+                    if (isCurrent)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('الحالية',
+                              style: t(11,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.green)),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.check_circle_outlined,
+                              color: AppColors.green, size: 18),
+                        ],
+                      )
+                    else if (isSelected)
+                      const Icon(Icons.check_circle_outlined,
+                          color: AppColors.orange, size: 20)
+                    else if (r.hasChildren)
+                      const Icon(Icons.chevron_left_outlined,
+                          color: AppColors.muted),
+                  ],
+                ),
+              ),
+            );
+          }),
+        if (_manualSelected != null) ...[
+          const SizedBox(height: 4),
+          OrangeButton(
+            label: 'أيوه، دي منطقتي',
+            icon: Icons.check_circle_outline,
+            onTap: _saving ? null : () => _save(_manualSelected!),
+          ),
+          if (_saving) ...[
+            const SizedBox(height: 12),
+            const Center(
+                child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        color: AppColors.orange, strokeWidth: 2.5))),
+          ],
+        ],
+        const SizedBox(height: 16),
+        Center(
+          child: Text(
+              'لو مش لاقي منطقتك، يبقى لسه مش مفعّلة عندنا — وهنضيف مناطق جديدة قريب.',
+              style: caption,
+              textAlign: TextAlign.center),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}

@@ -3,11 +3,15 @@ import 'cart.dart';
 import 'data.dart';
 import 'live.dart';
 import 'screens/cart_page.dart';
+import 'screens/delivery.dart';
+import 'screens/drug_search.dart';
 import 'screens/home.dart';
 import 'screens/login.dart';
 import 'screens/market.dart';
 import 'screens/pharmacy.dart';
+import 'screens/pharmacy_storefront.dart';
 import 'screens/profile.dart';
+import 'screens/region.dart';
 import 'screens/restaurants.dart';
 import 'screens/tracking.dart';
 import 'theme.dart';
@@ -77,6 +81,7 @@ class RootShell extends StatefulWidget {
 
 class _RootShellState extends State<RootShell> {
   bool _loggedIn = false;
+  bool _regionGate = false; // a7 — location-first gate after a real login
   int _tab = 0;
   final CartModel _cart = CartModel();
 
@@ -114,6 +119,39 @@ class _RootShellState extends State<RootShell> {
           case 'tracking':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const TrackingPage()));
+          // a6 deep links (dev only): delivery request screen
+          // (?page=delivery&map=canvas forces the canvas map), the
+          // drug-availability search (?page=drugsearch&q=بانادول)
+          // and the pharmacy storefront (?page=storefront).
+          case 'delivery':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => DeliveryPage(
+                    forceCanvas: qp['map'] == 'canvas',
+                    regionName: live.regionCenterName)));
+          case 'drugsearch':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) =>
+                    DrugSearchPage(initialQuery: qp['q'] ?? '')));
+          case 'storefront':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => PharmacyStorefrontPage(
+                    pharmacy: approvedPharmacies[0], cart: _cart)));
+          // a7 deep link (dev only): region screen
+          // (?page=region&gps=clear|ambiguous|unspecified|denied).
+          case 'region':
+            final gps = switch (qp['gps']) {
+              'ambiguous' => GpsDemo.ambiguous,
+              'unspecified' => GpsDemo.unspecified,
+              'denied' => GpsDemo.denied,
+              _ => GpsDemo.clear,
+            };
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => RegionScreen(
+                      gpsDemo: gps,
+                      onSaved: () => Navigator.of(context).maybePop(),
+                      onUnauthorized: () =>
+                          Navigator.of(context).maybePop(),
+                    )));
         }
       });
     }
@@ -130,15 +168,37 @@ class _RootShellState extends State<RootShell> {
     if (!_loggedIn) {
       return LoginScreen(onLogin: () {
         _cart.dropDemoLines(); // demo lines (itemId 0) must not reach live checkout
-        setState(() => _loggedIn = true);
+        setState(() {
+          _loggedIn = true;
+          // a7 — location-first: a real login with no saved region
+          // opens the region screen before the tabs (no skip).
+          // Demo mode (skipLogin=1) has NO gating — the region
+          // screen is reachable only via the ?page=region deep link.
+          _regionGate = !live.hasRegion;
+        });
       });
     }
 
+    // a7 — region gate (first-time mode, full-screen instead of the
+    // tabs, no skip) until onSaved fires.
+    if (_regionGate) {
+      return RegionScreen(
+        onSaved: () => setState(() => _regionGate = false),
+        onUnauthorized: () => setState(() {
+          _loggedIn = false;
+          _regionGate = false;
+        }),
+      );
+    }
+
     final tabs = [
-      HomeTab(cart: _cart, onGoToTab: (i) => setState(() => _tab = i)),
+      HomeTab(
+          cart: _cart,
+          onGoToTab: (i) => setState(() => _tab = i),
+          onUnauthorized: () => setState(() => _loggedIn = false)),
       RestaurantsTab(cart: _cart),
       MarketTab(cart: _cart),
-      const PharmacyTab(),
+      PharmacyTab(cart: _cart),
       ProfileTab(onLogout: () => setState(() => _loggedIn = false)),
     ];
 

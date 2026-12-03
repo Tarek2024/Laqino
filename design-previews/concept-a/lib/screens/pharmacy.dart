@@ -1,22 +1,53 @@
 import 'package:flutter/material.dart';
+import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
+import 'drug_search.dart';
+import 'pharmacy_storefront.dart';
 
 /// Screen 5 — Pharmacy & care, rebuilt per the owner's reference:
 /// big title, search with orange filter, orange Rx banner, WhatsApp
 /// support card, available-doctors section with drawn avatars +
-/// status badges, nearby pharmacies, then the Rx offers.
-/// v1: doctor cards are DISPLAY ONLY (name, spec, rating, fee, status) —
+/// status badges, pharmacies in your area, products catalog, labs,
+/// then the Rx offers.
+/// v1: doctor cards are DISPLAY ONLY (name, spec, fee, status) —
 /// no booking buttons, no booking navigation on tap.
+/// a6: no ratings or distances anywhere on this screen — the server
+/// does not return them (pharmacy lines use the region or
+/// «صيدلية معتمدة»); the doctor rating star was removed too.
 class PharmacyTab extends StatefulWidget {
-  const PharmacyTab({super.key});
+  final CartModel cart;
+  const PharmacyTab({super.key, required this.cart});
 
   @override
   State<PharmacyTab> createState() => _PharmacyTabState();
 }
 
 class _PharmacyTabState extends State<PharmacyTab> {
+  // a6: selected products-catalog section chip.
+  String _productSection = 'الكل';
+
+  List<PharmacyProduct> get _filteredProducts => _productSection == 'الكل'
+      ? pharmacyProducts
+      : pharmacyProducts
+          .where((p) => p.section == _productSection)
+          .toList(growable: false);
+
+  /// Look a pharmacy up by name for the storefront (region + status
+  /// come from the approved list; unknown names keep what we have).
+  Pharmacy _pharmacyOf(String name, {String region = '', bool open = true}) =>
+      approvedPharmacies.firstWhere(
+        (a) => a.name == name,
+        orElse: () => Pharmacy(name, region, open: open),
+      );
+
+  void _openStorefront(Pharmacy ph) {
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) =>
+            PharmacyStorefrontPage(pharmacy: ph, cart: widget.cart)));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -133,7 +164,26 @@ class _PharmacyTabState extends State<PharmacyTab> {
                       children: [
                         Row(
                           children: [
-                            Expanded(child: Text(o.pharmacy, style: titleSm)),
+                            Expanded(
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: () => _openStorefront(
+                                      _pharmacyOf(o.pharmacy)),
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Row(
+                                    children: [
+                                      Text(o.pharmacy, style: titleSm),
+                                      const SizedBox(width: 2),
+                                      const Icon(
+                                          Icons.chevron_right_outlined,
+                                          size: 16,
+                                          color: AppColors.orange),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 3),
@@ -219,17 +269,22 @@ class _PharmacyTabState extends State<PharmacyTab> {
                   style:
                       t(13, weight: FontWeight.w600, color: AppColors.muted)),
               const SizedBox(height: 14),
-              // Drug search is NOT connected yet (demo in both modes):
-              // in live mode it carries a visible "ديمو" badge and an
-              // honest tap message instead of pretending to search.
+              // Drug search: a6 opens the availability results page
+              // in demo mode; in live mode it keeps the honest "not
+              // connected yet" snackbar + تجريبي badge from a5.
               Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  onTap: live.active
-                      ? () => showAppSnack(context,
+                  onTap: () {
+                    if (live.active) {
+                      showAppSnack(context,
                           'البحث عن دواء لسه مش متوصل — هيتوصل في الدفعة الجاية',
-                          icon: Icons.search_outlined)
-                      : null,
+                          icon: Icons.search_outlined);
+                    } else {
+                      Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const DrugSearchPage()));
+                    }
+                  },
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
                     height: 46,
@@ -248,20 +303,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                           child: Text('ابحث عن دواء أو صيدلية...',
                               style: t(13, color: AppColors.muted)),
                         ),
-                        if (live.active)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color:
-                                  AppColors.amber.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text('ديمو',
-                                style: t(11,
-                                    weight: FontWeight.w800,
-                                    color: const Color(0xFFB45309))),
-                          ),
+                        if (live.active) const DemoBadge(),
                         Material(
                           color: Colors.transparent,
                           child: InkWell(
@@ -439,12 +481,6 @@ class _PharmacyTabState extends State<PharmacyTab> {
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              const Icon(Icons.star_outlined,
-                                  size: 13, color: AppColors.amber),
-                              Text(' ${d.rating}',
-                                  style:
-                                      t(12, weight: FontWeight.w800)),
-                              const SizedBox(width: 10),
                               Text('الكشف ${d.fee} ج.م',
                                   style: t(12,
                                       weight: FontWeight.w700,
@@ -460,19 +496,86 @@ class _PharmacyTabState extends State<PharmacyTab> {
             )),
         ], // end demo doctors
         const SizedBox(height: 20),
-        // Nearby pharmacies (demo data: hidden in live mode).
+        // Labs (a6, display only, demo data — hidden in live mode
+        // like the doctors section, with the same تجريبي badge).
+        if (!live.active) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Text('المعامل', style: titleMd),
+                const Spacer(),
+                const DemoBadge(),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...labs.map((l) => Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                child: AppCard(
+                  // Display only in v1 — no booking action on tap.
+                  child: Row(
+                    children: [
+                      const IconTile(
+                          icon: Icons.science_outlined,
+                          from: AppColors.navy,
+                          to: AppColors.navy2,
+                          size: 56),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l.name, style: titleSm),
+                            Text('${l.tests} • ${l.region}', style: caption),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                if (l.homeSampling)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.greenSoft,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text('سحب منزلي',
+                                        style: t(11,
+                                            weight: FontWeight.w800,
+                                            color: AppColors.green)),
+                                  ),
+                                if (l.homeSampling) const SizedBox(width: 8),
+                                Text('يبدأ من ${l.fromPrice} ج',
+                                    style: t(12,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.orange)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )),
+        ], // end demo labs
+        const SizedBox(height: 20),
+        // Pharmacies in your area (a6 discovery — replaces the old
+        // "nearby" list: name + region + open/closed + «صيدلية
+        // معتمدة» only, NO distance, NO stars; tap opens the
+        // storefront. Demo data: hidden in live mode).
         if (!live.active) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SectionHeader(title: 'صيدليات قريبة'),
+          child: SectionHeader(title: 'صيدليات في منطقتك'),
         ),
         const SizedBox(height: 12),
-        ...pharmacyOffers.map((p) => Padding(
+        ...approvedPharmacies.map((p) => Padding(
               padding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
               child: AppCard(
-                onTap: () => showAppSnack(context, 'تم اختيار ${p.name}',
-                    icon: Icons.local_pharmacy_outlined),
+                onTap: () => _openStorefront(p),
                 child: Row(
                   children: [
                     const IconTile(
@@ -486,16 +589,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(p.name, style: titleSm),
-                          Text('${p.area} • ${p.distance}', style: caption),
+                          Text('${p.region} • صيدلية معتمدة',
+                              style: caption),
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              const Icon(Icons.star_outlined,
-                                  size: 13, color: AppColors.amber),
-                              Text(' ${p.rating}',
-                                  style:
-                                      t(12, weight: FontWeight.w800)),
-                              const SizedBox(width: 10),
                               Icon(Icons.circle,
                                   size: 8,
                                   color: p.open
@@ -519,7 +617,120 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 ),
               ),
             )),
-        ], // end demo nearby pharmacies
+        ], // end demo pharmacies in your area
+        const SizedBox(height: 20),
+        // Products catalog (a6, demo data until the server exposes
+        // products — hidden in live mode like the doctors section).
+        if (!live.active) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Text('المنتجات', style: titleMd),
+                const Spacer(),
+                const DemoBadge(),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 38,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: pharmacyProductSections.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, i) {
+                final s = pharmacyProductSections[i];
+                final selected = _productSection == s;
+                return ChoiceChip(
+                  label: Text(s,
+                      style: t(13,
+                          weight: FontWeight.w700,
+                          color:
+                              selected ? Colors.white : AppColors.ink)),
+                  selected: selected,
+                  showCheckmark: false,
+                  selectedColor: AppColors.navy,
+                  backgroundColor: Colors.white,
+                  side: BorderSide(
+                      color: selected ? AppColors.navy : AppColors.line,
+                      width: 1.5),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  onSelected: (_) => setState(() => _productSection = s),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate:
+                  const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 0.85,
+              ),
+              itemCount: _filteredProducts.length,
+              itemBuilder: (_, i) {
+                final p = _filteredProducts[i];
+                return AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Clean icon tile (no food/market photos for
+                      // medicines): cream tile, navy pill icon.
+                      Container(
+                        height: 84,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: AppColors.cream,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(p.icon,
+                            size: 40, color: AppColors.navy),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: Text(p.name,
+                            style: t(13, weight: FontWeight.w800),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                      const SizedBox(height: 4),
+                      priceText(p.price, size: 15, color: AppColors.orange),
+                      const SizedBox(height: 2),
+                      // Pharmacy name opens its storefront (a6).
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () =>
+                              _openStorefront(_pharmacyOf(p.pharmacy)),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Row(
+                            children: [
+                              Text(p.pharmacy,
+                                  style: t(12,
+                                      weight: FontWeight.w700,
+                                      color: AppColors.navy)),
+                              const Icon(Icons.chevron_right_outlined,
+                                  size: 16, color: AppColors.orange),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ], // end demo products
         const SizedBox(height: 20),
         // Rx offers (kept from the previous design: pharmacies reply
         // to the uploaded prescription with named prices).
@@ -546,20 +757,25 @@ class _PharmacyTabState extends State<PharmacyTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                    child: Text(p.name, style: titleSm)),
-                                Row(
+                            // Pharmacy name opens its storefront (a6);
+                            // no stars — the server does not return ratings.
+                            Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: () => _openStorefront(
+                                    _pharmacyOf(p.name,
+                                        region: p.area, open: p.open)),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Row(
                                   children: [
-                                    const Icon(Icons.star_outlined,
-                                        size: 14, color: AppColors.amber),
-                                    Text(' ${p.rating}',
-                                        style: t(12,
-                                            weight: FontWeight.w800)),
+                                    Text(p.name, style: titleSm),
+                                    const SizedBox(width: 2),
+                                    const Icon(Icons.chevron_right_outlined,
+                                        size: 18,
+                                        color: AppColors.orange),
                                   ],
                                 ),
-                              ],
+                              ),
                             ),
                             Text('${p.area} • ${p.time}', style: caption),
                             const SizedBox(height: 4),

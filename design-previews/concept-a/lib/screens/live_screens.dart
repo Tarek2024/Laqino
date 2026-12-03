@@ -12,7 +12,7 @@ import '../theme.dart';
 /// approves it; shops are paid outside the app, the customer pays the courier
 /// the fare in cash; a rejecting shop does not change the fare.
 
-String _orderStatusLabel(String s) => switch (s) {
+String orderStatusLabel(String s) => switch (s) {
       'searching' => 'بندوّر على مندوب',
       'assigned' => 'مندوب قبل الطلب',
       'collecting' => 'المندوب بيستلم من المحلات',
@@ -192,7 +192,10 @@ class _LiveCartPageState extends State<LiveCartPage> {
           return Column(children: [
             PageHeader(
                 title: 'السلة',
-                subtitle: 'رحلة متعددة المحلات • متصل بالسيرفر التجريبي'),
+                // a6: the "connected to the test server" label was removed
+                // from shippable screens — the server address lives only
+                // behind the login screen's long-press test gate.
+                subtitle: 'رحلة متعددة المحلات'),
             Expanded(
               child: cart.lines.isEmpty
                   ? ListView(padding: const EdgeInsets.all(16), children: [
@@ -230,7 +233,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                       color: AppColors.cream,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
-                                    child: Text(_orderStatusLabel(o.status),
+                                    child: Text(orderStatusLabel(o.status),
                                         style: t(12,
                                             weight: FontWeight.w800,
                                             color: AppColors.orange)),
@@ -241,64 +244,26 @@ class _LiveCartPageState extends State<LiveCartPage> {
                     ])
                   : ListView(padding: const EdgeInsets.all(16), children: [
                       ...cart.shops.map((s) => _group(cart, s)),
-                      AppCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      // Fee explanation (shared FeeExplainCard) + the
+                      // live fee value row as its footer.
+                      FeeExplainCard(
+                        text:
+                            'المندوب بيقترح الأجرة بعد ما تبعت الطلب، وانت بتوافق عليها مرة واحدة. الأجرة بتتحدد بعد قبول المندوب.',
+                        footer: Row(
                           children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.delivery_dining_outlined,
-                                    color: AppColors.orange),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                    child: Text(
-                                        'أجرة التوصيل المقترحة من الكابتن',
-                                        style: titleSm)),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                                'المندوب بيقترح الأجرة بعد ما تبعت الطلب، وانت بتوافق عليها مرة واحدة. الأجرة بتتحدد بعد قبول المندوب.',
-                                style: t(12, color: AppColors.muted)),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Text('أجرة التوصيل',
-                                    style: t(14, weight: FontWeight.w800)),
-                                const Spacer(),
-                                Text(CartModel.feePendingLabel,
-                                    style: t(13,
-                                        weight: FontWeight.w800,
-                                        color: AppColors.orange)),
-                              ],
-                            ),
+                            Text('أجرة التوصيل',
+                                style: t(14, weight: FontWeight.w800)),
+                            const Spacer(),
+                            Text(CartModel.feePendingLabel,
+                                style: t(13,
+                                    weight: FontWeight.w800,
+                                    color: AppColors.orange)),
                           ],
                         ),
                       ),
                       const SizedBox(height: 10),
                       // The rule, stated plainly on the screen.
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.cream,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                              color: AppColors.orange.withValues(alpha: 0.35)),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.info_outlined,
-                                color: AppColors.orange, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                  'المنتجات تُدفع للمحل مباشرة، والكاش عند الاستلام لأجرة التوصيل فقط',
-                                  style: t(13, weight: FontWeight.w800)),
-                            ),
-                          ],
-                        ),
-                      ),
+                      const CodNoticeCard(),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _addr,
@@ -451,7 +416,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
         'arrived' => (3, 3, 'المندوب وصل عندك'),
         'completed' => (4, -1, 'تم التوصيل'),
         'cancelled' || 'canceled' => (0, -1, 'اتلغى'),
-        _ => (1, 1, _orderStatusLabel(o.status)),
+        _ => (1, 1, orderStatusLabel(o.status)),
       };
 
   Widget _timelineCard(api.CartOrder o) {
@@ -579,7 +544,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     final done = o != null && (o.status == 'completed' || o.status == 'cancelled' || o.status == 'canceled');
     return PageScaffold(
       child: Column(children: [
-        PageHeader(title: 'طلب #${widget.orderId}', subtitle: o == null ? '...' : _orderStatusLabel(o.status)),
+        PageHeader(title: 'طلب #${widget.orderId}', subtitle: o == null ? '...' : orderStatusLabel(o.status)),
         Expanded(
           child: o == null
               ? Center(child: _err != null ? Text(_err!, style: t(14, color: AppColors.red)) : const CircularProgressIndicator())

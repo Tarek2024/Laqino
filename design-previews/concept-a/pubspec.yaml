@@ -36,6 +36,14 @@ dependencies:
     path: ../laqino_api
   http: ^1.2.0
   shared_preferences: ^2.2.0
+  # a6: keyless map for the delivery-request screen — free OSM tiles,
+  # no account, no API key. Canvas fallback (no network) in
+  # screens/delivery.dart; see _DeliveryMap.
+  flutter_map: ^8.0.0
+  # a6 (map centring): real GPS fix for the delivery map — the map
+  # opens on the user's current location, falling back to the centre
+  # of the selected region. No key, no account.
+  geolocator: ^13.0.0
 
 dev_dependencies:
   flutter_test:

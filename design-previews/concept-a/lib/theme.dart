@@ -452,6 +452,102 @@ class IconTile extends StatelessWidget {
   }
 }
 
+/// Amber «تجريبي» chip — the app's single demo marker. Used on the drug
+/// search (a5), the pharmacy products + labs sections (a6) and the
+/// delivery GPS button (a6). Same colours everywhere: amber 15% fill,
+/// dark-amber bold text.
+class DemoBadge extends StatelessWidget {
+  const DemoBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.amber.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text('تجريبي',
+          style: t(11,
+              weight: FontWeight.w800, color: const Color(0xFFB45309))),
+    );
+  }
+}
+
+/// Fee-explanation card (a5, reused in a6): delivery icon + title +
+/// explanatory text + optional footer inside the same card.
+/// The live cart passes its own text and the fee value row as footer;
+/// the delivery screen passes the a6 wording.
+class FeeExplainCard extends StatelessWidget {
+  final String title;
+  final String text;
+  final Widget? footer;
+  const FeeExplainCard(
+      {super.key,
+      this.title = 'أجرة التوصيل المقترحة من الكابتن',
+      required this.text,
+      this.footer});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.delivery_dining_outlined,
+                  color: AppColors.orange),
+              const SizedBox(width: 10),
+              Expanded(child: Text(title, style: titleSm)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(text, style: t(12, color: AppColors.muted)),
+          if (footer != null) ...[
+            const SizedBox(height: 12),
+            footer!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Cream cash/COD notice (a5, reused in a6): info icon + the rule,
+/// stated plainly. The live cart passes the verbatim shop-order line;
+/// the delivery screen passes the fare-cash line.
+class CodNoticeCard extends StatelessWidget {
+  final String text;
+  const CodNoticeCard(
+      {super.key,
+      this.text =
+          'المنتجات تُدفع للمحل مباشرة، والكاش عند الاستلام لأجرة التوصيل فقط'});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.cream,
+        borderRadius: BorderRadius.circular(16),
+        border:
+            Border.all(color: AppColors.orange.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.info_outlined, color: AppColors.orange, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text, style: t(13, weight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Small stat pill: icon + value.
 class StatPill extends StatelessWidget {
   final IconData icon;
