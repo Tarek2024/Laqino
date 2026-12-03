@@ -71,7 +71,7 @@ with sync_playwright() as pw:
         p0.evaluate("scrollTo(0,0)"); p0.wait_for_timeout(200)
         p0.tap(".kp .kt:has-text('%s')" % lab); p0.wait_for_timeout(1200)
         y = top(sel)
-        lim = 780 if sel == "#s-dv" else 130  # آخر قسم في الصفحة: ما يقدرش يوصل لأعلى الشاشة، يكفي إنه يبقى ظاهرًا
+        lim = 130 if sel == "#s-rx" else 780  # b02db3d (اعتماد المستخدم 1:02): الاستعلامات المردود عليها تُخفى فتقصر الصفحة؛ القسم اللي مش قادر يوصل لأعلى الشاشة يكفي إنه يبقى ظاهرًا فيها
         ok("الضغط على «%s» ينقل لقسمه (top=%s)" % (lab, y), y is not None and -5 <= y <= lim)
     p0.evaluate("ptab('s')"); p0.wait_for_timeout(300); p0.evaluate("ptab('o')"); p0.evaluate("scrollTo(0,0)"); p0.wait_for_timeout(200)
     p0.evaluate("ptab('s')"); p0.wait_for_timeout(300)
@@ -79,7 +79,7 @@ with sync_playwright() as pw:
     ok("pgo من تبويب تاني يرجّع تبويب الطلبات", p0.evaluate("document.querySelector('section[data-t=o]').classList.contains('on')"))
     p0.evaluate("scrollTo(0,0)"); p0.wait_for_timeout(200)
     p0.focus(".kp .kt:has-text('استعلامات')"); p0.keyboard.press("Enter"); p0.wait_for_timeout(1200)
-    y = top("#s-inq"); ok("Enter على المربع يعمل نفس الضغط (top=%s)" % y, y is not None and -5 <= y <= 130)
+    y = top("#s-inq"); ok("Enter على المربع يعمل نفس الضغط (top=%s)" % y, y is not None and -5 <= y <= 780)  # نفس سبب الإخفاء أعلاه: الظهور داخل الشاشة يكفي
     br.close()
 ok("لا أخطاء JS ولا 4xx/5xx في أي صفحة", not errs and not bad)
 print("ALL OK")

@@ -67,14 +67,20 @@ with sync_playwright() as p:
         ok("[%s] pharmacy: back link tap target >= 40px" % kind, pg.query_selector("header.ph a.back").bounding_box()["height"] >= 40)
         ok("[%s] pharmacy: app identity (navy header, navy primary buttons, 20px cards, 16px fields)" % kind,
            css(pg, "header.ph", "backgroundImage").count("15, 42, 92") == 1 and css(pg, "main button", "backgroundColor") == "rgb(15, 42, 92)" and css(pg, "main .card", "borderTopLeftRadius") == "20px" and css(pg, "main input", "fontSize") == "16px")
-        ok("[%s] pharmacy: both inquiries and the section headings rendered" % kind, "بنادول إكسترا" in pg.inner_text("main") and "أنسولين" in pg.inner_text("main") and pg.locator("h2.sec").count() == 4)  # + «طلبات المنتجات» و«سوق الصيدليات»
+        # b02db3d (اعتماد المستخدم 1:02 «امشي علي الاتنين»): الاستفسار المردود عليه يُخفى عن الصيدلية اللي ردّت —
+        # التوقع صار مربوطًا بالـDB: غير المردود عليه يظهر، والمردود عليه يختفي، والعناوين ثابتة.
+        txt_ph = pg.inner_text("main")
+        answered = {r[0] for r in db("SELECT inquiry_id FROM inquiry_responses WHERE provider_id=?", (pid,))}
+        shown = lambda nm: (nm in txt_ph) == (db("SELECT id FROM medicine_inquiries WHERE medicine_name=?", (nm,))[0][0] not in answered)
+        ok("[%s] pharmacy: unanswered inquiries shown, answered ones hidden (approved), section headings rendered" % kind, shown("بنادول إكسترا") and shown("أنسولين") and pg.locator("h2.sec").count() == 4)  # + «طلبات المنتجات» و«سوق الصيدليات»
         ok("[%s] pharmacy: no horizontal overflow, no JS errors" % kind, fits(pg) and not pg.errs)
         L = pg.evaluate("[...document.querySelectorAll('main .tp.on .card')].map(e=>Math.round(e.getBoundingClientRect().left))")  # المرحلة 62: تبويبات، عمود واحد دائمًا
         ok("[%s] pharmacy: single column (tabs), content centred and <= 640px" % kind, len(set(L)) == 1 and pg.evaluate("document.querySelector('main').getBoundingClientRect().width") <= 641)
         ok("[%s] pharmacy: 4 bottom tabs, orders first and active" % kind, pg.locator("#tb button").count() == 4 and "on" in (pg.get_attribute("#tb button[data-tab='o']", "class") or "") and pg.locator("main .tp.on").count() == 1)
         shot(pg)
         # وظائف بالنقر الفعلي (لا تغيّر): ردّ على استفسار + تأكيد توافر دواء
-        iid = db("SELECT id FROM medicine_inquiries WHERE medicine_name='بنادول إكسترا'")[0][0]
+        # بعد b02db3d: فورم الرد يختفي بعد الرد، فنرد في كل جولة على استفسار لم ترد عليه الصيدلية بعد.
+        iid = db("SELECT i.id FROM medicine_inquiries i WHERE i.status='open' AND NOT EXISTS(SELECT 1 FROM inquiry_responses x WHERE x.inquiry_id=i.id AND x.provider_id=?) ORDER BY i.id LIMIT 1", (pid,))[0][0]
         pg.select_option("#si%d" % iid, "available"); pg.fill("#pi%d" % iid, "33"); pg.click("button[onclick=\"rs('i',%d)\"]" % iid); pg.wait_for_timeout(900)
         r = db("SELECT status,price FROM inquiry_responses WHERE inquiry_id=? AND provider_id=?", (iid, pid))
         ok("[%s] pharmacy: replying to an inquiry still works (saved in DB)" % kind, r == [("available", 33.0)] or r == [("available", 33)])
