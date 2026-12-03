@@ -27,9 +27,14 @@ environment:
 # dependencies can be manually updated by changing the version numbers below to
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
+# laqino_api resolves in the repo layout (design-previews/concept-a and
+# design-previews/laqino_api as siblings on branch design/ui-ux-phase).
 dependencies:
   flutter:
     sdk: flutter
+  laqino_api:
+    path: ../laqino_api
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:

@@ -24,32 +24,33 @@ class _HomeTabState extends State<HomeTab> {
   int _bannerIndex = 0;
   String _sort = 'الكل';
   final _bannerCtl = PageController();
+  // Server fields only — no rating, no delivery time, no fee to sort by.
   static const _sorts = [
     'الكل',
-    'الأعلى تقييمًا',
-    'الأسرع توصيلًا',
-    'الأقل رسوم توصيل'
+    'المفتوح أولًا',
+    'الأكثر أصنافًا',
+    'أبجديًا'
   ];
 
   static const _banners = [
     (
       'assets/img/pizza.jpg',
-      'خصم 50% على أول طلب',
-      'من بيتزا كينج — لفترة محدودة',
+      'بيتزا كينج',
+      'بيتزا وفطير — اطلب من منطقتك',
       'اطلب الآن',
       'restaurant'
     ),
     (
       'assets/img/vegetables.jpg',
-      'توصيل مجاني',
-      'على أول 3 طلبات من الماركت',
+      'سوق منطقتك',
+      'عربيات وملابس وموبايلات قريب منك',
       'تسوّق الآن',
       'market'
     ),
     (
       'assets/img/pharmacy.jpg',
-      'خصم 30% على الأدوية',
-      'اطلب دواك أونلاين من الصيدلية',
+      'صيدليتك القريبة',
+      'اطلب دواك من الصيدلية',
       'شوف العروض',
       'pharmacy'
     ),
@@ -89,12 +90,12 @@ class _HomeTabState extends State<HomeTab> {
   List<Restaurant> get _nearest {
     final list = List<Restaurant>.from(restaurants);
     switch (_sort) {
-      case 'الأعلى تقييمًا':
-        list.sort((a, b) => b.rating.compareTo(a.rating));
-      case 'الأسرع توصيلًا':
-        list.sort((a, b) => a.time.compareTo(b.time));
-      case 'الأقل رسوم توصيل':
-        list.sort((a, b) => a.fee.compareTo(b.fee));
+      case 'المفتوح أولًا':
+        list.sort((a, b) => (b.open ? 1 : 0).compareTo(a.open ? 1 : 0));
+      case 'الأكثر أصنافًا':
+        list.sort((a, b) => b.itemCount.compareTo(a.itemCount));
+      case 'أبجديًا':
+        list.sort((a, b) => a.name.compareTo(b.name));
     }
     return list;
   }
@@ -629,7 +630,7 @@ class _HomeTabState extends State<HomeTab> {
                 fit: StackFit.expand,
                 children: [
                   FoodPhoto(
-                    asset: r.photo,
+                    asset: r.coverImage,
                     seed: r.name,
                     icon: r.icon,
                     iconSize: 44,
@@ -643,21 +644,15 @@ class _HomeTabState extends State<HomeTab> {
                     right: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 3),
+                          horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
+                        color: r.open ? AppColors.green : AppColors.muted,
+                        borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.star_outlined,
-                              size: 13, color: AppColors.amber),
-                          const SizedBox(width: 2),
-                          Text('${r.rating}',
-                              style: t(12, weight: FontWeight.w800)),
-                        ],
-                      ),
+                      child: Text(r.open ? 'مفتوح' : 'مغلق',
+                          style: t(10,
+                              weight: FontWeight.w800,
+                              color: Colors.white)),
                     ),
                   ),
                 ],
@@ -672,23 +667,12 @@ class _HomeTabState extends State<HomeTab> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.access_time_outlined,
+                      const Icon(Icons.location_on_outlined,
                           size: 14, color: AppColors.muted),
                       const SizedBox(width: 4),
-                      Text(r.time, style: captionBold),
+                      Text(r.region, style: captionBold),
                       const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.greenSoft,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text('توصيل مجاني',
-                            style: t(11,
-                                weight: FontWeight.w800,
-                                color: AppColors.green)),
-                      ),
+                      Text('${r.itemCount} صنف', style: captionBold),
                     ],
                   ),
                 ],
@@ -716,7 +700,7 @@ class _HomeTabState extends State<HomeTab> {
                 fit: StackFit.expand,
                 children: [
                   FoodPhoto(
-                    asset: r.photo,
+                    asset: r.coverImage,
                     seed: r.name,
                     icon: r.icon,
                     iconSize: 44,
@@ -725,23 +709,22 @@ class _HomeTabState extends State<HomeTab> {
                       topRight: Radius.circular(16),
                     ),
                   ),
-                  if (r.open)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.green,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text('مفتوح',
-                            style: t(10,
-                                weight: FontWeight.w800,
-                                color: Colors.white)),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: r.open ? AppColors.green : AppColors.muted,
+                        borderRadius: BorderRadius.circular(6),
                       ),
+                      child: Text(r.open ? 'مفتوح' : 'مغلق',
+                          style: t(10,
+                              weight: FontWeight.w800,
+                              color: Colors.white)),
                     ),
+                  ),
                 ],
               ),
             ),
@@ -752,23 +735,18 @@ class _HomeTabState extends State<HomeTab> {
                 children: [
                   Text(r.name, style: t(14, weight: FontWeight.w800)),
                   const SizedBox(height: 2),
-                  Text(r.cat, style: caption),
+                  Text(r.type, style: caption),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(Icons.star_outlined,
-                          size: 14, color: AppColors.amber),
-                      Text(' ${r.rating} ',
-                          style: t(12, weight: FontWeight.w800)),
-                      Text('(${r.reviews})', style: caption),
+                      const Icon(Icons.location_on_outlined,
+                          size: 14, color: AppColors.muted),
+                      const SizedBox(width: 4),
+                      Text(r.region, style: captionBold),
                       const Spacer(),
-                      Text(r.time, style: captionBold),
+                      Text('${r.itemCount} صنف', style: captionBold),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text('توصيل ${r.fee} ج',
-                      style: t(12,
-                          weight: FontWeight.w700, color: AppColors.orange)),
                 ],
               ),
             ),

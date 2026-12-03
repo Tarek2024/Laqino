@@ -156,11 +156,11 @@ class _ProfileTabState extends State<ProfileTab> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
-              _campaign('خصم 50%', 'أول طلب من بيتزا كينج',
+              _campaign('بيتزا كينج', 'أكل بيتي سخن • مدينة نصر',
                   AppColors.orange, AppColors.orangeDark, Icons.local_pizza_outlined),
-              _campaign('توصيل مجاني', 'أول 3 طلبات من الماركت',
+              _campaign('سوق منطقتك', 'عربيات وملابس وموبايلات',
                   AppColors.navy2, AppColors.navy, Icons.shopping_basket_outlined),
-              _campaign('خصم 30%', 'أدوية الصيدلية أونلاين',
+              _campaign('صيدليتك', 'اطلب دواك من الصيدلية',
                   const Color(0xFF00B15E), const Color(0xFF065F46),
                   Icons.local_pharmacy_outlined),
             ],
@@ -179,8 +179,6 @@ class _ProfileTabState extends State<ProfileTab> {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                _setting(Icons.location_on_outlined, 'عنواني', 'مركز الرياض – شارع الجلاء'),
-                _divider(),
                 _setting(Icons.payments_outlined, 'طرق الدفع', 'كاش عند الاستلام'),
                 _divider(),
                 _setting(Icons.language_outlined, 'اللغة', 'العربية'),

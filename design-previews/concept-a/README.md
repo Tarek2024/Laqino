@@ -1,16 +1,46 @@
-# concept_a
+# لاقينو — معاينة تصميم (Concept A)
 
-A new Flutter project.
+معاينة تصميم تفاعلية (RTL) لشاشات تطبيق لاقينو — التصور A المعتمد: تسجيل الدخول
+باللوجو الحقيقي، الرئيسية، المطاعم وصفحة المطعم، السوق (تبويبا السوق / المحلات)،
+السلة كرحلة متعددة المحلات، الصيدلية والرعاية، تتبع الطلب، وحسابي.
+تصميم فقط — مفيش باك إند، وكل البيانات تجريبية ثابتة جوه التطبيق.
 
-## Getting Started
+## التشغيل
 
-This project is a starting point for a Flutter application.
+```sh
+flutter pub get
+flutter run
+```
 
-A few resources to get you started if this is your first Flutter project:
+أو كويب:
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+```sh
+flutter build web --release --no-web-resources-cdn
+python3 -m http.server 8123 --directory build/web
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## هوية النسخة التجريبية
+
+الهوية `com.tarekmarket.preview` والاسم «لاقينو تجريبي» — نسخة معاينة بس،
+ومتحلش أبدًا محل تطبيق لاقينو على Google Play.
+
+## ربط laqino_api
+
+نقطة الربط الواحدة لكل بيانات الشاشات هي `lib/data.dart` (الكلاس `DemoOrder`
++ قوائم الديمو) — مفيش داتا ديمو متبعترة في الويدجتس. الـ dependency مفعّلة
+في `pubspec.yaml` (`laqino_api: path: ../laqino_api` + `http: ^1.2.0`)،
+وهي **بتحل في تخطيط الريبو** (`design-previews/concept-a` و`design-previews/laqino_api`
+أخوات على فرع `design/ui-ux-phase`). الاستيراد دايمًا بالـ prefix:
+
+```dart
+import 'package:laqino_api/laqino_api.dart' as api;
+```
+
+لأن `MenuItem` و`CartLine` (وكمان `Shop`) بيتعارضوا مع أسماء موجودة في المشروع.
+الكلاسات المتاحة: `LaqinoApi`, `ApiError`, `Shop`, `MenuItem`, `Cart`,
+`CartShop`, `CartLine`, `CartOrder`, `CartStop` — ومربوطة في `lib/data.dart`
+كـ type aliases (`ApiShop`، `ApiMenuItem`، ...) عشان التفعيل يبقى مباشر.
+الـ base URL بيتحدد بـ `--dart-define=API_BASE`. أحمد هو اللي بيعمل
+`flutter pub get` بعد ما يطبّق الباتش. ملحوظة: `flutter pub get` هيتكسر
+على أي جهاز مش نازل عليه مجلد الحزمة جنب المشروع — ده متوقع، لأن الربط
+بيحل في تخطيط الريبو مش محليًا.

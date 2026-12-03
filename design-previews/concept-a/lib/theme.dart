@@ -59,17 +59,6 @@ String _fmt(num v) {
   return parts.length > 1 ? '$intPart.${parts[1]}' : intPart;
 }
 
-/// Signed discount amount that must read "-95 ج.م" — forced LTR so the
-/// minus sign sits before the number even inside RTL text.
-Widget discountText(int amount,
-    {double size = 14, Color color = AppColors.green}) {
-  return Directionality(
-    textDirection: TextDirection.ltr,
-    child: Text('-$amount ج.م',
-        style: t(size, weight: FontWeight.w700, color: color)),
-  );
-}
-
 /// Warm gradient palettes (blurhash-style placeholders, deterministic per key).
 class _WarmPalette {
   final Color a;

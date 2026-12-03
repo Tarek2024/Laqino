@@ -1,34 +1,69 @@
 import 'package:flutter/material.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 
-/// Static demo data — real values from the Laqino app screenshots/briefs.
+/// SINGLE BINDING POINT — all screen data comes from this file
+/// (DemoOrder + the demo lists below). Widgets read these named fields,
+/// never hardcoded values.
+///
+/// laqino_api binding (Ahmed, branch design/ui-ux-phase):
+/// - Always use the `api.` prefix — local names collide with the package
+///   (MenuItem, CartLine and Shop exist here too).
+/// - Base URL via --dart-define=API_BASE; Ahmed runs `flutter pub get`
+///   after applying the patch.
+/// - The typedefs below bind this file to Ahmed's classes by name.
+///   Activation = replace the demo factories/lists here with api objects;
+///   the screens already read these named fields only.
+/// - Mapping (server fields, per Ahmed's contract):
+///   Restaurant (name/type/region/address/itemCount/open/coverImage)
+///     -> ApiShop; MenuItem (name/description/price/images) -> ApiMenuItem;
+///   CartLine (name/desc/price/qty/shop/photo) -> ApiCartLine;
+///   CartModel + DemoOrder (orderId/pickupCode/captainSuggestedFee/
+///   replyDeadlineMinutes) -> ApiCart / ApiCartOrder (order),
+///   ApiCartShop (per-shop group), ApiCartStop (per-shop delivery stop);
+///   OrderStatus.apiValue is already exactly
+///   new/accepted/ready/picked/rejected.
+/// - The Cart/CartShop/CartOrder/CartStop grouping must be confirmed
+///   against the package source — the demo per-shop groups carry that data.
+typedef ApiClient = api.LaqinoApi;
+typedef ApiError = api.ApiError;
+typedef ApiShop = api.Shop;
+typedef ApiMenuItem = api.MenuItem;
+typedef ApiCart = api.Cart;
+typedef ApiCartShop = api.CartShop;
+typedef ApiCartLine = api.CartLine;
+typedef ApiCartOrder = api.CartOrder;
+typedef ApiCartStop = api.CartStop;
 class MenuItem {
   final String name;
-  final String desc;
+  final String description;
   final int price;
+  final List<String> images;
   final IconData icon;
   final Color from;
   final Color to;
-  final bool isOffer;
-  final int? oldPrice;
-  final String? photo;
-  const MenuItem(this.name, this.desc, this.price, this.icon, this.from,
-      this.to, {this.isOffer = false, this.oldPrice, this.photo});
+  const MenuItem(this.name, this.description, this.price, this.icon,
+      this.from, this.to, {this.images = const []});
 }
 
+/// Server fields only (laqino_api contract): name, type, region, address,
+/// open/closed, itemCount, coverImage. No rating, no reviews, no delivery
+/// time, no per-shop fee — the server does not return those.
 class Restaurant {
   final String name;
-  final String cat;
-  final double rating;
-  final int reviews;
-  final String time;
-  final int fee;
+  final String type;
+  final String region;
+  final String address;
+  final int itemCount;
+  final bool open;
+  final String? coverImage;
+  // Presentation fallbacks (not server fields): gradient + icon shown
+  // when there is no cover image.
   final IconData icon;
   final Color from;
   final Color to;
-  final bool open;
-  final String? photo;
-  const Restaurant(this.name, this.cat, this.rating, this.reviews, this.time,
-      this.fee, this.icon, this.from, this.to, {this.open = true, this.photo});
+  const Restaurant(this.name, this.type, this.region, this.address,
+      this.itemCount, this.icon, this.from, this.to,
+      {this.open = true, this.coverImage});
 }
 
 class MarketAd {
@@ -83,45 +118,102 @@ class Doctor {
       {this.available = true, this.avatar});
 }
 
-const pizzaKing = Restaurant('بيتزا كينج', 'بيتزا • فطير • فراخ', 4.5, 120,
-    '20-25 د', 10, Icons.local_pizza_outlined, Color(0xFFFF6B00), Color(0xFFC2410C),
-    photo: 'assets/img/pizza.jpg');
+/// Shop/order status — the exact API values (English) for laqino_api
+/// binding. `new` is a Dart keyword, so the enum value is `newOrder`
+/// with apiValue 'new'. Labels are the 1:1 Arabic renderings
+/// (new = بانتظار الرد، accepted = مقبول، ready = جاهز،
+/// picked = تم الاستلام، rejected = مرفوض).
+enum OrderStatus {
+  newOrder('new', 'بانتظار الرد'),
+  accepted('accepted', 'مقبول'),
+  ready('ready', 'جاهز'),
+  picked('picked', 'تم الاستلام'),
+  rejected('rejected', 'مرفوض');
+
+  const OrderStatus(this.apiValue, this.label);
+  final String apiValue;
+  final String label;
+}
+
+/// v1 demo journey — the single source of truth for the demo order values
+/// Ahmed's API layer will replace. Screens must read these named fields,
+/// never hardcode the same values inside widgets.
+abstract final class DemoOrder {
+  static const String orderId = '4821';
+  static const String pickupCode = '483920';
+  static const String captainName = 'أحمد محمد';
+  static const String captainFirstName = 'أحمد';
+  static const int captainSuggestedFee = 25; // EGP, suggested by the captain
+  static const int replyDeadlineMinutes = 30; // per-shop reply deadline
+  static const String deliveryAddress = 'مدينة نصر – شارع عباس العقاد';
+  static const String deliveryArea = 'مدينة نصر';
+
+  /// Demo journey cart lines — the exact lines CartModel.fillDemoOrder
+  /// loads. (name, desc, price, qty, shop, photo)
+  static const demoLines = [
+    ('مارجريتا (وسط + جبنة زيادة)', 'بيتزا كينج • وسط 30 سم', 110, 1,
+        'بيتزا كينج', 'assets/img/pizza.jpg'),
+    ('فطير مشكل', 'بيتزا كينج • فطير', 40, 2, 'بيتزا كينج',
+        'assets/img/pizza3.jpg'),
+    ('كباب مشكل', 'كبابجي الحاتي • مشويات', 160, 1, 'كبابجي الحاتي',
+        'assets/img/bbq.jpg'),
+  ];
+
+  /// Per-shop statuses for the demo journey — the cart model and the
+  /// tracking page both read this map.
+  static const demoShopStatuses = {
+    'بيتزا كينج': OrderStatus.accepted,
+    'كبابجي الحاتي': OrderStatus.rejected,
+  };
+
+  /// Minutes each demo shop took to reply.
+  static const demoReplyMinutes = {'بيتزا كينج': 10};
+
+  /// Per-shop product totals for the static tracking summary.
+  static const demoShopTotals = {'بيتزا كينج': 190, 'كبابجي الحاتي': 160};
+}
+
+const pizzaKing = Restaurant('بيتزا كينج', 'بيتزا • فطير • فراخ', 'مدينة نصر',
+    'شارع عباس العقاد', 66, Icons.local_pizza_outlined,
+    Color(0xFFFF6B00), Color(0xFFC2410C),
+    coverImage: 'assets/img/pizza.jpg');
 
 const restaurants = [
   pizzaKing,
-  Restaurant('كبابجي الرياض', 'مشويات • كباب', 4.7, 86, '25-35 د', 12,
-      Icons.restaurant_outlined, Color(0xFF7C3AED), Color(0xFF4C1D95),
-      photo: 'assets/img/bbq.jpg'),
-  Restaurant('برجر هاوس', 'برجر • بطاطس', 4.3, 210, '15-20 د', 8,
+  Restaurant('كبابجي الحاتي', 'مشويات • كباب', 'مدينة نصر',
+      'شارع مصطفى النحاس', 24, Icons.restaurant_outlined,
+      Color(0xFF7C3AED), Color(0xFF4C1D95),
+      coverImage: 'assets/img/bbq.jpg'),
+  Restaurant('برجر هاوس', 'برجر • بطاطس', 'مصر الجديدة', 'شارع روكسي', 32,
       Icons.fastfood_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
-      photo: 'assets/img/burger.jpg'),
-  Restaurant('فطاطري النيل', 'فطير • حلويات', 4.6, 64, '20-30 د', 10,
+      coverImage: 'assets/img/burger.jpg'),
+  Restaurant('فطاطري النيل', 'فطير • حلويات', 'الدقي', 'شارع التحرير', 18,
       Icons.cake_outlined, Color(0xFFEC4899), Color(0xFF9D174D),
-      photo: 'assets/img/dessert.jpg'),
-  Restaurant('شاورما زمان', 'شاورما • سوري', 4.4, 152, '15-25 د', 9,
+      open: false, coverImage: 'assets/img/dessert.jpg'),
+  Restaurant('شاورما زمان', 'شاورما • سوري', 'المعادي', 'شارع 9', 27,
       Icons.kebab_dining_outlined, Color(0xFF00B15E), Color(0xFF065F46),
-      photo: 'assets/img/sandwich.jpg'),
+      coverImage: 'assets/img/sandwich.jpg'),
 ];
 
 const pizzaMenu = [
   MenuItem('مارجريتا', 'صلصة طماطم • موزاريلا • ريحان', 105,
       Icons.local_pizza_outlined, Color(0xFFFF6B00), Color(0xFFC2410C),
-      photo: 'assets/img/pizza.jpg'),
+      images: ['assets/img/pizza.jpg']),
   MenuItem('سوبر سوبريم', 'بيبروني • فلفل • زيتون • مشروم', 140,
       Icons.local_pizza_outlined, Color(0xFF7C3AED), Color(0xFF4C1D95),
-      isOffer: true, oldPrice: 160, photo: 'assets/img/pizza2.jpg'),
+      images: ['assets/img/pizza2.jpg']),
   MenuItem('تشيكن باربكيو', 'فراخ مشوية • صوص باربكيو • بصل', 120,
       Icons.local_pizza_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
-      photo: 'assets/img/bbq.jpg'),
+      images: ['assets/img/bbq.jpg']),
   MenuItem('فطير مشكل', 'جبنة • سجق • طماطم • فلفل', 40,
       Icons.cake_outlined, Color(0xFFEC4899), Color(0xFF9D174D),
-      photo: 'assets/img/pizza3.jpg'),
+      images: ['assets/img/pizza3.jpg']),
   MenuItem('زنجر', 'فراخ مقرمشة • صوص حار • خس', 115,
       Icons.fastfood_outlined, Color(0xFFEAB308), Color(0xFF92400E),
-      photo: 'assets/img/burger.jpg'),
+      images: ['assets/img/burger.jpg']),
   MenuItem('كريسبي', 'فراخ كريسبي • جبنة • مايونيز', 115,
       Icons.fastfood_outlined, Color(0xFF00B15E), Color(0xFF065F46),
-      photo: 'assets/img/crispy.jpg'),
+      images: ['assets/img/crispy.jpg']),
 ];
 
 const marketAds = [
@@ -188,7 +280,7 @@ const doctors = [
 
 const notifications = [
   ('تم توصيل طلبك', 'طلبك من بيتزا كينج وصل بالسلامة. بالهنا والشفا!', '2 س', Icons.check_circle_outlined, Color(0xFF00B15E)),
-  ('عرض جديد: خصم 50%', 'خصم 50% على أول طلب من بيتزا كينج. العرض ساري لحد آخر الأسبوع.', '5 س', Icons.local_offer_outlined, Color(0xFFFF6B00)),
+  ('مطعم جديد: كبابجي الحاتي', 'مشويات وكباب — مدينة نصر.', '5 س', Icons.local_offer_outlined, Color(0xFFFF6B00)),
   ('روشتتك جاهزة', 'صيدلية النور ردت على روشتتك بعرض 320 ج. اختار العرض المناسب.', '1 ي', Icons.local_pharmacy_outlined, Color(0xFF0EA5E9)),
   ('دليفري في الطريق', 'الكابتن أحمد استلم طلبك وهو في الطريق ليك دلوقتي.', '1 ي', Icons.delivery_dining_outlined, Color(0xFF7C3AED)),
 ];

@@ -18,19 +18,20 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   String _chip = 'الكل';
   String _sort = 'الكل';
   static const chips = ['الكل', 'بيتزا', 'برجر', 'مشويات', 'فطير', 'حلويات'];
-  static const sorts = ['الكل', 'الأعلى تقييمًا', 'الأسرع توصيلًا', 'الأقل رسوم توصيل'];
+  // Server fields only — no rating, no delivery time, no fee to sort by.
+  static const sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
 
   List<Restaurant> get _list {
     var list = _chip == 'الكل'
         ? List<Restaurant>.from(restaurants)
-        : restaurants.where((r) => r.cat.contains(_chip)).toList();
+        : restaurants.where((r) => r.type.contains(_chip)).toList();
     switch (_sort) {
-      case 'الأعلى تقييمًا':
-        list.sort((a, b) => b.rating.compareTo(a.rating));
-      case 'الأسرع توصيلًا':
-        list.sort((a, b) => a.time.compareTo(b.time));
-      case 'الأقل رسوم توصيل':
-        list.sort((a, b) => a.fee.compareTo(b.fee));
+      case 'المفتوح أولًا':
+        list.sort((a, b) => (b.open ? 1 : 0).compareTo(a.open ? 1 : 0));
+      case 'الأكثر أصنافًا':
+        list.sort((a, b) => b.itemCount.compareTo(a.itemCount));
+      case 'أبجديًا':
+        list.sort((a, b) => a.name.compareTo(b.name));
     }
     return list;
   }
@@ -232,7 +233,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                       child: Row(
                         children: [
                           FoodPhoto(
-                              asset: r.photo,
+                              asset: r.coverImage,
                               seed: r.name,
                               icon: r.icon,
                               iconSize: 30,
@@ -251,32 +252,33 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 7, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: AppColors.greenSoft,
+                                        color: r.open
+                                            ? AppColors.greenSoft
+                                            : AppColors.line,
                                         borderRadius: BorderRadius.circular(6),
                                       ),
-                                      child: Text('مفتوح الآن',
+                                      child: Text(
+                                          r.open ? 'مفتوح الآن' : 'مغلق',
                                           style: t(10,
                                               weight: FontWeight.w800,
-                                              color: AppColors.green)),
+                                              color: r.open
+                                                  ? AppColors.green
+                                                  : AppColors.muted)),
                                     ),
                                   ],
                                 ),
-                                Text(r.cat, style: caption),
+                                Text(r.type, style: caption),
                                 const SizedBox(height: 6),
                                 Row(
                                   children: [
                                     StatPill(
-                                        icon: Icons.star_outlined,
-                                        value: '${r.rating} (${r.reviews})'),
-                                    const SizedBox(width: 6),
-                                    StatPill(
-                                        icon: Icons.access_time_outlined,
-                                        value: r.time,
+                                        icon: Icons.location_on_outlined,
+                                        value: r.region,
                                         color: AppColors.navy2),
                                     const SizedBox(width: 6),
                                     StatPill(
-                                        icon: Icons.delivery_dining_outlined,
-                                        value: '${r.fee} ج',
+                                        icon: Icons.restaurant_menu_outlined,
+                                        value: '${r.itemCount} صنف',
                                         color: AppColors.orange),
                                   ],
                                 ),
@@ -316,9 +318,9 @@ class _StickyChipsDelegate extends SliverPersistentHeaderDelegate {
 
 /// Screen 3b — Restaurant menu page, rebuilt to the owner's reference:
 /// full-bleed photo hero, logo tile overlapping the hero's bottom edge,
-/// green "مفتوح الآن" badge, info chips, full-width orange offer bar,
-/// icon category chips (عروض selected orange), item cards with the photo
-/// on the left and an overlapping "+" button, floating navy pill bar.
+/// open/closed badge, info chips (status + region + item count),
+/// icon category chips (بيتزا selected orange), item cards with the
+/// photo on the left and an overlapping "+" button, floating navy pill bar.
 class RestaurantPage extends StatefulWidget {
   final CartModel cart;
   final Restaurant restaurant;
@@ -330,10 +332,9 @@ class RestaurantPage extends StatefulWidget {
 }
 
 class _RestaurantPageState extends State<RestaurantPage> {
-  String _tab = 'عروض';
-  static const tabs = ['عروض', 'بيتزا', 'فطير', 'فراخ'];
+  String _tab = 'بيتزا';
+  static const tabs = ['بيتزا', 'فطير', 'فراخ'];
   static const tabIcons = {
-    'عروض': Icons.percent_outlined,
     'بيتزا': Icons.local_pizza_outlined,
     'فطير': Icons.cake_outlined,
     'فراخ': Icons.fastfood_outlined,
@@ -342,7 +343,6 @@ class _RestaurantPageState extends State<RestaurantPage> {
   List<MenuItem> get _menu {
     final isKing = widget.restaurant.name == 'بيتزا كينج';
     final all = isKing ? pizzaMenu : pizzaMenu.sublist(0, 4);
-    if (_tab == 'عروض') return all.where((m) => m.isOffer).toList();
     if (_tab == 'فطير') {
       return all.where((m) => m.name.contains('فطير')).toList();
     }
@@ -625,7 +625,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                       style: t(15,
                           weight: FontWeight.w800, color: Colors.white)),
                   const Spacer(),
-                  priceText(widget.cart.subtotal,
+                  priceText(widget.cart.payableProductsTotal,
                       size: 15, color: Colors.white),
                 ],
               ),
@@ -675,8 +675,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (r.photo != null)
-                    Image.asset(r.photo!, fit: BoxFit.cover)
+                  if (r.coverImage != null)
+                    Image.asset(r.coverImage!, fit: BoxFit.cover)
                   else
                     WarmVisual(
                         seed: r.name,
@@ -720,8 +720,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(16),
-                        child: r.photo != null
-                            ? Image.asset(r.photo!, fit: BoxFit.cover)
+                        child: r.coverImage != null
+                            ? Image.asset(r.coverImage!, fit: BoxFit.cover)
                             : Icon(r.icon,
                                 color: AppColors.orange, size: 36),
                       ),
@@ -734,7 +734,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: AppColors.green,
+                        color:
+                            r.open ? AppColors.green : AppColors.muted,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
@@ -748,7 +749,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                                 shape: BoxShape.circle),
                           ),
                           const SizedBox(width: 6),
-                          Text('مفتوح الآن',
+                          Text(r.open ? 'مفتوح الآن' : 'مغلق حاليًا',
                               style: t(12,
                                   weight: FontWeight.w800,
                                   color: Colors.white)),
@@ -769,43 +770,25 @@ class _RestaurantPageState extends State<RestaurantPage> {
                 children: [
                   Text(r.name, style: t(22, weight: FontWeight.w900)),
                   const SizedBox(height: 2),
-                  Text(r.cat,
+                  Text('${r.type} • ${r.address}',
                       style: t(13,
                           weight: FontWeight.w600, color: AppColors.muted)),
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      _infoChip(Icons.star_outlined,
-                          '${r.rating} (${r.reviews} تقييم)', AppColors.amber),
+                      _infoChip(
+                          r.open
+                              ? Icons.check_circle_outlined
+                              : Icons.schedule_outlined,
+                          r.open ? 'مفتوح الآن' : 'مغلق حاليًا',
+                          r.open ? AppColors.green : AppColors.muted),
                       const SizedBox(width: 8),
-                      _infoChip(Icons.access_time_outlined, r.time,
+                      _infoChip(Icons.location_on_outlined, r.region,
                           AppColors.navy2),
                       const SizedBox(width: 8),
-                      _infoChip(Icons.delivery_dining_outlined,
-                          'توصيل ${r.fee} ج', AppColors.orange),
+                      _infoChip(Icons.restaurant_menu_outlined,
+                          '${r.itemCount} صنف', AppColors.orange),
                     ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          // Full-width orange offer bar.
-          SliverToBoxAdapter(
-            child: Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(top: 14),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              color: AppColors.orange,
-              child: Row(
-                children: [
-                  const Icon(Icons.local_offer_outlined,
-                      color: Colors.white, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('خصم 50% على أول طلب — استخدم كود PIZZA50',
-                        style: t(13,
-                            weight: FontWeight.w800, color: Colors.white)),
                   ),
                 ],
               ),
@@ -866,42 +849,13 @@ class _RestaurantPageState extends State<RestaurantPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(m.name, style: titleSm),
-                              Text(m.desc,
+                              Text(m.description,
                                   style: caption,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  if (m.oldPrice != null) ...[
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.orange,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Directionality(
-                                        textDirection: TextDirection.ltr,
-                                        child: Text(
-                                            '-${((m.oldPrice! - m.price) / m.oldPrice! * 100).round()}%',
-                                            style: t(11,
-                                                weight: FontWeight.w800,
-                                                color: Colors.white)),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text('${m.oldPrice} ج',
-                                        style: t(12,
-                                            color: AppColors.muted,
-                                            decoration:
-                                                TextDecoration.lineThrough)),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  priceText(m.price,
-                                      size: 15, color: AppColors.orange),
-                                ],
-                              ),
+                              priceText(m.price,
+                                  size: 15, color: AppColors.orange),
                             ],
                           ),
                         ),
@@ -919,7 +873,9 @@ class _RestaurantPageState extends State<RestaurantPage> {
                                 right: 0,
                                 height: 96,
                                 child: FoodPhoto(
-                                    asset: m.photo,
+                                    asset: m.images.isEmpty
+                                        ? null
+                                        : m.images.first,
                                     seed: m.name,
                                     icon: m.icon,
                                     iconSize: 30),

@@ -6,6 +6,8 @@ import '../theme.dart';
 /// big title, search with orange filter, orange Rx banner, WhatsApp
 /// support card, available-doctors section with drawn avatars +
 /// status badges, nearby pharmacies, then the Rx offers.
+/// v1: doctor cards are DISPLAY ONLY (name, spec, rating, fee, status) —
+/// no booking buttons, no booking navigation on tap.
 class PharmacyTab extends StatelessWidget {
   const PharmacyTab({super.key});
 
@@ -174,14 +176,7 @@ class PharmacyTab extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
               child: AppCard(
-                onTap: () => showAppSnack(
-                    context,
-                    d.available
-                        ? 'تم حجز موعد مع ${d.name}'
-                        : '${d.name} مشغول دلوقتي — جرّب وقت تاني',
-                    icon: d.available
-                        ? Icons.check_circle_outlined
-                        : Icons.schedule_outlined),
+                // Display only in v1 — no booking action on tap.
                 child: Row(
                   children: [
                     // Drawn avatar (DiceBear) or warm initial fallback.

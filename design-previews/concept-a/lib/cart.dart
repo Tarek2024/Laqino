@@ -1,5 +1,18 @@
 import 'package:flutter/material.dart';
 import 'data.dart';
+import 'theme.dart';
+
+/// Badge color per order status (presentation only — the status itself,
+/// its API value and its Arabic label live in data.dart: OrderStatus).
+extension OrderStatusColor on OrderStatus {
+  Color get color => switch (this) {
+        OrderStatus.newOrder => AppColors.amber,
+        OrderStatus.accepted => AppColors.green,
+        OrderStatus.ready => AppColors.navy,
+        OrderStatus.picked => AppColors.green,
+        OrderStatus.rejected => AppColors.red,
+      };
+}
 
 class CartLine {
   final String name;
@@ -9,30 +22,98 @@ class CartLine {
   final Color from;
   final Color to;
   final String? photo;
+  final String shop;
   int qty;
-  CartLine(this.name, this.desc, this.price, this.icon, this.from, this.to,
-      {this.qty = 1, this.photo});
+  // icon/colors are presentation fallbacks (used only when a line has no
+  // photo); demo lines from DemoOrder rely on the defaults.
+  CartLine(this.name, this.desc, this.price,
+      {this.icon = Icons.fastfood_outlined,
+      this.from = const Color(0xFFFF6B00),
+      this.to = const Color(0xFFC2410C),
+      this.qty = 1,
+      this.photo,
+      required this.shop});
 }
 
 class CartModel extends ChangeNotifier {
   final Map<String, CartLine> _lines = {};
-  bool promoApplied = false;
+  final Map<String, OrderStatus> _shopStatus = {};
+  final Map<String, int> _replyMinutes = {};
+
+  /// The captain's suggested delivery fee for this journey (Cairo).
+  /// It is NOT a fixed fee — the captain suggests it and the customer
+  /// approves it once. Single source: DemoOrder.captainSuggestedFee.
+  static const int suggestedFee = DemoOrder.captainSuggestedFee;
+
+  /// Per-shop reply deadline, in minutes. Single source:
+  /// DemoOrder.replyDeadlineMinutes.
+  static const int replyDeadlineMinutes = DemoOrder.replyDeadlineMinutes;
+
+  /// The literal line the summary shows for the fee before the customer
+  /// accepts the captain's suggestion.
+  static const String feePendingLabel = 'تتحدد بعد قبول المندوب';
+
+  /// Minutes each shop took to reply in the demo journey
+  /// (0 = not replied yet).
+  int replyMinutesOf(String shop) => _replyMinutes[shop] ?? 0;
+
+  /// True once the customer has accepted the captain's suggested fee.
+  /// The order cannot be confirmed before this.
+  bool feeAccepted = false;
 
   List<CartLine> get lines => _lines.values.toList();
+
+  /// Shop names in the cart, in first-added order.
+  List<String> get shops {
+    final seen = <String>[];
+    for (final l in _lines.values) {
+      if (!seen.contains(l.shop)) seen.add(l.shop);
+    }
+    return seen;
+  }
+
+  List<CartLine> linesFor(String shop) =>
+      _lines.values.where((l) => l.shop == shop).toList();
+
+  OrderStatus statusOf(String shop) =>
+      _shopStatus[shop] ?? OrderStatus.newOrder;
+
+  int shopSubtotal(String shop) =>
+      linesFor(shop).fold(0, (s, l) => s + l.price * l.qty);
+
+  bool get hasRejected =>
+      shops.any((s) => statusOf(s) == OrderStatus.rejected);
+
+  List<String> get rejectedShops =>
+      shops.where((s) => statusOf(s) == OrderStatus.rejected).toList();
+
+  /// Products payable to the shops directly — rejected shops excluded.
+  int get payableProductsTotal => shops
+      .where((s) => statusOf(s) != OrderStatus.rejected)
+      .fold(0, (s, shop) => s + shopSubtotal(shop));
+
   int get count => _lines.values.fold(0, (s, l) => s + l.qty);
-  int get subtotal =>
-      _lines.values.fold(0, (s, l) => s + l.price * l.qty);
-  int get deliveryFee => _lines.isEmpty ? 0 : 10;
-  int get discount => promoApplied ? 95 : 0;
-  int get total => (subtotal + deliveryFee - discount).clamp(0, 1 << 30);
+
+  /// Cash on delivery = the captain's delivery fee ONLY.
+  /// Product prices are paid to the shops directly, outside the app.
+  int get codAmount => suggestedFee;
+
+  bool get canConfirm => feeAccepted && _lines.isNotEmpty;
 
   int qtyOf(String name) => _lines[name]?.qty ?? 0;
 
-  void add(MenuItem item) {
+  void acceptFee() {
+    feeAccepted = true;
+    notifyListeners();
+  }
+
+  void add(MenuItem item, {String shop = 'بيتزا كينج'}) {
     final line = _lines[item.name];
     if (line == null) {
-      _lines[item.name] = CartLine(item.name, item.desc, item.price,
-          item.icon, item.from, item.to, photo: item.photo);
+      _lines[item.name] = CartLine(item.name, item.description, item.price,
+          icon: item.icon, from: item.from, to: item.to,
+          photo: item.images.isEmpty ? null : item.images.first,
+          shop: shop);
     } else {
       line.qty++;
     }
@@ -42,8 +123,9 @@ class CartModel extends ChangeNotifier {
   void addAd(MarketAd ad) {
     final line = _lines[ad.title];
     if (line == null) {
-      _lines[ad.title] = CartLine(ad.title, ad.cat, ad.price, ad.icon,
-          ad.from, ad.to, photo: ad.photo);
+      _lines[ad.title] = CartLine(ad.title, ad.cat, ad.price,
+          icon: ad.icon, from: ad.from, to: ad.to,
+          photo: ad.photo, shop: 'السوق');
     } else {
       line.qty++;
     }
@@ -59,33 +141,30 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void applyPromo(String code) {
-    promoApplied = code.trim().toUpperCase() == 'PIZZA50';
-    notifyListeners();
-  }
-
-  /// Fills the exact demo order from the brief:
-  /// margherita (medium + extra cheese) 110 + ftira x2 80 = 190.
+  /// Demo journey from the brief: Pizza King accepted (margherita 110 +
+  /// ftira x2 80 = 190) and كبابجي الحاتي rejected (كباب مشكل 160,
+  /// excluded from the payable total). The captain suggests a 25 ج fee,
+  /// not yet accepted. All values come from DemoOrder (data.dart) —
+  /// nothing is hardcoded here.
   void fillDemoOrder() {
     _lines.clear();
-    _lines['مارجريتا (وسط + جبنة زيادة)'] = CartLine(
-        'مارجريتا (وسط + جبنة زيادة)',
-        'بيتزا كينج • وسط 30 سم',
-        110,
-        Icons.local_pizza_outlined,
-        const Color(0xFFFF6B00),
-        const Color(0xFFC2410C),
-        photo: 'assets/img/pizza.jpg');
-    _lines['فطير مشكل'] = CartLine('فطير مشكل', 'بيتزا كينج • فطير',
-        40, Icons.cake_outlined, const Color(0xFFEC4899), const Color(0xFF9D174D),
-        qty: 2, photo: 'assets/img/pizza3.jpg');
-    promoApplied = true;
+    _shopStatus.clear();
+    _replyMinutes.clear();
+    for (final l in DemoOrder.demoLines) {
+      _lines[l.$1] = CartLine(l.$1, l.$2, l.$3,
+          qty: l.$4, photo: l.$6, shop: l.$5);
+    }
+    _shopStatus.addAll(DemoOrder.demoShopStatuses);
+    _replyMinutes.addAll(DemoOrder.demoReplyMinutes);
+    feeAccepted = false;
     notifyListeners();
   }
 
   void clear() {
     _lines.clear();
-    promoApplied = false;
+    _shopStatus.clear();
+    _replyMinutes.clear();
+    feeAccepted = false;
     notifyListeners();
   }
 }

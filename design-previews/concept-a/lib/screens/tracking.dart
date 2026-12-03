@@ -1,11 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+import '../data.dart';
 import '../page.dart';
 import '../theme.dart';
 
-/// Screen 6 — Order tracking + delivery: steps, drawn map, courier card,
-/// 6-digit code. Delivery address matches the cart: مدينة نصر.
+/// Screen 6 — Order tracking (v1, NO map): pickup code, 4-step timeline,
+/// courier card as text only, summary on the new cart rules (COD = the
+/// captain's fee only). Delivery address matches the cart.
 class TrackingPage extends StatelessWidget {
   const TrackingPage({super.key});
 
@@ -22,8 +22,10 @@ class TrackingPage extends StatelessWidget {
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const PageHeader(
-              title: 'تتبع الطلب', subtitle: 'طلب #4821 • بيتزا كينج'),
+          PageHeader(
+              title: 'تتبع الطلب',
+              subtitle:
+                  'طلب #${DemoOrder.orderId} • رحلة من محلين'),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -42,7 +44,7 @@ class TrackingPage extends StatelessWidget {
                           style: t(13,
                               weight: FontWeight.w700, color: Colors.white70)),
                       const SizedBox(height: 6),
-                      Text('483920',
+                      Text(DemoOrder.pickupCode,
                           style: t(36,
                               weight: FontWeight.w900, color: Colors.white)),
                       const SizedBox(height: 4),
@@ -156,64 +158,20 @@ class TrackingPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                // Live map + delivery address (drawn map, no tiles)
+                // Delivery address only (no map in v1 — timeline + code +
+                // captain text only).
                 AppCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
+                  child: Row(
                     children: [
-                      const SizedBox(
-                        height: 200,
-                        width: double.infinity,
-                        child: CustomPaint(
-                          painter: _TrackingMapPainter(),
-                          size: Size.infinite,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                        child: Row(
+                      const Icon(Icons.location_on_outlined,
+                          color: AppColors.orange),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.location_on_outlined,
-                                color: AppColors.orange),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('التوصيل إلى', style: caption),
-                                  Text('مدينة نصر – شارع عباس العقاد',
-                                      style: bodyBold),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 22,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: AppColors.orange,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text('مسار الدليفري', style: captionBold),
-                            const Spacer(),
-                            Container(
-                              width: 10,
-                              height: 10,
-                              decoration: const BoxDecoration(
-                                color: AppColors.navy,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text('الكابتن أحمد', style: captionBold),
+                            Text('التوصيل إلى', style: caption),
+                            Text(DemoOrder.deliveryAddress, style: bodyBold),
                           ],
                         ),
                       ),
@@ -242,7 +200,7 @@ class TrackingPage extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('أحمد محمد', style: titleSm),
+                                Text(DemoOrder.captainName, style: titleSm),
                                 Text('دليفري • موتوسيكل • 4.9',
                                     style: caption),
                                 const SizedBox(height: 2),
@@ -263,7 +221,7 @@ class TrackingPage extends StatelessWidget {
                               height: 46,
                               child: FilledButton.icon(
                                 onPressed: () => showAppSnack(context,
-                                    'جاري فتح واتساب مع الكابتن أحمد...',
+                                    'جاري فتح واتساب مع الكابتن ${DemoOrder.captainFirstName}...',
                                     icon: Icons.chat_outlined),
                                 icon: const Icon(Icons.chat_outlined, size: 18),
                                 label: Text('واتساب',
@@ -285,7 +243,7 @@ class TrackingPage extends StatelessWidget {
                               height: 46,
                               child: FilledButton.tonalIcon(
                                 onPressed: () => showAppSnack(
-                                    context, 'جاري الاتصال بالكابتن أحمد...',
+                                    context, 'جاري الاتصال بالكابتن ${DemoOrder.captainFirstName}...',
                                     icon: Icons.call_outlined),
                                 icon: const Icon(Icons.call_outlined, size: 18),
                                 label: Text('اتصال',
@@ -305,31 +263,57 @@ class TrackingPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                // Order summary
+                // Order summary — COD is the captain's fee only;
+                // products are paid to the shops directly. Per-shop
+                // statuses come from DemoOrder (OrderStatus enum).
                 AppCard(
                   child: Column(
                     children: [
-                      _row('مارجريتا (وسط + جبنة زيادة)', '110 ج'),
-                      _row('فطير مشكل ×2', '80 ج'),
-                      _row('التوصيل', '10 ج'),
+                      ...DemoOrder.demoShopStatuses.entries.map((e) {
+                        final rejected =
+                            e.value == OrderStatus.rejected;
+                        final total =
+                            DemoOrder.demoShopTotals[e.key] ?? 0;
+                        if (rejected) {
+                          return Padding(
+                            padding:
+                                const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: [
+                                Text('${e.key} — ${e.value.label}',
+                                    style: t(13,
+                                        color: AppColors.muted,
+                                        decoration: TextDecoration
+                                            .lineThrough)),
+                                const Spacer(),
+                                Text('مستبعد',
+                                    style: t(13,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.muted)),
+                              ],
+                            ),
+                          );
+                        }
+                        return _row('${e.key} — ${e.value.label}',
+                            '$total ج');
+                      }),
+                      _row(
+                          'أجرة التوصيل (الكابتن ${DemoOrder.captainFirstName})',
+                          '${DemoOrder.captainSuggestedFee} ج'),
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          children: [
-                            Text('الخصم (PIZZA50)',
-                                style: t(13, color: AppColors.muted)),
-                            const Spacer(),
-                            discountText(95),
-                          ],
-                        ),
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                            'المنتجات تُدفع للمحل مباشرة، والكاش عند الاستلام لأجرة التوصيل فقط',
+                            style: t(11, color: AppColors.muted)),
                       ),
                       const Divider(height: 20),
                       Row(
                         children: [
-                          Text('الإجمالي • كاش عند الاستلام',
+                          Text('الكاش عند الاستلام',
                               style: t(14, weight: FontWeight.w800)),
                           const Spacer(),
-                          priceText(105, size: 16, color: AppColors.orange),
+                          priceText(DemoOrder.captainSuggestedFee,
+                              size: 16, color: AppColors.orange),
                         ],
                       ),
                     ],
@@ -339,7 +323,7 @@ class TrackingPage extends StatelessWidget {
                 OrangeButton(
                   label: 'اتصل بالدليفري',
                   icon: Icons.call_outlined,
-                  onTap: () => showAppSnack(context, 'جاري الاتصال بالكابتن أحمد...',
+                  onTap: () => showAppSnack(context, 'جاري الاتصال بالكابتن ${DemoOrder.captainFirstName}...',
                       icon: Icons.call_outlined),
                 ),
                 const SizedBox(height: 16),
@@ -366,181 +350,4 @@ class TrackingPage extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Drawn street map (CustomPainter, no network tiles): street grid with
-/// named Cairo streets, building blocks, a park, a dashed orange delivery
-/// route from the restaurant pin to the home pin, courier on the route.
-class _TrackingMapPainter extends CustomPainter {
-  const _TrackingMapPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // Base + building blocks
-    canvas.drawRect(
-        Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xFFE8EFE9));
-    final block = Paint()..color = const Color(0xFFDDE5DF);
-    for (final r in <Rect>[
-      Rect.fromLTWH(w * 0.37, 8, w * 0.26, 50),
-      Rect.fromLTWH(w * 0.77, 8, w * 0.19, 50),
-      Rect.fromLTWH(w * 0.04, 88, w * 0.19, 40),
-      Rect.fromLTWH(w * 0.37, 88, w * 0.26, 40),
-      Rect.fromLTWH(w * 0.77, 88, w * 0.19, 40),
-      Rect.fromLTWH(w * 0.04, 160, w * 0.19, 32),
-      Rect.fromLTWH(w * 0.37, 160, w * 0.26, 32),
-      Rect.fromLTWH(w * 0.77, 160, w * 0.19, 32),
-    ]) {
-      canvas.drawRect(r, block);
-    }
-    // A few inner buildings for texture
-    final inner = Paint()..color = const Color(0xFFD2DAD4);
-    canvas.drawRect(Rect.fromLTWH(w * 0.40, 16, w * 0.09, 34), inner);
-    canvas.drawRect(Rect.fromLTWH(w * 0.80, 96, w * 0.07, 24), inner);
-    canvas.drawRect(Rect.fromLTWH(w * 0.40, 168, w * 0.09, 16), inner);
-
-    // Park (top-left) + trees
-    canvas.drawRect(Rect.fromLTWH(w * 0.04, 8, w * 0.19, 50),
-        Paint()..color = const Color(0xFFC2E4C9));
-    final tree = Paint()..color = const Color(0xFF7FBF8E);
-    for (final c in <Offset>[
-      Offset(w * 0.09, 22),
-      Offset(w * 0.15, 38),
-      Offset(w * 0.20, 20),
-      Offset(w * 0.12, 48),
-    ]) {
-      canvas.drawCircle(c, 6, tree);
-    }
-
-    // Streets: white bands with a light border
-    final border = Paint()..color = const Color(0xFFD2D9D4);
-    final road = Paint()..color = Colors.white;
-    for (final r in <Rect>[
-      Rect.fromLTWH(0, 64, w, 18), // horizontal, y 64-82
-      Rect.fromLTWH(0, 136, w, 18), // horizontal, y 136-154
-      Rect.fromLTWH(w * 0.30 - 7, 0, 14, h), // vertical x 0.30
-      Rect.fromLTWH(w * 0.70 - 7, 0, 14, h), // vertical x 0.70
-    ]) {
-      canvas.drawRect(r.inflate(1.5), border);
-      canvas.drawRect(r, road);
-    }
-
-    // Street names (white pill behind so the dashed route never
-    // strikes through the text)
-    _label(canvas, 'شارع مصطفى النحاس', Offset(w * 0.76, 73),
-        const Color(0xFF7A8699), 10);
-    _label(canvas, 'شارع عباس العقاد', Offset(w * 0.52, 145),
-        const Color(0xFF7A8699), 10);
-
-    // Dashed orange route: restaurant -> home, following the streets
-    final route = Path()
-      ..moveTo(w * 0.70, 40)
-      ..lineTo(w * 0.70, 73)
-      ..lineTo(w * 0.30, 73)
-      ..lineTo(w * 0.30, 145)
-      ..lineTo(w * 0.14, 145);
-    final dashPaint = Paint()
-      ..color = AppColors.orange
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.5
-      ..strokeCap = StrokeCap.round;
-    for (final metric in route.computeMetrics()) {
-      var d = 0.0;
-      while (d < metric.length) {
-        final end = math.min(d + 10, metric.length);
-        canvas.drawPath(metric.extractPath(d, end), dashPaint);
-        d += 18;
-      }
-    }
-
-    // Pins
-    _pin(canvas, Offset(w * 0.70, 40), AppColors.orange, 'بيتزا كينج', true);
-    _pin(canvas, Offset(w * 0.14, 145), AppColors.navy, 'بيتك', false);
-    // Courier marker on the route
-    final courier = Offset(w * 0.50, 73);
-    canvas.drawCircle(
-        courier, 11, Paint()..color = AppColors.navy);
-    canvas.drawCircle(
-        courier,
-        11,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5);
-    canvas.drawCircle(courier, 3.5, Paint()..color = Colors.white);
-    _pillLabel(canvas, 'الكابتن أحمد', Offset(w * 0.50, 50));
-  }
-
-  /// Plain grey street-name label, centered on [center], on a small
-  /// white pill so it stays legible over the route dashes.
-  void _label(Canvas canvas, String text, Offset center, Color color,
-      double size) {
-    final tp = TextPainter(
-      text: TextSpan(
-          text: text,
-          style: TextStyle(
-              fontSize: size,
-              fontWeight: FontWeight.w700,
-              color: color,
-              fontFamily: 'Cairo')),
-      textDirection: TextDirection.rtl,
-    )..layout();
-    final rect = Rect.fromCenter(
-        center: center,
-        width: tp.width + 10,
-        height: tp.height + 5);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
-        Paint()..color = Colors.white.withValues(alpha: 0.92));
-    tp.paint(canvas, Offset(center.dx - tp.width / 2, center.dy - tp.height / 2));
-  }
-
-  /// Bold label on a small white pill, centered on [center].
-  void _pillLabel(Canvas canvas, String text, Offset center) {
-    final tp = TextPainter(
-      text: TextSpan(
-          text: text,
-          style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
-              fontFamily: 'Cairo')),
-      textDirection: TextDirection.rtl,
-    )..layout();
-    final rect = Rect.fromCenter(
-        center: center,
-        width: tp.width + 14,
-        height: tp.height + 8);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(7)),
-        Paint()..color = Colors.white.withValues(alpha: 0.94));
-    tp.paint(canvas,
-        Offset(rect.left + 7, rect.top + (rect.height - tp.height) / 2));
-  }
-
-  /// Map pin: circle + tip, with a pill label (above if [above], else below).
-  void _pin(Canvas canvas, Offset c, Color color, String label, bool above) {
-    final pin = Path()
-      ..moveTo(c.dx - 7, c.dy + 5)
-      ..lineTo(c.dx + 7, c.dy + 5)
-      ..lineTo(c.dx, c.dy + 16)
-      ..close();
-    canvas.drawPath(pin, Paint()..color = color);
-    canvas.drawCircle(c, 11, Paint()..color = color);
-    canvas.drawCircle(
-        c,
-        11,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2);
-    canvas.drawCircle(c, 4, Paint()..color = Colors.white);
-    _pillLabel(
-        canvas, label, Offset(c.dx, above ? c.dy - 26 : c.dy + 30));
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

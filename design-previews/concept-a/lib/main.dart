@@ -196,7 +196,7 @@ class _RootShellState extends State<RootShell> {
                                         weight: FontWeight.w800,
                                         color: Colors.white)),
                                 const Spacer(),
-                                priceText(_cart.subtotal,
+                                priceText(_cart.payableProductsTotal,
                                     size: 15, color: Colors.white),
                               ],
                             ),
