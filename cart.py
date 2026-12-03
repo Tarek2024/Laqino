@@ -9,7 +9,7 @@
 #           POST /api/cart/courier/<id>/stops/<stop_id>/picked
 #   إدارة:  GET|POST /api/admin/cart | POST /api/admin/cart/orders/<id>/reverse-commission
 import re, json, time, secrets, sqlite3, threading, sys
-import shops
+import shops, cart_rx
 
 MAX_LINES, MAX_QTY, MAX_OPEN, MAX_PER_HOUR = 20, 50, 5, 10
 OPEN_ST = ("searching", "assigned", "collecting", "heading_customer", "arrived")
@@ -41,7 +41,7 @@ def bind(db, audit, commission_for, region_fee, push_to_users, has_push, throttl
 
 
 def install(c):
-    c.executescript(SCHEMA); c.commit()
+    c.executescript(SCHEMA); c.commit(); cart_rx.install(c)
 
 
 def _g(c, k, d=None):
@@ -150,7 +150,10 @@ def _cart_rows(c, uid):
 
 def _order_view(c, o, for_role, uid=None):
     stops = [dict(s) for s in c.execute("SELECT s.id,s.seq,s.shop_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,sh.name_ar shop_name,sh.address shop_address FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],))]
-    for s in stops: s["items"] = json.loads(s.pop("items_json"))
+    for s in stops: s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "shop"
+    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.prescription_id,s.parent_prescription_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.address shop_address FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
+        s = dict(s); s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "pharmacy"; s["pharmacy_name"] = s["shop_name"]; stops.append(s)
+    stops.sort(key=lambda s: s["seq"])
     out = {"id": o["id"], "status": o["status"], "fare_status": o["fare_status"], "fee": o["fee"] if o["fare_status"] in ("proposed", "approved") else None, "reference_fee": o["fee"] if o["fare_status"] in ("none", "draft") else None,
            "items_total": o["items_total"], "created_at": o["created_at"], "updated_at": o["updated_at"], "stops": stops, "dropoff_text": o["dropoff_text"] if for_role != "public" else None}
     if for_role == "customer":
@@ -167,15 +170,28 @@ def _sweep(c):
     cut = int(time.time()) - reply_minutes(c) * 60
     for s in c.execute("SELECT s.id,s.cart_order_id FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.stop_status='new' AND s.created_at<=? AND o.status IN ('searching','assigned','collecting')", (cut,)).fetchall():
         _reject_stop(c, s["cart_order_id"], s["id"], None, "انتهت مهلة رد المحل", ("new",))
+    for s in c.execute("SELECT s.id,s.cart_order_id FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.stop_status='new' AND s.created_at<=? AND o.status IN ('searching','assigned','collecting')", (cut,)).fetchall():
+        _reject_stop(c, s["cart_order_id"], s["id"], None, "انتهت مهلة رد الصيدلية", ("new",), "cart_rx_stops")
 
 
-def _reject_stop(c, oid, sid, actor, reason, from_states):
+def _live_stops(c, oid):
+    a = c.execute("SELECT COUNT(*),COALESCE(SUM(items_total),0) FROM cart_stops WHERE cart_order_id=? AND stop_status!='rejected'", (oid,)).fetchone()
+    b = c.execute("SELECT COUNT(*),COALESCE(SUM(items_total),0) FROM cart_rx_stops WHERE cart_order_id=? AND stop_status!='rejected'", (oid,)).fetchone()
+    return a[0] + b[0], a[1] + b[1]
+
+
+def _picked_any(c, oid):
+    return bool(c.execute("SELECT 1 FROM cart_stops WHERE cart_order_id=? AND stop_status='picked' UNION ALL SELECT 1 FROM cart_rx_stops WHERE cart_order_id=? AND stop_status='picked'", (oid, oid)).fetchone())
+
+
+def _reject_stop(c, oid, sid, actor, reason, from_states, table="cart_stops"):
     """يرفض محطة؛ الأجرة تفضل ثابتة (قرار المالك) والعميل يُنبَّه؛ لو ما بقيت محطة حية يُلغى الطلب. يرجع True لو اتغيرت."""
     now = int(time.time())
-    if not c.execute("UPDATE cart_stops SET stop_status='rejected',reject_reason=? WHERE id=? AND cart_order_id=? AND stop_status IN (%s)" % ",".join("?" * len(from_states)), (reason[:200], sid, oid, *from_states)).rowcount: return False
-    live = c.execute("SELECT COUNT(*),COALESCE(SUM(items_total),0) FROM cart_stops WHERE cart_order_id=? AND stop_status!='rejected'", (oid,)).fetchone()
+    assert table in ("cart_stops", "cart_rx_stops")
+    if not c.execute("UPDATE " + table + " SET stop_status='rejected',reject_reason=? WHERE id=? AND cart_order_id=? AND stop_status IN (%s)" % ",".join("?" * len(from_states)), (reason[:200], sid, oid, *from_states)).rowcount: return False
+    live = _live_stops(c, oid)
     o = c.execute("SELECT customer_id,courier_id,status FROM cart_orders WHERE id=?", (oid,)).fetchone()
-    _ev(c, oid, actor, "stop_rejected", {"stop_id": sid, "reason": reason[:200]})
+    _ev(c, oid, actor, "stop_rejected", {"stop_id": sid, "reason": reason[:200], "stop_type": "pharmacy" if table == "cart_rx_stops" else "shop"})
     if live[0] == 0:
         c.execute("UPDATE cart_orders SET status='cancelled',items_total=0,updated_at=? WHERE id=?", (now, oid)); _ev(c, oid, actor, "cancelled", {"why": "all_stops_rejected"})
         _note(c, o["customer_id"], "cart.cancelled", "اتلغى طلبك لأن كل المحلات اعتذرت", None, "orders", oid); _note(c, o["courier_id"], "cart.cancelled", "اتلغت رحلة السلة", None, "courier", oid)
@@ -216,9 +232,13 @@ def handle(h, c, u, method, path, q):
             for k, x in kv: c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, x))
             audit("settings.cart", None, dict(kv)); c.commit()
         return ok({"enabled": str(_g(c, "cart_enabled", "0")) == "1", "max_stops": max_stops(c), "stop_reply_minutes": reply_minutes(c), "shops_enabled": shops.enabled(c)})
+    r = cart_rx.admin(h, c, u, method, path, err, ok, audit)
+    if r is not None: return r
     if not enabled(c): return err(404, "غير موجود")
     if not u: return err(401, "سجّل الدخول أولًا")
     _sweep(c); c.commit()
+    r = cart_rx.handle(h, c, u, method, path, err, ok, audit, now)
+    if r is not None: return r
 
     m = re.fullmatch(r"/api/admin/cart/orders/(\d+)/reverse-commission", path)
     if m:
@@ -241,9 +261,12 @@ def handle(h, c, u, method, path, q):
             ok_shop = bool(s and s["status"] == "approved" and s["is_open"])
             groups.append({"shop_id": sid, "shop_name": s["name_ar"] if s else None, "is_open": bool(s and s["is_open"]), "orderable": ok_shop, "lines": lines, "subtotal": total}); grand += total
         rid = cart["region_id"] if cart else None; f = _H["region_fee"](c, rid) if rid else None
-        return ok({"enabled": True, "max_stops": max_stops(c), "shops": groups, "items_total": round(grand, 2), "reference_fee": f["fee"] if f else None})
+        out = {"enabled": True, "max_stops": max_stops(c), "shops": groups, "items_total": round(grand, 2), "reference_fee": f["fee"] if f else None}
+        if cart_rx.enabled(c):
+            rxg, rxt = cart_rx.cart_view(c, u["id"], cart); out["rx_replies"] = rxg; out["items_total"] = round(grand + rxt, 2)
+        return ok(out)
     if path == "/api/cart/clear" and method == "POST":
-        c.execute("DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE customer_id=?)", (u["id"],)); c.execute("UPDATE carts SET region_id=NULL,updated_at=? WHERE customer_id=?", (now, u["id"])); c.commit(); return ok({"cleared": True})
+        c.execute("DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE customer_id=?)", (u["id"],)); c.execute("DELETE FROM cart_rx_items WHERE cart_id IN (SELECT id FROM carts WHERE customer_id=?)", (u["id"],)); c.execute("UPDATE carts SET region_id=NULL,updated_at=? WHERE customer_id=?", (now, u["id"])); c.commit(); return ok({"cleared": True})
     if path == "/api/cart/items" and method == "POST":
         d = h.body(); sid, iid, qty = _int(d.get("shop_id")), _int(d.get("item_id")), _int(d.get("qty"))
         opts = d.get("option_ids", [])
@@ -260,15 +283,15 @@ def handle(h, c, u, method, path, q):
         if qty == 0:
             c.execute("DELETE FROM cart_items WHERE cart_id=? AND kind='shop' AND source_id=? AND item_id=? AND option_key=?", (cart["id"], sid, iid, okey))
         else:
-            if cart["region_id"] and have and cart["region_id"] != s["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
-            if sid not in have and len(have) >= max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
+            if cart["region_id"] and (have or cart_rx.count_stops(c, cart["id"])) and cart["region_id"] != s["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
+            if sid not in have and len(have) + cart_rx.count_stops(c, cart["id"]) >= max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
             if c.execute("SELECT COUNT(*) FROM cart_items WHERE cart_id=? AND kind='shop' AND source_id=?", (cart["id"], sid)).fetchone()[0] >= MAX_LINES and not c.execute("SELECT 1 FROM cart_items WHERE cart_id=? AND source_id=? AND item_id=? AND option_key=?", (cart["id"], sid, iid, okey)).fetchone(): return err(400, "أقصى عدد أصناف من المحل الواحد %d" % MAX_LINES)
             lines, _t = _price_lines(c, sid, [{"item_id": iid, "qty": qty, "option_ids": opts}], True)
             if lines is None: return err(400 if "غير" in _t and "متاح" not in _t else 409, _t)
             c.execute("INSERT INTO cart_items(cart_id,kind,source_id,item_id,qty,option_key,options_json,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(cart_id,kind,source_id,item_id,option_key) DO UPDATE SET qty=excluded.qty",
                       (cart["id"], "shop", sid, iid, qty, okey, json.dumps(sorted(opts)), now))
             if not cart["region_id"]: c.execute("UPDATE carts SET region_id=? WHERE id=?", (s["region_id"], cart["id"]))
-        if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=?", (cart["id"],)).fetchone(): c.execute("UPDATE carts SET region_id=NULL WHERE id=?", (cart["id"],))
+        if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=?", (cart["id"],)).fetchone() and not cart_rx.count_stops(c, cart["id"]): c.execute("UPDATE carts SET region_id=NULL WHERE id=?", (cart["id"],))
         c.execute("UPDATE carts SET updated_at=? WHERE id=?", (now, cart["id"])); c.commit(); return ok({"ok": True})
 
     # ---- الدفع (checkout)
@@ -288,8 +311,12 @@ def handle(h, c, u, method, path, q):
                 dup = c.execute("SELECT id,status,delivery_code FROM cart_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
                 if dup: c.rollback(); return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
             cart, by = _cart_rows(c, u["id"])
-            if not by: c.rollback(); return err(400, "السلة فاضية")
-            if len(by) > max_stops(c): c.rollback(); return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
+            rxs = []
+            if cart_rx.enabled(c):
+                rxs, e = cart_rx.checkout_stops(c, u["id"], cart)
+                if rxs is None: c.rollback(); return err(*e)
+            if not by and not rxs: c.rollback(); return err(400, "السلة فاضية")
+            if len(by) + len(rxs) > max_stops(c): c.rollback(); return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
             if c.execute("SELECT COUNT(*) FROM cart_orders WHERE customer_id=? AND status IN ('searching','assigned','collecting','heading_customer','arrived')", (u["id"],)).fetchone()[0] >= MAX_OPEN: c.rollback(); return err(429, "عندك طلبات سلة مفتوحة كتير، كمّل أو إلغِ بعضها الأول")
             if c.execute("SELECT COUNT(*) FROM cart_orders WHERE customer_id=? AND created_at>?", (u["id"], now - 3600)).fetchone()[0] >= MAX_PER_HOUR: c.rollback(); return err(429, "طلبات كتير في ساعة، حاول بعد شوية")
             region = None; stops = []
@@ -303,10 +330,14 @@ def handle(h, c, u, method, path, q):
                 lines, total = _price_lines(c, sid, raw, True)
                 if lines is None: c.rollback(); return err(409, "«%s»: %s" % (s["name_ar"], total))
                 stops.append((s, lines, total))
+            for r in rxs:
+                if r["provider_id"] == u["id"]: c.rollback(); return err(403, "لا يمكنك الطلب من صيدليتك")
+                if region is not None and r["region_id"] != region: c.rollback(); return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
+                region = r["region_id"]
             f = _H["region_fee"](c, region)
             if not f: c.rollback(); return err(400, "الدليفري غير متاح في منطقة المحلات")
             cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
-            grand = round(sum(t for _, _, t in stops), 2); code = "%06d" % secrets.randbelow(10 ** 6)
+            grand = round(sum(t for _, _, t in stops) + sum(r["total"] for r in rxs), 2); code = "%06d" % secrets.randbelow(10 ** 6)
             try:
                 cur = c.execute("INSERT INTO cart_orders(customer_id,region_id,dropoff_text,dropoff_lat,dropoff_lng,note,items_total,fee,commission,comm_type,comm_value,delivery_code,request_key,search_started_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                 (u["id"], region, dr[:300], dla, dln, note or None, grand, f["fee"], _H["commission_for"](c, f["fee"], ct, cv), ct, cv, code, rk, now, now, now))
@@ -318,14 +349,18 @@ def handle(h, c, u, method, path, q):
             for i, (s, lines, total) in enumerate(stops, 1):
                 c.execute("INSERT INTO cart_stops(cart_order_id,seq,shop_id,items_json,items_total,created_at) VALUES(?,?,?,?,?,?)", (oid, i, s["id"], json.dumps(lines, ensure_ascii=False), total, now))
                 _note(c, s["owner_id"], "cart.stop_new", "طلب جديد من عميل", "طلب رقم %d" % oid, "shoporders", oid)
+            for j, r in enumerate(rxs, len(stops) + 1):
+                c.execute("INSERT INTO cart_rx_stops(cart_order_id,seq,provider_id,prescription_id,parent_prescription_id,items_json,items_total,created_at) VALUES(?,?,?,?,?,?,?,?)", (oid, j, r["provider_id"], r["prescription_id"], r["parent_prescription_id"], json.dumps(r["lines"], ensure_ascii=False), r["total"], now))
+                _note(c, r["provider_id"], "cart.stop_new", "طلب جديد من عميل", "طلب رقم %d" % oid, "provider", oid)
+            if rxs: c.execute("DELETE FROM cart_rx_items WHERE cart_id=?", (cart["id"],))
             c.execute("DELETE FROM cart_items WHERE cart_id=?", (cart["id"],)); c.execute("UPDATE carts SET region_id=NULL,updated_at=? WHERE id=?", (now, cart["id"]))
-            _ev(c, oid, u["id"], "created", {"stops": len(stops), "items_total": grand}); audit("cart.checkout", str(oid), {"stops": len(stops), "total": grand})
-            targets = _courier_targets(c, oid); owners = [s["owner_id"] for s, _, _ in stops]; c.commit()
+            _ev(c, oid, u["id"], "created", {"stops": len(stops) + len(rxs), "pharmacy_stops": len(rxs), "items_total": grand}); audit("cart.checkout", str(oid), {"stops": len(stops) + len(rxs), "total": grand})
+            targets = _courier_targets(c, oid); owners = [s["owner_id"] for s, _, _ in stops] + [r["provider_id"] for r in rxs]; c.commit()
         except BaseException:
             if c.in_transaction: c.rollback()
             raise
         _push(owners, "shop", "/shop.html#o"); _push(targets, "order", "/", ttl=300)
-        return ok({"id": oid, "status": "searching", "delivery_code": code, "items_total": grand, "stops": len(stops), "reference_fee": f["fee"]}, 201)
+        return ok({"id": oid, "status": "searching", "delivery_code": code, "items_total": grand, "stops": len(stops) + len(rxs), "reference_fee": f["fee"]}, 201)
 
     # ---- العميل: متابعة/إلغاء/الأجرة
     if path == "/api/cart/orders" and method == "GET":
@@ -342,7 +377,7 @@ def handle(h, c, u, method, path, q):
             o = c.execute("SELECT * FROM cart_orders WHERE id=? AND customer_id=?", (oid, u["id"])).fetchone()
             if not o: c.rollback(); return err(404, "غير موجود")
             if act == "cancel":
-                picked = c.execute("SELECT 1 FROM cart_stops WHERE cart_order_id=? AND stop_status='picked'", (oid,)).fetchone()
+                picked = _picked_any(c, oid)
                 if o["status"] not in ("searching", "assigned", "collecting") or picked: c.rollback(); return err(409, "لا يمكن الإلغاء بعد استلام المندوب من محل")
                 c.execute("UPDATE cart_orders SET status='cancelled',updated_at=? WHERE id=?", (now, oid)); _ev(c, oid, u["id"], "cancelled", {"by": "customer"})
                 _note(c, o["courier_id"], "cart.cancelled", "العميل لغى رحلة السلة", None, "courier", oid); audit("cart.cancel", str(oid)); c.commit(); _push([o["courier_id"]], "cart_update", "/"); return ok({"status": "cancelled"})
@@ -404,7 +439,7 @@ def handle(h, c, u, method, path, q):
                             (u["id"], cr["region_id"], cr["region_id"], u["id"])).fetchall()
             out = []
             for o in rows:
-                v = _order_view(c, o, "public"); v["stops"] = [{"seq": s["seq"], "shop_name": s["shop_name"], "shop_address": s["shop_address"], "stop_status": s["stop_status"]} for s in v["stops"] if s["stop_status"] != "rejected"]; out.append(v)
+                v = _order_view(c, o, "public"); v["stops"] = [{"seq": s["seq"], "stop_type": s["stop_type"], "shop_name": s["shop_name"], "shop_address": s["shop_address"], "stop_status": s["stop_status"]} for s in v["stops"] if s["stop_status"] != "rejected"]; out.append(v)
             return ok(out)
         if path == "/api/cart/courier/mine" and method == "GET":
             rows = c.execute("SELECT * FROM cart_orders WHERE courier_id=? AND status IN ('assigned','collecting','heading_customer','arrived') ORDER BY id DESC", (u["id"],)).fetchall()
@@ -418,8 +453,10 @@ def handle(h, c, u, method, path, q):
             return ok(out)
         m = re.fullmatch(r"/api/cart/courier/(\d+)/(accept|fare|release|advance|handover)", path)
         m2 = re.fullmatch(r"/api/cart/courier/(\d+)/stops/(\d+)/picked", path)
-        if not (m or m2) or method != "POST": return False
-        oid = int((m or m2)[1]); d = h.body(); c.commit(); c.execute("BEGIN IMMEDIATE")
+        m3 = re.fullmatch(r"/api/cart/courier/(\d+)/rx-stops/(\d+)/picked", path)
+        if not (m or m2 or m3) or method != "POST": return False
+        if m3 and not cart_rx.enabled(c): return err(404, "غير موجود")
+        oid = int((m or m2 or m3)[1]); d = h.body(); c.commit(); c.execute("BEGIN IMMEDIATE")
         try:
             if m and m[2] == "accept":
                 if not _H["is_online"](c, cr): c.rollback(); return err(403, "أنت غير متصل حاليًا")
@@ -434,11 +471,11 @@ def handle(h, c, u, method, path, q):
                 return ok({"ok": True, "fare_status": "draft", "reference_fee": o["fee"]})
             o = c.execute("SELECT * FROM cart_orders WHERE id=? AND courier_id=?", (oid, u["id"])).fetchone()
             if not o: c.rollback(); return err(404, "غير موجود")
-            if m2:
-                stid = int(m2[2])
+            if m2 or m3:
+                stid = int((m2 or m3)[2]); tbl = "cart_stops" if m2 else "cart_rx_stops"
                 if o["fare_status"] != "approved" or o["status"] not in ("assigned", "collecting"): c.rollback(); return err(409, "لا يمكن الاستلام قبل موافقة العميل على الأجرة")
-                if not c.execute("UPDATE cart_stops SET stop_status='picked',picked_at=? WHERE id=? AND cart_order_id=? AND stop_status IN ('new','accepted','ready')", (now, stid, oid)).rowcount: c.rollback(); return err(409, "لا يمكن تعليم الاستلام في حالة المحطة الحالية")
-                c.execute("UPDATE cart_orders SET status='collecting',updated_at=? WHERE id=? AND status='assigned'", (now, oid)); _ev(c, oid, u["id"], "stop_picked", {"stop_id": stid})
+                if not c.execute("UPDATE " + tbl + " SET stop_status='picked',picked_at=? WHERE id=? AND cart_order_id=? AND stop_status IN ('new','accepted','ready')", (now, stid, oid)).rowcount: c.rollback(); return err(409, "لا يمكن تعليم الاستلام في حالة المحطة الحالية")
+                c.execute("UPDATE cart_orders SET status='collecting',updated_at=? WHERE id=? AND status='assigned'", (now, oid)); _ev(c, oid, u["id"], "stop_picked", {"stop_id": stid, "stop_type": "shop" if m2 else "pharmacy"})
                 _note(c, o["customer_id"], "cart.picked", "المندوب استلم جزء من طلبك", None, "orders", oid); c.commit(); _push([o["customer_id"]], "cart_update", "/"); return ok({"stop_status": "picked"})
             act = m[2]
             if act == "fare":
@@ -450,19 +487,19 @@ def handle(h, c, u, method, path, q):
                 if not c.execute("UPDATE cart_orders SET fee=?,commission=?,fare_status='proposed',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status IN ('draft','proposed')", (fee, comm, now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 _ev(c, oid, u["id"], "fare_proposed", {"fee": fee}); audit("cart.fare_propose", str(oid), {"fee": fee}); _note(c, o["customer_id"], "cart.fare", "المندوب اقترح أجرة التوصيل", "راجعها ووافق أو ارفض", "orders", oid); c.commit(); _push([o["customer_id"]], "cart_update", "/"); return ok({"fee": fee, "fare_status": "proposed"})
             if act == "release":
-                if o["status"] != "assigned" or c.execute("SELECT 1 FROM cart_stops WHERE cart_order_id=? AND stop_status='picked'", (oid,)).fetchone(): c.rollback(); return err(409, "لا يمكن التخلي عن الطلب بعد الاستلام")
+                if o["status"] != "assigned" or _picked_any(c, oid): c.rollback(); return err(409, "لا يمكن التخلي عن الطلب بعد الاستلام")
                 ref = _H["region_fee"](c, o["region_id"])
                 c.execute("UPDATE cart_orders SET status='searching',courier_id=NULL,fare_status='none',fee=?,updated_at=?,search_started_at=? WHERE id=?", (ref["fee"] if ref else o["fee"], now, now, oid))
                 c.execute("DELETE FROM cart_offers WHERE cart_order_id=? AND status!='rejected'", (oid,)); _ev(c, oid, u["id"], "released")
                 targets = _courier_targets(c, oid); c.commit(); _push(targets, "order", "/", ttl=300); return ok({"status": "searching"})
-            live = c.execute("SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=? AND stop_status IN ('new','accepted','ready')", (oid,)).fetchone()[0]
+            live = c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=? AND stop_status IN ('new','accepted','ready'))+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=? AND stop_status IN ('new','accepted','ready'))", (oid, oid)).fetchone()[0]
             if act == "advance":
                 to = d.get("to")
                 if o["fare_status"] != "approved": c.rollback(); return err(409, "لا يمكن بدء التوصيل قبل موافقة العميل على الأجرة")
                 ok_from = {"heading_customer": ("collecting",), "arrived": ("heading_customer",)}.get(to)
                 if not ok_from or o["status"] not in ok_from: c.rollback(); return err(409, "انتقال غير مسموح")
                 if to == "heading_customer" and live: c.rollback(); return err(409, "لسه فيه محطات ما اتستلمتش")
-                if to == "heading_customer" and not c.execute("SELECT 1 FROM cart_stops WHERE cart_order_id=? AND stop_status='picked'", (oid,)).fetchone(): c.rollback(); return err(409, "لا توجد محطة مستلمة")
+                if to == "heading_customer" and not _picked_any(c, oid): c.rollback(); return err(409, "لا توجد محطة مستلمة")
                 if not c.execute("UPDATE cart_orders SET status=?,updated_at=? WHERE id=? AND courier_id=? AND status=?", (to, now, oid, u["id"], o["status"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 _ev(c, oid, u["id"], to); _note(c, o["customer_id"], "cart." + to, "المندوب في الطريق إليك" if to == "heading_customer" else "المندوب وصل إلى عنوانك", None, "orders", oid); c.commit(); _push([o["customer_id"]], "cart_update", "/"); return ok({"status": to})
             # handover: كود التسليم (بحد محاولات زي الطلب العادي)
