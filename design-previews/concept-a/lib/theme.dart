@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'live.dart';
 
 /// Laqino Concept A — "سوق جريء" (Bold Market) design tokens.
 class AppColors {
@@ -219,6 +220,13 @@ class _SkeletonBoxState extends State<SkeletonBox>
 
 /// Styled app SnackBar (navy, floating above the bottom nav).
 void showAppSnack(BuildContext context, String message, {IconData? icon}) {
+  // الوضع المتصل = بروفة حقيقية: ممنوع كلمة «تجريبي» في أي رسالة.
+  if (live.active) {
+    message = message
+        .replaceAll(RegExp(r'\s*[—-]\s*تجريبي'), '')
+        .replaceAll('تجريبي', '')
+        .trim();
+  }
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
@@ -461,6 +469,7 @@ class DemoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (live.active) return const SizedBox.shrink(); // مفيش شارة في الوضع المتصل
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(

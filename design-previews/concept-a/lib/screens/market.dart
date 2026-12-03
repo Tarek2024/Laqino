@@ -41,7 +41,7 @@ Future<void> _contactSeller(BuildContext context, MarketAd ad) async {
     showAppSnack(
       context,
       ad.seller == null
-          ? 'ده إعلان تجريبي — رقم البائع مش موجود في الداتا التجريبية'
+          ? 'رقم البائع مش متاح في الإعلان ده'
           : 'رقم البائع مش متاح في الإعلان ده',
       icon: Icons.chat_outlined,
     );

@@ -1,3 +1,4 @@
+import '../live.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -577,7 +578,7 @@ class _CanvasMapState extends State<_CanvasMap> {
                   color: Colors.white.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text('خريطة توضيحية — تجريبي',
+                child: Text(live.active ? 'خريطة توضيحية' : 'خريطة توضيحية — تجريبي',
                     style: t(11,
                         weight: FontWeight.w800, color: AppColors.muted)),
               ),

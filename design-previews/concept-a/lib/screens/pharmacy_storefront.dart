@@ -1,3 +1,4 @@
+import '../live.dart';
 import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -234,7 +235,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                              'مفيش منتجات معروضة هنا لسه — تجريبي',
+                              live.active ? 'مفيش منتجات معروضة هنا لسه' : 'مفيش منتجات معروضة هنا لسه — تجريبي',
                               style: caption),
                         ),
                       ],

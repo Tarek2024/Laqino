@@ -1,3 +1,4 @@
+import '../live.dart';
 import 'package:flutter/material.dart';
 import '../data.dart';
 import '../page.dart';
@@ -106,7 +107,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                              'النتائج من قائمة تجريبية لحد ما يتوصل البحث الحقيقي',
+                              live.active ? 'النتائج حسب المتاح حاليًا' : 'النتائج من قائمة تجريبية لحد ما يتوصل البحث الحقيقي',
                               style: caption),
                         ),
                       ],
