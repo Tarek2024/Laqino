@@ -203,6 +203,10 @@ class LaqinoApi {
   /// مقدم الخدمة: {providers, jobs}
   Future<Map> myServiceJobs() async => (await _call('GET', '/my/service-jobs')) as Map;
   Future<void> serviceJobAction(int id, String action, [Map? body]) => _call('POST', '/my/service-jobs/$id/$action', body ?? {});
+  // ---- استفسار عن دوا (العميل): كل صيدلية في منطقتك ترد بالسعر
+  Future<Map> createMedicineInquiry(String medicineName, int regionId, {String note = ''}) async => (await _call('POST', '/medical/inquiries', {'medicine_name': medicineName, 'region_id': regionId, 'note': note})) as Map;
+  Future<List> myMedicineInquiries() async => (await _call('GET', '/medical/inquiries')) as List;
+  Future<void> cancelMedicineInquiry(int id) => _call('POST', '/medical/inquiries/$id/cancel', {});
   Future<void> fcmRegister(String token) async { await _call('POST', '/fcm/register', {'token': token}); }
   Future<void> fcmUnregister(String token) async { await _call('POST', '/fcm/unregister', {'token': token}); }
   Future<void> logout() async { await _call('POST', '/logout'); token = null; }

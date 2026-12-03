@@ -4,6 +4,7 @@ import '../data.dart';
 import '../live.dart';
 import 'directory_live.dart';
 import 'service_requests_live.dart';
+import 'inquiries_live.dart';
 import '../theme.dart';
 import 'drug_search.dart';
 import 'pharmacy_storefront.dart';
@@ -466,6 +467,8 @@ class _PharmacyTabState extends State<PharmacyTab> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Row(children: [
               Expanded(child: TonalButton(key: const Key('open_svc_requests'), label: 'طلبات الخدمات', icon: Icons.assignment_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ServiceRequestsPage())))),
+              const SizedBox(width: 8),
+              Expanded(child: TonalButton(key: const Key('open_inquiries'), label: 'اسأل عن دوا', icon: Icons.medication_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MedicineInquiriesPage())))),
               const SizedBox(width: 8),
               Expanded(child: TonalButton(key: const Key('open_svc_jobs'), label: 'شغل الخدمات', icon: Icons.work_outline, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ServiceJobsPage())))),
             ]),
