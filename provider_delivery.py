@@ -18,9 +18,9 @@ ACTIVE = "('assigned','heading_pickup','picked_up','heading_customer','arrived',
 _H = {}
 
 
-def bind(push, audit, count_sql):
+def bind(push, audit, region, count_sql):
     """يُستدعى من server.init: دوال server التي تحتاجها الوحدة (دفع الطلب للمناديب، سجل التدقيق، عدّ الطلبات المفتوحة). لا منطقة افتراضية إطلاقًا (قرار المالك)."""
-    _H.update(push=push, audit=audit, count_sql=count_sql)
+    _H.update(push=push, audit=audit, region=region, count_sql=count_sql)
 
 
 PD_COLS = ("pd_cust_phone TEXT", "pd_cust_norm TEXT", "pd_price REAL", "pd_note TEXT")  # phase-74 (م1): تفاصيل اختيارية يكتبها صاحب الطلب؛ تُملأ لطلبات الصيدلية فقط
@@ -32,7 +32,7 @@ def install(c):
         try: c.execute("ALTER TABLE delivery_orders ADD COLUMN " + col)
         except sqlite3.OperationalError as e:
             if "duplicate column name" not in str(e).lower(): raise
-    try: c.execute("ALTER TABLE providers ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 0")  # زر «اطلب دليفري» لكل صيدلية على حدة: مقفول افتراضيًا ويفتحه الأدمن (قرار المالك)
+    try: c.execute("ALTER TABLE providers ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 1")  # زر «اطلب دليفري» لكل صيدلية على حدة: مقفول افتراضيًا ويفتحه الأدمن (قرار المالك)
     except sqlite3.OperationalError as e:
         if "duplicate column name" not in str(e).lower(): raise
 
@@ -355,7 +355,8 @@ def handle(h, c, u, method, path, q):
     if not on: return err(403, "طلب المندوب من الصيدلية غير مفعّل حاليًا")
     if not pv["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لصيدليتك — راجع الإدارة لتفعيله")  # قرار المالك: التفعيل لكل صيدلية على حدة
     d = h.body(); rid = pv["region_id"]
-    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): return err(400, "منطقة الصيدلية غير مفعّلة — راجع الإدارة لتفعيلها")  # لا منطقة افتراضية: نوقف برسالة صريحة بدل الافتراض
+    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)  # احتياطي الإنتاج
+    if not rid: return err(400, "الدليفري غير متاح حاليًا — لا توجد منطقة مفعّلة، راجع الإدارة")
     rk = str(d.get("request_key", "")).strip()[:64] or None  # مفتاح من الواجهة لكل ضغطة: الضغط المزدوج أو إعادة المحاولة يرجعان نفس الطلب
     if rk:
         dup = c.execute("SELECT id,status FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()

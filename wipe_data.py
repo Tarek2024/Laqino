@@ -40,6 +40,11 @@ def wipe(c, uploads=None, community_dir=None, log=print):
             log("cleared %s dir: %s" % (label, path))
 
 
+def activate_roots(c):
+    """بعد إعادة الزرع: الأقسام الجذرية (سوق/دليفري/طبي) تظهر فاضية بدل ما تكون مخفية (نفس ما يفعله setup_initial)؛ الخدمات تبقى مخفية."""
+    c.execute("UPDATE categories SET is_active=1 WHERE parent_id IS NULL AND section IN ('souq','delivery','medical')"); c.commit()
+
+
 def main():
     if "--yes" not in sys.argv and os.environ.get("LAQINO_WIPE_CONFIRM") != "1":
         sys.exit("أعد التشغيل مع --yes للتأكيد. هذا يمسح كل البيانات نهائيًا.")
@@ -53,6 +58,7 @@ def main():
     if os.environ.get("LAQINO_ADMIN_PHONE") and os.environ.get("LAQINO_ADMIN_PASSWORD"):
         server.init(os.environ.get("LAQINO_ADMIN_PHONE"), os.environ.get("LAQINO_ADMIN_PASSWORD"))
         print("admin account re-created from env")
+    c = server.db(); activate_roots(c); c.close()
     print("done. next: python3 setup_initial.py --region <id> --fee <f> --commission-type <t> --commission-value <v>")
 
 

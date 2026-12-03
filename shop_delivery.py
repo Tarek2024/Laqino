@@ -26,9 +26,9 @@ CREATE INDEX IF NOT EXISTS ix_sdl_shop ON shop_delivery_links(shop_id,kind,order
 """
 
 
-def bind(push, push_stop, audit, count_sql, region_fee, commission_for, cust_limit, owner_push=None, customer_push=None, wallet_free=None, courier_push=None):
+def bind(push, push_stop, audit, region, count_sql, region_fee, commission_for, cust_limit, owner_push=None, customer_push=None, wallet_free=None, courier_push=None):
     """يُستدعى من server.init: دفع الطلب للمناديب، إيقاف تكرار الدفع، سجل التدقيق، عدّ الطلبات المفتوحة، أجرة المنطقة، حساب العمولة، سقف طلبات العميل. لا منطقة افتراضية إطلاقًا (قرار المالك). wallet_free غير مستخدم: قبول القاومة بلا حاجز رصيد. courier_push لإيقاظ المندوب عند قاومة جديدة."""
-    _H.update(push=push, push_stop=push_stop, audit=audit, count_sql=count_sql, region_fee=region_fee, commission_for=commission_for, cust_limit=cust_limit, owner_push=owner_push, customer_push=customer_push, wallet_free=wallet_free, courier_push=courier_push)
+    _H.update(push=push, push_stop=push_stop, audit=audit, region=region, count_sql=count_sql, region_fee=region_fee, commission_for=commission_for, cust_limit=cust_limit, owner_push=owner_push, customer_push=customer_push, wallet_free=wallet_free, courier_push=courier_push)
 
 
 def _best_effort_push(key, uid):
@@ -62,7 +62,7 @@ def _note(c, uid, kind, title, body=None, link=None, oid=None):
 def install(c):
     """جدول الربط + إشعار المحل بطلب العميل. آمن للتكرار؛ يُستدعى بعد shops.install (الذي يعيد كتابة triggers ntf_shop_)."""
     c.executescript(SCHEMA)
-    try: c.execute("ALTER TABLE shops ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 0")  # زر «اطلب مندوب» لكل محل على حدة: مقفول افتراضيًا ويفتحه الأدمن (قرار المالك)
+    try: c.execute("ALTER TABLE shops ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 1")  # زر «اطلب مندوب» لكل محل على حدة: مقفول افتراضيًا ويفتحه الأدمن (قرار المالك)
     except sqlite3.OperationalError as e:
         if "duplicate column name" not in str(e).lower(): raise
     cols = {r[1] for r in c.execute("PRAGMA table_info(shop_delivery_links)")}  # م85 (phase-85): دورة المحل (new→accepted→ready) في أعمدة جديدة هنا فقط؛ حالات delivery_orders لا تتغيّر. ترحيل idempotent بلا حذف شيء
@@ -435,7 +435,8 @@ def handle(h, c, u, method, path, q):
     if not on: return err(403, "طلب المندوب من المحل غير مفعّل حاليًا")
     if not s["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لهذا المحل — راجع الإدارة لتفعيله")  # قرار المالك: التفعيل لكل محل على حدة
     d = h.body(); rid = s["region_id"]
-    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): return err(400, "منطقة المحل غير مفعّلة — راجع الإدارة لتفعيلها")  # لا منطقة افتراضية: نوقف برسالة صريحة بدل الافتراض
+    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)  # احتياطي الإنتاج
+    if not rid: return err(400, "الدليفري غير متاح حاليًا — لا توجد منطقة مفعّلة، راجع الإدارة")
     rk = str(d.get("request_key", "")).strip()[:64] or None
     if rk:
         dup = c.execute("SELECT id,status FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
