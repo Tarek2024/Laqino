@@ -1039,3 +1039,5 @@ body.app #homeTiles .home-config-state,body.app #homeTiles .home-state{margin:0}
 /* الهيرو: كارت واحد عريض بزوايا a19 (20) وظل خفيف — نفس الكامبينات اللي بتجيلها من /home-campaigns */
 body.app .home-promo{border-radius:20px}
 @media(min-width:768px){body.app #homeTiles{gap:14px}body.app #homeTiles .sc{padding:18px}}
+body.app .rrw{cursor:pointer}body.app .rrw .rrh{display:flex;justify-content:space-between;align-items:center}
+body.app .rre{border-inline-start-color:#c0392b}
