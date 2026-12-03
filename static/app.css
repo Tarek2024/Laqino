@@ -1058,3 +1058,6 @@ button.ntf-all-btn,.ntf-tools .ntf-all-btn{display:inline-flex;align-items:cente
 .ntf-all-btn:active{background:#f1f5fb}
 .ntf-go{display:flex;align-items:center;color:var(--muted);flex:none}
 .ntf-row:active{background:#f6f9fd}
+
+/* polish-3: إخفاء سطر الـsummary لما نموذج الدخول مفتوح (منع التكرار) */
+details.home-auth[open]>summary{display:none}
