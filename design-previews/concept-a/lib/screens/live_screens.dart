@@ -98,28 +98,86 @@ class _LiveCartPageState extends State<LiveCartPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(shop, style: t(15, weight: FontWeight.w800, color: AppColors.navy)),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             ...lines.map((l) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Row(children: [
-                    Expanded(child: Text(l.name, style: t(13, weight: FontWeight.w700))),
-                    IconButton(
-                        icon: const Icon(Icons.remove_circle_outline, size: 20),
-                        onPressed: () => cart.setQty(l.name, l.qty - 1, shopId: l.shopId)),
-                    Text('${l.qty}', style: t(14, weight: FontWeight.w800)),
-                    IconButton(
-                        icon: const Icon(Icons.add_circle_outline, size: 20),
-                        onPressed: () => cart.setQty(l.name, l.qty + 1, shopId: l.shopId)),
-                    SizedBox(width: 56, child: priceText(l.price * l.qty, size: 13)),
+                    FoodPhoto(
+                        asset: l.photo,
+                        seed: l.name,
+                        icon: l.icon,
+                        height: 64,
+                        width: 64,
+                        radius: const BorderRadius.all(
+                            Radius.circular(12))),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l.name,
+                              style: t(14, weight: FontWeight.w800)),
+                          Text(l.desc, style: caption),
+                          const SizedBox(height: 4),
+                          Text('${l.price} ج',
+                              style: t(14,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.cream,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: AppColors.orange.withValues(alpha: 0.4)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _stepBtn(Icons.add_outlined,
+                              () => cart.setQty(l.name, l.qty + 1, shopId: l.shopId)),
+                          Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text('${l.qty}',
+                                style: t(14, weight: FontWeight.w800)),
+                          ),
+                          _stepBtn(Icons.remove_outlined,
+                              () => cart.setQty(l.name, l.qty - 1, shopId: l.shopId)),
+                        ],
+                      ),
+                    ),
                   ]),
                 )),
-            const Divider(),
-            Row(children: [
-              Expanded(child: Text('إجمالي منتجات المحل', style: t(12, color: AppColors.muted))),
-              priceText(cart.shopSubtotal(shop)),
-            ]),
+            const Divider(height: 12),
+            Row(
+              children: [
+                Text('مجموع $shop', style: t(13, color: AppColors.muted)),
+                const Spacer(),
+                Text('${cart.shopSubtotal(shop)} ج',
+                    style: t(13, weight: FontWeight.w800)),
+                const SizedBox(width: 6),
+                Text('تُدفع للمحل مباشرة',
+                    style: t(11,
+                        weight: FontWeight.w700, color: AppColors.green)),
+              ],
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _stepBtn(IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 30,
+        height: 36,
+        alignment: Alignment.center,
+        child: Icon(icon, size: 18, color: AppColors.orange),
       ),
     );
   }
@@ -139,7 +197,15 @@ class _LiveCartPageState extends State<LiveCartPage> {
               child: cart.lines.isEmpty
                   ? ListView(padding: const EdgeInsets.all(16), children: [
                       const SizedBox(height: 24),
+                      const Center(
+                          child: Icon(Icons.shopping_cart_outlined,
+                              size: 64, color: AppColors.muted)),
+                      const SizedBox(height: 12),
                       Center(child: Text('السلة فاضية', style: t(16, weight: FontWeight.w800))),
+                      const SizedBox(height: 4),
+                      Center(
+                          child: Text('ضيف أكل من المطاعم — الطلب بيتبعت للسيرفر',
+                              style: t(12, color: AppColors.muted))),
                       const SizedBox(height: 18),
                       Text('طلباتي', style: t(14, weight: FontWeight.w800, color: AppColors.navy)),
                       const SizedBox(height: 8),
@@ -157,8 +223,18 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                   Expanded(
                                       child: Text('طلب #${o.id} • ${o.stops.length} محل',
                                           style: t(13, weight: FontWeight.w700))),
-                                  Text(_orderStatusLabel(o.status),
-                                      style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.cream,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(_orderStatusLabel(o.status),
+                                        style: t(12,
+                                            weight: FontWeight.w800,
+                                            color: AppColors.orange)),
+                                  ),
                                 ]),
                               ),
                             )),
@@ -166,25 +242,85 @@ class _LiveCartPageState extends State<LiveCartPage> {
                   : ListView(padding: const EdgeInsets.all(16), children: [
                       ...cart.shops.map((s) => _group(cart, s)),
                       AppCard(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('أجرة التوصيل', style: t(14, weight: FontWeight.w800)),
-                          const SizedBox(height: 4),
-                          Text(CartModel.feePendingLabel,
-                              style: t(13, weight: FontWeight.w700, color: AppColors.orange)),
-                          const SizedBox(height: 6),
-                          Text(
-                              'المندوب بيقترح الأجرة وانت بتوافق عليها. الأصناف بتدفعها للمحل مباشرة، والأجرة كاش للمندوب.',
-                              style: t(12, color: AppColors.muted, height: 1.5)),
-                        ]),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.delivery_dining_outlined,
+                                    color: AppColors.orange),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                    child: Text(
+                                        'أجرة التوصيل المقترحة من الكابتن',
+                                        style: titleSm)),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                                'المندوب بيقترح الأجرة بعد ما تبعت الطلب، وانت بتوافق عليها مرة واحدة. الأجرة بتتحدد بعد قبول المندوب.',
+                                style: t(12, color: AppColors.muted)),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Text('أجرة التوصيل',
+                                    style: t(14, weight: FontWeight.w800)),
+                                const Spacer(),
+                                Text(CartModel.feePendingLabel,
+                                    style: t(13,
+                                        weight: FontWeight.w800,
+                                        color: AppColors.orange)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      // The rule, stated plainly on the screen.
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.cream,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                              color: AppColors.orange.withValues(alpha: 0.35)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.info_outlined,
+                                color: AppColors.orange, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                  'المنتجات تُدفع للمحل مباشرة، والكاش عند الاستلام لأجرة التوصيل فقط',
+                                  style: t(13, weight: FontWeight.w800)),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _addr,
                         decoration: InputDecoration(
                           labelText: 'عنوان التسليم',
+                          prefixIcon: const Icon(
+                              Icons.location_on_outlined,
+                              color: AppColors.orange),
                           filled: true,
                           fillColor: Colors.white,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: AppColors.line)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  const BorderSide(color: AppColors.line)),
+                          focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(
+                                  color: AppColors.orange)),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -261,17 +397,21 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     if (o.fareStatus == 'proposed' && o.fee != null) {
       return AppCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('المندوب اقترح أجرة التوصيل', style: t(14, weight: FontWeight.w800)),
+          Text(
+              o.courierName != null
+                  ? 'الكابتن ${o.courierName} اقترح أجرة التوصيل'
+                  : 'المندوب اقترح أجرة التوصيل',
+              style: t(14, weight: FontWeight.w800)),
           const SizedBox(height: 6),
           priceText(o.fee!, size: 22, color: AppColors.orange),
           const SizedBox(height: 4),
-          Text('كاش للمندوب عند الاستلام. الأصناف بتدفعها للمحل.',
+          Text('كاش للمندوب عند الاستلام. الأصناف بتدفعها للمحل مباشرة.',
               style: t(12, color: AppColors.muted)),
           const SizedBox(height: 10),
           Row(children: [
             Expanded(
                 child: OrangeButton(
-                    label: 'موافق',
+                    label: 'قبول',
                     icon: Icons.check_outlined,
                     onTap: _busy
                         ? null
@@ -301,6 +441,138 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     ]));
   }
 
+  /// Timeline position derived from the server order status only —
+  /// no invented state: (done steps, active step, badge label).
+  (int, int, String) _timeline(api.CartOrder o) => switch (o.status) {
+        'searching' => (1, 1, 'بندوّر على مندوب'),
+        'assigned' => (1, 1, 'مندوب قبل الطلب'),
+        'collecting' => (2, 2, 'المندوب بيستلم من المحلات'),
+        'heading_customer' => (2, 2, 'المندوب في الطريق إليك'),
+        'arrived' => (3, 3, 'المندوب وصل عندك'),
+        'completed' => (4, -1, 'تم التوصيل'),
+        'cancelled' || 'canceled' => (0, -1, 'اتلغى'),
+        _ => (1, 1, _orderStatusLabel(o.status)),
+      };
+
+  Widget _timelineCard(api.CartOrder o) {
+    final (done, active, badge) = _timeline(o);
+    final cancelled = o.status == 'cancelled' || o.status == 'canceled';
+    final steps = [
+      ('تم تأكيد الطلب', 'طلبك اتسجّل عندنا'),
+      ('قيد التحضير', 'المحلات بتجهّز طلبك'),
+      ('الدليفري في الطريق',
+          o.courierName != null ? 'الكابتن ${o.courierName} في الطريق ليك' : 'المندوب في الطريق ليك'),
+      ('تم التوصيل', 'سلّم الكود للدليفري عند الاستلام'),
+    ];
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('حالة الطلب', style: titleMd),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: cancelled
+                      ? AppColors.red.withValues(alpha: 0.12)
+                      : o.status == 'completed'
+                          ? AppColors.greenSoft
+                          : AppColors.cream,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(badge,
+                    style: t(12,
+                        weight: FontWeight.w800,
+                        color: cancelled
+                            ? AppColors.red
+                            : o.status == 'completed'
+                                ? AppColors.green
+                                : AppColors.orange)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: done / 4,
+            backgroundColor: AppColors.line,
+            valueColor: AlwaysStoppedAnimation<Color>(
+                cancelled ? AppColors.red : AppColors.orange),
+            borderRadius: BorderRadius.circular(4),
+            minHeight: 8,
+          ),
+          const SizedBox(height: 16),
+          ...steps.asMap().entries.map((e) {
+            final i = e.key;
+            final s = e.value;
+            final isDone = i < done;
+            final isActive = i == active;
+            final last = i == steps.length - 1;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Column(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: isDone
+                            ? AppColors.green
+                            : isActive
+                                ? AppColors.orange
+                                : AppColors.line,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        isDone
+                            ? Icons.check_outlined
+                            : isActive
+                                ? Icons.restaurant_outlined
+                                : Icons.circle_outlined,
+                        color: isDone || isActive
+                            ? Colors.white
+                            : AppColors.muted,
+                        size: 15,
+                      ),
+                    ),
+                    if (!last)
+                      Container(
+                        width: 2,
+                        height: 28,
+                        color: isDone ? AppColors.green : AppColors.line,
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.$1,
+                            style: t(14,
+                                weight: FontWeight.w800,
+                                color: isDone || isActive
+                                    ? AppColors.ink
+                                    : AppColors.muted)),
+                        Text(s.$2, style: caption),
+                        const SizedBox(height: 14),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final o = _o;
@@ -314,32 +586,134 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
               : ListView(padding: const EdgeInsets.all(16), children: [
                   if (_err != null) Text(_err!, style: t(12, color: AppColors.red)),
                   if (!done && o.deliveryCode != null)
-                    AppCard(
-                        child: Column(children: [
-                      Text('كود التسليم (قوله للمندوب عند الاستلام)', style: t(12, color: AppColors.muted)),
-                      const SizedBox(height: 6),
-                      Text(o.deliveryCode!, style: t(30, weight: FontWeight.w900, color: AppColors.navy)),
-                    ])),
-                  const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: AppColors.navy,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        children: [
+                          Text('كود الاستلام',
+                              style: t(13,
+                                  weight: FontWeight.w700,
+                                  color: Colors.white70)),
+                          const SizedBox(height: 6),
+                          Text(o.deliveryCode!,
+                              style: t(36,
+                                  weight: FontWeight.w900,
+                                  color: Colors.white)),
+                          const SizedBox(height: 4),
+                          Text('شارك الكود مع الدليفري عند الاستلام',
+                              style: t(12,
+                                  weight: FontWeight.w600,
+                                  color: Colors.white70)),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  _timelineCard(o),
+                  const SizedBox(height: 12),
+                  if (o.dropoffText != null && o.dropoffText!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: AppCard(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.location_on_outlined,
+                                color: AppColors.orange),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('التوصيل إلى', style: caption),
+                                  Text(o.dropoffText!, style: bodyBold),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (o.courierName != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: AppCard(
-                          child: Row(children: [
-                        const IconTile(
-                            icon: Icons.delivery_dining_outlined,
-                            from: AppColors.orange,
-                            to: AppColors.orangeDark,
-                            size: 48),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(o.courierName!, style: t(14, weight: FontWeight.w800)),
-                            if (o.courierPhone != null)
-                              Text(o.courierPhone!, style: t(12, color: AppColors.muted)),
-                          ]),
+                          child: Column(children: [
+                        Row(children: [
+                          const IconTile(
+                              icon: Icons.delivery_dining_outlined,
+                              from: AppColors.orange,
+                              to: AppColors.orangeDark,
+                              size: 48),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(o.courierName!,
+                                      style: t(14, weight: FontWeight.w800)),
+                                  if (o.courierPhone != null)
+                                    Text(o.courierPhone!,
+                                        style: t(12, color: AppColors.muted)),
+                                ]),
+                          ),
+                          Text('المندوب',
+                              style: t(12,
+                                  weight: FontWeight.w700,
+                                  color: AppColors.muted)),
+                        ]),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SizedBox(
+                                height: 46,
+                                child: FilledButton.icon(
+                                  onPressed: () => showAppSnack(
+                                      context,
+                                      'جاري فتح واتساب مع الكابتن...',
+                                      icon: Icons.chat_outlined),
+                                  icon: const Icon(Icons.chat_outlined, size: 18),
+                                  label: Text('واتساب',
+                                      style: t(14,
+                                          weight: FontWeight.w800,
+                                          color: Colors.white)),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.green,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: SizedBox(
+                                height: 46,
+                                child: FilledButton.tonalIcon(
+                                  onPressed: () => showAppSnack(
+                                      context, 'جاري الاتصال بالكابتن...',
+                                      icon: Icons.call_outlined),
+                                  icon: const Icon(Icons.call_outlined, size: 18),
+                                  label: Text('اتصال',
+                                      style: t(14,
+                                          weight: FontWeight.w800,
+                                          color: AppColors.navy)),
+                                  style: FilledButton.styleFrom(
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        Text('المندوب', style: t(12, weight: FontWeight.w700, color: AppColors.muted)),
                       ])),
                     ),
                   _fareCard(o),
@@ -354,7 +728,17 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
                           Expanded(child: Text(s.shopName, style: t(14, weight: FontWeight.w800))),
-                          Text(st.label, style: t(12, weight: FontWeight.w800, color: st.color)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: st.color.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(st.label,
+                                style: t(12,
+                                    weight: FontWeight.w800, color: st.color)),
+                          ),
                         ]),
                         if (!done && s.stopStatus == 'new') ...[
                           const SizedBox(height: 4),
@@ -372,6 +756,71 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                       ])),
                     );
                   }),
+                  const SizedBox(height: 8),
+                  // Order summary — COD is the captain's fee only;
+                  // products are paid to the shops directly.
+                  AppCard(
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('منتجات', style: t(14, color: AppColors.ink)),
+                                  Text('تُدفع للمحل مباشرة',
+                                      style: t(11,
+                                          weight: FontWeight.w700,
+                                          color: AppColors.green)),
+                                ],
+                              ),
+                            ),
+                            priceText(o.itemsTotal, size: 14),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                  child: Text('أجرة التوصيل',
+                                      style: t(14, color: AppColors.ink))),
+                              if (o.fareStatus == 'approved' && o.fee != null)
+                                priceText(o.fee!, size: 14)
+                              else
+                                Text(CartModel.feePendingLabel,
+                                    style: t(13,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.muted)),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                              'المنتجات تُدفع للمحل مباشرة، والكاش عند الاستلام لأجرة التوصيل فقط',
+                              style: t(11, color: AppColors.muted)),
+                        ),
+                        const Divider(height: 20),
+                        Row(
+                          children: [
+                            Text('الكاش عند الاستلام',
+                                style: t(14, weight: FontWeight.w800)),
+                            const Spacer(),
+                            if (o.fareStatus == 'approved' && o.fee != null)
+                              priceText(o.fee!,
+                                  size: 16, color: AppColors.orange)
+                            else
+                              Text(CartModel.feePendingLabel,
+                                  style: t(13,
+                                      weight: FontWeight.w800,
+                                      color: AppColors.muted)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   if (!done && (o.status == 'searching' || o.status == 'assigned'))
                     OutlinedButton(

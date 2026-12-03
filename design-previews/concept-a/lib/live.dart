@@ -126,8 +126,13 @@ class Live extends ChangeNotifier {
       for (final l in ls)
         () {
           final c = _adColors[i++ % _adColors.length];
+          // Server fields only: title, category, price, seller,
+          // description, images. No area/region name comes back, so
+          // `area` stays empty and the UI shows the seller instead.
           return MarketAd(l.title, names[l.categoryId] ?? 'أخرى', (l.price ?? 0).round(),
-              l.seller, Icons.sell_outlined, c.$1, c.$2,
+              '', Icons.sell_outlined, c.$1, c.$2,
+              seller: l.seller,
+              desc: l.description.isEmpty ? null : l.description,
               photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
         }()
     ];

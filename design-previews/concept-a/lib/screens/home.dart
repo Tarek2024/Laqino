@@ -209,6 +209,9 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Widget _skeletonList() {
+    // Live mode has no banner carousel or category tiles, so the
+    // skeleton shows only the parts that exist in live mode.
+    final demo = !live.active;
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -236,20 +239,22 @@ class _HomeTabState extends State<HomeTab> {
           child: SkeletonBox(height: 52),
         ),
         const SizedBox(height: 16),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: SkeletonBox(height: 172, radius: 16),
-        ),
-        const SizedBox(height: 20),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(
-                5, (_) => const SkeletonBox(height: 64, width: 64)),
+        if (demo) ...[
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: SkeletonBox(height: 172, radius: 16),
           ),
-        ),
-        const SizedBox(height: 20),
+          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(
+                  5, (_) => const SkeletonBox(height: 64, width: 64)),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: SkeletonBox(height: 200),
@@ -535,46 +540,70 @@ class _HomeTabState extends State<HomeTab> {
         ),
         ], // end demo categories
         const SizedBox(height: 8),
-        // Today's offers: horizontal photo cards.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SectionHeader(
-              title: 'عروض اليوم',
-              action: 'عرض الكل',
-              onAction: () => onGoToTab(1)),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 206,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
+        // Live mode has no offers (the server returns no discounts),
+        // so the first section is just the shops list. When the server
+        // returns no shops at all, show an honest empty state instead
+        // of two empty carousels.
+        if (live.active && restaurants.isEmpty)
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: restaurants.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => _offerCard(context, restaurants[i], cart),
-          ),
-        ),
-        const SizedBox(height: 20),
-        // Nearest restaurants.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SectionHeader(
-              title: 'الأقرب إليك',
-              action: 'عرض الكل',
-              onAction: () => onGoToTab(1)),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 216,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
+            child: AppCard(
+              child: Row(
+                children: [
+                  const Icon(Icons.store_outlined,
+                      color: AppColors.muted, size: 26),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                        'مفيش محلات متاحة دلوقتي — اسحب لتحت عشان تحدّث القايمة',
+                        style: caption),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else ...[
+          // Today's offers: horizontal photo cards.
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _nearest.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) =>
-                _restaurantCard(context, _nearest[i], cart),
+            child: SectionHeader(
+                title: live.active ? 'المطاعم' : 'عروض اليوم',
+                action: 'عرض الكل',
+                onAction: () => onGoToTab(1)),
           ),
-        ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 206,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: restaurants.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (_, i) => _offerCard(context, restaurants[i], cart),
+            ),
+          ),
+          const SizedBox(height: 20),
+          // Nearest restaurants.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SectionHeader(
+                title: 'الأقرب إليك',
+                action: 'عرض الكل',
+                onAction: () => onGoToTab(1)),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 216,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: _nearest.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (_, i) =>
+                  _restaurantCard(context, _nearest[i], cart),
+            ),
+          ),
+        ],
         const SizedBox(height: 110), // room for floating nav + cart bar
       ],
     );

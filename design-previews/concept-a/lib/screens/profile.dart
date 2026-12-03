@@ -119,8 +119,6 @@ class _ProfileTabState extends State<ProfileTab> {
               Row(
                 children: [
                   _stat(live.active ? '${live.orderCount ?? 0}' : '24', 'طلب'),
-                  _stat(live.active ? '—' : '350', 'نقطة'),
-                  _stat(live.active ? '—' : '4.8', 'تقييمك'),
                 ],
               ),
             ],

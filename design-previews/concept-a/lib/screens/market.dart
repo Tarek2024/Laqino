@@ -171,55 +171,81 @@ class _MarketTabState extends State<MarketTab> {
                     ],
                   ),
                   const SizedBox(height: 4),
+                  // Live listings: seller + category (real server
+                  // fields). No area/time comes back — the old
+                  // "منذ ساعتين" was invented, so it is gone in live.
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 14, color: AppColors.muted),
-                      Text(ad.area, style: caption),
-                      const SizedBox(width: 12),
-                      const Icon(Icons.access_time_outlined,
-                          size: 14, color: AppColors.muted),
-                      Text('منذ ساعتين', style: caption),
+                      Icon(
+                          ad.seller != null
+                              ? Icons.person_outlined
+                              : Icons.location_on_outlined,
+                          size: 14,
+                          color: AppColors.muted),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                            ad.seller != null
+                                ? 'البائع: ${ad.seller} • ${ad.cat}'
+                                : '${ad.area} • ${ad.cat}',
+                            style: caption,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text('حالة ممتازة، استخدام خفيف. المعاينة في ${ad.area} والتواصل واتساب في أي وقت.',
-                      style: body),
+                  // Server description when the listing has one;
+                  // nothing invented when it does not.
+                  if (ad.seller != null && ad.desc != null) ...[
+                    const SizedBox(height: 6),
+                    Text(ad.desc!, style: body),
+                  ] else if (ad.seller == null) ...[
+                    const SizedBox(height: 6),
+                    Text('حالة ممتازة، استخدام خفيف. المعاينة في ${ad.area} والتواصل واتساب في أي وقت.',
+                        style: body),
+                  ],
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OrangeButton(
-                          label: 'عرض التفاصيل الكاملة',
-                          height: 48,
+                  if (ad.seller != null)
+                    OrangeButton(
+                      label: 'تواصل واتساب مع البائع',
+                      icon: Icons.chat_outlined,
+                      color: AppColors.green,
+                      height: 48,
+                      onTap: () {
+                        Navigator.of(sheetCtx).pop();
+                        showAppSnack(context, 'جاري فتح واتساب مع البائع...',
+                            icon: Icons.chat_outlined);
+                      },
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OrangeButton(
+                            label: 'عرض التفاصيل الكاملة',
+                            height: 48,
+                            onTap: () {
+                              Navigator.of(sheetCtx).pop();
+                              Navigator.of(context).push(MaterialPageRoute(
+                                  builder: (_) =>
+                                      ProductPage(ad: ad, cart: widget.cart)));
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        TonalButton(
+                          label: 'أضف للسلة',
+                          icon: Icons.shopping_cart_outlined,
                           onTap: () {
+                            widget.cart.addAd(ad);
                             Navigator.of(sheetCtx).pop();
-                            Navigator.of(context).push(MaterialPageRoute(
-                                builder: (_) =>
-                                    ProductPage(ad: ad, cart: widget.cart)));
+                            showAppSnack(
+                                context, 'تمت إضافة "${ad.title}" للسلة',
+                                icon: Icons.shopping_cart_outlined);
                           },
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      TonalButton(
-                        label: 'أضف للسلة',
-                        icon: Icons.shopping_cart_outlined,
-                        onTap: () {
-                          if (live.active) {
-                            Navigator.of(sheetCtx).pop();
-                            showAppSnack(context, 'إعلانات السوق بتتواصل فيها مع البائع، مش بتتضاف للسلة',
-                                icon: Icons.info_outline);
-                            return;
-                          }
-                          widget.cart.addAd(ad);
-                          Navigator.of(sheetCtx).pop();
-                          showAppSnack(
-                              context, 'تمت إضافة "${ad.title}" للسلة',
-                              icon: Icons.shopping_cart_outlined);
-                        },
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                   const SizedBox(height: 8),
                 ],
               ),
@@ -252,12 +278,21 @@ class _MarketTabState extends State<MarketTab> {
   }
 
   Widget _shopsList() {
+    // Live mode: the shops tab shows the server's real shops
+    // (loaded by live.loadShops), not the demo directory below.
+    final shops = live.active
+        ? restaurants
+            .map((r) => Shop(r.name, r.type, r.region, r.address,
+                r.itemCount, r.icon, r.from, r.to,
+                open: r.open, coverImage: r.coverImage))
+            .toList()
+        : marketShops;
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
-      itemCount: marketShops.length,
+      itemCount: shops.length,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (_, i) {
-        final shop = marketShops[i];
+        final shop = shops[i];
         return AppCard(
           onTap: () => showAppSnack(context, 'جاري فتح "${shop.name}"...',
               icon: Icons.store_outlined),
@@ -349,7 +384,10 @@ class _MarketTabState extends State<MarketTab> {
                             style: t(22,
                                 weight: FontWeight.w800, color: Colors.white)),
                         const SizedBox(height: 4),
-                        Text('128 إعلان في منطقتك',
+                        Text(
+                            live.active
+                                ? '${marketAds.length} إعلان'
+                                : '128 إعلان في منطقتك',
                             style: t(13,
                                 weight: FontWeight.w600,
                                 color: Colors.white70)),
@@ -358,7 +396,10 @@ class _MarketTabState extends State<MarketTab> {
                   ),
                   FilledButton.icon(
                     onPressed: () => showAppSnack(
-                        context, 'أضف إعلانك الجديد — صوّر المنتج واكتب سعره',
+                        context,
+                        live.active
+                            ? 'إضافة الإعلانات لسه مش متوفرة من التطبيق — ضيف إعلانك من موقع لقينو'
+                            : 'أضف إعلانك الجديد — صوّر المنتج واكتب سعره',
                         icon: Icons.add_outlined),
                     icon: const Icon(Icons.add_outlined, size: 18),
                     label: Text('أضف إعلان جديد',
@@ -617,13 +658,27 @@ class _MarketTabState extends State<MarketTab> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis),
                                     const SizedBox(height: 2),
+                                    // Live listings carry the seller
+                                    // name (no area comes back from the
+                                    // server); preview ads show the area.
                                     Row(
                                       children: [
-                                        const Icon(
-                                            Icons.location_on_outlined,
+                                        Icon(
+                                            ad.seller != null
+                                                ? Icons.person_outlined
+                                                : Icons.location_on_outlined,
                                             size: 12,
                                             color: AppColors.muted),
-                                        Text(ad.area, style: caption),
+                                        const SizedBox(width: 2),
+                                        Expanded(
+                                          child: Text(
+                                              ad.seller != null
+                                                  ? 'البائع: ${ad.seller}'
+                                                  : ad.area,
+                                              style: caption,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis),
+                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 4),
@@ -729,28 +784,44 @@ class ProductPage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
+                // Live: seller + category (real server fields).
+                // The "منذ ساعتين" / views row was invented — gone live.
                 Row(
                   children: [
-                    const Icon(Icons.location_on_outlined,
-                        size: 14, color: AppColors.muted),
-                    Text(ad.area, style: caption),
-                    const SizedBox(width: 12),
-                    const Icon(Icons.access_time_outlined,
-                        size: 14, color: AppColors.muted),
-                    Text('منذ ساعتين', style: caption),
-                    const SizedBox(width: 12),
-                    const Icon(Icons.visibility_outlined,
-                        size: 14, color: AppColors.muted),
-                    Text('1,240 مشاهدة', style: caption),
+                    Icon(
+                        ad.seller != null
+                            ? Icons.person_outlined
+                            : Icons.location_on_outlined,
+                        size: 14,
+                        color: AppColors.muted),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                          ad.seller != null
+                              ? 'البائع: ${ad.seller} • ${ad.cat}'
+                              : ad.area,
+                          style: caption,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Text('تفاصيل الإعلان', style: titleMd),
-                const SizedBox(height: 8),
-                Text(
-                  'حالة ممتازة، استخدام خفيف، السعر قابل للتفاوض البسيط. المعاينة في ${ad.area} والتواصل واتساب في أي وقت. البائع موثّق من لاقينو.',
-                  style: body,
-                ),
+                // Server description when the listing has one; the
+                // hardcoded demo paragraph stays preview-only.
+                if (ad.seller != null && ad.desc != null) ...[
+                  const SizedBox(height: 16),
+                  Text('تفاصيل الإعلان', style: titleMd),
+                  const SizedBox(height: 8),
+                  Text(ad.desc!, style: body),
+                ] else if (ad.seller == null) ...[
+                  const SizedBox(height: 16),
+                  Text('تفاصيل الإعلان', style: titleMd),
+                  const SizedBox(height: 8),
+                  Text(
+                    'حالة ممتازة، استخدام خفيف، السعر قابل للتفاوض البسيط. المعاينة في ${ad.area} والتواصل واتساب في أي وقت. البائع موثّق من لاقينو.',
+                    style: body,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 AppCard(
                   child: Row(
@@ -770,30 +841,38 @@ class ProductPage extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('أحمد م. — بائع موثّق', style: titleSm),
-                            Row(
-                              children: [
-                                const Icon(Icons.star_outlined,
-                                    size: 13, color: AppColors.amber),
-                                Text(' 4.8 • 36 عملية ناجحة',
-                                    style: caption),
-                              ],
-                            ),
+                            // Live: the seller name from the server
+                            // only — no invented rating or "موثّق" claim.
+                            Text(
+                                ad.seller != null
+                                    ? ad.seller!
+                                    : 'أحمد م. — بائع موثّق',
+                                style: titleSm),
+                            if (ad.seller == null)
+                              Row(
+                                children: [
+                                  const Icon(Icons.star_outlined,
+                                      size: 13, color: AppColors.amber),
+                                  Text(' 4.8 • 36 عملية ناجحة',
+                                      style: caption),
+                                ],
+                              ),
                           ],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppColors.greenSoft,
-                          borderRadius: BorderRadius.circular(8),
+                      if (ad.seller == null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.greenSoft,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text('موثّق',
+                              style: t(11,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.green)),
                         ),
-                        child: Text('موثّق',
-                            style: t(11,
-                                weight: FontWeight.w800,
-                                color: AppColors.green)),
-                      ),
                     ],
                   ),
                 ),
@@ -801,21 +880,27 @@ class ProductPage extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: OrangeButton(
-                        label: 'أضف للسلة',
-                        icon: Icons.shopping_cart_outlined,
-                        onTap: () {
-                          if (live.active) {
-                            showAppSnack(context, 'إعلانات السوق بتتواصل فيها مع البائع، مش بتتضاف للسلة',
-                                icon: Icons.info_outline);
-                            return;
-                          }
-                          cart.addAd(ad);
-                          showAppSnack(
-                              context, 'تمت إضافة "${ad.title}" للسلة',
-                              icon: Icons.shopping_cart_outlined);
-                        },
-                      ),
+                      // Live: market listings are sold by contacting
+                      // the seller, never through the cart.
+                      child: ad.seller != null
+                          ? OrangeButton(
+                              label: 'تواصل مع البائع',
+                              icon: Icons.chat_outlined,
+                              color: AppColors.green,
+                              onTap: () => showAppSnack(
+                                  context, 'جاري فتح واتساب مع البائع...',
+                                  icon: Icons.chat_outlined),
+                            )
+                          : OrangeButton(
+                              label: 'أضف للسلة',
+                              icon: Icons.shopping_cart_outlined,
+                              onTap: () {
+                                cart.addAd(ad);
+                                showAppSnack(
+                                    context, 'تمت إضافة "${ad.title}" للسلة',
+                                    icon: Icons.shopping_cart_outlined);
+                              },
+                            ),
                     ),
                     const SizedBox(width: 10),
                     Material(

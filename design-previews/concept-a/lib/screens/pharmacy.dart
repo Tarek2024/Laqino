@@ -79,10 +79,34 @@ class _PharmacyTabState extends State<PharmacyTab> {
     return [
       for (final rx in live.prescriptions) ...[
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
-          child: Text('روشتة #${rx.id} — ${_stageLabels[rx.stage] ?? rx.stage}',
-              style: t(12, weight: FontWeight.w700, color: AppColors.muted)),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+          child: Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.navy,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text('روشتة #${rx.id}',
+                    style: t(12,
+                        weight: FontWeight.w800, color: Colors.white)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(_stageLabels[rx.stage] ?? rx.stage,
+                    style: t(12,
+                        weight: FontWeight.w800, color: AppColors.navy)),
+              ),
+            ],
+          ),
         ),
+        if (rx.note.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+            child: Text(rx.note, style: caption),
+          ),
         if (rx.offers.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -195,39 +219,67 @@ class _PharmacyTabState extends State<PharmacyTab> {
                   style:
                       t(13, weight: FontWeight.w600, color: AppColors.muted)),
               const SizedBox(height: 14),
-              Container(
-                height: 46,
-                decoration: BoxDecoration(
-                  color: Colors.white,
+              // Drug search is NOT connected yet (demo in both modes):
+              // in live mode it carries a visible "ديمو" badge and an
+              // honest tap message instead of pretending to search.
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: live.active
+                      ? () => showAppSnack(context,
+                          'البحث عن دواء لسه مش متوصل — هيتوصل في الدفعة الجاية',
+                          icon: Icons.search_outlined)
+                      : null,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.line),
-                ),
-                child: Row(
-                  children: [
-                    const SizedBox(width: 12),
-                    const Icon(Icons.search_outlined,
-                        color: AppColors.orange),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text('ابحث عن دواء أو صيدلية...',
-                          style: t(13, color: AppColors.muted)),
+                  child: Container(
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.line),
                     ),
-                    Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => showAppSnack(
-                            context, 'فلاتر البحث — قريبًا',
-                            icon: Icons.tune_outlined),
-                        borderRadius: BorderRadius.circular(10),
-                        child: const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Icon(Icons.tune_outlined,
-                              color: AppColors.orange, size: 22),
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 12),
+                        const Icon(Icons.search_outlined,
+                            color: AppColors.orange),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('ابحث عن دواء أو صيدلية...',
+                              style: t(13, color: AppColors.muted)),
                         ),
-                      ),
+                        if (live.active)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color:
+                                  AppColors.amber.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text('ديمو',
+                                style: t(11,
+                                    weight: FontWeight.w800,
+                                    color: const Color(0xFFB45309))),
+                          ),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () => showAppSnack(
+                                context, 'فلاتر البحث — قريبًا',
+                                icon: Icons.tune_outlined),
+                            borderRadius: BorderRadius.circular(10),
+                            child: const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: Icon(Icons.tune_outlined,
+                                  color: AppColors.orange, size: 22),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                  ],
+                  ),
                 ),
               ),
             ],

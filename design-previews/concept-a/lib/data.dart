@@ -79,8 +79,12 @@ class MarketAd {
   final Color to;
   final String? badge;
   final String? photo;
+  // Live listings only (server fields): seller name + description.
+  // Preview ads leave these null and use `area` instead.
+  final String? seller;
+  final String? desc;
   const MarketAd(this.title, this.cat, this.price, this.area, this.icon,
-      this.from, this.to, {this.badge, this.photo});
+      this.from, this.to, {this.badge, this.photo, this.seller, this.desc});
 }
 
 /// Server fields only (laqino_api contract): name, type, region, address,
