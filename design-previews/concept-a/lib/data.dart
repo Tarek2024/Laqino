@@ -34,17 +34,6 @@ typedef ApiCartLine = api.CartLine;
 typedef ApiCartOrder = api.CartOrder;
 typedef ApiCartStop = api.CartStop;
 
-/// Preview vs connected mode (single source of truth).
-/// False = preview/mock mode (demo data, menu category tabs visible).
-/// Ahmed's binding sets this true in connected mode (real server,
-/// which has no menu categories) and the tabs hide.
-abstract final class AppConfig {
-  /// True when the app is built with an API base URL (--dart-define=API_BASE),
-  /// i.e. Ahmed's connected binding; preview builds leave API_BASE empty.
-  static const bool connectedMode =
-      String.fromEnvironment('API_BASE', defaultValue: '') != '';
-}
-
 class MenuItem {
   final String name;
   final String description;
