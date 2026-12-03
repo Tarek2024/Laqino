@@ -45,7 +45,7 @@
           var norm = latin(core);
           for (var i = 0; i < pats.length && hit === null; i++) {
             var m = pats[i].re.exec(core) || pats[i].re.exec(norm);
-            if (m) { var k = 0; hit = pats[i].en.replace(/\{\}/g, function () { return latin(m[++k] || ''); }); }
+            if (m) { var k = 0; hit = pats[i].en.replace(/\{\}/g, function () { var g = m[++k] || ''; return HAS_AR.test(g) ? tr(g) : latin(g); }); }
           }
           // ثلاث محاولات خفيفة: نص فيه أسطر، أو سطر واحد مترجم
           if (hit === null && core.indexOf('\n') > -1) {
@@ -92,7 +92,8 @@
   function walk(node) {
     if (!node) return;
     if (node.nodeType === 3) { if (!(node.parentNode && SKIP[node.parentNode.nodeName])) doText(node); return; }
-    if (node.nodeType !== 1 || SKIP[node.nodeName]) return;
+    if (node.nodeType !== 1) return;
+    if (SKIP[node.nodeName]) { if (node.nodeName === 'TEXTAREA') doAttrs(node); return; }
     if (node.hasAttribute && node.hasAttribute('data-no-i18n')) return;
     doAttrs(node);
     for (var c = node.firstChild; c; c = c.nextSibling) walk(c);

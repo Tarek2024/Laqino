@@ -50,7 +50,7 @@
   function label() {
     var en = L().lang === 'en', dk = T().get() === 'dark';
     [].forEach.call(document.querySelectorAll('.lq-lang'), function (b) {
-      b.textContent = en ? 'ع' : 'EN'; b.setAttribute('aria-label', en ? 'التبديل إلى العربية' : 'Switch to English'); b.title = b.getAttribute('aria-label');
+      b.textContent = en ? 'ع' : 'EN'; b.setAttribute('aria-label', en ? 'Switch to Arabic' : 'Switch to English'); b.title = b.getAttribute('aria-label');
     });
     [].forEach.call(document.querySelectorAll('.lq-theme'), function (b) {
       b.innerHTML = dk ? SUN : MOON; var t = dk ? (en ? 'Light mode' : 'الوضع الفاتح') : (en ? 'Dark mode' : 'الوضع الداكن');
