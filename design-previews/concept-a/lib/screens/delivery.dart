@@ -148,10 +148,12 @@ class _DeliveryPageState extends State<DeliveryPage> {
   /// map camera), matching what a tap at the same spot would set.
   void _onPinDrag(PointerMoveEvent e) {
     if (!_pinDragging) return;
-    final box = _mapKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final local = box.globalToLocal(e.position);
-    _setPin(_mapCtl.camera.screenOffsetToLatLng(local));
+    // Move by the finger's delta from the pin's CURRENT screen position.
+    // (Converting the absolute finger position made the pin jump by the
+    // marker's anchor offset, and at high zoom that offset is a big jump.)
+    final cam = _mapCtl.camera;
+    final cur = cam.latLngToScreenOffset(_pin);
+    _setPin(cam.screenOffsetToLatLng(cur + e.delta));
   }
 
   /// GPS button: a fresh location attempt; on failure the map stays
@@ -262,6 +264,9 @@ class _DeliveryPageState extends State<DeliveryPage> {
                                         ~InteractiveFlag.rotate,
                               ),
                               onTap: (_, point) => _setPin(point),
+                              // keep _zoom = the real camera zoom (pinch/scroll
+                              // changed it but _zoom stayed stale before)
+                              onPositionChanged: (cam, _) => _zoom = cam.zoom,
                             ),
                             children: [
                               TileLayer(
@@ -301,10 +306,12 @@ class _DeliveryPageState extends State<DeliveryPage> {
                                 left: 10,
                                 bottom: 10,
                                 child: _ZoomButtons(
-                                  onZoomIn: () =>
-                                      _mapCtl.move(_pin, _zoom + 1),
-                                  onZoomOut: () =>
-                                      _mapCtl.move(_pin, _zoom - 1),
+                                  onZoomIn: () => _mapCtl.move(
+                                      _mapCtl.camera.center,
+                                      (_mapCtl.camera.zoom + 1).clamp(5, 18)),
+                                  onZoomOut: () => _mapCtl.move(
+                                      _mapCtl.camera.center,
+                                      (_mapCtl.camera.zoom - 1).clamp(5, 18)),
                                 ),
                               ),
                             ],

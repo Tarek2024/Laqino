@@ -116,6 +116,11 @@ class _RootShellState extends State<RootShell> {
     // Preview deep links (dev only): ?skipLogin=1&tab=2&page=cart&demo=1
     final qp = Uri.base.queryParameters;
     if (qp['skipLogin'] == '1') _loggedIn = true;
+    // جلسة اتسترجعت في live.init (توكن محفوظ + /me نجح) → ندخل على طول من غير شاشة الدخول
+    if (live.active && live.client.token != null) {
+      _loggedIn = true;
+      _regionGate = !live.hasRegion;
+    }
     final tab = int.tryParse(qp['tab'] ?? '');
     if (tab != null && tab >= 0 && tab <= 4) _tab = tab;
     final page = qp['page'];
