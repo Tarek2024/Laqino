@@ -184,6 +184,10 @@ class LaqinoApi {
       }).then((r) => r as Map);
 
   /// Pharmacy application: display name + active region (+ optional address).
+  /// a12: reveal a listing seller's phone (rate-limited on the server,
+  /// 30 reveals/hour): returns {seller, phone}.
+  Future<Map> listingContact(int id) => _call('GET', '/listings/$id/contact').then((r) => r as Map);
+
   Future<Map> providerApply({required String nameAr, required int regionId, String? address}) =>
       _call('POST', '/providers/apply', {
         'name_ar': nameAr,

@@ -251,6 +251,7 @@ class Live extends ChangeNotifier {
           return MarketAd(l.title, names[l.categoryId] ?? 'أخرى', (l.price ?? 0).round(),
               '', Icons.sell_outlined, c.$1, c.$2,
               seller: l.seller,
+              listingId: l.id,
               desc: l.description.isEmpty ? null : l.description,
               photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
         }()

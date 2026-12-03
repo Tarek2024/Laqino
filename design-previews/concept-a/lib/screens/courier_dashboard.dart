@@ -671,7 +671,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => setState(() => _tab = index),
+        onTap: () {
+          setState(() => _tab = index);
+          // في الوضع الحي: تبديل التبويب بيعمل تحديث من السيرفر (مفيش polling).
+          if (_liveMode) _refreshLive();
+        },
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
