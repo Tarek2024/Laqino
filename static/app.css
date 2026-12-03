@@ -1041,3 +1041,20 @@ body.app .home-promo{border-radius:20px}
 @media(min-width:768px){body.app #homeTiles{gap:14px}body.app #homeTiles .sc{padding:18px}}
 body.app .rrw{cursor:pointer}body.app .rrw .rrh{display:flex;justify-content:space-between;align-items:center}
 body.app .rre{border-inline-start-color:#c0392b}
+
+/* ---- task/polish-2: توازن كروت الخدمات + عناصر الحساب + الإشعارات ---- */
+.msgrid>*:last-child:nth-child(odd){grid-column:1/-1}
+.home-hub-head[hidden],#homeTiles[hidden]{display:none!important}
+.acct-logout{display:block;width:100%;min-height:46px;margin:4px 0 10px;border:1px solid var(--line)!important;border-radius:12px;background:#fff!important;color:var(--navy)!important;box-shadow:none!important;font:inherit;font-weight:800;cursor:pointer}
+.acct-logout:active{background:#f1f5fb}
+.acct-links{display:grid;gap:0;margin:6px 0 10px;border-top:1px solid var(--line)}
+.card .acct-item,.acct-guest .acct-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;padding:0 4px;background:transparent!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;font:inherit;font-weight:700;text-align:right;text-decoration:none;cursor:pointer}
+.acct-item:active{background:#f4f7fb}
+.acct-item .i{width:18px;height:18px;color:var(--muted);flex:none}
+.card .acct-item.danger,.acct-guest .acct-item.danger{color:#c0392b!important}
+.acct-guest b{display:block;margin-bottom:4px}
+.acct-guest-note{display:block;margin-top:10px;color:var(--muted);font-size:.82rem;line-height:1.6}
+button.ntf-all-btn,.ntf-tools .ntf-all-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border:1px solid var(--line)!important;border-radius:12px;background:#fff!important;color:var(--navy)!important;box-shadow:none!important;font:inherit;font-weight:800;font-size:.88rem;cursor:pointer}
+.ntf-all-btn:active{background:#f1f5fb}
+.ntf-go{display:flex;align-items:center;color:var(--muted);flex:none}
+.ntf-row:active{background:#f6f9fd}
