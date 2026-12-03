@@ -1,0 +1,1825 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../data.dart';
+import '../live.dart';
+import '../page.dart';
+import '../theme.dart';
+
+/// لوحة المحل — شاشة صاحب المحل.
+/// a13 (ديمو) + phase 2 wiring: لو الحساب مسجل دخول ومالك محل معتمد، اللوحة
+/// بتشتغل على الـ endpoints الحقيقية (فتح/قفل، أقسام ومنتجات المنيو برفع
+/// صور عبر POST /api/files، ترتيب المنيو، لوجو/غلاف، قبول وتجهيز الطلبات).
+/// غير كده بتعرض بيانات تجريبية بشارة «تجريبي» زي باقي الشاشات.
+/// التوصيل لكل محل بيفتحه الأدمن (قرار المالك) — السويتش هنا للعرض فقط في
+/// الوضع الحقيقي. مفيش نجوم خالص. مفيش كيلومترات.
+class ShopDashboardScreen extends StatefulWidget {
+  /// '': عادي | 'error': حالة الخطأ | 'empty': قوائم فاضية (ديمو فقط).
+  final String demoState;
+  const ShopDashboardScreen({super.key, this.demoState = ''});
+
+  @override
+  State<ShopDashboardScreen> createState() => _ShopDashboardScreenState();
+}
+
+typedef _ShopProduct = ({String id, String name, int price, String? image});
+typedef _ShopCategory = ({String name, int? liveId, List<_ShopProduct> products});
+typedef _ShopOrder = ({
+  String id,
+  String customer,
+  String items,
+  int total,
+  OrderStatus status,
+});
+
+class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
+  bool _loading = true;
+  bool _loadError = false;
+  bool _firstLoad = true;
+  int _tab = 0; // 0 = المحل، 1 = المنيو، 2 = الطلبات
+  int _shopIndex = 0;
+
+  // حالة كل محل: الفتح/القفل + التوصيل.
+  List<bool> _openStates = [true, false];
+  List<bool> _deliveryStates = [false, false];
+
+  List<List<_ShopCategory>> _menus = [];
+  List<List<_ShopOrder>> _ordersByShop = [];
+  int _nextProductId = 100;
+  String? _confirmDeleteId;
+
+  // ---- phase-2 live state
+  bool _liveMode = false;
+  String? _liveNote;
+  bool _busy = false;
+  List<Restaurant> _liveShops = [];
+  List<int> _liveShopIds = [];
+  List<Set<String>> _featuredByShop = [];
+
+  // محلات صاحب المحل (ديمو): بيتزا كينج + كبابجي الحاتي.
+  static final _demoShops = <Restaurant>[pizzaKing, restaurants[1]];
+
+  List<Restaurant> get _shops => _liveMode ? _liveShops : _demoShops;
+  Restaurant get _shop => _shops[_shopIndex];
+  List<_ShopCategory> get _menu => _menus[_shopIndex];
+  List<_ShopOrder> get _orders => _ordersByShop[_shopIndex];
+  bool get _isOpen => _openStates[_shopIndex];
+  bool get _deliveryOpen => _deliveryStates[_shopIndex];
+
+  static const _demoMenus = <List<_ShopCategory>>[
+    [
+      (
+        name: 'بيتزا',
+        liveId: null,
+        products: [
+          (
+            id: 'pk1',
+            name: 'مارجريتا',
+            price: 105,
+            image: 'assets/img/pizza.jpg'
+          ),
+          (
+            id: 'pk2',
+            name: 'سوبر سوبريم',
+            price: 140,
+            image: 'assets/img/pizza2.jpg'
+          ),
+          (
+            id: 'pk3',
+            name: 'تشيكن باربكيو',
+            price: 120,
+            image: 'assets/img/bbq.jpg'
+          ),
+        ],
+      ),
+      (
+        name: 'فطير وسندوتشات',
+        liveId: null,
+        products: [
+          (
+            id: 'pk4',
+            name: 'فطير مشكل',
+            price: 40,
+            image: 'assets/img/pizza3.jpg'
+          ),
+          (
+            id: 'pk5',
+            name: 'زنجر',
+            price: 115,
+            image: 'assets/img/burger.jpg'
+          ),
+          (
+            id: 'pk6',
+            name: 'كريسبي',
+            price: 115,
+            image: 'assets/img/crispy.jpg'
+          ),
+        ],
+      ),
+    ],
+    [
+      (
+        name: 'مشويات',
+        liveId: null,
+        products: [
+          (
+            id: 'kh1',
+            name: 'كباب مشكل',
+            price: 160,
+            image: 'assets/img/bbq.jpg'
+          ),
+          (
+            id: 'kh2',
+            name: 'كفتة مشوية',
+            price: 140,
+            image: 'assets/img/bbq.jpg'
+          ),
+          (
+            id: 'kh3',
+            name: 'شيش طاووق',
+            price: 130,
+            image: 'assets/img/bbq.jpg'
+          ),
+        ],
+      ),
+      (
+        name: 'أرز وسلطات',
+        liveId: null,
+        products: [
+          (
+            id: 'kh4',
+            name: 'أرز بسمتي',
+            price: 40,
+            image: 'assets/img/bbq.jpg'
+          ),
+          (
+            id: 'kh5',
+            name: 'سلطة طحينة',
+            price: 15,
+            image: 'assets/img/bbq.jpg'
+          ),
+        ],
+      ),
+    ],
+  ];
+
+  static const _demoOrders = <List<_ShopOrder>>[
+    [
+      (
+        id: '#4821',
+        customer: 'أم أحمد',
+        items: 'مارجريتا + فطير مشكل',
+        total: 190,
+        status: OrderStatus.accepted
+      ),
+      (
+        id: '#4822',
+        customer: 'محمد علي',
+        items: 'تشيكن باربكيو ×2',
+        total: 240,
+        status: OrderStatus.newOrder
+      ),
+      (
+        id: '#4823',
+        customer: 'سارة',
+        items: 'سوبر سوبريم',
+        total: 140,
+        status: OrderStatus.ready
+      ),
+    ],
+    [
+      (
+        id: '#4830',
+        customer: 'خالد',
+        items: 'كباب مشكل',
+        total: 160,
+        status: OrderStatus.accepted
+      ),
+      (
+        id: '#4831',
+        customer: 'منى',
+        items: 'كفتة مشوية + أرز بسمتي',
+        total: 180,
+        status: OrderStatus.newOrder
+      ),
+    ],
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _snack(String msg) {
+    if (mounted) showAppSnack(context, msg);
+  }
+
+  /// التحميل: في وضع الديمو تحميل قصير ثم محتوى (أو خطأ/فاضي حسب
+  /// demoState). في الوضع الحقيقي بيانات محلات المالك من السيرفر.
+  void _load() {
+    setState(() {
+      _loading = true;
+      _loadError = false;
+    });
+    if (widget.demoState == '' && live.active) {
+      _loadLive();
+      return;
+    }
+    Future.delayed(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (widget.demoState == 'error' && _firstLoad) {
+          _loadError = true;
+        } else if (widget.demoState == 'empty' && _firstLoad) {
+          _menus = [[], []];
+          _ordersByShop = [[], []];
+        } else {
+          _restoreDemoLists(silent: true);
+        }
+        _firstLoad = false;
+      });
+    });
+  }
+
+  Future<void> _loadLive() async {
+    try {
+      final shops = await live.client.ownerShops();
+      final approved = shops
+          .whereType<Map>()
+          .where((s) => s['status'] == 'approved')
+          .toList();
+      if (approved.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _liveMode = false;
+          _liveNote =
+              'الحساب ده مش مالك محل معتمد — اللوحة بتعرض بيانات تجريبية.';
+          _restoreDemoLists(silent: true);
+          _firstLoad = false;
+        });
+        return;
+      }
+      _liveShopIds = [
+        for (final s in approved) (s['id'] as num).toInt()
+      ];
+      _liveShops = [
+        for (final s in approved)
+          Restaurant(
+            '${s['name_ar'] ?? 'محل'}',
+            '${s['type_name'] ?? ''}',
+            '${s['region_name'] ?? ''}',
+            '${s['address'] ?? ''}',
+            (s['items_total'] as num?)?.toInt() ?? 0,
+            Icons.storefront_outlined,
+            AppColors.orange,
+            AppColors.navy,
+            open: s['is_open'] == true,
+            id: (s['id'] as num).toInt(),
+          )
+      ];
+      _openStates = [for (final s in approved) s['is_open'] == true];
+      _deliveryStates = List.filled(approved.length, false);
+      _menus = List.filled(approved.length, <_ShopCategory>[]);
+      _ordersByShop = List.filled(approved.length, <_ShopOrder>[]);
+      _featuredByShop = List.filled(approved.length, <String>{});
+      if (_shopIndex >= approved.length) _shopIndex = 0;
+      await _loadShopData(_shopIndex);
+      if (!mounted) return;
+      setState(() {
+        _liveMode = true;
+        _liveNote = null;
+        _loading = false;
+        _firstLoad = false;
+      });
+    } on api.ApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = true;
+        _liveNote = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = true;
+        _liveNote = null;
+      });
+    }
+  }
+
+  /// تحميل بيانات محل واحد (أقسام + منتجات + طلبات + حالة التوصيل).
+  Future<void> _loadShopData(int index) async {
+    final sid = _liveShopIds[index];
+    final client = live.client;
+    final res = await Future.wait([
+      client.ownerShopCategories(sid),
+      client.ownerShopItems(sid),
+      client.ownerShopOrders(sid),
+      client.ownerShopDeliveryRequests(sid),
+    ]);
+    final cats = res[0] as List;
+    final items = res[1] as List;
+    final ordersRes = res[2] as Map;
+    final delivRes = res[3] as Map;
+
+    final catList = <_ShopCategory>[
+      for (final c in cats.whereType<Map>())
+        (
+          name: '${c['name_ar']}',
+          liveId: (c['id'] as num).toInt(),
+          products: <_ShopProduct>[]
+        )
+    ];
+    final byCat = {for (final c in catList) c.liveId: c};
+    final uncategorized =
+        (name: 'من غير قسم', liveId: null, products: <_ShopProduct>[]);
+    final featured = <String>{};
+    for (final it in items.whereType<Map>()) {
+      final imgs = (it['image_ids'] as List?) ?? const [];
+      final p = (
+        id: '${it['id']}',
+        name: '${it['name_ar']}',
+        price: ((it['price'] as num?) ?? 0).round(),
+        image: imgs.isEmpty
+            ? null
+            : client.shopImageUrl(sid, (imgs.first as num).toInt()),
+      );
+      if (it['is_featured'] == true) featured.add(p.id);
+      (byCat[it['category_id']] ?? uncategorized).products.add(p);
+    }
+    final menu = [
+      ...catList,
+      if (uncategorized.products.isNotEmpty) uncategorized,
+    ];
+
+    final orders = <_ShopOrder>[];
+    for (final o
+        in (ordersRes['items'] as List? ?? const []).whereType<Map>()) {
+      final st = _mapOrderStatus(o);
+      if (st == null) continue; // ملغي — خارج القائمة
+      final lines = (o['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((x) => '${x['qty'] ?? 1}× ${x['name']}')
+          .join(' + ');
+      orders.add((
+        id: '#${o['id']}',
+        customer:
+            o['courier_name'] != null ? 'المندوب: ${o['courier_name']}' : '',
+        items: lines.isEmpty ? '—' : lines,
+        total: ((o['items_total'] as num?) ?? 0).round(),
+        status: st,
+      ));
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _menus[index] = menu;
+      _ordersByShop[index] = orders;
+      _featuredByShop[index] = featured;
+      _deliveryStates[index] = delivRes['enabled'] == true;
+      _confirmDeleteId = null;
+    });
+  }
+
+  /// ربط حالة الطلب من السيرفر بحالات اللوحة. null = ملغي (يُخفى).
+  OrderStatus? _mapOrderStatus(Map o) {
+    final st = '${o['status']}';
+    if (st == 'cancelled') return null;
+    if (st == 'completed' ||
+        st == 'picked_up' ||
+        st == 'heading_customer' ||
+        st == 'arrived' ||
+        st == 'awaiting_confirmation') {
+      return OrderStatus.picked;
+    }
+    switch ('${o['shop_status'] ?? 'new'}') {
+      case 'accepted':
+        return OrderStatus.accepted;
+      case 'ready':
+        return OrderStatus.ready;
+      default:
+        return OrderStatus.newOrder;
+    }
+  }
+
+  void _restoreDemoLists({bool silent = false}) {
+    setState(() {
+      _menus = _demoMenus
+          .map((cats) => cats
+              .map((c) => (
+                    name: c.name,
+                    liveId: c.liveId,
+                    products: List.of(c.products)
+                  ))
+              .toList())
+          .toList();
+      _ordersByShop = _demoOrders.map((orders) => List.of(orders)).toList();
+      _openStates = [true, false];
+      _deliveryStates = [false, false];
+      _confirmDeleteId = null;
+    });
+    if (!silent && !_liveMode) showAppSnack(context, 'تم تحديث البيانات — تجريبي');
+  }
+
+  void _refreshCurrent() {
+    if (_liveMode) {
+      _loadShopData(_shopIndex).catchError((_) {});
+      _snack('تم تحديث البيانات');
+    } else {
+      _restoreDemoLists();
+    }
+  }
+
+  void _switchShop(int index) {
+    if (index == _shopIndex) return;
+    setState(() {
+      _shopIndex = index;
+      _confirmDeleteId = null;
+    });
+    if (_liveMode) _loadShopData(index).catchError((_) {});
+  }
+
+  Future<void> _toggleOpen(bool v) async {
+    if (!_liveMode) {
+      setState(() => _openStates[_shopIndex] = v);
+      showAppSnack(
+          context, v ? 'المحل اتفتح — تجريبي' : 'المحل اتقفل — تجريبي');
+      return;
+    }
+    if (_busy) return;
+    _busy = true;
+    final sid = _liveShopIds[_shopIndex];
+    try {
+      await live.client.ownerShopSetOpen(sid, v);
+      setState(() {
+        _openStates[_shopIndex] = v;
+        _liveShops[_shopIndex] = _rebuildShop(_shopIndex, open: v);
+      });
+      _snack(v ? 'المحل اتفتح' : 'المحل اتقفل');
+    } on api.ApiError catch (e) {
+      _snack(e.message);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Restaurant _rebuildShop(int i, {bool? open}) {
+    final s = _liveShops[i];
+    return Restaurant(s.name, s.type, s.region, s.address, s.itemCount,
+        s.icon, s.from, s.to,
+        open: open ?? s.open, coverImage: s.coverImage, id: s.id);
+  }
+
+  void _toggleDelivery(bool v) {
+    // ديمو فقط. في الوضع الحقيقي التفعيل للأدمن — السويتش معطّل.
+    setState(() => _deliveryStates[_shopIndex] = v);
+    showAppSnack(
+        context,
+        v
+            ? 'التوصيل اتفتح لمحلك — تجريبي'
+            : 'التوصيل اتقفل لمحلك — تجريبي');
+  }
+
+  /// تغيير اللوجو/الغلاف: في الوضع الحقيقي رفع فعلي عبر POST /api/files
+  /// (JPG أو PNG لحد 4MB) ثم ربطه بالمحل عبر identity. في الديمو حوار
+  /// يشرح الآلية فقط.
+  Future<void> _changeIdentity(String kind) async {
+    if (!_liveMode) return _showIdentityInfo(kind);
+    if (_busy) return;
+    final picked = await ImagePicker()
+        .pickImage(source: ImageSource.gallery, maxWidth: 1600);
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 4000000) {
+      _snack('الصورة كبيرة (الحد 4 ميجابايت)');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final fid = await live.client.uploadFileBase64(base64Encode(bytes));
+      await live.client.ownerShopIdentity(_liveShopIds[_shopIndex],
+          logoFileId: kind == 'logo' ? fid : null,
+          coverFileId: kind == 'cover' ? fid : null);
+      _snack(kind == 'logo' ? 'تم تغيير اللوجو' : 'تم تغيير الغلاف');
+    } on api.ApiError catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showIdentityInfo(String kind) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(kind == 'logo' ? 'تغيير اللوجو' : 'تغيير الغلاف',
+            style: titleSm),
+        content: Text(
+          'رفع الصور بيتم عبر POST /api/files — JPG أو PNG لحد 4MB، والسيرفر بيرجع id للصورة. في النسخة التجريبية الصورة الحالية ديمو ومش بتتغير.',
+          style: body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('فهمت',
+                style: t(14,
+                    weight: FontWeight.w800, color: AppColors.orange)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddCategory() async {
+    final nameController = TextEditingController();
+    final added = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('أضف قسم', style: titleSm),
+        content: TextField(
+          controller: nameController,
+          decoration: InputDecoration(
+            hintText: 'اسم القسم',
+            hintStyle: caption,
+            filled: true,
+            fillColor: AppColors.bg,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.line),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('إلغاء',
+                style: t(14,
+                    weight: FontWeight.w800, color: AppColors.muted)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.orange,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            child: Text('أضف',
+                style: t(14,
+                    weight: FontWeight.w800, color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    final name = nameController.text.trim();
+    nameController.dispose();
+    if (added != true) return;
+    if (name.isEmpty) {
+      showAppSnack(context, 'اكتب اسم القسم الأول');
+      return;
+    }
+    if (!_liveMode) {
+      setState(() =>
+          _menu.add((name: name, liveId: null, products: <_ShopProduct>[])));
+      showAppSnack(context, 'تم إضافة القسم — تجريبي');
+      return;
+    }
+    if (_busy) return;
+    _busy = true;
+    try {
+      final r = await live.client
+          .ownerShopAddCategory(_liveShopIds[_shopIndex], name);
+      setState(() => _menu.add((
+            name: '${r['name_ar'] ?? name}',
+            liveId: (r['id'] as num).toInt(),
+            products: <_ShopProduct>[]
+          )));
+      _snack('تم إضافة القسم');
+    } on api.ApiError catch (e) {
+      _snack(e.message);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// صورة اختيارية لمنتج: اختيار ثم رفع عبر /api/files. ترجع (fileId, url).
+  Future<(int, String)?> _pickAndUploadImage() async {
+    final picked = await ImagePicker()
+        .pickImage(source: ImageSource.gallery, maxWidth: 1200);
+    if (picked == null) return null;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 4000000) {
+      _snack('الصورة كبيرة (الحد 4 ميجابايت)');
+      return null;
+    }
+    final fid = await live.client.uploadFileBase64(base64Encode(bytes));
+    return (fid, live.client.shopImageUrl(_liveShopIds[_shopIndex], fid));
+  }
+
+  Future<void> _showAddProduct(int catIndex) async {
+    final nameController = TextEditingController();
+    final priceController = TextEditingController();
+    (int, String)? pickedImage; // live فقط
+    var picking = false;
+    final added = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
+          title: Text('أضف منتج — ${_menu[catIndex].name}', style: titleSm),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: InputDecoration(
+                  hintText: 'اسم المنتج',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: AppColors.bg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: priceController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  hintText: 'السعر (ج)',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: AppColors.bg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (_liveMode)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: picking
+                        ? null
+                        : () async {
+                            setDialog(() => picking = true);
+                            try {
+                              pickedImage = await _pickAndUploadImage();
+                            } on api.ApiError catch (e) {
+                              _snack(e.message);
+                            }
+                            setDialog(() => picking = false);
+                          },
+                    icon: Icon(
+                        pickedImage != null
+                            ? Icons.check_circle_outline
+                            : Icons.add_photo_alternate_outlined,
+                        size: 18),
+                    label: Text(
+                      pickedImage != null
+                          ? 'الصورة اترفعت ✓'
+                          : (picking ? 'بيترفع...' : 'أضف صورة (اختياري)'),
+                      style: t(13,
+                          weight: FontWeight.w800, color: AppColors.orange),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppColors.orange),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                )
+              else
+                Text(
+                  'الصورة بتترفع عبر POST /api/files — JPG أو PNG لحد 4MB. المنتج الجديد بيظهر من غير صورة لحد ما ترفعها.',
+                  style: caption,
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text('إلغاء',
+                  style: t(14,
+                      weight: FontWeight.w800, color: AppColors.muted)),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.orange,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text('أضف',
+                  style: t(14,
+                      weight: FontWeight.w800, color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+    final name = nameController.text.trim();
+    final price = int.tryParse(priceController.text.trim()) ?? 0;
+    nameController.dispose();
+    priceController.dispose();
+    if (added != true) return;
+    if (name.isEmpty || price <= 0) {
+      showAppSnack(context, 'اكتب اسم المنتج وسعر صحيح أكبر من صفر');
+      return;
+    }
+    if (!_liveMode) {
+      setState(() {
+        _menu[catIndex].products.add((
+          id: 'new-${_nextProductId++}',
+          name: name,
+          price: price,
+          image: null
+        ));
+      });
+      showAppSnack(context, 'تم إضافة المنتج — تجريبي');
+      return;
+    }
+    if (_busy) return;
+    _busy = true;
+    try {
+      final r = await live.client.ownerShopAddItem(
+        _liveShopIds[_shopIndex],
+        nameAr: name,
+        price: price.toDouble(),
+        categoryId: _menu[catIndex].liveId,
+        imageIds: pickedImage != null ? [pickedImage!.$1] : null,
+      );
+      setState(() {
+        _menu[catIndex].products.add((
+          id: '${r['id']}',
+          name: name,
+          price: price,
+          image: pickedImage?.$2,
+        ));
+      });
+      _snack('تم إضافة المنتج');
+    } on api.ApiError catch (e) {
+      _snack(e.message);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _showEditProduct(int catIndex, int prodIndex) async {
+    final p = _menu[catIndex].products[prodIndex];
+    final nameController = TextEditingController(text: p.name);
+    final priceController = TextEditingController(text: '${p.price}');
+    (int, String)? pickedImage; // live فقط
+    var picking = false;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
+          title: Text('تعديل المنتج', style: titleSm),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: InputDecoration(
+                  hintText: 'اسم المنتج',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: AppColors.bg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: priceController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  hintText: 'السعر (ج)',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: AppColors.bg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+              if (_liveMode) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: picking
+                        ? null
+                        : () async {
+                            setDialog(() => picking = true);
+                            try {
+                              pickedImage = await _pickAndUploadImage();
+                            } on api.ApiError catch (e) {
+                              _snack(e.message);
+                            }
+                            setDialog(() => picking = false);
+                          },
+                    icon: Icon(
+                        pickedImage != null
+                            ? Icons.check_circle_outline
+                            : Icons.add_photo_alternate_outlined,
+                        size: 18),
+                    label: Text(
+                      pickedImage != null
+                          ? 'صورة جديدة اترفعت ✓'
+                          : (picking ? 'بيترفع...' : 'غيّر الصورة (اختياري)'),
+                      style: t(13,
+                          weight: FontWeight.w800, color: AppColors.orange),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppColors.orange),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text('إلغاء',
+                  style: t(14,
+                      weight: FontWeight.w800, color: AppColors.muted)),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.orange,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text('حفظ',
+                  style: t(14,
+                      weight: FontWeight.w800, color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+    final name = nameController.text.trim();
+    final price = int.tryParse(priceController.text.trim()) ?? 0;
+    nameController.dispose();
+    priceController.dispose();
+    if (saved != true) return;
+    if (name.isEmpty || price <= 0) {
+      showAppSnack(context, 'اكتب اسم المنتج وسعر صحيح أكبر من صفر');
+      return;
+    }
+    if (!_liveMode) {
+      setState(() {
+        _menu[catIndex].products[prodIndex] =
+            (id: p.id, name: name, price: price, image: p.image);
+      });
+      showAppSnack(context, 'تم تعديل المنتج — تجريبي');
+      return;
+    }
+    if (_busy) return;
+    _busy = true;
+    try {
+      await live.client.ownerShopEditItem(
+        _liveShopIds[_shopIndex],
+        int.parse(p.id),
+        nameAr: name,
+        price: price.toDouble(),
+        imageIds: pickedImage != null ? [pickedImage!.$1] : null,
+      );
+      setState(() {
+        _menu[catIndex].products[prodIndex] = (
+          id: p.id,
+          name: name,
+          price: price,
+          image: pickedImage?.$2 ?? p.image,
+        );
+      });
+      _snack('تم تعديل المنتج');
+    } on api.ApiError catch (e) {
+      _snack(e.message);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// حذف بخطوتين: أول دوسة بتقلب الزرار لـ «تأكيد؟»، والتانية بتحذف.
+  Future<void> _deleteProduct(int catIndex, int prodIndex) async {
+    final p = _menu[catIndex].products[prodIndex];
+    if (_confirmDeleteId != p.id) {
+      setState(() => _confirmDeleteId = p.id);
+      return;
+    }
+    if (!_liveMode) {
+      setState(() {
+        _menu[catIndex].products.removeAt(prodIndex);
+        _confirmDeleteId = null;
+      });
+      showAppSnack(context, 'تم حذف المنتج — تجريبي');
+      return;
+    }
+    if (_busy) return;
+    _busy = true;
+    try {
+      await live.client
+          .ownerShopDeleteItem(_liveShopIds[_shopIndex], int.parse(p.id));
+      setState(() {
+        _menu[catIndex].products.removeAt(prodIndex);
+        _featuredByShop[_shopIndex].remove(p.id);
+        _confirmDeleteId = null;
+      });
+      _snack('تم حذف المنتج');
+    } on api.ApiError catch (e) {
+      _snack(e.message);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  void _moveProduct(int catIndex, int prodIndex, int delta) {
+    final products = _menu[catIndex].products;
+    final next = prodIndex + delta;
+    if (next < 0 || next >= products.length) return;
+    setState(() {
+      final item = products.removeAt(prodIndex);
+      products.insert(next, item);
+    });
+    if (_liveMode) _persistMenuOrder();
+  }
+
+  void _moveCategory(int catIndex, int delta) {
+    final next = catIndex + delta;
+    if (next < 0 || next >= _menu.length) return;
+    setState(() {
+      final item = _menu.removeAt(catIndex);
+      _menu.insert(next, item);
+    });
+    if (_liveMode) _persistMenuOrder();
+  }
+
+  /// حفظ ترتيب المنيو الحالي على السيرفر (كل الأقسام + كل الأصناف، مع
+  /// الحفاظ على الأصناف المميزة). عند الرفض (تضارب نسخة) بنعيد التحميل.
+  Future<void> _persistMenuOrder() async {
+    final index = _shopIndex;
+    final sid = _liveShopIds[index];
+    final menu = _menus[index];
+    final catIds = [
+      for (final c in menu) if (c.liveId != null) c.liveId!
+    ];
+    final itemIds = [
+      for (final c in menu) for (final p in c.products) int.parse(p.id)
+    ];
+    final feat = [
+      for (final id in itemIds)
+        if (_featuredByShop[index].contains('$id')) id
+    ];
+    try {
+      await live.client.ownerShopMenuOrder(sid, catIds, itemIds, feat);
+    } on api.ApiError catch (e) {
+      _snack(e.message);
+      await _loadShopData(index);
+    }
+  }
+
+  Future<void> _advanceOrder(int index, OrderStatus next) async {
+    final o = _orders[index];
+    if (_liveMode) {
+      if (_busy) return;
+      final oid = int.tryParse(o.id.replaceAll('#', ''));
+      if (oid == null) return;
+      final action = next == OrderStatus.accepted
+          ? 'accept'
+          : next == OrderStatus.ready
+              ? 'ready'
+              : null;
+      if (action == null) return; // الاستلام بيسجله المندوب مش المحل
+      _busy = true;
+      try {
+        await live.client
+            .ownerShopOrderAction(_liveShopIds[_shopIndex], oid, action);
+        setState(() {
+          _orders[index] = (
+            id: o.id,
+            customer: o.customer,
+            items: o.items,
+            total: o.total,
+            status: next
+          );
+        });
+        _snack(next == OrderStatus.accepted
+            ? 'تم قبول الطلب'
+            : 'الطلب جاهز للاستلام');
+      } on api.ApiError catch (e) {
+        _snack(e.message);
+        await _loadShopData(_shopIndex);
+      } finally {
+        _busy = false;
+      }
+      return;
+    }
+    setState(() {
+      _orders[index] = (
+        id: o.id,
+        customer: o.customer,
+        items: o.items,
+        total: o.total,
+        status: next
+      );
+    });
+    showAppSnack(
+        context,
+        next == OrderStatus.accepted
+            ? 'تم قبول الطلب — تجريبي'
+            : next == OrderStatus.ready
+                ? 'الطلب جاهز للاستلام — تجريبي'
+                : 'تم تسليم الطلب — تجريبي');
+  }
+
+  void _clearPickedOrders() {
+    setState(() {
+      _ordersByShop[_shopIndex] =
+          _orders.where((o) => o.status != OrderStatus.picked).toList();
+    });
+    showAppSnack(
+        context,
+        _liveMode
+            ? 'تم مسح الطلبات المسلَّمة من العرض'
+            : 'تم مسح الطلبات المسلَّمة — تجريبي');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: PageScaffold(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            PageHeader(
+              title: 'لوحة المحل',
+              subtitle: '${_shop.name} • ${_shop.region}',
+              action: _liveMode ? null : const DemoBadge(),
+            ),
+            if (_loading) ...[
+              const SizedBox(height: 120),
+              const Center(child: CircularProgressIndicator()),
+              const SizedBox(height: 12),
+              Center(
+                  child: Text('بيحمّل بيانات اللوحة...', style: caption)),
+            ] else if (_loadError) ...[
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: AppCard(
+                  child: Column(
+                    children: [
+                      const Icon(Icons.error_outline,
+                          color: AppColors.red, size: 40),
+                      const SizedBox(height: 12),
+                      Text('حصل خطأ في تحميل البيانات', style: titleSm),
+                      const SizedBox(height: 4),
+                      Text(
+                          _liveNote != null && live.active
+                              ? _liveNote!
+                              : 'اتأكد من الاتصال وحاول تاني${_liveMode ? '' : ' — تجريبي'}',
+                          style: caption,
+                          textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 48,
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: _load,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.orange,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: Text('إعادة المحاولة',
+                              style: t(14,
+                                  weight: FontWeight.w800,
+                                  color: Colors.white)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ] else ...[
+              if (_liveNote != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Text(_liveNote!, style: caption),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _shopPicker(),
+                    if (!_liveMode) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.',
+                        style: caption,
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                            child: _tabButton(0, 'المحل',
+                                Icons.storefront_outlined)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                            child: _tabButton(1, 'المنيو',
+                                Icons.restaurant_menu_outlined)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                            child: _tabButton(2, 'الطلبات',
+                                Icons.receipt_long_outlined)),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (_tab == 0) _shopTab(),
+                    if (_tab == 1) _menuTab(),
+                    if (_tab == 2) _ordersTab(),
+                    const SizedBox(height: 32),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _shopPicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'محلاتك'),
+        const SizedBox(height: 4),
+        Text('اختار المحل اللي عايز تديره — كل محل ليه منيو وطلبات لوحده.',
+            style: caption),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (var i = 0; i < _shops.length; i++)
+              SizedBox(width: 160, child: _shopChip(i)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _shopChip(int index) {
+    final s = _shops[index];
+    final selected = _shopIndex == index;
+    final open = _openStates[index];
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _switchShop(index),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.navy : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: selected ? AppColors.navy : AppColors.line),
+          ),
+          child: Column(
+            children: [
+              Icon(s.icon,
+                  color: selected ? Colors.white : AppColors.orange,
+                  size: 22),
+              const SizedBox(height: 4),
+              Text(s.name,
+                  style: t(13,
+                      weight: FontWeight.w800,
+                      color: selected ? Colors.white : AppColors.ink),
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 2),
+              Text(open ? 'مفتوح' : 'مقفول',
+                  style: t(11,
+                      weight: FontWeight.w700,
+                      color: selected
+                          ? Colors.white70
+                          : (open ? AppColors.green : AppColors.red))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tabButton(int index, String label, IconData icon) {
+    final selected = _tab == index;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => setState(() => _tab = index),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.orange : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: selected ? AppColors.orange : AppColors.line),
+          ),
+          child: Column(
+            children: [
+              Icon(icon,
+                  color: selected ? Colors.white : AppColors.muted, size: 20),
+              const SizedBox(height: 4),
+              Text(label,
+                  style: t(12,
+                      weight: FontWeight.w800,
+                      color: selected ? Colors.white : AppColors.ink)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _shopTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _openCloseCard(),
+        const SizedBox(height: 12),
+        _identityCard(),
+        const SizedBox(height: 12),
+        _deliveryStateCard(),
+      ],
+    );
+  }
+
+  Widget _openCloseCard() {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('حالة المحل', style: titleSm),
+                    const SizedBox(height: 2),
+                    Text(
+                      _isOpen
+                          ? 'المحل مفتوح — العملاء يقدروا يطلبوا.'
+                          : 'المحل مقفول — العملاء مش هيقدروا يطلبوا.',
+                      style: caption,
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: _isOpen,
+                activeThumbColor: AppColors.green,
+                onChanged: (v) => _toggleOpen(v),
+              ),
+            ],
+          ),
+          if (!_isOpen) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.amber.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('المحل مقفول حاليًا',
+                      style: t(14,
+                          weight: FontWeight.w800, color: AppColors.ink)),
+                  const SizedBox(height: 2),
+                  Text('المنيو مش ظاهر للعملاء لحد ما تفتح المحل تاني.',
+                      style: caption),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _identityCard() {
+    final cover = _shop.coverImage;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: 'هوية المحل'),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: cover != null
+                ? Image.asset(
+                    cover,
+                    height: 120,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => _coverFallback(),
+                  )
+                : _coverFallback(),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: _shop.from.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Icon(_shop.icon, color: _shop.from, size: 28),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_shop.name, style: titleSm),
+                    const SizedBox(height: 2),
+                    Text('${_shop.type} • ${_shop.address}', style: caption),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _changeIdentity('logo'),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.orange),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text('غيّر اللوجو',
+                      style: t(13,
+                          weight: FontWeight.w800, color: AppColors.orange)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _changeIdentity('cover'),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.orange),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text('غيّر الغلاف',
+                      style: t(13,
+                          weight: FontWeight.w800, color: AppColors.orange)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _coverFallback() {
+    return Container(
+      height: 120,
+      width: double.infinity,
+      color: AppColors.cream,
+      child: Icon(_shop.icon, color: AppColors.orange, size: 40),
+    );
+  }
+
+  Widget _deliveryStateCard() {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('التوصيل لمحلك', style: titleSm),
+                    const SizedBox(height: 2),
+                    Text(
+                      _deliveryOpen
+                          ? 'التوصيل مفتوح لمحلك — الطلبات بتوصل للعملاء.'
+                          : 'التوصيل مقفول لمحلك.',
+                      style: caption,
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: _deliveryOpen,
+                activeThumbColor: AppColors.green,
+                // الوضع الحقيقي: التفعيل للأدمن فقط — السويتش للعرض.
+                onChanged: _liveMode ? null : _toggleDelivery,
+              ),
+            ],
+          ),
+          if (!_deliveryOpen) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.amber.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('التوصيل مقفول لمحلك',
+                      style: t(14,
+                          weight: FontWeight.w800, color: AppColors.ink)),
+                  const SizedBox(height: 2),
+                  Text(
+                    'الأدمن هو اللي بيفتح التوصيل لمحلك — لو محتاج تفتحه كلم الإدارة.',
+                    style: caption,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _menuTab() {
+    if (_menu.every((c) => c.products.isEmpty)) {
+      return _emptyCard(
+        'مفيش منتجات في المنيو',
+        'المنتجات اللي تضيفها هتظهر هنا.',
+        _refreshCurrent,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+            title: 'أقسام المنيو',
+            action: 'أضف قسم',
+            onAction: _showAddCategory),
+        const SizedBox(height: 4),
+        Text('رتّب الأقسام والمنتجات بالأسهم — الترتيب ده هو ترتيب المنيو اللي بيشوفه العميل.',
+            style: caption),
+        const SizedBox(height: 12),
+        ..._menu.asMap().entries.map((e) {
+          final ci = e.key;
+          final cat = e.value;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(cat.name, style: titleSm)),
+                      IconButton(
+                        icon: const Icon(Icons.arrow_upward, size: 20),
+                        color: AppColors.orange,
+                        onPressed: ci == 0
+                            ? null
+                            : () => _moveCategory(ci, -1),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.arrow_downward, size: 20),
+                        color: AppColors.orange,
+                        onPressed: ci == _menu.length - 1
+                            ? null
+                            : () => _moveCategory(ci, 1),
+                      ),
+                    ],
+                  ),
+                  if (cat.products.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text('القسم ده فاضي — ضيف أول منتج.',
+                          style: caption),
+                    ),
+                  ...cat.products.asMap().entries.map((pe) {
+                    final pi = pe.key;
+                    final p = pe.value;
+                    final confirming = _confirmDeleteId == p.id;
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          _productThumb(p),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(p.name, style: bodyBold),
+                                Text('${p.price} ج', style: caption),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.arrow_upward, size: 18),
+                            color: AppColors.muted,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: pi == 0
+                                ? null
+                                : () => _moveProduct(ci, pi, -1),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.arrow_downward, size: 18),
+                            color: AppColors.muted,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: pi == cat.products.length - 1
+                                ? null
+                                : () => _moveProduct(ci, pi, 1),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined, size: 20),
+                            color: AppColors.orange,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: () => _showEditProduct(ci, pi),
+                          ),
+                          const SizedBox(width: 4),
+                          TextButton(
+                            onPressed: () => _deleteProduct(ci, pi),
+                            style: TextButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(confirming ? 'تأكيد؟' : 'حذف',
+                                style: t(12,
+                                    weight: FontWeight.w800,
+                                    color: AppColors.red)),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 40,
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _showAddProduct(ci),
+                      icon: const Icon(Icons.add_outlined, size: 18),
+                      label: Text('أضف منتج',
+                          style: t(13,
+                              weight: FontWeight.w800,
+                              color: AppColors.orange)),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppColors.orange),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _productThumb(_ShopProduct p) {
+    if (p.image != null) {
+      final network = p.image!.startsWith('http');
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: network
+            ? Image.network(
+                p.image!,
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _thumbFallback(),
+              )
+            : Image.asset(
+                p.image!,
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _thumbFallback(),
+              ),
+      );
+    }
+    return _thumbFallback();
+  }
+
+  Widget _thumbFallback() {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: AppColors.cream,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: const Icon(Icons.fastfood_outlined,
+          color: AppColors.orange, size: 22),
+    );
+  }
+
+  Widget _ordersTab() {
+    if (_orders.isEmpty) {
+      return _emptyCard(
+        'مفيش طلبات لسه',
+        'طلبات العملاء من محلك هتظهر هنا.',
+        _refreshCurrent,
+      );
+    }
+    final hasPicked = _orders.any((o) => o.status == OrderStatus.picked);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: SectionHeader(title: 'طلبات المحل')),
+            if (hasPicked)
+              TextButton(
+                onPressed: _clearPickedOrders,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+                child: Text('مسح الطلبات المسلَّمة',
+                    style: t(12,
+                        weight: FontWeight.w800, color: AppColors.red)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text('جهّز الطلب واضغط «تم التجهيز للاستلام» — العميل بيستلم بكود الاستلام.',
+            style: caption),
+        const SizedBox(height: 12),
+        ..._orders.asMap().entries.map((e) {
+          final i = e.key;
+          final o = e.value;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                          child: Text(
+                              'طلب ${o.id}${o.customer.isNotEmpty ? ' • ${o.customer}' : ''}',
+                              style: titleSm)),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.cream,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(o.status.label,
+                            style: t(12,
+                                weight: FontWeight.w800,
+                                color: AppColors.orange)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(o.items, style: body),
+                  const SizedBox(height: 2),
+                  Text('الإجمالي: ${o.total} ج', style: caption),
+                  const SizedBox(height: 10),
+                  if (o.status == OrderStatus.newOrder)
+                    _orderActionButton('قبول الطلب', AppColors.navy,
+                        () => _advanceOrder(i, OrderStatus.accepted)),
+                  if (o.status == OrderStatus.accepted)
+                    _orderActionButton('تم التجهيز للاستلام',
+                        AppColors.orange, () => _advanceOrder(i, OrderStatus.ready)),
+                  if (o.status == OrderStatus.ready && !_liveMode)
+                    _orderActionButton('تم الاستلام', AppColors.green,
+                        () => _advanceOrder(i, OrderStatus.picked)),
+                  if (o.status == OrderStatus.ready && _liveMode)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.cream,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text('جاهز — في انتظار المندوب يستلمه',
+                          style: bodyBold),
+                    ),
+                  if (o.status == OrderStatus.picked)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.greenSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                          _liveMode
+                              ? 'المندوب استلم الطلب من المحل'
+                              : 'تم تسليم الطلب للعميل — تجريبي',
+                          style: bodyBold),
+                    ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _orderActionButton(
+      String label, Color color, VoidCallback onPressed) {
+    return SizedBox(
+      height: 44,
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+        child: Text(label,
+            style:
+                t(13, weight: FontWeight.w800, color: Colors.white)),
+      ),
+    );
+  }
+
+  Widget _emptyCard(String title, String sub, VoidCallback onAction) {
+    return AppCard(
+      child: Column(
+        children: [
+          const Icon(Icons.inbox_outlined, color: AppColors.muted, size: 40),
+          const SizedBox(height: 8),
+          Text(title, style: titleSm),
+          const SizedBox(height: 4),
+          Text(sub, style: caption, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 44,
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: onAction,
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: AppColors.orange),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text('تحديث البيانات',
+                  style:
+                      t(13, weight: FontWeight.w800, color: AppColors.orange)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

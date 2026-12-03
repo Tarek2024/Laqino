@@ -24,6 +24,7 @@ import 'screens/pharmacy_storefront.dart';
 import 'screens/profile.dart';
 import 'screens/region.dart';
 import 'screens/restaurants.dart';
+import 'screens/shop_dashboard.dart';
 import 'screens/tracking.dart';
 import 'theme.dart';
 
@@ -204,6 +205,7 @@ class _RootShellState extends State<RootShell> {
           // a8-merged deep links (dev only): the two dashboards
           // (?page=courier-dashboard | pharmacy-dashboard, with
           //  &demo=error | &demo=empty to preview the 3 states).
+          // a13 adds the third dashboard (?page=shop-dashboard).
           case 'courier-dashboard':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => CourierDashboardScreen(
@@ -211,6 +213,10 @@ class _RootShellState extends State<RootShell> {
           case 'pharmacy-dashboard':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => PharmacyDashboardScreen(
+                    demoState: _dashboardDemo(qp['demo']))));
+          case 'shop-dashboard':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => ShopDashboardScreen(
                     demoState: _dashboardDemo(qp['demo']))));
         }
       });

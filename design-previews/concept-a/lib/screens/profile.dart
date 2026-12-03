@@ -7,6 +7,7 @@ import 'courier_dashboard.dart';
 import 'pharmacy_dashboard.dart';
 import 'join.dart';
 import 'region.dart';
+import 'shop_dashboard.dart';
 import 'tracking.dart';
 
 /// Screen 7 — Profile + notifications.
@@ -217,6 +218,16 @@ class _ProfileTabState extends State<ProfileTab> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                         builder: (_) => const PharmacyDashboardScreen()),
+                  ),
+                ),
+                _divider(),
+                _setting(
+                  Icons.storefront_outlined,
+                  'لوحة المحل',
+                  'فتح وقفل المحل والمنيو والطلبات',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                        builder: (_) => const ShopDashboardScreen()),
                   ),
                 ),
               ],

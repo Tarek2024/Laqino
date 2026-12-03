@@ -311,4 +311,46 @@ class LaqinoApi {
   Future<void> providerPrescriptionRespond(int id, {required String status, double? price, String? note}) =>
       _call('POST', '/provider/prescriptions/$id/respond', {'status': status, if (price != null) 'price': price, if (note != null) 'note': note});
   Future<List> providerDeliveries() => _call('GET', '/provider/deliveries').then((r) => r as List);
+
+  // ---- shop-owner dashboard (a13 phase 2). Mirrors the owner's لوحة المحل:
+  // shops list above (ownerShops), open/close, menu categories + items,
+  // menu ordering, identity (logo/cover via uploadFileBase64), orders cycle.
+  Future<void> ownerShopSetOpen(int shopId, bool open) =>
+      _call('POST', '/owner/shops/$shopId/${open ? 'open' : 'close'}', {});
+  Future<List> ownerShopCategories(int shopId) async {
+    final r = await _call('GET', '/owner/shops/$shopId/categories');
+    return r is Map ? (r['items'] as List? ?? const []) : const [];
+  }
+  Future<Map> ownerShopAddCategory(int shopId, String nameAr) =>
+      _call('POST', '/owner/shops/$shopId/categories', {'name_ar': nameAr}).then((r) => r as Map);
+  Future<List> ownerShopItems(int shopId) async {
+    final r = await _call('GET', '/owner/shops/$shopId/items');
+    return r is Map ? (r['items'] as List? ?? const []) : const [];
+  }
+  Future<Map> ownerShopAddItem(int shopId, {required String nameAr, required double price, int? categoryId, List<int>? imageIds}) =>
+      _call('POST', '/owner/shops/$shopId/items', {
+        'name_ar': nameAr, 'price': price,
+        if (categoryId != null) 'category_id': categoryId,
+        if (imageIds != null && imageIds.isNotEmpty) 'image_ids': imageIds,
+      }).then((r) => r as Map);
+  Future<void> ownerShopEditItem(int shopId, int itemId, {String? nameAr, double? price, List<int>? imageIds}) =>
+      _call('POST', '/owner/shops/$shopId/items/$itemId/edit', {
+        if (nameAr != null) 'name_ar': nameAr,
+        if (price != null) 'price': price,
+        if (imageIds != null) 'image_ids': imageIds,
+      });
+  Future<void> ownerShopDeleteItem(int shopId, int itemId) =>
+      _call('POST', '/owner/shops/$shopId/items/$itemId/delete', {});
+  Future<void> ownerShopMenuOrder(int shopId, List<int> categoryIds, List<int> itemIds, List<int> featuredIds) =>
+      _call('POST', '/owner/shops/$shopId/menu-order', {'category_ids': categoryIds, 'item_ids': itemIds, 'featured_item_ids': featuredIds});
+  Future<void> ownerShopIdentity(int shopId, {int? logoFileId, int? coverFileId}) =>
+      _call('POST', '/owner/shops/$shopId/identity', {
+        if (logoFileId != null) 'logo_file_id': logoFileId,
+        if (coverFileId != null) 'cover_file_id': coverFileId,
+      });
+  Future<Map> ownerShopOrders(int shopId) => _call('GET', '/owner/shops/$shopId/orders').then((r) => r as Map);
+  Future<void> ownerShopOrderAction(int shopId, int orderId, String action) =>
+      _call('POST', '/owner/shops/$shopId/orders/$orderId/$action', {});
+  Future<Map> ownerShopDeliveryRequests(int shopId) =>
+      _call('GET', '/owner/shops/$shopId/delivery-requests').then((r) => r as Map);
 }
