@@ -1002,3 +1002,18 @@ body.app .ntf-ph{display:flex;align-items:center;gap:8px}
 body.app .ntf-back{width:44px;height:44px;border:0;background:#fff;border-radius:14px;font-size:1.6rem;color:var(--navy);box-shadow:0 1px 2px #0f2a5c14}
 body.app .ntf-tools{margin:0 0 10px}
 body.app .ntf-list{padding:4px 14px}
+/* ردود على روشتتك (s1..s5) */
+body.app .rrfs{display:flex;gap:8px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
+body.app .rrf{flex:none;min-height:36px;margin:0;padding:0 14px;border-radius:18px;background:#fff;color:#0f2a5c;border:1px solid #e3e8f2;font:700 .82rem var(--fb);box-shadow:none}
+body.app .rrf.on{background:#142f66;color:#fff;border-color:#142f66}
+body.app .rrc{display:block;width:100%;margin:6px 0;padding:14px;border-radius:16px;border:1px solid #e3e8f2;border-inline-start:6px solid #f28c1b;text-align:start;font:inherit}
+body.app .rrc h3{margin:6px 0 8px;font-size:1.05rem;color:#0f2a5c}
+body.app .rrw{background:#fff;border-inline-start-color:#9aa3b5;color:#0f2a5c}
+body.app .rrw b{display:block;margin:6px 0 2px}body.app .rrw small{display:block;color:#5b6577;line-height:1.6}
+body.app .rrh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body.app .rrn{font-size:.78rem;font-weight:800;color:#fff;background:#142f66;border-radius:8px;padding:4px 10px}
+body.app .rri{list-style:none;margin:0 0 8px;padding:0}
+body.app .rri li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #eef1f7;font-size:.9rem}
+body.app .rrm{margin:10px 0;padding:12px;border-radius:14px;background:#fff7ec;border:1px solid #f6d9b0}
+body.app .rrm b{display:block;color:#9a5300;margin-bottom:4px}body.app .rrm small{display:block;color:#5b6577;line-height:1.6}
+body.app .rrb{display:flex;gap:8px;margin-top:10px}body.app .rrb button{flex:1;margin:0}
