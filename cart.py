@@ -8,6 +8,7 @@
 #   مندوب:  GET /api/cart/courier/available | GET /api/cart/courier/mine | POST /api/cart/courier/<id>/(accept|fare|release|advance|handover)
 #           POST /api/cart/courier/<id>/stops/<stop_id>/picked
 #   إدارة:  GET|POST /api/admin/cart | POST /api/admin/cart/orders/<id>/reverse-commission
+import math
 import re, json, time, secrets, sqlite3, threading, sys
 import shops, cart_rx
 
@@ -413,6 +414,7 @@ def handle(h, c, u, method, path, q):
             if act == "fare/approve":
                 try: seen = float(d.get("fee"))
                 except (TypeError, ValueError): c.rollback(); return err(400, "أرسل الأجرة التي وافقت عليها")
+                if not math.isfinite(seen): c.rollback(); return err(400, "أجرة غير صالحة")
                 if abs(seen - o["fee"]) > 0.001: c.rollback(); return err(409, "تغيّرت الأجرة المقترحة، راجعها ثم وافق من جديد")
                 if not c.execute("UPDATE cart_orders SET fare_status='approved',updated_at=? WHERE id=? AND status='assigned' AND fare_status='proposed' AND fee=?", (now, oid, o["fee"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 _ev(c, oid, u["id"], "fare_approved", {"fee": o["fee"]}); audit("cart.fare_approved", str(oid), {"fee": o["fee"], "courier_id": o["courier_id"]})
@@ -528,6 +530,7 @@ def handle(h, c, u, method, path, q):
             if act == "fare":
                 try: fee = round(float(d.get("fee")), 2)
                 except (TypeError, ValueError): c.rollback(); return err(400, "أجرة غير صالحة")
+                if not math.isfinite(fee): c.rollback(); return err(400, "أجرة غير صالحة")
                 if o["status"] != "assigned" or o["fare_status"] not in ("draft", "proposed"): c.rollback(); return err(409, "لا يمكن تعديل الأجرة في الحالة الحالية")
                 if not 0 < fee <= 100000: c.rollback(); return err(400, "أجرة غير صالحة")
                 comm = _H["commission_for"](c, fee, o["comm_type"], o["comm_value"])

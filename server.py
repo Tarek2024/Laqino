@@ -1,3 +1,4 @@
+import math
 import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -1636,6 +1637,7 @@ class H(BaseHTTPRequestHandler):
                     if act == "approve":
                         try: seen = float(d.get("fee"))
                         except (TypeError, ValueError): raise E(400, "أرسل الأجرة التي وافقت عليها")
+                        if not math.isfinite(seen): raise E(400, "أجرة غير صالحة")
                         if abs(seen - o["fee"]) > 0.001: raise E(409, "تغيّرت الأجرة المقترحة، راجعها ثم وافق من جديد")  # المندوب عدّلها أثناء مراجعتك
                         if not c.execute("UPDATE delivery_orders SET fare_status='approved',updated_at=? WHERE id=? AND customer_id=? AND status='assigned' AND fare_status='proposed' AND fee=?", (now, oid, u["id"], o["fee"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                         audit(c, u["id"], "order.fare_approved", str(oid), {"fee": o["fee"], "courier_id": o["courier_id"]}); c.commit(); return self.send(200, {"fare_status": "approved", "fee": o["fee"]})
@@ -1789,6 +1791,7 @@ class H(BaseHTTPRequestHandler):
                 courier(); oid = int(m[1]); d = self.body()
                 try: fee = round(float(d.get("fee")), 2)
                 except (TypeError, ValueError): raise E(400, "أجرة غير صالحة")
+                if not math.isfinite(fee): raise E(400, "أجرة غير صالحة")
                 c.commit(); c.execute("BEGIN IMMEDIATE")
                 try:
                     o = c.execute("SELECT region_id,status,fare_status,commission,comm_type,comm_value,customer_id FROM delivery_orders WHERE id=? AND courier_id=?", (oid, u["id"])).fetchone()
@@ -1962,6 +1965,7 @@ class H(BaseHTTPRequestHandler):
                 if d.get("commission_type") not in ("fixed", "percent"): raise E(400, "نوع العمولة غير صالح")
                 try: v = float(d.get("commission_value"))
                 except (TypeError, ValueError): raise E(400, "قيمة العمولة غير صالحة")
+                if not math.isfinite(v): raise E(400, "قيمة العمولة غير صالحة")
                 if v < 0 or (d["commission_type"] == "percent" and v > 100): raise E(400, "قيمة العمولة غير صالحة")
                 for k, x in (("commission_type", d["commission_type"]), ("commission_value", v)): c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, str(x)))
                 audit(c, u["id"], "settings.commission", None, d); c.commit(); return self.send(200, {"ok": True})
@@ -1969,7 +1973,7 @@ class H(BaseHTTPRequestHandler):
                 courier(); d = self.body(); ref = str(d.get("transfer_ref", "")).strip()
                 try: amt = float(d.get("amount"))
                 except (TypeError, ValueError): amt = 0
-                if amt <= 0 or len(ref) < 4: raise E(400, "المبلغ ومرجع التحويل مطلوبان")
+                if not math.isfinite(amt) or amt <= 0 or amt > 1000000 or len(ref) < 4: raise E(400, "المبلغ ومرجع التحويل مطلوبان")
                 if c.execute("SELECT COUNT(*) FROM topup_requests WHERE courier_id=? AND status='pending'", (u["id"],)).fetchone()[0] >= int(cfg(c, "topup_max_pending", 3)): raise E(429, "لديك طلبات شحن قيد المراجعة كثيرة، انتظر مراجعتها أولًا")
                 tk = "topup|%d" % u["id"]
                 if throttled(c, tk, 10, 3600): raise E(429, "محاولات شحن كثيرة، حاول لاحقًا")
@@ -2655,7 +2659,7 @@ class H(BaseHTTPRequestHandler):
                 if av:
                     try: pr = float(d.get("price"))
                     except (TypeError, ValueError): pr = 0
-                    if pr <= 0: raise E(400, "أدخل السعر")
+                    if not math.isfinite(pr) or pr <= 0 or pr > 1000000: raise E(400, "أدخل السعر")
                 c.execute("INSERT INTO provider_stock VALUES(?,?,?,?,?,?) ON CONFLICT(provider_id,name_norm) DO UPDATE SET available=excluded.available,price=excluded.price,confirmed_at=excluded.confirmed_at,medicine_name=excluded.medicine_name", (pv["user_id"], nm.lower(), nm, av, pr, int(time.time())))
                 c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/medical/search":
