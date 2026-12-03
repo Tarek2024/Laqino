@@ -296,6 +296,7 @@ class _RootShellState extends State<RootShell> {
       return RegionScreen(
         onSaved: () => setState(() => _regionGate = false),
         onUnauthorized: () => setState(() {
+          live.signOut();
           _loggedIn = false;
           _regionGate = false;
         }),
@@ -306,7 +307,10 @@ class _RootShellState extends State<RootShell> {
       HomeTab(
           cart: _cart,
           onGoToTab: (i) => setState(() => _tab = i),
-          onUnauthorized: () => setState(() => _loggedIn = false)),
+          onUnauthorized: () => setState(() {
+            live.signOut();
+            _loggedIn = false;
+          })),
       RestaurantsTab(cart: _cart),
       MarketTab(cart: _cart),
       PharmacyTab(cart: _cart),

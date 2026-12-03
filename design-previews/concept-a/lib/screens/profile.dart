@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
+import '../push.dart';
 import '../theme.dart';
 import 'chat_list.dart';
 import 'circle/circle_home.dart';
@@ -193,6 +194,17 @@ class _ProfileTabState extends State<ProfileTab> {
                 builder: (_) => const NotificationsScreen())),
           ),
         ),
+        if (live.active)
+          ValueListenableBuilder<bool?>(
+            valueListenable: Push.enabled,
+            builder: (_, v, __) => v == false
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Text('الإشعارات مش مفعّلة على الجهاز ده (مش هتوصلك تنبيهات والتطبيق مقفول).',
+                        key: const Key('push_off'), style: t(12, color: AppColors.muted)),
+                  )
+                : const SizedBox.shrink(),
+          ),
         const SizedBox(height: 12),
         if (!live.active) ...[
         ...notifications.map((n) => Padding(
@@ -330,6 +342,7 @@ class _ProfileTabState extends State<ProfileTab> {
                           onSaved: () => Navigator.of(context).maybePop(),
                           onUnauthorized: () {
                             Navigator.of(context).maybePop();
+                            live.signOut();
                             widget.onLogout();
                           },
                         ),
