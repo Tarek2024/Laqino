@@ -1954,6 +1954,11 @@ class H(BaseHTTPRequestHandler):
                 raise E(405, "طريقة غير مدعومة")
             if method == "POST" and path == "/api/admin/settings":
                 self.need(u, "admin"); d = self.body()
+                if "rx_partial_delivery" in d:
+                    fv = d.get("rx_partial_delivery")
+                    if fv not in (True, False, 0, 1): raise E(400, "قيمة المفتاح غير صالحة")
+                    c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("rx_partial_delivery", "1" if fv else "0"))
+                    audit(c, u["id"], "settings.rx_partial_delivery", None, {"value": bool(fv)}); c.commit(); return self.send(200, {"ok": True, "rx_partial_delivery": bool(fv)})
                 if d.get("commission_type") not in ("fixed", "percent"): raise E(400, "نوع العمولة غير صالح")
                 try: v = float(d.get("commission_value"))
                 except (TypeError, ValueError): raise E(400, "قيمة العمولة غير صالحة")
