@@ -37,7 +37,9 @@ typedef _AvailOrder = ({
   String address,
 });
 
-class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
+class _CourierDashboardScreenState extends State<CourierDashboardScreen> with WidgetsBindingObserver {
+  bool _sharing = false; // بنشارك الموقع دلوقتي (طلب نشط + التطبيق مفتوح)
+  bool _foreground = true;
   bool _loading = true;
   bool _loadError = false;
   bool _firstLoad = true;
@@ -111,6 +113,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     _locTimer = Timer.periodic(const Duration(seconds: 15), (_) => _postLocation());
   }
@@ -257,9 +260,19 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
 
   Timer? _locTimer;
 
+  // مشاركة الموقع بس والتطبيق مفتوح (مفيش خدمة خلفية)؛ نوضّح ده للمندوب في البانر.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground && _sharing && mounted) setState(() => _sharing = false);
+  }
+
   /// بعت موقع المندوب كل 15 ثانية طول ما عنده طلب نشط (POST /api/courier/location).
   Future<void> _postLocation() async {
-    if (!_liveMode || _liveCurrentId == null) return;
+    if (!_liveMode || _liveCurrentId == null || !_foreground) {
+      if (_sharing && mounted) setState(() => _sharing = false);
+      return;
+    }
     try {
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
@@ -267,11 +280,15 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
       final pos = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)));
       await live.client.courierPostLocation(pos.latitude, pos.longitude);
-    } catch (_) {}
+      if (mounted && !_sharing) setState(() => _sharing = true);
+    } catch (_) {
+      if (mounted && _sharing) setState(() => _sharing = false);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _locTimer?.cancel();
     _fareController.dispose();
     _codeController.dispose();
@@ -416,6 +433,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
                   '${_liveMode ? (live.userName ?? 'مندوب') : DemoOrder.captainName} • مندوب',
               action: _liveMode ? null : const DemoBadge(),
             ),
+            if (_sharing)
+              Container(
+                key: const Key('sharing_banner'),
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: AppColors.green.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+                child: Row(children: [
+                  const Icon(Icons.my_location, size: 18, color: AppColors.green),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('بنشارك موقعك مع العميل طول ما التطبيق مفتوح والطلب شغال', style: t(12, color: AppColors.green))),
+                ]),
+              ),
             if (_loading) ...[
               const SizedBox(height: 120),
               const Center(child: CircularProgressIndicator()),

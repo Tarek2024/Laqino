@@ -194,6 +194,34 @@ class _DeliveryPageState extends State<DeliveryPage> {
       showAppSnack(context, 'اختار منطقتك الأول', icon: Icons.info_outline);
       return;
     }
+    // الأجرة المعروضة: اختيارية، لكن لو اتكتبت لازم رقم صحيح (بنقبل الأرقام العربي).
+    var fareTxt = _fare.text.trim();
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    for (var i = 0; i < 10; i++) {
+      fareTxt = fareTxt.replaceAll(ar[i], '$i');
+    }
+    fareTxt = fareTxt.replaceAll('٫', '.').replaceAll(',', '.');
+    double? fare;
+    if (fareTxt.isNotEmpty) {
+      fare = double.tryParse(fareTxt);
+      if (fare == null || fare <= 0 || fare > 5000) {
+        showAppSnack(context, 'الأجرة لازم تكون رقم صحيح أكبر من صفر', icon: Icons.info_outline);
+        return;
+      }
+    }
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('تأكيد الطلب'),
+        content: Text('من: ${_pickup.text.trim()}\nإلى: ${_address.text.trim()}\n'
+            '${fare == null ? 'من غير أجرة معروضة: المندوب هيقترح أجرة وإنت توافق أو ترفض.' : 'الأجرة اللي عرضتها: ${fare.toStringAsFixed(fare == fare.roundToDouble() ? 0 : 2)} ج (المندوب ممكن يقترح غيرها وإنت اللي توافق).'}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رجوع')),
+          TextButton(key: const Key('confirm_send'), onPressed: () => Navigator.pop(c, true), child: const Text('ابعت الطلب')),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
     setState(() => _sending = true);
     try {
       final r = await live.client.createDeliveryOrder(
@@ -201,7 +229,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
         pickupText: _pickup.text.trim(),
         dropoffText: _address.text.trim(),
         details: _details.text.trim(),
-        offerFee: double.tryParse(_fare.text.trim()),
+        offerFee: fare,
         dropoffLat: _pin.latitude,
         dropoffLng: _pin.longitude,
         requestKey: _requestKey,
