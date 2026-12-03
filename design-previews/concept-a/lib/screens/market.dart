@@ -282,18 +282,19 @@ class _MarketTabState extends State<MarketTab> {
                   children: [
                     Text(shop.name, style: t(14, weight: FontWeight.w800)),
                     const SizedBox(height: 2),
-                    Text('${shop.cat} • ${shop.area}', style: caption),
-                    const SizedBox(height: 4),
+                    Text(shop.type, style: caption),
+                    const SizedBox(height: 6),
                     Row(
                       children: [
-                        const Icon(Icons.star_outlined,
-                            size: 13, color: AppColors.amber),
-                        Text(' ${shop.rating}',
-                            style: t(12, weight: FontWeight.w700)),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.location_on_outlined,
-                            size: 13, color: AppColors.muted),
-                        Text(shop.distance, style: caption),
+                        StatPill(
+                            icon: Icons.location_on_outlined,
+                            value: shop.region,
+                            color: AppColors.navy2),
+                        const SizedBox(width: 6),
+                        StatPill(
+                            icon: Icons.restaurant_menu_outlined,
+                            value: '${shop.itemCount} صنف',
+                            color: AppColors.orange),
                       ],
                     ),
                   ],

@@ -360,6 +360,9 @@ class _RestaurantPageState extends State<RestaurantPage> {
     if (live.active && widget.restaurant.id > 0) return const [];
     final isKing = widget.restaurant.name == 'بيتزا كينج';
     final all = isKing ? pizzaMenu : pizzaMenu.sublist(0, 4);
+    // Connected mode: the real server has no menu categories, so the
+    // tabs hide and the full menu lists unfiltered.
+    if (AppConfig.connectedMode) return all;
     if (_tab == 'فطير') {
       return all.where((m) => m.name.contains('فطير')).toList();
     }
@@ -846,11 +849,13 @@ class _RestaurantPageState extends State<RestaurantPage> {
               ),
             ),
           ),
-          // Pinned icon category chips.
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _StickyChipsDelegate(_chipRow()),
-          ),
+          // Pinned icon category chips (preview mode only — the real
+          // server has no menu categories).
+          if (!AppConfig.connectedMode)
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _StickyChipsDelegate(_chipRow()),
+            ),
           SliverList(
             delegate: SliverChildBuilderDelegate(
               (_, i) {
