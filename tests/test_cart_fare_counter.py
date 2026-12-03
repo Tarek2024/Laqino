@@ -1,5 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
-# قاومة العميل على أجرة السلة (cart.py): قاومة على أجرة مقترحة، قبول المندوب = أجرة جديدة معتمدة + عمولة معاد حسابها + فحص wallet_free،
+# قاومة العميل على أجرة السلة (cart.py): قاومة على أجرة مقترحة، قبول المندوب = أجرة جديدة معتمدة + عمولة معاد حسابها بلا حاجز رصيد،
 # اعتذار المندوب = نفس تحرير رفض الأجرة، مهلة 10 دقائق، تزامن (قاومة واحدة pending لكل طلب).
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
@@ -77,13 +77,15 @@ ok("courier accept after expiry: 404", call("POST", f"/cart/courier/{OID3}/count
 ok("counter expired lazily on read", "counter" not in call("GET", f"/cart/orders/{OID3}", None, cust)[1] and sql("SELECT status FROM fare_counters WHERE order_id=?", OID3)[0][0] == "expired")
 ok("original proposed fare still approvable after counter expiry", call("POST", f"/cart/orders/{OID3}/fare/approve", {"fee": 40}, cust)[0] == 200)
 
-# ---- 5) رصيد المندوب لا يغطي العمولة
+# ---- 5) قبول القاومة بلا حاجز رصيد: القبول يتم والعمولة تُحسب بنفس commission_for حتى لو wallet_free أقل منها
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 500}, at)
 OID4 = new_proposed("rk-c4")
 ok("counter for wallet test", call("POST", f"/cart/orders/{OID4}/fare/counter", {"amount": 35}, cust)[0] == 201)
 s, r = call("POST", f"/cart/courier/{OID4}/counter/accept", None, c1)
-ok("courier with insufficient wallet_free refused", s == 409 and "رصيد" in r.get("error", ""))
-ok("counter stays pending after wallet refusal", "counter" in call("GET", f"/cart/orders/{OID4}", None, cust)[1])
+ok("courier accepts counter despite low wallet_free", s == 200 and r.get("fare_status") == "approved")
+row = sql("SELECT fee,commission,fare_status FROM cart_orders WHERE id=?", OID4)[0]
+ok("counter accept recomputes commission via commission_for", row == (35, 500, "approved"))
+ok("counter no longer pending after accept", "counter" not in call("GET", f"/cart/orders/{OID4}", None, cust)[1])
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
 
 # ---- 6) تزامن: قاومتان في نفس اللحظة — واحدة تنجح فقط

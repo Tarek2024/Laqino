@@ -43,7 +43,7 @@ CREATE INDEX IF NOT EXISTS ix_fare_counters_courier ON fare_counters(courier_id,
 
 
 def bind(db, audit, commission_for, region_fee, push_to_users, has_push, throttled, note_fail, cover, cover_rev, is_online, wallet_free=None):
-    """يُستدعى من server.init: كل ما تحتاجه الوحدة من server.py يصلها هنا (لا import). wallet_free للتحقق من تغطية رصيد المندوب للعمولة عند قبول القاومة."""
+    """يُستدعى من server.init: كل ما تحتاجه الوحدة من server.py يصلها هنا (لا import). wallet_free غير مستخدم: قبول القاومة بلا حاجز رصيد."""
     _H.update(db=db, audit=audit, commission_for=commission_for, region_fee=region_fee, push_to_users=push_to_users, has_push=has_push, throttled=throttled, note_fail=note_fail, cover=cover, cover_rev=cover_rev, is_online=is_online, wallet_free=wallet_free)
 
 
@@ -476,7 +476,6 @@ def handle(h, c, u, method, path, q):
                 if o["status"] != "assigned": c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 if act == "counter/accept":
                     comm = _H["commission_for"](c, ctr["amount"], o["comm_type"], o["comm_value"])
-                    if _H.get("wallet_free") and _H["wallet_free"](c, u["id"])[1] < comm: c.rollback(); return err(409, "رصيدك لا يغطي عمولة هذه الأجرة")
                     if not c.execute("UPDATE cart_orders SET fee=?,commission=?,fare_status='approved',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='proposed'", (ctr["amount"], comm, now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                     c.execute("UPDATE fare_counters SET status='accepted' WHERE id=?", (ctr["id"],))
                     _ev(c, oid, u["id"], "fare_counter_accepted", {"fee": ctr["amount"]}); audit("cart.fare_counter_accept", str(oid), {"fee": ctr["amount"]})
