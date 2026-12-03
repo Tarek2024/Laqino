@@ -27,7 +27,7 @@ def _community_strip(raw, mime):
     try: return strip_image_metadata(raw)  # strip_image_metadata من core/helpers: يزيل EXIF/GPS ويحفظ الاتجاه والألوان
     except ValueError: raise E(400, "الصورة تالفة أو غير مدعومة، جرّب صورة أخرى")
 community.strip_hook = _community_strip
-_COMMUNITY_NOTIF_TEXT = {"community.replies": "رد جديد على طلبك في الدايرة", "community.accepts": "طلبك اتقبل في الدايرة", "community.code": "تحديث كود التسليم", "community.id_result": "نتيجة توثيق البطاقة", "community.area_new": "خبر منطقتك في الدايرة", "community.appeals": "تحديث على التظلم", "community.admin_news": "خبر من إدارة الدايرة"}
+_COMMUNITY_NOTIF_TEXT = {"community.replies": "رد جديد على طلبك في الدايرة", "community.accepts": "طلبك اتقبل في الدايرة", "community.code": "تحديث كود التسليم", "community.id_result": "نتيجة توثيق البطاقة", "community.area_new": "خبر منطقتك في الدايرة", "community.appeals": "تحديث على التظلم", "community.admin_news": "خبر من إدارة الدايرة", "community.member_joined": "عضو جديد انضم للدايرة", "community.req_delivered": "طلبك اتسلّم، أكّد الاستلام", "community.req_confirmed": "صاحب الطلب أكّد التسليم", "community.req_cancelled": "طلب سألت عليه اتلغى", "community.mod_approve": "تمت مراجعة طلبك والموافقة عليه", "community.mod_reject": "طلبك اتراجع ومتنشرش", "community.mod_hide": "طلبك اتخفى بعد المراجعة", "community.report_resolved": "اتقرر بلاغك في الدايرة", "community.penalty": "إجراء على حسابك في الدايرة", "community.id_queue": "طلب توثيق جديد للمراجعة"}
 def _community_handle(h, c, u, method, path, q):
     """موائم handle(h,c,u,method,path,q) لحزمة الدايرة A؛ قرار مسجل: لا تشفير ثابت للصور (لا مكتبة في stdlib) — نعتمد صلاحيات المجلد وتشفير القرص."""
     if not community.is_community_path(path): return False
