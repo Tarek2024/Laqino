@@ -386,9 +386,9 @@ def init(admin_phone=None, admin_pw=None):
     account.ensure_column(c)  # حذف الحساب (Google Play): users.deleted_at
     notif.install(c)
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
-    provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"]); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
+    provider_delivery.bind(push_new_order, audit, COUNT_SQL["orders"]); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
     shops.bind(audit, UP); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)
-    shop_delivery.bind(push_new_order, push_stop_order, audit, default_delivery_region, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
+    shop_delivery.bind(push_new_order, push_stop_order, audit, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
     cart.bind(db, audit, commission_for, region_fee, _push_to_users, lambda cc, uid: bool(cc.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone()) or fcm.has_tokens(cc, uid), throttled, note_fail, COVER, COVER_REV, is_online); cart.install(c)  # السلة متعددة المحلات (وحدة مستقلة، مطفية افتراضيًا)
     products.install(c)  # Phase 2: product_offers + medical sub-categories (idempotent)
     product_orders.bind(push_new_order, push_stop_order, audit, region_fee, commission_for, COUNT_SQL["orders"], LIMITS["orders"]); product_orders.install(c)  # Phase 87: «اطلب من الصيدلية مباشرة» (بعد notif.install لأن triggers ntf_po_ تُنشأ هنا)
@@ -496,10 +496,6 @@ def cfg(c, key, default):
 def is_online(c, cr):
     if not cr["is_available"]: return False
     return (not PRESENCE_ENFORCED) or cr["last_seen"] >= int(time.time()) - int(cfg(c, "heartbeat_ttl", 45))
-def default_delivery_region(c):
-    """المنطقة الداخلية لطلب التوصيل (المرحلة 28): مركز الرياض إن وُجد وكان مفعّلًا، وإلا أول مركز مفعّل، وإلا None."""
-    r = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad' AND is_active=1").fetchone() or c.execute("SELECT id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY id LIMIT 1").fetchone()
-    return r[0] if r else None
 def region_fee(c, rid):
     """أجرة التوصيل الافتراضية لمنطقة (مع حدّيها min/max): المنطقة نفسها ثم أقرب منطقة أعلى منها لها أجرة (قرية/حي ← مركز ← محافظة).
     كانت المطابقة تامة فقط، فالعميل الذي يختار قرية تابعة لمركز مسعَّر يرى «الدليفري غير متاح» رغم أن المندوب (تغطيته تشمل التابعات) متصل.
@@ -1287,6 +1283,8 @@ class H(BaseHTTPRequestHandler):
                     ctes.append("s(id) AS (SELECT ? UNION SELECT k.id FROM categories k JOIN s ON k.parent_id=s.id)"); cargs.append(toint(q["category_id"][0])); sql_w.append("l.category_id IN (SELECT id FROM s)")
                 if q.get("region_id"):
                     ctes.append("r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id)"); cargs.append(toint(q["region_id"][0])); sql_w.append("l.region_id IN (SELECT id FROM r)")
+                elif u and u["region_id"]:  # a7 groundwork: عند غياب ?region_id= نستنتج منطقة العميل من حسابه (هي وأحفادها)؛ بلا منطقة حساب يبقى السلوك الحالي
+                    ctes.append("r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id)"); cargs.append(toint(u["region_id"])); sql_w.append("l.region_id IN (SELECT id FROM r)")
                 if q.get("q") and q["q"][0].strip():
                     qt = q["q"][0].strip()[:100]
                     if FTS_OK and len(qt) >= 3: sql_w.append("l.id IN (SELECT rowid FROM listings_fts WHERE listings_fts MATCH ?)"); args.append('"' + qt.replace('"', '""') + '"')  # indexed substring match (trigram), same results as the LIKE below
@@ -1506,8 +1504,7 @@ class H(BaseHTTPRequestHandler):
                 if not selected_region_valid and gps_region:
                     rid = gps_region["id"]
                 if not act(rid): rid = u["region_id"] if act(u["region_id"]) else None  # منطقة الحساب احتياطي عند غياب اختيار صالح
-                if not rid: rid = default_delivery_region(c)  # احتياطي أخير لعملاء قدامى بلا أي منطقة فقط
-                if not rid: raise E(400, "الدليفري غير متاح حاليًا")
+                if not rid: raise E(400, "حدد منطقتك أولًا")  # لا منطقة افتراضية إطلاقًا: الطلب يقف برسالة صريحة بدل أي افتراض صامت (قرار المالك)
                 pk, dr = str(d.get("pickup_text", "")).strip(), str(d.get("dropoff_text", "")).strip()
                 if len(pk) < 3 or len(dr) < 3: raise E(400, "عنوان الاستلام والتسليم مطلوبان")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")

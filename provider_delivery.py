@@ -18,9 +18,9 @@ ACTIVE = "('assigned','heading_pickup','picked_up','heading_customer','arrived',
 _H = {}
 
 
-def bind(push, audit, region, count_sql):
-    """يُستدعى من server.init: دوال server التي تحتاجها الوحدة (دفع الطلب للمناديب، سجل التدقيق، منطقة افتراضية، عدّ الطلبات المفتوحة)."""
-    _H.update(push=push, audit=audit, region=region, count_sql=count_sql)
+def bind(push, audit, count_sql):
+    """يُستدعى من server.init: دوال server التي تحتاجها الوحدة (دفع الطلب للمناديب، سجل التدقيق، عدّ الطلبات المفتوحة). لا منطقة افتراضية إطلاقًا (قرار المالك)."""
+    _H.update(push=push, audit=audit, count_sql=count_sql)
 
 
 PD_COLS = ("pd_cust_phone TEXT", "pd_cust_norm TEXT", "pd_price REAL", "pd_note TEXT")  # phase-74 (م1): تفاصيل اختيارية يكتبها صاحب الطلب؛ تُملأ لطلبات الصيدلية فقط
@@ -341,8 +341,7 @@ def handle(h, c, u, method, path, q):
     # POST: ضغطة واحدة — بلا أجرة ولا تفاصيل؛ عنوان العميل اختياري
     if not on: return err(403, "طلب المندوب من الصيدلية غير مفعّل حاليًا")
     d = h.body(); rid = pv["region_id"]
-    if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)
-    if not rid: return err(400, "الدليفري غير متاح حاليًا")
+    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): return err(400, "منطقة الصيدلية غير مفعّلة — راجع الإدارة لتفعيلها")  # لا منطقة افتراضية: نوقف برسالة صريحة بدل الافتراض
     rk = str(d.get("request_key", "")).strip()[:64] or None  # مفتاح من الواجهة لكل ضغطة: الضغط المزدوج أو إعادة المحاولة يرجعان نفس الطلب
     if rk:
         dup = c.execute("SELECT id,status FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()

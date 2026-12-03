@@ -291,7 +291,11 @@ def handle(h, c, u, method, path, q):
                 w.append(col + "=?"); a.append(v)
         if g("q"):
             w.append("s.name_ar LIKE ? ESCAPE '\\'"); a.append("%" + g("q").strip()[:40].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-        rows = c.execute("SELECT s.id,s.name_ar,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,t.name_ar type_name,r.name_ar region_name,"
+        pre = ""
+        if not g("region_id") and u and u["region_id"]:  # a7 groundwork: عند غياب ?region_id= نستنتج منطقة العميل من حسابه (هي وأحفادها)؛ بلا منطقة حساب يبقى السلوك الحالي
+            pre = "WITH ur(id) AS (SELECT ? UNION SELECT g2.id FROM regions g2 JOIN ur ON g2.parent_id=ur.id) "
+            w.append("s.region_id IN (SELECT id FROM ur)"); a = [u["region_id"]] + a
+        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,t.name_ar type_name,r.name_ar region_name,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
                          "(SELECT i.file_id FROM shop_item_images i JOIN shop_items x ON x.id=i.item_id WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1 ORDER BY x.sort,x.id,i.rowid LIMIT 1) cover "
                          "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT 60", a).fetchall()

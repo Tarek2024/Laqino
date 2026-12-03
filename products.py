@@ -170,6 +170,7 @@ def handle(h, c, u, method, path, q):
         if not enabled(c): h.send(200, []); return True
         autoseed(c)
         rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62)
+        if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
         cats = c.execute("SELECT k.id,k.name_ar FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
         h.send(200, [{"id": k["id"], "name": k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d+)", path)
@@ -192,6 +193,7 @@ def handle(h, c, u, method, path, q):
     if method == "GET" and path == "/api/medical/products":
         qt = (q.get("q", [""])[0] or "").strip()[:80]
         rid, cid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62), _int(q.get("category_id", [0])[0], 0, 0, 2 ** 62)
+        if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, qt, rid, cid, lim, off)
         h.send(200, {"items": items, "total": total}); return True

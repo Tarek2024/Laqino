@@ -78,7 +78,7 @@ ok("fee endpoint: inactive region and unpriced markaz stay unavailable", call("G
 ok("fee endpoint: garbage region id is tolerated", call("GET", "/delivery/fee?region_id=abc")[1]["available"] is False and call("GET", "/delivery/fee")[1]["available"] is False)
 s, v = call("POST", "/delivery/orders", {"region_id": 50, "pickup_text": "صيدلية القرية", "dropoff_text": "بيت في القرية"}, cust)
 ok("customer can order from a village under a priced markaz", s == 201 and "fee" not in v)
-ok("phase 28: no region price requirement; an inactive/garbage region_id is ignored (internal default used)", call("POST", "/delivery/orders", {"region_id": 60, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[0] == 201 and call("POST", "/delivery/orders", {"region_id": 52, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[0] == 201)
+ok("no default region: an active region_id is honored even unpriced; an inactive one stops the order with 400", call("POST", "/delivery/orders", {"region_id": 60, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[0] == 201 and call("POST", "/delivery/orders", {"region_id": 52, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[0] == 400)
 ok("the online markaz courier sees the village order", (v["id"], 0) in ids(c1))
 ok("and can accept it", call("POST", f"/courier/orders/{v['id']}/accept", {}, c1)[0] == 200)
 print("ALL PASSED")

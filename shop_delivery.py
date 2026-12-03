@@ -26,9 +26,9 @@ CREATE INDEX IF NOT EXISTS ix_sdl_shop ON shop_delivery_links(shop_id,kind,order
 """
 
 
-def bind(push, push_stop, audit, region, count_sql, region_fee, commission_for, cust_limit, owner_push=None, customer_push=None):
-    """يُستدعى من server.init: دفع الطلب للمناديب، إيقاف تكرار الدفع، سجل التدقيق، منطقة افتراضية، عدّ الطلبات المفتوحة، أجرة المنطقة، حساب العمولة، سقف طلبات العميل."""
-    _H.update(push=push, push_stop=push_stop, audit=audit, region=region, count_sql=count_sql, region_fee=region_fee, commission_for=commission_for, cust_limit=cust_limit, owner_push=owner_push, customer_push=customer_push)
+def bind(push, push_stop, audit, count_sql, region_fee, commission_for, cust_limit, owner_push=None, customer_push=None):
+    """يُستدعى من server.init: دفع الطلب للمناديب، إيقاف تكرار الدفع، سجل التدقيق، عدّ الطلبات المفتوحة، أجرة المنطقة، حساب العمولة، سقف طلبات العميل. لا منطقة افتراضية إطلاقًا (قرار المالك)."""
+    _H.update(push=push, push_stop=push_stop, audit=audit, count_sql=count_sql, region_fee=region_fee, commission_for=commission_for, cust_limit=cust_limit, owner_push=owner_push, customer_push=customer_push)
 
 
 def _best_effort_push(key, uid):
@@ -338,8 +338,7 @@ def handle(h, c, u, method, path, q):
     # POST delivery-request: ضغطة واحدة — بلا أجرة ولا تفاصيل؛ عنوان العميل اختياري (نفس منطق الصيدلية)
     if not on: return err(403, "طلب المندوب من المحل غير مفعّل حاليًا")
     d = h.body(); rid = s["region_id"]
-    if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)
-    if not rid: return err(400, "الدليفري غير متاح حاليًا")
+    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): return err(400, "منطقة المحل غير مفعّلة — راجع الإدارة لتفعيلها")  # لا منطقة افتراضية: نوقف برسالة صريحة بدل الافتراض
     rk = str(d.get("request_key", "")).strip()[:64] or None
     if rk:
         dup = c.execute("SELECT id,status FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
