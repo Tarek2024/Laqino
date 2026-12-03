@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:laqino_api/laqino_api.dart' as api;
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
@@ -7,16 +6,31 @@ import '../theme.dart';
 import 'cart_page.dart';
 import 'circle/circle_home.dart';
 import 'delivery.dart';
-import 'live_screens.dart';
 import 'region.dart';
 import 'restaurants.dart';
-import 'tracking.dart';
 
-/// Screen 2 — Home tab, rebuilt to the owner's reference:
-/// light header (location "القاهرة - مدينة نصر" + bell/cart circles),
-/// greeting "أهلاً بك، محمد", search bar with filter icon, photo banner
-/// PageView with dots, solid-color category tiles, "الأكثر طلبًا" photo
-/// cards, nearest restaurants with real photos.
+/// a19 — Home tab, rebuilt to the approved a19 composition.
+///
+/// What a19 changed here (owner approved a19 on Dec 3, 2026):
+/// - the banner carousel is gone; the home keeps ONE wide hero offer card
+///   («الرئيسية تفضل للعروض والوصول السريع»);
+/// - the 6-tile grid is gone; sections are three big hub entries
+///   (صحة / المطاعم / السوق) in the a19 hub language — the same shape as
+///   the صحة and ماركت hubs: big icon, title, one-line subtitle, wide
+///   spacing, no inner tabs;
+/// - «طلباتك» is gone from the home: orders live in حسابي (owner, 4:10 PM);
+/// - الدايرة stays a card inside the home while its flag is on (owner,
+///   4:03 PM), not a tab.
+/// Everything below the hubs keeps the real data it already had
+/// (live shops from the server, nearest restaurants, region pill).
+///
+/// a19 tab targets. RootShell._navItems owns the order; these three
+/// constants are the only place the home refers to a tab index, so a
+/// shell re-order is a one-line change here.
+const int _tabRestaurants = 1;
+const int _tabMarket = 2;
+const int _tabHealth = 3;
+
 class HomeTab extends StatefulWidget {
   final CartModel cart;
   final void Function(int tab) onGoToTab;
@@ -35,68 +49,19 @@ class HomeTab extends StatefulWidget {
 
 class _HomeTabState extends State<HomeTab> {
   bool _loading = true;
-  int _bannerIndex = 0;
   String _sort = 'الكل';
-  final _bannerCtl = PageController();
-  // a6b — «طلباتك»: real orders from the server in live mode
-  // (cartOrders). Null = still loading, _ordersFailed = the call
-  // failed (honest error card, not an empty state). Demo mode shows
-  // the static demo order instead.
-  List<api.CartOrder>? _orders;
-  bool _ordersFailed = false;
   // Server fields only — no rating, no delivery time, no fee to sort by.
-  static const _sorts = [
-    'الكل',
-    'المفتوح أولًا',
-    'الأكثر أصنافًا',
-    'أبجديًا'
-  ];
+  static const _sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
 
-  static const _banners = [
-    (
-      'assets/img/pizza.jpg',
-      'بيتزا كينج',
-      'بيتزا وفطير — اطلب من منطقتك',
-      'اطلب الآن',
-      'restaurant'
-    ),
-    (
-      'assets/img/vegetables.jpg',
-      'سوق منطقتك',
-      'عربيات وملابس وموبايلات قريب منك',
-      'تسوّق الآن',
-      'market'
-    ),
-    (
-      'assets/img/pharmacy.jpg',
-      'صيدليتك القريبة',
-      'اطلب دواك من الصيدلية',
-      'اطلب دواك',
-      'pharmacy'
-    ),
-  ];
-
-  // a6: the «التوصيل» tile (tab -1) opens the delivery-request
-  // screen instead of a tab — same tile style as its neighbours.
-  // a6b: the last field marks tiles whose screen still runs on demo
-  // data in live mode (التوصيل والدايرة) — those carry a تجريبي badge.
-  // Tab -2 is the reserved الدايرة slot (appended by _sectionTiles).
-  static const _catTiles = [
-    ('مطاعم', Icons.restaurant_outlined, Color(0xFFFF6B00), 1, false),
-    ('ماركت', Icons.shopping_basket_outlined, Color(0xFF00B8A9), 2, false),
-    ('صيدلية', Icons.local_pharmacy_outlined, Color(0xFF2563EB), 3, false),
-    ('التوصيل', Icons.delivery_dining_outlined, AppColors.navy, -1, true),
-    ('خضار وفواكه', Icons.eco_outlined, Color(0xFF22A06B), 2, false),
-    ('حلويات', Icons.cake_outlined, Color(0xFF8B5CF6), 1, false),
-  ];
-
-  /// The sections grid: the 6 tiles + the reserved الدايرة slot,
-  /// which appears only while the circle flag is on (off for now).
-  List<(String, IconData, Color, int, bool)> get _sectionTiles => [
-        ..._catTiles,
-        if (live.communityEnabled)
-          ('الدايرة', Icons.groups_outlined, AppColors.navy2, -2, true),
-      ];
+  /// a19 hero: one offer card instead of the old three-slide carousel.
+  /// Same copy and same destination as the first banner it replaces.
+  static const _hero = (
+    'assets/img/pizza.jpg',
+    'بيتزا كينج',
+    'بيتزا وفطير — اطلب من منطقتك',
+    'اطلب الآن',
+    'restaurant'
+  );
 
   @override
   void initState() {
@@ -104,29 +69,6 @@ class _HomeTabState extends State<HomeTab> {
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
-    // a6b — load the real orders for «طلباتك» (live mode only).
-    _loadOrders();
-  }
-
-  @override
-  void dispose() {
-    _bannerCtl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadOrders() async {
-    if (!live.active) return;
-    try {
-      final o = await live.client.cartOrders();
-      if (mounted) {
-        setState(() {
-          _orders = o;
-          _ordersFailed = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _ordersFailed = true);
-    }
   }
 
   Future<void> _refresh() async {
@@ -142,14 +84,12 @@ class _HomeTabState extends State<HomeTab> {
         }
         return;
       }
-      await _loadOrders();
     } else {
       await Future.delayed(const Duration(milliseconds: 900));
     }
     if (!mounted) return;
     setState(() => _loading = false);
-    showAppSnack(context, 'تم تحديث الرئيسية',
-        icon: Icons.check_circle_outlined);
+    showAppSnack(context, 'تم تحديث الرئيسية', icon: Icons.check_circle_outlined);
   }
 
   List<Restaurant> get _nearest {
@@ -231,21 +171,21 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  void _bannerTap(String target) {
+  void _heroTap(String target) {
     switch (target) {
       case 'restaurant':
         // In live mode there is no single default restaurant: go to the
         // live shops list instead of the demo pizza page.
         if (live.active) {
-          widget.onGoToTab(1);
+          widget.onGoToTab(_tabRestaurants);
           return;
         }
         Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => RestaurantPage(cart: widget.cart)));
       case 'market':
-        widget.onGoToTab(2);
+        widget.onGoToTab(_tabMarket);
       case 'pharmacy':
-        widget.onGoToTab(3);
+        widget.onGoToTab(_tabHealth);
     }
   }
 
@@ -260,8 +200,8 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Widget _skeletonList() {
-    // a6b — the home shows the same sections in live and demo mode,
-    // so the skeleton mirrors the full layout in both modes.
+    // a19 — the skeleton mirrors the new composition: header, greeting,
+    // search, hero, three hub rows, then two card rows.
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -291,32 +231,25 @@ class _HomeTabState extends State<HomeTab> {
         const SizedBox(height: 16),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
-          child: SkeletonBox(height: 172, radius: 16),
+          child: SkeletonBox(height: 168, radius: 20),
         ),
         const SizedBox(height: 20),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(
-                5, (_) => const SkeletonBox(height: 64, width: 64)),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkeletonBox(height: 20, width: 120),
+        ),
+        const SizedBox(height: 12),
+        ...List.generate(
+          3,
+          (_) => const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: SkeletonBox(height: 80),
           ),
         ),
         const SizedBox(height: 20),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: SkeletonBox(height: 200),
-        ),
-        const SizedBox(height: 20),
-        // a6b — «طلباتك» skeleton.
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: SkeletonBox(height: 20, width: 100),
-        ),
-        const SizedBox(height: 12),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: SkeletonBox(height: 64),
         ),
         const SizedBox(height: 110),
       ],
@@ -343,17 +276,15 @@ class _HomeTabState extends State<HomeTab> {
                 builder: (_, __) => Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                            builder: (_) => RegionScreen(
-                                  changeMode: true,
-                                  onSaved: () =>
-                                      Navigator.of(context).maybePop(),
-                                  onUnauthorized: () {
-                                    Navigator.of(context).maybePop();
-                                    widget.onUnauthorized?.call();
-                                  },
-                                ))),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => RegionScreen(
+                              changeMode: true,
+                              onSaved: () => Navigator.of(context).maybePop(),
+                              onUnauthorized: () {
+                                Navigator.of(context).maybePop();
+                                widget.onUnauthorized?.call();
+                              },
+                            ))),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -408,7 +339,8 @@ class _HomeTabState extends State<HomeTab> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('أهلاً بك، ${live.active ? (live.userName ?? '') : 'محمد'}',
+                  Text(
+                      'أهلاً بك، ${live.active ? (live.userName ?? '') : 'محمد'}',
                       style: t(20,
                           weight: FontWeight.w800, color: AppColors.navy)),
                   Text('اطلب اللي نفسك فيه من مكان واحد',
@@ -465,179 +397,70 @@ class _HomeTabState extends State<HomeTab> {
           ),
         ),
         const SizedBox(height: 16),
-        // Banner carousel (a6b — shown in live mode too; the banner
-        // copy is still demo, so it carries a تجريبي badge in live
-        // mode).
-        SizedBox(
-          height: 172,
-          child: PageView.builder(
-            controller: _bannerCtl,
-            itemCount: _banners.length,
-            onPageChanged: (i) => setState(() => _bannerIndex = i),
-            itemBuilder: (_, i) {
-              final b = _banners[i];
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Image.asset(b.$1, fit: BoxFit.cover),
-                      Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              AppColors.navy.withValues(alpha: 0.88),
-                              AppColors.navy.withValues(alpha: 0.45),
-                              Colors.transparent,
-                            ],
-                            begin: Alignment.centerRight,
-                            end: Alignment.centerLeft,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(b.$2,
-                                style: t(20,
-                                    weight: FontWeight.w900,
-                                    color: AppColors.orange)),
-                            const SizedBox(height: 4),
-                            Text(b.$3,
-                                style: t(13,
-                                    weight: FontWeight.w600,
-                                    color: Colors.white)),
-                            const SizedBox(height: 12),
-                            SizedBox(
-                              height: 36,
-                              child: FilledButton(
-                                onPressed: () => _bannerTap(b.$5),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.orange,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10)),
-                                ),
-                                child: Text(b.$4,
-                                    style: t(13,
-                                        weight: FontWeight.w800,
-                                        color: Colors.white)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      // a6b — demo banner copy in a live app.
-                      if (live.active)
-                        const Positioned(
-                          top: 12,
-                          left: 12,
-                          child: DemoBadge(),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 10),
-        // Page dots (active = orange).
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(
-            _banners.length,
-            (i) => AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: _bannerIndex == i ? 20 : 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: _bannerIndex == i
-                    ? AppColors.orange
-                    : AppColors.muted.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-          ),
-        ),
+        // a19 hero — one wide offer card (was a three-slide carousel).
+        _heroCard(),
         const SizedBox(height: 20),
-        // Categories (a6b — shown in live mode too; the grid is the
-        // home's navigation in both modes now).
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SectionHeader(
-              title: 'الأقسام',
-              action: 'عرض الكل',
-              actionColor: AppColors.amber,
-              onAction: () => onGoToTab(1)),
+        // a19 — الوصول السريع: the three sections as big hub entries.
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SectionHeader(title: 'الوصول السريع'),
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          // Room for the تجريبي badge under a tile (live mode only).
-          height: live.active ? 108 : 88,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _sectionTiles.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) {
-              final c = _sectionTiles[i];
-              return Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    // Tab -1 is the delivery-request screen, not a tab;
-                    // tab -2 is the الدايرة slot — it opens the circle
-                    // home (demo data) while the circle flag is on.
-                    if (c.$4 == -1) {
-                      Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => DeliveryPage(
-                              regionName: live.regionCenterName)));
-                    } else if (c.$4 == -2) {
-                      Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => const CircleHomePage()));
-                    } else {
-                      onGoToTab(c.$4);
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(16),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: c.$3,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: c.$3.withValues(alpha: 0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Icon(c.$2, color: Colors.white, size: 30),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(c.$1, style: t(12, weight: FontWeight.w700)),
-                      // a6b — a tile whose screen still runs on demo
-                      // data in live mode carries the تجريبي badge.
-                      if (c.$5 && live.active) ...[
-                        const SizedBox(height: 4),
-                        const DemoBadge(),
-                      ],
-                    ],
-                  ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              _hubCard(
+                icon: Icons.local_pharmacy_outlined,
+                from: const Color(0xFF00B8A9),
+                to: const Color(0xFF0B6B61),
+                title: 'صحة',
+                subtitle: 'روشتتك، صيدليات منطقتك، الدكاترة والمعامل',
+                onTap: () => onGoToTab(_tabHealth),
+              ),
+              _hubCard(
+                icon: Icons.restaurant_outlined,
+                from: AppColors.orange,
+                to: AppColors.orangeDark,
+                title: 'المطاعم',
+                subtitle: 'مطاعم ومنيو قريب منك',
+                onTap: () => onGoToTab(_tabRestaurants),
+              ),
+              _hubCard(
+                icon: Icons.storefront_outlined,
+                from: AppColors.navy2,
+                to: AppColors.navy,
+                title: 'السوق',
+                subtitle: 'متاجر وإعلانات المنطقة',
+                onTap: () => onGoToTab(_tabMarket),
+              ),
+              // التوصيل مش في الشريط السفلي في a19، فمكانه هنا كمدخل —
+              // نفس الشاشة اللي كان بيفتحها تايل «التوصيل» القديم.
+              _hubCard(
+                icon: Icons.delivery_dining_outlined,
+                from: AppColors.navy,
+                to: AppColors.navy2,
+                title: 'التوصيل',
+                subtitle: 'اطلب مندوب يوصّل حاجتك',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) =>
+                        DeliveryPage(regionName: live.regionCenterName))),
+                showDemo: true,
+              ),
+              // a19 — الدايرة: a card in the home, only while the flag is on
+              // (owner, 4:03 PM: مش مكانها في الشريط اللي تحت).
+              if (live.communityEnabled)
+                _hubCard(
+                  icon: Icons.groups_outlined,
+                  from: AppColors.navy3,
+                  to: AppColors.navy2,
+                  title: 'الدايرة',
+                  subtitle: 'اطلب من اللي حواليك ويوصلوك',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const CircleHomePage())),
+                  showDemo: true,
                 ),
-              );
-            },
+            ],
           ),
         ),
         const SizedBox(height: 8),
@@ -664,13 +487,12 @@ class _HomeTabState extends State<HomeTab> {
             ),
           )
         else ...[
-          // Today's offers: horizontal photo cards.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SectionHeader(
                 title: live.active ? 'المطاعم' : 'الأكثر طلبًا',
                 action: 'عرض الكل',
-                onAction: () => onGoToTab(1)),
+                onAction: () => onGoToTab(_tabRestaurants)),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -684,13 +506,12 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ),
           const SizedBox(height: 20),
-          // Nearest restaurants.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SectionHeader(
                 title: 'الأقرب إليك',
                 action: 'عرض الكل',
-                onAction: () => onGoToTab(1)),
+                onAction: () => onGoToTab(_tabRestaurants)),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -700,139 +521,155 @@ class _HomeTabState extends State<HomeTab> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: _nearest.length,
               separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (_, i) =>
-                  _restaurantCard(context, _nearest[i], cart),
+              itemBuilder: (_, i) => _restaurantCard(context, _nearest[i], cart),
             ),
           ),
         ],
-        // a6b — «طلباتك»: real server orders in live mode, the static
-        // demo order in demo mode (badged تجريبي), honest empty/error
-        // states — never demo orders in live mode.
-        const SizedBox(height: 20),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SectionHeader(title: 'طلباتك'),
-        ),
-        const SizedBox(height: 12),
-        ..._ordersSection(),
         const SizedBox(height: 110), // room for floating nav + cart bar
       ],
     );
   }
 
-  /// a6b — «طلباتك» section content. Demo mode shows the static demo
-  /// journey (badged تجريبي); live mode shows the real server orders
-  /// (cartOrders) with an honest empty/error state. Demo orders never
-  /// appear in live mode.
-  List<Widget> _ordersSection() {
-    if (!live.active) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: AppCard(
-            onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const TrackingPage())),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                      'طلب #${DemoOrder.orderId} • رحلة من محلين',
-                      style: t(13, weight: FontWeight.w700)),
-                ),
-                const DemoBadge(),
-              ],
-            ),
-          ),
-        ),
-      ];
-    }
-    if (_orders == null && !_ordersFailed) {
-      return const [
-        Center(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: CircularProgressIndicator(color: AppColors.orange),
-          ),
-        ),
-      ];
-    }
-    if (_ordersFailed) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: AppCard(
-            child: Row(
-              children: [
-                const Icon(Icons.error_outline,
-                    color: AppColors.muted, size: 26),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                      'تعذّر تحميل طلباتك — اسحب لتحت عشان تحاول تاني',
-                      style: caption),
+  /// a19 hero offer card — full-width photo, navy wash, orange title,
+  /// one CTA. Carries the تجريبي badge in live mode (the copy is demo).
+  Widget _heroCard() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _heroTap(_hero.$5),
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            height: 168,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.navy.withValues(alpha: 0.18),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
-          ),
-        ),
-      ];
-    }
-    if (_orders!.isEmpty) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: AppCard(
-            child: Row(
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                const Icon(Icons.receipt_long_outlined,
-                    color: AppColors.muted, size: 26),
-                const SizedBox(width: 12),
-                Expanded(
+                Image.asset(_hero.$1, fit: BoxFit.cover),
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        AppColors.navy.withValues(alpha: 0.92),
+                        AppColors.navy.withValues(alpha: 0.55),
+                        Colors.transparent,
+                      ],
+                      begin: Alignment.centerRight,
+                      end: Alignment.centerLeft,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(18),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text('مفيش طلبات لسه',
-                          style: t(14, weight: FontWeight.w800)),
-                      const SizedBox(height: 2),
-                      Text('لما تطلب، هتظهر طلباتك هنا', style: caption),
+                      Text(_hero.$2,
+                          style: t(21,
+                              weight: FontWeight.w900, color: AppColors.orange)),
+                      const SizedBox(height: 4),
+                      Text(_hero.$3,
+                          style: t(13,
+                              weight: FontWeight.w600, color: Colors.white)),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 38,
+                        child: FilledButton(
+                          onPressed: () => _heroTap(_hero.$5),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.orange,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: Text(_hero.$4,
+                              style: t(13,
+                                  weight: FontWeight.w800,
+                                  color: Colors.white)),
+                        ),
+                      ),
                     ],
                   ),
                 ),
+                if (live.active)
+                  const Positioned(top: 12, left: 12, child: DemoBadge()),
               ],
             ),
           ),
         ),
-      ];
-    }
-    // Same row as the «طلباتي» list on the live cart screen:
-    // order number + shop count, status chip, tap opens tracking.
-    return _orders!
-        .map((o) => Padding(
-              padding:
-                  const EdgeInsets.only(left: 16, right: 16, bottom: 8),
-              child: AppCard(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => LiveTrackingPage(orderId: o.id))),
-                child: Row(children: [
-                  Expanded(
-                      child: Text('طلب #${o.id} • ${o.stops.length} محل',
-                          style: t(13, weight: FontWeight.w700))),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.cream,
-                      borderRadius: BorderRadius.circular(8),
+      ),
+    );
+  }
+
+  /// a19 hub entry — the same shape as the صحة and ماركت hubs: a big
+  /// rounded icon, a title, one line under it, and wide spacing.
+  Widget _hubCard({
+    required IconData icon,
+    required Color from,
+    required Color to,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    bool showDemo = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        onTap: onTap,
+        padding: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              IconTile(
+                  icon: icon,
+                  from: from,
+                  to: to,
+                  size: 58,
+                  iconSize: 29,
+                  radius: 16),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(title,
+                            style: t(17,
+                                weight: FontWeight.w800,
+                                color: AppColors.navy)),
+                        if (showDemo && live.active) ...[
+                          const SizedBox(width: 8),
+                          const DemoBadge(),
+                        ],
+                      ],
                     ),
-                    child: Text(orderStatusLabel(o.status),
-                        style: t(12,
-                            weight: FontWeight.w800,
-                            color: AppColors.orange)),
-                  ),
-                ]),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: caption),
+                  ],
+                ),
               ),
-            ))
-        .toList();
+              const Icon(Icons.chevron_right_outlined,
+                  color: AppColors.muted, size: 22),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _headerCircle(
@@ -949,9 +786,15 @@ class _HomeTabState extends State<HomeTab> {
                       const Icon(Icons.location_on_outlined,
                           size: 14, color: AppColors.muted),
                       const SizedBox(width: 4),
-                      Text(r.region, style: captionBold),
-                      const Spacer(),
-                      Text('${r.itemCount} صنف', style: captionBold),
+                      Expanded(
+                        child: Text(r.region,
+                            style: captionBold,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                      const SizedBox(width: 6),
+                      Text('${r.itemCount} صنف',
+                          style: captionBold, maxLines: 1),
                     ],
                   ),
                 ],
@@ -1021,9 +864,15 @@ class _HomeTabState extends State<HomeTab> {
                       const Icon(Icons.location_on_outlined,
                           size: 14, color: AppColors.muted),
                       const SizedBox(width: 4),
-                      Text(r.region, style: captionBold),
-                      const Spacer(),
-                      Text('${r.itemCount} صنف', style: captionBold),
+                      Expanded(
+                        child: Text(r.region,
+                            style: captionBold,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                      const SizedBox(width: 6),
+                      Text('${r.itemCount} صنف',
+                          style: captionBold, maxLines: 1),
                     ],
                   ),
                 ],
