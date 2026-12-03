@@ -271,6 +271,7 @@ def ensure_fts(c):
     FTS_OK = False
     try:
         c.execute("CREATE VIRTUAL TABLE IF NOT EXISTS listings_fts USING fts5(title, description, content='listings', content_rowid='id', tokenize='trigram')")
+        c.execute("SELECT COUNT(*) FROM listings_fts").fetchone()  # probe: some SQLite versions treat CREATE IF NOT EXISTS as a no-op and only fail when the broken vtable is really constructed (per-connection, e.g. in request threads)
         c.execute("CREATE TRIGGER IF NOT EXISTS listings_fts_ai AFTER INSERT ON listings BEGIN INSERT INTO listings_fts(rowid,title,description) VALUES(new.id,new.title,new.description); END")
         c.execute("CREATE TRIGGER IF NOT EXISTS listings_fts_ad AFTER DELETE ON listings BEGIN INSERT INTO listings_fts(listings_fts,rowid,title,description) VALUES('delete',old.id,old.title,old.description); END")
         c.execute("CREATE TRIGGER IF NOT EXISTS listings_fts_au AFTER UPDATE OF title,description ON listings BEGIN INSERT INTO listings_fts(listings_fts,rowid,title,description) VALUES('delete',old.id,old.title,old.description); INSERT INTO listings_fts(rowid,title,description) VALUES(new.id,new.title,new.description); END")
