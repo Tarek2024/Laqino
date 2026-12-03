@@ -3,7 +3,7 @@ import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
-import notif, account
+import notif, account, client_extras
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 from urllib.request import urlopen
@@ -1024,6 +1024,7 @@ class H(BaseHTTPRequestHandler):
         c = db()
         try:
             u = self.user(c)
+            if client_extras.handle(self, c, u, method, path, q): return  # إضافات تطبيق Flutter (مخزون/موقع مندوب/حجز روشتة): مسارات جديدة فقط
             if notif.handle(self, c, u, method, path, q): return
             if gsearch.handle(self, c, u, method, path, q): return
             if product_orders.handle(self, c, u, method, path, q): return  # م87: قبل products.handle لأنه يردّ 404 على أي مسار تحت /api/medical/pharmacies/
