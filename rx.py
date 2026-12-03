@@ -832,6 +832,12 @@ def partial_delivery_ok(c, rx_id, provider_id, now=None):
     return False
 
 
+def reply_in_live_cart(c, rx_id, provider_id):
+    """حارس فلوس (طلب المدير 3:54): رد داخل طلب سلة حي (cart_rx_stops في cart_orders مش منتهٍ ولا ملغي، والوقفة غير مرفوضة) يمنع طلب توصيل منفصل لنفس الرد — وإلا العميل يدفع لمندوبين عن نفس الرد. جداول السلة مش على main، فالفحص بيتخطى بهدوء لحد ما موديول cart_rx يهبط. بيغطي الرد على الأصل وعلى بحث النواقص الفرعي (parent_prescription_id)."""
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cart_rx_stops'").fetchone(): return False
+    return bool(c.execute("SELECT 1 FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.provider_id=? AND (s.prescription_id=? OR s.parent_prescription_id=?) AND s.stop_status!='rejected' AND o.status NOT IN ('completed','cancelled') LIMIT 1", (int(provider_id), int(rx_id), int(rx_id))).fetchone())
+
+
 def child_reply_source(c, parent_id, provider_id):
     """رد معتمد وظاهر للعميل من نفس الصيدلية على بحث نواقص فرعي مربوط بالأب؛ يرجّع id الفرع وإلا None. يشتغل فقط والمفتاح مفتوح."""
     if not partial_delivery_enabled(c): return None
