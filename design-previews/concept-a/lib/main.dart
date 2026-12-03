@@ -12,12 +12,14 @@ import 'screens/circle/penalties.dart';
 import 'screens/circle/request_detail.dart';
 import 'screens/circle/trust_points.dart';
 import 'screens/circle/verification.dart';
+import 'screens/courier_dashboard.dart';
 import 'screens/delivery.dart';
 import 'screens/drug_search.dart';
 import 'screens/home.dart';
 import 'screens/login.dart';
 import 'screens/market.dart';
 import 'screens/pharmacy.dart';
+import 'screens/pharmacy_dashboard.dart';
 import 'screens/pharmacy_storefront.dart';
 import 'screens/profile.dart';
 import 'screens/region.dart';
@@ -30,6 +32,11 @@ Future<void> main() async {
   await live.init();
   runApp(const LaqinoConceptA());
 }
+
+/// a8-merged — dashboard demo-state param: only 'error' / 'empty' pass
+/// through ('1' is the cart demo flag and means "normal" here).
+String _dashboardDemo(String? v) =>
+    (v == 'error' || v == 'empty') ? v! : '';
 
 class LaqinoConceptA extends StatelessWidget {
   const LaqinoConceptA({super.key});
@@ -194,6 +201,17 @@ class _RootShellState extends State<RootShell> {
           case 'circle-verify':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const VerificationScreen()));
+          // a8-merged deep links (dev only): the two dashboards
+          // (?page=courier-dashboard | pharmacy-dashboard, with
+          //  &demo=error | &demo=empty to preview the 3 states).
+          case 'courier-dashboard':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => CourierDashboardScreen(
+                    demoState: _dashboardDemo(qp['demo']))));
+          case 'pharmacy-dashboard':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => PharmacyDashboardScreen(
+                    demoState: _dashboardDemo(qp['demo']))));
         }
       });
     }
