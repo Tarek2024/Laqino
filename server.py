@@ -141,7 +141,7 @@ CREATE TABLE IF NOT EXISTS providers(user_id INTEGER PRIMARY KEY REFERENCES user
 CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES users(id), path TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS provider_stock(provider_id INTEGER NOT NULL REFERENCES providers(user_id), name_norm TEXT NOT NULL, medicine_name TEXT NOT NULL, available INTEGER NOT NULL, price REAL, confirmed_at INTEGER NOT NULL, PRIMARY KEY(provider_id,name_norm));
 CREATE TABLE IF NOT EXISTS medicine_inquiries(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
- status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','cancelled')), created_at INTEGER NOT NULL);
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS inquiry_responses(inquiry_id INTEGER NOT NULL REFERENCES medicine_inquiries(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id),
  status TEXT NOT NULL CHECK(status IN('available','unavailable','needs_confirmation')), price REAL, note TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY(inquiry_id,provider_id));
 CREATE TABLE IF NOT EXISTS prescriptions(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), file_id INTEGER REFERENCES files(id), note TEXT,
@@ -339,6 +339,32 @@ def init(admin_phone=None, admin_pw=None):
         c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', (key, value))
     c.execute('CREATE INDEX IF NOT EXISTS ix_providers_region_distribution ON providers(region_id,status,distribution_enabled)')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_order_reqkey ON delivery_orders(customer_id,request_key) WHERE request_key IS NOT NULL')
+    # قرار الـ user (a15): الاستفسار يُقفل عند اختيار العميل صيدلية وينتهي بحد زمني —
+    # حالات medicine_inquiries تصبح open/closed/cancelled/expired. إعادة بناء idempotent
+    # للـ CHECK على القواعد الموجودة (نفس نمط market.migrate)، لا تغيير على الصفوف.
+    mi_sql = (c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='medicine_inquiries'").fetchone() or [None])[0]
+    if mi_sql and "'closed'" not in mi_sql:
+        c.commit()  # إنهاء أي معاملة مفتوحة قبل إيقاف المفاتيح الأجنبية (نفس نمط market.migrate)
+        c.execute("PRAGMA foreign_keys=OFF")
+        try:
+            c.execute("BEGIN IMMEDIATE")
+            # triggers الإشعارات على inquiry_responses بتشاور على medicine_inquiries؛
+            # تُسقط قبل إعادة البناء وnotif.install (لاحقًا في init) يعيد إنشاءها كل إقلاع.
+            c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_ins")
+            c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_upd")
+            c.execute("DROP TABLE IF EXISTS medicine_inquiries_new")
+            c.execute("""CREATE TABLE medicine_inquiries_new(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL)""")
+            c.execute("INSERT INTO medicine_inquiries_new SELECT * FROM medicine_inquiries")
+            c.execute("DROP TABLE medicine_inquiries")
+            c.execute("ALTER TABLE medicine_inquiries_new RENAME TO medicine_inquiries")
+            c.execute("COMMIT")
+        except BaseException:
+            if c.in_transaction: c.execute("ROLLBACK")
+            raise
+        finally:
+            c.execute("PRAGMA foreign_keys=ON")
+    c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('inquiry_ttl_hours','24')")  # الحد الزمني الافتراضي لاستفسار التوفر: 24 ساعة
     market.migrate(c, DB)
     community.migrate(c)  # «الدايرة»: جداول community_ إضافية وأعلام مقفولة افتراضيًا  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent
     # إصلاح إضافي آمن: أضف/صحّح حقل السعر في كل تصنيفات الملابس داخل السوق،
@@ -474,6 +500,14 @@ COUNT_SQL = {
 }
 def check_limit(c, what, uid, msg):
     if c.execute(COUNT_SQL[what], (uid,)).fetchone()[0] >= LIMITS[what]: raise E(429, msg)
+
+def expire_inquiries(c, now=None):
+    """قرار الـ user: سؤال التوفر المفتوح ينتهي بعد inquiry_ttl_hours ساعة (افتراضي 24،
+    قابل للتغيير من settings). Lazy: يُحدَّث عند أي قراءة/كتابة على الاستفسارات، فلا
+    يحتاج مجدولًا. خارج rx.py ومنطق التوصيل تمامًا."""
+    hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("inquiry_ttl_hours", 24))
+    c.execute("UPDATE medicine_inquiries SET status='expired' WHERE status='open' AND created_at<?", (int((now or time.time()) - hrs * 3600),))
+    c.commit()
 LOGIN_MAX, LOGIN_WINDOW = 5, 900
 REG_PER_IP, REG_PER_IP_WINDOW = int(os.environ.get("LAQINO_REG_PER_HOUR", 5)), 3600
 REG_GLOBAL, REG_GLOBAL_WINDOW = int(os.environ.get("LAQINO_REG_PER_DAY", 200)), 86400
@@ -2573,27 +2607,27 @@ class H(BaseHTTPRequestHandler):
                 hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("stock_fresh_hours", 24)); a = related(toint(rid or 0)) or [0]
                 return self.send(200, [dict(r) for r in c.execute("SELECT s.medicine_name,s.price,s.confirmed_at,p.name_ar pharmacy,p.address FROM provider_stock s JOIN providers p ON p.user_id=s.provider_id WHERE s.name_norm LIKE ? AND s.available=1 AND p.status='approved' AND p.region_id IN (%s) AND s.confirmed_at>? ORDER BY s.confirmed_at DESC,s.medicine_name COLLATE NOCASE" % ",".join("?" * len(a)), ("%" + nm + "%", *a, int(time.time() - hrs * 3600)))])
             if method == "POST" and path == "/api/medical/inquiries":
-                self.need(u); d = self.body(); nm = str(d.get("medicine_name", "")).strip()
+                self.need(u); expire_inquiries(c); d = self.body(); nm = str(d.get("medicine_name", "")).strip()
                 if len(nm) < 2 or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (d.get("region_id"),)).fetchone(): raise E(400, "اسم الدواء ومنطقة مفعّلة مطلوبان")
                 check_limit(c, "inquiries", u["id"], "لديك استعلامات مفتوحة كثيرة، ألغِ بعضها أو انتظر الردود")
                 cur = c.execute("INSERT INTO medicine_inquiries(customer_id,region_id,medicine_name,note,created_at) VALUES(?,?,?,?,?)", (u["id"], d["region_id"], nm[:120], str(d.get("note", ""))[:300], int(time.time()))); c.commit(); notif.inquiry_created(c, cur.lastrowid, related(d["region_id"])); return self.send(201, {"id": cur.lastrowid, "status": "waiting"})
             if method == "GET" and path == "/api/medical/inquiries":
-                self.need(u); out = []
+                self.need(u); expire_inquiries(c); out = []
                 for r in c.execute("SELECT id,medicine_name,note,status,created_at FROM medicine_inquiries WHERE customer_id=? ORDER BY id DESC", (u["id"],)).fetchall():
                     out.append({**dict(r), "responses": resp_rows("inquiry_responses", "inquiry_id", r["id"])})
                 return self.send(200, out)
             m = re.fullmatch(r"/api/medical/inquiries/(\d+)/cancel", path)
             if method == "POST" and m:
-                self.need(u)
+                self.need(u); expire_inquiries(c)
                 if not c.execute("UPDATE medicine_inquiries SET status='cancelled' WHERE id=? AND customer_id=? AND status='open'", (int(m[1]), u["id"])).rowcount: raise E(409, "لا يمكن إلغاء هذا الاستعلام")
                 c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/provider/inquiries":
-                pv = prov(); ids = related(pv["region_id"])  # region filter in SQL, before LIMIT
+                pv = prov(); expire_inquiries(c); ids = related(pv["region_id"])  # region filter in SQL, before LIMIT
                 rows = c.execute("SELECT i.id,i.medicine_name,i.note,i.region_id,i.created_at,x.status my_status,x.price my_price FROM medicine_inquiries i LEFT JOIN inquiry_responses x ON x.inquiry_id=i.id AND x.provider_id=? WHERE i.status='open' AND i.region_id IN (%s) ORDER BY i.id DESC LIMIT 100" % ",".join("?" * len(ids)), (u["id"], *ids)).fetchall()
                 return self.send(200, [dict(r) for r in rows])
             m = re.fullmatch(r"/api/provider/inquiries/(\d+)/respond", path)
             if method == "POST" and m:
-                pv = prov(); i = c.execute("SELECT region_id FROM medicine_inquiries WHERE id=? AND status='open'", (int(m[1]),)).fetchone()
+                pv = prov(); expire_inquiries(c); i = c.execute("SELECT region_id FROM medicine_inquiries WHERE id=? AND status='open'", (int(m[1]),)).fetchone()
                 if not i or pv["region_id"] not in related(i["region_id"]): raise E(404, "غير موجود")
                 return respond("inquiry_responses", "inquiry_id", int(m[1]))
             if method == "POST" and path == "/api/medical/prescriptions":
@@ -2682,6 +2716,7 @@ class H(BaseHTTPRequestHandler):
                 code = "%06d" % secrets.randbelow(10 ** 6)  # كان ناقصًا: بدون رمز لا يستطيع المندوب إنهاء التسليم بالرمز ولا يراه العميل
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none')", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), f["fee"], round(comm, 2), now, now, now, code, dla, dln))
                 c.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (cur.lastrowid, st, sid, pid_, now))
+                if st == "inquiry": c.execute("UPDATE medicine_inquiries SET status='closed' WHERE id=? AND status='open'", (sid,))  # قرار الـ user: اختيار العميل صيدلية يقفل السؤال لباقي الصيدليات؛ لا يمس إنشاء طلب التوصيل نفسه
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), cur.lastrowid))
                 ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "reference": "%s%d" % (tag, sid)})
             if method == "GET" and path == "/api/provider/deliveries":
