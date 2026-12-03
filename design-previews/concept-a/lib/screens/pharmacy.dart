@@ -6,6 +6,12 @@ import '../theme.dart';
 import 'drug_search.dart';
 import 'pharmacy_storefront.dart';
 
+// a18 — heroC copy: the second hero line and the Rx-upload card line live
+// in single consts so either can change in one line.
+const String _heroSpeedLine =
+    'أسرع صيدلية عندها الدوا هي اللي بترد — في ثواني، من غير ما تلف على صيدليات.';
+const String _uploadCardLine = 'صوّرها مرة واحدة — والردود توصلك';
+
 /// Screen 5 — Pharmacy & care, rebuilt per the owner's reference:
 /// big title, search with orange filter, orange Rx banner, WhatsApp
 /// support card, available-doctors section with drawn avatars +
@@ -264,11 +270,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('الصيدلية والرعاية',
+              Text('دواك موجود؟ اسأل كل صيدليات منطقتك مرة واحدة',
                   style: t(22,
                       weight: FontWeight.w800, color: AppColors.navy)),
               const SizedBox(height: 4),
-              Text('دواءك يوصلك لحد البيت — وصيدليات بترد بعروض',
+              Text(_heroSpeedLine,
                   style:
                       t(13, weight: FontWeight.w600, color: AppColors.muted)),
               const SizedBox(height: 14),
@@ -303,7 +309,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                             color: AppColors.orange),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text('ابحث عن دواء أو صيدلية...',
+                          child: Text('دوّر على دواك',
                               style: t(13, color: AppColors.muted)),
                         ),
                         if (live.active) const DemoBadge(),
@@ -347,11 +353,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('ابعت الروشتة',
+                Text('ارفع روشتتك',
                     style:
                         t(18, weight: FontWeight.w800, color: Colors.white)),
                 const SizedBox(height: 4),
-                Text('صوّر الروشتة وهنجهز لك الدواء ونوصله لباب البيت',
+                Text(_uploadCardLine,
                     style:
                         t(13, weight: FontWeight.w600, color: Colors.white)),
                 const SizedBox(height: 14),
@@ -603,7 +609,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                                       ? AppColors.green
                                       : AppColors.muted),
                               const SizedBox(width: 4),
-                              Text(p.open ? 'مفتوح الآن' : 'مغلق',
+                              Text(p.open ? 'مفتوح • رد سريع' : 'مغلق',
                                   style: t(12,
                                       weight: FontWeight.w700,
                                       color: p.open
