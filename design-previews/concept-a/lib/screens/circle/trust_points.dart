@@ -1,0 +1,172 @@
+import 'package:flutter/material.dart';
+import '../../theme.dart';
+
+/// شاشة نقاط الثقة — دائرة الجيران (تجريبي).
+/// إجمالي النقاط مع سجل بالسبب والتاريخ والزيادة أو الخصم.
+class TrustPointsScreen extends StatelessWidget {
+  const TrustPointsScreen({super.key});
+
+  static const _log = [
+    ('شاركت في حملة نظافة الحي', '28/11/2026', 30, true),
+    ('ساعدت جار في توصيل طلب', '25/11/2026', 25, true),
+    ('دعوت جار جديد انضم للدائرة', '22/11/2026', 20, true),
+    ('أكملت طلب توصيل لجيران', '19/11/2026', 15, true),
+    ('ألغيت طلب بعد تأكيده', '17/11/2026', 15, false),
+    ('تأخرت في استلام طلب', '10/11/2026', 10, false),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        appBar: AppBar(
+          backgroundColor: AppColors.navy,
+          foregroundColor: Colors.white,
+          title: Text(
+            'نقاط الثقة',
+            style: t(18, weight: FontWeight.w800, color: Colors.white),
+          ),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          children: [
+            Row(
+              children: [
+                const IconTile(
+                  icon: Icons.emoji_events_outlined,
+                  from: AppColors.orange,
+                  to: AppColors.orangeDark,
+                  size: 56,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('نقاط الثقة', style: titleSm),
+                      const SizedBox(height: 2),
+                      Text('نقاطك بتزيد بمساعدة جيرانك', style: caption),
+                    ],
+                  ),
+                ),
+                const DemoBadge(),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                gradient: const LinearGradient(
+                  colors: [AppColors.navy2, AppColors.navy],
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    'رصيدك الحالي',
+                    style: t(
+                      13,
+                      weight: FontWeight.w700,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '245',
+                        style: t(
+                          36,
+                          weight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'نقطة',
+                        style: t(
+                          16,
+                          weight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'كسبت 320 نقطة • اتخصم 75 نقطة',
+                    style: t(
+                      12,
+                      weight: FontWeight.w700,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            const SectionHeader(title: 'سجل النقاط'),
+            const SizedBox(height: 12),
+            ..._log.map(
+              (e) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: (e.$4 ? AppColors.green : AppColors.red)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          e.$4
+                              ? Icons.add_circle_outlined
+                              : Icons.remove_circle_outlined,
+                          color: e.$4 ? AppColors.green : AppColors.red,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(e.$1, style: titleSm),
+                            const SizedBox(height: 2),
+                            Text(e.$2, style: caption),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '${e.$4 ? '+' : '-'}${e.$3}',
+                        style: t(
+                          16,
+                          weight: FontWeight.w900,
+                          color: e.$4 ? AppColors.green : AppColors.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// شارة "تجريبي" — نفس نمط شارة الديمو المستخدمة في باقي الشاشات.

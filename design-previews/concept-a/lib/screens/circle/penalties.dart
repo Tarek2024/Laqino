@@ -1,0 +1,247 @@
+import 'package:flutter/material.dart';
+import '../../theme.dart';
+
+/// شاشة العقوبات والاستئناف — دائرة الجيران (تجريبي).
+/// قائمة العقوبات، ونموذج تقديم استئناف مع حالة الاستئناف بعد الإرسال.
+class PenaltiesScreen extends StatefulWidget {
+  const PenaltiesScreen({super.key});
+
+  @override
+  State<PenaltiesScreen> createState() => _PenaltiesScreenState();
+}
+
+class _PenaltiesScreenState extends State<PenaltiesScreen> {
+  final _appealController = TextEditingController();
+  bool _appealSent = false;
+  String _appealError = '';
+
+  static const _penalties = [
+    ('إلغاء طلب بعد تأكيده', '20/11/2026', 'سارية', 'خصم 15 نقطة'),
+    ('تأخر في استلام طلب', '12/11/2026', 'منتهية', 'خصم 10 نقاط'),
+    ('بلاغ غير صحيح عن جار', '02/11/2026', 'قيد الاستئناف', 'خصم 5 نقاط'),
+  ];
+
+  @override
+  void dispose() {
+    _appealController.dispose();
+    super.dispose();
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'سارية':
+        return AppColors.red;
+      case 'قيد الاستئناف':
+        return AppColors.amber;
+      default:
+        return AppColors.green;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        appBar: AppBar(
+          backgroundColor: AppColors.navy,
+          foregroundColor: Colors.white,
+          title: Text(
+            'العقوبات والاستئناف',
+            style: t(18, weight: FontWeight.w800, color: Colors.white),
+          ),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          children: [
+            Row(
+              children: [
+                const IconTile(
+                  icon: Icons.gavel_outlined,
+                  from: AppColors.navy2,
+                  to: AppColors.navy,
+                  size: 56,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('العقوبات والاستئناف', style: titleSm),
+                      const SizedBox(height: 2),
+                      Text('عقوبات دائرتك وحقك في الاعتراض', style: caption),
+                    ],
+                  ),
+                ),
+                const DemoBadge(),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const SectionHeader(title: 'العقوبات'),
+            const SizedBox(height: 12),
+            ..._penalties.map(
+              (p) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: Text(p.$1, style: titleSm)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _statusColor(p.$3).withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              p.$3,
+                              style: t(
+                                11,
+                                weight: FontWeight.w800,
+                                color: _statusColor(p.$3),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text('${p.$2} • ${p.$4}', style: caption),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const SectionHeader(title: 'قدّم استئناف'),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('اكتب سبب اعتراضك على العقوبة', style: titleSm),
+                  const SizedBox(height: 4),
+                  Text(
+                    'فريق لاقينو بيراجع الاستئناف خلال 3 أيام.',
+                    style: caption,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _appealController,
+                    maxLines: 4,
+                    style: t(14),
+                    decoration: InputDecoration(
+                      hintText: 'مثال: ألغيت الطلب لأن المحل كان مغلق...',
+                      hintStyle: t(13, color: AppColors.muted),
+                      filled: true,
+                      fillColor: AppColors.bg,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.line),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.line),
+                      ),
+                    ),
+                  ),
+                  if (_appealError.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _appealError,
+                      style: t(
+                        12,
+                        weight: FontWeight.w700,
+                        color: AppColors.red,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 52,
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () {
+                        if (_appealController.text.trim().isEmpty) {
+                          setState(
+                            () => _appealError = 'اكتب سبب الاستئناف الأول.',
+                          );
+                          return;
+                        }
+                        setState(() {
+                          _appealError = '';
+                          _appealSent = true;
+                        });
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.orange,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        'قدّم استئناف',
+                        style: t(
+                          15,
+                          weight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_appealSent) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.greenSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_outlined,
+                                color: AppColors.green,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'تم إرسال الاستئناف',
+                                style: t(
+                                  13,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.green,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'الحالة: قيد المراجعة • أُرسل في 03/12/2026 — دي نسخة تجريبية، مفيش إرسال فعلي.',
+                            style: t(14),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// شارة "تجريبي" — نفس نمط شارة الديمو المستخدمة في باقي الشاشات.
