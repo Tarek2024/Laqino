@@ -269,4 +269,42 @@ class LaqinoApi {
   }
   Future<void> rejectFare(int orderId) => _call('POST', '/cart/orders/$orderId/fare/reject', {});
   Future<void> cancelOrder(int orderId) => _call('POST', '/cart/orders/$orderId/cancel', {});
+
+  // ---- courier dashboard (a8 phase 2: the courier panel's real endpoints).
+  // These CALL the existing server endpoints only — no server change, and
+  // no change to the delivery/fare/wallet logic itself.
+  Future<Map> courierStatus() => _call('GET', '/courier/status').then((r) => r as Map);
+  Future<Map> courierSetOnline(bool online) => _call('POST', '/courier/online', {'online': online}).then((r) => r as Map);
+  Future<Map> courierHeartbeat() => _call('POST', '/courier/heartbeat', {}).then((r) => r as Map);
+  Future<List> courierAvailable() => _call('GET', '/courier/available').then((r) => r as List);
+  Future<List> courierOrders() => _call('GET', '/courier/orders').then((r) => r as List);
+  Future<Map> courierAcceptOrder(int id, {bool counter = false}) =>
+      _call('POST', '/courier/orders/$id/accept', {'counter': counter}).then((r) => r as Map);
+  Future<void> courierRejectOrder(int id) => _call('POST', '/courier/orders/$id/reject', {});
+  Future<Map> courierProposeFare(int id, double fee) =>
+      _call('POST', '/courier/orders/$id/fare', {'fee': fee}).then((r) => r as Map);
+  Future<Map> courierAdvanceOrder(int id, String to) =>
+      _call('POST', '/courier/orders/$id/status', {'to': to}).then((r) => r as Map);
+  Future<Map> courierReleaseOrder(int id) =>
+      _call('POST', '/courier/orders/$id/release', {}).then((r) => r as Map);
+  Future<Map> courierHandover(int id, String code) =>
+      _call('POST', '/courier/orders/$id/handover', {'code': code}).then((r) => r as Map);
+  Future<Map> courierWallet() => _call('GET', '/courier/wallet').then((r) => r as Map);
+  Future<Map> courierTopup({required double amount, required String transferRef, String? note}) =>
+      _call('POST', '/courier/topups', {'amount': amount, 'transfer_ref': transferRef, if (note != null) 'note': note}).then((r) => r as Map);
+  Future<Map> courierStats() => _call('GET', '/courier/stats').then((r) => r as Map);
+  Future<List> courierRatings() => _call('GET', '/courier/ratings').then((r) => r as List);
+
+  // ---- provider (pharmacy) dashboard (a8 phase 2). NOTE: the server has
+  // NO list endpoint for a provider's own stock rows (only the upsert
+  // below); the dashboard keeps the rows it added this session and says so.
+  Future<void> providerStockSet({required String medicineName, required bool available, double? price}) =>
+      _call('POST', '/provider/stock', {'medicine_name': medicineName, 'available': available, if (available) 'price': price});
+  Future<List> providerInquiries() => _call('GET', '/provider/inquiries').then((r) => r as List);
+  Future<void> providerInquiryRespond(int id, {required String status, double? price, String? note}) =>
+      _call('POST', '/provider/inquiries/$id/respond', {'status': status, if (price != null) 'price': price, if (note != null) 'note': note});
+  Future<List> providerPrescriptions() => _call('GET', '/provider/prescriptions').then((r) => r as List);
+  Future<void> providerPrescriptionRespond(int id, {required String status, double? price, String? note}) =>
+      _call('POST', '/provider/prescriptions/$id/respond', {'status': status, if (price != null) 'price': price, if (note != null) 'note': note});
+  Future<List> providerDeliveries() => _call('GET', '/provider/deliveries').then((r) => r as List);
 }
