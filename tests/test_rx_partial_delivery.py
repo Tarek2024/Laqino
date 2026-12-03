@@ -158,7 +158,7 @@ try:
     sql("UPDATE rx_claims SET expires_at=? WHERE prescription_id=? AND status='active'", (int(time.time()) - 1, rxF))
     call('GET', '/provider/prescriptions', None, t1)
     st, r = call('POST', f'/medical/prescriptions/{rxF}/research', {}, cust)
-    check('research inside the 10-minute cooldown: 429 with the wait message', st == 429 and 'استنى شوية' in r.get('error', ''))
+    check('research inside the 10-minute cooldown: 429 with the wait message', st == 429 and 'استنى شوية قبل ما تبدأ بحث جديد' in r.get('error', ''))
     sql("UPDATE audit_log SET at=? WHERE action='rx.research' AND target=?", (int(time.time()) - 601, str(rxF)))
     st, r = call('POST', f'/medical/prescriptions/{rxF}/research', {}, cust)
     check('research after the cooldown passes: 200 (round 2)', st == 200)
