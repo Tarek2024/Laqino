@@ -995,7 +995,7 @@ body.app .ntf-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 body.app .ntf-tx b{font-size:.95rem;font-weight:800}
 body.app .ntf-tx small{color:#6b7a90}
 body.app .ntf-row:not(.un) .ntf-tx b{font-weight:600}
-body.app .ntf-tm{flex:none;display:flex;align-items:center;gap:6px;color:#6b7a90;font-size:.8rem}
+body.app .ntf-tm{flex:none;white-space:nowrap;unicode-bidi:isolate;display:flex;align-items:center;gap:6px;color:#6b7a90;font-size:.8rem}
 body.app .ntf-dot{width:8px;height:8px;border-radius:50%;background:var(--orange,#ff6b00);display:inline-block}
 body.app .ntf-none{color:#6b7a90;margin:6px 0}
 body.app .ntf-ph{display:flex;align-items:center;gap:8px}
