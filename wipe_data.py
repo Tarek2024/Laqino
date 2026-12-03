@@ -14,7 +14,15 @@ import os, shutil, sys
 DEPLOY_SETTINGS = (("products_enabled", "1"), ("labs_enabled", "1"))
 
 
-def wipe(c, uploads=None, community_dir=None, log=print):
+def wipe(c, uploads=None, community_dir=None, log=print, backups_dir=None, token=None):
+    """token: لو اتبعت، المسح يتم مرة واحدة فقط لكل token (يُسجَّل wipe_done_token/wipe_done_at في settings داخل القاعدة نفسها)؛ لو موجود بنفس القيمة يرجع False بدون مسح."""
+    if token:
+        try:
+            r = c.execute("SELECT value FROM settings WHERE key='wipe_done_token'").fetchone()
+            if r and str(r[0]) == str(token):
+                log("wipe skipped: already done for token %r" % (token,)); return False
+        except Exception:
+            pass
     tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()]
     c.commit()  # PRAGMA foreign_keys لا يعمل داخل معاملة مفتوحة
     c.execute("PRAGMA foreign_keys=OFF")
@@ -24,12 +32,13 @@ def wipe(c, uploads=None, community_dir=None, log=print):
         c.execute("DELETE FROM sqlite_sequence")
     except Exception:
         pass
-    for k, v in DEPLOY_SETTINGS:
+    import time
+    for k, v in DEPLOY_SETTINGS + ((("wipe_done_token", str(token)), ("wipe_done_at", str(int(time.time())))) if token else ()):
         c.execute("INSERT INTO settings(key,value) VALUES(?,?)", (k, v))
     c.commit()
     c.execute("PRAGMA foreign_keys=ON")
     log("wiped %d tables; seeded: %s" % (len(tables), ", ".join("%s=%s" % kv for kv in DEPLOY_SETTINGS)))
-    for path, label in ((uploads, "uploads"), (community_dir, "community_private")):
+    for path, label in ((uploads, "uploads"), (community_dir, "community_private"), (backups_dir, "backups")):
         if path and os.path.isdir(path):
             for name in os.listdir(path):
                 p = os.path.join(path, name)
@@ -38,6 +47,7 @@ def wipe(c, uploads=None, community_dir=None, log=print):
                 except OSError as e:
                     log("warn: %s: %s" % (p, e))
             log("cleared %s dir: %s" % (label, path))
+    return True
 
 
 def activate_roots(c):

@@ -15,6 +15,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -1906,7 +1907,7 @@ def a_fee_settings(c, ctx, user, body, q):
         fv = float(body.get("fee_value"))
     except (TypeError, ValueError):
         raise E(400, "fee_value رقم")
-    if fv < 0 or (ft == "percent" and fv > 100):
+    if not math.isfinite(fv) or fv < 0 or fv > 1000000 or (ft == "percent" and fv > 100):
         raise E(400, "قيمة غير صالحة")
     before = {"fee_type": setting(c, "community_fee_type"), "fee_value": setting(c, "community_fee_value")}
     for k, v in (("community_fee_type", ft), ("community_fee_value", repr(fv))):
@@ -1941,8 +1942,8 @@ def a_fund_entry(c, ctx, user, body, q):
         amount = float(body.get("amount"))
     except (TypeError, ValueError):
         raise E(400, "المبلغ رقم")
-    if amount <= 0:
-        raise E(400, "المبلغ لازم يكون أكبر من صفر")
+    if not math.isfinite(amount) or amount <= 0 or amount > 100000000:
+        raise E(400, "المبلغ لازم يكون أكبر من صفر وبحد معقول")
     note = clean_text(body.get("note"), "الملاحظة", 300)
     cur = c.execute("INSERT INTO community_fund_ledger(kind,amount,note,ref_id,status,created_by,created_at) VALUES(?,?,?,?,'pending',?,?)",
                     (kind, amount, note, body.get("ref_id"), user["id"], _ts()))
