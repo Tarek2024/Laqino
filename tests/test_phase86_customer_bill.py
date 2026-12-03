@@ -28,6 +28,8 @@ for tp in call("GET", "/admin/topups", None, at)[1]: call("POST", f"/admin/topup
 for t in (c1, c2): call("POST", "/courier/online", {"online": True}, t)
 P1 = sql("SELECT phone FROM users WHERE id=?", u1)[0][0]; P2 = sql("SELECT phone FROM users WHERE id=?", u2)[0][0]
 call("POST", "/admin/shops-settings", {"enabled": True}, at); call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 2}, at); call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at)
+sql("UPDATE providers SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
+sql("UPDATE shops SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 S = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": Z2}, own)[1]["id"]
 call("POST", "/admin/shops/%d/review" % S, {"status": "approved"}, at); call("POST", "/owner/shops/%d/open" % S, {}, own)
 i1 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "كشري", "price": 35.5}, own)[1]["id"]; i2 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "فول <b>سادة</b>", "price": 10}, own)[1]["id"]

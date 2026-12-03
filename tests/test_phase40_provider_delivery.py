@@ -38,6 +38,7 @@ for bad in ({"enabled": "yes"}, {"enabled": True, "commission": -1}, {"enabled":
 ok("request refused while off", mk()[0] == 403 and sql("SELECT COUNT(*) FROM delivery_orders")[0][0] == 0)
 ok("list shows enabled=false", call("GET", "/provider/delivery-requests", None, ph)[1] == {"enabled": False, "late_minutes": 45, "items": []})
 ok("admin enables (free)", call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at)[1] == {"enabled": True, "commission": 0.0, "late_minutes": 45})
+sql("UPDATE providers SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 
 # ---- 2) الصلاحيات: صيدلية معتمدة فقط
 ok("customer cannot request", call("POST", "/provider/delivery-request", {}, cust)[0] == 403)
@@ -98,7 +99,7 @@ ok("switch off blocks creation but history stays readable", mk()[0] == 403 and c
 
 # ---- 8) الطلب العادي لم يتأثر
 cc, _ = user("01040000006")
-s6, r6 = call("POST", "/delivery/orders", {"pickup_text": "مخبز النور", "dropoff_text": "شارع المدرسة"}, cc)
+s6, r6 = call("POST", "/delivery/orders", {"pickup_text": "مخبز النور", "dropoff_text": "شارع المدرسة", "region_id": 3}, cc)  # لا منطقة افتراضية إطلاقًا (قرار المالك): تُمرَّر صراحة
 ok("regular order still created", s6 == 201 and sql("SELECT origin_type FROM delivery_orders WHERE id=?", r6["id"])[0][0] is None)
 call("POST", "/courier/online", {"online": True}, c1); call("POST", "/courier/online", {"online": True}, c2)
 ok("regular order still needs fare approval", call("POST", f"/courier/orders/{r6['id']}/accept", {}, c1)[1].get("fare_status") == "draft")

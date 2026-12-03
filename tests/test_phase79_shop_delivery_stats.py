@@ -43,6 +43,7 @@ GOOD = {"items": [{"item_id": i1, "qty": 2}, {"item_id": i2, "qty": 1}], "dropof
 
 
 call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 2}, at)
+sql("UPDATE shops SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 SD = lambda s, p: "/owner/shops/%d/delivery-%s" % (s, p)
 def run4(oid, t):
     for to in ("heading_pickup", "picked_up", "heading_customer", "completed"):

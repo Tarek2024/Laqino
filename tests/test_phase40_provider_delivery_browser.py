@@ -36,7 +36,9 @@ def page(tok):
     p.on("dialog", lambda d: (dialogs.append(d.message), d.accept())); return p, dialogs
 p, dlg = page(ph); p.goto(BASE + "/pharmacy.html"); p.wait_for_selector("#sn", state="attached")
 ok("button hidden while the admin switch is off", p.locator("#dlw").count() == 0)
-call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at); p.reload(); p.wait_for_selector("#dlb")
+call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at)
+sql("UPDATE providers SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
+p.reload(); p.wait_for_selector("#dlb")
 ok("luxury button + spinning ring shown when on", p.locator("#dlb").is_visible() and p.locator("#dlr").is_visible() and "اطلب دليفري" in p.locator("#dlb").inner_text())
 ok("ring is animated (CSS spin)", "dlspin" in p.eval_on_selector("#dlr", "e=>getComputedStyle(e,'::before').animationName"))
 ok("button looks 3D (layered shadow + gradient)", "gradient" in p.eval_on_selector("#dlb", "e=>getComputedStyle(e).backgroundImage") and p.eval_on_selector("#dlb", "e=>getComputedStyle(e).boxShadow").count("rgb") >= 4)

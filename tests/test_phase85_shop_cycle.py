@@ -33,6 +33,8 @@ call("POST", "/admin/shops/%d/review" % S, {"status": "approved"}, at); call("PO
 i1 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "كشري", "price": 35.5}, own)[1]["id"]
 call("POST", "/providers/apply", {"name_ar": "صيدلية النور", "region_id": Z2, "address": "شارع البحر"}, phm)
 call("POST", f"/admin/providers/{phid}/review", {"status": "approved"}, at)
+sql("UPDATE providers SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
+sql("UPDATE shops SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 def mine(t, oid): return [o for o in call("GET", "/delivery/orders", None, t)[1] if o["id"] == oid][0]
 def shop_row(oid): return [o for o in call("GET", "/owner/shops/%d/orders" % S, None, own)[1]["items"] if o["id"] == oid][0]
 GOOD = {"items": [{"item_id": i1, "qty": 2}], "dropoff_text": "عمارة 5 شقة 3"}

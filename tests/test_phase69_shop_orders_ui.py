@@ -36,6 +36,7 @@ ok("shop.html loads pdelivery.css and the css is cached by the service worker", 
 r = ui(own, [{"wait": 700, **SNAP}]); v = r["m"]
 ok("orders tab rendered, button hidden while delivery is off, no JS errors", r["errs"] == [] and 'data-t="o"' in v and "dlsend()" not in v and "غير مفعّل حاليًا" in v and "لا توجد طلبات من العملاء" in v)
 call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0}, at)
+call("POST", "/admin/shop-delivery/%d/toggle" % S, {"enabled": True}, at)  # التفعيل صار لكل محل على حدة بعد المفتاح العام (قرار المالك: الافتراضي مقفول والأدمن يفعّل لكل كيان)
 v = ui(own, [{"wait": 700, **SNAP}])["m"]
 ok("enabled: the request-courier card appears inside the orders tab", 'id="oslot"' in v and "dlsend()" in v and 'id="dla"' in v and "جاهز — اضغط عند الحاجة لمندوب" in v)
 

@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 import market
 import community
 
-import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
+import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
 from core.helpers import (
     E, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
@@ -111,6 +111,7 @@ CREATE INDEX IF NOT EXISTS ix_listings ON listings(status,category_id,region_id)
 CREATE INDEX IF NOT EXISTS ix_listings_owner_id ON listings(user_id,id DESC);
 CREATE TABLE IF NOT EXISTS couriers(user_id INTEGER PRIMARY KEY REFERENCES users(id), status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','approved','suspended','rejected')),
  region_id INTEGER NOT NULL REFERENCES regions(id), is_available INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS vehicle_types(key TEXT PRIMARY KEY, name_ar TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN(0,1)), sort INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS region_fees(region_id INTEGER PRIMARY KEY REFERENCES regions(id), fee REAL NOT NULL CHECK(fee>=0));
 CREATE TABLE IF NOT EXISTS region_neighbors(region_id INTEGER NOT NULL REFERENCES regions(id), neighbor_id INTEGER NOT NULL REFERENCES regions(id), PRIMARY KEY(region_id,neighbor_id));
 CREATE TABLE IF NOT EXISTS password_resets(user_id INTEGER PRIMARY KEY REFERENCES users(id), code_hash TEXT NOT NULL, salt TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, issued_by INTEGER, created_at INTEGER NOT NULL);
@@ -141,7 +142,7 @@ CREATE TABLE IF NOT EXISTS providers(user_id INTEGER PRIMARY KEY REFERENCES user
 CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES users(id), path TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS provider_stock(provider_id INTEGER NOT NULL REFERENCES providers(user_id), name_norm TEXT NOT NULL, medicine_name TEXT NOT NULL, available INTEGER NOT NULL, price REAL, confirmed_at INTEGER NOT NULL, PRIMARY KEY(provider_id,name_norm));
 CREATE TABLE IF NOT EXISTS medicine_inquiries(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
- status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','cancelled')), created_at INTEGER NOT NULL);
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS inquiry_responses(inquiry_id INTEGER NOT NULL REFERENCES medicine_inquiries(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id),
  status TEXT NOT NULL CHECK(status IN('available','unavailable','needs_confirmation')), price REAL, note TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY(inquiry_id,provider_id));
 CREATE TABLE IF NOT EXISTS prescriptions(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), file_id INTEGER REFERENCES files(id), note TEXT,
@@ -302,6 +303,7 @@ def init(admin_phone=None, admin_pw=None):
         is_active INTEGER NOT NULL DEFAULT 0 CHECK(is_active IN(0,1)),created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)""")
     c.execute("CREATE INDEX IF NOT EXISTS ix_home_campaigns_active ON home_campaigns(is_active,sort_order,start_date,end_date)")
     for ddl in ('ALTER TABLE delivery_orders ADD COLUMN commission REAL NOT NULL DEFAULT 0', 'ALTER TABLE couriers ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE couriers ADD COLUMN review_reason TEXT', 'ALTER TABLE couriers ADD COLUMN avatar_file_id INTEGER REFERENCES files(id)',
+                "ALTER TABLE couriers ADD COLUMN vehicle_type TEXT NOT NULL DEFAULT 'motorcycle'", "ALTER TABLE delivery_orders ADD COLUMN vehicle_type TEXT NOT NULL DEFAULT 'motorcycle'",
                 'ALTER TABLE delivery_orders ADD COLUMN search_started_at INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE delivery_orders ADD COLUMN delivery_code TEXT', 'ALTER TABLE delivery_orders ADD COLUMN request_key TEXT',
                 'ALTER TABLE doctors ADD COLUMN photo_file_id INTEGER REFERENCES files(id)', 'ALTER TABLE labs ADD COLUMN photo_file_id INTEGER REFERENCES files(id)',
                 "ALTER TABLE categories ADD COLUMN description TEXT NOT NULL DEFAULT ''",
@@ -320,6 +322,10 @@ def init(admin_phone=None, admin_pw=None):
     # P0: الصفوف النصية القديمة (salt NULL) كانت تقارن كنص حتى انتهائها؛ نُنهيها فورًا عند الإقلاع
     # بدل بقائها قابلة للتسريب حتى 10 دقائق. المستخدم صاحب الكود القديم يطلب كودًا جديدًا ببساطة.
     c.execute("UPDATE phone_verifications SET expires=0 WHERE salt IS NULL")
+    for _vk, _vn, _vs in (("motorcycle", "موتوسيكل", 1), ("tuk-tuk", "توك توك", 2), ("sedan", "سيارة ملاكي", 3), ("half-truck", "سيارة نص نقل", 4)):
+        c.execute("INSERT OR IGNORE INTO vehicle_types(key,name_ar,sort) VALUES(?,?,?)", (_vk, _vn, _vs))
+    c.execute("UPDATE vehicle_types SET name_ar='سيارة ملاكي' WHERE key='sedan' AND name_ar='سيدان'")  # ترقية الاسم المزروع القديم فقط؛ تعديلات الأدمن اليدوية لا تُمس
+    c.execute("UPDATE vehicle_types SET name_ar='سيارة نص نقل' WHERE key='half-truck' AND name_ar='نص نقل'")
     c.commit()
     # Phase 1 / ج1: safe additive schema migrations. Existing rows remain rx and excluded from pharmacy distribution until explicitly enabled.
     for ddl in (
@@ -327,6 +333,7 @@ def init(admin_phone=None, admin_pw=None):
         'ALTER TABLE providers ADD COLUMN lat REAL',
         'ALTER TABLE providers ADD COLUMN lng REAL',
         'ALTER TABLE providers ADD COLUMN distribution_enabled INTEGER NOT NULL DEFAULT 0 CHECK(distribution_enabled IN(0,1))'
+        ,'ALTER TABLE providers ADD COLUMN is_open INTEGER NOT NULL DEFAULT 1 CHECK(is_open IN(0,1))'
     ):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
@@ -338,6 +345,32 @@ def init(admin_phone=None, admin_pw=None):
         c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', (key, value))
     c.execute('CREATE INDEX IF NOT EXISTS ix_providers_region_distribution ON providers(region_id,status,distribution_enabled)')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_order_reqkey ON delivery_orders(customer_id,request_key) WHERE request_key IS NOT NULL')
+    # قرار الـ user (a15): الاستفسار يُقفل عند اختيار العميل صيدلية وينتهي بحد زمني —
+    # حالات medicine_inquiries تصبح open/closed/cancelled/expired. إعادة بناء idempotent
+    # للـ CHECK على القواعد الموجودة (نفس نمط market.migrate)، لا تغيير على الصفوف.
+    mi_sql = (c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='medicine_inquiries'").fetchone() or [None])[0]
+    if mi_sql and "'closed'" not in mi_sql:
+        c.commit()  # إنهاء أي معاملة مفتوحة قبل إيقاف المفاتيح الأجنبية (نفس نمط market.migrate)
+        c.execute("PRAGMA foreign_keys=OFF")
+        try:
+            c.execute("BEGIN IMMEDIATE")
+            # triggers الإشعارات على inquiry_responses بتشاور على medicine_inquiries؛
+            # تُسقط قبل إعادة البناء وnotif.install (لاحقًا في init) يعيد إنشاءها كل إقلاع.
+            c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_ins")
+            c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_upd")
+            c.execute("DROP TABLE IF EXISTS medicine_inquiries_new")
+            c.execute("""CREATE TABLE medicine_inquiries_new(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL)""")
+            c.execute("INSERT INTO medicine_inquiries_new SELECT * FROM medicine_inquiries")
+            c.execute("DROP TABLE medicine_inquiries")
+            c.execute("ALTER TABLE medicine_inquiries_new RENAME TO medicine_inquiries")
+            c.execute("COMMIT")
+        except BaseException:
+            if c.in_transaction: c.execute("ROLLBACK")
+            raise
+        finally:
+            c.execute("PRAGMA foreign_keys=ON")
+    c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('inquiry_ttl_hours','24')")  # الحد الزمني الافتراضي لاستفسار التوفر: 24 ساعة
     market.migrate(c, DB)
     community.migrate(c)  # «الدايرة»: جداول community_ إضافية وأعلام مقفولة افتراضيًا  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent
     # إصلاح إضافي آمن: أضف/صحّح حقل السعر في كل تصنيفات الملابس داخل السوق،
@@ -386,9 +419,10 @@ def init(admin_phone=None, admin_pw=None):
     account.ensure_column(c)  # حذف الحساب (Google Play): users.deleted_at
     notif.install(c)
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
-    provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"]); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
+    provider_delivery.bind(push_new_order, audit, COUNT_SQL["orders"]); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
     shops.bind(audit, UP); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)
-    shop_delivery.bind(push_new_order, push_stop_order, audit, default_delivery_region, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
+    shop_delivery.bind(push_new_order, push_stop_order, audit, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
+    cart.bind(db, audit, commission_for, region_fee, _push_to_users, lambda cc, uid: bool(cc.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone()) or fcm.has_tokens(cc, uid), throttled, note_fail, COVER, COVER_REV, is_online); cart.install(c)  # السلة متعددة المحلات (وحدة مستقلة، مطفية افتراضيًا)
     products.install(c)  # Phase 2: product_offers + medical sub-categories (idempotent)
     product_orders.bind(push_new_order, push_stop_order, audit, region_fee, commission_for, COUNT_SQL["orders"], LIMITS["orders"]); product_orders.install(c)  # Phase 87: «اطلب من الصيدلية مباشرة» (بعد notif.install لأن triggers ntf_po_ تُنشأ هنا)
     rx.install(c)  # RX schema extensions (idempotent, additive migrations)
@@ -472,6 +506,14 @@ COUNT_SQL = {
 }
 def check_limit(c, what, uid, msg):
     if c.execute(COUNT_SQL[what], (uid,)).fetchone()[0] >= LIMITS[what]: raise E(429, msg)
+
+def expire_inquiries(c, now=None):
+    """قرار الـ user: سؤال التوفر المفتوح ينتهي بعد inquiry_ttl_hours ساعة (افتراضي 24،
+    قابل للتغيير من settings). Lazy: يُحدَّث عند أي قراءة/كتابة على الاستفسارات، فلا
+    يحتاج مجدولًا. خارج rx.py ومنطق التوصيل تمامًا."""
+    hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("inquiry_ttl_hours", 24))
+    c.execute("UPDATE medicine_inquiries SET status='expired' WHERE status='open' AND created_at<?", (int((now or time.time()) - hrs * 3600),))
+    c.commit()
 LOGIN_MAX, LOGIN_WINDOW = 5, 900
 REG_PER_IP, REG_PER_IP_WINDOW = int(os.environ.get("LAQINO_REG_PER_HOUR", 5)), 3600
 REG_GLOBAL, REG_GLOBAL_WINDOW = int(os.environ.get("LAQINO_REG_PER_DAY", 200)), 86400
@@ -495,10 +537,6 @@ def cfg(c, key, default):
 def is_online(c, cr):
     if not cr["is_available"]: return False
     return (not PRESENCE_ENFORCED) or cr["last_seen"] >= int(time.time()) - int(cfg(c, "heartbeat_ttl", 45))
-def default_delivery_region(c):
-    """المنطقة الداخلية لطلب التوصيل (المرحلة 28): مركز الرياض إن وُجد وكان مفعّلًا، وإلا أول مركز مفعّل، وإلا None."""
-    r = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad' AND is_active=1").fetchone() or c.execute("SELECT id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY id LIMIT 1").fetchone()
-    return r[0] if r else None
 def region_fee(c, rid):
     """أجرة التوصيل الافتراضية لمنطقة (مع حدّيها min/max): المنطقة نفسها ثم أقرب منطقة أعلى منها لها أجرة (قرية/حي ← مركز ← محافظة).
     كانت المطابقة تامة فقط، فالعميل الذي يختار قرية تابعة لمركز مسعَّر يرى «الدليفري غير متاح» رغم أن المندوب (تغطيته تشمل التابعات) متصل.
@@ -564,18 +602,22 @@ def push_send(endpoint, priv, pub, ttl):
     except Exception as e:
         print("web push request failed:", type(e).__name__, repr(e), file=sys.stderr)
         return 0
+def active_vehicle_type(c, key):
+    key = str(key or "").strip()
+    if not key: return None
+    return c.execute("SELECT key FROM vehicle_types WHERE key=? AND is_active=1", (key,)).fetchone()
 def push_targets(c, oid):
     """Couriers to wake for an order: approved, receiving orders (couriers.is_available = the courier's standing choice), covering the region, with a registered push device, enough wallet for the commission, not the customer, not already rejected it.
     Heartbeat freshness (last_seen) is deliberately NOT a condition: a closed app has no heartbeat. Waking is NOT dispatch: offers/accept still require a fresh heartbeat, which the courier panel resumes by itself when opened."""
-    o = c.execute("SELECT customer_id,region_id,commission,search_started_at,created_at FROM delivery_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
+    o = c.execute("SELECT customer_id,region_id,commission,search_started_at,created_at,vehicle_type FROM delivery_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
     if not o: return []
     out = []
-    for r in c.execute("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ") AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["region_id"], o["region_id"], oid)).fetchall():
+    for r in c.execute("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ") AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["vehicle_type"], o["region_id"], o["region_id"], oid)).fetchall():
         if wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
     nb = neighbor_cover(c, o["region_id"])
     if nb and expansion_open(c, o["region_id"], o["search_started_at"] if o["search_started_at"] > 0 else o["created_at"], int(time.time())):  # المرحلة 64: المناطق المجاورة
         nbl = sorted(nb)
-        for r in c.execute("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.region_id IN (%s) AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))" % ",".join("?" * len(nbl)), (o["customer_id"], *nbl, oid)).fetchall():
+        for r in c.execute("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND cr.region_id IN (%s) AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))" % ",".join("?" * len(nbl)), (o["customer_id"], o["vehicle_type"], *nbl, oid)).fetchall():
             if r["user_id"] not in out and wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
     return out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
@@ -609,13 +651,13 @@ PUSH_MAX_ROUNDS = 20      # hard cap of repeats per order
 _PUSH_LOOPS, _PUSH_LOCK = {}, threading.Lock()
 def push_pending(c, uid):
     """How many searching orders are currently waiting for this courier (same eligibility as push_targets). Count only, never order data."""
-    cr = c.execute("SELECT region_id FROM couriers WHERE user_id=? AND status='approved' AND is_available=1", (uid,)).fetchone()  # receiving orders; no last_seen freshness (a closed app has no heartbeat)
+    cr = c.execute("SELECT region_id,vehicle_type FROM couriers WHERE user_id=? AND status='approved' AND is_available=1", (uid,)).fetchone()  # receiving orders; no last_seen freshness (a closed app has no heartbeat)
     now = int(time.time())
     if not cr: return 0
     win = int(cfg(c, "search_timeout", 300)); free = wallet_free(c, uid)[1]; n = 0
-    for o in c.execute("SELECT o.commission FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND (o.region_id IN " + COVER + " OR o.region_id IN " + COVER_REV + ") AND (CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>? AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=o.id AND f.courier_id=? AND f.status IN('rejected','lost'))", (uid, cr["region_id"], cr["region_id"], now - win, uid)).fetchall():
+    for o in c.execute("SELECT o.commission FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND o.vehicle_type=? AND (o.region_id IN " + COVER + " OR o.region_id IN " + COVER_REV + ") AND (CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>? AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=o.id AND f.courier_id=? AND f.status IN('rejected','lost'))", (uid, cr["vehicle_type"], cr["region_id"], cr["region_id"], now - win, uid)).fetchall():
         if free >= o["commission"]: n += 1
-    for o in c.execute("SELECT o.id,o.commission,o.region_id,o.search_started_at,o.created_at FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND (CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>? AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=o.id AND f.courier_id=? AND f.status IN('rejected','lost'))", (uid, now - win, uid)).fetchall():  # المرحلة 64: التوسّع للمجاورة
+    for o in c.execute("SELECT o.id,o.commission,o.region_id,o.search_started_at,o.created_at FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND o.vehicle_type=? AND (CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>? AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=o.id AND f.courier_id=? AND f.status IN('rejected','lost'))", (uid, cr["vehicle_type"], now - win, uid)).fetchall():  # المرحلة 64: التوسّع للمجاورة
         if free >= o["commission"] and can_extend(c, cr["region_id"], o, now): n += 1
     return n
 def _push_to_users(c, uids, ttl, native=True, kind="order", target=None):
@@ -981,6 +1023,7 @@ class H(BaseHTTPRequestHandler):
             if shop_bulk_import.handle(self, c, u, method, path, q): return
             if shops.handle(self, c, u, method, path, q): return
             if shop_delivery.handle(self, c, u, method, path, q): return
+            if cart.handle(self, c, u, method, path, q): return  # السلة متعددة المحلات (/api/cart*)
             if shop_delivery_stats.handle(self, c, u, method, path, q): return  # م79: إحصائيات دليفري المحلات (GET فقط)
             if exchange.handle(self, c, u, method, path, q): return
             if rx.handle(self, c, u, method, path, q): return
@@ -1285,6 +1328,8 @@ class H(BaseHTTPRequestHandler):
                     ctes.append("s(id) AS (SELECT ? UNION SELECT k.id FROM categories k JOIN s ON k.parent_id=s.id)"); cargs.append(toint(q["category_id"][0])); sql_w.append("l.category_id IN (SELECT id FROM s)")
                 if q.get("region_id"):
                     ctes.append("r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id)"); cargs.append(toint(q["region_id"][0])); sql_w.append("l.region_id IN (SELECT id FROM r)")
+                elif u and u["region_id"]:  # a7 groundwork: عند غياب ?region_id= نستنتج منطقة العميل من حسابه (هي وأحفادها)؛ بلا منطقة حساب يبقى السلوك الحالي
+                    ctes.append("r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id)"); cargs.append(toint(u["region_id"])); sql_w.append("l.region_id IN (SELECT id FROM r)")
                 if q.get("q") and q["q"][0].strip():
                     qt = q["q"][0].strip()[:100]
                     if FTS_OK and len(qt) >= 3: sql_w.append("l.id IN (SELECT rowid FROM listings_fts WHERE listings_fts MATCH ?)"); args.append('"' + qt.replace('"', '""') + '"')  # indexed substring match (trigram), same results as the LIKE below
@@ -1415,6 +1460,8 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and path == "/api/couriers/apply":
                 self.need(u); d = self.body(); rid = d.get("region_id")
                 if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
+                vt = str(d.get("vehicle_type") or "motorcycle").strip()
+                if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
                 docs = {}
                 for kind, key in (("id_front", "id_front_file_id"), ("id_back", "id_back_file_id"), ("selfie", "selfie_file_id")):
                     if d.get(key) in (None, ""):
@@ -1427,8 +1474,8 @@ class H(BaseHTTPRequestHandler):
                 ex = c.execute("SELECT status,(SELECT COUNT(*) FROM courier_documents WHERE courier_id=couriers.user_id) nd FROM couriers WHERE user_id=?", (u["id"],)).fetchone(); now = int(time.time())
                 if ex and not (ex["status"] == "rejected" or (ex["status"] == "pending" and not ex["nd"])): raise E(409, "طلبك مقدّم بالفعل")  # re-submission only after rejection, or to add missing documents to an old pending request
                 if ex:
-                    c.execute("UPDATE couriers SET status='pending',region_id=?,review_reason=NULL WHERE user_id=?", (rid, u["id"])); c.execute("DELETE FROM courier_documents WHERE courier_id=?", (u["id"],))
-                else: c.execute("INSERT INTO couriers(user_id,region_id,created_at) VALUES(?,?,?)", (u["id"], rid, now))
+                    c.execute("UPDATE couriers SET status='pending',region_id=?,vehicle_type=?,review_reason=NULL WHERE user_id=?", (rid, vt, u["id"])); c.execute("DELETE FROM courier_documents WHERE courier_id=?", (u["id"],))
+                else: c.execute("INSERT INTO couriers(user_id,region_id,vehicle_type,created_at) VALUES(?,?,?,?)", (u["id"], rid, vt, now))
                 for kind, fid in docs.items(): c.execute("INSERT INTO courier_documents VALUES(?,?,?,?)", (u["id"], kind, fid, now))
                 audit(c, u["id"], "courier.apply", str(u["id"]), {"documents": sorted(docs)}); c.commit(); return self.send(201, {"status": "pending"})
             if method == "GET" and path == "/api/admin/couriers":
@@ -1462,6 +1509,43 @@ class H(BaseHTTPRequestHandler):
                     audit(c, u["id"], "courier.region_update", str(uid), {"old_region_id": old_rid, "new_region_id": rid, "region_name": region["name_ar"]})
                     c.commit()
                 return self.send(200, {"ok": True, "region_id": rid, "region_name": region["name_ar"]})
+            m = re.fullmatch(r"/api/admin/couriers/(\d+)/vehicle-type", path)
+            if method == "POST" and m:
+                self.need(u, "admin"); uid = int(m[1]); vt = str(self.body().get("vehicle_type") or "").strip()
+                if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
+                old = c.execute("SELECT vehicle_type FROM couriers WHERE user_id=?", (uid,)).fetchone()
+                if not old: raise E(404, "المندوب غير موجود")
+                if old["vehicle_type"] != vt:
+                    c.execute("UPDATE couriers SET vehicle_type=? WHERE user_id=?", (vt, uid))
+                    audit(c, u["id"], "courier.vehicle_type_update", str(uid), {"old": old["vehicle_type"], "new": vt}); c.commit()
+                return self.send(200, {"ok": True, "vehicle_type": vt})
+            if method == "GET" and path == "/api/vehicle-types":
+                return self.send(200, [dict(r) for r in c.execute("SELECT key,name_ar FROM vehicle_types WHERE is_active=1 ORDER BY sort")])
+            if method == "GET" and path == "/api/admin/vehicle-types":
+                self.need(u, "admin"); return self.send(200, [dict(r) for r in c.execute("SELECT * FROM vehicle_types ORDER BY sort")])
+            if method == "POST" and path == "/api/admin/vehicle-types":
+                self.need(u, "admin"); d = self.body(); vk = str(d.get("key") or "").strip(); vn = str(d.get("name_ar") or "").strip()
+                if not re.fullmatch(r"[a-z0-9-]{2,30}", vk): raise E(400, "مفتاح النوع: حروف إنجليزية صغيرة وأرقام وشرطات (2-30)")
+                if not vn: raise E(400, "اسم النوع مطلوب")
+                if c.execute("SELECT 1 FROM vehicle_types WHERE key=?", (vk,)).fetchone(): raise E(409, "النوع موجود بالفعل")
+                ns = c.execute("SELECT COALESCE(MAX(sort),0)+1 FROM vehicle_types").fetchone()[0]
+                c.execute("INSERT INTO vehicle_types(key,name_ar,sort) VALUES(?,?,?)", (vk, vn[:80], ns))
+                audit(c, u["id"], "vehicle_type.add", vk, {"name_ar": vn}); c.commit(); return self.send(201, {"ok": True})
+            m = re.fullmatch(r"/api/admin/vehicle-types/([a-z0-9-]+)/rename", path)
+            if method == "POST" and m:
+                self.need(u, "admin"); vn = str(self.body().get("name_ar") or "").strip()
+                if not vn: raise E(400, "اسم النوع مطلوب")
+                if not c.execute("UPDATE vehicle_types SET name_ar=? WHERE key=?", (vn[:80], m[1])).rowcount: raise E(404, "النوع غير موجود")
+                audit(c, u["id"], "vehicle_type.rename", m[1], {"name_ar": vn}); c.commit(); return self.send(200, {"ok": True})
+            m = re.fullmatch(r"/api/admin/vehicle-types/([a-z0-9-]+)/toggle", path)
+            if method == "POST" and m:
+                self.need(u, "admin")
+                trow = c.execute("SELECT is_active FROM vehicle_types WHERE key=?", (m[1],)).fetchone()
+                if not trow: raise E(404, "النوع غير موجود")
+                if trow["is_active"] and c.execute("SELECT COUNT(*) FROM vehicle_types WHERE is_active=1").fetchone()[0] <= 1: raise E(409, "لا يمكن إيقاف آخر نوع مفعّل")
+                nv = 0 if trow["is_active"] else 1
+                c.execute("UPDATE vehicle_types SET is_active=? WHERE key=?", (nv, m[1]))
+                audit(c, u["id"], "vehicle_type.toggle", m[1], {"is_active": nv}); c.commit(); return self.send(200, {"ok": True, "is_active": nv})
             m = re.fullmatch(r"/api/admin/couriers/(\d+)/review", path)
             if method == "POST" and m:
                 self.need(u, "admin"); rd = self.body(); st = rd.get("status")
@@ -1504,8 +1588,9 @@ class H(BaseHTTPRequestHandler):
                 if not selected_region_valid and gps_region:
                     rid = gps_region["id"]
                 if not act(rid): rid = u["region_id"] if act(u["region_id"]) else None  # منطقة الحساب احتياطي عند غياب اختيار صالح
-                if not rid: rid = default_delivery_region(c)  # احتياطي أخير لعملاء قدامى بلا أي منطقة فقط
-                if not rid: raise E(400, "الدليفري غير متاح حاليًا")
+                if not rid: raise E(400, "حدد منطقتك أولًا")
+                vt = str(d.get("vehicle_type") or "motorcycle").strip()
+                if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")  # لا منطقة افتراضية إطلاقًا: الطلب يقف برسالة صريحة بدل أي افتراض صامت (قرار المالك)
                 pk, dr = str(d.get("pickup_text", "")).strip(), str(d.get("dropoff_text", "")).strip()
                 if len(pk) < 3 or len(dr) < 3: raise E(400, "عنوان الاستلام والتسليم مطلوبان")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
@@ -1522,7 +1607,7 @@ class H(BaseHTTPRequestHandler):
                     dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
                     if dup: return self.send(200, {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
                 code = "%06d" % secrets.randbelow(10 ** 6); dla, dln = geo_pair(d.get("dropoff_lat"), d.get("dropoff_lng"))  # موقع التسليم اختياري (من GPS)؛ يراه المندوب بعد قبول الطلب فقط
-                cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none')", (u["id"], rid, pk, dr, det, of if of is not None else 0, round(comm, 2), now, now, now, code, rk, dla, dln))
+                cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], rid, pk, dr, det, of if of is not None else 0, round(comm, 2), now, now, now, code, rk, dla, dln, vt))
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=?,offer_fee=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), of, cur.lastrowid))
                 ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
             if method == "GET" and path == "/api/delivery/orders":
@@ -1625,14 +1710,14 @@ class H(BaseHTTPRequestHandler):
                 if not is_online(c, cr): c.commit(); return self.send(200, [])
                 ttl, win = int(cfg(c, "offer_timeout", 30)), int(cfg(c, "search_timeout", 300)); fresh = "(CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>?"
                 c.execute("UPDATE order_offers SET status='expired',responded_at=? WHERE status='offered' AND offered_at<=?", (now, now - ttl))
-                c.execute("UPDATE order_offers SET status='offered',offered_at=?,responded_at=NULL,rounds=rounds+1 WHERE courier_id=? AND status='expired' AND order_id IN (SELECT o.id FROM delivery_orders o WHERE o.status='searching' AND " + fresh + ")", (now, u["id"], now - win))  # re-search: unanswered offers are re-offered until the search window ends
+                c.execute("UPDATE order_offers SET status='offered',offered_at=?,responded_at=NULL,rounds=rounds+1 WHERE courier_id=? AND status='expired' AND order_id IN (SELECT o.id FROM delivery_orders o WHERE o.status='searching' AND " + fresh + " AND o.vehicle_type=?)", (now, u["id"], now - win, cr["vehicle_type"]))  # re-search: unanswered offers are re-offered until the search window ends
                 bal, free = wallet_free(c, u["id"])
-                for o in c.execute("SELECT o.id,o.commission FROM delivery_orders o WHERE o.status='searching' AND o.customer_id!=? AND (o.region_id IN " + COVER + " OR o.region_id IN " + COVER_REV + ") AND " + fresh + " AND o.id NOT IN (SELECT order_id FROM order_offers WHERE courier_id=?)", (u["id"], cr["region_id"], cr["region_id"], now - win, u["id"])).fetchall():
+                for o in c.execute("SELECT o.id,o.commission FROM delivery_orders o WHERE o.status='searching' AND o.customer_id!=? AND o.vehicle_type=? AND (o.region_id IN " + COVER + " OR o.region_id IN " + COVER_REV + ") AND " + fresh + " AND o.id NOT IN (SELECT order_id FROM order_offers WHERE courier_id=?)", (u["id"], cr["vehicle_type"], cr["region_id"], cr["region_id"], now - win, u["id"])).fetchall():
                     if free >= o["commission"]: c.execute("INSERT OR IGNORE INTO order_offers(order_id,courier_id,status,offered_at) VALUES(?,?,'offered',?)", (o["id"], u["id"], now))
-                for o in c.execute("SELECT o.id,o.commission,o.region_id,o.search_started_at,o.created_at FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND " + fresh + " AND o.id NOT IN (SELECT order_id FROM order_offers WHERE courier_id=?)", (u["id"], now - win, u["id"])).fetchall():  # المرحلة 64: التوسّع للمناطق المجاورة
+                for o in c.execute("SELECT o.id,o.commission,o.region_id,o.search_started_at,o.created_at FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND o.vehicle_type=? AND " + fresh + " AND o.id NOT IN (SELECT order_id FROM order_offers WHERE courier_id=?)", (u["id"], cr["vehicle_type"], now - win, u["id"])).fetchall():  # المرحلة 64: التوسّع للمناطق المجاورة
                     if free >= o["commission"] and can_extend(c, cr["region_id"], o, now): c.execute("INSERT OR IGNORE INTO order_offers(order_id,courier_id,status,offered_at) VALUES(?,?,'offered',?)", (o["id"], u["id"], now))
                 c.commit()
-                rows = [dict(r) for r in c.execute("SELECT o.id,o.origin_type,o.region_id,rg.name_ar region_name,o.offer_fee,o.created_at,f.offered_at+? - ? expires_in,0 taken FROM order_offers f JOIN delivery_orders o ON o.id=f.order_id JOIN regions rg ON rg.id=o.region_id WHERE f.courier_id=? AND f.status='offered' AND o.status='searching' ORDER BY o.id", (ttl, now, u["id"]))]
+                rows = [dict(r) for r in c.execute("SELECT o.id,o.origin_type,o.region_id,rg.name_ar region_name,o.offer_fee,o.created_at,o.vehicle_type,f.offered_at+? - ? expires_in,0 taken FROM order_offers f JOIN delivery_orders o ON o.id=f.order_id JOIN regions rg ON rg.id=o.region_id WHERE f.courier_id=? AND f.status='offered' AND o.status='searching' ORDER BY o.id", (ttl, now, u["id"]))]
                 rows += [dict(r) for r in c.execute("SELECT o.id,o.region_id,rg.name_ar region_name,NULL offer_fee,o.created_at,0 expires_in,1 taken FROM order_offers f JOIN delivery_orders o ON o.id=f.order_id JOIN regions rg ON rg.id=o.region_id WHERE f.courier_id=? AND f.status='lost' AND f.responded_at>?", (u["id"], now - 60))]
                 for r in rows:
                     if r.get("origin_type") is None: r.pop("origin_type", None)
@@ -1645,7 +1730,7 @@ class H(BaseHTTPRequestHandler):
                     if not cr: raise E(403, "حساب المندوب غير معتمد")
                     if not is_online(c, cr): raise E(403, "أنت غير متصل حاليًا")
                     bal, free = wallet_free(c, u["id"])
-                    need_ = c.execute("SELECT commission,customer_id,region_id,comm_type,comm_value,offer_fee,origin_type,search_started_at,created_at FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+                    need_ = c.execute("SELECT commission,customer_id,region_id,comm_type,comm_value,offer_fee,origin_type,search_started_at,created_at,vehicle_type FROM delivery_orders WHERE id=?", (oid,)).fetchone()
                     if not need_: raise E(404, "غير موجود")
                     ext_ = 1 if can_extend(c, cr["region_id"], need_, now) else 0  # المرحلة 64: مندوب منطقة مجاورة بعد التوسّع
                     dflt = region_fee(c, need_["region_id"]); cm_ = commission_for(c, dflt["fee"], need_["comm_type"], need_["comm_value"]) if dflt else need_["commission"]
@@ -1653,10 +1738,11 @@ class H(BaseHTTPRequestHandler):
                     pk_ = need_["origin_type"] in PICKUP_KINDS
                     if pk_: dflt = None; cm_ = need_["commission"]
                     if need_["customer_id"] == u["id"]: raise E(403, "لا يمكنك قبول طلب أنشأته بنفسك")
+                    if need_["vehicle_type"] != cr["vehicle_type"]: raise E(409, "هذا الطلب يحتاج نوع مركبة مختلف عن مركبتك")
                     if free < cm_: raise E(402, "رصيدك غير كافٍ لقبول هذا الطلب")
                     mine = c.execute("SELECT status FROM order_offers WHERE order_id=? AND courier_id=?", (oid, u["id"])).fetchone()
                     if mine and mine[0] == "rejected": raise E(409, "رفضت هذا الطلب سابقًا")
-                    n = c.execute("UPDATE delivery_orders SET status='assigned',courier_id=?,updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL AND (region_id IN " + COVER + " OR region_id IN " + COVER_REV + " OR ?=1)", (u["id"], now, oid, cr["region_id"], cr["region_id"], ext_)).rowcount
+                    n = c.execute("UPDATE delivery_orders SET status='assigned',courier_id=?,updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL AND vehicle_type=? AND (region_id IN " + COVER + " OR region_id IN " + COVER_REV + " OR ?=1)", (u["id"], now, oid, cr["vehicle_type"], cr["region_id"], cr["region_id"], ext_)).rowcount
                     if not n:
                         c.execute("UPDATE order_offers SET status='lost',responded_at=? WHERE order_id=? AND courier_id=? AND status IN('offered','expired')", (now, oid, u["id"])); c.commit(); raise E(409, "الطلب لم يعد متاحًا")
                     c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at) VALUES(?,?,'accepted',?,?) ON CONFLICT(order_id,courier_id) DO UPDATE SET status='accepted',responded_at=excluded.responded_at", (oid, u["id"], now, now))
@@ -1868,6 +1954,11 @@ class H(BaseHTTPRequestHandler):
                 raise E(405, "طريقة غير مدعومة")
             if method == "POST" and path == "/api/admin/settings":
                 self.need(u, "admin"); d = self.body()
+                if "rx_partial_delivery" in d:
+                    fv = d.get("rx_partial_delivery")
+                    if fv not in (True, False, 0, 1): raise E(400, "قيمة المفتاح غير صالحة")
+                    c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("rx_partial_delivery", "1" if fv else "0"))
+                    audit(c, u["id"], "settings.rx_partial_delivery", None, {"value": bool(fv)}); c.commit(); return self.send(200, {"ok": True, "rx_partial_delivery": bool(fv)})
                 if d.get("commission_type") not in ("fixed", "percent"): raise E(400, "نوع العمولة غير صالح")
                 try: v = float(d.get("commission_value"))
                 except (TypeError, ValueError): raise E(400, "قيمة العمولة غير صالحة")
@@ -2455,7 +2546,7 @@ class H(BaseHTTPRequestHandler):
                 if method == "GET":
                     settings = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('rx_claim_mode','rx_routing_mode','rx_direct_provider_id','rx_claim_timeout_minutes','rx_total_timeout_minutes','rx_distribution_regions')")}
                     regions = [dict(r) for r in c.execute("SELECT id,name_ar,parent_id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY name_ar")]
-                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,rg.name_ar region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
+                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,p.is_open,rg.name_ar region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
                     try: selected_regions = json.loads(settings.get('rx_distribution_regions','[]'))
                     except Exception: selected_regions = []
                     return self.send(200, {"settings":settings,"regions":regions,"pharmacies":pharmacies,"distribution_regions":selected_regions,"distribution_provider_ids":[x['id'] for x in pharmacies if x['distribution_enabled']]})
@@ -2573,27 +2664,27 @@ class H(BaseHTTPRequestHandler):
                 hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("stock_fresh_hours", 24)); a = related(toint(rid or 0)) or [0]
                 return self.send(200, [dict(r) for r in c.execute("SELECT s.medicine_name,s.price,s.confirmed_at,p.name_ar pharmacy,p.address FROM provider_stock s JOIN providers p ON p.user_id=s.provider_id WHERE s.name_norm LIKE ? AND s.available=1 AND p.status='approved' AND p.region_id IN (%s) AND s.confirmed_at>? ORDER BY s.confirmed_at DESC,s.medicine_name COLLATE NOCASE" % ",".join("?" * len(a)), ("%" + nm + "%", *a, int(time.time() - hrs * 3600)))])
             if method == "POST" and path == "/api/medical/inquiries":
-                self.need(u); d = self.body(); nm = str(d.get("medicine_name", "")).strip()
+                self.need(u); expire_inquiries(c); d = self.body(); nm = str(d.get("medicine_name", "")).strip()
                 if len(nm) < 2 or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (d.get("region_id"),)).fetchone(): raise E(400, "اسم الدواء ومنطقة مفعّلة مطلوبان")
                 check_limit(c, "inquiries", u["id"], "لديك استعلامات مفتوحة كثيرة، ألغِ بعضها أو انتظر الردود")
                 cur = c.execute("INSERT INTO medicine_inquiries(customer_id,region_id,medicine_name,note,created_at) VALUES(?,?,?,?,?)", (u["id"], d["region_id"], nm[:120], str(d.get("note", ""))[:300], int(time.time()))); c.commit(); notif.inquiry_created(c, cur.lastrowid, related(d["region_id"])); return self.send(201, {"id": cur.lastrowid, "status": "waiting"})
             if method == "GET" and path == "/api/medical/inquiries":
-                self.need(u); out = []
+                self.need(u); expire_inquiries(c); out = []
                 for r in c.execute("SELECT id,medicine_name,note,status,created_at FROM medicine_inquiries WHERE customer_id=? ORDER BY id DESC", (u["id"],)).fetchall():
                     out.append({**dict(r), "responses": resp_rows("inquiry_responses", "inquiry_id", r["id"])})
                 return self.send(200, out)
             m = re.fullmatch(r"/api/medical/inquiries/(\d+)/cancel", path)
             if method == "POST" and m:
-                self.need(u)
+                self.need(u); expire_inquiries(c)
                 if not c.execute("UPDATE medicine_inquiries SET status='cancelled' WHERE id=? AND customer_id=? AND status='open'", (int(m[1]), u["id"])).rowcount: raise E(409, "لا يمكن إلغاء هذا الاستعلام")
                 c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/provider/inquiries":
-                pv = prov(); ids = related(pv["region_id"])  # region filter in SQL, before LIMIT
+                pv = prov(); expire_inquiries(c); ids = related(pv["region_id"])  # region filter in SQL, before LIMIT
                 rows = c.execute("SELECT i.id,i.medicine_name,i.note,i.region_id,i.created_at,x.status my_status,x.price my_price FROM medicine_inquiries i LEFT JOIN inquiry_responses x ON x.inquiry_id=i.id AND x.provider_id=? WHERE i.status='open' AND i.region_id IN (%s) ORDER BY i.id DESC LIMIT 100" % ",".join("?" * len(ids)), (u["id"], *ids)).fetchall()
                 return self.send(200, [dict(r) for r in rows])
             m = re.fullmatch(r"/api/provider/inquiries/(\d+)/respond", path)
             if method == "POST" and m:
-                pv = prov(); i = c.execute("SELECT region_id FROM medicine_inquiries WHERE id=? AND status='open'", (int(m[1]),)).fetchone()
+                pv = prov(); expire_inquiries(c); i = c.execute("SELECT region_id FROM medicine_inquiries WHERE id=? AND status='open'", (int(m[1]),)).fetchone()
                 if not i or pv["region_id"] not in related(i["region_id"]): raise E(404, "غير موجود")
                 return respond("inquiry_responses", "inquiry_id", int(m[1]))
             if method == "POST" and path == "/api/medical/prescriptions":
@@ -2619,7 +2710,7 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/medical/prescriptions":
                 self.need(u); out=[]
                 for r in c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? ORDER BY id DESC", (u["id"],)).fetchall():
-                    hid=rx.hidden_provider_ids(c, r["id"]); d={**dict(r), "responses": [x for x in resp_rows("prescription_responses", "prescription_id", r["id"]) if int(x["provider_id"]) not in hid], "stage": rx.customer_stage(c, r["id"], r["status"]), "images": rx.images_of(c, r["id"])}
+                    hid=rx.hidden_provider_ids(c, r["id"]); d={**dict(r), "responses": [x for x in resp_rows("prescription_responses", "prescription_id", r["id"]) if int(x["provider_id"]) not in hid], "stage": rx.customer_stage(c, r["id"], r["status"]), "images": rx.images_of(c, r["id"])}; d["research_left"]=rx.research_left(c, r["id"]) if d["stage"]=="search_ended" else 0
                     d["aggregate_status"]=rx.customer_aggregate(c,r["id"]); d["routing_state"]=rx.routing_state(c,r["id"]); out.append(d)
                 return self.send(200, out)
             if method == "GET" and path == "/api/admin/prescriptions":
@@ -2658,10 +2749,18 @@ class H(BaseHTTPRequestHandler):
                 c.commit(); c.execute("BEGIN IMMEDIATE")
                 src = c.execute("SELECT status FROM %s WHERE id=? AND customer_id=?" % tbl, (sid, u["id"])).fetchone()
                 if not src: raise E(404, "غير موجود")
-                if (need_status and src["status"] != need_status) or src["status"] in ("closed", "cancelled"): raise E(409, "هذا الطلب لم يعد مفتوحًا")
+                if src["status"] in ("cancelled", "expired") or (st == "prescription" and src["status"] == "closed"): raise E(409, "هذا الطلب لم يعد مفتوحًا")
+                if need_status and src["status"] not in (need_status, "closed"): raise E(409, "هذا الطلب لم يعد مفتوحًا")  # السلوك المسجل في test_phase9_medical_delivery: الاستفسار «مغلق» = العميل اختار صيدلية؛ يجوز إعادة طلب التوصيل من نفس الصيدلية بعد إلغاء الطلب الأول، والسؤال يفضل مغلقًا ولا يتوزع من جديد
                 pv = c.execute("SELECT name_ar,address,region_id FROM providers WHERE user_id=? AND status='approved'", (pid_,)).fetchone()
                 if not pv: raise E(409, "الصيدلية غير متاحة حاليًا")
                 rr = c.execute("SELECT status,updated_at%s FROM %s WHERE %s=? AND provider_id=?" % (",review" if st == "prescription" else "", rtbl, col), (sid, pid_)).fetchone()
+                if st == "prescription" and not rr:  # قراره 15:44: رد الصيدلية ممكن يكون جاي على بحث نواقص فرعي — نحوّل على id الفرع عشان اللينك وشارة «تم طلب التوصيل» يبقوا على الرد الصح (المفتاح rx_partial_delivery)
+                    ch = rx.child_reply_source(c, sid, pid_)
+                    if ch:
+                        sid = ch
+                        src = c.execute("SELECT status FROM prescriptions WHERE id=? AND customer_id=?", (sid, u["id"])).fetchone()
+                        if not src or src["status"] in ("closed", "cancelled"): raise E(409, "هذا الطلب لم يعد مفتوحًا")
+                        rr = c.execute("SELECT status,updated_at,review FROM prescription_responses WHERE prescription_id=? AND provider_id=?", (sid, pid_)).fetchone()
                 if not rr or (st == "prescription" and rr["review"] != "approved"): raise E(404, "لا يوجد رد من هذه الصيدلية")  # الرد غير المعتمد من الإدارة لا وجود له عند العميل
                 if st == "prescription":  # phase-58: التوصيل اختياري لأي رد ظاهر للعميل (كامل / جزئي / رد على الأصناف الناقصة)
                     vq = next((x for x in rx.customer_quotes(c, sid) if int(x["provider_id"]) == int(pid_)), None)
@@ -2671,17 +2770,22 @@ class H(BaseHTTPRequestHandler):
                 if rr["updated_at"] <= time.time() - hrs * 3600: raise E(409, "رد الصيدلية قديم، اطلب تأكيدًا جديدًا")
                 if st == "prescription" and not c.execute("SELECT 1 FROM prescription_access WHERE prescription_id=? AND provider_id=?", (sid, pid_)).fetchone():
                     # phase-58: اكتمال البحث (phase-55) بيسحب الصلاحية من باقي الصيدليات؛ ولأن التوصيل اختياري لأي رد ظاهر، اختيار العميل لصيدلية ردّها ظاهر يرجّع لها الصلاحية (عشان تشوف الروشتة وتجهّز الطلب)
-                    if not rx.is_completed(c, sid): raise E(409, "الصيدلية لم تعد مخوّلة بهذه الروشتة")  # سحب إداري/يدوي للصلاحية يفضل مانع
+                    if not rx.is_completed(c, sid) and not rx.partial_delivery_ok(c, sid, pid_): raise E(409, "الصيدلية لم تعد مخوّلة بهذه الروشتة")  # سحب إداري/يدوي للصلاحية يفضل مانع؛ قراره 15:44: استثناء الجزئي المقبول/أفضل عرض جزئي بعد نهاية البحث (المفتاح rx_partial_delivery)
                     c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (sid, pid_))
                 if c.execute("SELECT 1 FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE l.source_type=? AND l.source_id=? AND l.provider_id=? AND o.status!='cancelled'", (st, sid, pid_)).fetchone(): raise E(409, "يوجد طلب توصيل لهذا الرد بالفعل")
+                if st == "prescription" and rx.reply_in_live_cart(c, sid, pid_): raise E(409, "هذا الرد ضمن طلب سلة جارٍ بالفعل — أكمل طلب السلة أو ألغِه بدل طلب توصيل منفصل")  # حارس فلوس (قرار المدير 3:57): دايمًا شغال، خامل من غير جداول سلة؛ ممنوع مندوبين لنفس الرد
                 f = region_fee(c, pv["region_id"])
                 if not f: raise E(400, "الدليفري غير متاح في منطقة الصيدلية")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
+                vt = str(d.get("vehicle_type") or "motorcycle").strip()
+                if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
                 now = int(time.time()); cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; comm = float(cm.get("commission_value", 0)) * (f["fee"] / 100 if cm.get("commission_type") == "percent" else 1)
                 # the courier sees only a reference code: never the medicine name or the prescription
                 code = "%06d" % secrets.randbelow(10 ** 6)  # كان ناقصًا: بدون رمز لا يستطيع المندوب إنهاء التسليم بالرمز ولا يراه العميل
-                cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none')", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), f["fee"], round(comm, 2), now, now, now, code, dla, dln))
+                # TODO(مراجعة كريم، مسجّلة بلا تنفيذ الآن): التوصيل الجزئي يُرسل كطلب استلام عام — لا الكورير ولا العميل يرى أي الأصناف داخلة في الطلب؛ يحتاج قائمة الأصناف المؤكدة في تفاصيل الطلب وإشعار الكورير.
+                cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), f["fee"], round(comm, 2), now, now, now, code, dla, dln, vt))
                 c.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (cur.lastrowid, st, sid, pid_, now))
+                if st == "inquiry": c.execute("UPDATE medicine_inquiries SET status='closed' WHERE id=? AND status='open'", (sid,))  # قرار الـ user: اختيار العميل صيدلية يقفل السؤال لباقي الصيدليات؛ لا يمس إنشاء طلب التوصيل نفسه
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), cur.lastrowid))
                 ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "reference": "%s%d" % (tag, sid)})
             if method == "GET" and path == "/api/provider/deliveries":

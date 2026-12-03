@@ -12,6 +12,7 @@
 # الأسعار في المشروع بالجنيه (REAL) فلا أعمدة سعر هنا؛ جداول الأصناف في م3.
 import os, re, time, sqlite3, json
 import notif
+from core.helpers import geo_pair, haversine_km  # ترتيب المحلات بالمسافة عند تمرير الإحداثيات
 
 MAX_PENDING, MAX_ACTIVE, MAX_TYPES = 3, 5, 50
 MAX_ITEMS, MAX_IMAGES, MAX_PRICE = 300, 5, 1_000_000  # م3: أصناف المحل
@@ -291,13 +292,24 @@ def handle(h, c, u, method, path, q):
                 w.append(col + "=?"); a.append(v)
         if g("q"):
             w.append("s.name_ar LIKE ? ESCAPE '\\'"); a.append("%" + g("q").strip()[:40].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-        rows = c.execute("SELECT s.id,s.name_ar,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,t.name_ar type_name,r.name_ar region_name,"
+        pre = ""
+        if not g("region_id") and u and u["region_id"]:  # a7 groundwork: عند غياب ?region_id= نستنتج منطقة العميل من حسابه (هي وأحفادها)؛ بلا منطقة حساب يبقى السلوك الحالي
+            pre = "WITH ur(id) AS (SELECT ? UNION SELECT g2.id FROM regions g2 JOIN ur ON g2.parent_id=ur.id) "
+            w.append("s.region_id IN (SELECT id FROM ur)"); a = [u["region_id"]] + a
+        la, ln = geo_pair(g("lat"), g("lng"))  # اختياري: عند تمريرهما تُحسب distance_km ويُرتَّب بالأقرب
+        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,t.name_ar type_name,r.name_ar region_name,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
                          "(SELECT i.file_id FROM shop_item_images i JOIN shop_items x ON x.id=i.item_id WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1 ORDER BY x.sort,x.id,i.rowid LIMIT 1) cover "
                          "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT 60", a).fetchall()
-        return ok({"enabled": True, "items": [{"id": r["id"], "name_ar": r["name_ar"], "type_id": r["type_id"], "type_name": r["type_name"], "region_id": r["region_id"], "region_name": r["region_name"],
-                                                "address": r["address"], "is_open": bool(r["is_open"]), "item_count": r["n"], "logo_file_id": r["logo_file_id"],
-                                                "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows]})
+        items = [{"id": r["id"], "name_ar": r["name_ar"], "type_id": r["type_id"], "type_name": r["type_name"], "region_id": r["region_id"], "region_name": r["region_name"],
+                  "address": r["address"], "is_open": bool(r["is_open"]), "item_count": r["n"], "logo_file_id": r["logo_file_id"],
+                  "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows]
+        if la is not None:  # الحقول الجغرافية تُضاف فقط عندما يطلب العميل الترتيب بالمسافة (الشكل العام الافتراضي لا يتغير)
+            for it, r in zip(items, rows):
+                it["lat"], it["lng"] = r["lat"], r["lng"]
+                it["distance_km"] = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if r["lat"] is not None and r["lng"] is not None else None
+            items.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"]))
+        return ok({"enabled": True, "items": items})
 
     # ---- التقديم
     if (method, path) == ("POST", "/api/shops/apply"):
@@ -368,7 +380,7 @@ def handle(h, c, u, method, path, q):
                 w.append("(s.name_ar LIKE ? ESCAPE '\\' OR ow.name LIKE ? ESCAPE '\\' OR ow.phone LIKE ? ESCAPE '\\')"); a += [like, like, like]
             rows = c.execute(SHOP_SEL.replace("FROM shops s", "FROM shops s JOIN users ow ON ow.id=s.owner_id", 1).replace("SELECT s.*,", "SELECT s.*,ow.name owner_name,ow.phone owner_phone,", 1)
                              + "WHERE " + " AND ".join(w) + " ORDER BY s.id DESC LIMIT 200", a).fetchall()
-            return ok([{**_shop_row(r), "owner_id": r["owner_id"], "owner_name": r["owner_name"], "owner_phone": r["owner_phone"]} for r in rows])
+            return ok([{**_shop_row(r), "delivery_enabled": bool(r["delivery_enabled"]), "owner_id": r["owner_id"], "owner_name": r["owner_name"], "owner_phone": r["owner_phone"]} for r in rows])
         m = re.fullmatch(r"/api/admin/shops/(\d{1,9})/(review|edit)", path)
         if m and method == "POST":
             s = c.execute("SELECT * FROM shops WHERE id=?", (int(m[1]),)).fetchone()

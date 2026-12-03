@@ -160,18 +160,36 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
 
 
 from core.helpers import clamp_int as _int  # restructure D2
+from core.helpers import geo_pair, haversine_km  # صيدليات قريبة منك
 
 
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
-    if not path.startswith(("/api/medical/product", "/api/medical/pharmacies/", "/api/provider/products", "/api/admin/products")): return False
+    if not path.startswith(("/api/medical/product", "/api/medical/pharmacies", "/api/provider/products", "/api/provider/open", "/api/admin/products")): return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     if method == "GET" and path == "/api/medical/product-categories":
         if not enabled(c): h.send(200, []); return True
         autoseed(c)
         rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62)
+        if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
         cats = c.execute("SELECT k.id,k.name_ar FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
         h.send(200, [{"id": k["id"], "name": k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
+    if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
+        la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
+        rows = c.execute("SELECT p.user_id id,p.name_ar,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.status='approved'").fetchall()
+        out = []
+        for r in rows:
+            dk = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if la is not None and r["lat"] is not None and r["lng"] is not None else None
+            out.append({"id": r["id"], "name_ar": r["name_ar"], "address": r["address"], "region_id": r["region_id"], "region_name": r["region_name"],
+                        "lat": r["lat"], "lng": r["lng"], "distribution_enabled": bool(r["distribution_enabled"]), "is_open": bool(r["is_open"]), "distance_km": dk})
+        out.sort(key=(lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"])) if la is not None else (lambda x: x["name_ar"]))
+        h.send(200, out); return True
+    if method == "POST" and path == "/api/provider/open":  # الصيدلية تفتح/تقفل نفسها (نفس نمط صاحب المحل في shops.py)
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone(): return err(403, "حساب صيدلية معتمد مطلوب")
+        v = 1 if (h.body() or {}).get("is_open") else 0
+        c.execute("UPDATE providers SET is_open=? WHERE user_id=?", (v, u["id"])); c.commit()
+        h.send(200, {"id": u["id"], "is_open": bool(v)}); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d+)", path)
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
         p = c.execute("SELECT p.user_id id,p.name_ar,p.address,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
@@ -192,6 +210,7 @@ def handle(h, c, u, method, path, q):
     if method == "GET" and path == "/api/medical/products":
         qt = (q.get("q", [""])[0] or "").strip()[:80]
         rid, cid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62), _int(q.get("category_id", [0])[0], 0, 0, 2 ** 62)
+        if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, qt, rid, cid, lim, off)
         h.send(200, {"items": items, "total": total}); return True
