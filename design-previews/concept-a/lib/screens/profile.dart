@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../theme.dart';
 import 'chat_list.dart';
@@ -22,6 +23,54 @@ class ProfileTab extends StatefulWidget {
 }
 
 class _ProfileTabState extends State<ProfileTab> {
+  Future<void> _passwordDialog(BuildContext context) async {
+    final o = TextEditingController(), n = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('تغيير كلمة السر'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(key: const Key('old_pw'), controller: o, obscureText: true, decoration: const InputDecoration(labelText: 'الحالية')),
+          TextField(key: const Key('new_pw'), controller: n, obscureText: true, decoration: const InputDecoration(labelText: 'الجديدة (8 أحرف على الأقل)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('تغيير')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await live.client.changePassword(o.text, n.text);
+      if (mounted) showAppSnack(this.context, 'تم تغيير كلمة السر', icon: Icons.check_circle_outline);
+    } catch (e) {
+      if (mounted) showAppSnack(this.context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
+    }
+  }
+
+  Future<void> _deleteDialog(BuildContext context) async {
+    final p = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('حذف الحساب نهائيًا؟'),
+        content: TextField(key: const Key('del_pw'), controller: p, obscureText: true, decoration: const InputDecoration(labelText: 'اكتب كلمة السر للتأكيد')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await live.client.deleteAccount(p.text);
+      await live.signOut();
+      widget.onLogout();
+    } catch (e) {
+      if (mounted) showAppSnack(this.context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
+    }
+  }
+
   bool _darkMode = false;
 
   static const _roleLabels = {
@@ -397,6 +446,17 @@ class _ProfileTabState extends State<ProfileTab> {
             ),
           ),
         ),
+        if (live.active) ...[
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(children: [
+              Expanded(child: TonalButton(label: 'تغيير كلمة السر', icon: Icons.lock_outline, onTap: () => _passwordDialog(context))),
+              const SizedBox(width: 8),
+              Expanded(child: TonalButton(label: 'حذف الحساب', icon: Icons.delete_outline, onTap: () => _deleteDialog(context))),
+            ]),
+          ),
+        ],
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

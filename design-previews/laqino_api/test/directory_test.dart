@@ -36,4 +36,22 @@ void main() {
       expect(e.status, 404);
     }
   }, skip: skip);
+  test('change password then login with the new one; wrong old password is 403', () async {
+    final phone = '0115${(DateTime.now().millisecondsSinceEpoch % 10000000).toString().padLeft(7, '0')}';
+    final b = LaqinoApi(base: url);
+    await b.register(phone, 'مستخدم كلمة', 'password1');
+    await b.login(phone, 'password1');
+    await expectLater(b.changePassword('wrongwrong', 'newpassword9'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 403)));
+    await b.changePassword('password1', 'newpassword9');
+    final c = LaqinoApi(base: url);
+    await c.login(phone, 'newpassword9');
+    expect(c.token, isNotNull);
+    await expectLater(c.deleteAccount('bad-password'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 403)));
+    await c.deleteAccount('newpassword9');
+    await expectLater(LaqinoApi(base: url).login(phone, 'newpassword9'), throwsA(isA<ApiError>()));
+  }, skip: skip);
+  test('rate and retry on a missing order are clean 404', () async {
+    await expectLater(a.rateDeliveryOrder(999999, 5), throwsA(isA<ApiError>().having((e) => e.status, 'status', 404)));
+    await expectLater(a.retryDeliverySearch(999999), throwsA(isA<ApiError>()));
+  }, skip: skip);
 }

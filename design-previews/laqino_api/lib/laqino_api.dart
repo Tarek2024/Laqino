@@ -177,6 +177,10 @@ class LaqinoApi {
   Future<List> services({String q = '', int? regionId}) async => (await _call('GET', '/services?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
   /// kind: doctors | labs | services -> {phone, whatsapp, name_ar}
   Future<Map> directoryContact(String kind, int id) async => (await _call('GET', '/$kind/$id/contact')) as Map;
+  Future<void> changePassword(String oldPassword, String newPassword) => _call('POST', '/me/password', {'old_password': oldPassword, 'new_password': newPassword});
+  Future<void> deleteAccount(String password) async { await _call('POST', '/me/delete', {'password': password}); token = null; }
+  Future<void> rateDeliveryOrder(int id, int stars, {String comment = ''}) => _call('POST', '/delivery/orders/$id/rate', {'stars': stars, 'comment': comment});
+  Future<void> retryDeliverySearch(int id) => _call('POST', '/delivery/orders/$id/retry', {});
   Future<void> fcmRegister(String token) async { await _call('POST', '/fcm/register', {'token': token}); }
   Future<void> fcmUnregister(String token) async { await _call('POST', '/fcm/unregister', {'token': token}); }
   Future<void> logout() async { await _call('POST', '/logout'); token = null; }

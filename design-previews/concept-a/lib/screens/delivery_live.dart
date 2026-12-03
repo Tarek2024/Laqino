@@ -136,6 +136,21 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> {
                 TonalButton(label: 'ارفض الأجرة', onTap: _busy ? null : () => _do(() => live.client.rejectDeliveryFare(widget.orderId))),
                 const SizedBox(height: 8),
               ],
+              if (st == 'searching') ...[
+                TonalButton(label: 'ابحث عن مندوب تاني', icon: Icons.refresh, onTap: _busy ? null : () => _do(() => live.client.retryDeliverySearch(widget.orderId))),
+                const SizedBox(height: 8),
+              ],
+              if (st == 'completed') ...[
+                Text('قيّم المندوب', style: t(13, weight: FontWeight.w800)),
+                Row(children: [
+                  for (var i = 1; i <= 5; i++)
+                    IconButton(
+                      key: Key('rate_$i'),
+                      icon: const Icon(Icons.star_border, color: AppColors.orange),
+                      onPressed: _busy ? null : () => _do(() => live.client.rateDeliveryOrder(widget.orderId, i)),
+                    ),
+                ]),
+              ],
               if (const {'searching', 'assigned'}.contains(st))
                 TonalButton(label: 'إلغاء الطلب', icon: Icons.cancel_outlined, onTap: _busy ? null : () => _do(() => live.client.cancelDeliveryOrder(widget.orderId))),
             ],
