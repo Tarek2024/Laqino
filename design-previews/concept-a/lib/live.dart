@@ -217,6 +217,12 @@ class Live extends ChangeNotifier {
       // it to a Region so the header can show the name. This closes
       // the a5 honest limit (id without a name).
       if (userRegionId != null) await resolveRegion(userRegionId);
+      // الدايرة في الوضع المتصل: تظهر بس لو السيرفر مفعّلها فعلًا
+      try {
+        communityEnabled = await client.communityEnabledOnServer();
+      } catch (_) {
+        communityEnabled = false;
+      }
       canCourier = userRole == 'courier';
       canPharmacy = false;
       canShop = false;
@@ -345,6 +351,7 @@ class Live extends ChangeNotifier {
     canCourier = false;
     canPharmacy = false;
     canShop = false;
+    communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.
     currentRegion = null;
     try {

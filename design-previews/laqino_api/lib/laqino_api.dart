@@ -212,6 +212,12 @@ class LaqinoApi {
 
   /// The caller's shops with their review status. The endpoint wraps the
   /// list: {"enabled": bool, "items": [...]}.
+  /// GET /api/community/status (public): {"enabled": bool}.
+  Future<bool> communityEnabledOnServer() async {
+    final r = await _call('GET', '/community/status');
+    return r is Map && r['enabled'] == true;
+  }
+
   Future<List> ownerShops() async {
     final r = await _call('GET', '/owner/shops');
     return r is Map ? (r['items'] as List? ?? const []) : (r as List? ?? const []);
