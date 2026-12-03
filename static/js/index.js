@@ -419,12 +419,15 @@ return `<article class="pcd"><div class="pimg">${im}${dc>0?`<span class="pdisc">
 const PPH=k=>`<span class="pph3" role="img" aria-label="منتج">${I3(k)}</span>`;
 const pgrid=a=>`<div class="pgrid">${a.map(pcard).join('')}</div>`;
 /* م87: الطلب المباشر من الصيدلية — سلة صيدلية واحدة في كل مرة (في الذاكرة فقط) ثم ورقة إرسال؛ الصيدلية تقبل فيتحوّل الطلب لدليفري */
-let PC={ph:0,pn:'',it:{}},PRK='';
+let PC=(window.LaqCart&&LaqCart.getPharm())||{ph:0,pn:'',it:{}},PRK='';
 const pcN=()=>Object.values(PC.it).reduce((a,x)=>a+x.q,0),pcT=()=>Math.round(Object.values(PC.it).reduce((a,x)=>a+x.p*x.q,0)*100)/100;
 window.padd=id=>{const p=PI[+id];if(!p)return;if(!T){go(3);return}if(!p.ph)return;if(PC.ph&&PC.ph!==p.ph&&pcN()&&!confirm('سلتك فيها منتجات من «'+PC.pn+'». تفضّيها وتبدأ طلب جديد من «'+p.pn+'»؟'))return;if(PC.ph!==p.ph)PC={ph:p.ph,pn:p.pn,it:{}};const l=PC.it[+id]||(PC.it[+id]={t:p.t,p:p.p,q:0});l.q=Math.min(20,l.q+1);PRK='';pcBar();if(tab==4)go(4)};
 window.pcq=(id,d)=>{const l=PC.it[+id];if(!l)return;l.q+=d;if(l.q<1)delete PC.it[+id];if(l.q>20)l.q=20;PRK='';if(!pcN())PC={ph:0,pn:'',it:{}};pcSheet();pcBar();if(tab==4)go(4)};
 window.pcClear=()=>{PC={ph:0,pn:'',it:{}};PRK='';pcClose();pcBar();if(tab==4)go(4)};
-function pcBar(){let b=document.getElementById('pcbar');const on=pcN()>0&&tab==4&&(mt=='pr'||mt=='ph');if(!b){if(!on)return;b=document.createElement('div');b.id='pcbar';b.setAttribute('role','region');b.setAttribute('aria-label','طلبك من الصيدلية');document.body.appendChild(b)}b.hidden=!on;document.body.classList.toggle('pcb',on);if(on)b.innerHTML='<div><b>'+pcN().toLocaleString('ar-EG')+' منتج</b> من '+esc(PC.pn)+' <span>'+esc(pcT().toLocaleString('ar-EG'))+' ج</span></div><button onclick="pcOpen()">كمّل الطلب</button>'}
+/* سلة موحّدة (cart-store.js): الصيدلية جزء منها، والشريط العايم #pcbar بيظهر في كل الصفحات لما فيه أصناف */
+function pcBar(){if(window.LaqCart)LaqCart.setPharm(PC)}
+window.addEventListener&&addEventListener('storage',e=>{if(e.key==='laq_cart_v1'&&window.LaqCart){PC=LaqCart.getPharm()||{ph:0,pn:'',it:{}};PRK='';pcSheet()}});
+if(location.hash==='#cart=ph')setTimeout(()=>{if(PC.ph){pcOpen();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}},600);
 setInterval(pcBar,500);
 window.pcOpen=()=>{let sh=document.getElementById('pcs');if(!sh){sh=document.createElement('div');sh.id='pcs';sh.className='sheet';sh.onclick=e=>{if(e.target===sh)pcClose()};document.body.appendChild(sh)}sh.hidden=false;document.body.classList.add('lock');pcSheet()};
 window.pcClose=()=>{const sh=document.getElementById('pcs');if(sh)sh.hidden=true;document.body.classList.remove('lock')};
