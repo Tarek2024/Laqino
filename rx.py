@@ -592,7 +592,10 @@ def _end_notice(c, rid, now, deadline=False, fallback=None):
     if best_partial(c, rid):
         return _claim_terminal_notification(c, rid, 'rx.search_ended', 'انتهى البحث وظهر أفضل عرض جزئي', 'لم تتوفر الروشتة كاملة. راجع أفضل عرض جزئي متاح واختر قبوله أو متابعة البحث عن الأصناف الناقصة.', now)
     if fallback: return _claim_terminal_notification(c, rid, *fallback, now)
-    if deadline: return _claim_terminal_notification(c, rid, 'rx.claim_timeout', 'انتهت مهلة البحث عن طلبك', 'انتهت مهلة البحث عن الأصناف المتبقية. راجع الردود المتاحة في طلبك.', now)
+    if deadline:
+        any_reply = c.execute("SELECT 1 FROM prescription_responses WHERE prescription_id=? LIMIT 1", (rid,)).fetchone()  # عيب يوسف 4:27: «راجع الردود» كذب لما مفيش أي رد — نص مختلف لما مفيش ردود
+        body = 'انتهت مهلة البحث عن الأصناف المتبقية. راجع الردود المتاحة في طلبك.' if any_reply else 'انتهت مهلة البحث. مفيش صيدلية ردت على روشتتك. تقدر تبحث تاني أو تدوّر على الدوا بالاسم.'
+        return _claim_terminal_notification(c, rid, 'rx.claim_timeout', 'انتهت مهلة البحث عن طلبك', body, now)
     return _claim_terminal_notification(c, rid, 'rx.no_pharmacy', 'تعذّر استكمال الأصناف', 'لم يتبقَّ صيدليات مشاركة مؤهلة للبحث عن الأصناف غير المتوفرة. الردود السابقة محفوظة ويمكنك مراجعتها.', now)
 
 

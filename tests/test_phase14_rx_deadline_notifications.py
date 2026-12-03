@@ -16,22 +16,27 @@ try:
     for k,v in [('rx_claim_mode','1'),('rx_routing_mode','auto'),('rx_distribution_regions',json.dumps([rid])),('rx_claim_timeout_minutes','10'),('rx_total_timeout_minutes','60')]:
         c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(k,v))
     ids=[]
-    for n,created in [('total',now-3601),('noalt',now-120)]:
+    for n,created in [('total',now-3601),('noalt',now-120),('withreply',now-3601)]:
         f=c.execute("INSERT INTO files(owner_id,path,mime,size,created_at) VALUES(?,?,?,?,?)",(customer,n+'.png','image/png',1,now)).lastrowid
         rxid=c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,status,created_at,kind) VALUES(?,?,?,'','forwarded',?,'rx')",(customer,rid,f,created)).lastrowid
         c.execute("INSERT INTO rx_claims(prescription_id,provider_id,claimed_at,expires_at,status) VALUES(?,?,?,?, 'active')",(rxid,provider,now-700,now-1))
         c.execute("INSERT INTO rx_claim_attempts VALUES(?,?,?,'claimed')",(rxid,provider,now-700))
         c.execute("INSERT INTO prescription_access VALUES(?,?)",(rxid,provider))
+        if n == 'withreply': c.execute("INSERT INTO prescription_responses(prescription_id,provider_id,status,price,updated_at) VALUES(?,?,'unavailable',NULL,?)",(rxid,provider,now-3000))
         ids.append((n,rxid))
     c.commit()
     processed=server.rx.refresh_claims(c,now)
-    assert processed==2, processed
+    assert processed==3, processed
     by_kind={r['kind']:r for r in c.execute("SELECT kind,user_id,ref_type,ref_id FROM notifications WHERE ref_type='prescription'").fetchall()}
     total_id=dict(ids)['total']; noalt_id=dict(ids)['noalt']
-    assert 'rx.claim_timeout' in by_kind and by_kind['rx.claim_timeout']['user_id']==customer and by_kind['rx.claim_timeout']['ref_id']==total_id, by_kind
+    ct={r['ref_id'] for r in c.execute("SELECT ref_id FROM notifications WHERE kind='rx.claim_timeout' AND user_id=?",(customer,)).fetchall()}
+    assert ct=={total_id, dict(ids)['withreply']}, ct
     assert 'rx.no_pharmacy' in by_kind and by_kind['rx.no_pharmacy']['user_id']==customer and by_kind['rx.no_pharmacy']['ref_id']==noalt_id, by_kind
+    bodies={r['ref_id']:r['body'] for r in c.execute("SELECT ref_id,body FROM notifications WHERE kind='rx.claim_timeout'").fetchall()}
+    assert bodies[total_id]=='انتهت مهلة البحث. مفيش صيدلية ردت على روشتتك. تقدر تبحث تاني أو تدوّر على الدوا بالاسم.', bodies
+    assert bodies[dict(ids)['withreply']]=='انتهت مهلة البحث عن الأصناف المتبقية. راجع الردود المتاحة في طلبك.', bodies
     server.rx.refresh_claims(c,now+1)
-    assert c.execute("SELECT COUNT(*) FROM notifications WHERE kind IN('rx.claim_timeout','rx.no_pharmacy')").fetchone()[0]==2
+    assert c.execute("SELECT COUNT(*) FROM notifications WHERE kind IN('rx.claim_timeout','rx.no_pharmacy')").fetchone()[0]==3
 finally:
     c.close()
 print('PASS total-deadline processing notifies customer once')
