@@ -30,7 +30,9 @@ const deliveryStatusAr = {
   'disputed': 'فيه شكوى',
 };
 
-class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> {
+class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> with WidgetsBindingObserver {
+  final _map = MapController();
+  bool _mapReady = false;
   Map? _o;
   Map? _loc;
   String? _err;
@@ -40,12 +42,30 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refresh();
+    _startTimer();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+  }
+
+  // التطبيق في الخلفية: وقّف الاستعلام الدوري، وارجع فورًا لما يرجع قدّام.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+      _startTimer();
+    } else {
+      _timer?.cancel();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
@@ -61,10 +81,25 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> {
           loc = await live.client.deliveryCourierLocation(widget.orderId);
         } catch (_) {}
       }
-      if (mounted) setState(() { _o = o; _loc = loc; _err = o == null ? 'الطلب مش موجود' : null; });
+      if (mounted) {
+        setState(() { _o = o; _loc = loc; _err = o == null ? 'الطلب مش موجود' : null; });
+        final la = (loc?['lat'] as num?)?.toDouble(), ln = (loc?['lng'] as num?)?.toDouble();
+        if (la != null && ln != null && _mapReady) _map.move(LatLng(la, ln), _map.camera.zoom);  // الكاميرا تتبع المندوب
+      }
     } catch (e) {
       if (mounted) setState(() => _err = 'اتأكد من الاتصال');
     }
+  }
+
+  Future<bool> _confirm(String msg) async {
+    final r = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(content: Text(msg), actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')),
+        TextButton(key: const Key('confirm_yes'), onPressed: () => Navigator.pop(c, true), child: const Text('أيوه')),
+      ]),
+    );
+    return r == true;
   }
 
   Future<void> _do(Future<void> Function() fn) async {
@@ -100,7 +135,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> {
                   Text('من: ${o['pickup_text']}', style: body),
                   Text('إلى: ${o['dropoff_text']}', style: body),
                   if (o['courier_name'] != null) ...[const SizedBox(height: 6), Text('المندوب: ${o['courier_name']}', style: titleSm)],
-                  if (o['fee'] != null) ...[const SizedBox(height: 6), Text('الأجرة: ${o['fee']} ج', style: titleSm)],
+                  if (o['fee'] != null) ...[const SizedBox(height: 6), Text(o['fare_status'] == 'proposed' ? 'الأجرة المقترحة: ${o['fee']} ج (لسه محتاجة موافقتك)' : 'الأجرة: ${o['fee']} ج', key: const Key('delivery_fee'), style: titleSm)],
                   if (o['delivery_code'] != null && const {'assigned', 'heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation'}.contains(st)) ...[
                     const SizedBox(height: 6),
                     Text('كود التسليم: ${o['delivery_code']}', key: const Key('delivery_code'), style: titleSm),
@@ -115,9 +150,11 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> {
                     borderRadius: BorderRadius.circular(12),
                     child: FlutterMap(
                       key: const Key('delivery_live_map'),
-                      options: MapOptions(initialCenter: LatLng(lat, lng), initialZoom: 15),
+                      mapController: _map,
+                      options: MapOptions(initialCenter: LatLng(lat, lng), initialZoom: 15, onMapReady: () => _mapReady = true),
                       children: [
                         TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.tarekmarket.app'),
+                        const SimpleAttributionWidget(source: Text('© OpenStreetMap contributors')),
                         MarkerLayer(markers: [
                           Marker(point: LatLng(lat, lng), width: 40, height: 40, child: const Icon(Icons.two_wheeler, color: AppColors.orange, size: 32)),
                           if ((_loc?['dropoff_lat'] as num?) != null)
@@ -152,7 +189,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> {
                 ]),
               ],
               if (const {'searching', 'assigned'}.contains(st))
-                TonalButton(label: 'إلغاء الطلب', icon: Icons.cancel_outlined, onTap: _busy ? null : () => _do(() => live.client.cancelDeliveryOrder(widget.orderId))),
+                TonalButton(label: 'إلغاء الطلب', icon: Icons.cancel_outlined, onTap: _busy ? null : () async { if (await _confirm('تلغي الطلب؟')) await _do(() => live.client.cancelDeliveryOrder(widget.orderId)); }),
             ],
           ]),
         ),

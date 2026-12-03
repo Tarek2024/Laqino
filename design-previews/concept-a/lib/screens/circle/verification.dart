@@ -115,7 +115,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                     ],
                   ),
                 ),
-                const DemoBadge(),
+                if (!live.active) const DemoBadge(),
               ],
             ),
             const SizedBox(height: 16),

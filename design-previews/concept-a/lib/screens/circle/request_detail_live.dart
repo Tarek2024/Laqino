@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../live.dart';
 import '../../page.dart';
@@ -28,11 +29,30 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
   String? _error;
   bool _busy = false;
   final _msg = TextEditingController();
+  Timer? _poll;
+  Map<String, String> _labels = {};
 
   @override
   void initState() {
     super.initState();
     _load();
+    live.client.circleTemplates().then((ts) {
+      final m = <String, String>{};
+      for (final t in ts.whereType<Map>()) {
+        for (final f in ((t['fields'] as List?) ?? const []).whereType<Map>()) {
+          if (f['key'] != null && f['label'] != null) m['${f['key']}'] = '${f['label']}';
+        }
+      }
+      if (mounted) setState(() => _labels = m);
+    }).catchError((_) {});
+    _poll = Timer.periodic(const Duration(seconds: 12), (_) { if (mounted && !_busy) _load(); });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _msg.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -116,7 +136,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
                   ]),
                   const SizedBox(height: 8),
                   for (final e in ((r['data'] as Map?) ?? const {}).entries)
-                    Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${e.key}: ${e.value}', style: body)),
+                    Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${circleFieldAr[e.key] ?? _labels[e.key] ?? e.key}: ${e.value is Map ? '[صورة]' : e.value}', style: body)),
                   const SizedBox(height: 8),
                   Text('${r['nickname']} • ${r['category']} • ${circleAgo(r['created_at'])}', style: t(12, color: AppColors.muted)),
                   if (r['budget'] != null) ...[const SizedBox(height: 8), priceText((num.tryParse('${r['budget']}') ?? 0).toInt())],
@@ -152,7 +172,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
               if (!mine && status == 'open')
                 OrangeButton(label: 'اقبل الطلب', icon: Icons.check_outlined, onTap: _busy ? null : () => _act(() => live.client.circleAccept(widget.requestId), ok: 'قبلت الطلب')),
               if (mine && status == 'open')
-                TonalButton(label: 'إلغاء الطلب', icon: Icons.cancel_outlined, onTap: _busy ? null : () => _act(() => live.client.circleCancel(widget.requestId), ok: 'الطلب اتلغى')),
+                TonalButton(label: 'إلغاء الطلب', icon: Icons.cancel_outlined, onTap: _busy ? null : () async { if (await circleConfirm(context, 'تلغي الطلب؟')) await _act(() => live.client.circleCancel(widget.requestId), ok: 'الطلب اتلغى'); }),
               if ((mine || acceptedByMe) && (status == 'accepted' || status == 'delivered'))
                 TonalButton(
                   label: mine ? 'كود التسليم' : 'سلّم بالكود',

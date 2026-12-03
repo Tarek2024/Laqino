@@ -20,7 +20,8 @@ Future<T?> circleRun<T>(BuildContext context, Future<T> Function() fn) async {
 
 String circleStatusAr(String s) => switch (s) {
       'open' => 'جديد',
-      'accepted' || 'delivered' => 'جاري',
+      'accepted' => 'جاري',
+      'delivered' => 'اتسلّم، مستني تأكيد صاحب الطلب',
       'confirmed' => 'تم',
       'cancelled' || 'canceled' => 'اتلغى',
       _ => s,
@@ -37,6 +38,7 @@ String circleAgo(dynamic v) {
   }
   if (ts == null) return '';
   final d = (DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts).clamp(0, 1 << 40);
+  if (d < 60) return 'دلوقتي';
   if (d < 3600) return 'من ${(d / 60).ceil().clamp(1, 59)} دقيقة';
   if (d < 86400) return 'من ${d ~/ 3600} ساعة';
   return 'من ${d ~/ 86400} يوم';
@@ -94,3 +96,20 @@ class _CircleJoinFormState extends State<CircleJoinForm> {
     );
   }
 }
+
+/// تأكيد قبل إجراء لا رجعة فيه (إلغاء...).
+Future<bool> circleConfirm(BuildContext context, String message, {String yes = 'أيوه'}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      content: Text(message),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')),
+        TextButton(key: const Key('confirm_yes'), onPressed: () => Navigator.pop(c, true), child: Text(yes)),
+      ],
+    ),
+  );
+  return r == true;
+}
+
+const circleFieldAr = {'where': 'فين', 'note': 'ملاحظة', 'what': 'إيه', 'when': 'إمتى'};

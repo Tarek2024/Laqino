@@ -107,7 +107,7 @@ class _TrustPointsScreenState extends State<TrustPointsScreen> {
                     ],
                   ),
                 ),
-                const DemoBadge(),
+                if (!live.active) const DemoBadge(),
               ],
             ),
             const SizedBox(height: 16),

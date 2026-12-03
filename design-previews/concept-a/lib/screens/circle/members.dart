@@ -89,7 +89,7 @@ class _MembersScreenState extends State<MembersScreen> {
                     ],
                   ),
                 ),
-                const DemoBadge(),
+                if (!live.active) const DemoBadge(),
               ],
             ),
             const SizedBox(height: 16),

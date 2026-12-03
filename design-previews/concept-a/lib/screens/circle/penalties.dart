@@ -128,7 +128,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                     ],
                   ),
                 ),
-                const DemoBadge(),
+                if (!live.active) const DemoBadge(),
               ],
             ),
             const SizedBox(height: 16),
