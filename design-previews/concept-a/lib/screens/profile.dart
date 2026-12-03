@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
+import 'circle/circle_home.dart';
 import 'region.dart';
 import 'tracking.dart';
 
@@ -241,6 +242,21 @@ class _ProfileTabState extends State<ProfileTab> {
                     ),
                   ),
                 ),
+                // asm1 — الدايرة: visible only while the circle flag is
+                // on (live.communityEnabled, the single swap point).
+                // Opens the circle home (demo data, badged تجريبي).
+                if (live.communityEnabled) ...[
+                  _divider(),
+                  _setting(
+                    Icons.groups_outlined,
+                    'الدايرة',
+                    'جيران منطقتك — طلبات وأخبار المنطقة',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const CircleHomePage()),
+                    ),
+                  ),
+                ],
                 _divider(),
                 _setting(Icons.payments_outlined, 'طرق الدفع', 'كاش عند الاستلام'),
                 _divider(),

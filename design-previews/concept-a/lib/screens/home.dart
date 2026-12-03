@@ -5,6 +5,7 @@ import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
 import 'cart_page.dart';
+import 'circle/circle_home.dart';
 import 'delivery.dart';
 import 'live_screens.dart';
 import 'region.dart';
@@ -78,7 +79,7 @@ class _HomeTabState extends State<HomeTab> {
   // a6: the «التوصيل» tile (tab -1) opens the delivery-request
   // screen instead of a tab — same tile style as its neighbours.
   // a6b: the last field marks tiles whose screen still runs on demo
-  // data in live mode (only التوصيل) — those carry a تجريبي badge.
+  // data in live mode (التوصيل والدايرة) — those carry a تجريبي badge.
   // Tab -2 is the reserved الدايرة slot (appended by _sectionTiles).
   static const _catTiles = [
     ('مطاعم', Icons.restaurant_outlined, Color(0xFFFF6B00), 1, false),
@@ -94,7 +95,7 @@ class _HomeTabState extends State<HomeTab> {
   List<(String, IconData, Color, int, bool)> get _sectionTiles => [
         ..._catTiles,
         if (live.communityEnabled)
-          ('الدايرة', Icons.groups_outlined, AppColors.navy2, -2, false),
+          ('الدايرة', Icons.groups_outlined, AppColors.navy2, -2, true),
       ];
 
   @override
@@ -592,15 +593,15 @@ class _HomeTabState extends State<HomeTab> {
                 child: InkWell(
                   onTap: () {
                     // Tab -1 is the delivery-request screen, not a tab;
-                    // tab -2 is the reserved الدايرة slot (no screen
-                    // yet — the flag is off, so it never renders).
+                    // tab -2 is the الدايرة slot — it opens the circle
+                    // home (demo data) while the circle flag is on.
                     if (c.$4 == -1) {
                       Navigator.of(context).push(MaterialPageRoute(
                           builder: (_) => DeliveryPage(
                               regionName: live.regionCenterName)));
                     } else if (c.$4 == -2) {
-                      showAppSnack(context, 'الدايرة قريبًا',
-                          icon: Icons.groups_outlined);
+                      Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const CircleHomePage()));
                     } else {
                       onGoToTab(c.$4);
                     }

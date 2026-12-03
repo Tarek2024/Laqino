@@ -3,6 +3,11 @@ import 'cart.dart';
 import 'data.dart';
 import 'live.dart';
 import 'screens/cart_page.dart';
+import 'screens/circle/circle_home.dart';
+import 'screens/circle/delivery_code.dart';
+import 'screens/circle/invite.dart';
+import 'screens/circle/new_request.dart';
+import 'screens/circle/request_detail.dart';
 import 'screens/delivery.dart';
 import 'screens/drug_search.dart';
 import 'screens/home.dart';
@@ -152,6 +157,24 @@ class _RootShellState extends State<RootShell> {
                       onUnauthorized: () =>
                           Navigator.of(context).maybePop(),
                     )));
+          // asm1 deep links (dev only): the 5 circle screens
+          // (?page=circle | circle-invite | circle-new |
+          //  circle-request | circle-code).
+          case 'circle':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const CircleHomePage()));
+          case 'circle-invite':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const CircleInvitePage()));
+          case 'circle-new':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const NewCircleRequestPage()));
+          case 'circle-request':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const CircleRequestDetailPage()));
+          case 'circle-code':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const CircleDeliveryCodePage()));
         }
       });
     }
