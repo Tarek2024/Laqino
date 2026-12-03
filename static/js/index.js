@@ -401,7 +401,7 @@ async function doctorProfile(){const o=$('dres');try{const x=await api('/doctors
 let FT={products:false},LON=false,rxm='home',rxNote='';
 window.openMedView=k=>{try{history.pushState({laqinoMedicalView:k},'','#medical-'+k)}catch(e){}window._medicalNavActive=true;window._doctorProfileId=null;window._labProfileId=null;mview=null;rxm='home';mt=k;go(4)};
 const MT=(k,ic,t,on)=>`<button role="tab" aria-selected="${on}" class="mt${on?' on':''}" onclick="openMedView('${k}')">${I3(ic)}<span>${t}</span></button>`;
-async function med(){try{FT=await api('/features').catch(()=>({products:false,labs:true}));LON=FT.labs!==false}catch(e){}
+async function med(){try{[LON,FT]=await Promise.all([api('/labs?limit=1').then(r=>r.length>0,()=>false),api('/features').catch(()=>({products:false}))]);if(FT.labs===false)LON=false}catch(e){}
 if(mt=='lab'&&!LON)mt='rx';if((mt=='pr'||mt=='ph')&&!FT.products)mt='rx';
 const tabs=`<div class="mtabs" role="tablist" aria-label="أقسام الخدمات الطبية">${MT('rx','rx','الأدوية',mt=='rx')}${MT('dr','dr','الأطباء',mt=='dr')}${LON?MT('lab','lab','المعامل',mt=='lab'):''}${FT.products?MT('pr','prod','المنتجات',mt=='pr'||mt=='ph'):''}</div>`;
 const home=mt=='rx'&&!mview&&(rxm=='home'||rxChosen.length>0),body=mt=='dr'?(window._doctorProfileId?await doctorProfile():await docs()):mt=='lab'?(window._labProfileId?await labProfile():await labs()):mt=='ph'?await phpage():mt=='pr'?await prods():await medMain();
