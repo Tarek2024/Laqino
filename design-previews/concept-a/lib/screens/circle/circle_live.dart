@@ -26,9 +26,17 @@ String circleStatusAr(String s) => switch (s) {
       _ => s,
     };
 
-String circleAgo(int? ts) {
+String circleAgo(dynamic v) {
+  if (v == null) return '';
+  int? ts;
+  if (v is num) {
+    ts = v.toInt();
+  } else {
+    final p = DateTime.tryParse('$v'.contains('Z') || '$v'.contains('+') ? '$v' : '${'$v'.replaceFirst(' ', 'T')}Z');
+    if (p != null) ts = p.millisecondsSinceEpoch ~/ 1000;
+  }
   if (ts == null) return '';
-  final d = DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts;
+  final d = (DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts).clamp(0, 1 << 40);
   if (d < 3600) return 'من ${(d / 60).ceil().clamp(1, 59)} دقيقة';
   if (d < 86400) return 'من ${d ~/ 3600} ساعة';
   return 'من ${d ~/ 86400} يوم';

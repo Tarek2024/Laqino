@@ -134,8 +134,8 @@ class _CircleHomePageState extends State<CircleHomePage> {
             title: '${r['title'] ?? ''}',
             neighbour: '${r['nickname'] ?? ''}',
             category: '${r['category'] ?? ''}',
-            price: ((r['budget'] ?? 0) as num).toInt(),
-            time: circleAgo(r['created_at'] as int?),
+            price: (num.tryParse('${r['budget'] ?? 0}') ?? 0).toInt(),
+            time: circleAgo(r['created_at']),
             status: circleStatusAr('${r['status']}'),
           )
       ];

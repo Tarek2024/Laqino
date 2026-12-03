@@ -118,8 +118,8 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
                   for (final e in ((r['data'] as Map?) ?? const {}).entries)
                     Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${e.key}: ${e.value}', style: body)),
                   const SizedBox(height: 8),
-                  Text('${r['nickname']} • ${r['category']} • ${circleAgo(r['created_at'] as int?)}', style: t(12, color: AppColors.muted)),
-                  if (r['budget'] != null) ...[const SizedBox(height: 8), priceText(((r['budget']) as num).toInt())],
+                  Text('${r['nickname']} • ${r['category']} • ${circleAgo(r['created_at'])}', style: t(12, color: AppColors.muted)),
+                  if (r['budget'] != null) ...[const SizedBox(height: 8), priceText((num.tryParse('${r['budget']}') ?? 0).toInt())],
                 ]),
               ),
               const SizedBox(height: 16),
@@ -128,7 +128,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
               if (msgs.isEmpty) Text('مفيش أسئلة لسه', style: t(13, color: AppColors.muted)),
               for (final m in msgs) ...[
                 AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [Expanded(child: Text('${m['nickname']}', style: titleSm)), Text(circleAgo(m['created_at'] as int?), style: caption)]),
+                  Row(children: [Expanded(child: Text('${m['nickname']}', style: titleSm)), Text(circleAgo(m['created_at']), style: caption)]),
                   const SizedBox(height: 6),
                   Text('${m['body']}', style: body),
                 ])),

@@ -54,7 +54,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
       for (final p in _liveRows)
         (
           '${p['reason'] ?? p['kind']}',
-          circleAgo(p['created_at'] as int?),
+          circleAgo(p['created_at']),
           p['appealed'] == true ? 'قيد الاستئناف' : (p['status'] == 'active' ? 'سارية' : 'منتهية'),
           '${p['days'] ?? 0} يوم',
         )
