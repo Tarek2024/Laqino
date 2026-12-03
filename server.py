@@ -2768,6 +2768,7 @@ class H(BaseHTTPRequestHandler):
                     if not rx.is_completed(c, sid) and not rx.partial_delivery_ok(c, sid, pid_): raise E(409, "الصيدلية لم تعد مخوّلة بهذه الروشتة")  # سحب إداري/يدوي للصلاحية يفضل مانع؛ قراره 15:44: استثناء الجزئي المقبول/أفضل عرض جزئي بعد نهاية البحث (المفتاح rx_partial_delivery)
                     c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (sid, pid_))
                 if c.execute("SELECT 1 FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE l.source_type=? AND l.source_id=? AND l.provider_id=? AND o.status!='cancelled'", (st, sid, pid_)).fetchone(): raise E(409, "يوجد طلب توصيل لهذا الرد بالفعل")
+                if st == "prescription" and rx.partial_delivery_enabled(c) and rx.reply_in_live_cart(c, sid, pid_): raise E(409, "هذا الرد ضمن طلب سلة جارٍ بالفعل — أكمل طلب السلة أو ألغِه بدل طلب توصيل منفصل")  # حارس فلوس: ممنوع مندوبين لنفس الرد (نفس منطق المفتاح)
                 f = region_fee(c, pv["region_id"])
                 if not f: raise E(400, "الدليفري غير متاح في منطقة الصيدلية")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")

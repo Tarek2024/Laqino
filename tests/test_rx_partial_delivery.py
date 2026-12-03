@@ -159,6 +159,46 @@ try:
     st, r = deliver2(rxE, p1)
     check('E: the expired-claim pharmacy with no reply gets 404', st == 404)
 
+    # ---- مشية 6: حارس الفلوس — رد داخل طلب سلة حي ممنوع يتطلب توصيل منفصل
+    sql("""CREATE TABLE IF NOT EXISTS cart_orders(id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'searching')""")
+    sql("""CREATE TABLE IF NOT EXISTS cart_rx_stops(id INTEGER PRIMARY KEY, cart_order_id INTEGER NOT NULL, provider_id INTEGER NOT NULL, prescription_id INTEGER NOT NULL, parent_prescription_id INTEGER, stop_status TEXT NOT NULL DEFAULT 'new')""")
+    add_user('01066666666', 'عميل السلة', 'customer', rid)
+    cust3 = call('POST', '/login', {'phone': '01066666666', 'password': 'password1'})[1]['token']
+    def new_rx3():
+        fid = call('POST', '/files', {'data': png()}, cust3)[1]['id']
+        st, created = call('POST', '/medical/prescriptions', {'file_ids': [fid], 'region_id': rid, 'note': '', 'kind': 'rx'}, cust3)
+        assert st == 201, created
+        return created['id']
+    def deliver3(rxid, pid):
+        return call('POST', '/medical/delivery', {'source_type': 'prescription', 'source_id': rxid, 'provider_id': pid, 'dropoff_text': 'شارع البحر'}, cust3)
+    def cart_stop(rxid, pid, order_status='searching', stop_status='new', parent_id=None):
+        sql("INSERT INTO cart_orders(status) VALUES(?)", (order_status,))
+        oid = sql("SELECT MAX(id) id FROM cart_orders")[0]['id']
+        sql("INSERT INTO cart_rx_stops(cart_order_id,provider_id,prescription_id,parent_prescription_id,stop_status) VALUES(?,?,?,?,?)", (oid, pid, rxid, parent_id, stop_status))
+    flag(1)
+    rxG = new_rx3(); quote(rxG, t1, FULL, full=True); approve(rxG, p1)
+    cart_stop(rxG, p1)
+    st, r = deliver3(rxG, p1)
+    check('F: reply in a live cart order gets a clear 409', st == 409 and 'سلة' in r.get('error', ''))
+    rxH = new_rx3(); quote(rxH, t1, FULL, full=True); approve(rxH, p1)
+    cart_stop(rxH, p1)
+    flag(0)
+    st, r = deliver3(rxH, p1)
+    check('F: flag OFF leaves the old behavior (no cart guard)', st == 201)
+    flag(1)
+    rxI = new_rx3(); quote(rxI, t1, FULL, full=True); approve(rxI, p1)
+    cart_stop(rxI, p1, order_status='cancelled')
+    st, r = deliver3(rxI, p1)
+    check('F: cancelled cart order does not block: 201', st == 201)
+    rxJ = new_rx3(); quote(rxJ, t1, FULL, full=True); approve(rxJ, p1)
+    cart_stop(rxJ, p1, stop_status='rejected')
+    st, r = deliver3(rxJ, p1)
+    check('F: rejected cart stop does not block: 201', st == 201)
+    rxK = new_rx3(); quote(rxK, t1, FULL, full=True); approve(rxK, p1)
+    cart_stop(999999, p1, parent_id=rxK)  # وقفة لرد فرعي مربوطة بالأصل
+    st, r = deliver3(rxK, p1)
+    check('F: child reply in a live cart order blocks ordering the parent too: 409', st == 409)
+
     print('ALL RX PARTIAL DELIVERY WALKS PASSED')
 finally:
     httpd.shutdown()
