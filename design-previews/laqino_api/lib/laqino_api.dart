@@ -169,6 +169,57 @@ class LaqinoApi {
   Future<Map> me() => _call('GET', '/me').then((r) => r as Map);
   Future<void> logout() async { await _call('POST', '/logout'); token = null; }
 
+  // ---- join requests (role applications) — mirrors the main app's حسابي flows
+  /// Upload one JPG/PNG image (base64, <= 4 MB after client-side shrink). Returns the file id.
+  Future<int> uploadFileBase64(String dataB64) async =>
+      (await _call('POST', '/files', {'data': dataB64}) as Map)['id'] as int;
+
+  /// Courier application. id_front/id_back required; selfie optional.
+  Future<Map> courierApply({required int regionId, required int idFrontFileId, required int idBackFileId, int? selfieFileId}) =>
+      _call('POST', '/couriers/apply', {
+        'region_id': regionId,
+        'id_front_file_id': idFrontFileId,
+        'id_back_file_id': idBackFileId,
+        if (selfieFileId != null) 'selfie_file_id': selfieFileId,
+      }).then((r) => r as Map);
+
+  /// Pharmacy application: display name + active region (+ optional address).
+  Future<Map> providerApply({required String nameAr, required int regionId, String? address}) =>
+      _call('POST', '/providers/apply', {
+        'name_ar': nameAr,
+        'region_id': regionId,
+        if (address != null && address.isNotEmpty) 'address': address,
+      }).then((r) => r as Map);
+
+  /// Shop application: type + name + address + active region; phone/geo optional.
+  Future<Map> shopApply({required int typeId, required int regionId, required String nameAr, required String address, String? phone, double? lat, double? lng}) =>
+      _call('POST', '/shops/apply', {
+        'type_id': typeId,
+        'region_id': regionId,
+        'name_ar': nameAr,
+        'address': address,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+        if (lat != null) 'lat': lat,
+        if (lng != null) 'lng': lng,
+      }).then((r) => r as Map);
+
+  /// Status of the caller's courier/pharmacy applications: {courier: {...}|null, pharmacy: {...}|null}
+  Future<Map> myApplications() => _call('GET', '/my/applications').then((r) => r as Map);
+
+  /// The caller's shops with their review status. The endpoint wraps the
+  /// list: {"enabled": bool, "items": [...]}.
+  Future<List> ownerShops() async {
+    final r = await _call('GET', '/owner/shops');
+    return r is Map ? (r['items'] as List? ?? const []) : (r as List? ?? const []);
+  }
+
+  /// Active shop types for the shop application dropdown. Same wrapper:
+  /// {"enabled": bool, "items": [...]}.
+  Future<List> shopTypes() async {
+    final r = await _call('GET', '/shop-types');
+    return r is Map ? (r['items'] as List? ?? const []) : (r as List? ?? const []);
+  }
+
   // ---- shops / menu. Image URL needs no login (browser/native cacheable).
   String shopImageUrl(int shopId, int fileId) => '$base/api/shops/$shopId/images/$fileId';
   Future<List<Shop>> shops({int? typeId, String? q}) async {

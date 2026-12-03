@@ -3,6 +3,7 @@ import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
 import 'circle/circle_home.dart';
+import 'join.dart';
 import 'region.dart';
 import 'tracking.dart';
 
@@ -240,6 +241,20 @@ class _ProfileTabState extends State<ProfileTab> {
                         ),
                       ),
                     ),
+                  ),
+                ),
+                // Join requests (courier / pharmacy / shop) — live flow
+                // mirroring the main app's حسابي applications. In demo
+                // mode the page itself explains that a real login is
+                // required.
+                _divider(),
+                _setting(
+                  Icons.badge_outlined,
+                  'طلبات الانضمام',
+                  'اشتغل مندوب أو سجّل صيدليتك أو محلك',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                        builder: (_) => const JoinApplicationsPage()),
                   ),
                 ),
                 // asm1 — الدايرة: visible only while the circle flag is
