@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
 import '../live.dart';
@@ -35,7 +38,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   bool _loadError = false;
   bool _firstLoad = true;
   bool _deliveryOpen = true;
-  int _tab = 0; // 0 = مخزون، 1 = استفسارات، 2 = روشتات، 3 = توصيلات
+  int _tab = 0; // 0 = مخزون، 1 = استفسارات، 2 = روشتات، 3 = توصيلات، 4 = سوق الصيدليات
 
   // ---- وضع الربط الحي (a8 phase 2) ----
   bool _liveMode = false;
@@ -64,6 +67,21 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   String? _offeringRxId;
   final _offerController = TextEditingController();
   final Map<String, int> _offers = {};
+
+  // ---- سوق الصيدليات (الرواكد): بيع بخصم بين الصيدليات المعتمدة فقط ----
+  bool _xLoaded = false;
+  List<dynamic> _xBoard = [];
+  List<dynamic> _xMine = [];
+  List<dynamic> _xRes = [];
+  final _xqController = TextEditingController();
+  final _xtController = TextEditingController();
+  final _xdController = TextEditingController();
+  final _xqtyController = TextEditingController();
+  final _xoController = TextEditingController();
+  final _xpController = TextEditingController();
+  DateTime? _xExpiry;
+  final List<int> _xImageIds = [];
+  bool _xUploading = false;
 
   static const _demoStock = <_StockItem>[
     (name: 'بانادول 500 مجم', unit: 'علبة', count: 24),
@@ -410,6 +428,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         Expanded(
                             child: _tabButton(3, 'توصيلات',
                                 Icons.local_shipping_outlined)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                            child: _tabButton(
+                                4, 'السوق', Icons.swap_horiz)),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -417,6 +439,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     if (_tab == 1) _inquiriesTab(),
                     if (_tab == 2) _rxTab(),
                     if (_tab == 3) _deliveriesTab(),
+                    if (_tab == 4) _exchangeTab(),
                     const SizedBox(height: 32),
                   ],
                 ),
@@ -502,7 +525,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => setState(() => _tab = index),
+        onTap: () {
+          setState(() => _tab = index);
+          if (index == 4 && !_xLoaded) _loadExchange();
+        },
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1551,6 +1577,484 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // ==================== سوق الصيدليات (الرواكد) ====================
+  // بيع بخصم بين الصيدليات المعتمدة فقط — العميل العادي لا يراه أبدًا.
+  // العقد: GET /provider/exchange (+/mine +/reservations) وPOST /provider/exchange/<id>/<action>.
+
+  String _xStatus(String s) => switch (s) {
+        'pending' => 'قيد المراجعة',
+        'approved' => 'منشور',
+        'rejected' => 'مرفوض/موقوف',
+        'reserved' => 'محجوز',
+        'sold' => 'تم البيع',
+        _ => s,
+      };
+
+  Future<void> _loadExchange({String? q}) async {
+    if (!_liveMode) return;
+    try {
+      final r = await Future.wait([
+        live.client.exchangeBoard(q: q),
+        live.client.exchangeMine(),
+        live.client.exchangeReservations(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _xBoard = ((r[0] as Map)['items'] as List?) ?? [];
+        _xMine = r[1] as List;
+        _xRes = r[2] as List;
+        _xLoaded = true;
+      });
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {}
+  }
+
+  Future<void> _xPickImages() async {
+    final remain = 3 - _xImageIds.length;
+    if (remain <= 0) {
+      showAppSnack(context, 'الحد الأقصى 3 صور');
+      return;
+    }
+    final picked = await ImagePicker().pickMultiImage(maxWidth: 1200);
+    if (picked.isEmpty) return;
+    setState(() => _xUploading = true);
+    try {
+      for (final f in picked.take(remain)) {
+        final id = await live.client
+            .uploadMarketImageBase64(base64Encode(await f.readAsBytes()));
+        _xImageIds.add(id);
+      }
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'حصل خطأ في رفع الصور');
+    } finally {
+      if (mounted) setState(() => _xUploading = false);
+    }
+  }
+
+  void _xSubmit() {
+    if (_xtController.text.trim().length < 3) {
+      showAppSnack(context, 'اكتب اسم الدواء (3 أحرف على الأقل)');
+      return;
+    }
+    if (_xExpiry == null) {
+      showAppSnack(context, 'اختار تاريخ الصلاحية');
+      return;
+    }
+    if (_xImageIds.isEmpty) {
+      showAppSnack(context, 'أرفق صورة العبوة وتاريخ الصلاحية');
+      return;
+    }
+    final d = _xExpiry!;
+    final iso =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    _runLive(() async {
+      await live.client.exchangeCreate({
+        'title': _xtController.text.trim(),
+        'details': _xdController.text.trim(),
+        'qty': int.tryParse(_xqtyController.text.trim()) ?? 0,
+        'expiry_date': iso,
+        'orig_price': double.tryParse(_xoController.text.trim()) ?? 0,
+        'price': double.tryParse(_xpController.text.trim()) ?? 0,
+        'image_file_ids': List.of(_xImageIds),
+      });
+      if (!mounted) return;
+      setState(() {
+        _xtController.clear();
+        _xdController.clear();
+        _xqtyController.clear();
+        _xoController.clear();
+        _xpController.clear();
+        _xExpiry = null;
+        _xImageIds.clear();
+      });
+      showAppSnack(context, 'تم إرسال الإعلان للمراجعة.');
+      await _loadExchange();
+    });
+  }
+
+  Future<void> _xReport(Map d) async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('بلاغ على الإعلان', style: titleSm),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: 'سبب البلاغ؟'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('إرسال')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    _runLive(() async {
+      await live.client.exchangeAct(d['id'] as int, 'report',
+          reason: ctrl.text.trim());
+      if (mounted) showAppSnack(context, 'وصل بلاغك للإدارة.');
+    });
+  }
+
+  Widget _xThumb(int dealId, int fileId) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.network(
+        live.client.exchangeImageUrl(dealId, fileId),
+        width: 52,
+        height: 52,
+        fit: BoxFit.cover,
+        headers: {'Authorization': 'Bearer ${live.client.token}'},
+        errorBuilder: (_, __, ___) => Container(
+          width: 52,
+          height: 52,
+          color: AppColors.bg,
+          child: const Icon(Icons.image_outlined, color: AppColors.muted),
+        ),
+      ),
+    );
+  }
+
+  Widget _xContactLine(String label, Map? contact) {
+    if (contact == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        '$label: ${contact['pharmacy']} — ${contact['phone']}',
+        style: t(13, weight: FontWeight.w700, color: AppColors.ink),
+      ),
+    );
+  }
+
+  Widget _xDealCard(Map d, {required String kind}) {
+    final id = d['id'] as int;
+    final status = '${d['status']}';
+    final mine = d['mine'] == true;
+    final images = (d['images'] as List?) ?? [];
+    final orig = (d['orig_price'] as num?)?.toDouble() ?? 0;
+    final price = (d['price'] as num?)?.toDouble() ?? 0;
+    final disc = (d['discount_pct'] as num?)?.toInt() ?? 0;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('${d['title']}',
+                    style: t(15, weight: FontWeight.w800)),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.bg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(_xStatus(status), style: caption),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${d['pharmacy']} · ${d['region_name'] ?? ''}',
+            style: caption,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'الكمية: ${d['qty']} · الصلاحية: ${d['expiry_date']} · خصم $disc%',
+            style: caption,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${price.toStringAsFixed(0)} ج بدل ${orig.toStringAsFixed(0)} ج',
+            style: t(14, weight: FontWeight.w800, color: AppColors.orange),
+          ),
+          if ((d['details'] as String?)?.isNotEmpty == true) ...[
+            const SizedBox(height: 4),
+            Text('${d['details']}', style: caption),
+          ],
+          if (images.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final f in images) _xThumb(id, f as int),
+              ],
+            ),
+          ],
+          if (kind == 'mine' &&
+              status == 'rejected' &&
+              (d['reject_reason'] as String?)?.isNotEmpty == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('سبب الرفض: ${d['reject_reason']}',
+                  style: caption.copyWith(color: Colors.red)),
+            ),
+          if (kind == 'mine' && d['buyer'] != null)
+            _xContactLine('المشتري', d['buyer'] as Map),
+          if (kind == 'res') _xContactLine('البائع', d['seller'] as Map?),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (kind == 'board' && !mine && status == 'approved') ...[
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _actionBusy
+                        ? null
+                        : () => _runLive(() async {
+                              await live.client.exchangeAct(id, 'reserve');
+                              if (mounted) {
+                                showAppSnack(context,
+                                    'تم الحجز — بيانات البائع في «حجوزاتي».');
+                              }
+                              await _loadExchange();
+                            }),
+                    child: const Text('حجز'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _actionBusy ? null : () => _xReport(d),
+                    child: const Text('بلاغ'),
+                  ),
+                ),
+              ],
+              if (kind == 'mine' && status != 'reserved' && status != 'sold')
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _actionBusy
+                        ? null
+                        : () => _runLive(() async {
+                              await live.client.exchangeAct(id, 'delete');
+                              await _loadExchange();
+                            }),
+                    child: const Text('حذف'),
+                  ),
+                ),
+              if (kind == 'mine' && status == 'reserved')
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _actionBusy
+                        ? null
+                        : () => _runLive(() async {
+                              await live.client.exchangeAct(id, 'sold');
+                              if (mounted) {
+                                showAppSnack(context, 'تم تأكيد البيع.');
+                              }
+                              await _loadExchange();
+                            }),
+                    child: const Text('تأكيد البيع'),
+                  ),
+                ),
+              if (kind == 'res' && status == 'reserved')
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _actionBusy
+                        ? null
+                        : () => _runLive(() async {
+                              await live.client.exchangeAct(id, 'release');
+                              await _loadExchange();
+                            }),
+                    child: const Text('فك الحجز'),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _exchangeTab() {
+    if (!_liveMode) {
+      return AppCard(
+        child: Column(
+          children: [
+            const Icon(Icons.swap_horiz, color: AppColors.muted, size: 40),
+            const SizedBox(height: 8),
+            Text('سوق الصيدليات', style: titleSm),
+            const SizedBox(height: 4),
+            Text(
+              'سوق الرواكد بين الصيدليات المعتمدة بس — سجّل دخولك بحساب صيدلية معتمدة عشان تنشر أو تحجز.',
+              style: caption,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('انشر دواء فائض (الرواكد)', style: titleSm),
+              const SizedBox(height: 4),
+              Text(
+                'بيع بخصم للصيدليات المعتمدة بس — الإعلان بيتراجع من الإدارة، والصلاحية المتبقية لازم 60 يوم على الأقل، والخصم 5% على الأقل.',
+                style: caption,
+              ),
+              const SizedBox(height: 10),
+              _xField(_xtController, 'اسم الدواء'),
+              const SizedBox(height: 8),
+              _xField(_xdController, 'تفاصيل (اختياري)', maxLines: 2),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                      child: _xField(_xqtyController, 'الكمية',
+                          numeric: true)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _xField(_xoController, 'السعر الأصلي',
+                          numeric: true)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _xField(_xpController, 'سعر الخصم',
+                          numeric: true)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final now = DateTime.now();
+                        final d = await showDatePicker(
+                          context: context,
+                          initialDate:
+                              now.add(const Duration(days: 90)),
+                          firstDate: now.add(const Duration(days: 60)),
+                          lastDate:
+                              now.add(const Duration(days: 3650)),
+                        );
+                        if (d != null) setState(() => _xExpiry = d);
+                      },
+                      icon: const Icon(Icons.date_range, size: 18),
+                      label: Text(
+                        _xExpiry == null
+                            ? 'تاريخ الصلاحية'
+                            : '${_xExpiry!.year}-${_xExpiry!.month.toString().padLeft(2, '0')}-${_xExpiry!.day.toString().padLeft(2, '0')}',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _xUploading ? null : _xPickImages,
+                      icon: const Icon(Icons.add_photo_alternate_outlined,
+                          size: 18),
+                      label: Text(_xUploading
+                          ? 'بيترفع...'
+                          : 'صور (${_xImageIds.length}/3)'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 46,
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _actionBusy ? null : _xSubmit,
+                  child: const Text('إرسال للمراجعة'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _xqController,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (v) => _loadExchange(q: v.trim()),
+                decoration: InputDecoration(
+                  hintText: 'ابحث في السوق',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              onPressed: () => _loadExchange(q: _xqController.text.trim()),
+              icon: const Icon(Icons.search, color: AppColors.orange),
+            ),
+            IconButton(
+              onPressed: () => _loadExchange(),
+              icon: const Icon(Icons.refresh, color: AppColors.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const SectionHeader(title: 'السوق'),
+        const SizedBox(height: 8),
+        if (_xBoard.isEmpty)
+          AppCard(
+              child: Text('مفيش إعلانات في السوق دلوقتي.', style: caption))
+        else
+          ..._xBoard.map((d) => _xDealCard(d as Map, kind: 'board')),
+        const SizedBox(height: 12),
+        const SectionHeader(title: 'إعلاناتي'),
+        const SizedBox(height: 8),
+        if (_xMine.isEmpty)
+          AppCard(child: Text('لسه منشرتش إعلانات.', style: caption))
+        else
+          ..._xMine.map((d) => _xDealCard(d as Map, kind: 'mine')),
+        const SizedBox(height: 12),
+        const SectionHeader(title: 'حجوزاتي'),
+        const SizedBox(height: 8),
+        if (_xRes.isEmpty)
+          AppCard(child: Text('مفيش حجوزات.', style: caption))
+        else
+          ..._xRes.map((d) => _xDealCard(d as Map, kind: 'res')),
+      ],
+    );
+  }
+
+  Widget _xField(TextEditingController ctrl, String hint,
+      {bool numeric = false, int maxLines = 1}) {
+    return TextField(
+      controller: ctrl,
+      maxLines: maxLines,
+      keyboardType: numeric ? TextInputType.number : TextInputType.text,
+      inputFormatters: numeric
+          ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))]
+          : null,
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: caption,
+        filled: true,
+        fillColor: AppColors.bg,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.line),
+        ),
       ),
     );
   }

@@ -187,6 +187,36 @@ class LaqinoApi {
   /// Active vehicle types for the courier application dropdown (motorcycle default).
   Future<List> vehicleTypes() async => (await _call('GET', '/vehicle-types')) as List;
 
+  // ---- سوق الصيدليات (الرواكد): بيع بخصم بين الصيدليات المعتمدة فقط ----
+  /// السوق: {items, total}. بحث اختياري بـ q.
+  Future<Map> exchangeBoard({String? q}) async => (await _call('GET',
+      '/provider/exchange?limit=50${q != null && q.isNotEmpty ? '&q=${Uri.encodeQueryComponent(q)}' : ''}')) as Map;
+
+  /// إعلاناتي (أي حالة غير محذوفة؛ المشتري يظهر بعد الحجز في buyer).
+  Future<List> exchangeMine() async => (await _call('GET', '/provider/exchange/mine')) as List;
+
+  /// حجوزاتي (reserved/sold؛ بيانات البائع في seller).
+  Future<List> exchangeReservations() async =>
+      (await _call('GET', '/provider/exchange/reservations')) as List;
+
+  /// نشر إعلان: title, details, qty, expiry_date (YYYY-MM-DD), orig_price, price, image_file_ids.
+  Future<Map> exchangeCreate(Map<String, dynamic> body) async =>
+      (await _call('POST', '/provider/exchange', body)) as Map;
+
+  /// edit/delete/reserve/release/sold/report. report يحتاج reason.
+  Future<Map> exchangeAct(int id, String action, {String? reason}) async =>
+      (await _call('POST', '/provider/exchange/$id/$action',
+          {if (reason != null) 'reason': reason})) as Map;
+
+  /// رفع صورة لسوق الصيدليات/الإعلانات (تُحفظ في market_files — سقف مستقل عن /files).
+  /// exchange._check_images يرفض أي صورة مش في market_files.
+  Future<int> uploadMarketImageBase64(String dataB64) async =>
+      (await _call('POST', '/listings/images', {'data': dataB64}) as Map)['id'] as int;
+
+  /// صورة إعلان (تحتاج Authorization header — جلب بـ Image.network + token).
+  String exchangeImageUrl(int dealId, int fileId) =>
+      '$base/api/provider/exchange/$dealId/images/$fileId';
+
   /// Pharmacy application: display name + active region (+ optional address).
   /// a12: reveal a listing seller's phone (rate-limited on the server,
   /// 30 reveals/hour): returns {seller, phone}.
