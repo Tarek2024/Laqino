@@ -89,6 +89,69 @@ class _AddListingScreenState extends State<AddListingScreen> {
   final _titleCtl = TextEditingController();
   final _priceCtl = TextEditingController();
   final _descCtl = TextEditingController();
+  // a15-live: category-specific fields from GET /categories/<id>/fields
+  List<Map> _catFields = const [];
+  final Map<String, TextEditingController> _fieldCtl = {};
+  final Map<String, String> _fieldSel = {};
+
+  Future<void> _loadCatFields() async {
+    if (!live.active) return;
+    final cat = _liveCats.where((c) => c.name == _category).firstOrNull;
+    if (cat == null) return;
+    try {
+      final f = (await live.client.categoryFields(cat.id))
+          .where((x) => x['key'] != 'price')
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _catFields = f;
+        _fieldCtl.clear();
+        _fieldSel.clear();
+        for (final x in f) {
+          _fieldCtl['${x['key']}'] = TextEditingController();
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _catFields = const []);
+    }
+  }
+
+  Map<String, dynamic> _collectFields() {
+    final out = <String, dynamic>{};
+    for (final x in _catFields) {
+      final k = '${x['key']}';
+      final v = x['type'] == 'select' ? (_fieldSel[k] ?? '') : (_fieldCtl[k]?.text.trim() ?? '');
+      if (v.isNotEmpty) out[k] = v;
+    }
+    return out;
+  }
+
+  List<Widget> _catFieldWidgets() {
+    return [
+      for (final x in _catFields) ...[
+        _label('${x['label_ar']}${x['required'] == 1 || x['required'] == true ? ' *' : ''}'),
+        if (x['type'] == 'select')
+          DropdownButtonFormField<String>(
+            key: Key('listing_f_${x['key']}'),
+            initialValue: _fieldSel['${x['key']}'],
+            items: [
+              for (final o in (x['options'] is String
+                  ? (jsonDecode(x['options']) as List)
+                  : ((x['options'] as List?) ?? const [])))
+                DropdownMenuItem(value: '$o', child: Text('$o')),
+            ],
+            onChanged: (v) => setState(() => _fieldSel['${x['key']}'] = v ?? ''),
+          )
+        else
+          TextField(
+            key: Key('listing_f_${x['key']}'),
+            controller: _fieldCtl['${x['key']}'],
+            keyboardType: (x['type'] == 'number') ? TextInputType.number : TextInputType.text,
+          ),
+        const SizedBox(height: 12),
+      ],
+    ];
+  }
   /// a15-live — real gallery picker (up to 3 total), each image
   /// uploaded immediately to /listings/images; the returned ids go
   /// on the listing as image_file_ids.
@@ -187,6 +250,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
               : _regions.first;
         }
       });
+      _loadCatFields();
     } on api.ApiError catch (e) {
       if (mounted) showAppSnack(context, e.message);
     } catch (_) {
@@ -406,6 +470,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
         description: _descCtl.text.trim(),
         contactMode: mode,
         imageFileIds: [for (final (id, _) in _livePhotos) id],
+        extraFields: _collectFields(),
       );
     } on api.ApiError catch (e) {
       if (mounted) {
@@ -687,12 +752,13 @@ class _AddListingScreenState extends State<AddListingScreen> {
                 const SizedBox(height: 16),
                 _label('القسم'),
                 _dropdown(_category, _categories,
-                    (v) => setState(() => _category = v ?? _category)),
+                    (v) { setState(() => _category = v ?? _category); _loadCatFields(); }),
                 const SizedBox(height: 16),
                 _label('المنطقة'),
                 _dropdown(_region, _regions,
                     (v) => setState(() => _region = v ?? _region)),
                 const SizedBox(height: 16),
+                ..._catFieldWidgets(),
                 _label('وصف الإعلان (اختياري)'),
                 _field(_descCtl, 'اكتب تفاصيل عن المنتج...', maxLines: 3),
                 const SizedBox(height: 20),

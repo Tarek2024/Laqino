@@ -232,13 +232,14 @@ class LaqinoApi {
     String? description,
     String contactMode = 'both',
     List<int> imageFileIds = const [],
+    Map<String, dynamic> extraFields = const {},
   }) async =>
       (await _call('POST', '/listings', {
         'category_id': categoryId,
         'region_id': regionId,
         'title': title,
         'price': price,
-        'fields': {'price': price},
+        'fields': {...extraFields, 'price': price},
         if (description != null && description.isNotEmpty)
           'description': description,
         'contact_mode': contactMode,
@@ -321,6 +322,47 @@ class LaqinoApi {
   Future<List> circleInvites() async => (await _call('GET', '/community/invites')) as List;
   Future<Map> circleCreateInvite() async => (await _call('POST', '/community/invites', {})) as Map;
 
+  // ---- طلب دليفري مستقل (POST /api/delivery/orders: المنطق الموجود في السيرفر كما هو)
+  Future<Map> createDeliveryOrder({
+    required int regionId,
+    required String pickupText,
+    required String dropoffText,
+    String details = '',
+    double? offerFee,
+    double? dropoffLat,
+    double? dropoffLng,
+    String vehicleType = 'motorcycle',
+    required String requestKey,
+  }) async =>
+      (await _call('POST', '/delivery/orders', {
+        'region_id': regionId,
+        'pickup_text': pickupText,
+        'dropoff_text': dropoffText,
+        'details': details,
+        'vehicle_type': vehicleType,
+        'request_key': requestKey,
+        if (offerFee != null) 'offer_fee': offerFee,
+        if (dropoffLat != null && dropoffLng != null) ...{'dropoff_lat': dropoffLat, 'dropoff_lng': dropoffLng},
+        'confirm_region_mismatch': true,
+      })) as Map;
+  Future<List> deliveryOrders() async => (await _call('GET', '/delivery/orders')) as List;
+  Future<void> cancelDeliveryOrder(int id) => _call('POST', '/delivery/orders/$id/cancel', {});
+  Future<void> approveDeliveryFare(int id) => _call('POST', '/delivery/orders/$id/fare/approve', {});
+  Future<void> rejectDeliveryFare(int id) => _call('POST', '/delivery/orders/$id/fare/reject', {});
+  /// موقع المندوب لطلب توصيل (إضافة جديدة): {lat,lng,updated_at} أو lat=null لو مفيش موقع حديث.
+  Future<Map> deliveryCourierLocation(int id) async =>
+      (await _call('GET', '/delivery/orders/$id/courier-location')) as Map;
+  /// المندوب بيبعت موقعه (إضافة جديدة).
+  Future<void> courierPostLocation(double lat, double lng) =>
+      _call('POST', '/courier/location', {'lat': lat, 'lng': lng});
+  /// مخزون الصيدلية نفسها (إضافة جديدة): [{medicine_name,available,price,confirmed_at}]
+  Future<List> providerStockList() async => (await _call('GET', '/provider/stock')) as List;
+  /// حجز دوا لعميل على روشتة (إضافة جديدة).
+  Future<Map> providerPrescriptionReserve(int id, {int hours = 12}) async =>
+      (await _call('POST', '/provider/prescriptions/$id/reserve', {'hours': hours})) as Map;
+  Future<Map> prescriptionReservation(int id) async =>
+      (await _call('GET', '/medical/prescriptions/$id/reservations')) as Map;
+
   // ---- in-app buyer<->seller chat (chat.py). No WebSocket: poll GET /chats/<id>?after=
   Future<int> openListingChat(int listingId) async =>
       ((await _call('POST', '/listings/$listingId/chat', {})) as Map)['thread_id'] as int;
@@ -374,6 +416,10 @@ class LaqinoApi {
 
   // ---- market (souq): public, approved listings only
   String listingImageUrl(int listingId, int fileId) => '$base/api/listings/$listingId/images/$fileId';
+  /// Category-specific ad fields: [{key,label_ar,type,required,options,...}].
+  /// The server rejects a listing missing a required one.
+  Future<List<Map>> categoryFields(int categoryId) async =>
+      ((await _call('GET', '/categories/$categoryId/fields')) as List).cast<Map>();
   Future<List<Category>> categories() async => [for (final j in (await _call('GET', '/categories') as List)) Category.fromJson(j)];
   Future<List<Listing>> listings({int? categoryId, String? q, int limit = 50, bool featured = false}) async {
     final qs = <String, String>{'limit': '$limit', if (categoryId != null) 'category_id': '$categoryId', if (q != null && q.isNotEmpty) 'q': q, if (featured) 'featured': '1'};

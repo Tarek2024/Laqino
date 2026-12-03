@@ -1,4 +1,5 @@
 import '../live.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -7,6 +8,7 @@ import '../data.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'tracking.dart';
+import 'delivery_live.dart';
 
 /// Screen a6-1 — «اطلب دليفري»: an independent courier errand
 /// (no restaurant). Demo in v1: nothing is sent to a server
@@ -44,6 +46,9 @@ class _DeliveryPageState extends State<DeliveryPage> {
 
   final MapController _mapCtl = MapController();
   final _address = TextEditingController();
+  final _pickup = TextEditingController();
+  final _requestKey = 'd${DateTime.now().microsecondsSinceEpoch}';
+  bool _sending = false;
   final _details = TextEditingController();
   final _fare = TextEditingController();
   final _addressFocus = FocusNode();
@@ -178,7 +183,45 @@ class _DeliveryPageState extends State<DeliveryPage> {
     });
   }
 
+  Future<void> _confirmLive() async {
+    if (_pickup.text.trim().length < 3 || _address.text.trim().length < 3) {
+      showAppSnack(context, 'اكتب مكان الاستلام وعنوان التسليم',
+          icon: Icons.info_outline);
+      return;
+    }
+    final rid = live.currentRegion?.id ?? live.userRegionId;
+    if (rid == null) {
+      showAppSnack(context, 'اختار منطقتك الأول', icon: Icons.info_outline);
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final r = await live.client.createDeliveryOrder(
+        regionId: rid,
+        pickupText: _pickup.text.trim(),
+        dropoffText: _address.text.trim(),
+        details: _details.text.trim(),
+        offerFee: double.tryParse(_fare.text.trim()),
+        dropoffLat: _pin.latitude,
+        dropoffLng: _pin.longitude,
+        requestKey: _requestKey,
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => DeliveryLiveTrackingPage(orderId: r['id'] as int)));
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, e is api.ApiError ? e.message : 'اتأكد من الاتصال وحاول تاني');
+      }
+    }
+    if (mounted) setState(() => _sending = false);
+  }
+
   void _confirm() {
+    if (live.active) {
+      if (!_sending) _confirmLive();
+      return;
+    }
     if (_address.text.trim().isEmpty || _details.text.trim().isEmpty) {
       showAppSnack(context, 'اكتب عنوان الاستلام وتفاصيل المشوار',
           icon: Icons.info_outline);
@@ -348,11 +391,23 @@ class _DeliveryPageState extends State<DeliveryPage> {
                   ),
                 ],
                 const SizedBox(height: 14),
+                if (live.active) ...[
+                  TextField(
+                    key: const Key('delivery_pickup'),
+                    controller: _pickup,
+                    style: t(15, weight: FontWeight.w700),
+                    decoration: _field('هيستلم المندوب من فين؟',
+                        prefixIcon: const Icon(Icons.storefront_outlined,
+                            color: AppColors.orange)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextField(
+                  key: const Key('delivery_address'),
                   controller: _address,
                   focusNode: _addressFocus,
                   style: t(15, weight: FontWeight.w700),
-                  decoration: _field('عنوان الاستلام',
+                  decoration: _field(live.active ? 'عنوان التسليم (عندك)' : 'عنوان الاستلام',
                       prefixIcon: const Icon(Icons.location_on_outlined,
                           color: AppColors.orange)),
                   onChanged: (v) {
