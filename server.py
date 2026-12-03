@@ -327,6 +327,7 @@ def init(admin_phone=None, admin_pw=None):
         'ALTER TABLE providers ADD COLUMN lat REAL',
         'ALTER TABLE providers ADD COLUMN lng REAL',
         'ALTER TABLE providers ADD COLUMN distribution_enabled INTEGER NOT NULL DEFAULT 0 CHECK(distribution_enabled IN(0,1))'
+        ,'ALTER TABLE providers ADD COLUMN is_open INTEGER NOT NULL DEFAULT 1 CHECK(is_open IN(0,1))'
     ):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
@@ -2454,7 +2455,7 @@ class H(BaseHTTPRequestHandler):
                 if method == "GET":
                     settings = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('rx_claim_mode','rx_routing_mode','rx_direct_provider_id','rx_claim_timeout_minutes','rx_total_timeout_minutes','rx_distribution_regions')")}
                     regions = [dict(r) for r in c.execute("SELECT id,name_ar,parent_id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY name_ar")]
-                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,rg.name_ar region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
+                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,p.is_open,rg.name_ar region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
                     try: selected_regions = json.loads(settings.get('rx_distribution_regions','[]'))
                     except Exception: selected_regions = []
                     return self.send(200, {"settings":settings,"regions":regions,"pharmacies":pharmacies,"distribution_regions":selected_regions,"distribution_provider_ids":[x['id'] for x in pharmacies if x['distribution_enabled']]})
