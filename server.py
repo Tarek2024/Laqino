@@ -2749,6 +2749,13 @@ class H(BaseHTTPRequestHandler):
                 pv = c.execute("SELECT name_ar,address,region_id FROM providers WHERE user_id=? AND status='approved'", (pid_,)).fetchone()
                 if not pv: raise E(409, "الصيدلية غير متاحة حاليًا")
                 rr = c.execute("SELECT status,updated_at%s FROM %s WHERE %s=? AND provider_id=?" % (",review" if st == "prescription" else "", rtbl, col), (sid, pid_)).fetchone()
+                if st == "prescription" and not rr:  # قراره 15:44: رد الصيدلية ممكن يكون جاي على بحث نواقص فرعي — نحوّل على id الفرع عشان اللينك وشارة «تم طلب التوصيل» يبقوا على الرد الصح (المفتاح rx_partial_delivery)
+                    ch = rx.child_reply_source(c, sid, pid_)
+                    if ch:
+                        sid = ch
+                        src = c.execute("SELECT status FROM prescriptions WHERE id=? AND customer_id=?", (sid, u["id"])).fetchone()
+                        if not src or src["status"] in ("closed", "cancelled"): raise E(409, "هذا الطلب لم يعد مفتوحًا")
+                        rr = c.execute("SELECT status,updated_at,review FROM prescription_responses WHERE prescription_id=? AND provider_id=?", (sid, pid_)).fetchone()
                 if not rr or (st == "prescription" and rr["review"] != "approved"): raise E(404, "لا يوجد رد من هذه الصيدلية")  # الرد غير المعتمد من الإدارة لا وجود له عند العميل
                 if st == "prescription":  # phase-58: التوصيل اختياري لأي رد ظاهر للعميل (كامل / جزئي / رد على الأصناف الناقصة)
                     vq = next((x for x in rx.customer_quotes(c, sid) if int(x["provider_id"]) == int(pid_)), None)
@@ -2758,7 +2765,7 @@ class H(BaseHTTPRequestHandler):
                 if rr["updated_at"] <= time.time() - hrs * 3600: raise E(409, "رد الصيدلية قديم، اطلب تأكيدًا جديدًا")
                 if st == "prescription" and not c.execute("SELECT 1 FROM prescription_access WHERE prescription_id=? AND provider_id=?", (sid, pid_)).fetchone():
                     # phase-58: اكتمال البحث (phase-55) بيسحب الصلاحية من باقي الصيدليات؛ ولأن التوصيل اختياري لأي رد ظاهر، اختيار العميل لصيدلية ردّها ظاهر يرجّع لها الصلاحية (عشان تشوف الروشتة وتجهّز الطلب)
-                    if not rx.is_completed(c, sid): raise E(409, "الصيدلية لم تعد مخوّلة بهذه الروشتة")  # سحب إداري/يدوي للصلاحية يفضل مانع
+                    if not rx.is_completed(c, sid) and not rx.partial_delivery_ok(c, sid, pid_): raise E(409, "الصيدلية لم تعد مخوّلة بهذه الروشتة")  # سحب إداري/يدوي للصلاحية يفضل مانع؛ قراره 15:44: استثناء الجزئي المقبول/أفضل عرض جزئي بعد نهاية البحث (المفتاح rx_partial_delivery)
                     c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (sid, pid_))
                 if c.execute("SELECT 1 FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE l.source_type=? AND l.source_id=? AND l.provider_id=? AND o.status!='cancelled'", (st, sid, pid_)).fetchone(): raise E(409, "يوجد طلب توصيل لهذا الرد بالفعل")
                 f = region_fee(c, pv["region_id"])
