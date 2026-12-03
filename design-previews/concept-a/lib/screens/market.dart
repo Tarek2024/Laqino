@@ -3,6 +3,7 @@ import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'add_listing.dart';
 import 'chat_thread.dart';
 
 /// a15 — market "contact seller": opens the in-app chat thread for the
@@ -402,12 +403,30 @@ class _MarketTabState extends State<MarketTab> {
                     ),
                   ),
                   FilledButton.icon(
-                    onPressed: () => showAppSnack(
-                        context,
-                        live.active
-                            ? 'إضافة الإعلانات لسه مش متوفرة من التطبيق — ضيف إعلانك من موقع لقينو'
-                            : 'أضف إعلانك الجديد — صوّر المنتج واكتب سعره',
-                        icon: Icons.add_outlined),
+                    // a15b — demo mode opens the in-app add-listing
+                    // screen (the contact-method choice lives there).
+                    // LIVE mode keeps the old behavior EXACTLY: the
+                    // SnackBar text is unchanged (adding is from the
+                    // Laqino website, not the app).
+                    onPressed: () async {
+                      if (live.active) {
+                        showAppSnack(
+                            context,
+                            'إضافة الإعلانات لسه مش متوفرة من التطبيق — ضيف إعلانك من موقع لقينو',
+                            icon: Icons.add_outlined);
+                        return;
+                      }
+                      final published =
+                          await Navigator.of(context).push<bool>(
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const AddListingScreen()));
+                      // Published → the new ad is already at the top
+                      // of marketAds; rebuild so it shows immediately.
+                      if (published == true && mounted) {
+                        setState(() {});
+                      }
+                    },
                     icon: const Icon(Icons.add_outlined, size: 18),
                     label: Text('أضف إعلان جديد',
                         style: t(13, weight: FontWeight.w800)),

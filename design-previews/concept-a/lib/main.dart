@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'cart.dart';
 import 'data.dart';
 import 'live.dart';
+import 'screens/add_listing.dart';
 import 'screens/cart_page.dart';
 import 'screens/chat_list.dart';
 import 'screens/chat_thread.dart';
@@ -229,6 +230,12 @@ class _RootShellState extends State<RootShell> {
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => ShopDashboardScreen(
                     demoState: _dashboardDemo(qp['demo']))));
+          // a15b deep link (dev only): the minimal add-listing
+          // screen (?page=add-listing). Demo mode only — in live
+          // mode the market button keeps the old SnackBar.
+          case 'add-listing':
+            Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const AddListingScreen()));
           // a15 deep links (dev only): the in-app buyer↔seller chat
           // (?page=chat-list | chat-thread&listing=<ad title>, with
           //  &demo=error | &demo=empty to preview the 3 states).

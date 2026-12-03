@@ -91,7 +91,18 @@ class MarketAd {
   final Color from;
   final Color to;
   final String? badge;
-  final String? photo;
+  // a15c — multiple photos. `photos` holds every picked photo; the
+  // first one is the main image (market list + listing detail).
+  // `photo` stays as a compatibility getter — first of `photos`,
+  // else the legacy single photo — so existing readers (market,
+  // chat image) and existing demo/live ads keep working unchanged.
+  // (Both are getters — the constructor stays const; a list literal
+  // of a parameter is not a valid const-constructor initializer.)
+  final String? _photo;
+  final List<String>? _photos;
+  List<String> get photos =>
+      _photos ?? (_photo == null ? const <String>[] : <String>[_photo]);
+  String? get photo => photos.isNotEmpty ? photos.first : _photo;
   // Live listings only (server fields): seller name + description.
   // Preview ads leave these null and use `area` instead.
   final String? seller;
@@ -114,14 +125,17 @@ class MarketAd {
   const MarketAd(this.title, this.cat, this.price, this.area, this.icon,
       this.from, this.to,
       {this.badge,
-      this.photo,
+      String? photo,
+      List<String>? photos,
       this.seller,
       this.desc,
       this.phone,
       this.listingId,
       this.contactMethod = ContactMethod.both,
       this.anonymous = false,
-      this.available = true});
+      this.available = true})
+      : _photo = photo,
+        _photos = photos;
 }
 
 /// Server fields only (laqino_api contract): name, type, region, address,

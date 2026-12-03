@@ -213,6 +213,29 @@ class LaqinoApi {
   Future<int> uploadMarketImageBase64(String dataB64) async =>
       (await _call('POST', '/listings/images', {'data': dataB64}) as Map)['id'] as int;
 
+  /// a15-live — إنشاء إعلان سوق: POST /api/listings. الصور لازم تترفع
+  /// الأول بـ uploadMarketImageBase64 (سوق/إعلانات) وإلا السيرفر يرفضها.
+  /// contact_mode واحدة من chat/phone/both (chat.MODES). يرجع {id, status, images}.
+  Future<Map> createListing({
+    required int categoryId,
+    required int regionId,
+    required String title,
+    required int price,
+    String? description,
+    String contactMode = 'both',
+    List<int> imageFileIds = const [],
+  }) async =>
+      (await _call('POST', '/listings', {
+        'category_id': categoryId,
+        'region_id': regionId,
+        'title': title,
+        'price': price,
+        if (description != null && description.isNotEmpty)
+          'description': description,
+        'contact_mode': contactMode,
+        if (imageFileIds.isNotEmpty) 'image_file_ids': imageFileIds,
+      })) as Map;
+
   /// صورة إعلان (تحتاج Authorization header — جلب بـ Image.network + token).
   String exchangeImageUrl(int dealId, int fileId) =>
       '$base/api/provider/exchange/$dealId/images/$fileId';
