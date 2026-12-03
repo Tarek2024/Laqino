@@ -832,6 +832,18 @@ def partial_delivery_ok(c, rx_id, provider_id, now=None):
     return False
 
 
+RESEARCH_MAX = 3            # ناديا 4:08: سقف 3 جولات إعادة لكل روشتة — كل جولة بتعيد إشعار الصيدليات
+RESEARCH_COOLDOWN = 600     # وكولداون 10 دقايق بين جولة وجولة
+
+def research_state(c, rx_id):
+    """عدّاد جولات «ابحث تاني» وآخر ضغطة — يُحسب من صفوف rx.research في سجل التدقيق (فحص كريم)، لا عمود منفصل ولا ذاكرة."""
+    r = c.execute("SELECT COUNT(*) n, COALESCE(MAX(at),0) last FROM audit_log WHERE action='rx.research' AND target=?", (str(int(rx_id)),)).fetchone()
+    return (int(r["n"]), int(r["last"]))
+
+def research_left(c, rx_id):
+    return max(0, RESEARCH_MAX - research_state(c, rx_id)[0])
+
+
 def reply_in_live_cart(c, rx_id, provider_id):
     """حارس فلوس (طلب المدير 3:54): رد داخل طلب سلة حي (cart_rx_stops في cart_orders مش منتهٍ ولا ملغي، والوقفة غير مرفوضة) يمنع طلب توصيل منفصل لنفس الرد — وإلا العميل يدفع لمندوبين عن نفس الرد. جداول السلة مش على main، فالفحص بيتخطى بهدوء لحد ما موديول cart_rx يهبط. بيغطي الرد على الأصل وعلى بحث النواقص الفرعي (parent_prescription_id)."""
     if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cart_rx_stops'").fetchone(): return False
@@ -1137,17 +1149,21 @@ def handle(h, c, u, method, path, q):
             h.send(200 if nxt else 409, {"ok": bool(nxt), "provider_assigned": bool(nxt), "message": 'تم إرسال الطلب لصيدلية أخرى للبحث عن باقي الأصناف' if nxt else 'لم تعد هناك صيدليات مؤهلة لم تجرب هذا الطلب'}); return True
         if m[2] == "research" and method == "POST":
             # مراجعة كريم: «انتهى البحث» كانت طريقًا مسدودًا — جولة بحث جديدة لنفس الروشتة (الصورة لا يمكن إعادة رفعها كروشتة جديدة).
-            if rx['status'] == 'closed': return err(409, 'الطلب مغلق بالفعل')
-            if not _claim_mode_for_request(c, rid): return err(409, 'البحث التلقائي غير مفعّل')
-            if search_state(c, rid, now) != 'ended_none': return err(409, 'إعادة البحث متاحة فقط بعد انتهاء البحث بلا ردود')
+            # فحص كريم: الفحوص والحذف والتصفير داخل BEGIN IMMEDIATE — ضغطتان متزامنتان لا تعدّيان معًا ولا تمسح الثانية حجز الأولى
+            if not c.in_transaction: c.execute('BEGIN IMMEDIATE')
+            if rx['status'] == 'closed': c.rollback(); return err(409, 'الطلب مغلق بالفعل')
+            if not _claim_mode_for_request(c, rid): c.rollback(); return err(409, 'البحث التلقائي غير مفعّل')
+            if search_state(c, rid, now) != 'ended_none': c.rollback(); return err(409, 'إعادة البحث متاحة فقط بعد انتهاء البحث بلا ردود')
+            cnt, last = research_state(c, rid)
+            if cnt >= RESEARCH_MAX: c.rollback(); return err(409, 'خلصت المحاولات على الروشتة دي. تقدر ترفعها في بحث جديد')
+            if last and now - last < RESEARCH_COOLDOWN: c.rollback(); return err(429, 'لسه فيه بحث شغال، استنى شوية')
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,'rx.research',?,?,?)", (u['id'], str(rid), None, now))  # الصف نفسه هو عدّاد الجولة وموعدها
             c.execute("DELETE FROM rx_claim_attempts WHERE prescription_id=?", (rid,))
             c.execute("DELETE FROM rx_claims WHERE prescription_id=?", (rid,))
             c.execute("DELETE FROM rx_offers WHERE prescription_id=?", (rid,))
             c.execute("DELETE FROM prescription_access WHERE prescription_id=? AND provider_id NOT IN (" + _keep_delivery_access_sql() + ")", (rid, rid))
             c.execute("DELETE FROM notifications WHERE ref_type='prescription' AND ref_id=? AND kind IN ('rx.search_ended','rx.claim_timeout','rx.no_pharmacy')", (rid,))
             c.execute("UPDATE prescriptions SET created_at=?, status='pending' WHERE id=?", (now, rid))  # المهلة الكلية تُحسب من created_at — الجولة الجديدة تبدأ عدّها من الآن
-            try: c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,'rx.research',?,?,?)", (u['id'], str(rid), None, now))
-            except Exception: pass
             c.commit()
             auto_forward(c, rid)
             h.send(200, {"ok": True, "search_state": search_state(c, rid)}); return True
