@@ -59,7 +59,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                     autofocus: true,
                     style: t(15, weight: FontWeight.w700),
                     decoration: InputDecoration(
-                      hintText: 'اكتب اسم الدواء... مثال: بانادول',
+                      hintText: 'اسم الدوا وبس',
                       hintStyle: t(13, color: AppColors.muted),
                       prefixIcon: const Icon(Icons.search_outlined,
                           color: AppColors.orange),
