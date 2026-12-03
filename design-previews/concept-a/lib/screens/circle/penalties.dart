@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../live.dart';
 import '../../theme.dart';
+import 'circle_live.dart';
 
 /// شاشة العقوبات والاستئناف — دائرة الجيران (تجريبي).
 /// قائمة العقوبات، ونموذج تقديم استئناف مع حالة الاستئناف بعد الإرسال.
@@ -20,6 +22,58 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
     ('تأخر في استلام طلب', '12/11/2026', 'منتهية', 'خصم 10 نقاط'),
     ('بلاغ غير صحيح عن جار', '02/11/2026', 'قيد الاستئناف', 'خصم 5 نقاط'),
   ];
+
+  List<Map> _liveRows = [];
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (live.active) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await live.client.circlePenalties();
+      if (mounted) setState(() { _liveRows = r.cast<Map>(); _error = null; });
+    } catch (e) {
+      if (mounted) setState(() => _error = circleErr(e));
+    }
+  }
+
+  Map? get _appealable {
+    for (final p in _liveRows) {
+      if (p['appealable'] == true) return p;
+    }
+    return null;
+  }
+
+  List<(String, String, String, String)> get _rows {
+    if (!live.active) return _penalties;
+    return [
+      for (final p in _liveRows)
+        (
+          '${p['reason'] ?? p['kind']}',
+          circleAgo(p['created_at'] as int?),
+          p['appealed'] == true ? 'قيد الاستئناف' : (p['status'] == 'active' ? 'سارية' : 'منتهية'),
+          '${p['days'] ?? 0} يوم',
+        )
+    ];
+  }
+
+  Future<void> _sendLive() async {
+    final p = _appealable;
+    if (p == null) {
+      setState(() => _appealError = 'مفيش عقوبة تقدر تستأنف عليها دلوقتي.');
+      return;
+    }
+    final r = await circleRun(context, () => live.client.circleAppeal(p['id'] as int, _appealController.text.trim()));
+    if (!mounted) return;
+    if (r != null) {
+      setState(() { _appealError = ''; _appealSent = true; });
+      _load();
+    }
+  }
 
   @override
   void dispose() {
@@ -80,7 +134,9 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
             const SizedBox(height: 16),
             const SectionHeader(title: 'العقوبات'),
             const SizedBox(height: 12),
-            ..._penalties.map(
+            if (live.active && _error != null) Text(_error!, style: t(13, color: AppColors.muted)),
+            if (live.active && _rows.isEmpty && _error == null) Text('مفيش عقوبات عليك', key: const Key('circle_no_pen'), style: t(13, color: AppColors.muted)),
+            ..._rows.map(
               (p) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: AppCard(
@@ -183,6 +239,10 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                                   () => _appealError =
                                       'اكتب سبب الاستئناف الأول.',
                                 );
+                                return;
+                              }
+                              if (live.active) {
+                                _sendLive();
                                 return;
                               }
                               setState(() {

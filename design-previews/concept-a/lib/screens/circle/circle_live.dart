@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../../live.dart';
+import '../../theme.dart';
+
+/// Shared helpers for the live (connected) circle screens.
+
+String circleErr(Object e) =>
+    e is api.ApiError ? e.message : 'اتأكد من الاتصال وحاول تاني';
+
+/// Runs [fn]; on failure shows the server's Arabic message and returns null.
+Future<T?> circleRun<T>(BuildContext context, Future<T> Function() fn) async {
+  try {
+    return await fn();
+  } catch (e) {
+    if (context.mounted) showAppSnack(context, circleErr(e));
+    return null;
+  }
+}
+
+String circleStatusAr(String s) => switch (s) {
+      'open' => 'جديد',
+      'accepted' || 'delivered' => 'جاري',
+      'confirmed' => 'تم',
+      'cancelled' || 'canceled' => 'اتلغى',
+      _ => s,
+    };
+
+String circleAgo(int? ts) {
+  if (ts == null) return '';
+  final d = DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts;
+  if (d < 3600) return 'من ${(d / 60).ceil().clamp(1, 59)} دقيقة';
+  if (d < 86400) return 'من ${d ~/ 3600} ساعة';
+  return 'من ${d ~/ 86400} يوم';
+}
+
+/// Join form shown when the signed-in user is not yet a circle member.
+class CircleJoinForm extends StatefulWidget {
+  final VoidCallback onJoined;
+  const CircleJoinForm({super.key, required this.onJoined});
+  @override
+  State<CircleJoinForm> createState() => _CircleJoinFormState();
+}
+
+class _CircleJoinFormState extends State<CircleJoinForm> {
+  final _code = TextEditingController();
+  final _nick = TextEditingController();
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('انضم للدايرة', style: titleSm),
+          const SizedBox(height: 4),
+          Text('محتاج كود دعوة من واحد من أعضاء الدايرة.',
+              style: t(12, color: AppColors.muted)),
+          const SizedBox(height: 10),
+          TextField(
+              key: const Key('circle_join_code'),
+              controller: _code,
+              decoration: const InputDecoration(labelText: 'كود الدعوة')),
+          const SizedBox(height: 8),
+          TextField(
+              key: const Key('circle_join_nick'),
+              controller: _nick,
+              decoration: const InputDecoration(labelText: 'الكنية (اسم الشهرة)')),
+          const SizedBox(height: 12),
+          OrangeButton(
+            label: _busy ? 'ثواني...' : 'انضم',
+            onTap: _busy
+                ? null
+                : () async {
+                    setState(() => _busy = true);
+                    final r = await circleRun(context,
+                        () => live.client.circleJoin(_code.text.trim(), _nick.text.trim()));
+                    if (!mounted) return;
+                    setState(() => _busy = false);
+                    if (r != null) widget.onJoined();
+                  },
+          ),
+        ],
+      ),
+    );
+  }
+}

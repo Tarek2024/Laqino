@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../live.dart';
 import '../../page.dart';
+import 'delivery_code_live.dart';
 import '../../theme.dart';
 
 /// Circle a9 + a11 — delivery code (demo only, not wired in yet).
@@ -13,7 +15,9 @@ import '../../theme.dart';
 /// at most 3 times, with a remaining-count line. After a successful
 /// delivery the recipient confirms receipt within 72 hours.
 class CircleDeliveryCodePage extends StatefulWidget {
-  const CircleDeliveryCodePage({super.key});
+  final int? requestId;
+  final bool isOwner;
+  const CircleDeliveryCodePage({super.key, this.requestId, this.isOwner = true});
 
   @override
   State<CircleDeliveryCodePage> createState() =>
@@ -73,6 +77,9 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (live.active && widget.requestId != null) {
+      return CircleDeliveryCodeLive(requestId: widget.requestId!, isOwner: widget.isOwner);
+    }
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

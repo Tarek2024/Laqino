@@ -284,6 +284,43 @@ class LaqinoApi {
     return r is Map && r['enabled'] == true;
   }
 
+  // ---- الدايرة (community.py). كل المسارات 404 لو community_enabled مقفول
+  // ما عدا /community/status. الأخطاء بتطلع ApiError برسالة عربي من السيرفر.
+  Future<Map> circleJoin(String code, String nickname, {String? gender}) async =>
+      (await _call('POST', '/community/join', {'code': code, 'nickname': nickname, if (gender != null) 'gender': gender})) as Map;
+  Future<Map> circleMe() async => (await _call('GET', '/community/me')) as Map;
+  Future<List> circleAreas() async => (await _call('GET', '/community/areas')) as List;
+  Future<List> circleTemplates() async => (await _call('GET', '/community/templates')) as List;
+  Future<List> circleRequests({bool mine = false, String? category, int? page}) async {
+    final q = <String>[if (mine) 'mine=1', if (category != null) 'category=${Uri.encodeQueryComponent(category)}', if (page != null) 'page=$page'];
+    final r = await _call('GET', '/community/requests${q.isEmpty ? '' : '?${q.join('&')}'}');
+    return r is List ? r : ((r as Map)['items'] as List? ?? const []);
+  }
+  Future<Map> circleRequest(int id) async => (await _call('GET', '/community/requests/$id')) as Map;
+  Future<Map> circleCreateRequest(Map body) async => (await _call('POST', '/community/requests', body)) as Map;
+  Future<void> circleAsk(int id, String text) => _call('POST', '/community/requests/$id/ask', {'body': text});
+  Future<void> circleReply(int id, String text) => _call('POST', '/community/requests/$id/reply', {'body': text});
+  Future<Map> circleAccept(int id) async => (await _call('POST', '/community/requests/$id/accept', {})) as Map;
+  Future<Map> circleCode(int id) async => (await _call('POST', '/community/requests/$id/code', {})) as Map;
+  Future<Map> circleRegenCode(int id) async => (await _call('POST', '/community/requests/$id/code/regenerate', {})) as Map;
+  Future<Map> circleDeliver(int id, String code) async => (await _call('POST', '/community/requests/$id/deliver', {'code': code})) as Map;
+  Future<Map> circleConfirm(int id) async => (await _call('POST', '/community/requests/$id/confirm', {})) as Map;
+  Future<Map> circleCancel(int id) async => (await _call('POST', '/community/requests/$id/cancel', {})) as Map;
+  Future<Map> circleReport(int id, String reason, String body) async =>
+      (await _call('POST', '/community/requests/$id/report', {'reason': reason, 'body': body})) as Map;
+  Future<Map> circleTrust() async => (await _call('GET', '/community/trust')) as Map;
+  Future<List> circlePenalties() async => (await _call('GET', '/community/penalties/mine')) as List;
+  Future<Map> circleAppeal(int penaltyId, String body) async => (await _call('POST', '/community/penalties/$penaltyId/appeal', {'body': body})) as Map;
+  Future<List> circleAppeals() async => (await _call('GET', '/community/appeals/mine')) as List;
+  Future<List> circleReports() async => (await _call('GET', '/community/reports/mine')) as List;
+  /// Uploads one ID image (base64) and returns the one-time token.
+  Future<String> circleUploadIdImage(String base64Data) async =>
+      '${((await _call('POST', '/community/id-docs-upload', {'data': base64Data})) as Map)['token']}';
+  Future<Map> circleSubmitIdDocs(String front, String back, String selfie) async =>
+      (await _call('POST', '/community/id-docs', {'id_front_token': front, 'id_back_token': back, 'selfie_token': selfie})) as Map;
+  Future<List> circleInvites() async => (await _call('GET', '/community/invites')) as List;
+  Future<Map> circleCreateInvite() async => (await _call('POST', '/community/invites', {})) as Map;
+
   // ---- in-app buyer<->seller chat (chat.py). No WebSocket: poll GET /chats/<id>?after=
   Future<int> openListingChat(int listingId) async =>
       ((await _call('POST', '/listings/$listingId/chat', {})) as Map)['thread_id'] as int;

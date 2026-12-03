@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../live.dart';
 import '../../page.dart';
+import 'new_request_live.dart';
 import '../../theme.dart';
 
 /// Circle a9 — new request (demo only, not wired in yet).
@@ -39,6 +41,7 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (live.active) return const NewCircleRequestLive();
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

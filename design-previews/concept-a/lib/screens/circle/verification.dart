@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:image_picker/image_picker.dart';
+import '../../live.dart';
 import '../../theme.dart';
+import 'circle_live.dart';
 
 /// شاشة التحقق بالهوية — دائرة الجيران (تجريبي).
 /// توضح ليه التحقق مطلوب، وتعرض واجهة كل حالة من حالات التحقق،
@@ -25,6 +29,46 @@ class _VerificationScreenState extends State<VerificationScreen> {
 
   /// a11: 3 مرفوعات بدل مستند واحد — وش + ضهر + سيلفي (تجريبي).
   final _picked = <String>{};
+  final _tokens = <String, String>{};
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (live.active) _loadStatus();
+  }
+
+  Future<void> _loadStatus() async {
+    try {
+      final me = await live.client.circleMe();
+      final st = switch ('${me['id_status']}') {
+        'pending' => _VerificationState.pending,
+        'approved' => _VerificationState.accepted,
+        'rejected' => _VerificationState.rejected,
+        'retry' => _VerificationState.retry,
+        _ => _VerificationState.none,
+      };
+      if (mounted) setState(() => _state = st);
+    } catch (e) {
+      if (mounted) showAppSnack(context, circleErr(e));
+    }
+  }
+
+  Future<void> _pickLive(String key) async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
+    if (x == null || !mounted) return;
+    setState(() => _busy = true);
+    final tok = await circleRun(context, () async => live.client.circleUploadIdImage(base64Encode(await x.readAsBytes())));
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (tok != null) { _picked.add(key); _tokens[key] = tok; }
+    });
+    if (_tokens.length == 3) {
+      final r = await circleRun(context, () => live.client.circleSubmitIdDocs(_tokens['front']!, _tokens['back']!, _tokens['selfie']!));
+      if (r != null) _loadStatus();
+    }
+  }
 
   static const _stateLabels = {
     _VerificationState.none: 'مطلوب التحقق',
@@ -101,7 +145,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
             const SizedBox(height: 20),
             const SectionHeader(title: 'حالة التحقق'),
             const SizedBox(height: 12),
-            Wrap(
+            if (!live.active) Wrap(
               spacing: 8,
               runSpacing: 8,
               children: _VerificationState.values.map((s) {
@@ -135,7 +179,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   Text('بطاقة الرقم القومي + سيلفي', style: titleSm),
                   const SizedBox(height: 4),
                   Text(
-                    '3 صور واضحة — دي نسخة تجريبية، مفيش رفع فعلي.',
+                    live.active ? '3 صور واضحة: وش وضهر البطاقة وسيلفي.' : '3 صور واضحة — دي نسخة تجريبية، مفيش رفع فعلي.',
                     style: caption,
                   ),
                   const SizedBox(height: 12),
@@ -274,7 +318,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
           height: 48,
           width: double.infinity,
           child: FilledButton(
-            onPressed: () => setState(() => _picked.add(key)),
+            onPressed: _busy ? null : () => live.active ? _pickLive(key) : setState(() => _picked.add(key)),
             style: FilledButton.styleFrom(
               backgroundColor:
                   picked ? AppColors.green : AppColors.orange,
@@ -284,7 +328,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               ),
             ),
             child: Text(
-              picked ? 'تم الاختيار (تجريبي)' : 'ارفع صورة (تجريبي)',
+              picked ? (live.active ? 'تم الرفع' : 'تم الاختيار (تجريبي)') : (live.active ? 'ارفع صورة' : 'ارفع صورة (تجريبي)'),
               style: t(14, weight: FontWeight.w800, color: Colors.white),
             ),
           ),
@@ -299,6 +343,16 @@ class _VerificationScreenState extends State<VerificationScreen> {
     required String title,
     required String body,
   }) {
+    if (live.active) {
+      body = switch (_state) {
+        _VerificationState.none => 'ارفع وش البطاقة وضهرها وسيلفي عشان نراجعهم.',
+        _VerificationState.pending => 'فريق لاقينو بيراجع الصور، وهنبلغك لما يخلص.',
+        _VerificationState.accepted => 'أنت موثّق. العلامة ظاهرة لجيران دائرتك.',
+        _VerificationState.rejected => 'اترفض الطلب. ارفع صور أوضح وحاول تاني.',
+        _VerificationState.retry => 'ارفع التلات صور تاني: وش وضهر وسيلفي.',
+        _ => body,
+      };
+    }
     return AppCard(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

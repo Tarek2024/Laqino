@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../../live.dart';
 import '../../page.dart';
+import 'circle_live.dart';
 import '../../theme.dart';
 import 'invite.dart';
 import 'members.dart';
@@ -19,7 +22,9 @@ class _DemoRequest {
   final int price;
   final String time;
   final String status;
+  final int? id;
   const _DemoRequest({
+    this.id,
     required this.title,
     required this.neighbour,
     required this.category,
@@ -101,6 +106,48 @@ class CircleHomePage extends StatefulWidget {
 
 class _CircleHomePageState extends State<CircleHomePage> {
   int _tab = 0; // 0 = requests, 1 = news
+  bool _loading = false;
+  bool _needJoin = false;
+  String? _error;
+  Map? _me;
+  List<_DemoRequest> _live = [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (live.active) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+      _needJoin = false;
+    });
+    try {
+      _me = await live.client.circleMe();
+      final items = await live.client.circleRequests();
+      _live = [
+        for (final r in items.cast<Map>())
+          _DemoRequest(
+            id: r['id'] as int?,
+            title: '${r['title'] ?? ''}',
+            neighbour: '${r['nickname'] ?? ''}',
+            category: '${r['category'] ?? ''}',
+            price: ((r['budget'] ?? 0) as num).toInt(),
+            time: circleAgo(r['created_at'] as int?),
+            status: circleStatusAr('${r['status']}'),
+          )
+      ];
+    } catch (e) {
+      if (e is api.ApiError && e.status == 403 && _me == null) {
+        _needJoin = true;
+      } else {
+        _error = circleErr(e);
+      }
+    }
+    if (mounted) setState(() => _loading = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,21 +155,25 @@ class _CircleHomePageState extends State<CircleHomePage> {
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const PageHeader(
+          PageHeader(
             title: 'الدايرة',
-            subtitle: 'مركز الرياض — كفر الشيخ',
+            subtitle: live.active ? null : 'مركز الرياض — كفر الشيخ',
             action: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 StatPill(
                     icon: Icons.shield_outlined,
-                    value: '120',
+                    value: live.active ? '${_me?['trust'] ?? 0}' : '120',
                     color: AppColors.green),
-                SizedBox(width: 8),
-                DemoBadge(),
+                const SizedBox(width: 8),
+                const DemoBadge(),
               ],
             ),
           ),
+          if (live.active && _loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+          if (live.active && _needJoin) Padding(padding: const EdgeInsets.all(16), child: CircleJoinForm(onJoined: _load)),
+          if (live.active && _error != null) Padding(padding: const EdgeInsets.all(16), child: Column(children: [Text(_error!, style: t(13, color: AppColors.muted)), const SizedBox(height: 8), TonalButton(label: 'جرّب تاني', onTap: _load)])),
+          if (!live.active || (_me != null && !_loading))
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -138,7 +189,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('مستواك: جدع — 120 نقطة ثقة',
+                            Text(live.active ? 'مستواك: ${_me?['title'] ?? ''} — ${_me?['trust'] ?? 0} نقطة ثقة' : 'مستواك: جدع — 120 نقطة ثقة',
                                 style: titleSm),
                             const SizedBox(height: 2),
                             Text(
@@ -213,22 +264,29 @@ class _CircleHomePageState extends State<CircleHomePage> {
                   OrangeButton(
                     label: 'طلب جديد',
                     icon: Icons.add_outlined,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                          builder: (_) => const NewCircleRequestPage()),
-                    ),
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const NewCircleRequestPage()),
+                      );
+                      if (live.active) _load();
+                    },
                   ),
                   const SizedBox(height: 16),
                   const SectionHeader(title: 'طلبات الجيران'),
                   const SizedBox(height: 12),
-                  for (final r in _demoRequests) ...[
+                  if (live.active && _live.isEmpty)
+                    Text('مفيش طلبات دلوقتي', style: t(13, color: AppColors.muted)),
+                  for (final r in (live.active ? _live : _demoRequests)) ...[
                     _requestCard(r),
                     const SizedBox(height: 10),
                   ],
                 ] else ...[
                   const SectionHeader(title: 'أخبار المنطقة'),
                   const SizedBox(height: 12),
-                  for (final n in _demoNews) ...[
+                  if (live.active)
+                    Text('مفيش أخبار للمنطقة دلوقتي', style: t(13, color: AppColors.muted)),
+                  for (final n in (live.active ? const <_DemoNews>[] : _demoNews)) ...[
                     _newsCard(n),
                     const SizedBox(height: 10),
                   ],
@@ -308,8 +366,11 @@ class _CircleHomePageState extends State<CircleHomePage> {
     // Demo note: every card opens the same demo detail screen (the
     // detail page shows the first demo request's data).
     return AppCard(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => const CircleRequestDetailPage())),
+      onTap: () async {
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => CircleRequestDetailPage(requestId: r.id)));
+        if (live.active) _load();
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

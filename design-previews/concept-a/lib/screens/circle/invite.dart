@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../live.dart';
 import '../../page.dart';
+import 'circle_live.dart';
 import '../../theme.dart';
 import 'circle_home.dart';
 
@@ -84,6 +86,11 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
         _state = _InviteState.idle;
         return;
       }
+      if (live.active) {
+        _state = _InviteState.idle;
+        _joinLive(code, nick);
+        return;
+      }
       // Demo 409 errors, triggered by the nickname (no API call).
       if (nick == 'أحمد') {
         _state = _InviteState.nickTaken;
@@ -103,6 +110,15 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
         _state = _InviteState.wrong;
       }
     });
+  }
+
+  Future<void> _joinLive(String code, String nick) async {
+    try {
+      await live.client.circleJoin(code, nick, gender: _gender == 'أنثى' ? 'f' : 'm');
+      if (mounted) setState(() => _state = _InviteState.ok);
+    } catch (e) {
+      if (mounted) setState(() => _formError = circleErr(e));
+    }
   }
 
   @override

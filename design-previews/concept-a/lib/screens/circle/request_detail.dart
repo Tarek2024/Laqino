@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../page.dart';
 import '../../theme.dart';
+import '../../live.dart';
 import 'delivery_code.dart';
+import 'request_detail_live.dart';
 
 /// Circle a9 — request details + neighbours' replies (demo only).
 /// Demo data inline; no API calls. Viewed as the request owner, who
@@ -42,7 +44,8 @@ const _reportReasons = [
 ];
 
 class CircleRequestDetailPage extends StatefulWidget {
-  const CircleRequestDetailPage({super.key});
+  final int? requestId;
+  const CircleRequestDetailPage({super.key, this.requestId});
 
   @override
   State<CircleRequestDetailPage> createState() =>
@@ -142,6 +145,9 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (live.active && widget.requestId != null) {
+      return CircleRequestLivePage(requestId: widget.requestId!);
+    }
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

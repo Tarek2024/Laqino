@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../live.dart';
 import '../../theme.dart';
+import 'circle_live.dart';
 
 /// شاشة الأعضاء والدعوات — دائرة الجيران (تجريبي).
 /// قائمة أعضاء الدائرة، عدد الدعوات المتاحة، وزر "ادعُ جار" مع كود الدعوة.
@@ -13,6 +15,34 @@ class MembersScreen extends StatefulWidget {
 
 class _MembersScreenState extends State<MembersScreen> {
   bool _codeShown = false;
+  String? _liveCode;
+  int _invitesLeft = 3;
+  List<Map> _invites = [];
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (live.active) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final me = await live.client.circleMe();
+      final inv = await live.client.circleInvites();
+      if (mounted) setState(() { _invitesLeft = ((me['invites_left'] ?? 0) as num).toInt(); _invites = inv.cast<Map>(); _error = null; });
+    } catch (e) {
+      if (mounted) setState(() => _error = circleErr(e));
+    }
+  }
+
+  Future<void> _createInvite() async {
+    final r = await circleRun(context, () => live.client.circleCreateInvite());
+    if (r != null && mounted) {
+      setState(() { _liveCode = '${r['code']}'; _codeShown = true; });
+      _load();
+    }
+  }
 
   static const _members = [
     ('أحمد محمد', 'مدينة نصر', 120),
@@ -55,7 +85,7 @@ class _MembersScreenState extends State<MembersScreen> {
                     children: [
                       Text('الأعضاء والدعوات', style: titleSm),
                       const SizedBox(height: 2),
-                      Text('دائرة مدينة نصر — 6 أعضاء', style: caption),
+                      Text(live.active ? 'دعواتك' : 'دائرة مدينة نصر — 6 أعضاء', style: caption),
                     ],
                   ),
                 ),
@@ -83,7 +113,7 @@ class _MembersScreenState extends State<MembersScreen> {
                   Column(
                     children: [
                       Text(
-                        '3',
+                        live.active ? '$_invitesLeft' : '3',
                         style: t(
                           28,
                           weight: FontWeight.w900,
@@ -116,7 +146,7 @@ class _MembersScreenState extends State<MembersScreen> {
               height: 52,
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: () => setState(() => _codeShown = true),
+                onPressed: () => live.active ? _createInvite() : setState(() => _codeShown = true),
                 icon: const Icon(Icons.person_add_alt_outlined, size: 20),
                 label: Text(
                   'ادعُ جار',
@@ -143,7 +173,8 @@ class _MembersScreenState extends State<MembersScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            '4F2A9C71',
+                            live.active ? (_liveCode ?? '') : '4F2A9C71',
+                            key: const Key('circle_invite_code'),
                             style: t(
                               18,
                               weight: FontWeight.w900,
@@ -155,8 +186,8 @@ class _MembersScreenState extends State<MembersScreen> {
                           height: 38,
                           child: FilledButton(
                             onPressed: () async {
-                              await Clipboard.setData(const ClipboardData(
-                                  text: '4F2A9C71'));
+                              await Clipboard.setData(ClipboardData(
+                                  text: live.active ? (_liveCode ?? '') : '4F2A9C71'));
                               if (context.mounted) {
                                 showAppSnack(context, 'الكود اتنسخ');
                               }
@@ -190,9 +221,20 @@ class _MembersScreenState extends State<MembersScreen> {
               ),
             ],
             const SizedBox(height: 20),
-            const SectionHeader(title: 'أعضاء الدائرة'),
+            SectionHeader(title: live.active ? 'دعواتك اللي عملتها' : 'أعضاء الدائرة'),
             const SizedBox(height: 12),
-            ..._members.map(
+            if (live.active && _error != null) Text(_error!, style: t(13, color: AppColors.muted)),
+            if (live.active && _invites.isEmpty && _error == null) Text('لسه ما عملتش دعوات', style: t(13, color: AppColors.muted)),
+            if (live.active)
+              for (final i in _invites)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AppCard(child: Row(children: [
+                    Expanded(child: Text('${i['code']}', style: titleSm)),
+                    Text(i['status'] == 'used' ? 'اتستخدمت${i['used_by_nickname'] != null ? ' (${i['used_by_nickname']})' : ''}' : 'متاحة', style: caption),
+                  ])),
+                ),
+            ...(live.active ? const <(String, String, int)>[] : _members).map(
               (m) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: AppCard(

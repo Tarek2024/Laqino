@@ -1,10 +1,47 @@
 import 'package:flutter/material.dart';
+import '../../live.dart';
 import '../../theme.dart';
+import 'circle_live.dart';
 
 /// شاشة نقاط الثقة — دائرة الجيران (تجريبي).
 /// إجمالي النقاط مع سجل بالسبب والتاريخ والزيادة أو الخصم.
-class TrustPointsScreen extends StatelessWidget {
+class TrustPointsScreen extends StatefulWidget {
   const TrustPointsScreen({super.key});
+  @override
+  State<TrustPointsScreen> createState() => _TrustPointsScreenState();
+}
+
+class _TrustPointsScreenState extends State<TrustPointsScreen> {
+  int _total = 245;
+  List<(String, String, int, bool)> _events = _log;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (live.active) {
+      _total = 0;
+      _events = [];
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await live.client.circleTrust();
+      final ev = ((r['events'] as List?) ?? const []).cast<Map>();
+      final list = <(String, String, int, bool)>[];
+      for (final e in ev) {
+        final d = ((e['delta'] ?? 0) as num).toInt();
+        final ts = e['created_at'];
+        final dt = ts is int ? DateTime.fromMillisecondsSinceEpoch(ts * 1000) : null;
+        list.add(('${e['reason'] ?? ''}', dt == null ? '' : '${dt.day}/${dt.month}/${dt.year}', d.abs(), d >= 0));
+      }
+      if (mounted) setState(() { _total = ((r['total'] ?? 0) as num).toInt(); _events = list; _error = null; });
+    } catch (e) {
+      if (mounted) setState(() => _error = circleErr(e));
+    }
+  }
 
   static const _log = [
     ('شاركت في حملة نظافة الحي', '28/11/2026', 30, true),
@@ -26,10 +63,10 @@ class TrustPointsScreen extends StatelessWidget {
   ];
 
   /// لقب الرصيد الحالي (245 نقطة → سَنَد).
-  static String get _currentTitle {
+  String get _currentTitle {
     var title = _titles.first.$1;
     for (final t in _titles) {
-      if (245 >= t.$2) title = t.$1;
+      if (_total >= t.$2) title = t.$1;
     }
     return title;
   }
@@ -102,7 +139,7 @@ class TrustPointsScreen extends StatelessWidget {
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       Text(
-                        '245',
+                        '$_total',
                         style: t(
                           36,
                           weight: FontWeight.w900,
@@ -121,7 +158,8 @@ class TrustPointsScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text(
+                  if (live.active && _error != null) Text(_error!, style: t(12, color: Colors.white70)),
+                  if (!live.active) Text(
                     'كسبت 320 نقطة • اتخصم 75 نقطة',
                     style: t(
                       12,
@@ -197,7 +235,9 @@ class TrustPointsScreen extends StatelessWidget {
             const SizedBox(height: 20),
             const SectionHeader(title: 'سجل النقاط'),
             const SizedBox(height: 12),
-            ..._log.map(
+            if (live.active && _events.isEmpty && _error == null)
+              Text('مفيش حركة نقاط لسه', style: t(13, color: AppColors.muted)),
+            ..._events.map(
               (e) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: AppCard(
