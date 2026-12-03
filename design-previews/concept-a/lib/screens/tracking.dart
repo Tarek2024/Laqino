@@ -245,10 +245,10 @@ class TrackingPage extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(DemoOrder.captainName, style: titleSm),
-                                Text('دليفري • موتوسيكل • 4.9',
+                                Text('دليفري • موتوسيكل',
                                     style: caption),
                                 const SizedBox(height: 2),
-                                Text('التوصيل خلال 20-25 دقيقة',
+                                Text('التوصيل بيتحدد بعد قبول المندوب',
                                     style: t(12,
                                         weight: FontWeight.w700,
                                         color: AppColors.green)),

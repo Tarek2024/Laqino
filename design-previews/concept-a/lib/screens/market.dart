@@ -837,15 +837,6 @@ class ProductPage extends StatelessWidget {
                                     ? ad.seller!
                                     : 'أحمد م. — بائع موثّق',
                                 style: titleSm),
-                            if (ad.seller == null)
-                              Row(
-                                children: [
-                                  const Icon(Icons.star_outlined,
-                                      size: 13, color: AppColors.amber),
-                                  Text(' 4.8 • 36 عملية ناجحة',
-                                      style: caption),
-                                ],
-                              ),
                           ],
                         ),
                       ),

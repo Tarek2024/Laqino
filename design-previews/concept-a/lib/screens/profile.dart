@@ -184,31 +184,6 @@ class _ProfileTabState extends State<ProfileTab> {
             )),
         ], // end demo notifications
         const SizedBox(height: 20),
-        // Campaigns (demo data: hidden in live mode)
-        if (!live.active) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SectionHeader(title: 'حملات وعروض'),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 110,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              _campaign('بيتزا كينج', 'أكل بيتي سخن • مدينة نصر',
-                  AppColors.orange, AppColors.orangeDark, Icons.local_pizza_outlined),
-              _campaign('سوق منطقتك', 'عربيات وملابس وموبايلات',
-                  AppColors.navy2, AppColors.navy, Icons.shopping_basket_outlined),
-              _campaign('صيدليتك', 'اطلب دواك من الصيدلية',
-                  const Color(0xFF00B15E), const Color(0xFF065F46),
-                  Icons.local_pharmacy_outlined),
-            ],
-          ),
-        ),
-        ], // end demo campaigns
-        const SizedBox(height: 20),
         // Settings
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -357,39 +332,6 @@ class _ProfileTabState extends State<ProfileTab> {
                 style: t(12, weight: FontWeight.w600, color: Colors.white70)),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _campaign(String big, String sub, Color from, Color to, IconData icon) {
-    return Container(
-      width: 240,
-      margin: const EdgeInsets.only(left: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-            colors: [from, to],
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(big,
-                    style: t(18, weight: FontWeight.w900, color: Colors.white)),
-                Text(sub,
-                    style: t(12,
-                        weight: FontWeight.w600, color: Colors.white)),
-              ],
-            ),
-          ),
-          Icon(icon, color: Colors.white.withValues(alpha: 0.4), size: 44),
-        ],
       ),
     );
   }

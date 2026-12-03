@@ -777,7 +777,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                                 ),
                               ),
                             ),
-                            Text('${p.area} • ${p.time}', style: caption),
+                            Text(p.area, style: caption),
                             const SizedBox(height: 4),
                             Row(
                               children: [

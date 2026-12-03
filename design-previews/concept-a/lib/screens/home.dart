@@ -15,7 +15,7 @@ import 'tracking.dart';
 /// Screen 2 — Home tab, rebuilt to the owner's reference:
 /// light header (location "القاهرة - مدينة نصر" + bell/cart circles),
 /// greeting "أهلاً بك، محمد", search bar with filter icon, photo banner
-/// PageView with dots, solid-color category tiles, "عروض اليوم" photo
+/// PageView with dots, solid-color category tiles, "الأكثر طلبًا" photo
 /// cards, nearest restaurants with real photos.
 class HomeTab extends StatefulWidget {
   final CartModel cart;
@@ -71,7 +71,7 @@ class _HomeTabState extends State<HomeTab> {
       'assets/img/pharmacy.jpg',
       'صيدليتك القريبة',
       'اطلب دواك من الصيدلية',
-      'شوف العروض',
+      'اطلب دواك',
       'pharmacy'
     ),
   ];
@@ -668,7 +668,7 @@ class _HomeTabState extends State<HomeTab> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SectionHeader(
-                title: live.active ? 'المطاعم' : 'عروض اليوم',
+                title: live.active ? 'المطاعم' : 'الأكثر طلبًا',
                 action: 'عرض الكل',
                 onAction: () => onGoToTab(1)),
           ),
