@@ -1,15 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../page.dart';
 import '../../theme.dart';
 import 'circle_home.dart';
 
-/// Circle a9 — invite-code screen (demo only, not wired in yet).
+/// Circle a9 + a11 — invite-code screen (demo only, not wired in yet).
 /// Demo data inline; no API calls. The circle endpoints shape has not
 /// arrived from Ahmed yet.
 ///
-/// Demo codes (shown on screen): 4821 joins, 7777 already a member,
-/// 5555 pending request, anything else is a wrong code.
-enum _InviteState { idle, wrong, member, pending, ok }
+/// a11: the invite code is 8 hex chars (maxLength 8). Demo codes
+/// (shown on screen): 4F2A9C71 joins, 77777777 already a member,
+/// 55555555 pending request, A1B2C3D4 already used, C0FFEE00 region
+/// closed (403), anything else is a wrong code.
+/// Demo nicknames: «أحمد» is taken (409), «سارة» is already a member
+/// (409). No API calls — these are demo error states only.
+enum _InviteState {
+  idle,
+  wrong,
+  member,
+  pending,
+  ok,
+  used,
+  regionClosed,
+  nickTaken,
+  nickMember,
+}
 
 class CircleInvitePage extends StatefulWidget {
   const CircleInvitePage({super.key});
@@ -20,25 +35,70 @@ class CircleInvitePage extends StatefulWidget {
 
 class _CircleInvitePageState extends State<CircleInvitePage> {
   final _codeCtl = TextEditingController();
+  final _nickCtl = TextEditingController();
+  String? _gender;
   _InviteState _state = _InviteState.idle;
+  String _formError = '';
 
   @override
   void dispose() {
     _codeCtl.dispose();
+    _nickCtl.dispose();
     super.dispose();
   }
 
+  /// Nickname rules (a11): 2–20 chars; no digits, no links, no «@».
+  String? _nickError(String nick) {
+    if (nick.length < 2 || nick.length > 20) {
+      return 'النِك لازم يكون من حرفين لـ 20 حرف.';
+    }
+    if (RegExp(r'[0-9٠-٩]').hasMatch(nick)) {
+      return 'النِك مينفعش فيه أرقام.';
+    }
+    if (nick.contains('@') ||
+        nick.toLowerCase().contains('http') ||
+        nick.toLowerCase().contains('www') ||
+        nick.contains('.')) {
+      return 'النِك مينفعش فيه روابط أو @.';
+    }
+    return null;
+  }
+
   void _checkCode() {
-    final code = _codeCtl.text.trim();
+    final code = _codeCtl.text.trim().toUpperCase();
+    final nick = _nickCtl.text.trim();
+    final nickErr = _nickError(nick);
     setState(() {
+      _formError = '';
+      if (nickErr != null) {
+        _state = _InviteState.idle;
+        _formError = nickErr;
+        return;
+      }
+      if (_gender == null) {
+        _state = _InviteState.idle;
+        _formError = 'اختار ذكر أو أنثى.';
+        return;
+      }
       if (code.isEmpty) {
         _state = _InviteState.idle;
-      } else if (code == '4821') {
+        return;
+      }
+      // Demo 409 errors, triggered by the nickname (no API call).
+      if (nick == 'أحمد') {
+        _state = _InviteState.nickTaken;
+      } else if (nick == 'سارة') {
+        _state = _InviteState.nickMember;
+      } else if (code == '4F2A9C71') {
         _state = _InviteState.ok;
-      } else if (code == '7777') {
+      } else if (code == '77777777') {
         _state = _InviteState.member;
-      } else if (code == '5555') {
+      } else if (code == '55555555') {
         _state = _InviteState.pending;
+      } else if (code == 'A1B2C3D4') {
+        _state = _InviteState.used;
+      } else if (code == 'C0FFEE00') {
+        _state = _InviteState.regionClosed;
       } else {
         _state = _InviteState.wrong;
       }
@@ -93,8 +153,46 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                 TextField(
                   controller: _codeCtl,
                   textCapitalization: TextCapitalization.characters,
+                  maxLength: 8,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                        RegExp(r'[0-9A-Fa-f]')),
+                  ],
                   decoration: InputDecoration(
                     hintText: 'اكتب كود الدعوة',
+                    hintStyle: t(14, color: AppColors.muted),
+                    counterText: '',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide:
+                            const BorderSide(color: AppColors.line)),
+                    enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide:
+                            const BorderSide(color: AppColors.line)),
+                    focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide:
+                            const BorderSide(color: AppColors.orange)),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text('الكود 8 حروف', style: caption),
+                const SizedBox(height: 8),
+                Text(
+                  'للتجربة: 4F2A9C71 يقبلك، 77777777 عضو بالفعل، 55555555 طلب معلّق، A1B2C3D4 مستخدم قبل كده، C0FFEE00 المنطقة مقفولة.',
+                  style: caption,
+                ),
+                const SizedBox(height: 16),
+                const SectionHeader(title: 'النِك نيم'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _nickCtl,
+                  maxLength: 20,
+                  decoration: InputDecoration(
+                    hintText: 'اختار نِك نيم من حرفين لـ 20 حرف',
                     hintStyle: t(14, color: AppColors.muted),
                     filled: true,
                     fillColor: Colors.white,
@@ -112,11 +210,26 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                             const BorderSide(color: AppColors.orange)),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'للتجربة: 4821 يقبلك، 7777 عضو بالفعل، 5555 طلب معلّق.',
-                  style: caption,
+                const SizedBox(height: 4),
+                Text('من غير أرقام أو روابط أو @.', style: caption),
+                const SizedBox(height: 16),
+                const SectionHeader(title: 'الجنس'),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _genderChip('ذكر'),
+                    const SizedBox(width: 10),
+                    _genderChip('أنثى'),
+                  ],
                 ),
+                if (_formError.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _formError,
+                    style: t(13,
+                        weight: FontWeight.w700, color: AppColors.red),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 OrangeButton(
                   label: 'ادخل الدايرة',
@@ -131,6 +244,38 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                     title: 'الكود غلط',
                     text:
                         'اتأكد من الكود وحاول تاني، أو اطلب كود جديد من حد من جيرانك.',
+                  ),
+                if (_state == _InviteState.used)
+                  _stateCard(
+                    icon: Icons.error_outlined,
+                    color: AppColors.red,
+                    title: 'الكود مستخدم قبل كده',
+                    text:
+                        'الكود ده اتستخدم قبل كده ومينفعش يتستخدم تاني. اطلب كود جديد من حد من جيرانك.',
+                  ),
+                if (_state == _InviteState.regionClosed)
+                  _stateCard(
+                    icon: Icons.lock_outlined,
+                    color: AppColors.red,
+                    title: 'المنطقة مقفولة',
+                    text:
+                        'الدايرة في المنطقة دي مقفولة دلوقتي ومش بتقبل أعضاء جدد. (خطأ 403 — تجريبي)',
+                  ),
+                if (_state == _InviteState.nickTaken)
+                  _stateCard(
+                    icon: Icons.error_outlined,
+                    color: AppColors.red,
+                    title: 'النِك محجوز',
+                    text:
+                        'النِك ده محجوز لجار تاني. جرّب نِك مختلف. (خطأ 409 — تجريبي)',
+                  ),
+                if (_state == _InviteState.nickMember)
+                  _stateCard(
+                    icon: Icons.check_circle_outlined,
+                    color: AppColors.green,
+                    title: 'إنت عضو بالفعل',
+                    text:
+                        'النِك ده مسجّل كعضو في الدايرة دي بالفعل، ومش محتاج كود تاني. (خطأ 409 — تجريبي)',
                   ),
                 if (_state == _InviteState.member) ...[
                   _stateCard(
@@ -175,6 +320,30 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _genderChip(String label) {
+    final selected = _gender == label;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => setState(() => _gender = label),
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.navy : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+                color: selected ? AppColors.navy : AppColors.line),
+          ),
+          child: Text(label,
+              style: t(14,
+                  weight: FontWeight.w800,
+                  color: selected ? Colors.white : AppColors.ink)),
+        ),
       ),
     );
   }

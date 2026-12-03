@@ -3,12 +3,15 @@ import 'package:flutter/services.dart';
 import '../../page.dart';
 import '../../theme.dart';
 
-/// Circle a9 — delivery code (demo only, not wired in yet).
+/// Circle a9 + a11 — delivery code (demo only, not wired in yet).
 /// Demo data inline; no API calls.
 ///
-/// The owner's code is 483920 (shown on screen for the demo).
-/// The recipient enters the code: correct → success, wrong → error
-/// with attempts left, 3 wrong tries → locked.
+/// a11: the delivery code is 4 digits (was 6). The owner's demo code
+/// is 4821 (shown on screen for the demo). The recipient enters the
+/// code: correct → success, wrong → error with attempts left,
+/// 3 wrong tries → locked. «جدّد الكود» regenerates a new demo code
+/// at most 3 times, with a remaining-count line. After a successful
+/// delivery the recipient confirms receipt within 72 hours.
 class CircleDeliveryCodePage extends StatefulWidget {
   const CircleDeliveryCodePage({super.key});
 
@@ -22,7 +25,17 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
   int _attemptsLeft = 3;
   bool _success = false;
   bool _wrong = false;
+  bool _receiptConfirmed = false;
 
+  /// Demo refresh codes (a11): «جدّد الكود» cycles through these.
+  static const _demoCodes = ['4821', '7391', '2058', '9146'];
+  int _codeIndex = 0;
+  int _refreshesUsed = 0;
+
+  static const _maxRefreshes = 3;
+
+  String get _currentCode => _demoCodes[_codeIndex];
+  int get _refreshesLeft => _maxRefreshes - _refreshesUsed;
   bool get _locked => _attemptsLeft <= 0;
 
   @override
@@ -34,7 +47,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
   void _confirm() {
     if (_locked || _success) return;
     final code = _codeCtl.text.trim();
-    if (code == '483920') {
+    if (code == _currentCode) {
       setState(() {
         _success = true;
         _wrong = false;
@@ -45,6 +58,17 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
         _wrong = true;
       });
     }
+  }
+
+  void _refreshCode() {
+    if (_refreshesUsed >= _maxRefreshes || _success) return;
+    setState(() {
+      _codeIndex = (_codeIndex + 1) % _demoCodes.length;
+      _refreshesUsed += 1;
+      _attemptsLeft = 3;
+      _wrong = false;
+      _codeCtl.clear();
+    });
   }
 
   @override
@@ -79,7 +103,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                               weight: FontWeight.w600,
                               color: Colors.white70)),
                       const SizedBox(height: 10),
-                      Text('483920',
+                      Text(_currentCode,
                           style: t(34,
                               weight: FontWeight.w900,
                               color: Colors.white)),
@@ -89,7 +113,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                         icon: Icons.copy_outlined,
                         onTap: () async {
                           await Clipboard.setData(
-                              const ClipboardData(text: '483920'));
+                              ClipboardData(text: _currentCode));
                           if (context.mounted) {
                             showAppSnack(context, 'الكود اتنسخ');
                           }
@@ -98,16 +122,39 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TonalButton(
+                        label: 'جدّد الكود',
+                        icon: Icons.refresh_outlined,
+                        onTap: (_refreshesUsed >= _maxRefreshes || _success)
+                            ? null
+                            : _refreshCode,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      _refreshesUsed >= _maxRefreshes
+                          ? 'خلصت مرات التجديد'
+                          : 'متبقي $_refreshesLeft',
+                      style: t(13,
+                          weight: FontWeight.w700,
+                          color: AppColors.muted),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 24),
                 const SectionHeader(title: 'إدخال الكود'),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _codeCtl,
                   keyboardType: TextInputType.number,
-                  maxLength: 6,
+                  maxLength: 4,
                   enabled: !_locked && !_success,
                   decoration: InputDecoration(
-                    hintText: 'اكتب كود التسليم (6 أرقام)',
+                    hintText: 'اكتب كود التسليم (4 أرقام)',
                     hintStyle: t(14, color: AppColors.muted),
                     counterText: '',
                     filled: true,
@@ -127,7 +174,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text('للتجربة: الكود الصح 483920.', style: caption),
+                Text('للتجربة: الكود الصح $_currentCode.', style: caption),
                 const SizedBox(height: 16),
                 OrangeButton(
                   label: 'تأكيد الاستلام',
@@ -151,13 +198,69 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                     text:
                         'حاولت 3 مرات بكود غلط. كلم أمين الدايرة عشان يساعدك.',
                   ),
-                if (_success)
+                if (_success) ...[
                   _stateCard(
                     icon: Icons.check_circle_outlined,
                     color: AppColors.green,
                     title: 'تم التسليم بنجاح',
                     text: 'الطلب اتقفل، ونقاط الثقة اتضافت للطرفين.',
                   ),
+                  const SizedBox(height: 12),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.fact_check_outlined,
+                                color: AppColors.orange),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text('تأكيد الاستلام',
+                                  style: titleSm),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'أكد إنك استلمت الطلب خلال 72 ساعة.',
+                          style: body,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'متبقي 48 ساعة على مهلة التأكيد.',
+                          style: t(13,
+                              weight: FontWeight.w700,
+                              color: AppColors.muted),
+                        ),
+                        const SizedBox(height: 12),
+                        if (_receiptConfirmed)
+                          Row(
+                            children: [
+                              const Icon(Icons.check_circle_outlined,
+                                  color: AppColors.green, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'أكدت الاستلام — شكرًا.',
+                                  style: t(13,
+                                      weight: FontWeight.w700,
+                                      color: AppColors.green),
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          OrangeButton(
+                            label: 'أكدت الاستلام',
+                            icon: Icons.check_outlined,
+                            onTap: () => setState(
+                                () => _receiptConfirmed = true),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

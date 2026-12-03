@@ -172,6 +172,13 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
                         'المخالفة بتخصم من نقاط الثقة، وتكرارها بيوقف حسابك في الدايرة.',
                         style: t(13, color: AppColors.ink),
                       ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'طلب واحد في اليوم — تقدر تنشر طلب واحد بس كل يوم.',
+                        style: t(13,
+                            weight: FontWeight.w800,
+                            color: AppColors.ink),
+                      ),
                     ],
                   ),
                 ),

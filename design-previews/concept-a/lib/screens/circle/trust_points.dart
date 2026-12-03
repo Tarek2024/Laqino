@@ -15,6 +15,25 @@ class TrustPointsScreen extends StatelessWidget {
     ('تأخرت في استلام طلب', '10/11/2026', 10, false),
   ];
 
+  /// a11: سلّم الألقاب — (اللقب، النقاط المطلوبة، حد الدعوات).
+  /// حد الدعوات من المواصفة: 2 / 5 / 10 / 10. عتبات ابن بلد وسَنَد
+  /// ديمو (100 و200 نقطة) لأن المواصفة حددت عتبة جدع بس (30 نقطة).
+  static const _titles = [
+    ('جار', 0, 2),
+    ('جدع', 30, 5),
+    ('ابن بلد', 100, 10),
+    ('سَنَد', 200, 10),
+  ];
+
+  /// لقب الرصيد الحالي (245 نقطة → سَنَد).
+  static String get _currentTitle {
+    var title = _titles.first.$1;
+    for (final t in _titles) {
+      if (245 >= t.$2) title = t.$1;
+    }
+    return title;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -112,6 +131,68 @@ class TrustPointsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 20),
+            const SectionHeader(title: 'سلّم الألقاب'),
+            const SizedBox(height: 4),
+            Text(
+              'بتترقى لجدع تلقائي عند 30 نقطة.',
+              style: t(13,
+                  weight: FontWeight.w700, color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            ..._titles.map(
+              (row) {
+                final isCurrent = row.$1 == _currentTitle;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AppCard(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: (isCurrent
+                                    ? AppColors.orange
+                                    : AppColors.navy)
+                                .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            Icons.emoji_events_outlined,
+                            color: isCurrent
+                                ? AppColors.orange
+                                : AppColors.navy,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                row.$1 +
+                                    (isCurrent ? ' • لقبك الحالي' : ''),
+                                style: titleSm,
+                              ),
+                              const SizedBox(height: 2),
+                              Text('من ${row.$2} نقطة', style: caption),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '${row.$3} دعوات',
+                          style: t(13,
+                              weight: FontWeight.w800,
+                              color: AppColors.orange),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 20),
             const SectionHeader(title: 'سجل النقاط'),

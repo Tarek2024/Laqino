@@ -30,6 +30,17 @@ const _demoReplies = [
   ),
 ];
 
+/// a11: 7 أسباب للبلاغ — سبب واحد بس في كل بلاغ (تجريبي).
+const _reportReasons = [
+  'محتوى غير لائق',
+  'طلب مخالف للقواعد',
+  'سلوك غير محترم',
+  'معلومات مضللة',
+  'طلب مكرر',
+  'إزعاج',
+  'سبب آخر',
+];
+
 class CircleRequestDetailPage extends StatefulWidget {
   const CircleRequestDetailPage({super.key});
 
@@ -42,6 +53,92 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
   String? _acceptedReply;
   bool _confirmClose = false;
   bool _closed = false;
+  bool _confirmCancel = false;
+  bool _cancelled = false;
+  String? _reportReason;
+  bool _reportSent = false;
+
+  /// a11: الإلغاء متاح قبل القبول بس — بعد القبول بيختفي.
+  bool get _accepted => _acceptedReply != null;
+
+  Future<void> _showReportSheet() async {
+    String? picked = _reportReason;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 16,
+                  right: 16,
+                  top: 16,
+                  bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 16,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.flag_outlined,
+                            color: AppColors.orange),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text('بلّغ عن الطلب', style: titleMd),
+                        ),
+                        const DemoBadge(),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('اختار سبب واحد بس.', style: caption),
+                    const SizedBox(height: 12),
+                    RadioGroup<String>(
+                      groupValue: picked,
+                      onChanged: (value) =>
+                          setSheetState(() => picked = value),
+                      child: Column(
+                        children: [
+                          for (final reason in _reportReasons)
+                            RadioListTile<String>(
+                              value: reason,
+                              title: Text(reason, style: t(14)),
+                              activeColor: AppColors.orange,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    OrangeButton(
+                      label: 'أرسل البلاغ',
+                      icon: Icons.send_outlined,
+                      onTap: picked == null
+                          ? null
+                          : () {
+                              setState(() {
+                                _reportReason = picked;
+                                _reportSent = true;
+                              });
+                              Navigator.of(sheetContext).pop();
+                              showAppSnack(context, 'تم إرسال البلاغ');
+                            },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +190,20 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
                   const SizedBox(height: 10),
                 ],
                 const SizedBox(height: 16),
-                if (_closed)
+                if (_cancelled)
+                  AppCard(
+                    child: Row(
+                      children: [
+                        const Icon(Icons.cancel_outlined,
+                            color: AppColors.muted),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text('الطلب اتلغى.', style: titleSm),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (_closed)
                   AppCard(
                     child: Row(
                       children: [
@@ -106,7 +216,7 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
                       ],
                     ),
                   )
-                else
+                else ...[
                   OrangeButton(
                     label: _confirmClose
                         ? 'متأكد؟ اضغط تاني للقفل'
@@ -121,6 +231,54 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
                       }
                     },
                   ),
+                  const SizedBox(height: 12),
+                  // a11: الإلغاء قبل القبول بس؛ بعده بيختفي مع سبب مكتوب.
+                  if (_accepted)
+                    Text(
+                      'مش هينفع تلغي بعد ما الجار قبل الطلب — كلم أمين الدايرة لو في مشكلة.',
+                      style: t(13,
+                          weight: FontWeight.w700,
+                          color: AppColors.muted),
+                    )
+                  else
+                    TonalButton(
+                      label: _confirmCancel
+                          ? 'متأكد؟ اضغط تاني للإلغاء'
+                          : 'إلغاء الطلب',
+                      icon: Icons.cancel_outlined,
+                      onTap: () {
+                        if (_confirmCancel) {
+                          setState(() => _cancelled = true);
+                        } else {
+                          setState(() => _confirmCancel = true);
+                        }
+                      },
+                    ),
+                ],
+                const SizedBox(height: 12),
+                TonalButton(
+                  label: 'بلّغ عن الطلب',
+                  icon: Icons.flag_outlined,
+                  onTap: _showReportSheet,
+                ),
+                if (_reportSent) ...[
+                  const SizedBox(height: 12),
+                  AppCard(
+                    child: Row(
+                      children: [
+                        const Icon(Icons.check_circle_outlined,
+                            color: AppColors.green),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'تم إرسال البلاغ — السبب: $_reportReason.',
+                            style: titleSm,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

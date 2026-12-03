@@ -11,17 +11,28 @@ class VerificationScreen extends StatefulWidget {
   State<VerificationScreen> createState() => _VerificationScreenState();
 }
 
-enum _VerificationState { notRequired, pending, accepted, rejected }
+enum _VerificationState {
+  none,
+  notRequired,
+  pending,
+  accepted,
+  rejected,
+  retry,
+}
 
 class _VerificationScreenState extends State<VerificationScreen> {
   _VerificationState _state = _VerificationState.pending;
-  bool _docPicked = false;
+
+  /// a11: 3 مرفوعات بدل مستند واحد — وش + ضهر + سيلفي (تجريبي).
+  final _picked = <String>{};
 
   static const _stateLabels = {
+    _VerificationState.none: 'مطلوب التحقق',
     _VerificationState.notRequired: 'غير مطلوب',
     _VerificationState.pending: 'قيد المراجعة',
     _VerificationState.accepted: 'مقبول',
     _VerificationState.rejected: 'مرفوض',
+    _VerificationState.retry: 'محتاج إعادة رفع',
   };
 
   @override
@@ -81,7 +92,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'بنطلب مستند واحد بس، وبياناتك مش بتتشارك مع أي جار.',
+                    'بنطلب 3 مرفوعات: وش البطاقة + ضهرها + سيلفي، وبياناتك مش بتتشارك مع أي جار.',
                     style: caption,
                   ),
                 ],
@@ -115,43 +126,28 @@ class _VerificationScreenState extends State<VerificationScreen> {
             const SizedBox(height: 12),
             _stateCard(),
             const SizedBox(height: 20),
-            const SectionHeader(title: 'ارفع مستندك'),
+            const SectionHeader(title: 'ارفع مستنداتك'),
             const SizedBox(height: 12),
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('بطاقة الرقم القومي أو رخصة القيادة', style: titleSm),
+                  Text('بطاقة الرقم القومي + سيلفي', style: titleSm),
                   const SizedBox(height: 4),
                   Text(
-                    'صورة واضحة للمستند من الأمام — دي نسخة تجريبية، مفيش رفع فعلي.',
+                    '3 صور واضحة — دي نسخة تجريبية، مفيش رفع فعلي.',
                     style: caption,
                   ),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: 52,
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: () => setState(() => _docPicked = true),
-                      icon: const Icon(Icons.upload_file_outlined, size: 20),
-                      label: Text(
-                        'ارفع مستند (تجريبي)',
-                        style: t(
-                          15,
-                          weight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.orange,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_docPicked) ...[
+                  _uploadSlot('front', 'وش البطاقة',
+                      'صورة واضحة لوش بطاقة الرقم القومي'),
+                  const SizedBox(height: 10),
+                  _uploadSlot('back', 'ضهر البطاقة',
+                      'صورة واضحة لضهر بطاقة الرقم القومي'),
+                  const SizedBox(height: 10),
+                  _uploadSlot('selfie', 'سيلفي',
+                      'صورة سيلفي ليك وانت ماسك البطاقة'),
+                  if (_picked.length == 3) ...[
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -163,7 +159,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'تم اختيار مستند تجريبي: بطاقة الرقم القومي — لم يتم الرفع فعليًا',
+                            'تم اختيار التلات صور (تجريبي) — لم يتم الرفع فعليًا',
                             style: t(
                               12,
                               weight: FontWeight.w700,
@@ -203,6 +199,14 @@ class _VerificationScreenState extends State<VerificationScreen> {
 
   Widget _stateCard() {
     switch (_state) {
+      case _VerificationState.none:
+        return _statusCard(
+          icon: Icons.verified_user_outlined,
+          color: AppColors.orange,
+          title: 'مطلوب التحقق',
+          body:
+              'لازم تتحقق بالهوية قبل ما تدعو جيران جدد أو تاخد طلبات. ارفع التلات صور تحت.',
+        );
       case _VerificationState.notRequired:
         return _statusCard(
           icon: Icons.info_outlined,
@@ -233,7 +237,60 @@ class _VerificationScreenState extends State<VerificationScreen> {
           title: 'اترفض الطلب',
           body: 'سبب الرفض: صورة المستند مش واضحة. ارفع صورة أوضح وحاول تاني.',
         );
+      case _VerificationState.retry:
+        return _statusCard(
+          icon: Icons.refresh_outlined,
+          color: AppColors.amber,
+          title: 'محتاج إعادة رفع',
+          body:
+              'الصور اللي رفعتها مش واضحة كفاية. ارفع التلات صور تاني: وش البطاقة + ضهرها + سيلفي.',
+        );
     }
+  }
+
+  /// a11: خانة رفع واحدة من التلاتة (وش / ضهر / سيلفي) — تجريبي.
+  Widget _uploadSlot(String key, String title, String hint) {
+    final picked = _picked.contains(key);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              picked
+                  ? Icons.check_circle_outlined
+                  : Icons.upload_file_outlined,
+              color: picked ? AppColors.green : AppColors.orange,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(title, style: titleSm)),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(hint, style: caption),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 48,
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: () => setState(() => _picked.add(key)),
+            style: FilledButton.styleFrom(
+              backgroundColor:
+                  picked ? AppColors.green : AppColors.orange,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              picked ? 'تم الاختيار (تجريبي)' : 'ارفع صورة (تجريبي)',
+              style: t(14, weight: FontWeight.w800, color: Colors.white),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _statusCard({

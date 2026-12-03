@@ -130,10 +130,18 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                     'فريق لاقينو بيراجع الاستئناف خلال 3 أيام.',
                     style: caption,
                   ),
+                  const SizedBox(height: 6),
+                  // a11: نافذة اعتراض 48 ساعة مع الوقت المتبقي (تجريبي).
+                  Text(
+                    'نافذة الاعتراض 48 ساعة — متبقي 32 ساعة.',
+                    style: t(13,
+                        weight: FontWeight.w800, color: AppColors.orange),
+                  ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _appealController,
                     maxLines: 4,
+                    enabled: !_appealSent,
                     style: t(14),
                     decoration: InputDecoration(
                       hintText: 'مثال: ألغيت الطلب لأن المحل كان مغلق...',
@@ -166,27 +174,32 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                     height: 52,
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed: () {
-                        if (_appealController.text.trim().isEmpty) {
-                          setState(
-                            () => _appealError = 'اكتب سبب الاستئناف الأول.',
-                          );
-                          return;
-                        }
-                        setState(() {
-                          _appealError = '';
-                          _appealSent = true;
-                        });
-                      },
+                      // a11: الاستئناف مرة واحدة بس — بعدها الزرار يتقفل.
+                      onPressed: _appealSent
+                          ? null
+                          : () {
+                              if (_appealController.text.trim().isEmpty) {
+                                setState(
+                                  () => _appealError =
+                                      'اكتب سبب الاستئناف الأول.',
+                                );
+                                return;
+                              }
+                              setState(() {
+                                _appealError = '';
+                                _appealSent = true;
+                              });
+                            },
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.orange,
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor: AppColors.muted,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       child: Text(
-                        'قدّم استئناف',
+                        _appealSent ? 'تم إرسال الاستئناف' : 'قدّم استئناف',
                         style: t(
                           15,
                           weight: FontWeight.w800,
@@ -195,6 +208,14 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                       ),
                     ),
                   ),
+                  if (_appealSent) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'قدمت استئناف مرة واحدة — مش هينفع تقدم تاني على نفس العقوبة.',
+                      style: t(12,
+                          weight: FontWeight.w700, color: AppColors.muted),
+                    ),
+                  ],
                   if (_appealSent) ...[
                     const SizedBox(height: 12),
                     Container(

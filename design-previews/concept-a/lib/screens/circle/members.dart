@@ -97,6 +97,21 @@ class _MembersScreenState extends State<MembersScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            // a11: حدود الدعوات حسب اللقب: جار 2 / جدع 5 / ابن بلد 10 / سَنَد 10.
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('حدود الدعوات حسب اللقب', style: titleSm),
+                  const SizedBox(height: 8),
+                  _inviteLimitRow('جار', 'دعوتان'),
+                  _inviteLimitRow('جدع', '5 دعوات'),
+                  _inviteLimitRow('ابن بلد', '10 دعوات'),
+                  _inviteLimitRow('سَنَد', '10 دعوات'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             SizedBox(
               height: 52,
               width: double.infinity,
@@ -128,7 +143,7 @@ class _MembersScreenState extends State<MembersScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'LAQINO-2026-4821',
+                            '4F2A9C71',
                             style: t(
                               18,
                               weight: FontWeight.w900,
@@ -141,7 +156,7 @@ class _MembersScreenState extends State<MembersScreen> {
                           child: FilledButton(
                             onPressed: () async {
                               await Clipboard.setData(const ClipboardData(
-                                  text: 'LAQINO-2026-4821'));
+                                  text: '4F2A9C71'));
                               if (context.mounted) {
                                 showAppSnack(context, 'الكود اتنسخ');
                               }
@@ -221,6 +236,20 @@ class _MembersScreenState extends State<MembersScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _inviteLimitRow(String title, String limit) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(child: Text(title, style: t(14))),
+          Text(limit,
+              style: t(13,
+                  weight: FontWeight.w800, color: AppColors.orange)),
+        ],
       ),
     );
   }
