@@ -23,9 +23,9 @@ call("POST", "/providers/apply", {"name_ar": "صيدلية معلقة", "region_
 c = sqlite3.connect(DB); c.execute("INSERT INTO regions(id,parent_id,level,slug,name_ar,is_active) VALUES(99,2,'markaz','eg-kfs-other','مركز آخر',1)"); c.commit(); c.close()
 call("POST", "/providers/apply", {"name_ar": "صيدلية بعيدة", "region_id": 99, "address": "y"}, ph3); call("POST", f"/admin/providers/{u3}/review", {"status": "approved"}, at)
 
-ok("products are hidden from customers by default (launch state)", call("GET", "/features")[1] == {"products": False} and call("GET", "/medical/products")[1] == {"items": [], "total": 0})
+ok("products are hidden from customers by default (launch state)", call("GET", "/features")[1] == {"products": False, "labs": True} and call("GET", "/medical/products")[1] == {"items": [], "total": 0})
 ok("features endpoint is admin-only and validates input", call("POST", "/admin/features", {"products": True}, cust)[0] == 403 and call("POST", "/admin/features", {"products": "yes"}, at)[0] == 400)
-ok("admin turns products on", call("POST", "/admin/features", {"products": True}, at)[1] == {"products": True} and call("GET", "/features")[1] == {"products": True})
+ok("admin turns products on", call("POST", "/admin/features", {"products": True}, at)[1].get("products") is True and call("GET", "/features")[1] == {"products": True, "labs": True})
 ok("no product categories exist before admin seeds them", call("GET", "/medical/product-categories")[1] == [])
 ok("seed endpoint is admin-only", call("POST", "/admin/products/seed-categories", {}, cust)[0] == 403)
 s, r = call("POST", "/admin/products/seed-categories", {}, at); ok("admin seeds 4 categories", s == 200 and r["created"] == 4)

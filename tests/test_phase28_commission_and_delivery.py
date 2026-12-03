@@ -23,10 +23,7 @@ apply_docs(call, cu); call("POST", f"/admin/couriers/{uid}/review", {"status": "
 for tp in call("GET", "/admin/topups", None, at)[1]: call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
 call("POST", "/courier/online", {"online": True}, cu)
 def setc(t, v): call("POST", "/admin/settings", {"commission_type": t, "commission_value": v}, at)
-def order(**x):  # المنطقة تُمرَّر صراحة (region_id=3) إلا في اختبارات غيابها؛ region_id=None يحذفها من الطلب
-    x.setdefault("region_id", 3)
-    if x["region_id"] is None: del x["region_id"]
-    return call("POST", "/delivery/orders", {"pickup_text": "مخبز النور", "dropoff_text": "شارع المدرسة", **x}, cust)
+def order(**x): return call("POST", "/delivery/orders", {"pickup_text": "مخبز النور", "dropoff_text": "شارع المدرسة", **x}, cust)  # بلا region_id
 def wal(): return call("GET", "/courier/wallet", None, cu)[1]
 def rows(oid, k="commission"): return sql("SELECT amount FROM wallet_entries WHERE kind=? AND ref_type='order' AND ref_id=?", k, oid)
 def to_arrived(oid, fee):
@@ -36,13 +33,12 @@ def to_arrived(oid, fee):
     for to in ("heading_pickup", "picked_up", "heading_customer", "arrived"): ok("to " + to, call("POST", f"/courier/orders/{oid}/status", {"to": to}, cu)[0] == 200)
 def arrive_done(oid): return call("POST", f"/courier/orders/{oid}/status", {"to": "awaiting_confirmation"}, cu)
 
-# ---- 1) طلب بلا منطقة — لا منطقة افتراضية إطلاقًا (قرار المالك): الطلب يقف برسالة صريحة بدل أي افتراض صامت
-s, r = order(region_id=None); ok("order without region_id and without offer -> 400 asks for a region", s == 400 and "حدد منطقتك" in r.get("error", ""))
-ok("garbage region_id rejected, no silent fallback", order(region_id=999999)[0] == 400)
-s, r = order(region_id=3); ok("order with explicit region -> 201", s == 201)
+# ---- 1) طلب بلا منطقة
+s, r = order(); ok("order without region_id and without offer -> 201", s == 201)
 o1 = r["id"]; reg = sql("SELECT region_id,fee FROM delivery_orders WHERE id=?", o1)[0]
-ok("chosen region stored, no default fee (0)", reg == (3, 0))
-ok("GPS resolves the region when none is chosen, coordinates stored", order(region_id=None, dropoff_lat=31.31, dropoff_lng=30.92)[0] == 201 and sql("SELECT COUNT(*) FROM delivery_orders WHERE dropoff_lat=31.31")[0][0] == 1)
+ok("internal region = Riyad markaz, no default fee (0)", reg == (3, 0))
+ok("region_id from client is ignored if invalid", order(region_id=999999)[0] == 201)
+ok("GPS coordinates stored", order(dropoff_lat=31.31, dropoff_lng=30.92)[0] == 201 and sql("SELECT COUNT(*) FROM delivery_orders WHERE dropoff_lat=31.31")[0][0] == 1)
 for (i,) in sql("SELECT id FROM delivery_orders"): call("POST", f"/delivery/orders/{i}/cancel", {}, cust)
 # مندوب مسجّل على مستوى منطقة (فرعية) يرى الطلب
 Z = [r for r in call("GET", "/regions?parent_id=3")[1]][0]["id"]

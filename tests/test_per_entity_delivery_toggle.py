@@ -1,6 +1,6 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
-# زر «اطلب دليفري/مندوب» لكل كيان (قرار المالك): delivery_enabled على providers و shops افتراضيًا مقفول،
-# الأدمن يفتحه لكل صيدلية/محل من /toggle، والمفتاح العام (provider_delivery_enabled/shop_delivery_enabled) يظل سيد الموقف.
+# زر «اطلب دليفري/مندوب» لكل كيان : delivery_enabled على providers و shops افتراضيًا مفتوح (سلوك الإنتاج: main ما فيهوش البوابة دي)،
+# الأدمن يقفله/يفتحه لكل صيدلية/محل من /toggle، والمفتاح العام (provider_delivery_enabled/shop_delivery_enabled) يظل سيد الموقف.
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
@@ -25,10 +25,13 @@ call("POST", "/admin/shops/%d/review" % S, {"status": "approved"}, at)
 call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at)
 call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0}, at)
 
-# الافتراضي مقفول لكل كيان رغم أن المفتاح العام مفعّل
-ok("pharmacy: global on but per-entity default closed -> GET enabled False", call("GET", "/provider/delivery-requests", None, ph)[1]["enabled"] is False)
+# الافتراضي مفتوح لكل كيان (سلوك الإنتاج)، والأدمن يقفله بالـtoggle
+ok("pharmacy: global on and per-entity default OPEN (production parity) -> GET enabled True", call("GET", "/provider/delivery-requests", None, ph)[1]["enabled"] is True)
+ok("shop: global on and per-entity default OPEN (production parity) -> GET enabled True", call("GET", f"/owner/shops/{S}/delivery-requests", None, own)[1]["enabled"] is True)
+call("POST", f"/admin/provider-delivery/{pid}/toggle", {"enabled": False}, at); call("POST", f"/admin/shop-delivery/{S}/toggle", {"enabled": False}, at)
+ok("pharmacy: closed by admin -> GET enabled False", call("GET", "/provider/delivery-requests", None, ph)[1]["enabled"] is False)
 ok("pharmacy: create blocked per-entity (403)", call("POST", "/provider/delivery-request", {}, ph)[0] == 403)
-ok("shop: global on but per-entity default closed -> GET enabled False", call("GET", f"/owner/shops/{S}/delivery-requests", None, own)[1]["enabled"] is False)
+ok("shop: closed by admin -> GET enabled False", call("GET", f"/owner/shops/{S}/delivery-requests", None, own)[1]["enabled"] is False)
 ok("shop: create blocked per-entity (403)", call("POST", f"/owner/shops/{S}/delivery-request", {}, own)[0] == 403)
 
 # صلاحيات وتحقق التوجل

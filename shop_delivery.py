@@ -62,7 +62,7 @@ def _note(c, uid, kind, title, body=None, link=None, oid=None):
 def install(c):
     """جدول الربط + إشعار المحل بطلب العميل. آمن للتكرار؛ يُستدعى بعد shops.install (الذي يعيد كتابة triggers ntf_shop_)."""
     c.executescript(SCHEMA)
-    try: c.execute("ALTER TABLE shops ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 1")  # زر «اطلب مندوب» لكل محل على حدة: مقفول افتراضيًا ويفتحه الأدمن (قرار المالك)
+    try: c.execute("ALTER TABLE shops ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 1")  # زر «اطلب مندوب» لكل محل على حدة: مفتوح افتراضيًا (سلوك الإنتاج) ويقدر الأدمن يقفله
     except sqlite3.OperationalError as e:
         if "duplicate column name" not in str(e).lower(): raise
     cols = {r[1] for r in c.execute("PRAGMA table_info(shop_delivery_links)")}  # م85 (phase-85): دورة المحل (new→accepted→ready) في أعمدة جديدة هنا فقط؛ حالات delivery_orders لا تتغيّر. ترحيل idempotent بلا حذف شيء
@@ -433,7 +433,7 @@ def handle(h, c, u, method, path, q):
         return ok({"status": "cancelled"})
     # POST delivery-request: ضغطة واحدة — بلا أجرة ولا تفاصيل؛ عنوان العميل اختياري (نفس منطق الصيدلية)
     if not on: return err(403, "طلب المندوب من المحل غير مفعّل حاليًا")
-    if not s["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لهذا المحل — راجع الإدارة لتفعيله")  # قرار المالك: التفعيل لكل محل على حدة
+    if not s["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لهذا المحل — راجع الإدارة لتفعيله")  # الأدمن يقدر يقفل الزر لكل محل على حدة (الافتراضي مفتوح)
     d = h.body(); rid = s["region_id"]
     if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)  # احتياطي الإنتاج
     if not rid: return err(400, "الدليفري غير متاح حاليًا — لا توجد منطقة مفعّلة، راجع الإدارة")
