@@ -1,8 +1,58 @@
 import 'package:flutter/material.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:url_launcher/url_launcher.dart';
 import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+
+/// a12 — market "contact seller": opens the seller's WhatsApp when the ad
+/// carries a phone number (wa.me/<phone>); otherwise says so plainly.
+/// No fake "opening WhatsApp" SnackBar — the button never pretends to
+/// have done something it did not.
+String _waDigits(String raw) {
+  var d = raw.replaceAll(RegExp(r'[^0-9]'), '');
+  if (d.startsWith('00')) d = d.substring(2);
+  if (d.startsWith('0')) d = '20${d.substring(1)}'; // Egyptian local -> intl
+  return d;
+}
+
+Future<void> _contactSeller(BuildContext context, MarketAd ad) async {
+  var phone = ad.phone;
+  // Live listing without a prefetched phone: reveal it on tap from the
+  // server's rate-limited contact route (same as the main app).
+  if ((phone == null || phone.isEmpty) && ad.listingId != null && live.active) {
+    try {
+      final c = await live.client.listingContact(ad.listingId!);
+      phone = '${c['phone'] ?? ''}';
+    } catch (e) {
+      if (context.mounted) {
+        showAppSnack(
+            context,
+            e is api.ApiError ? e.message : 'حصل خطأ في الاتصال — حاول تاني',
+            icon: Icons.chat_outlined);
+      }
+      return;
+    }
+  }
+  if (phone == null || phone.isEmpty) {
+    // No number on the ad: demo ads have none by design; a live listing
+    // has none either until the listing API returns a seller phone.
+    showAppSnack(
+      context,
+      ad.seller == null
+          ? 'ده إعلان تجريبي — رقم البائع مش موجود في الداتا التجريبية'
+          : 'رقم البائع مش متاح في الإعلان ده',
+      icon: Icons.chat_outlined,
+    );
+    return;
+  }
+  final opened = await launchUrl(Uri.parse('https://wa.me/${_waDigits(phone!)}'));
+  if (!opened && context.mounted) {
+    showAppSnack(context, 'مفيش واتساب متسطب على الجهاز',
+        icon: Icons.chat_outlined);
+  }
+}
 
 /// Screen 4a — Market tab: 2-column ad grid, Hero cards, filter sheet,
 /// skeleton loaders + pull-to-refresh.
@@ -211,8 +261,7 @@ class _MarketTabState extends State<MarketTab> {
                       height: 48,
                       onTap: () {
                         Navigator.of(sheetCtx).pop();
-                        showAppSnack(context, 'جاري فتح واتساب مع البائع...',
-                            icon: Icons.chat_outlined);
+                        _contactSeller(context, ad);
                       },
                     )
                   else
@@ -236,9 +285,7 @@ class _MarketTabState extends State<MarketTab> {
                           icon: Icons.chat_outlined,
                           onTap: () {
                             Navigator.of(sheetCtx).pop();
-                            showAppSnack(
-                                context, 'هيتوصل بواتساب البائع — تجريبي',
-                                icon: Icons.chat_outlined);
+                            _contactSeller(context, ad);
                           },
                         ),
                       ],
@@ -862,23 +909,12 @@ class ProductPage extends StatelessWidget {
                     Expanded(
                       // Live: market listings are sold by contacting
                       // the seller directly.
-                      child: ad.seller != null
-                          ? OrangeButton(
-                              label: 'تواصل مع البائع',
-                              icon: Icons.chat_outlined,
-                              color: AppColors.green,
-                              onTap: () => showAppSnack(
-                                  context, 'جاري فتح واتساب مع البائع...',
-                                  icon: Icons.chat_outlined),
-                            )
-                          : OrangeButton(
-                              label: 'تواصل مع البائع',
-                              icon: Icons.chat_outlined,
-                              color: AppColors.green,
-                              onTap: () => showAppSnack(
-                                  context, 'هيتوصل بواتساب البائع — تجريبي',
-                                  icon: Icons.chat_outlined),
-                            ),
+                      child: OrangeButton(
+                        label: 'تواصل مع البائع',
+                        icon: Icons.chat_outlined,
+                        color: AppColors.green,
+                        onTap: () => _contactSeller(context, ad),
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Material(

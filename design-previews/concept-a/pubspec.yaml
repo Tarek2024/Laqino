@@ -44,6 +44,9 @@ dependencies:
   # opens on the user's current location, falling back to the centre
   # of the selected region. No key, no account.
   geolocator: ^13.0.0
+  # a12: open the seller's WhatsApp from the market contact button
+  # (wa.me link via the system browser — no extra permissions).
+  url_launcher: ^6.3.0
   # join requests: ID photos for the courier application (gallery/camera
   # via the system pickers — no extra Android permissions needed).
   image_picker: ^1.1.2

@@ -83,8 +83,15 @@ class MarketAd {
   // Preview ads leave these null and use `area` instead.
   final String? seller;
   final String? desc;
+  // a12: seller's WhatsApp number for the market contact button
+  // (wa.me/<phone>). Null for demo ads — and for live listings until
+  // the listing API returns a seller phone (it does not yet).
+  final String? phone;
+  // a12: live listing id — lets the contact button reveal the
+  // seller's phone on tap via GET /api/listings/<id>/contact.
+  final int? listingId;
   const MarketAd(this.title, this.cat, this.price, this.area, this.icon,
-      this.from, this.to, {this.badge, this.photo, this.seller, this.desc});
+      this.from, this.to, {this.badge, this.photo, this.seller, this.desc, this.phone, this.listingId});
 }
 
 /// Server fields only (laqino_api contract): name, type, region, address,
