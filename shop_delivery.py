@@ -27,7 +27,7 @@ CREATE INDEX IF NOT EXISTS ix_sdl_shop ON shop_delivery_links(shop_id,kind,order
 
 
 def bind(push, push_stop, audit, count_sql, region_fee, commission_for, cust_limit, owner_push=None, customer_push=None, wallet_free=None, courier_push=None):
-    """يُستدعى من server.init: دفع الطلب للمناديب، إيقاف تكرار الدفع، سجل التدقيق، عدّ الطلبات المفتوحة، أجرة المنطقة، حساب العمولة، سقف طلبات العميل. لا منطقة افتراضية إطلاقًا (قرار المالك). wallet_free لفحص تغطية رصيد المندوب للعمولة عند قبول القاومة، وcourier_push لإيقاظ المندوب عند قاومة جديدة."""
+    """يُستدعى من server.init: دفع الطلب للمناديب، إيقاف تكرار الدفع، سجل التدقيق، عدّ الطلبات المفتوحة، أجرة المنطقة، حساب العمولة، سقف طلبات العميل. لا منطقة افتراضية إطلاقًا (قرار المالك). wallet_free غير مستخدم: قبول القاومة بلا حاجز رصيد. courier_push لإيقاظ المندوب عند قاومة جديدة."""
     _H.update(push=push, push_stop=push_stop, audit=audit, count_sql=count_sql, region_fee=region_fee, commission_for=commission_for, cust_limit=cust_limit, owner_push=owner_push, customer_push=customer_push, wallet_free=wallet_free, courier_push=courier_push)
 
 
@@ -363,7 +363,6 @@ def handle(h, c, u, method, path, q):
         if o["status"] != "assigned": c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
         if act == "accept":
             comm = _H["commission_for"](c, ctr["amount"], o["comm_type"], o["comm_value"])
-            if _H.get("wallet_free") and _H["wallet_free"](c, u["id"])[1] < comm: c.rollback(); return err(409, "رصيدك لا يغطي عمولة هذه الأجرة")
             if not c.execute("UPDATE delivery_orders SET fee=?,commission=?,fare_status='approved',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='proposed'", (ctr["amount"], comm, now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
             c.execute("UPDATE fare_counters SET status='accepted' WHERE id=?", (ctr["id"],))
             audit("shop.fare_counter_accept", str(oid), {"fee": ctr["amount"]})

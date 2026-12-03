@@ -1,6 +1,6 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
 # قاومة العميل على أجرة طلب المحل (shop_delivery.py، origin_type='shop_order'): مرآة test_cart_fare_counter.py بـ kind='delivery'
-# على نفس جدول fare_counters — قاومة على أجرة مقترحة، قبول المندوب = أجرة جديدة معتمدة + عمولة معاد حسابها + فحص wallet_free،
+# على نفس جدول fare_counters — قاومة على أجرة مقترحة، قبول المندوب = أجرة جديدة معتمدة + عمولة معاد حسابها بلا حاجز رصيد،
 # اعتذار المندوب = نفس تحرير رفض الأجرة في server.py، مهلة 10 دقائق، تزامن (قاومة واحدة pending لكل طلب).
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
@@ -32,12 +32,13 @@ st, uid1 = user("01091000001"); sid = call("POST", "/shops/apply", {"type_id": 1
 call("POST", "/admin/shops/%d/review" % sid, {"status": "approved"}, at); call("POST", "/owner/shops/%d/open" % sid, {}, st)
 item = call("POST", "/owner/shops/%d/items" % sid, {"name_ar": "وجبة", "price": 100}, st)[1]["id"]
 call("POST", "/admin/shop-delivery", {"enabled": True}, at)
-def new_proposed(rk):
+def new_proposed(rk, cour=None):
+    cour = cour or c1
     st, so = call("POST", f"/shops/{sid}/order", {"items": [{"item_id": item, "qty": 1}], "dropoff_text": "عمارة 5 شقة 3", "request_key": rk}, cust)
     assert st == 201, so
     oid = so["id"]
-    assert call("POST", f"/courier/orders/{oid}/accept", None, c1)[0] == 200
-    assert call("POST", f"/courier/orders/{oid}/fare", {"fee": 40}, c1)[0] == 200
+    assert call("POST", f"/courier/orders/{oid}/accept", None, cour)[0] == 200
+    assert call("POST", f"/courier/orders/{oid}/fare", {"fee": 40}, cour)[0] == 200
     return oid
 
 # ---- 1) القاومة على أجرة مقترحة
@@ -78,16 +79,18 @@ ok("courier accept after expiry: 404", call("POST", f"/shop-delivery/courier/{OI
 ok("counter expired lazily on read", call("GET", f"/shop-delivery/orders/{OID3}/counter", None, cust)[1]["counter"] is None and sql("SELECT status FROM fare_counters WHERE order_id=?", OID3)[0][0] == "expired")
 ok("original proposed fare still approvable after counter expiry", call("POST", f"/delivery/orders/{OID3}/fare/approve", {"fee": 40}, cust)[0] == 200)
 
-# ---- 5) رصيد المندوب لا يغطي العمولة (لقطة عمولة مرتفعة على الطلب نفسه — قبول الطلب ذاته يفحص الرصيد فلا يمكن ضبطها من الإعدادات قبل القبول)
+# ---- 5) قبول القاومة بلا حاجز رصيد: القبول يتم والعمولة تُحسب بنفس commission_for حتى لو wallet_free أقل منها (لقطة عمولة مرتفعة على الطلب نفسه)
 OID4 = new_proposed("rk-s4")
 sql("UPDATE delivery_orders SET comm_type='fixed',comm_value=500 WHERE id=?", OID4)
 ok("counter for wallet test", call("POST", f"/shop-delivery/orders/{OID4}/fare/counter", {"amount": 35}, cust)[0] == 201)
 s, r = call("POST", f"/shop-delivery/courier/{OID4}/counter/accept", None, c1)
-ok("courier with insufficient wallet_free refused", s == 409 and "رصيد" in r.get("error", ""))
-ok("counter stays pending after wallet refusal", call("GET", f"/shop-delivery/orders/{OID4}/counter", None, cust)[1]["counter"] is not None)
+ok("courier accepts counter despite low wallet_free", s == 200 and r.get("fare_status") == "approved")
+row = sql("SELECT fee,commission,fare_status FROM delivery_orders WHERE id=?", OID4)[0]
+ok("counter accept recomputes commission via commission_for", row == (35, 500, "approved"))
+ok("counter no longer pending after accept", call("GET", f"/shop-delivery/orders/{OID4}/counter", None, cust)[1]["counter"] is None)
 
 # ---- 6) تزامن: قاومتان في نفس اللحظة — واحدة تنجح فقط
-OID5 = new_proposed("rk-s5")
+OID5 = new_proposed("rk-s5", c2)  # c1 عليه عمولة 500 من اختبار الرصيد — قبول الطلبات العادي يفحص الرصيد، فنستخدم مندوبًا نظيفًا
 res = []
 def hit():
     res.append(call("POST", f"/shop-delivery/orders/{OID5}/fare/counter", {"amount": 31}, cust)[0])
