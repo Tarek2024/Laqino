@@ -1821,9 +1821,17 @@ class H(BaseHTTPRequestHandler):
                 c.commit(); order_update_push(o["customer_id"]); return self.send(200, {"status": to})
             if method == "POST" and path == "/api/admin/features":
                 self.need(u, "admin"); d = self.body()
-                if not isinstance(d.get("products"), bool): raise E(400, "قيمة غير صالحة")
-                c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("products_enabled", "1" if d["products"] else "0"))
-                audit(c, u["id"], "settings.products_enabled", None, {"products": d["products"]}); c.commit(); return self.send(200, {"products": d["products"]})
+                if "products" in d and not isinstance(d.get("products"), bool): raise E(400, "قيمة غير صالحة")
+                if "labs" in d and not isinstance(d.get("labs"), bool): raise E(400, "قيمة غير صالحة")
+                if "products" not in d and "labs" not in d: raise E(400, "لا يوجد ما يُحفظ")
+                if "products" in d:
+                    c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("products_enabled", "1" if d["products"] else "0"))
+                    audit(c, u["id"], "settings.products_enabled", None, {"products": d["products"]})
+                if "labs" in d:
+                    c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("labs_enabled", "1" if d["labs"] else "0"))
+                    audit(c, u["id"], "settings.labs_enabled", None, {"labs": d["labs"]})
+                c.commit(); r = c.execute("SELECT value FROM settings WHERE key='labs_enabled'").fetchone()
+                return self.send(200, {"products": bool(c.execute("SELECT 1 FROM settings WHERE key='products_enabled' AND value='1'").fetchone()), "labs": True if r is None else str(r[0]) == "1"})
 
             if path == "/api/home-campaigns" and method == "GET":
                 today = home_campaign_today().isoformat()
@@ -2876,6 +2884,9 @@ def rx_claim_worker(stop_event=None, interval=None, db_factory=None):
 
 if __name__ == "__main__":
     init(os.environ.get("LAQINO_ADMIN_PHONE"), os.environ.get("LAQINO_ADMIN_PASSWORD"))
+    if os.environ.get("LAQINO_WIPE_ON_BOOT") == "1":  # نشرة نظيفة لمرة واحدة: امسح كل البيانات ثم أزِل المتغير
+        import wipe_data
+        wipe_data.wipe(db(), uploads=UP, community_dir=os.environ.get("LAQINO_COMMUNITY_PRIVATE_DIR", os.environ.get("COMMUNITY_PRIVATE_DIR")))
     try: print("push resume: %d searching order(s) re-armed" % len(push_resume()))
     except Exception as e: print("push resume failed:", e, file=sys.stderr)
     threading.Thread(target=rx_claim_worker, name="rx-claim-deadlines", daemon=True).start()

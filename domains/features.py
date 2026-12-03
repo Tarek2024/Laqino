@@ -10,5 +10,7 @@ def handle(h, c, u, method, path, q):
     """True إن عالج الطلب."""
     if method != "GET" or path != "/api/features":
         return False
-    h.send(200, {"products": products.enabled(c)})
+    r = c.execute("SELECT value FROM settings WHERE key='labs_enabled'").fetchone()
+    labs = True if r is None else str(r[0]) == "1"  # المعامل قسم قائم في الإنتاج: الافتراضي ظاهر حتى مع قاعدة فارغة، وتخفيه الإدارة من الإعداد
+    h.send(200, {"products": products.enabled(c), "labs": labs})
     return True

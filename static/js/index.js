@@ -401,7 +401,7 @@ async function doctorProfile(){const o=$('dres');try{const x=await api('/doctors
 let FT={products:false},LON=false,rxm='home',rxNote='';
 window.openMedView=k=>{try{history.pushState({laqinoMedicalView:k},'','#medical-'+k)}catch(e){}window._medicalNavActive=true;window._doctorProfileId=null;window._labProfileId=null;mview=null;rxm='home';mt=k;go(4)};
 const MT=(k,ic,t,on)=>`<button role="tab" aria-selected="${on}" class="mt${on?' on':''}" onclick="openMedView('${k}')">${I3(ic)}<span>${t}</span></button>`;
-async function med(){try{[LON,FT]=await Promise.all([api('/labs?limit=1').then(r=>r.length>0,()=>false),api('/features').catch(()=>({products:false}))])}catch(e){}
+async function med(){try{FT=await api('/features').catch(()=>({products:false,labs:true}));LON=FT.labs!==false}catch(e){}
 if(mt=='lab'&&!LON)mt='rx';if((mt=='pr'||mt=='ph')&&!FT.products)mt='rx';
 const tabs=`<div class="mtabs" role="tablist" aria-label="أقسام الخدمات الطبية">${MT('rx','rx','الأدوية',mt=='rx')}${MT('dr','dr','الأطباء',mt=='dr')}${LON?MT('lab','lab','المعامل',mt=='lab'):''}${FT.products?MT('pr','prod','المنتجات',mt=='pr'||mt=='ph'):''}</div>`;
 const home=mt=='rx'&&!mview&&(rxm=='home'||rxChosen.length>0),body=mt=='dr'?(window._doctorProfileId?await doctorProfile():await docs()):mt=='lab'?(window._labProfileId?await labProfile():await labs()):mt=='ph'?await phpage():mt=='pr'?await prods():await medMain();
@@ -449,6 +449,7 @@ const rqInfo=(k,x)=>{const rs=x.responses||[],dl=rs.some(r=>r.delivery_order_id)
 if(k=='i'){if(dl)return{c:'b',t:'التوصيل جاي في الطريق'};if(x.status!='open')return{c:'g',t:x.status=='cancelled'?'ملغي':'مغلق',old:1};return av?{c:'o',t:'وصلك '+av.toLocaleString('ar-EG')+' رد'}:{c:'w',t:'بانتظار الصيدليات'}}
 if(dl)return{c:'b',t:'التوصيل جاي في الطريق'};if(x.status=='closed')return{c:'g',t:'مغلقة',old:1};if(x.stage=='completed')return{c:'o',t:'اكتمل — وصلك الرد الكامل'};return x.stage=='quoted'?{c:'o',t:'وصلك ردود'}:{c:'w',t:x.stage=='review'?'قيد مراجعة الإدارة':'بانتظار الصيدليات'}};
 async function myreq(){if(!T)return'';let a=[],b=[];try{[a,b]=await Promise.all([api('/medical/inquiries'),api('/medical/prescriptions')])}catch(e){return''}
+b=b.filter(x=>x.status==='closed'||x.kind==='item'); // الروشتات المفتوحة يغطيها قسم «ردود على روشتتك» أعلاه — لا تكرار؛ المغلقة تبقى في أرشيف «طلباتك»
 const it=[...a.map(x=>({k:'i',x})),...b.map(x=>({k:'r',x}))].map(o=>({...o,f:rqInfo(o.k,o.x)}));if(!it.length)return'';
 const ord={o:0,b:1,w:2,g:3};it.sort((p,q)=>ord[p.f.c]-ord[q.f.c]||q.x.id-p.x.id);
 const cd=o=>`<button class="rqc ${o.f.c}" onclick="mo('${o.k}',${+o.x.id})"><b>${o.k=='i'?esc(o.x.medicine_name):'روشتة #'+(+o.x.id)}</b><span>${esc(o.f.t)}</span></button>`;
