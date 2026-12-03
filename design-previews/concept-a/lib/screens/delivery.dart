@@ -49,6 +49,13 @@ class _DeliveryPageState extends State<DeliveryPage> {
 
   late LatLng _pin;
   double _zoom = 13;
+
+  // Rotation-locked map (user order, a6 fix 2): pinch/scroll zoom and
+  // pan only — no two-finger rotate. The pin is draggable: while a
+  // drag starts on the pin, map gestures are disabled so the map does
+  // not pan under the finger.
+  final GlobalKey _mapKey = GlobalKey();
+  bool _pinDragging = false;
   bool _manualAddress = false;
   bool _tilesFailed = false;
   bool _locating = true;
@@ -135,6 +142,16 @@ class _DeliveryPageState extends State<DeliveryPage> {
       _pin = p;
       if (!_manualAddress) _address.text = _coordsText(p);
     });
+  }
+
+  /// Drag the pin: the pin follows the finger (converted through the
+  /// map camera), matching what a tap at the same spot would set.
+  void _onPinDrag(PointerMoveEvent e) {
+    if (!_pinDragging) return;
+    final box = _mapKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final local = box.globalToLocal(e.position);
+    _setPin(_mapCtl.camera.screenOffsetToLatLng(local));
   }
 
   /// GPS button: a fresh location attempt; on failure the map stays
@@ -229,12 +246,21 @@ class _DeliveryPageState extends State<DeliveryPage> {
                             }),
                           )
                         : FlutterMap(
+                            key: _mapKey,
                             mapController: _mapCtl,
                             options: MapOptions(
                               initialCenter: _pin,
                               initialZoom: _zoom,
                               minZoom: 5,
                               maxZoom: 18,
+                              // North-up, always: every gesture except
+                              // rotate stays enabled (user order).
+                              interactionOptions: InteractionOptions(
+                                flags: _pinDragging
+                                    ? InteractiveFlag.none
+                                    : InteractiveFlag.all &
+                                        ~InteractiveFlag.rotate,
+                              ),
                               onTap: (_, point) => _setPin(point),
                             ),
                             children: [
@@ -257,7 +283,17 @@ class _DeliveryPageState extends State<DeliveryPage> {
                                     width: 48,
                                     height: 48,
                                     alignment: Alignment.topCenter,
-                                    child: const _MapPin(),
+                                    child: Listener(
+                                      behavior: HitTestBehavior.opaque,
+                                      onPointerDown: (_) => setState(
+                                          () => _pinDragging = true),
+                                      onPointerMove: _onPinDrag,
+                                      onPointerUp: (_) => setState(
+                                          () => _pinDragging = false),
+                                      onPointerCancel: (_) => setState(
+                                          () => _pinDragging = false),
+                                      child: const _MapPin(),
+                                    ),
                                   ),
                                 ],
                               ),
