@@ -980,3 +980,25 @@ body.app .laq-home-install-actions{display:flex;align-items:center;gap:6px}
 body.app .laq-home-install-link{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:7px 12px;border:0;border-radius:10px;background:#1457a6;color:#fff;text-decoration:none;font:700 .78rem var(--fb);white-space:nowrap}
 body.app .laq-home-install-close{display:grid;place-items:center;width:32px;min-width:32px;height:32px;min-height:32px;margin:0;padding:0;border:0;border-radius:9px;background:transparent;color:#718096;font-size:1.15rem}
 @media(max-width:360px){body.app .laq-home-install{gap:7px;padding:9px}body.app .laq-home-install-link{padding-inline:9px}}
+
+/* الإشعارات (حسابي + صفحة كاملة) */
+body.app .ntf-card{padding:12px 14px;margin:12px 0}
+body.app .ntf-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+body.app .ntf-hd b{font-size:1.05rem;font-weight:800;color:var(--navy)}
+body.app .ntf-all{background:none;border:0;color:var(--orange-d,#e85d00);font-weight:800;font-size:.9rem;padding:6px 4px;min-height:44px;cursor:pointer}
+body.app .ntf-row{display:flex;align-items:flex-start;gap:12px;width:100%;text-align:right;background:none;border:0;border-top:1px solid #eef2f8;padding:12px 2px;color:var(--ink);font:inherit;cursor:pointer}
+body.app .ntf-hd+div .ntf-row:first-child,body.app .ntf-list .ntf-row:first-child{border-top:0}
+body.app .ntf-ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--sky-bg);color:var(--navy)}
+body.app .ntf-ic.med{background:var(--teal-bg);color:var(--teal)}
+body.app .ntf-ic.ord,body.app .ntf-ic.lst,body.app .ntf-ic.gen{background:var(--sand-bg);color:var(--orange-d)}
+body.app .ntf-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+body.app .ntf-tx b{font-size:.95rem;font-weight:800}
+body.app .ntf-tx small{color:#6b7a90}
+body.app .ntf-row:not(.un) .ntf-tx b{font-weight:600}
+body.app .ntf-tm{flex:none;white-space:nowrap;unicode-bidi:isolate;display:flex;align-items:center;gap:6px;color:#6b7a90;font-size:.8rem}
+body.app .ntf-dot{width:8px;height:8px;border-radius:50%;background:var(--orange,#ff6b00);display:inline-block}
+body.app .ntf-none{color:#6b7a90;margin:6px 0}
+body.app .ntf-ph{display:flex;align-items:center;gap:8px}
+body.app .ntf-back{width:44px;height:44px;border:0;background:#fff;border-radius:14px;font-size:1.6rem;color:var(--navy);box-shadow:0 1px 2px #0f2a5c14}
+body.app .ntf-tools{margin:0 0 10px}
+body.app .ntf-list{padding:4px 14px}
