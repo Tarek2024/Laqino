@@ -124,6 +124,17 @@ call("GET", "/cart", None, cu2)
 ok("silent pharmacy times out; last live stop gone cancels the order", sqlv("SELECT stop_status FROM cart_rx_stops WHERE cart_order_id=?", O2)[0][0] == "rejected" and sqlv("SELECT status FROM cart_orders WHERE id=?", O2)[0][0] == "cancelled")
 ok("remove a reply from the cart", ADD(cu2, R3, P1["uid"])[0] == 200 and call("POST", "/cart/rx-reply/remove", {"prescription_id": R3, "provider_id": P1["uid"]}, cu2)[0] == 200 and call("GET", "/cart", None, cu2)[1]["rx_replies"] == [])
 
+# ---- 7) كريم: رد قديم ميدخلش السلة، ووقفات الطلب الملغي مختفية من قايمة الصيدلية
+sqlv("UPDATE prescription_responses SET updated_at=? WHERE prescription_id=? AND provider_id=?", int(time.time()) - 25*3600, R3, P1["uid"]); sqlv("UPDATE prescription_responses SET review='approved' WHERE prescription_id=? AND provider_id=?", R3, P1["uid"])  # تعديل updated_at بيطلّع الرد من الاعتماد (trigger) — بنرجّع approved عشان نعزل فحص القِدم
+r = ADD(cu2, R3, P1["uid"])
+ok("stale reply refused: refresh it from the pharmacy first", r[0] == 409 and "قديم" in str(r[1]))
+sqlv("UPDATE prescription_responses SET updated_at=? WHERE prescription_id=? AND provider_id=?", int(time.time()), R3, P1["uid"]); sqlv("UPDATE prescription_responses SET review='approved' WHERE prescription_id=? AND provider_id=?", R3, P1["uid"])
+ok("refreshed reply adds again", ADD(cu2, R3, P1["uid"])[0] == 200)
+st, co3 = call("POST", "/cart/checkout", {"dropoff_text": "ميدان التحرير", "request_key": "rx-4"}, cu2)
+ok("pharmacy sees the new stop", st == 201 and any(s["order_id"] == co3["id"] for s in call("GET", "/cart/provider/stops", None, P1["t"])[1]))
+ok("cancel works before pickup", call("POST", f"/cart/orders/{co3['id']}/cancel", {}, cu2)[0] == 200)
+ok("cancelled order's stops disappear from the pharmacy list", all(s["order_id"] != co3["id"] for s in call("GET", "/cart/provider/stops", None, P1["t"])[1]))
+
 # ---- 7) فلاج مطفي تاني: مخفي بلا مسح بيانات، والسلة القديمة سليمة
 ADD(cu2, R3, P1["uid"]); ok("flag off hides pharmacy items, plain cart still works", call("POST", "/admin/cart/rx", {"enabled": False}, at)[0] == 200 and "rx_replies" not in call("GET", "/cart", None, cu2)[1] and add(cu2, A)[0] == 200 and call("POST", "/cart/checkout", {"dropoff_text": "شارع النصر", "request_key": "rx-3"}, cu2)[1]["stops"] == 1 and sqlv("SELECT COUNT(*) FROM cart_rx_items")[0][0] == 1)
 print("ALL CART RX TESTS PASSED")
