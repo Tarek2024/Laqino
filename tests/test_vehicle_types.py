@@ -24,6 +24,7 @@ cust, cid = user("01012110001"); cm1, um1 = user("01012110002"); ct1, ut1 = user
 # ---- 1) البذور وقائمة الأنواع العامة
 vt = call("GET", "/vehicle-types")[1]
 ok("seeded types: motorcycle/tuk-tuk/sedan/half-truck active and ordered", [x["key"] for x in vt] == ["motorcycle", "tuk-tuk", "sedan", "half-truck"])
+ok("natural Arabic names", [x["name_ar"] for x in vt] == ["موتوسيكل", "توك توك", "سيارة ملاكي", "سيارة نص نقل"])
 
 # ---- 2) التسجيل بنوع المركبة
 ids = {k: call("POST", "/files", {"data": __import__("imgutil").png()}, cm1)[1]["id"] for k in ("id_front_file_id", "id_back_file_id")}
@@ -45,6 +46,8 @@ ok("admin adds a type", call("POST", "/admin/vehicle-types", {"key": "bicycle", 
 ok("duplicate key rejected", call("POST", "/admin/vehicle-types", {"key": "bicycle", "name_ar": "دراجة"}, at)[0] == 409)
 ok("bad key rejected", call("POST", "/admin/vehicle-types", {"key": "دراجة عربية", "name_ar": "x"}, at)[0] == 400)
 ok("new type appears publicly", any(x["key"] == "bicycle" for x in call("GET", "/vehicle-types")[1]))
+ok("admin renames a type", call("POST", "/admin/vehicle-types/bicycle/rename", {"name_ar": "دراجة هوائية"}, at)[0] == 200 and any(x["key"] == "bicycle" and x["name_ar"] == "دراجة هوائية" for x in call("GET", "/vehicle-types")[1]))
+ok("rename rejects empty name", call("POST", "/admin/vehicle-types/bicycle/rename", {"name_ar": " "}, at)[0] == 400)
 ok("toggle off", call("POST", "/admin/vehicle-types/bicycle/toggle", {}, at)[1]["is_active"] == 0)
 ok("inactive type hidden publicly", not any(x["key"] == "bicycle" for x in call("GET", "/vehicle-types")[1]))
 ok("inactive type rejected at order creation", call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "مخزن أ", "dropoff_text": "بيت ب", "vehicle_type": "bicycle"}, cust)[0] == 400)

@@ -322,8 +322,10 @@ def init(admin_phone=None, admin_pw=None):
     # P0: الصفوف النصية القديمة (salt NULL) كانت تقارن كنص حتى انتهائها؛ نُنهيها فورًا عند الإقلاع
     # بدل بقائها قابلة للتسريب حتى 10 دقائق. المستخدم صاحب الكود القديم يطلب كودًا جديدًا ببساطة.
     c.execute("UPDATE phone_verifications SET expires=0 WHERE salt IS NULL")
-    for _vk, _vn, _vs in (("motorcycle", "موتوسيكل", 1), ("tuk-tuk", "توك توك", 2), ("sedan", "سيدان", 3), ("half-truck", "نص نقل", 4)):
+    for _vk, _vn, _vs in (("motorcycle", "موتوسيكل", 1), ("tuk-tuk", "توك توك", 2), ("sedan", "سيارة ملاكي", 3), ("half-truck", "سيارة نص نقل", 4)):
         c.execute("INSERT OR IGNORE INTO vehicle_types(key,name_ar,sort) VALUES(?,?,?)", (_vk, _vn, _vs))
+    c.execute("UPDATE vehicle_types SET name_ar='سيارة ملاكي' WHERE key='sedan' AND name_ar='سيدان'")  # ترقية الاسم المزروع القديم فقط؛ تعديلات الأدمن اليدوية لا تُمس
+    c.execute("UPDATE vehicle_types SET name_ar='سيارة نص نقل' WHERE key='half-truck' AND name_ar='نص نقل'")
     c.commit()
     # Phase 1 / ج1: safe additive schema migrations. Existing rows remain rx and excluded from pharmacy distribution until explicitly enabled.
     for ddl in (
@@ -1529,6 +1531,12 @@ class H(BaseHTTPRequestHandler):
                 ns = c.execute("SELECT COALESCE(MAX(sort),0)+1 FROM vehicle_types").fetchone()[0]
                 c.execute("INSERT INTO vehicle_types(key,name_ar,sort) VALUES(?,?,?)", (vk, vn[:80], ns))
                 audit(c, u["id"], "vehicle_type.add", vk, {"name_ar": vn}); c.commit(); return self.send(201, {"ok": True})
+            m = re.fullmatch(r"/api/admin/vehicle-types/([a-z0-9-]+)/rename", path)
+            if method == "POST" and m:
+                self.need(u, "admin"); vn = str(self.body().get("name_ar") or "").strip()
+                if not vn: raise E(400, "اسم النوع مطلوب")
+                if not c.execute("UPDATE vehicle_types SET name_ar=? WHERE key=?", (vn[:80], m[1])).rowcount: raise E(404, "النوع غير موجود")
+                audit(c, u["id"], "vehicle_type.rename", m[1], {"name_ar": vn}); c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/vehicle-types/([a-z0-9-]+)/toggle", path)
             if method == "POST" and m:
                 self.need(u, "admin")
