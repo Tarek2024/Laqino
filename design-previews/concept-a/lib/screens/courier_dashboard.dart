@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
+import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'tracking.dart';
@@ -54,9 +56,25 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
   final _codeController = TextEditingController();
   String? _codeError;
 
+  // a8 phase 2 — live mode: when the signed-in account is an approved
+  // courier, the panel runs on the real /api/courier/* endpoints.
+  // Otherwise (guest, customer account, pending/rejected courier, or a
+  // ?demo= preview link) Mohamed's demo data stays, with an honest note
+  // saying why. No server code changed; the demo path is untouched.
+  bool _liveMode = false;
+  Map? _status; // /courier/status
+  List _liveAvailable = const [];
+  List _liveOrders = const [];
+  Map? _wallet;
+  Map? _stats;
+  String? _liveNote;
+  bool _actionBusy = false;
+  int? _liveCurrentId; // active order id in live mode
+
   // المحفظة (تجريبي).
   int _balance = 1250;
   final _topupController = TextEditingController();
+  final _topupRefController = TextEditingController();
   List<(String, int, bool)> _txns = [
     ('أجرة توصيل طلب #4821', 25, true),
     ('أجرة توصيل طلب #4819', 25, true),
@@ -91,7 +109,147 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  /// Live loader: real endpoints when the account is an approved courier;
+  /// honest fallback to the demo preview otherwise.
+  Future<void> _load() async {
+    if (widget.demoState == '' && live.active) {
+      setState(() {
+        _loading = true;
+        _loadError = false;
+      });
+      try {
+        final st = await live.client.courierStatus();
+        final role = '${st['status'] ?? ''}';
+        if (role != 'approved') {
+          _status = st;
+          _liveMode = false;
+          _liveNote = role == 'pending'
+              ? 'حساب المندوب قيد المراجعة — اللوحة بتعرض بيانات تجريبية لحد الاعتماد.'
+              : 'حساب المندوب $role — اللوحة بتعرض بيانات تجريبية.';
+        } else {
+          final res = await Future.wait([
+            live.client.courierAvailable(),
+            live.client.courierOrders(),
+            live.client.courierWallet(),
+            live.client.courierStats(),
+          ]);
+          _status = st;
+          _liveAvailable = res[0] as List;
+          _liveOrders = res[1] as List;
+          _wallet = res[2] as Map;
+          _stats = res[3] as Map;
+          _liveMode = true;
+          _liveNote = null;
+          _online = st['receiving'] == true;
+          _balance = ((_wallet?['balance'] ?? 0) as num).round();
+          _liveCurrentId = _pickActiveOrderId();
+          live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
+        }
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _firstLoad = false;
+        });
+        if (!_liveMode) _fillDemoLists();
+        return;
+      } on api.ApiError catch (e) {
+        if (!mounted) return;
+        if (e.status == 404 || e.status == 403) {
+          _liveMode = false;
+          _liveNote = 'الحساب ده مش مسجل كمندوب — اللوحة بتعرض بيانات تجريبية.';
+          setState(() {
+            _loading = false;
+            _firstLoad = false;
+          });
+          _fillDemoLists();
+          return;
+        }
+        setState(() {
+          _loading = false;
+          _loadError = true;
+          _firstLoad = false;
+        });
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _loadError = true;
+          _firstLoad = false;
+        });
+        return;
+      }
+    }
     _loadDemo();
+  }
+
+  void _fillDemoLists() {
+    _available = widget.demoState == 'empty' && _firstLoad
+        ? <_AvailOrder>[]
+        : List.of(_demoAvailable);
+  }
+
+  int? _pickActiveOrderId() {
+    const active = {
+      'assigned',
+      'heading_pickup',
+      'picked_up',
+      'heading_customer',
+      'arrived',
+      'awaiting_confirmation',
+    };
+    for (final o in _liveOrders) {
+      if (o is Map && active.contains(o['status'])) return (o['id'] as num?)?.toInt();
+    }
+    return null;
+  }
+
+  Map? get _liveCurrent {
+    final id = _liveCurrentId;
+    if (id == null) return null;
+    for (final o in _liveOrders) {
+      if (o is Map && (o['id'] as num?)?.toInt() == id) return o;
+    }
+    return null;
+  }
+
+  Future<void> _runLive(Future<void> Function() action) async {
+    if (_actionBusy) return;
+    setState(() => _actionBusy = true);
+    try {
+      await action();
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر');
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  Future<void> _refreshLive() async {
+    try {
+      final res = await Future.wait([
+        live.client.courierAvailable(),
+        live.client.courierOrders(),
+        live.client.courierWallet(),
+        live.client.courierStats(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _liveAvailable = res[0] as List;
+        _liveOrders = res[1] as List;
+        _wallet = res[2] as Map;
+        _stats = res[3] as Map;
+        _balance = ((_wallet?['balance'] ?? 0) as num).round();
+        _liveCurrentId = _pickActiveOrderId();
+      });
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'تعذّر تحديث البيانات');
+    }
   }
 
   @override
@@ -99,6 +257,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
     _fareController.dispose();
     _codeController.dispose();
     _topupController.dispose();
+    _topupRefController.dispose();
     super.dispose();
   }
 
@@ -127,8 +286,20 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
   }
 
   void _restoreDemoLists() {
+    if (_liveMode) {
+      _refreshLive();
+      return;
+    }
     setState(() => _available = List.of(_demoAvailable));
     showAppSnack(context, 'تم تحديث البيانات — تجريبي');
+  }
+
+  String _ratingLine() {
+    if (!_liveMode) return '4.9 • 86 تقييم';
+    final avg = _stats?['rating_avg'];
+    final count = _stats?['rating_count'] ?? 0;
+    if (avg == null || count == 0) return 'مفيش تقييمات لسه';
+    return '$avg • $count تقييم';
   }
 
   void _acceptOrder(_AvailOrder order) {
@@ -200,13 +371,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
     showAppSnack(context, 'تم الشحن — تجريبي');
   }
 
-  List<(String, String, bool, bool)> _stepsFor(OrderStatus s) {
-    final idx = switch (s) {
-      OrderStatus.accepted => 0,
-      OrderStatus.ready => 1,
-      OrderStatus.picked => 2,
-      _ => 0,
-    };
+  List<(String, String, bool, bool)> _stepsFor(int idx) {
     const titles = [
       ('تم قبول الطلب', 'قبلت الطلب من المحل'),
       ('جاهز للاستلام', 'المحل جهّز الطلب'),
@@ -228,8 +393,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
           children: [
             PageHeader(
               title: 'لوحة الدليفري',
-              subtitle: '${DemoOrder.captainName} • مندوب',
-              action: const DemoBadge(),
+              subtitle:
+                  '${_liveMode ? (live.userName ?? 'مندوب') : DemoOrder.captainName} • مندوب',
+              action: _liveMode ? null : const DemoBadge(),
             ),
             if (_loading) ...[
               const SizedBox(height: 120),
@@ -247,14 +413,14 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
                       const SizedBox(height: 12),
                       Text('حصل خطأ في تحميل البيانات', style: titleSm),
                       const SizedBox(height: 4),
-                      Text('اتأكد من الاتصال وحاول تاني — تجريبي',
+                      Text('اتأكد من الاتصال وحاول تاني.',
                           style: caption),
                       const SizedBox(height: 16),
                       SizedBox(
                         height: 48,
                         width: double.infinity,
                         child: FilledButton(
-                          onPressed: _loadDemo,
+                          onPressed: _load,
                           style: FilledButton.styleFrom(
                             backgroundColor: AppColors.orange,
                             shape: RoundedRectangleBorder(
@@ -276,22 +442,43 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_liveNote != null) ...[
+                      AppCard(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.info_outline,
+                                color: AppColors.orange, size: 22),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(_liveNote!, style: caption)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     _identityCard(),
                     const SizedBox(height: 12),
                     _onlineCard(),
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        _statBox('12', 'طلب اليوم'),
+                        _statBox(
+                            _liveMode
+                                ? '${_stats?['completed'] ?? 0}'
+                                : '12',
+                            _liveMode ? 'طلب مكتمل' : 'طلب اليوم'),
                         const SizedBox(width: 10),
-                        _statBox('340 ج', 'أرباح اليوم'),
+                        _statBox(
+                            _liveMode ? '$_balance ج' : '340 ج',
+                            _liveMode ? 'الرصيد' : 'أرباح اليوم'),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.',
-                      style: caption,
-                    ),
+                    if (!_liveMode) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.',
+                        style: caption,
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Row(
                       children: [
@@ -335,7 +522,12 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
               borderRadius: BorderRadius.circular(28),
             ),
             child: Center(
-              child: Text(DemoOrder.captainFirstName.characters.first,
+              child: Text(
+                  (_liveMode
+                          ? (live.userName ?? 'م')
+                          : DemoOrder.captainFirstName)
+                      .characters
+                      .first,
                   style:
                       t(26, weight: FontWeight.w900, color: Colors.white)),
             ),
@@ -345,14 +537,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(DemoOrder.captainName, style: titleSm),
+                Text(
+                    _liveMode
+                        ? (live.userName ?? 'مندوب')
+                        : DemoOrder.captainName,
+                    style: titleSm),
                 const SizedBox(height: 2),
                 // التقييم بالنجوم مسموح للمندوب بس (تقييمه هو).
                 Row(
                   children: [
                     const Icon(Icons.star, color: AppColors.amber, size: 16),
                     const SizedBox(width: 4),
-                    Text('4.9 • 86 تقييم',
+                    Text(_ratingLine(),
                         style: t(12,
                             weight: FontWeight.w700, color: AppColors.ink)),
                   ],
@@ -364,7 +560,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
             height: 38,
             child: OutlinedButton(
               onPressed: () =>
-                  showAppSnack(context, 'تغيير الصورة من إعدادات الحساب — تجريبي'),
+                  showAppSnack(context, 'تغيير الصورة من إعدادات الحساب'),
               style: OutlinedButton.styleFrom(
                 side: const BorderSide(color: AppColors.orange),
                 shape: RoundedRectangleBorder(
@@ -405,12 +601,27 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
                 value: _online,
                 activeThumbColor: AppColors.green,
                 onChanged: (v) {
-                  setState(() => _online = v);
-                  showAppSnack(
-                      context,
-                      v
-                          ? 'أنت متاح دلوقتي — تجريبي'
-                          : 'أنت مش متاح — تجريبي');
+                  if (!_liveMode) {
+                    setState(() => _online = v);
+                    showAppSnack(
+                        context,
+                        v
+                            ? 'أنت متاح دلوقتي — تجريبي'
+                            : 'أنت مش متاح — تجريبي');
+                    return;
+                  }
+                  setState(() => _online = v); // optimistic
+                  _runLive(() async {
+                    try {
+                      final r = await live.client.courierSetOnline(v);
+                      if (mounted) {
+                        setState(() => _online = r['receiving'] == true);
+                      }
+                    } catch (_) {
+                      if (mounted) setState(() => _online = !v);
+                      rethrow;
+                    }
+                  });
                 },
               ),
             ],
@@ -420,6 +631,14 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
             Text('وأنت مش متاح مش هتظهر لك طلبات جديدة.',
                 style: t(12,
                     weight: FontWeight.w700, color: AppColors.muted)),
+          ],
+          if (_liveMode && (_status?['reasons'] as List?)?.isNotEmpty ==
+              true) ...[
+            const SizedBox(height: 8),
+            for (final r in (_status!['reasons'] as List))
+              Text('• $r',
+                  style: t(12,
+                      weight: FontWeight.w700, color: AppColors.red)),
           ],
         ],
       ),
@@ -479,6 +698,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
   }
 
   Widget _availableTab() {
+    if (_liveMode) return _liveAvailableTab();
     if (!_online) {
       return AppCard(
         child: Column(
@@ -589,7 +809,154 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
     );
   }
 
+  /// تبويب «متاح» في الوضع الحي: عروض /courier/available الحقيقية.
+  Widget _liveAvailableTab() {
+    if (!_online) {
+      return AppCard(
+        child: Column(
+          children: [
+            const Icon(Icons.pause_circle_outlined,
+                color: AppColors.muted, size: 40),
+            const SizedBox(height: 8),
+            Text('أنت مش متاح دلوقتي', style: titleSm),
+            const SizedBox(height: 4),
+            Text('شغّل سويتش «متاح للتوصيل» عشان تظهر لك الطلبات.',
+                style: caption, textAlign: TextAlign.center),
+          ],
+        ),
+      );
+    }
+    final offers = [
+      for (final o in _liveAvailable)
+        if (o is Map && (o['taken'] ?? 0) != 1) o
+    ];
+    if (offers.isEmpty) {
+      return _emptyCard(
+        'مفيش طلبات متاحة دلوقتي',
+        'لما ييجي طلب جديد هيظهر هنا.',
+        _refreshLive,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'طلبات متاحة'),
+        const SizedBox(height: 12),
+        ...offers.map((o) {
+          final id = (o['id'] as num?)?.toInt() ?? 0;
+          final region = '${o['region_name'] ?? ''}';
+          final offerFee = (o['offer_fee'] as num?)?.toDouble();
+          final expires = (o['expires_in'] as num?)?.toInt() ?? 0;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                          child: Text('طلب توصيل #$id', style: titleSm)),
+                      if (expires > 0)
+                        Text('ينتهي خلال $expires ث',
+                            style: t(12,
+                                weight: FontWeight.w800,
+                                color: AppColors.red)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.location_on_outlined,
+                          size: 14, color: AppColors.muted),
+                      const SizedBox(width: 4),
+                      Expanded(child: Text(region, style: caption)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    offerFee != null
+                        ? 'أجرة معروضة من العميل: ${offerFee.round()} ج'
+                        : 'الأجرة بتتقترح بعد القبول',
+                    style: caption,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 44,
+                          child: FilledButton(
+                            onPressed: _actionBusy
+                                ? null
+                                : () => _runLive(() async {
+                                      await live.client
+                                          .courierAcceptOrder(id);
+                                      if (mounted) {
+                                        showAppSnack(context,
+                                            'قبلت الطلب #$id');
+                                      }
+                                      await _refreshLive();
+                                      if (mounted) {
+                                        setState(() => _tab = 1);
+                                      }
+                                    }),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.orange,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(10)),
+                            ),
+                            child: Text('قبول',
+                                style: t(14,
+                                    weight: FontWeight.w800,
+                                    color: Colors.white)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SizedBox(
+                          height: 44,
+                          child: OutlinedButton(
+                            onPressed: _actionBusy
+                                ? null
+                                : () => _runLive(() async {
+                                      await live.client
+                                          .courierRejectOrder(id);
+                                      if (mounted) {
+                                        showAppSnack(context,
+                                            'رفضت الطلب #$id');
+                                      }
+                                      await _refreshLive();
+                                    }),
+                            style: OutlinedButton.styleFrom(
+                              side:
+                                  const BorderSide(color: AppColors.red),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(10)),
+                            ),
+                            child: Text('رفض',
+                                style: t(14,
+                                    weight: FontWeight.w800,
+                                    color: AppColors.red)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   Widget _currentTab() {
+    if (_liveMode) return _liveCurrentTab();
     final order = _current;
     if (order == null) {
       return _emptyCard(
@@ -650,7 +1017,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
           badgeBg: AppColors.cream,
           badgeColor: AppColors.orange,
           progress: (idx + 1) / 4,
-          steps: _stepsFor(_currentStatus),
+          steps: _stepsFor(idx),
         ),
         const SizedBox(height: 12),
         _fareCard(),
@@ -669,6 +1036,330 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
           ),
         if (_currentStatus == OrderStatus.picked) _handoverCard(),
       ],
+    );
+  }
+
+  /// تبويب «طلبي الحالي» في الوضع الحي: من /courier/orders.
+  Widget _liveCurrentTab() {
+    final o = _liveCurrent;
+    if (o == null) {
+      return _emptyCard(
+        'مفيش طلب حالي',
+        _lastDeliveredId == null
+            ? 'اقبل طلب من تبويب «متاح» عشان يظهر هنا.'
+            : 'تم تسليم الطلب $_lastDeliveredId — شكرًا.',
+        () => setState(() => _tab = 0),
+        actionLabel: 'روح لتبويب متاح',
+      );
+    }
+    final id = (o['id'] as num?)?.toInt() ?? 0;
+    final status = '${o['status'] ?? ''}';
+    final fareStatus = '${o['fare_status'] ?? ''}';
+    final fee = (o['fee'] as num?)?.toDouble();
+    const stepIdx = {
+      'assigned': 0,
+      'heading_pickup': 1,
+      'picked_up': 2,
+      'heading_customer': 2,
+      'arrived': 2,
+      'awaiting_confirmation': 2,
+    };
+    final idx = stepIdx[status] ?? 0;
+    const nextTo = {
+      'assigned': 'heading_pickup',
+      'heading_pickup': 'picked_up',
+      'picked_up': 'heading_customer',
+      'heading_customer': 'arrived',
+      'arrived': 'awaiting_confirmation',
+    };
+    const nextLabel = {
+      'assigned': 'تحركت للمحل',
+      'heading_pickup': 'استلمت من المحل',
+      'picked_up': 'في الطريق للعميل',
+      'heading_customer': 'وصلت للعميل',
+      'arrived': 'ابدأ تأكيد التسليم',
+    };
+    const nextIcon = {
+      'assigned': Icons.directions_bike_outlined,
+      'heading_pickup': Icons.shopping_bag_outlined,
+      'picked_up': Icons.local_shipping_outlined,
+      'heading_customer': Icons.pin_drop_outlined,
+      'arrived': Icons.verified_outlined,
+    };
+    final custName = o['customer_name'];
+    final custPhone = o['customer_phone'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('طلب توصيل #$id', style: titleSm)),
+                  Text(_statusLabel(status),
+                      style: t(12,
+                          weight: FontWeight.w800,
+                          color: AppColors.orange)),
+                ],
+              ),
+              const SizedBox(height: 4),
+              if ('${o['pickup_text'] ?? ''}'.isNotEmpty)
+                Text('من: ${o['pickup_text']}', style: body),
+              if ('${o['dropoff_text'] ?? ''}'.isNotEmpty)
+                Text('إلى: ${o['dropoff_text']}', style: body),
+              if ('${o['details'] ?? ''}'.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text('${o['details']}', style: caption),
+              ],
+              if (custName != null || custPhone != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                    'العميل: ${custName ?? ''}${custPhone != null ? ' — $custPhone' : ''}',
+                    style: caption),
+              ],
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Text('الأجرة: ', style: caption),
+                  if (fareStatus == 'approved' && fee != null)
+                    priceText(fee.round(), size: 13)
+                  else
+                    Text('لسه بتتفاوض', style: caption),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        OrderTimelineCard(
+          statusLabel: _statusLabel(status),
+          badgeBg: AppColors.cream,
+          badgeColor: AppColors.orange,
+          progress: (idx + 1) / 4,
+          steps: _stepsFor(idx),
+        ),
+        const SizedBox(height: 12),
+        _liveFareCard(id, fareStatus, fee),
+        const SizedBox(height: 12),
+        if (status == 'awaiting_confirmation')
+          _liveHandoverCard(id)
+        else if (nextTo.containsKey(status) && fareStatus == 'approved')
+          OrangeButton(
+            label: nextLabel[status]!,
+            icon: nextIcon[status]!,
+            onTap: () => _runLive(() async {
+              await live.client.courierAdvanceOrder(id, nextTo[status]!);
+              await _refreshLive();
+            }),
+          )
+        else if (nextTo.containsKey(status))
+          Text('هتقدر تحرك الطلب بعد ما العميل يوافق على الأجرة.',
+              style: caption),
+      ],
+    );
+  }
+
+  String _statusLabel(String s) => switch (s) {
+        'assigned' => 'تم القبول',
+        'heading_pickup' => 'في الطريق للمحل',
+        'picked_up' => 'تم الاستلام',
+        'heading_customer' => 'في الطريق للعميل',
+        'arrived' => 'وصلت للعميل',
+        'awaiting_confirmation' => 'بانتظار كود التسليم',
+        'completed' => 'تم التوصيل',
+        _ => s,
+      };
+
+  Widget _liveFareCard(int id, String fareStatus, double? fee) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('أجرة التوصيل', style: titleSm),
+          const SizedBox(height: 4),
+          Text(
+            'أنت بتقترح الأجرة، والمستخدم بيوافق عليها قبل ما تبدأ التوصيل.',
+            style: caption,
+          ),
+          const SizedBox(height: 12),
+          if (fareStatus == 'draft' || fareStatus == 'none') ...[
+            TextField(
+              controller: _fareController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                hintText: 'اكتب الأجرة المقترحة (ج)',
+                hintStyle: caption,
+                filled: true,
+                fillColor: AppColors.bg,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.line),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 48,
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _actionBusy
+                    ? null
+                    : () {
+                        final v =
+                            int.tryParse(_fareController.text.trim()) ?? 0;
+                        if (v <= 0) {
+                          showAppSnack(
+                              context, 'اكتب أجرة صحيحة أكبر من صفر');
+                          return;
+                        }
+                        _runLive(() async {
+                          await live.client
+                              .courierProposeFare(id, v.toDouble());
+                          if (mounted) {
+                            showAppSnack(context,
+                                'اتبعتت الأجرة $v ج — بانتظار موافقة المستخدم');
+                          }
+                          await _refreshLive();
+                        });
+                      },
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.navy,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: Text('اقترح الأجرة',
+                    style: t(14,
+                        weight: FontWeight.w800, color: Colors.white)),
+              ),
+            ),
+          ],
+          if (fareStatus == 'proposed')
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.cream,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'اقترحت أجرة ${fee?.round() ?? ''} ج — بانتظار موافقة المستخدم.',
+                style: bodyBold,
+              ),
+            ),
+          if (fareStatus == 'approved')
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.greenSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_outlined,
+                      color: AppColors.green),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'وافق المستخدم على الأجرة ${fee?.round() ?? ''} ج.',
+                      style: bodyBold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            'المنتجات تُدفع للمحل مباشرة، والكاش عند الاستلام لأجرة التوصيل فقط.',
+            style: caption,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _liveHandoverCard(int id) {
+    final codeReady = _codeController.text.trim().length == 6;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('كود التسليم', style: titleSm),
+          const SizedBox(height: 4),
+          Text(
+            'اطلب كود التسليم من العميل قبل ما تسلّم الطلب — من غيره مش هينفع تأكد التسليم.',
+            style: caption,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _codeController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
+            ],
+            onChanged: (_) => setState(() => _codeError = null),
+            decoration: InputDecoration(
+              hintText: 'اكتب كود التسليم (6 أرقام)',
+              hintStyle: caption,
+              filled: true,
+              fillColor: AppColors.bg,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.line),
+              ),
+            ),
+          ),
+          if (_codeError != null) ...[
+            const SizedBox(height: 6),
+            Text(_codeError!,
+                style:
+                    t(12, weight: FontWeight.w700, color: AppColors.red)),
+          ],
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 52,
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: codeReady && !_actionBusy
+                  ? () => _runLive(() async {
+                        try {
+                          await live.client.courierHandover(
+                              id, _codeController.text.trim());
+                        } on api.ApiError catch (e) {
+                          if (mounted) {
+                            setState(() => _codeError = e.message);
+                          }
+                          return;
+                        }
+                        if (mounted) {
+                          setState(() {
+                            _lastDeliveredId = '#$id';
+                            _liveCurrentId = null;
+                            _codeController.clear();
+                            _codeError = null;
+                          });
+                          showAppSnack(context, 'تم التسليم — شكرًا');
+                        }
+                        await _refreshLive();
+                      })
+                  : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.green,
+                disabledBackgroundColor: AppColors.line,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              child: Text('تأكيد التسليم',
+                  style:
+                      t(15, weight: FontWeight.w800, color: Colors.white)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -854,6 +1545,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
   }
 
   Widget _walletTab() {
+    if (_liveMode) return _liveWalletTab();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -961,6 +1653,215 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
       ],
     );
   }
+
+  /// تبويب المحفظة في الوضع الحي: /courier/wallet + طلبات الشحن الحقيقية.
+  Widget _liveWalletTab() {
+    final w = _wallet ?? const {};
+    final bal = ((w['balance'] ?? 0) as num).round();
+    final avail = ((w['available'] ?? 0) as num).round();
+    final held = ((w['held'] ?? 0) as num).round();
+    final entries = (w['entries'] as List?) ?? const [];
+    final topups = (w['topups'] as List?) ?? const [];
+    final instructions = '${w['topup_instructions'] ?? ''}'.trim();
+    String kindLabel(Map e) {
+      final kind = '${e['kind'] ?? ''}';
+      final ref = e['ref_id'];
+      return switch (kind) {
+        'commission' => 'عمولة طلب #$ref',
+        'topup' => 'شحن رصيد',
+        'adjustment' => ('${e['reason'] ?? ''}'.isNotEmpty
+            ? '${e['reason']}'
+            : 'تعديل إداري'),
+        _ => kind.isNotEmpty ? kind : 'حركة',
+      };
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('رصيدك', style: titleSm),
+              const SizedBox(height: 4),
+              priceText(bal, size: 24, color: AppColors.navy),
+              const SizedBox(height: 2),
+              Text('متاح: $avail ج${held > 0 ? ' • محجوز لطلبات جارية: $held ج' : ''}',
+                  style: caption),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('اشحن رصيدك', style: titleSm),
+              if (instructions.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(instructions, style: caption),
+              ],
+              const SizedBox(height: 8),
+              TextField(
+                controller: _topupController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  hintText: 'اكتب المبلغ (ج)',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: AppColors.bg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _topupRefController,
+                decoration: InputDecoration(
+                  hintText: 'مرجع التحويل (رقم العملية)',
+                  hintStyle: caption,
+                  filled: true,
+                  fillColor: AppColors.bg,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.line),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 48,
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _actionBusy
+                      ? null
+                      : () {
+                          final v =
+                              int.tryParse(_topupController.text.trim()) ??
+                                  0;
+                          final ref = _topupRefController.text.trim();
+                          if (v <= 0) {
+                            showAppSnack(
+                                context, 'اكتب مبلغ صحيح أكبر من صفر');
+                            return;
+                          }
+                          if (ref.length < 4) {
+                            showAppSnack(context,
+                                'اكتب مرجع التحويل (٤ حروف أو أرقام على الأقل)');
+                            return;
+                          }
+                          _runLive(() async {
+                            await live.client.courierTopup(
+                                amount: v.toDouble(), transferRef: ref);
+                            if (mounted) {
+                              showAppSnack(context,
+                                  'طلب الشحن اتقدم — هيتراجع من الإدارة');
+                              _topupController.clear();
+                              _topupRefController.clear();
+                            }
+                            await _refreshLive();
+                          });
+                        },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.orange,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: Text('قدّم طلب الشحن',
+                      style: t(14,
+                          weight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+              if (topups.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                for (final tp in topups.take(5))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                              'طلب شحن ${((tp['amount'] ?? 0) as num).round()} ج — ${tp['transfer_ref'] ?? ''}',
+                              style: caption),
+                        ),
+                        Text(_topupStatusLabel('${tp['status'] ?? ''}'),
+                            style: t(12,
+                                weight: FontWeight.w800,
+                                color: '${tp['status']}' == 'approved'
+                                    ? AppColors.green
+                                    : '${tp['status']}' == 'rejected'
+                                        ? AppColors.red
+                                        : AppColors.orange)),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const SectionHeader(title: 'المعاملات'),
+        const SizedBox(height: 12),
+        if (entries.isEmpty)
+          _emptyCard(
+            'مفيش معاملات لسه',
+            'معاملاتك هتظهر هنا.',
+            _refreshLive,
+          )
+        else
+          ...entries.map((raw) {
+            final e = raw as Map;
+            final amount = ((e['amount'] ?? 0) as num).round();
+            final incoming = amount >= 0;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: (incoming ? AppColors.green : AppColors.red)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        incoming
+                            ? Icons.arrow_downward_outlined
+                            : Icons.arrow_upward_outlined,
+                        color: incoming ? AppColors.green : AppColors.red,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(kindLabel(e), style: bodyBold)),
+                    Text(
+                      '${incoming ? '+' : ''}$amount ج',
+                      style: t(14,
+                          weight: FontWeight.w800,
+                          color:
+                              incoming ? AppColors.green : AppColors.red),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  String _topupStatusLabel(String s) => switch (s) {
+        'pending' => 'قيد المراجعة',
+        'approved' => 'اتقبل',
+        'rejected' => 'اترفض',
+        _ => s,
+      };
 
   Widget _emptyCard(String title, String sub, VoidCallback onAction,
       {String actionLabel = 'تحديث البيانات'}) {
