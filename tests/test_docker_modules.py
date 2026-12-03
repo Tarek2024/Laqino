@@ -20,9 +20,15 @@ for line in dock.splitlines():
     if line.startswith("COPY ") and "static" not in line:
         copied |= {x[:-3] for x in line.split()[1:-1] if x.endswith(".py")}
         copied |= {x.rstrip("/") for x in line.split()[1:-1] if x.rstrip("/") in pkgs}
-need = set()
-for entry in ("server.py", "setup_initial.py", "backup_restore.py"):
-    need |= local_imports(entry) | {entry[:-3]}
+need = set(); _seen = set(); _todo = ["server.py", "setup_initial.py", "backup_restore.py"]
+while _todo:  # إغلاق متعدٍّ: كل وحدة محلية تُستورد (حتى من وحدة فرعية مثل cart.py ← cart_rx) لازم تنسخ
+    entry = _todo.pop()
+    if entry in _seen: continue
+    _seen.add(entry); need.add(entry[:-3])
+    if os.path.isfile(os.path.join(here, entry)):
+        for m in local_imports(entry):
+            need.add(m)
+            if os.path.isfile(os.path.join(here, m + ".py")): _todo.append(m + ".py")
 missing = sorted(need - copied)
 ok("Dockerfile copies every local module the server needs (missing: %s)" % (missing or "none"), not missing)
 sw = open(os.path.join(here, "static", "sw.js"), encoding="utf8").read()
