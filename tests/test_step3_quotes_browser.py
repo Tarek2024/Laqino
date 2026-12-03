@@ -58,7 +58,7 @@ with sync_playwright() as pw:
     call("POST", f"/my/service-jobs/{R1}/quote", {"price": 150}, PV2)
     # ---------- الإدارة تعتمد
     pa = page_for("", "/admin.html", region=False); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); pa.wait_for_selector("nav", timeout=8000)
-    pa.click("nav button[data-k='svcreq']"); pa.wait_for_selector("text=عروض أسعار بانتظار الاعتماد (2)", timeout=8000)
+    (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(pa, "nav button[data-k='svcreq']"); pa.wait_for_selector("text=عروض أسعار بانتظار الاعتماد (2)", timeout=8000)
     ok("admin sees 2 pending quotes with provider names and prices", "المعلم سمير" in pa.inner_text("body") and "150" in pa.inner_text("body") and pa.locator("button:has-text('اعتماد')").count() == 2)
     pa.click("button:has-text('اعتماد') >> nth=0"); pa.wait_for_selector("text=عروض أسعار بانتظار الاعتماد (1)", timeout=8000)
     pa.click("button:has-text('اعتماد') >> nth=0"); pa.wait_for_selector("text=عروض أسعار بانتظار الاعتماد (0)", timeout=8000)
@@ -80,7 +80,7 @@ with sync_playwright() as pw:
     pc.evaluate("go(6)"); pc.wait_for_selector("button:has-text('فتح نزاع')", timeout=8000); pc.click("button:has-text('فتح نزاع')"); pc.wait_for_selector("text=الطلب في نزاع", timeout=8000)
     ok("customer dispute saved with reason", sql("select status,disputed_by,dispute_reason from service_requests where id=?", (R1,)) == [("disputed", "customer", "المقدم طلب مبلغًا أكبر من العرض")])
     pa2 = page_for("", "/admin.html", region=False, prompt_text="تم الاتفاق على السعر بين الطرفين"); pa2.fill("input >> nth=0", "01000000000"); pa2.fill("input[type=password]", "AdminPass123"); pa2.click("button >> text=دخول"); pa2.wait_for_selector("nav", timeout=8000)
-    pa2.click("nav button[data-k='svcreq']"); pa2.wait_for_selector("button:has-text('حسم: اعتماد الطلب منجزًا')", timeout=8000)
+    (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(pa2, "nav button[data-k='svcreq']"); pa2.wait_for_selector("button:has-text('حسم: اعتماد الطلب منجزًا')", timeout=8000)
     ok("admin sees the dispute reason", "المقدم طلب مبلغًا أكبر من العرض" in pa2.inner_text("body"))
     pa2.click("button:has-text('حسم: اعتماد الطلب منجزًا')"); pa2.wait_for_timeout(1200)
     ok("admin resolves the dispute -> done", sql("select status from service_requests where id=?", (R1,))[0][0] == "done")

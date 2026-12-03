@@ -55,7 +55,7 @@ with sync_playwright() as pw:
     ok("provider reported the rating from the UI", sql("SELECT status,reason FROM service_rating_reports")[0] == ("pending", "التقييم ده من حساب وهمي"))
     # ---- الإدارة تخفي
     pa = page_for("", "/admin.html", prompt_text="التعليق مخالف لسياسة الاستخدام"); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); pa.wait_for_selector("nav", timeout=8000)
-    pa.click("nav button[data-k='svcreq']"); pa.wait_for_selector("text=بلاغات على تقييمات (1)", timeout=8000); pa.wait_for_timeout(500)
+    (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(pa, "nav button[data-k='svcreq']"); pa.wait_for_selector("text=بلاغات على تقييمات (1)", timeout=8000); pa.wait_for_timeout(500)
     pa.click("button:has-text('إخفاء التقييم')"); pa.wait_for_selector("text=بلاغات على تقييمات (0)", timeout=8000)
     ok("admin hid the rating from the panel", sql("SELECT hidden FROM service_ratings")[0][0] == 1 and sql("SELECT status FROM service_rating_reports")[0][0] == "upheld")
     # ---- العميل يرى الإخفاء ويحذف

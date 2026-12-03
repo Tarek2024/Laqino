@@ -75,10 +75,10 @@ with sync_playwright() as p:
         ok(T + "no horizontal scroll", pg.evaluate("document.documentElement.scrollWidth<=innerWidth"))
         if os.environ.get("LAQINO_SHOTS"): os.makedirs(os.environ["LAQINO_SHOTS"], exist_ok=True); pg.screenshot(path=os.path.join(os.environ["LAQINO_SHOTS"], "admin-%s.png" % name))
         pg.locator(".lqn-i", has_text="طلب شحن").first.click()
-        pg.wait_for_selector("nav button.on:text-is('الشحن')"); ok(T + "clicking top-up notification opens the Top-ups section", True)
+        pg.wait_for_selector("nav button.on:has-text('الشحن')"); ok(T + "clicking top-up notification opens the Top-ups section", True)
         ok(T + "notification marked read", db("SELECT read_at IS NOT NULL FROM notifications WHERE user_id=? AND kind='admin.topup'", (sid,))[0][0] == 1)
         pg.click(".lqn-b"); pg.wait_for_selector(".lqn-i"); pg.locator(".lqn-i", has_text="إعلان جديد").first.click()
-        pg.wait_for_selector("nav button.on:text-is('الإعلانات')"); ok(T + "clicking listing notification opens Listings section", True)
+        pg.wait_for_selector("nav button.on:has-text('الإعلانات')"); ok(T + "clicking listing notification opens Listings section", True)
         ok(T + "no JS errors", not errs); ctx.close()
     # بلا توكن إدارة: لا جرس
     ctx = b.new_context(service_workers="block"); pg = ctx.new_page(); pg.route("**/fonts.*/**", lambda r: r.abort()); pg.goto(BASE + "/admin.html"); pg.wait_for_timeout(600)

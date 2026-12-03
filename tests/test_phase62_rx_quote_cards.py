@@ -55,7 +55,7 @@ with sync_playwright() as pw:
     except Exception as e:
         if "ERR_BLOCKED_BY_ADMINISTRATOR" in str(e): print("SKIP (browser policy blocks localhost)"); sys.exit(0)
         raise
-    pg.wait_for_timeout(600); pg.evaluate("mt='rx';rxm='quote';go(4)"); pg.click("text=/روشتة #/ >> nth=0"); pg.wait_for_selector(".qcard", timeout=8000)
+    pg.wait_for_timeout(600); pg.evaluate("mt='rx';rxm='quote';go(4)"); pg.evaluate("mo('r',%d)" % R); pg.wait_for_selector(".qcard", timeout=8000)  # الردود الكاملة بقت تظهر في القائمة (rx-replies)؛ شاشة التفاصيل بتتفتح بـ mo
     cards = pg.locator(".qcard")
     ok("screen 1: one card per pharmacy reply (3)", cards.count() == 3)
     ok("exactly one 'الأكمل' badge, with a blue-framed card", pg.locator(".qbest").count() == 1 and pg.locator(".qcard.best").count() == 1)

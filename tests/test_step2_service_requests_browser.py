@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     ok("customer sees the live status and can still cancel", pg.locator("button:has-text('إلغاء الطلب')").count() == 1 and "01099990002" not in pg.inner_text("body"))
     # ---------- الإدارة
     pa = page_for("", "/admin.html", region=False); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); pa.wait_for_selector("nav", timeout=8000)
-    pa.click("nav button[data-k='svcreq']")
+    (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(pa, "nav button[data-k='svcreq']")
     pa.wait_for_selector("text=قيد التنفيذ", timeout=8000); atxt = pa.inner_text("body")
     ok("admin sees status label, address, budget, image buttons", ADDR in atxt and "100" in atxt and pa.locator("button:has-text('صورة 1')").count() == 1)
     pa.click("button:has-text('صورة 1')"); pa.wait_for_selector("img[alt='صورة الطلب']", timeout=8000); ok("admin opens a request image", True)
