@@ -119,8 +119,10 @@ class _AddListingScreenState extends State<AddListingScreen> {
   // from the profile phone (demo: 01012345678 — the same number the
   // profile screen shows; live: live.userPhone from /api/me).
   final _phoneCtl = TextEditingController();
-  late final List<String> _categories;
-  late final List<String> _regions;
+  // a15-live: late (NOT late final) — live mode swaps both lists in
+  // _loadLive; a late final would throw on the second assignment.
+  late List<String> _categories;
+  late List<String> _regions;
   String _category = 'سيارات';
   String _region = 'مدينة نصر';
   ContactMethod _method = ContactMethod.both;
@@ -162,9 +164,16 @@ class _AddListingScreenState extends State<AddListingScreen> {
   Future<void> _loadLive() async {
     try {
       final cats = (await live.client.categories())
-          .where((c) => c.section == 'souq')
+          .where((c) => c.section == 'souq' && c.parentId != null)
           .toList();
-      final regions = await RegionApi(live.client).regions();
+      final roots = await RegionApi(live.client).regions();
+      // Region choice: the user's saved region first (the listing
+      // belongs where they are), then the roots.
+      final regions = <Region>[
+        if (live.currentRegion != null) live.currentRegion!,
+        for (final r in roots)
+          if (r.id != live.currentRegion?.id) r,
+      ];
       setState(() {
         _liveCats = cats;
         _liveRegions = regions;
