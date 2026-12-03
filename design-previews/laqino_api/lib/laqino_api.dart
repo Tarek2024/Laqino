@@ -106,9 +106,13 @@ class Listing {
   final String title, description, seller;
   final double? price;
   final List<int> imageIds;
-  Listing(this.id, this.title, this.description, this.price, this.categoryId, this.regionId, this.seller, this.imageIds);
+  // المرحلة 30: إعلان مميز (featured_until لسه ساري على السيرفر) —
+  // يرجع في قائمة وتفاصيل /listings.
+  final bool featured;
+  Listing(this.id, this.title, this.description, this.price, this.categoryId, this.regionId, this.seller, this.imageIds, {this.featured = false});
   factory Listing.fromJson(Map j) => Listing(j['id'], j['title'] ?? '', j['description'] ?? '', (j['price'] as num?)?.toDouble(),
-      j['category_id'], j['region_id'], j['seller'] ?? '', [for (final x in (j['images'] ?? [])) x as int]);
+      j['category_id'], j['region_id'], j['seller'] ?? '', [for (final x in (j['images'] ?? [])) x as int],
+      featured: j['featured'] == true || j['featured'] == 1);
 }
 
 class RxOffer {
@@ -323,8 +327,8 @@ class LaqinoApi {
   // ---- market (souq): public, approved listings only
   String listingImageUrl(int listingId, int fileId) => '$base/api/listings/$listingId/images/$fileId';
   Future<List<Category>> categories() async => [for (final j in (await _call('GET', '/categories') as List)) Category.fromJson(j)];
-  Future<List<Listing>> listings({int? categoryId, String? q, int limit = 50}) async {
-    final qs = <String, String>{'limit': '$limit', if (categoryId != null) 'category_id': '$categoryId', if (q != null && q.isNotEmpty) 'q': q};
+  Future<List<Listing>> listings({int? categoryId, String? q, int limit = 50, bool featured = false}) async {
+    final qs = <String, String>{'limit': '$limit', if (categoryId != null) 'category_id': '$categoryId', if (q != null && q.isNotEmpty) 'q': q, if (featured) 'featured': '1'};
     return [for (final j in (await _call('GET', '/listings?${Uri(queryParameters: qs).query}') as List)) Listing.fromJson(j)];
   }
 

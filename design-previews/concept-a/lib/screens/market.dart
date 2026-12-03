@@ -285,6 +285,56 @@ class _MarketTabState extends State<MarketTab> {
     );
   }
 
+  /// Gold-framed mini card for the مميز strip (featured listings).
+  Widget _featuredCard(MarketAd ad) {
+    return Container(
+      width: 150,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFF5B02E), width: 2),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x33F5B02E), blurRadius: 10, offset: Offset(0, 4)),
+        ],
+      ),
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => ProductPage(ad: ad))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FoodPhoto(
+              asset: ad.photo,
+              seed: ad.title,
+              icon: ad.icon,
+              iconSize: 34,
+              height: 92,
+              radius: const BorderRadius.only(
+                topLeft: Radius.circular(14),
+                topRight: Radius.circular(14),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(ad.title,
+                      style: t(12, weight: FontWeight.w800),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  priceText(ad.price, size: 13, color: AppColors.orange),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _shopsList() {
     // Live mode: the shops tab shows the server's real shops
     // (loaded by live.loadShops), not the demo directory below.
@@ -538,6 +588,33 @@ class _MarketTabState extends State<MarketTab> {
             ),
           ),
         const SizedBox(height: 12),
+        // Featured strip (المرحلة 30) — live souq tab only:
+        // admin-highlighted listings on a gold horizontal row, like
+        // the web market's .feat-row. Demo mode has no featured ads.
+        // (Chip styling to be aligned with Mohamed's design chip.)
+        if (_tab == 0 && live.active && live.featuredAds.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Row(
+              children: [
+                const Icon(Icons.star, size: 16, color: Color(0xFFF5B02E)),
+                const SizedBox(width: 4),
+                Text('مميز', style: t(14, weight: FontWeight.w900)),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 176,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: live.featuredAds.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => _featuredCard(live.featuredAds[i]),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         Expanded(
           child: _tab == 1
               ? _shopsList()
@@ -580,7 +657,24 @@ class _MarketTabState extends State<MarketTab> {
                     itemBuilder: (_, i) {
                       final ad = list[i];
                       final fav = _favs.contains(ad.title);
-                      return AppCard(
+                      // Featured listings (المرحلة 30) get the gold
+                      // frame like the web market's .fc cards.
+                      return Container(
+                        decoration: ad.featured
+                            ? BoxDecoration(
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                    color: const Color(0xFFF5B02E),
+                                    width: 2),
+                                boxShadow: const [
+                                  BoxShadow(
+                                      color: Color(0x33F5B02E),
+                                      blurRadius: 12,
+                                      offset: Offset(0, 4)),
+                                ],
+                              )
+                            : null,
+                        child: AppCard(
                         padding: EdgeInsets.zero,
                         onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
@@ -619,6 +713,41 @@ class _MarketTabState extends State<MarketTab> {
                                                 style: t(10,
                                                     weight: FontWeight.w800,
                                                     color: Colors.white)),
+                                          ),
+                                        ),
+                                      if (ad.featured)
+                                        Positioned(
+                                          bottom: 8,
+                                          right: 8,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              gradient: const LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: [
+                                                  Color(0xFFFFE29A),
+                                                  Color(0xFFF5B02E),
+                                                ],
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(Icons.star,
+                                                    size: 12,
+                                                    color: Color(0xFF3A2300)),
+                                                const SizedBox(width: 2),
+                                                Text('مميز',
+                                                    style: t(10,
+                                                        weight: FontWeight.w900,
+                                                        color: const Color(
+                                                            0xFF3A2300))),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       Positioned(
@@ -712,6 +841,7 @@ class _MarketTabState extends State<MarketTab> {
                               ),
                             ),
                           ],
+                        ),
                         ),
                       );
                     },

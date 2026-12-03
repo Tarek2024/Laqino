@@ -122,6 +122,9 @@ class MarketAd {
   // a15: false when the listing is gone — its thread stays readable
   // but sending is disabled.
   final bool available;
+  // Featured listing (المرحلة 30): the admin highlighted it — the
+  // market shows it with a gold frame/badge like the web version.
+  final bool featured;
   const MarketAd(this.title, this.cat, this.price, this.area, this.icon,
       this.from, this.to,
       {this.badge,
@@ -133,7 +136,8 @@ class MarketAd {
       this.listingId,
       this.contactMethod = ContactMethod.both,
       this.anonymous = false,
-      this.available = true})
+      this.available = true,
+      this.featured = false})
       : _photo = photo,
         _photos = photos;
 }

@@ -338,25 +338,34 @@ class Live extends ChangeNotifier {
     final souq = cats.where((c) => c.section == 'souq' && c.parentId != null).toList();
     final names = {for (final c in souq) c.id: c.name};
     final ls = await client.listings();
+    // Featured listings (المرحلة 30) for the مميز strip on top of the
+    // market — same endpoint with featured=1, like the web market.
+    List<api.Listing> feat = const [];
+    try {
+      feat = await client.listings(featured: true);
+    } catch (_) {}
     var i = 0;
     marketChips = ['الكل', for (final c in souq) c.name];
-    marketAds = [
-      for (final l in ls)
-        () {
-          final c = _adColors[i++ % _adColors.length];
-          // Server fields only: title, category, price, seller,
-          // description, images. No area/region name comes back, so
-          // `area` stays empty and the UI shows the seller instead.
-          return MarketAd(l.title, names[l.categoryId] ?? 'أخرى', (l.price ?? 0).round(),
-              '', Icons.sell_outlined, c.$1, c.$2,
-              seller: l.seller,
-              listingId: l.id,
-              desc: l.description.isEmpty ? null : l.description,
-              photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
-        }()
-    ];
+    MarketAd toAd(api.Listing l) {
+      final c = _adColors[i++ % _adColors.length];
+      // Server fields only: title, category, price, seller,
+      // description, images. No area/region name comes back, so
+      // `area` stays empty and the UI shows the seller instead.
+      return MarketAd(l.title, names[l.categoryId] ?? 'أخرى', (l.price ?? 0).round(),
+          '', Icons.sell_outlined, c.$1, c.$2,
+          seller: l.seller,
+          listingId: l.id,
+          desc: l.description.isEmpty ? null : l.description,
+          featured: l.featured,
+          photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
+    }
+    marketAds = [for (final l in ls) toAd(l)];
+    featuredAds = [for (final l in feat) toAd(l)];
     notifyListeners();
   }
+
+  /// Featured market listings (admin-highlighted), live mode only.
+  List<MarketAd> featuredAds = [];
 
   /// The customer's own prescriptions with admin-approved pharmacy offers.
   List<api.Prescription> prescriptions = [];
