@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
+import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 
@@ -19,7 +20,7 @@ class _MarketTabState extends State<MarketTab> {
   String _sort = 'الأحدث';
   bool _loading = true;
   int _tab = 0; // 0 = السوق (ads grid), 1 = المحلات (shops list)
-  static const chips = ['الكل', 'سيارات', 'ملابس', 'موبايلات', 'أثاث', 'عقارات'];
+  List<String> get chips => marketChips;
   static const sorts = ['الأحدث', 'السعر: من الأقل', 'السعر: من الأعلى'];
   final Set<String> _favs = {};
 
@@ -29,11 +30,22 @@ class _MarketTabState extends State<MarketTab> {
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
+    if (live.active) {
+      live.loadMarket().then((_) {
+        if (mounted) setState(() {});
+      }).catchError((_) {});
+    }
   }
 
   Future<void> _refresh() async {
     setState(() => _loading = true);
-    await Future.delayed(const Duration(milliseconds: 900));
+    if (live.active) {
+      try {
+        await live.loadMarket();
+      } catch (_) {}
+    } else {
+      await Future.delayed(const Duration(milliseconds: 900));
+    }
     if (!mounted) return;
     setState(() => _loading = false);
     showAppSnack(context, 'تم تحديث إعلانات السوق',
@@ -193,6 +205,12 @@ class _MarketTabState extends State<MarketTab> {
                         label: 'أضف للسلة',
                         icon: Icons.shopping_cart_outlined,
                         onTap: () {
+                          if (live.active) {
+                            Navigator.of(sheetCtx).pop();
+                            showAppSnack(context, 'إعلانات السوق بتتواصل فيها مع البائع، مش بتتضاف للسلة',
+                                icon: Icons.info_outline);
+                            return;
+                          }
                           widget.cart.addAd(ad);
                           Navigator.of(sheetCtx).pop();
                           showAppSnack(
@@ -786,6 +804,11 @@ class ProductPage extends StatelessWidget {
                         label: 'أضف للسلة',
                         icon: Icons.shopping_cart_outlined,
                         onTap: () {
+                          if (live.active) {
+                            showAppSnack(context, 'إعلانات السوق بتتواصل فيها مع البائع، مش بتتضاف للسلة',
+                                icon: Icons.info_outline);
+                            return;
+                          }
                           cart.addAd(ad);
                           showAppSnack(
                               context, 'تمت إضافة "${ad.title}" للسلة',

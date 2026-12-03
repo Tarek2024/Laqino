@@ -218,7 +218,10 @@ const pizzaMenu = [
       images: ['assets/img/crispy.jpg']),
 ];
 
-const marketAds = [
+/// Market chips (live mode replaces them with the server's souq categories).
+List<String> marketChips = ['الكل', 'سيارات', 'ملابس', 'موبايلات', 'أثاث', 'عقارات'];
+
+List<MarketAd> marketAds = [
   MarketAd('هوندا سيتي 2016', 'سيارات', 615000, 'مدينة نصر',
       Icons.directions_car_outlined, Color(0xFF0C1A30), Color(0xFF1D3A6E),
       photo: 'assets/img/ad-honda-city.jpg'),

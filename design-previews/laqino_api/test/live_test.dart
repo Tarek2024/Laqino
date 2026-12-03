@@ -57,4 +57,14 @@ void main() {
     await cour.raw('POST', '/cart/courier/$oid/handover', {'code': o.deliveryCode});
     expect((await cust.cartOrder(oid)).status, 'completed');
   }, skip: skip);
+
+  test('market: categories and approved listings with images', () async {
+    final api = LaqinoApi(base: url);
+    final cats = await api.categories();
+    expect(cats.where((c) => c.section == 'souq' && c.parentId != null), isNotEmpty);
+    final l = await api.listings();
+    expect(l, isNotEmpty);
+    expect(l.first.imageIds, isNotEmpty);
+    expect(api.listingImageUrl(l.first.id, l.first.imageIds.first), contains('/api/listings/'));
+  }, skip: skip);
 }

@@ -52,6 +52,9 @@ class Live extends ChangeNotifier {
         userRegionId = me['region_id'] as int?;
       } catch (_) {}
       await loadShops();
+      try {
+        await loadMarket();
+      } catch (_) {}
       notifyListeners();
       return null;
     } catch (e) {
@@ -90,6 +93,34 @@ class Live extends ChangeNotifier {
               coverImage: s.coverFileId == null
                   ? null
                   : client.shopImageUrl(s.id, s.coverFileId!));
+        }()
+    ];
+    notifyListeners();
+  }
+
+  static const _adColors = [
+    (Color(0xFF0C1A30), Color(0xFF1D3A6E)),
+    (Color(0xFFEC4899), Color(0xFF9D174D)),
+    (Color(0xFF7C3AED), Color(0xFF4C1D95)),
+    (Color(0xFF0EA5E9), Color(0xFF0369A1)),
+    (Color(0xFFB45309), Color(0xFF78350F)),
+  ];
+
+  /// Souq listings (approved only) + the server's souq categories as chips.
+  Future<void> loadMarket() async {
+    final cats = await client.categories();
+    final souq = cats.where((c) => c.section == 'souq' && c.parentId != null).toList();
+    final names = {for (final c in souq) c.id: c.name};
+    final ls = await client.listings();
+    var i = 0;
+    marketChips = ['الكل', for (final c in souq) c.name];
+    marketAds = [
+      for (final l in ls)
+        () {
+          final c = _adColors[i++ % _adColors.length];
+          return MarketAd(l.title, names[l.categoryId] ?? 'أخرى', (l.price ?? 0).round(),
+              l.seller, Icons.sell_outlined, c.$1, c.$2,
+              photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
         }()
     ];
     notifyListeners();

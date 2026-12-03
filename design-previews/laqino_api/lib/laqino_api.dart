@@ -90,6 +90,24 @@ class CartOrder {
       ]);
 }
 
+class Category {
+  final int id;
+  final int? parentId;
+  final String section, name;
+  Category(this.id, this.parentId, this.section, this.name);
+  factory Category.fromJson(Map j) => Category(j['id'], j['parent_id'], j['section'] ?? '', j['name_ar'] ?? '');
+}
+
+class Listing {
+  final int id, categoryId, regionId;
+  final String title, description, seller;
+  final double? price;
+  final List<int> imageIds;
+  Listing(this.id, this.title, this.description, this.price, this.categoryId, this.regionId, this.seller, this.imageIds);
+  factory Listing.fromJson(Map j) => Listing(j['id'], j['title'] ?? '', j['description'] ?? '', (j['price'] as num?)?.toDouble(),
+      j['category_id'], j['region_id'], j['seller'] ?? '', [for (final x in (j['images'] ?? [])) x as int]);
+}
+
 class LaqinoApi {
   final String base;
   final http.Client _c;
@@ -133,6 +151,14 @@ class LaqinoApi {
   Future<List<MenuItem>> menu(int shopId) async {
     final r = await _call('GET', '/shops/$shopId/menu');
     return [for (final j in (r['items'] as List)) MenuItem.fromJson(j)];
+  }
+
+  // ---- market (souq): public, approved listings only
+  String listingImageUrl(int listingId, int fileId) => '$base/api/listings/$listingId/images/$fileId';
+  Future<List<Category>> categories() async => [for (final j in (await _call('GET', '/categories') as List)) Category.fromJson(j)];
+  Future<List<Listing>> listings({int? categoryId, String? q, int limit = 50}) async {
+    final qs = <String, String>{'limit': '$limit', if (categoryId != null) 'category_id': '$categoryId', if (q != null && q.isNotEmpty) 'q': q};
+    return [for (final j in (await _call('GET', '/listings?${Uri(queryParameters: qs).query}') as List)) Listing.fromJson(j)];
   }
 
   // ---- cart (needs feature/cart-multishop with cart_enabled=1)
