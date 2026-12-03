@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/services.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
@@ -110,6 +112,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
   void initState() {
     super.initState();
     _load();
+    _locTimer = Timer.periodic(const Duration(seconds: 15), (_) => _postLocation());
   }
 
   /// Live loader: real endpoints when the account is an approved courier;
@@ -252,8 +255,24 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
     }
   }
 
+  Timer? _locTimer;
+
+  /// بعت موقع المندوب كل 15 ثانية طول ما عنده طلب نشط (POST /api/courier/location).
+  Future<void> _postLocation() async {
+    if (!_liveMode || _liveCurrentId == null) return;
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return;
+      final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)));
+      await live.client.courierPostLocation(pos.latitude, pos.longitude);
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
+    _locTimer?.cancel();
     _fareController.dispose();
     _codeController.dispose();
     _topupController.dispose();

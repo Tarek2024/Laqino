@@ -47,9 +47,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   List<dynamic> _liveInquiries = [];
   List<dynamic> _liveRxs = [];
   List<dynamic> _liveDeliveries = [];
-  // مخزون الجلسة: مفيش endpoint بيرجع قائمة مخزون الصيدلية من السيرفر،
-  // فاللوحة بتحتفظ بالأصناف اللي اتضافت في الجلسة دي وبتقول كده بصراحة.
+  // مخزون الصيدلية من GET /api/provider/stock (إضافة جديدة).
   final List<Map<String, dynamic>> _liveStock = [];
+  final Set<int> _reservedRx = {};
   final _stockNameController = TextEditingController();
   final _stockPriceController = TextEditingController();
   String _replyStatus = 'available';
@@ -159,9 +159,11 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       c.providerInquiries(),
       c.providerPrescriptions(),
       c.providerDeliveries(),
+      c.providerStockList().catchError((_) => <dynamic>[]),
     ]).then((r) {
       if (!mounted) return;
       setState(() {
+        _setStockFromServer(r[3]);
         _liveMode = true;
         // قرار الـ user: الصيدلية اللي ردّت على استفسار مش بتشوفه تاني.
         _liveInquiries =
@@ -193,6 +195,20 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     });
   }
 
+  void _setStockFromServer(List<dynamic> rows) {
+    if (rows.isEmpty && _liveStock.isNotEmpty) return; // endpoint failed: keep what we have
+    _liveStock
+      ..clear()
+      ..addAll([
+        for (final r in rows.cast<Map>())
+          {
+            'medicine_name': r['medicine_name'],
+            'price': r['price'],
+            'available': r['available'] == 1 || r['available'] == true,
+          }
+      ]);
+  }
+
   Future<void> _refreshLive() async {
     if (!_liveMode) return;
     final c = live.client;
@@ -201,9 +217,11 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         c.providerInquiries(),
         c.providerPrescriptions(),
         c.providerDeliveries(),
+        c.providerStockList().catchError((_) => <dynamic>[]),
       ]);
       if (!mounted) return;
       setState(() {
+        _setStockFromServer(r[3]);
         _liveInquiries =
             r[0].where((q) => (q as Map)['my_status'] == null).toList();
         _liveRxs = r[1];
@@ -1013,12 +1031,12 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         const SizedBox(height: 16),
         if (_liveStock.isEmpty)
           _emptyCard(
-            'مفيش أصناف اتضافت في الجلسة دي',
+            'مفيش أصناف في المخزون',
             'أضف صنف من الفورم فوق وهيظهر هنا.',
             _refreshLive,
           )
         else ...[
-          const SectionHeader(title: 'أصناف الجلسة دي'),
+          const SectionHeader(title: 'مخزون الصيدلية'),
           const SizedBox(height: 12),
           ..._liveStock.map((s) {
             final name = '${s['medicine_name']}';
@@ -1334,6 +1352,40 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         style: bodyBold,
                       ),
                     ),
+                    if ('$myStatus' == 'available') ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 44,
+                        width: double.infinity,
+                        child: _reservedRx.contains(id)
+                            ? OutlinedButton(
+                                key: Key('rx_release_$id'),
+                                onPressed: _actionBusy
+                                    ? null
+                                    : () => _runLive(() async {
+                                          await live.client.raw('POST',
+                                              '/provider/prescriptions/$id/release', {});
+                                          if (mounted) setState(() => _reservedRx.remove(id));
+                                          if (mounted) showAppSnack(context, 'اتلغى الحجز');
+                                        }),
+                                child: Text('إلغاء الحجز للعميل',
+                                    style: t(13, weight: FontWeight.w800, color: AppColors.red)),
+                              )
+                            : FilledButton(
+                                key: Key('rx_reserve_$id'),
+                                onPressed: _actionBusy
+                                    ? null
+                                    : () => _runLive(() async {
+                                          await live.client.providerPrescriptionReserve(id);
+                                          if (mounted) setState(() => _reservedRx.add(id));
+                                          if (mounted) showAppSnack(context, 'اتحجز الصنف للعميل 12 ساعة');
+                                        }),
+                                style: FilledButton.styleFrom(backgroundColor: AppColors.green),
+                                child: Text('احجز الصنف للعميل (12 ساعة)',
+                                    style: t(13, weight: FontWeight.w800, color: Colors.white)),
+                              ),
+                      ),
+                    ],
                   ] else if (offering) ...[
                     const SizedBox(height: 10),
                     TextField(

@@ -147,6 +147,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
             child: Text(rx.note, style: caption),
           ),
+        _RxReservations(rxId: rx.id),
         if (rx.offers.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -935,6 +936,38 @@ class _PharmacyTabState extends State<PharmacyTab> {
           style: t(11,
               weight: FontWeight.w800,
               color: available ? AppColors.green : AppColors.muted)),
+    );
+  }
+}
+
+
+/// Shows pharmacies that reserved the medicine for the customer on this
+/// prescription (GET /api/medical/prescriptions/<id>/reservations).
+class _RxReservations extends StatelessWidget {
+  final int rxId;
+  const _RxReservations({required this.rxId});
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map>(
+      future: live.client.prescriptionReservation(rxId),
+      builder: (context, snap) {
+        final items = ((snap.data?['items'] as List?) ?? const []).cast<Map>();
+        if (items.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+          child: AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final r in items)
+                  Text('الصنف محجوز لك في ${r['pharmacy']}',
+                      key: Key('rx_reserved_$rxId'),
+                      style: t(13, weight: FontWeight.w800, color: AppColors.green)),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
