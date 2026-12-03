@@ -82,8 +82,7 @@ def checkout_stops(c, uid, cart):
         s, e = build_stop(c, uid, row["prescription_id"], row["provider_id"])
         if not s: return None, (409, "ردّ صيدلية في السلة لم يعد متاحًا: " + e[1])
         if abs(s["total"] - row["quoted_total"]) > 0.001:
-            c.execute("UPDATE cart_rx_items SET quoted_total=? WHERE cart_id=? AND prescription_id=? AND provider_id=?", (s["total"], cart["id"], row["prescription_id"], row["provider_id"])); c.commit(); c.execute("BEGIN IMMEDIATE")
-            return None, (409, "سعر صيدلية «%s» اتغيّر، راجع السلة ثم أكّد من جديد" % s["pharmacy"])
+            return None, (409, "سعر صيدلية «%s» اتغيّر، راجع السلة وأكّد الرد من جديد (أضفه تاني)" % s["pharmacy"])
         if c.execute("SELECT 1 FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.prescription_id=? AND s.provider_id=? AND s.stop_status!='rejected' AND o.status!='cancelled'", (s["prescription_id"], s["provider_id"])).fetchone():
             return None, (409, "الرد ده اتطلب قبل كده")
         stops.append(s)
