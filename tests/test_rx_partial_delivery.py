@@ -217,7 +217,12 @@ try:
         else:
             sql("INSERT INTO cart_orders(status) VALUES(?)", (order_status,))
         oid = sql("SELECT MAX(id) id FROM cart_orders")[0]['id']
-        sql("INSERT INTO cart_rx_stops(cart_order_id,provider_id,prescription_id,parent_prescription_id,stop_status) VALUES(?,?,?,?,?)", (oid, pid, rxid, parent_id, stop_status))
+        cols2 = [r['name'] for r in sql("PRAGMA table_info(cart_rx_stops)")]
+        if 'seq' in cols2:
+            now2 = int(time.time())
+            sql("INSERT INTO cart_rx_stops(cart_order_id,seq,provider_id,prescription_id,parent_prescription_id,items_json,items_total,created_at,stop_status) VALUES(?,?,?,?,?,'[]',0,?,?)", (oid, 1, pid, rxid, parent_id, now2, stop_status))
+        else:
+            sql("INSERT INTO cart_rx_stops(cart_order_id,provider_id,prescription_id,parent_prescription_id,stop_status) VALUES(?,?,?,?,?)", (oid, pid, rxid, parent_id, stop_status))
     flag(1)
     rxG = new_rx3(); quote(rxG, t1, FULL, full=True); approve(rxG, p1)
     cart_stop(rxG, p1)
