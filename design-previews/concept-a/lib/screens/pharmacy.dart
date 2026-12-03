@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
+import 'directory_live.dart';
 import '../theme.dart';
 import 'drug_search.dart';
 import 'pharmacy_storefront.dart';
@@ -433,6 +434,32 @@ class _PharmacyTabState extends State<PharmacyTab> {
           ),
         ),
         const SizedBox(height: 20),
+        if (live.active)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Row(children: [
+              for (final e in const [
+                ('دكاترة', Icons.medical_services_outlined, DirectoryKind.doctors),
+                ('معامل', Icons.science_outlined, DirectoryKind.labs),
+                ('خدمات', Icons.handyman_outlined, DirectoryKind.services),
+              ])
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: AppCard(
+                      key: Key('dir_${e.$3.name}'),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => DirectoryLivePage(kind: e.$3))),
+                      child: Column(children: [
+                        Icon(e.$2, color: AppColors.orange),
+                        const SizedBox(height: 6),
+                        Text(e.$1, style: t(13, weight: FontWeight.w800)),
+                      ]),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
         // Doctors section (demo data: hidden in live mode; no booking in v1).
         if (!live.active) ...[
         Padding(

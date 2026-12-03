@@ -171,6 +171,12 @@ class LaqinoApi {
   }
   Future<Map> register(String phone, String name, String password) => _call('POST', '/register', {'phone': phone, 'name': name, 'password': password}).then((r) => r as Map);
   Future<Map> me() => _call('GET', '/me').then((r) => r as Map);
+  // ---- directory (server.py): public GET lists, contact needs login
+  Future<List> doctors({String q = '', int? regionId}) async => (await _call('GET', '/doctors?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
+  Future<List> labs({String q = '', int? regionId}) async => (await _call('GET', '/labs?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
+  Future<List> services({String q = '', int? regionId}) async => (await _call('GET', '/services?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
+  /// kind: doctors | labs | services -> {phone, whatsapp, name_ar}
+  Future<Map> directoryContact(String kind, int id) async => (await _call('GET', '/$kind/$id/contact')) as Map;
   Future<void> fcmRegister(String token) async { await _call('POST', '/fcm/register', {'token': token}); }
   Future<void> fcmUnregister(String token) async { await _call('POST', '/fcm/unregister', {'token': token}); }
   Future<void> logout() async { await _call('POST', '/logout'); token = null; }

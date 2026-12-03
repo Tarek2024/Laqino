@@ -1,0 +1,39 @@
+// Directory / category fields / FCM register against a LOCAL backend:
+//   API_URL=http://127.0.0.1:8099 dart test test/directory_test.dart
+import 'dart:io';
+import 'package:laqino_api/laqino_api.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final url = Platform.environment['API_URL'];
+  final skip = url == null ? 'set API_URL to a local test instance' : null;
+  late LaqinoApi a;
+  setUpAll(() async {
+    if (skip != null) return;
+    a = LaqinoApi(base: url);
+    final phone = '0114${(DateTime.now().millisecondsSinceEpoch % 10000000).toString().padLeft(7, '0')}';
+    await a.register(phone, 'مستخدم دليل', 'password1');
+    await a.login(phone, 'password1');
+  });
+  test('doctors, labs, services return lists', () async {
+    expect(await a.doctors(), isA<List>());
+    expect(await a.labs(q: 'x'), isA<List>());
+    expect(await a.services(), isA<List>());
+  }, skip: skip);
+  test('contact of a missing doctor is a clean 404', () async {
+    await expectLater(a.directoryContact('doctors', 999999), throwsA(isA<ApiError>().having((e) => e.status, 'status', 404)));
+  }, skip: skip);
+  test('fcm register: 503 when server FCM is off (local), bad token 400', () async {
+    await expectLater(a.fcmRegister('short'), throwsA(isA<ApiError>().having((e) => e.status, 'status', 400)));
+    await expectLater(a.fcmRegister('x' * 120), throwsA(isA<ApiError>().having((e) => e.status, 'status', 503)));
+  }, skip: skip);
+  test('category fields: list for a real category, or clean 404 when none are seeded', () async {
+    final cats = await a.categories();
+    try {
+      final f = await a.categoryFields(cats.isEmpty ? 1 : cats.first.id);
+      expect(f, isA<List>());
+    } on ApiError catch (e) {
+      expect(e.status, 404);
+    }
+  }, skip: skip);
+}
