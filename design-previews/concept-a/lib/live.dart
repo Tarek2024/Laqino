@@ -26,6 +26,7 @@ class Live extends ChangeNotifier {
   int? userRegionId;
   String baseUrl = api.kApiBase;
   static const _kUrl = 'api_base_override';
+  static const _kTok = 'auth_token'; // جلسة محفوظة: تبقى بعد غلق التطبيق
 
   // a7 — region ------------------------------------------------------------
   Region? currentRegion;
@@ -129,13 +130,37 @@ class Live extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    String? savedTok;
     try {
       final p = await SharedPreferences.getInstance();
       final saved = p.getString(_kUrl);
       if (saved != null && saved.isNotEmpty) baseUrl = saved;
       _savedRegionId = p.getInt(_kRegionId);
+      savedTok = p.getString(_kTok);
     } catch (_) {}
     client = api.LaqinoApi(base: baseUrl);
+    // استرجاع الجلسة: نرجّع التوكن المحفوظ؛ 401 = منتهي ويتمسح، غير كده نفضل خارجين بس التوكن يتجرب تاني عند أول تشغيل بنجاح
+    if (savedTok != null && savedTok.isNotEmpty) {
+      client.token = savedTok;
+      try {
+        await client.me();
+        await _loadAfterAuth();
+      } on api.ApiError catch (e) {
+        if (e.status == 401) {
+          client.token = null;
+          active = false;
+          try {
+            (await SharedPreferences.getInstance()).remove(_kTok);
+          } catch (_) {}
+        } else {
+          client.token = null;
+          active = false;
+        }
+      } catch (_) {
+        client.token = null;
+        active = false;
+      }
+    }
     // a7 — region: restore a previously saved region (demo tree
     // until a live login resolves it from /me).
     if (_savedRegionId != null) await resolveRegion(_savedRegionId);
@@ -160,33 +185,45 @@ class Live extends ChangeNotifier {
   Future<String?> login(String phone, String password) async {
     try {
       await client.login(phone.trim(), password);
-      active = true;
       try {
-        final me = await client.me();
-        userName = me['name'] as String?;
-        userPhone = me['phone'] as String?;
-        userRole = me['role'] as String?;
-        userRegionId = me['region_id'] as int?;
-        // a7 — region: /me returns only region_id, no name — resolve
-        // it to a Region so the header can show the name. This closes
-        // the a5 honest limit (id without a name).
-        if (userRegionId != null) await resolveRegion(userRegionId);
+        final t = client.token;
+        if (t != null) {
+          (await SharedPreferences.getInstance()).setString(_kTok, t);
+        }
       } catch (_) {}
-      await loadShops();
-      try {
-        await loadMarket();
-      } catch (_) {}
-      try {
-        await loadPharmacy();
-      } catch (_) {}
-      try {
-        await loadProfile();
-      } catch (_) {}
+      await _loadAfterAuth();
       notifyListeners();
       return null;
     } catch (e) {
       return _err(e);
     }
+  }
+
+  /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوائم الحية.
+  Future<void> _loadAfterAuth() async {
+    active = true;
+    try {
+      final me = await client.me();
+      userName = me['name'] as String?;
+      userPhone = me['phone'] as String?;
+      userRole = me['role'] as String?;
+      userRegionId = me['region_id'] as int?;
+      // a7 — region: /me returns only region_id, no name — resolve
+      // it to a Region so the header can show the name. This closes
+      // the a5 honest limit (id without a name).
+      if (userRegionId != null) await resolveRegion(userRegionId);
+    } catch (_) {}
+    await loadShops();
+    try {
+      await loadMarket();
+    } catch (_) {}
+    try {
+      await loadPharmacy();
+    } catch (_) {}
+    try {
+      await loadProfile();
+    } catch (_) {}
+    notifyListeners();
   }
 
   Future<String?> register(String phone, String name, String password) async {
@@ -280,6 +317,7 @@ class Live extends ChangeNotifier {
     try {
       await client.logout();
     } catch (_) {}
+    client.token = null;
     active = false;
     userName = null;
     userPhone = null;
@@ -291,6 +329,7 @@ class Live extends ChangeNotifier {
       final p = await SharedPreferences.getInstance();
       await p.remove(_kRegionId);
       await p.remove(_kRegionPath);
+      await p.remove(_kTok);
     } catch (_) {}
     orderCount = null;
     prescriptions = [];
