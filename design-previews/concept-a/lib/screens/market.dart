@@ -1043,8 +1043,9 @@ class ProductPage extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Live: the seller name from the server
-                            // only — no invented rating or "موثّق" claim.
+                            // Live: the seller name from the server only.
+                            // No invented name and no «موثّق» claim: an
+                            // unknown seller is just «بائع».
                             // a15: an anonymous listing shows
                             // «مستخدم مجهول» instead of a name.
                             Text(
@@ -1052,7 +1053,7 @@ class ProductPage extends StatelessWidget {
                                     ? 'مستخدم مجهول'
                                     : ad.seller != null
                                         ? ad.seller!
-                                        : 'أحمد م. — بائع موثّق',
+                                        : 'بائع',
                                 style: titleSm),
                             // a15 — contact method for THIS listing:
                             // chat → the number is hidden entirely;

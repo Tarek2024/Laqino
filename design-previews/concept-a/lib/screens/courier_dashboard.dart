@@ -94,15 +94,13 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   int? _liveCurrentId; // active order id in live mode
 
   // المحفظة.
-  int _balance = 1250;
+  // الوضع المتصل بيملاها من /courier/wallet؛ الديمو يبدأ من صفر بدل رقم مخترع.
+  int _balance = 0;
   final _topupController = TextEditingController();
   final _topupRefController = TextEditingController();
-  List<(String, int, bool)> _txns = [
-    ('أجرة توصيل طلب #4821', 25, true),
-    ('أجرة توصيل طلب #4819', 25, true),
-    ('سحب رصيد', -100, false),
-    ('أجرة توصيل طلب #4815', 20, true),
-  ];
+  // مفيش معاملات وهمية: الوضع المتصل بيقراها من السيرفر، والديمو يبدأ فاضي
+  // ويورّي «مفيش معاملات لسه».
+  final List<(String, int, bool)> _txns = [];
 
   static const _demoAvailable = <_AvailOrder>[];
 
@@ -646,11 +644,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                         _statBox(
                             _liveMode
                                 ? '${_stats?['completed'] ?? 0}'
-                                : '12',
+                                : '0',
                             _liveMode ? 'طلب مكتمل' : 'طلب اليوم'),
                         const SizedBox(width: 10),
                         _statBox(
-                            _liveMode ? trArgs('{0} ج', [_balance]) : '340 ج',
+                            _liveMode ? trArgs('{0} ج', [_balance]) : '0 ج',
                             _liveMode ? 'الرصيد' : 'أرباح اليوم'),
                       ],
                     ),
