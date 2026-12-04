@@ -98,4 +98,18 @@ ts = [threading.Thread(target=hit) for _ in range(4)]
 [t.start() for t in ts]; [t.join() for t in ts]
 ok("concurrent counters: exactly one wins", sorted(res) == [201, 409, 409, 409] and sql("SELECT COUNT(*) FROM fare_counters WHERE order_id=? AND status='pending'", OID5)[0][0] == 1)
 
+# ---- 5) رفض مباشر لأجرة المندوب (من غير قاومة) في طلب محل: نفس مسار الرفض العادي
+call("POST", f"/delivery/orders/{OID5}/cancel", None, cust)  # فك سقف الطلبات المفتوحة قبل طلب إضافي
+call("POST", "/courier/topups", {"amount": 300, "transfer_ref": "REFX6"}, c1)
+for tp in call("GET", "/admin/topups", None, at)[1]:
+    if tp.get("status") != "approved": call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
+for t in (c1, c2): call("POST", "/courier/online", {"online": True}, t)
+OID6 = new_proposed("rk-s6")
+ok("direct reject of the proposed fare: 200", call("POST", f"/delivery/orders/{OID6}/fare/reject", {"fee": 40}, cust)[0] == 200)
+row = sql("SELECT status,courier_id,fare_status FROM delivery_orders WHERE id=?", OID6)[0]
+ok("direct reject: order back to searching, courier released, fare none", row == ("searching", None, "none"))
+ok("direct reject: rejected courier blocked", call("POST", f"/courier/orders/{OID6}/accept", None, c1)[0] == 409)
+ok("direct reject: another courier takes it and proposes", call("POST", f"/courier/orders/{OID6}/accept", None, c2)[0] == 200 and call("POST", f"/courier/orders/{OID6}/fare", {"fee": 45}, c2)[0] == 200)
+ok("direct reject: customer approves the new proposal", call("POST", f"/delivery/orders/{OID6}/fare/approve", {"fee": 45}, cust)[0] == 200)
+
 print("ALL SHOP DELIVERY FARE COUNTER TESTS PASSED")
