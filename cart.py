@@ -3,7 +3,7 @@
 # الاستخدام الوحيد لما هو موجود: commission_for (قراءة الإعداد نفسه) والكتابة في wallet_entries بنفس الشكل بـ ref_type='cart_order' عند التسليم بالكود.
 # المسارات:
 #   عميل:   GET /api/cart | POST /api/cart/items | POST /api/cart/clear | POST /api/cart/checkout | GET /api/cart/orders | GET /api/cart/orders/<id>
-#           POST /api/cart/orders/<id>/fare/(approve|reject) | POST /api/cart/orders/<id>/cancel
+#           POST /api/cart/orders/<id>/fare/(approve|reject) | POST /api/cart/orders/<id>/cancel | POST /api/cart/orders/<id>/rate
 #   محل:    GET /api/cart/shop/<shop_id>/stops | POST /api/cart/shop/<shop_id>/stops/<stop_id>/(accept|ready|reject)
 #   مندوب:  GET /api/cart/courier/available | GET /api/cart/courier/mine | POST /api/cart/courier/<id>/(accept|fare|release|advance|handover)
 #           POST /api/cart/courier/<id>/stops/<stop_id>/picked
@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS cart_stops(id INTEGER PRIMARY KEY, cart_order_id INTE
  reject_reason TEXT, accepted_at INTEGER, ready_at INTEGER, picked_at INTEGER, created_at INTEGER NOT NULL, UNIQUE(cart_order_id,seq));
 CREATE INDEX IF NOT EXISTS ix_cart_stops_shop ON cart_stops(shop_id,stop_status);
 CREATE TABLE IF NOT EXISTS cart_offers(cart_order_id INTEGER NOT NULL, courier_id INTEGER NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(cart_order_id,courier_id));
+-- تقييم العميل للمندوب على طلب السلة (نفس تقييم الطلب العادي). جدول منفصل لأن أرقام الطلبات مشتركة بين الجدولين.
+CREATE TABLE IF NOT EXISTS cart_ratings(cart_order_id INTEGER NOT NULL REFERENCES cart_orders(id), customer_id INTEGER NOT NULL REFERENCES users(id), courier_id INTEGER, stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5), comment TEXT, created_at INTEGER NOT NULL, PRIMARY KEY(cart_order_id,customer_id));
 CREATE TABLE IF NOT EXISTS cart_events(id INTEGER PRIMARY KEY, cart_order_id INTEGER NOT NULL, actor_id INTEGER, event TEXT NOT NULL, detail TEXT, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_cart_events ON cart_events(cart_order_id,id);
 -- قاومة العميل على الأجرة (قرار المالك 14:14): جدول مشترك بين السلة (kind='cart') وطلبات المحلات (kind='delivery').
@@ -173,6 +175,9 @@ def _order_view(c, o, for_role, uid=None):
            "items_total": o["items_total"], "created_at": o["created_at"], "updated_at": o["updated_at"], "stops": stops, "dropoff_text": o["dropoff_text"] if for_role != "public" else None}
     if for_role == "customer":
         out["delivery_code"] = o["delivery_code"]; out["note"] = o["note"]
+        out["courier_id"] = o["courier_id"]
+        out["rated"] = bool(c.execute("SELECT 1 FROM cart_ratings WHERE cart_order_id=?", (o["id"],)).fetchone())  # نفس rated في الطلب العادي
+        if out["fee"] is not None: out["grand_total"] = round(float(o["items_total"] or 0) + float(out["fee"] or 0), 2)
         out["events"] = [dict(e) for e in c.execute("SELECT event,detail,at FROM cart_events WHERE cart_order_id=? ORDER BY id", (o["id"],))]
         if o["courier_id"]:
             cu = c.execute("SELECT name,phone FROM users WHERE id=?", (o["courier_id"],)).fetchone()
@@ -388,12 +393,22 @@ def handle(h, c, u, method, path, q):
     if m and method == "GET":
         o = c.execute("SELECT * FROM cart_orders WHERE id=? AND customer_id=?", (int(m[1]), u["id"])).fetchone()
         return ok(_order_view(c, o, "customer")) if o else err(404, "غير موجود")
-    m = re.fullmatch(r"/api/cart/orders/(\d+)/(cancel|fare/approve|fare/reject|fare/counter)", path)
+    m = re.fullmatch(r"/api/cart/orders/(\d+)/(cancel|fare/approve|fare/reject|fare/counter|rate)", path)
     if m and method == "POST":
         oid, act = int(m[1]), m[2]; d = h.body(); c.commit(); _expire_counters(c, now); c.commit(); c.execute("BEGIN IMMEDIATE")
         try:
             o = c.execute("SELECT * FROM cart_orders WHERE id=? AND customer_id=?", (oid, u["id"])).fetchone()
             if not o: c.rollback(); return err(404, "غير موجود")
+            if act == "rate":
+                # تقييم الطلب بعد التسليم فقط، مرة واحدة، 1..5 — نفس قواعد تقييم الطلب العادي (/api/delivery/orders/<id>/rate).
+                if o["status"] != "completed": c.rollback(); return err(404, "لا يمكن تقييم هذا الطلب")
+                stars = d.get("stars")
+                if isinstance(stars, bool) or not isinstance(stars, int) or stars not in (1, 2, 3, 4, 5): c.rollback(); return err(400, "التقييم من 1 إلى 5")
+                try: c.execute("INSERT INTO cart_ratings(cart_order_id,customer_id,courier_id,stars,comment,created_at) VALUES(?,?,?,?,?,?)", (oid, u["id"], o["courier_id"], stars, str(d.get("comment") or "")[:300], now))
+                except sqlite3.IntegrityError: c.rollback(); return err(409, "قيّمت هذا الطلب من قبل")
+                _ev(c, oid, u["id"], "rated", {"stars": stars}); audit("cart.rate", str(oid), {"stars": stars})
+                if o["courier_id"]: _note(c, o["courier_id"], "cart.rated", "العميل قيّم الطلب", "تقييم %d من 5" % stars, "courier", oid)
+                c.commit(); return ok({"ok": True}, 201)
             if act == "fare/counter":
                 # قاومة العميل على الأجرة المقترحة (قرار المالك 14:14): مبلغ جديد يذهب للمندوب، مهلة 10 دقائق.
                 try: amt = round(float(d.get("amount")), 2)

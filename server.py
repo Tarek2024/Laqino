@@ -2097,11 +2097,22 @@ class H(BaseHTTPRequestHandler):
                 done = one("SELECT COUNT(*) FROM delivery_orders WHERE courier_id=? AND status='completed'", me)
                 rel = one("SELECT COUNT(*) FROM order_events WHERE actor_id=? AND to_status='searching' AND from_status IN('assigned','heading_pickup')", me)
                 rc, ra = c.execute("SELECT COUNT(*),AVG(stars) FROM ratings WHERE courier_id=?", (me,)).fetchone()
+                try:  # طلبات السلة تُحسب بنفس الطريقة (قرار المالك: نفس معاملة الطلب العادي)
+                    acc += one("SELECT COUNT(*) FROM cart_events WHERE actor_id=? AND event='accepted'", me)
+                    done += one("SELECT COUNT(*) FROM cart_orders WHERE courier_id=? AND status='completed'", me)
+                    rel += one("SELECT COUNT(*) FROM cart_events WHERE actor_id=? AND event='released'", me)
+                    rc2, rs2 = c.execute("SELECT COUNT(*),COALESCE(SUM(stars),0) FROM cart_ratings WHERE courier_id=?", (me,)).fetchone()
+                    if rc2: ra = ((ra or 0) * rc + rs2) / (rc + rc2); rc += rc2
+                except sqlite3.Error: pass  # قاعدة بلا جداول السلة
                 at_ = one("SELECT AVG(e.at-o.created_at) FROM order_events e JOIN delivery_orders o ON o.id=e.order_id WHERE e.actor_id=? AND e.to_status='assigned'", me)
                 return self.send(200, {"accepted": acc, "completed": done, "released": rel, "completion_rate": round(done / acc, 3) if acc else None, "release_rate": round(rel / acc, 3) if acc else None,
                     "rating_avg": round(ra, 2) if rc else None, "rating_count": rc, "avg_accept_seconds": round(at_) if at_ is not None else None})
             if method == "GET" and path == "/api/courier/ratings":
-                courier(); return self.send(200, [dict(r) for r in c.execute("SELECT order_id,stars,comment,created_at FROM ratings WHERE courier_id=? ORDER BY created_at DESC LIMIT 20", (u["id"],))])
+                courier()
+                base_ = "SELECT order_id,stars,comment,created_at,'delivery' kind FROM ratings WHERE courier_id=?"
+                try: rows_ = [dict(r) for r in c.execute(base_ + " UNION ALL SELECT cart_order_id order_id,stars,comment,created_at,'cart' kind FROM cart_ratings WHERE courier_id=? ORDER BY created_at DESC LIMIT 20", (u["id"], u["id"]))]
+                except sqlite3.Error: rows_ = [dict(r) for r in c.execute(base_ + " ORDER BY created_at DESC LIMIT 20", (u["id"],))]
+                return self.send(200, rows_)
             # ---- بروفايل المندوب (المرحلة 38): صورة شخصية يضبطها المندوب نفسه + صفحة بيانات فعلية يراها العميل قبل الموافقة على الأجرة ----
             if method == "POST" and path == "/api/courier/avatar":
                 cr = courier(); fid = toint(self.body().get("file_id")); old = cr["avatar_file_id"]
@@ -2121,7 +2132,11 @@ class H(BaseHTTPRequestHandler):
                 self.need(u); cid = int(m[1])
                 cr = c.execute("SELECT * FROM couriers WHERE user_id=? AND status='approved'", (cid,)).fetchone()
                 # يراه: المندوب نفسه، الإدارة، أو عميل مندوبه هذا (أجرة مقترحة/موافَق عليها) — لا كشف عام لبيانات المناديب
-                if not cr or not (cid == u["id"] or u["role"] in ("admin", "staff") or c.execute("SELECT 1 FROM delivery_orders WHERE customer_id=? AND courier_id=? AND fare_status IN('proposed','approved')", (u["id"], cid)).fetchone()): raise E(404, "غير موجود")
+                mine_ = c.execute("SELECT 1 FROM delivery_orders WHERE customer_id=? AND courier_id=? AND fare_status IN('proposed','approved')", (u["id"], cid)).fetchone()
+                if not mine_:  # طلبات السلة كمان: عميل مندوبه (أجرة مقترحة/موافَق عليها أو بعد القبول) يفتح البروفايل زي الطلب العادي
+                    try: mine_ = c.execute("SELECT 1 FROM cart_orders WHERE customer_id=? AND courier_id=? AND fare_status IN('draft','proposed','approved')", (u["id"], cid)).fetchone()
+                    except sqlite3.Error: mine_ = None
+                if not cr or not (cid == u["id"] or u["role"] in ("admin", "staff") or mine_): raise E(404, "غير موجود")
                 if m[2] == "photo":
                     f = c.execute("SELECT * FROM files WHERE id=?", (cr["avatar_file_id"],)).fetchone() if cr["avatar_file_id"] else None
                     if not f: raise E(404, "لا توجد صورة")
@@ -2132,8 +2147,18 @@ class H(BaseHTTPRequestHandler):
                 acc = one("SELECT COUNT(*) FROM order_events WHERE actor_id=? AND to_status='assigned'", cid)
                 done = one("SELECT COUNT(*) FROM delivery_orders WHERE courier_id=? AND status='completed'", cid)
                 rc, ra = c.execute("SELECT COUNT(*),AVG(stars) FROM ratings WHERE courier_id=?", (cid,)).fetchone()
+                try:  # تقييمات طلبات السلة تُحسب في البروفايل كمان
+                    done += one("SELECT COUNT(*) FROM cart_orders WHERE courier_id=? AND status='completed'", cid)
+                    rc2, rs2 = c.execute("SELECT COUNT(*),COALESCE(SUM(stars),0) FROM cart_ratings WHERE courier_id=?", (cid,)).fetchone()
+                    if rc2: ra = ((ra or 0) * rc + rs2) / (rc + rc2); rc += rc2
+                except sqlite3.Error: pass
                 cm = [{"stars": r["stars"], "comment": r["comment"], "created_at": r["created_at"], "customer": (str(r["name"]).split() or ["عميل"])[0]}  # الاسم الأول فقط
                       for r in c.execute("SELECT r.stars,r.comment,r.created_at,cu.name FROM ratings r JOIN users cu ON cu.id=r.customer_id WHERE r.courier_id=? AND r.comment IS NOT NULL AND TRIM(r.comment)!='' ORDER BY r.created_at DESC LIMIT 30", (cid,))]
+                try:  # تعليقات طلبات السلة (نفس الشكل: الاسم الأول فقط)
+                    cm += [{"stars": r["stars"], "comment": r["comment"], "created_at": r["created_at"], "customer": (str(r["name"]).split() or ["عميل"])[0]}
+                           for r in c.execute("SELECT r.stars,r.comment,r.created_at,cu.name FROM cart_ratings r JOIN users cu ON cu.id=r.customer_id WHERE r.courier_id=? AND r.comment IS NOT NULL AND TRIM(r.comment)!='' ORDER BY r.created_at DESC LIMIT 30", (cid,))]
+                    cm.sort(key=lambda x: x["created_at"], reverse=True); cm = cm[:30]
+                except sqlite3.Error: pass
                 nm = one("SELECT name FROM users WHERE id=?", cid)
                 return self.send(200, {"id": cid, "name": nm, "has_photo": bool(cr["avatar_file_id"]), "available": bool(is_online(c, cr)), "member_since": cr["created_at"],
                     "rating_avg": round(ra, 2) if rc else None, "rating_count": rc, "completed": done,
