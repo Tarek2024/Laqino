@@ -12,7 +12,7 @@ import 'screens/my_listings_live.dart';
 import 'screens/notifications.dart';
 import 'screens/order_router.dart';
 import 'screens/pharmacy_dashboard.dart';
-import 'screens/rx_customer.dart';
+import 'screens/rx_router.dart';
 import 'screens/shop_dashboard.dart';
 import 'theme.dart';
 
@@ -106,7 +106,9 @@ class Push {
         // العميل: رقم الروشتة في data يفتح الروشتة نفسها (زي main).
         final rxId = _medicalRxId(data);
         if (rxId != null && rxId > 0) {
-          push(RxDetailScreen(id: rxId));
+          // oid_kind='prescription': نفس شاشة الروشتة اللي المسار الداخلي
+          // والإشعار بيفتحوها — مش شاشة الإشعارات.
+          openRxReplies(nav.context, rxId);
         } else {
           push(const NotificationsScreen());
         }

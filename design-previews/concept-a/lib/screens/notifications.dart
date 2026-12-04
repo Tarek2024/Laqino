@@ -8,7 +8,7 @@ import 'my_delivery_orders.dart';
 import 'delivery_live.dart';
 import 'my_listings_live.dart';
 import 'inquiries_live.dart';
-import 'rx_customer.dart';
+import 'rx_router.dart';
 
 /// شاشة الإشعارات — «عرض الكل» من البروفايل.
 /// الوضع المتصل: GET /api/notifications (الحقيقي) والفتح بيعلّم الإشعار مقروء.
@@ -188,7 +188,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         }
       case 'prescription':
         if (id != null) {
-          nav.push(MaterialPageRoute(builder: (_) => RxDetailScreen(id: id)));
+          // نفس الشاشة اللي «ردود على روشتتك» بتوصلها، بنفس الرقم.
+          openRxReplies(context, id);
           return;
         }
       case 'listing':
