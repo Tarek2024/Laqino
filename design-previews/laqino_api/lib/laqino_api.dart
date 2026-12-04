@@ -783,6 +783,11 @@ class LaqinoApi {
         if (requestKey != null) 'request_key': requestKey,
         'vehicle_type': vehicleType,
       }).then((r) => r as Map);
+  /// main: GET /provider/delivery-search — بحث برقم عميل (phone) أو بمندوب (courier)، واحد فقط.
+  Future<Map> providerDeliverySearch({String? phone, String? courier}) async {
+    final qs = <String, String>{if (phone != null && phone.isNotEmpty) 'phone': phone, if (courier != null && courier.isNotEmpty) 'courier': courier};
+    return (await _call('GET', '/provider/delivery-search?${Uri(queryParameters: qs).query}')) as Map;
+  }
   Future<List> providerDeliveries() => _call('GET', '/provider/deliveries').then((r) => r as List);
 
   // ---- shop-owner dashboard (a13 phase 2). Mirrors the owner's لوحة المحل:

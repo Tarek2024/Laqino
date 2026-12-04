@@ -64,6 +64,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   List<_Inquiry> _inquiries = [];
   List<_Rx> _rxs = [];
   List<_Delivery> _deliveries = [];
+  final _pdQ = TextEditingController();
+  Map? _pdFound; // نتيجة GET /provider/delivery-search
+  bool _pdFoundByPhone = true;
 
   int? _replyingIndex;
   final _replyController = TextEditingController();
@@ -1475,6 +1478,49 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     await _refreshLive();
   }
 
+  Future<void> _pdSearch(bool byPhone) async {
+    final v = _pdQ.text.trim();
+    if (v.isEmpty) return;
+    try {
+      final r = await live.client.providerDeliverySearch(phone: byPhone ? v : null, courier: byPhone ? null : v);
+      if (mounted) setState(() { _pdFound = r; _pdFoundByPhone = byPhone; });
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر');
+    }
+  }
+
+  Widget _pdSearchCard() {
+    final f = _pdFound;
+    final items = (f?['items'] as List?) ?? const [];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('بحث في طلباتك', style: titleSm),
+          TextField(
+            key: const Key('pd_search_q'),
+            controller: _pdQ,
+            decoration: const InputDecoration(hintText: 'رقم عميل أو اسم/رقم مندوب'),
+          ),
+          Row(children: [
+            TextButton(key: const Key('pd_search_phone'), onPressed: () => _pdSearch(true), child: const Text('بحث برقم عميل')),
+            TextButton(key: const Key('pd_search_courier'), onPressed: () => _pdSearch(false), child: const Text('بحث بمندوب')),
+          ]),
+          if (f != null && _pdFoundByPhone)
+            Text('العميل ${f['phone']}: اليوم ${f['today']} · الشهر ${f['month']} · الإجمالي ${f['total']} (بدون الملغي)',
+                key: const Key('pd_search_summary'), style: caption),
+          if (f != null && !_pdFoundByPhone)
+            Text(((f['couriers'] as List?) ?? const []).isEmpty ? 'مفيش مندوب بالاسم/الرقم ده اتعامل معاك' : 'المندوب: ${(f['couriers'] as List).join('، ')} — ${items.length} طلب',
+                key: const Key('pd_search_summary'), style: caption),
+          for (final x in items.take(20))
+            Text('#${(x as Map)['id']} — ${_pdStatusLabel('${x['status']}')} — ${x['dropoff_text'] ?? ''}', style: caption),
+        ]),
+      ),
+      const SizedBox(height: 12),
+    ]);
+  }
+
   Widget _liveDeliveriesTab() {
     final requestButton = Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1497,6 +1543,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_pdEnabled) requestButton,
+        _pdSearchCard(),
         const SectionHeader(title: 'طلبات اطلب مندوب'),
         const SizedBox(height: 12),
         if (_liveRequests.isEmpty)
