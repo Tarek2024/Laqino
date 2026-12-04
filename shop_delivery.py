@@ -84,6 +84,23 @@ def settings(c):
     return str(g("shop_delivery_enabled") or "0") == "1" and shops.enabled(c), str(g("shop_delivery_enabled") or "0") == "1", comm
 
 
+RC_TYPE, RC_VALUE = "restaurant_delivery_commission_type", "restaurant_delivery_commission_value"
+def restaurant_commission(c):
+    """(type, value) of the courier commission for customer orders from restaurant-type shops, or None when not set (then the general commission applies, nothing changes)."""
+    g = lambda k: (c.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchone() or [None])[0]
+    t, v = g(RC_TYPE), g(RC_VALUE)
+    if t not in ("fixed", "percent") or v is None: return None
+    try: v = float(v)
+    except (TypeError, ValueError): return None
+    return (t, v) if v >= 0 and (t != "percent" or v <= 100) else None
+
+def is_restaurant(c, type_id):
+    return bool(c.execute("SELECT 1 FROM shop_types WHERE id=? AND slug='restaurants'", (type_id,)).fetchone())
+
+def rest_settings(c):
+    rc = restaurant_commission(c); return {"restaurant_commission_type": rc[0], "restaurant_commission_value": rc[1]} if rc else {}  # keys appear only when set (default response shape unchanged)
+
+
 def late_minutes(c):
     """حد تأخير مرحلة التوصيل (من الاستلام حتى التسليم للعميل) بالدقائق لطلبات المحلات؛ 0 = بلا إنذار. مفتاح مستقل عن الصيدلية، وافتراضيه نفس افتراضيها."""
     r = c.execute("SELECT value FROM settings WHERE key='shop_delivery_late_minutes'").fetchone()
@@ -126,7 +143,7 @@ def handle(h, c, u, method, path, q):
         if not u: return err(401, "سجّل الدخول أولًا")
         if u["role"] not in ("admin", "staff") or (method == "POST" and u["role"] != "admin"): return err(403, "ليس لديك صلاحية")  # القراءة للموظف أيضًا (تبويب المحلات في الإدارة يفتح له)؛ الكتابة للمدير فقط
         if method == "GET":
-            _, en, comm = settings(c); return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c)})
+            _, en, comm = settings(c); return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c), **rest_settings(c)})
         d = h.body(); en = d.get("enabled")
         if not isinstance(en, bool): return err(400, "قيمة التفعيل غير صالحة")
         try: comm = round(float(d.get("commission", 0) or 0), 2)
@@ -138,10 +155,21 @@ def handle(h, c, u, method, path, q):
             except (TypeError, ValueError, OverflowError): return err(400, "حد التأخير غير صالح")
             if not (0 <= lm <= 1440): return err(400, "حد التأخير غير صالح")
             kv.append(("shop_delivery_late_minutes", str(lm)))
+        rc_clear = False
+        if "restaurant_commission_type" in d or "restaurant_commission_value" in d:  # optional: absent keeps the current value; empty value clears it (general commission applies again)
+            rt, rv = d.get("restaurant_commission_type"), d.get("restaurant_commission_value")
+            if rv is None or str(rv).strip() == "": rc_clear = True
+            else:
+                if rt not in ("fixed", "percent"): return err(400, "نوع العمولة غير صالح")
+                try: rv = round(float(str(rv).translate(pd._AR)), 2)
+                except (TypeError, ValueError): return err(400, "قيمة العمولة غير صالحة")
+                if rv < 0 or (rt == "percent" and rv > 100) or rv > 100000: return err(400, "قيمة العمولة غير صالحة")  # same rule as the general commission; rejects NaN/inf/negative
+                kv += [(RC_TYPE, rt), (RC_VALUE, str(rv))]
         for k, x in kv:
             c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, x))
-        audit("settings.shop_delivery", None, {"enabled": en, "commission": comm, "late_minutes": late_minutes(c)}); c.commit()
-        return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c)})
+        if rc_clear: c.execute("DELETE FROM settings WHERE key IN (?,?)", (RC_TYPE, RC_VALUE))
+        audit("settings.shop_delivery", None, {"enabled": en, "commission": comm, "late_minutes": late_minutes(c), **rest_settings(c)}); c.commit()
+        return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c), **rest_settings(c)})
 
     # ---- الإدارة: تفعيل الزر لكل محل على حدة؛ المفتاح العام يظل سيد الموقف
     if ts:
@@ -288,6 +316,9 @@ def handle(h, c, u, method, path, q):
         if c.execute("SELECT COUNT(*) FROM shop_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE o.customer_id=? AND l.kind=? AND l.created_at>?", (u["id"], ORDER, int(time.time()) - 3600)).fetchone()[0] >= MAX_PER_HOUR: return err(429, "طلبات كثيرة من المحلات في ساعة، حاول لاحقًا")  # م6: سقف إساءة الاستخدام
         if c.execute(_H["count_sql"], (u["id"],)).fetchone()[0] >= _H["cust_limit"]: return err(429, "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
+        if is_restaurant(c, s["type_id"]):  # restaurant orders: own commission (type+value) when the owner set one; snapshotted on the order below as comm_type/comm_value
+            rc = restaurant_commission(c)
+            if rc: ct, cv = rc
         comm = _H["commission_for"](c, 0, ct, cv); now = int(time.time()); code = "%06d" % secrets.randbelow(10 ** 6)  # قرار 6:02: بلا أجرة افتراضية — الثابتة تُحتسب من الآن والنسبية عند اقتراح الأجرة
         vt = str(d.get("vehicle_type") or "motorcycle").strip()
         if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
