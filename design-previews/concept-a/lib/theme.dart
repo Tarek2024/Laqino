@@ -713,15 +713,18 @@ class LaqinoLogoMark extends StatelessWidget {
 /// Wordmark "لاقينو" in Cairo ExtraBold: navy letters, ق in orange.
 class LaqinoWordmark extends StatelessWidget {
   final double size;
-  final Color navyColor;
-  const LaqinoWordmark(
-      {super.key, this.size = 32, this.navyColor = AppColors.navy});
+  final Color? navyColor;
+  const LaqinoWordmark({super.key, this.size = 32, this.navyColor});
+
+  /// لون الحروف: نيفي في الوضع الفاتح، و«heading» الفاتح في الوضع الغامق
+  /// عشان العلامة تفضل مقروءة على خلفية نيفي غامقة.
+  Color get _ink => navyColor ?? (AppColors.isDark ? AppColors.heading : AppColors.navy);
 
   @override
   Widget build(BuildContext context) {
     return RichText(
       text: TextSpan(
-        style: t(size, weight: FontWeight.w900, color: navyColor),
+        style: t(size, weight: FontWeight.w900, color: _ink),
         children: [
           const TextSpan(text: 'لا'),
           TextSpan(text: 'ق', style: t(size,
