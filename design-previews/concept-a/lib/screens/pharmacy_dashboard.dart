@@ -24,7 +24,9 @@ import '../theme.dart';
 /// مفيش نجوم خالص في اللوحة دي (ممنوعة لمحل أو دواء أو مستخدم).
 /// مفيش كيلومترات.
 class PharmacyDashboardScreen extends StatefulWidget {
-  const PharmacyDashboardScreen({super.key});
+  /// التاب اللي اللوحة بتتفتح عليه (3 = توصيلات، 4 = سوق الصيدليات).
+  final int initialTab;
+  const PharmacyDashboardScreen({super.key, this.initialTab = 0});
 
   @override
   State<PharmacyDashboardScreen> createState() =>
@@ -94,6 +96,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab.clamp(0, 4);
     _load();
   }
 

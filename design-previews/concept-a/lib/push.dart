@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'screens/chat_list.dart';
+import 'screens/circle/circle_home.dart';
 import 'screens/courier_dashboard.dart';
 import 'screens/inquiries_live.dart';
 import 'screens/my_delivery_orders.dart';
@@ -52,6 +53,7 @@ class Push {
   ///   الروشتة نفتح الروشتة نفسها (زي main)، ومن غير رقم نرجع لشاشة
   ///   الإشعارات — مش للرئيسية.
   /// - order_update / shop_update / product_update: طلب العميل نفسه.
+  /// - cart_update: تتبع السلة (عميل) / لوحة المندوب. community: الدايرة.
   /// - chat: قائمة المحادثات. market: إعلاناتي.
   static void openData(Map<String, dynamic> data) {
     final nav = navigatorKey.currentState;
@@ -78,12 +80,38 @@ class Push {
             initialTab: 0,
             focusOrderId: (okind == 'cart' || okind == 'product') ? null : oid));
       case 'order_update':
-        if (oid != null && oid > 0) {
+        // إشعار الصيدلية (طلب توصيل من ردّها): url فيه pharmacy والطلب مش
+        // طلب العميل — فتح تتبع العميل بيطلّع «الطلب غير موجود». بنفتح
+        // تاب «توصيلات» في لوحة الصيدلية.
+        if (url.contains('pharmacy')) {
+          push(const PharmacyDashboardScreen(initialTab: 3));
+        } else if (oid != null && oid > 0) {
           // نفس شاشة التتبع اللي بيوصلها من السلة/طلباتي — حسب نوع الطلب.
           openOrderTracking(nav.context, oid, kindOfOrder);
+        } else if (live.isCourierAccount) {
+          // من غير رقم طلب (مسار المحلات: قاومة/تحديث للمندوب): لوحة المندوب.
+          push(const CourierDashboardScreen(initialTab: 1));
         } else {
           push(const MyDeliveryOrdersPage());
         }
+      case 'courier_order':
+        // تحديث طلب للمندوب: لوحته مع إبراز الطلب (مش تتبع العميل).
+        push(CourierDashboardScreen(
+            initialTab: 1,
+            focusOrderId: (oid != null && oid > 0) ? oid : null));
+      case 'cart_update':
+        // السيرفر (cart.py) بيبعته للعميل وللمندوب: المندوب لوحته، والعميل
+        // تتبع السلة بنفس الرقم (oid_kind=cart).
+        if (live.isCourierAccount) {
+          push(const CourierDashboardScreen(initialTab: 1));
+        } else if (oid != null && oid > 0) {
+          openOrderTracking(nav.context, oid, OrderKind.cart);
+        } else {
+          push(const MyDeliveryOrdersPage());
+        }
+      case 'community':
+        // تحديث في «الدايرة» → صفحة الدايرة.
+        push(const CircleHomePage());
       case 'shop_update':
       case 'product_update':
         // تحديث طلب منتجات/محل → طلباتي

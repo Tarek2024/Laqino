@@ -9,6 +9,12 @@ import 'delivery_live.dart';
 import 'my_listings_live.dart';
 import 'inquiries_live.dart';
 import 'rx_router.dart';
+import 'chat_list.dart';
+import 'courier_dashboard.dart';
+import 'join.dart';
+import 'pharmacy_dashboard.dart';
+import 'pharmacy_live.dart';
+import 'shop_dashboard.dart';
 
 /// شاشة الإشعارات — «عرض الكل» من البروفايل.
 /// الوضع المتصل: GET /api/notifications (الحقيقي) والفتح بيعلّم الإشعار مقروء.
@@ -34,13 +40,15 @@ class _Item {
   // اللي الإشعار بيتكلم عنه: نفس ref_type/ref_id اللي السيرفر بيبعته.
   final String refType;
   final int? refId;
+  final String link; // link الإشعار من السيرفر (pharmacy / orders / courier / admin:...)
   const _Item(this.id, this.title, this.body, this.time, this.icon, this.color,
       {this.unread = false,
       this.tracking = false,
       this.orderId,
       this.orderKind = OrderKind.delivery,
       this.refType = '',
-      this.refId});
+      this.refId,
+      this.link = ''});
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
@@ -140,6 +148,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       orderKind: orderKindOf(refType: '${m['ref_type'] ?? ''}'),
       refType: '${m['ref_type'] ?? ''}',
       refId: m['ref_id'] is int ? m['ref_id'] as int : null,
+      link: '${m['link'] ?? ''}',
     );
   }
 
@@ -178,9 +187,27 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final nav = Navigator.of(context);
     _markRead(n);
     final id = n.refId;
+    final toPharmacy = n.link == 'pharmacy';
     switch (n.refType) {
       case 'order':
       case 'cart_order':
+        // إشعارات الطلب اللي مش للعميل: الصيدلية (طلب توصيل من ردّها) ترجع
+        // لتاب توصيلاتها، والمحل للوحته، والمندوب للوحته — تتبع العميل
+        // بيطلّع «الطلب غير موجود» لغير صاحب الطلب.
+        if (n.refType == 'order' && toPharmacy) {
+          nav.push(MaterialPageRoute(
+              builder: (_) => const PharmacyDashboardScreen(initialTab: 3)));
+          return;
+        }
+        if (n.refType == 'order' && n.link == 'shoporders') {
+          nav.push(MaterialPageRoute(builder: (_) => const ShopDashboardScreen()));
+          return;
+        }
+        if (n.refType == 'order' && n.link == 'courier') {
+          nav.push(MaterialPageRoute(
+              builder: (_) => const CourierDashboardScreen(initialTab: 1)));
+          return;
+        }
         if (id != null) {
           openOrderTracking(context, id, orderKindOf(refType: n.refType),
               seedTitle: n.title, seedBody: n.body);
@@ -197,6 +224,45 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return;
       case 'inquiry':
         nav.push(MaterialPageRoute(builder: (_) => const MedicineInquiriesPage()));
+        return;
+      case 'courier_order':
+        nav.push(MaterialPageRoute(
+            builder: (_) => CourierDashboardScreen(
+                initialTab: 1, focusOrderId: (id != null && id > 0) ? id : null)));
+        return;
+      case 'chat':
+        nav.push(MaterialPageRoute(builder: (_) => ChatListScreen(openThreadId: id)));
+        return;
+      case 'topup':
+        // شحن رصيد المندوب → لوحة المندوب على تاب المحفظة.
+        nav.push(MaterialPageRoute(
+            builder: (_) => const CourierDashboardScreen(initialTab: 2)));
+        return;
+      case 'exchange':
+        // سوق الرواكد (تاب 4) للصيدلية. إشعارات الأدمن (admin:exchange) مالهاش شاشة هنا.
+        if (toPharmacy) {
+          nav.push(MaterialPageRoute(
+              builder: (_) => const PharmacyDashboardScreen(initialTab: 4)));
+          return;
+        }
+      case 'product_order':
+        // طلب جديد للصيدلية → لوحتها؛ تحديث لعميل → طلبات المنتجات بتاعتي.
+        nav.push(MaterialPageRoute(
+            builder: (_) => toPharmacy
+                ? const PharmacyDashboardScreen()
+                : const MyProductOrdersPage()));
+        return;
+      case 'product':
+        if (toPharmacy) {
+          nav.push(MaterialPageRoute(builder: (_) => const PharmacyDashboardScreen()));
+          return;
+        }
+      case 'application':
+      case 'couriers':
+      case 'courier':
+      case 'providers':
+        // طلب الانضمام (مندوب/صيدلية): حالة الطلب في «طلبات الانضمام».
+        nav.push(MaterialPageRoute(builder: (_) => const JoinApplicationsPage()));
         return;
     }
     // ديمو (مفيش سيرفر): الطلبات بس اللي ليها شاشة.
@@ -216,7 +282,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     orderId: i.orderId,
                     orderKind: i.orderKind,
                     refType: i.refType,
-                    refId: i.refId)
+                    refId: i.refId,
+              link: i.link)
                 : i
         ];
       });
@@ -240,7 +307,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               orderId: i.orderId,
               orderKind: i.orderKind,
               refType: i.refType,
-              refId: i.refId)
+              refId: i.refId,
+              link: i.link)
       ];
     });
     try {
