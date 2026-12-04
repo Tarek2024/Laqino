@@ -339,8 +339,15 @@ class _EditListingScreenState extends State<EditListingScreen> {
                 onSelected: (_) => setState(() => _cond = o.$1),
               ),
           ]),
-          SwitchListTile(key: Key('edl_neg'), contentPadding: EdgeInsets.zero, title: Text('قابل للتفاوض'), value: _neg, onChanged: (v) => setState(() => _neg = v)),
-          SwitchListTile(key: Key('edl_anon'), contentPadding: EdgeInsets.zero, title: const Text('انشر باسم مجهول'), value: _anon, onChanged: (v) => setState(() => _anon = v)),
+          // SwitchListTile جوه كارت ليه لون من غير Material: فلاتر بيحذّر إن
+          // خلفية الـListTile مش مرئية والحبر مش مضمون. بنلفّهم في Material شفاف.
+          Material(
+            type: MaterialType.transparency,
+            child: Column(children: [
+              SwitchListTile(key: Key('edl_neg'), contentPadding: EdgeInsets.zero, title: Text('قابل للتفاوض'), value: _neg, onChanged: (v) => setState(() => _neg = v)),
+              SwitchListTile(key: Key('edl_anon'), contentPadding: EdgeInsets.zero, title: const Text('انشر باسم مجهول'), value: _anon, onChanged: (v) => setState(() => _anon = v)),
+            ]),
+          ),
           _label(trArgs('الصور ({0}/{1})', [_imgs.length, maxImages])),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.start, children: [
             for (var i = 0; i < _imgs.length; i++) _imageTile(i),
