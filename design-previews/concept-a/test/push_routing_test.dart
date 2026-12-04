@@ -12,6 +12,7 @@ import 'package:concept_a/screens/my_delivery_orders.dart';
 import 'package:concept_a/screens/my_listings_live.dart';
 import 'package:concept_a/screens/notifications.dart';
 import 'package:concept_a/screens/pharmacy_dashboard.dart';
+import 'package:concept_a/screens/rx_customer.dart';
 import 'package:concept_a/screens/shop_dashboard.dart';
 
 Widget app() => MaterialApp(
@@ -65,6 +66,15 @@ void main() {
   testWidgets('medical: نسخة الصيدلية تفتح لوحة الصيدلية، والعميل شاشة الإشعارات', (t) async {
     await expectOpens(t, {'kind': 'medical', 'url': '/pharmacy.html'}, PharmacyDashboardScreen);
     await expectOpens(t, {'kind': 'medical', 'url': '/'}, NotificationsScreen);
+  });
+
+  testWidgets('medical برقم الروشتة: يفتح الروشتة نفسها مش الإشعارات', (t) async {
+    // العميل بياخد رقم الروشتة في data → شاشة الروشتة (زي main)
+    await expectOpens(t, {'kind': 'medical', 'url': '/', 'rx_id': '12'}, RxDetailScreen);
+    await expectOpens(t, {'kind': 'medical', 'url': '/', 'oid': '12'}, RxDetailScreen);
+    // نوع طلب توصيل/منتجات مش روشتة → شاشة الإشعارات زي الأول
+    await expectOpens(t,
+        {'kind': 'medical', 'url': '/', 'oid': '12', 'oid_kind': 'delivery'}, NotificationsScreen);
   });
 
   testWidgets('chat: يفتح المحادثات', (t) async {

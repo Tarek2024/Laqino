@@ -11,6 +11,7 @@ import 'screens/my_listings_live.dart';
 import 'screens/notifications.dart';
 import 'screens/order_router.dart';
 import 'screens/pharmacy_dashboard.dart';
+import 'screens/rx_customer.dart';
 import 'screens/shop_dashboard.dart';
 import 'theme.dart';
 
@@ -46,8 +47,9 @@ class Push {
   /// بيفتح شاشته: مفيش نوع بيرجع للرئيسية ولا «يظهر العدد وبس».
   /// - order (مندوب) / product (صيدلية) / shop (محل) / inquiry (صيدلية)
   ///   وmedical: لو البيانات جاية من نسخة الصيدلية (data.url فيها
-  ///   pharmacy.html) تفتح لوحة الصيدلية، وغير كده شاشة إشعارات العميل
-  ///   (السيرفر مش بيبعت رقم الروشتة في data، فمفيش تفاصيل تتفتح).
+  ///   pharmacy.html) تفتح لوحة الصيدلية. للعميل: لو الإشعار جاي برقم
+  ///   الروشتة نفتح الروشتة نفسها (زي main)، ومن غير رقم نرجع لشاشة
+  ///   الإشعارات — مش للرئيسية.
   /// - order_update / shop_update / product_update: طلب العميل نفسه.
   /// - chat: قائمة المحادثات. market: إعلاناتي.
   static void openData(Map<String, dynamic> data) {
@@ -87,9 +89,18 @@ class Push {
         push(const MedicineInquiriesPage());
       case 'medical':
         // روشتة/رد طبي: نسخة الصيدلية توصلها بـ data.url = /pharmacy.html
-        push(url.contains('pharmacy')
-            ? const PharmacyDashboardScreen()
-            : const NotificationsScreen());
+        if (url.contains('pharmacy')) {
+          push(const PharmacyDashboardScreen());
+          break;
+        }
+        // العميل: رقم الروشتة في data يفتح الروشتة نفسها (زي main).
+        // أسماء الحقول المرشحة لحد ما السيرفر يثبّت الاسم النهائي.
+        final rxId = _medicalRxId(data);
+        if (rxId != null && rxId > 0) {
+          push(RxDetailScreen(id: rxId));
+        } else {
+          push(const NotificationsScreen());
+        }
       case 'chat':
         push(const ChatListScreen());
       case 'market':
@@ -99,6 +110,24 @@ class Push {
         // نوع جديد من السيرفر: نفتح شاشة الإشعارات بدل ما نرمي المستخدم للرئيسية.
         push(const NotificationsScreen());
     }
+  }
+
+  /// رقم الروشتة/الطلب من بيانات إشعار طبي. السيرفر لسه بيضيف الرقم؛ بنقبل
+  /// الأسماء المرشحة، وبنستبعد oid لو جا معاه نوع طلب توصيل/منتجات/محل
+  /// (ده مش روشتة).
+  static int? _medicalRxId(Map<String, dynamic> data) {
+    final oidKind = '${data['oid_kind'] ?? ''}'.toLowerCase();
+    final notRx = const {'delivery', 'product', 'shop', 'cart'}.contains(oidKind);
+    for (final key in const ['rx_id', 'prescription_id', 'rx']) {
+      final v = int.tryParse('${data[key] ?? ''}');
+      if (v != null && v > 0) return v;
+    }
+    if (notRx) return null;
+    for (final key in const ['oid', 'order_id']) {
+      final v = int.tryParse('${data[key] ?? ''}');
+      if (v != null && v > 0) return v;
+    }
+    return null;
   }
 
   /// التطبيق مفتوح: أندرويد مش بيعرض إشعار FCM في الفورجراوند، فبنعرضه هنا
