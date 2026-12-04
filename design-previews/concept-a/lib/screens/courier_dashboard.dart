@@ -45,6 +45,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   bool _foreground = true;
   bool _loading = true;
   Timer? _hbTimer;
+  Timer? _pollTimer; // تحديث دوري خفيف للوحة (يقف في الخلفية)
+  bool _refreshing = false; // في تحديث شغّال — مانبدأش واحد تاني فوقه
+  static const _pollActive = Duration(seconds: 15);
+  static const _pollIdle = Duration(seconds: 45);
   /// أجزاء البيانات اللي نداؤها فشل — بتظهر للمندوب بدل ما تفضل صامتة.
   final List<String> _dataWarnings = [];
   bool _loadError = false;
@@ -186,6 +190,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           _firstLoad = false;
         });
         if (!_liveMode) _fillDemoLists();
+        if (_liveMode) _syncPolling(); // يبدأ التحديث الدوري مع أول تحميل ناجح
         return;
       } on api.ApiError catch (e) {
         if (!mounted) return;
@@ -264,29 +269,61 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   Future<void> _refreshLive() async {
+    if (_refreshing) return;
+    _refreshing = true;
+    // كل نداء بيتعامل لوحده: لو المحفظة أو الإحصائيات فشلت، قائمة الطلبات
+    // بتفضل زي ما هي ومفيش تحديث بيتلغى كله (كان Future.wait بيخلّي
+    // الليست تفضل فاضية لما أي نداء واحد يفشل). null = فشل → نحتفظ بالقديم.
+    Future<Object?> safe(Future<Object?> Function() f, String label) async {
+      try {
+        return await f();
+      } catch (_) {
+        if (!_dataWarnings.contains(label)) _dataWarnings.add(label);
+        return null;
+      }
+    }
+
     try {
-      final res = await Future.wait([
-        live.client.courierAvailable(),
-        live.client.courierOrders(),
-        live.client.courierWallet(),
-        live.client.courierStats(),
-        live.client.courierRatings(),
-        live.client.courierStatus(),
+      final res = await Future.wait<Object?>([
+        safe(() => live.client.courierAvailable(), 'الطلبات المتاحة'),
+        safe(() => live.client.courierOrders(), 'طلباتك'),
+        safe(() => live.client.courierWallet(), 'المحفظة'),
+        safe(() => live.client.courierStats(), 'الإحصائيات'),
+        safe(() => live.client.courierRatings(), 'التقييمات'),
+        safe(() => live.client.courierStatus(), 'الحالة'),
       ]);
       if (!mounted) return;
       setState(() {
-        _liveAvailable = res[0] as List;
-        _liveOrders = res[1] as List;
-        _wallet = res[2] as Map;
-        _stats = res[3] as Map;
-        _ratings = res[4] as List;
-        _status = res[5] as Map;
+        if (res[0] is List) _liveAvailable = res[0] as List;
+        if (res[1] is List) _liveOrders = res[1] as List;
+        if (res[2] is Map) _wallet = (res[2] as Map).cast<String, dynamic>();
+        if (res[3] is Map) _stats = (res[3] as Map).cast<String, dynamic>();
+        if (res[4] is List) _ratings = res[4] as List;
+        if (res[5] is Map && (res[5] as Map).isNotEmpty) {
+          _status = (res[5] as Map).cast<String, dynamic>();
+          _online = _status?['receiving'] == true;
+        }
         _balance = ((_wallet?['balance'] ?? 0) as num).round();
         _liveCurrentId = _pickActiveOrderId();
       });
-    } catch (_) {
-      if (mounted) showAppSnack(context, 'تعذّر تحديث البيانات');
+    } finally {
+      _refreshing = false;
+      _syncPolling();
     }
+  }
+
+  /// polling خفيف: كل 15 ثانية وهو عنده طلب نشط (عشان حالة الطلب تتحدّث
+  /// من غير ما يعمل pull)، وكل 45 ثانية وهو فاضي (عشان الطلبات الجديدة
+  /// توصله). بيقف خالص في الخلفية، وبيتوقف عند الحالة النهائية للطلب
+  /// (_liveCurrentId بيبقى null فيرجع للإيقاع البطيء).
+  void _syncPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    if (!mounted || !_liveMode || !_foreground) return;
+    _pollTimer = Timer(_liveCurrentId != null ? _pollActive : _pollIdle, () {
+      if (!mounted || !_foreground || !_liveMode) return;
+      _refreshLive();
+    });
   }
 
   Timer? _locTimer;
@@ -296,6 +333,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (!_foreground && _sharing && mounted) setState(() => _sharing = false);
+    if (_foreground) {
+      // رجع للتطبيق: تحديث فوري، والـpolling يرجع يشتغل بعده.
+      if (_liveMode) {
+        _refreshLive();
+      } else {
+        _syncPolling();
+      }
+    } else {
+      // في الخلفية: مفيش polling (مفيش شبكة ولا بنستهلك بطارية).
+      _pollTimer?.cancel();
+      _pollTimer = null;
+    }
   }
 
   /// بعت موقع المندوب كل 15 ثانية طول ما عنده طلب نشط (POST /api/courier/location).
@@ -321,6 +370,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _locTimer?.cancel();
+    _pollTimer?.cancel();
     _fareController.dispose();
     _codeController.dispose();
     _topupController.dispose();
