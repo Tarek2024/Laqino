@@ -5,7 +5,7 @@
 #   عميل:   GET /api/cart | POST /api/cart/items | POST /api/cart/clear | POST /api/cart/checkout | GET /api/cart/orders | GET /api/cart/orders/<id>
 #           POST /api/cart/orders/<id>/fare/(approve|reject) | POST /api/cart/orders/<id>/cancel | POST /api/cart/orders/<id>/rate
 #   محل:    GET /api/cart/shop/<shop_id>/stops | POST /api/cart/shop/<shop_id>/stops/<stop_id>/(accept|ready|reject)
-#   مندوب:  GET /api/cart/courier/available | GET /api/cart/courier/mine | POST /api/cart/courier/<id>/(accept|fare|fare/resend|release|advance|handover)  — fare/resend: تعديل أجرة مقترحة وإعادة إرسالها للعميل
+#   مندوب:  GET /api/cart/courier/available | GET /api/cart/courier/mine | POST /api/cart/courier/<id>/(accept|fare|release|advance|handover)
 #           POST /api/cart/courier/<id>/stops/<stop_id>/picked
 #   إدارة:  GET|POST /api/admin/cart | POST /api/admin/cart/orders/<id>/reverse-commission
 import math
@@ -511,7 +511,7 @@ def handle(h, c, u, method, path, q):
                 else: v["dropoff_text"] = None
                 out.append(v)
             return ok(out)
-        m = re.fullmatch(r"/api/cart/courier/(\d+)/(accept|fare|fare/resend|release|advance|handover|counter/accept|counter/decline)", path)
+        m = re.fullmatch(r"/api/cart/courier/(\d+)/(accept|fare|release|advance|handover|counter/accept|counter/decline)", path)
         m2 = re.fullmatch(r"/api/cart/courier/(\d+)/stops/(\d+)/picked", path)
         m3 = re.fullmatch(r"/api/cart/courier/(\d+)/rx-stops/(\d+)/picked", path)
         if not (m or m2 or m3) or method != "POST": return False
@@ -561,28 +561,6 @@ def handle(h, c, u, method, path, q):
                 _ev(c, oid, u["id"], "fare_counter_declined", {"amount": ctr["amount"], "courier_id": cid}); audit("cart.fare_counter_decline", str(oid), {"amount": ctr["amount"], "courier_id": cid})
                 _note(c, o["customer_id"], "cart.fare_rejected", "المندوب اعتذر عن القاومة", "نجهز لك مندوبًا آخر", "orders", oid)
                 targets = _courier_targets(c, oid); c.commit(); _push(targets, "order", "/", ttl=300, oid=oid); _push([o["customer_id"]], "cart_update", "/", oid=oid); return ok({"status": "searching"})
-            if act == "fare/resend":
-                # المندوب يعدّل أجرة مقترحة ويرسلها تاني للعميل (بدون مساس بمسار القبول/الرفض).
-                # الحراسة: نفس المندوب المسند فقط، والطلب لسه بانتظار رد العميل (fare_status='proposed').
-                try: fee = round(float(d.get("fee")), 2)
-                except (TypeError, ValueError): c.rollback(); return err(400, "أجرة غير صالحة")
-                if not math.isfinite(fee): c.rollback(); return err(400, "أجرة غير صالحة")
-                if not 0 < fee <= 100000: c.rollback(); return err(400, "أجرة غير صالحة")
-                if o["status"] != "assigned" or o["fare_status"] != "proposed": c.rollback(); return err(409, "الإرسال من جديد متاح فقط لأجرة مقترحة بانتظار رد العميل")
-                if o["courier_id"] != u["id"]: c.rollback(); return err(403, "الطلب مسند لمندوب آخر")
-                comm = _H["commission_for"](c, fee, o["comm_type"], o["comm_value"])
-                wf = _H.get("wallet_free"); free = wf(c, u["id"])[1] if wf else None
-                if free is not None and free + o["commission"] < comm:  # عمولة الطلب الحالية محجوزة، فنضيفها قبل المقارنة
-                    c.rollback(); return err(402, "رصيدك غير كافٍ لعمولة هذه الأجرة الجديدة؛ أجرتك السابقة ما زالت قائمة عند العميل")
-                old_fee = o["fee"]
-                if not c.execute("UPDATE cart_orders SET fee=?,commission=?,fare_status='proposed',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='proposed'", (fee, comm, now, oid, u["id"])).rowcount:
-                    c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
-                c.execute("UPDATE fare_counters SET status='expired' WHERE kind='cart' AND order_id=? AND status='pending'", (oid,))  # قاومة قديمة ما تفضلش قابلة للقبول بعد التعديل
-                _ev(c, oid, u["id"], "fare_reproposed", {"fee": fee, "previous_fee": old_fee, "commission": comm})
-                audit("cart.fare_repropose", str(oid), {"fee": fee, "previous_fee": old_fee, "courier_id": u["id"]})
-                _note(c, o["customer_id"], "cart.fare", "المندوب عدّل أجرة التوصيل", "الأجرة الجديدة %s ج — راجعها ووافق أو ارفض" % fee, "orders", oid)
-                c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid)
-                return ok({"fee": fee, "previous_fee": old_fee, "fare_status": "proposed"})
             if act == "fare":
                 try: fee = round(float(d.get("fee")), 2)
                 except (TypeError, ValueError): c.rollback(); return err(400, "أجرة غير صالحة")
