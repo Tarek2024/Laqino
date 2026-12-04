@@ -38,6 +38,9 @@ class _LiveCartPageState extends State<LiveCartPage> {
   final _addr = TextEditingController();
   bool _busy = false;
   List<api.CartOrder>? _orders;
+  /// سلة السيرفر: ردود الصيدليات (cart_rx) بتعيش هناك مش في CartModel المحلي.
+  api.Cart? _serverCart;
+  bool _rxBusy = false;
 
   @override
   void initState() {
@@ -57,6 +60,34 @@ class _LiveCartPageState extends State<LiveCartPage> {
       if (mounted) setState(() => _orders = o);
     } catch (_) {
       if (mounted) setState(() => _orders ??= []); // ميزة السلة مقفولة أو السيرفر مش متاح: نوقف الدوّارة
+    }
+    await _loadServerCart();
+  }
+
+  Future<void> _loadServerCart() async {
+    try {
+      final c = await live.client.cart();
+      if (mounted) setState(() => _serverCart = c);
+    } catch (_) {/* السلة على السيرفر مش متاحة: بنكمل بالسلة المحلية */}
+  }
+
+  List<Map> get _rxReplies => _serverCart?.rxReplies ?? const [];
+
+  Future<void> _removeRx(Map r) async {
+    if (_rxBusy) return;
+    setState(() => _rxBusy = true);
+    try {
+      await live.client.cartRxReplyRemove(
+          (r['prescription_id'] as num).toInt(), (r['provider_id'] as num).toInt());
+      await _loadServerCart();
+      if (mounted) showAppSnack(context, 'اتشال من السلة', icon: Icons.check_circle_outline);
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+            icon: Icons.error_outline);
+      }
+    } finally {
+      if (mounted) setState(() => _rxBusy = false);
     }
   }
 
@@ -200,6 +231,66 @@ class _LiveCartPageState extends State<LiveCartPage> {
     );
   }
 
+  /// رد صيدلية داخل السلة = محطة صيدلية في نفس الطلب (نفس المندوب والأجرة).
+  Widget _rxGroup(Map r) {
+    final name = '${r['pharmacy_name'] ?? 'صيدلية'}';
+    final orderable = r['orderable'] == true;
+    final lines = [...((r['lines'] as List?) ?? const [])];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+                child: Text('صيدلية $name',
+                    style: t(15, weight: FontWeight.w800, color: AppColors.navy))),
+            IconButton(
+                key: Key('cart_rx_remove_${r['prescription_id']}_${r['provider_id']}'),
+                tooltip: 'احذف من السلة',
+                onPressed: _rxBusy ? null : () => _removeRx(r),
+                icon: const Icon(Icons.close, size: 18, color: AppColors.muted)),
+          ]),
+          if (!orderable)
+            Text('${r['problem'] ?? 'الرد مش متاح دلوقتي'}', style: t(12, color: AppColors.red))
+          else ...[
+            ...lines.map((l) {
+              final m = l as Map;
+              final ok = m['available'] == true || m['unit_price'] != null;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(children: [
+                  Expanded(
+                      child: Text('${m['name']}${m['qty'] != null ? ' × ${m['qty']}' : ''}',
+                          style: t(13, weight: FontWeight.w700))),
+                  Text(ok && m['unit_price'] != null
+                          ? '${m['line_total'] ?? m['total'] ?? ''} ج'
+                          : 'يحتاج مراجعة',
+                      style: t(12, color: AppColors.muted)),
+                ]),
+              );
+            }),
+            const Divider(height: 12),
+            Row(children: [
+              Text('مجموع الصيدلية', style: t(13, color: AppColors.muted)),
+              const Spacer(),
+              Text('${r['subtotal']} ج', style: t(13, weight: FontWeight.w800)),
+            ]),
+            if (r['price_changed'] == true) ...[
+              const SizedBox(height: 4),
+              Text('سعر الصيدلية اتغيّر بعد ما ضفته — امسحه وضيفه تاني.',
+                  style: t(11, color: AppColors.red)),
+            ],
+            if (r['complete'] != true) ...[
+              const SizedBox(height: 4),
+              Text('رد جزئي: الأصناف الناقصة مش داخلة الطلب.',
+                  style: t(11, color: AppColors.muted)),
+            ],
+          ],
+        ]),
+      ),
+    );
+  }
+
   Widget _stepBtn(IconData icon, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
@@ -227,7 +318,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                 // behind the login screen's long-press test gate.
                 subtitle: 'رحلة متعددة المحلات'),
             Expanded(
-              child: cart.lines.isEmpty
+              child: cart.lines.isEmpty && _rxReplies.isEmpty
                   ? ListView(padding: const EdgeInsets.all(16), children: [
                       const SizedBox(height: 24),
                       const Center(
@@ -254,7 +345,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                     builder: (_) => LiveTrackingPage(orderId: o.id))),
                                 child: Row(children: [
                                   Expanded(
-                                      child: Text('طلب #${o.id} • ${o.stops.length} محل',
+                                      child: Text('طلب #${o.id} • ${o.stops.length} محطة',
                                           style: t(13, weight: FontWeight.w700))),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
@@ -274,6 +365,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                     ])
                   : ListView(padding: const EdgeInsets.all(16), children: [
                       ...cart.shops.map((s) => _group(cart, s)),
+                      ..._rxReplies.map(_rxGroup),
                       // Fee explanation (shared FeeExplainCard) + the
                       // live fee value row as its footer.
                       FeeExplainCard(
@@ -713,7 +805,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                     ),
                   _fareCard(o),
                   const SizedBox(height: 10),
-                  Text('المحلات', style: t(14, weight: FontWeight.w800, color: AppColors.navy)),
+                  Text('المحطات', style: t(14, weight: FontWeight.w800, color: AppColors.navy)),
                   const SizedBox(height: 6),
                   ...o.stops.map((s) {
                     final st = _stopStatus(s.stopStatus);
@@ -722,7 +814,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                       child: AppCard(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
-                          Expanded(child: Text(s.shopName, style: t(14, weight: FontWeight.w800))),
+                          Expanded(child: Text(s.label, style: t(14, weight: FontWeight.w800))),
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 4),

@@ -55,6 +55,9 @@ Future<void> settleTolerant(WidgetTester t) async {
 Future<void> unpump(WidgetTester t) async {
   await t.pumpWidget(const MaterialApp(home: SizedBox()));
   await settle(t);
+  // عميل الـhttp بيسيب مؤقت اتصال 15 ثانية؛ بنقدّم وقت وهمي عشان يتقفل
+  // قبل ما الاختبار يتأكد إن مفيش مؤقتات معلّقة.
+  await t.pump(const Duration(seconds: 20));
 }
 
 Future<dynamic> _raw(String url, String method, String path, {String? token, Map? body}) async {

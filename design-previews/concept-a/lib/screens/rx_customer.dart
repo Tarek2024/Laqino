@@ -594,19 +594,65 @@ class _MissingDialogState extends State<_MissingDialog> {
 
 // ───────────────────────── one pharmacy's quote ─────────────────────────
 
-class RxQuoteDetailScreen extends StatelessWidget {
+class RxQuoteDetailScreen extends StatefulWidget {
   final int rxId;
   final Map quote;
   const RxQuoteDetailScreen({super.key, required this.rxId, required this.quote});
+  @override
+  State<RxQuoteDetailScreen> createState() => _RxQuoteDetailScreenState();
+}
+
+class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
+  // قرار المالك (10:45 ص): كل الطلبات بتمر على السلة. رد الصيدلية بيتضاف للسلة
+  // كمحطة صيدلية (cart_rx.py) — يقدر يبقى لوحده أو مع أكل من مطاعم تانية في
+  // نفس الطلب. زرار التوصيل القديم (مسار main) باقي زي ما هو تحت.
+  bool _inCart = false;
+  bool _busy = false;
+
+  int get _pid => (widget.quote['provider_id'] as num).toInt();
+
+  @override
+  void initState() {
+    super.initState();
+    _checkCart();
+  }
+
+  Future<void> _checkCart() async {
+    if (!live.active) return;
+    try {
+      final c = await live.client.cart();
+      final has = c.rxReplies.any((r) =>
+          (r['prescription_id'] as num?)?.toInt() == widget.rxId &&
+          (r['provider_id'] as num?)?.toInt() == _pid);
+      if (mounted && has != _inCart) setState(() => _inCart = has);
+    } catch (_) {/* السلة مش متاحة: الزرار هيفشل ويقول السبب */}
+  }
+
+  Future<void> _run(Future<void> Function() f, String ok) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await f();
+      await _checkCart();
+      if (mounted) showAppSnack(context, ok, icon: Icons.check_circle_outline);
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+            icon: Icons.error_outline);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final x = quote;
+    final x = widget.quote;
     final items = [...((x['items'] as List?) ?? const [])];
     int ik(Map i) => i['item_status'] == 'available' ? 0 : i['item_status'] == 'needs_confirmation' ? 1 : 2;
     items.sort((a, b) => ik(a as Map).compareTo(ik(b as Map)));
     final complete = x['complete'] == true, partial = x['partial'] == true, fresh = x['fresh'] == true;
-    final pid = (x['provider_id'] as num).toInt();
+    final pid = _pid;
     return Scaffold(
       backgroundColor: AppColors.cream,
       appBar: AppBar(
@@ -652,16 +698,32 @@ class RxQuoteDetailScreen extends StatelessWidget {
         const SizedBox(height: 12),
         if (x['delivery_order_id'] != null)
           Text('تم طلب التوصيل (طلب #${x['delivery_order_id']}) — تابعه من «حسابي ← طلباتي».', style: bodyBold)
-        else if ((complete || partial) && fresh)
+        else if ((complete || partial) && fresh) ...[
+          // السلة هي مكان الطلب: الرد يتحول لمحطة صيدلية جوه الطلب.
           SizedBox(
               height: 50,
               child: FilledButton(
-                  key: const Key('rx_quote_delivery'),
-                  onPressed: () => rxDeliveryTap(context, sourceId: rxId, providerId: pid, pharmacy: '${x['pharmacy']}'),
+                  key: const Key('rx_quote_add_cart'),
+                  onPressed: _inCart || _busy
+                      ? null
+                      : () => _run(() => live.client.cartRxReply(widget.rxId, pid), 'الرد اتضاف للسلة'),
                   style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
+                  child: Text(_inCart ? 'الرد في السلة ✓' : 'أضف الرد للسلة'))),
+          if (_inCart)
+            TextButton(
+                key: const Key('rx_quote_remove_cart'),
+                onPressed: _busy ? null : () => _run(() => live.client.cartRxReplyRemove(widget.rxId, pid), 'اتشال من السلة'),
+                child: const Text('احذفه من السلة')),
+          const SizedBox(height: 8),
+          SizedBox(
+              height: 50,
+              child: OutlinedButton(
+                  key: const Key('rx_quote_delivery'),
+                  onPressed: () => rxDeliveryTap(context, sourceId: widget.rxId, providerId: pid, pharmacy: '${x['pharmacy']}'),
                   child: Text(complete && x['requested_items_only'] != true
                       ? 'اطلب توصيل من هذه الصيدلية'
                       : 'اطلب توصيل المتاح من هذه الصيدلية (اختياري)'))),
+        ],
       ]),
     );
   }

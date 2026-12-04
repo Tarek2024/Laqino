@@ -1,4 +1,5 @@
 import 'rx_pharmacy.dart';
+import 'cart_panels.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -772,7 +773,12 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   }
 
   Widget _rxTab() {
-    if (_liveMode) return _liveRxTab();
+    if (_liveMode) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [const PharmacyCartStopsSection(), _liveRxTab()],
+      );
+    }
     if (_rxs.isEmpty) {
       return _emptyCard(
         'مفيش روشتات لسه',

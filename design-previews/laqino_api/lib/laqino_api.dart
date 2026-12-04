@@ -58,21 +58,31 @@ class Cart {
   final double itemsTotal;
   final double? referenceFee; // reference only: the real fare is proposed by the courier
   final List<CartShop> shops;
-  Cart(this.enabled, this.maxStops, this.itemsTotal, this.referenceFee, this.shops);
+  /// ردود الصيدليات في نفس السلة (cart_rx): كل رد = محطة صيدلية في نفس الطلب.
+  final List<Map> rxReplies;
+  Cart(this.enabled, this.maxStops, this.itemsTotal, this.referenceFee, this.shops,
+      [this.rxReplies = const []]);
   factory Cart.fromJson(Map j) => Cart(j['enabled'] == true, j['max_stops'] ?? 3, (j['items_total'] as num? ?? 0).toDouble(),
       (j['reference_fee'] as num?)?.toDouble(), [
         for (final s in (j['shops'] ?? []))
           CartShop(s['shop_id'], s['shop_name'], s['is_open'] == true, s['orderable'] == true, (s['subtotal'] as num).toDouble(), [
             for (final l in s['lines']) CartLine(l['id'], l['name'], (l['price'] as num).toDouble(), l['qty'])
           ])
-      ]);
+      ], [for (final r in (j['rx_replies'] ?? [])) (r as Map)]);
 }
 
 class CartStop {
-  final int id, seq, shopId;
+  final int id, seq, shopId; // shopId = 0 على محطة الصيدلية (مفيش محل)
   final String shopName, stopStatus; // new, accepted, ready, picked, rejected
   final String? rejectReason;
-  CartStop(this.id, this.seq, this.shopId, this.shopName, this.stopStatus, this.rejectReason);
+  /// 'shop' أو 'pharmacy' — السيرفر بيضيف محطات الصيدليات في نفس الطلب.
+  final String stopType;
+  final double itemsTotal;
+  final int? prescriptionId;
+  CartStop(this.id, this.seq, this.shopId, this.shopName, this.stopStatus, this.rejectReason,
+      {this.stopType = 'shop', this.itemsTotal = 0, this.prescriptionId});
+  bool get isPharmacy => stopType == 'pharmacy';
+  String get label => isPharmacy ? 'صيدلية $shopName' : shopName;
 }
 
 class CartOrder {
@@ -89,7 +99,11 @@ class CartOrder {
       (j['reference_fee'] as num?)?.toDouble(), (j['items_total'] as num? ?? 0).toDouble(), j['dropoff_text'], j['delivery_code'],
       j['created_at'] ?? 0, j['courier']?['name'], j['courier']?['phone'], [
         for (final s in (j['stops'] ?? []))
-          CartStop(s['id'], s['seq'], s['shop_id'], s['shop_name'] ?? '', s['stop_status'], s['reject_reason'])
+          CartStop(s['id'], s['seq'], (s['shop_id'] as num?)?.toInt() ?? 0, s['shop_name'] ?? '',
+              s['stop_status'], s['reject_reason'],
+              stopType: '${s['stop_type'] ?? 'shop'}',
+              itemsTotal: (s['items_total'] as num? ?? 0).toDouble(),
+              prescriptionId: (s['prescription_id'] as num?)?.toInt())
       ]);
 }
 
@@ -583,12 +597,28 @@ class LaqinoApi {
       _call('POST', '/cart/courier/$id/fare', {'fee': fee}).then((r) => r as Map);
   Future<Map> cartCourierRelease(int id) =>
       _call('POST', '/cart/courier/$id/release', {}).then((r) => r as Map);
+  /// محطة صيدلية في طلب السلة (نفس الطلب، نفس المندوب).
+  Future<Map> cartCourierRxPicked(int id, int stopId) =>
+      _call('POST', '/cart/courier/$id/rx-stops/$stopId/picked', {}).then((r) => r as Map);
   Future<Map> cartCourierPicked(int id, int stopId) =>
       _call('POST', '/cart/courier/$id/stops/$stopId/picked', {}).then((r) => r as Map);
   Future<Map> cartCourierAdvance(int id, String to) =>
       _call('POST', '/cart/courier/$id/advance', {'to': to}).then((r) => r as Map);
   Future<Map> cartCourierHandover(int id, String code) =>
       _call('POST', '/cart/courier/$id/handover', {'code': code}).then((r) => r as Map);
+  // ---- cart: a pharmacy reply becomes a cart stop (prescription + food in
+  // one order). The price always comes from the server (rx_quote_items).
+  Future<Map> cartRxReply(int prescriptionId, int providerId) =>
+      _call('POST', '/cart/rx-reply', {'prescription_id': prescriptionId, 'provider_id': providerId})
+          .then((r) => r as Map);
+  Future<void> cartRxReplyRemove(int prescriptionId, int providerId) =>
+      _call('POST', '/cart/rx-reply/remove', {'prescription_id': prescriptionId, 'provider_id': providerId});
+  Future<List> cartProviderStops() =>
+      _call('GET', '/cart/provider/stops').then((r) => (r as List).cast<Map>());
+  /// act: accept | ready | reject
+  Future<Map> cartProviderStopAct(int stopId, String act, {String? reason}) =>
+      _call('POST', '/cart/provider/stops/$stopId/$act',
+          {if (reason != null && reason.isNotEmpty) 'reason': reason}).then((r) => r as Map);
   Future<Map> cartCourierCounterRespond(int id, bool accept) =>
       _call('POST', '/cart/courier/$id/${accept ? 'counter/accept' : 'counter/decline'}', {})
           .then((r) => r as Map);

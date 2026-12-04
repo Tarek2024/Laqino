@@ -56,6 +56,116 @@ Widget _action(String label, Color color, VoidCallback? onTap) => SizedBox(
       ),
     );
 
+/// محطات الصيدلية جوه طلبات السلة: العميل ضاف رد الصيدلية للسلة مع أكل من
+/// مطاعم تانية، فالطلب واحد والمندوب واحد والأجرة واحدة. الصيدلية بتقبل ثم
+/// «تم التجهيز». نفس مسارات cart_rx.py (GET /api/cart/provider/stops).
+class PharmacyCartStopsSection extends StatefulWidget {
+  const PharmacyCartStopsSection({super.key});
+  @override
+  State<PharmacyCartStopsSection> createState() => _PharmacyCartStopsSectionState();
+}
+
+class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
+  List<Map> _stops = const [];
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (!live.active) return;
+    try {
+      final rows = await live.client.cartProviderStops();
+      if (mounted) setState(() => _stops = rows.whereType<Map>().toList());
+    } catch (_) {
+      // مفتاح سلة الروشتات مقفول أو السيرفر مش متاح: مفيش قسم، وروشتات main زي ما هي.
+      if (mounted && _stops.isNotEmpty) setState(() => _stops = const []);
+    }
+  }
+
+  Future<void> _act(int stopId, String act) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await live.client.cartProviderStopAct(stopId, act);
+      if (mounted) {
+        showAppSnack(
+            context,
+            act == 'accept' ? 'قبلت محطة الصيدلية' : act == 'ready' ? 'المحطة جاهزة للاستلام' : 'اعتذرت عن المحطة',
+            icon: Icons.check_circle_outline);
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+            icon: Icons.error_outline);
+      }
+    }
+    await _load();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _stops.where((s) => '${s['status']}' != 'picked' && '${s['status']}' != 'rejected').toList();
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'طلبات السلة'),
+        const SizedBox(height: 4),
+        Text('رد روشتة العميل دخل سلة مع أصناف من محلات تانية — نفس الطلب ونفس المندوب.',
+            style: caption),
+        const SizedBox(height: 10),
+        ...rows.map((s) {
+          final stopId = (s['stop_id'] as num).toInt();
+          final status = '${s['status']}';
+          final items = (s['items'] as List?) ?? const [];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(
+                      child: Text(
+                          'طلب ${s['order_id']} • روشتة ${s['prescription_id']}${s['multi'] == true ? ' (مع محلات تانية)' : ''}',
+                          style: titleSm)),
+                  _badge(cartStopLabel(status), AppColors.orange),
+                ]),
+                const SizedBox(height: 4),
+                Text(cartItemsSummary(items), style: body),
+                const SizedBox(height: 2),
+                Text('الإجمالي: ${s['items_total']} ج', style: caption),
+                if (status == 'new') ...[
+                  const SizedBox(height: 10),
+                  _action('قبول المحطة', AppColors.navy, _busy ? null : () => _act(stopId, 'accept')),
+                ],
+                if (status == 'accepted') ...[
+                  const SizedBox(height: 10),
+                  _action('تم التجهيز للاستلام', AppColors.orange, _busy ? null : () => _act(stopId, 'ready')),
+                ],
+                if (status == 'ready')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.cream, borderRadius: BorderRadius.circular(10)),
+                      child: Text('جاهز — في انتظار المندوب يستلمه', style: bodyBold),
+                    ),
+                  ),
+              ]),
+            ),
+          );
+        }),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
 /// محطات المحل جوه طلبات السلة (طلب واحد فيه أكتر من محل): قبول ثم تم التجهيز.
 class ShopCartStopsSection extends StatefulWidget {
   final int shopId;
