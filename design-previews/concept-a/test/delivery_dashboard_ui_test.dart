@@ -1,4 +1,5 @@
 // Group 11: delivery dashboard (pharmacy + shop owner) vs the real server numbers.
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,11 +11,9 @@ import 'package:concept_a/screens/delivery_dashboard_live.dart';
 void main() {
   final url = Platform.environment['API_URL'];
   Future<void> run(WidgetTester t, api.LaqinoApi c, String base, bool shop) async {
-    String? clipText;
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') clipText = (call.arguments as Map)['text'] as String?;
-      return null;
-    });
+    String? csvText, csvPath;
+    deliveryExportSink = (p, csv) async { csvPath = p; csvText = csv; };
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (call) async => Directory.systemTemp.path);
     live.client = c;
     live.active = true;
     t.view.physicalSize = const Size(430, 3000);
@@ -63,7 +62,9 @@ void main() {
     // تصدير CSV
     await t.tap(find.byKey(const Key('dd_export')));
     await settle();
-    expect(clipText, contains('رقم الأوردر'));
+    expect(csvText, contains('رقم الأوردر'));
+    expect(csvPath, endsWith('.csv'));
+    expect(File(csvPath!).readAsBytesSync(), utf8.encode(csvText!));
   }
 
   testWidgets('لوحة دليفري الصيدلية', (t) async {
@@ -87,7 +88,16 @@ void main() {
     await t.runAsync(() async {
       Process.runSync('sqlite3', ['/tmp/gaptest/t.db', 'delete from throttle']);
       await c.login('01131472235', 'password1');
+      await c.ownerShopDeliveryRequest(1, dropoffText: 'عنوان اختبار لوحة المحل', customerPhone: '01155550002', price: 90, requestKey: 'ddshop-\${DateTime.now().microsecondsSinceEpoch}');
     });
     await run(t, c, '/owner/shops/1', true);
+  });
+
+  test('Cairo time is explicit (winter +2, summer +3)', () {
+    int u(int y, int m, int d, int h, int mi) => DateTime.utc(y, m, d, h, mi).millisecondsSinceEpoch ~/ 1000;
+    expect(cairoTime(u(2026, 1, 15, 10, 0)).hour, 12);
+    expect(cairoTime(u(2026, 7, 15, 10, 0)).hour, 13);
+    expect(cairoTime(u(2026, 4, 23, 21, 30)).hour, 23); // قبل آخر جمعة أبريل: +2
+    expect(cairoTime(u(2026, 4, 24, 21, 30)).hour, 0); // بعده: +3
   });
 }

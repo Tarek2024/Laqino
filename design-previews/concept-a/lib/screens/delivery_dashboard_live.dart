@@ -1,9 +1,31 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+
+/// توقيت القاهرة صراحة (مش توقيت الجهاز): UTC+2، وUTC+3 في التوقيت الصيفي
+/// (من آخر جمعة في أبريل لحد آخر خميس في أكتوبر، زي قواعد مصر الحالية).
+DateTime cairoTime(num t) {
+  final u = DateTime.fromMillisecondsSinceEpoch(t.toInt() * 1000, isUtc: true);
+  DateTime last(int month, int weekday) {
+    var d = DateTime.utc(u.year, month + 1, 0);
+    while (d.weekday != weekday) { d = d.subtract(const Duration(days: 1)); }
+    return d;
+  }
+  final start = last(4, DateTime.friday).subtract(const Duration(hours: 2)); // 00:00 بتوقيت القاهرة (UTC+2)
+  final end = last(10, DateTime.thursday).add(const Duration(hours: 22)); // 24:00 بتوقيت القاهرة الصيفي (UTC+3)
+  final dst = !u.isBefore(start) && u.isBefore(end);
+  return u.add(Duration(hours: dst ? 3 : 2));
+}
+
+
+/// بيستبدل نافذة المشاركة في الاختبار فقط.
+Future<void> Function(String path, String csv)? deliveryExportSink;
 
 String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
 
@@ -85,11 +107,21 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
     if (mounted) setState(() => _loading = false);
   }
 
+  /// تصدير CSV كملف حقيقي (زي main: delivery-<الفترة>.csv) وفتح قائمة المشاركة/الحفظ.
   Future<void> _export() async {
     try {
       final d = await live.client.deliveryDashGet(widget.base, 'delivery-export', _rangeQs);
-      await Clipboard.setData(ClipboardData(text: '${d['csv']}'));
-      if (mounted) showAppSnack(context, 'اتنسخ ملف CSV (${d['count']} أوردر) على الحافظة، الصقه في Excel أو واتساب');
+      final name = 'delivery-${_from != null || _to != null ? '${_from != null ? _ymd(_from!) : 'start'}_${_to != null ? _ymd(_to!) : 'today'}' : _range}.csv';
+      final csv = '${d['csv']}';
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/$name');
+      await f.writeAsString(csv);
+      if (deliveryExportSink != null) {
+        await deliveryExportSink!(f.path, csv);
+      } else {
+        await Share.shareXFiles([XFile(f.path, mimeType: 'text/csv')], subject: name);
+      }
+      if (mounted) showAppSnack(context, 'اتجهّز الملف $name (${d['count']} أوردر)');
     } catch (e) {
       if (mounted) showAppSnack(context, _err(e));
     }
@@ -114,7 +146,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
 
   String _mn(dynamic s) => s == null ? '—' : (s as num) < 60 ? 'أقل من دقيقة' : '${(s / 60).round()} د';
   String _tm(num t) {
-    final d = DateTime.fromMillisecondsSinceEpoch(t.toInt() * 1000);
+    final d = cairoTime(t);
     return '${d.day}/${d.month} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   }
 
