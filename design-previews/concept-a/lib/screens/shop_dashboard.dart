@@ -10,6 +10,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'cart_panels.dart';
+import 'delivery_dashboard_live.dart';
 
 /// لوحة المحل — شاشة صاحب المحل.
 /// a13 (ديمو) + phase 2 wiring: لو الحساب مسجل دخول ومالك محل معتمد، اللوحة
@@ -1915,7 +1916,19 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
     // طلبات السلة (قرار المالك 10:45): محطة المحل جوه أوردر واحد فيه أكتر من
     // محل. بتظهر فوق طلبات main — نفس دورة المحل (قبول ثم تم التجهيز).
     final cartSection = _liveMode && _liveShopIds.isNotEmpty
-        ? ShopCartStopsSection(shopId: _liveShopIds[_shopIndex])
+        ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: OutlinedButton.icon(
+                key: const Key('open_shop_delivery_dash'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => DeliveryDashboardPage(base: '/owner/shops/${_liveShopIds[_shopIndex]}', shop: true))),
+                icon: const Icon(Icons.insights_outlined, size: 20),
+                label: const Text('لوحة الدليفري'),
+              ),
+            ),
+            ShopCartStopsSection(shopId: _liveShopIds[_shopIndex]),
+          ])
         : const SizedBox.shrink();
     if (_orders.isEmpty) {
       return Column(

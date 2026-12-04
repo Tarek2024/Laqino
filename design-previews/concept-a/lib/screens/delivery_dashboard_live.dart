@@ -1,0 +1,257 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../live.dart';
+import '../page.dart';
+import '../theme.dart';
+
+String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+
+/// لوحة الدليفري (نسخة من static/pdelivery-dash.js و shop-dash.js في main).
+/// للصيدلية: base='/provider'. للمحل: base='/owner/shops/<id>'. قراءة فقط.
+class DeliveryDashboardPage extends StatefulWidget {
+  final String base;
+  final bool shop;
+  const DeliveryDashboardPage({super.key, required this.base, this.shop = false});
+  @override
+  State<DeliveryDashboardPage> createState() => _DeliveryDashboardPageState();
+}
+
+class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
+  String _range = 'today';
+  DateTime? _from, _to;
+  List _items = const [];
+  Map? _d; // dashboard (or search) payload
+  bool _search = false, _loading = true;
+  String? _error;
+  String _kind = 'phone';
+  final _q = TextEditingController();
+  final Map<int, Map?> _open = {};
+
+  Map<String, String> get _rangeQs => (_from != null || _to != null)
+      ? {if (_from != null) 'from': _ymd(_from!), if (_to != null) 'to': _ymd(_to!)}
+      : {'range': _range};
+  static String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Map<String, String> get _st => {
+        'searching': 'بانتظار مندوب',
+        'assigned': 'تم القبول',
+        'heading_pickup': widget.shop ? 'في الطريق للمحل' : 'في الطريق للصيدلية',
+        'picked_up': 'تم الاستلام',
+        'heading_customer': 'في الطريق للعميل',
+        'completed': 'تم التسليم',
+        'cancelled': 'ملغي',
+        'disputed': 'قيد المراجعة',
+      };
+  Map<String, String> get _ev => {(widget.shop ? 'shop' : 'pharmacy'): widget.shop ? 'المحل' : 'الصيدلية', 'courier': 'المندوب', 'system': 'النظام'};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load({bool more = false}) async {
+    setState(() { _loading = true; _search = false; if (!more) _d = null; });
+    try {
+      final qs = {..._rangeQs, if (more && _items.isNotEmpty) 'before': '${(_items.last as Map)['id']}'};
+      final d = await live.client.deliveryDashGet(widget.base, 'delivery-dashboard', qs);
+      _d = d;
+      final it = (d['items'] as List?) ?? const [];
+      _items = more ? [..._items, ...it] : it;
+      _error = null;
+    } catch (e) {
+      _error = _err(e);
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _doSearch([String? kind, String? v]) async {
+    final k = kind ?? _kind;
+    final val = (v ?? _q.text).trim();
+    if (val.isEmpty) return;
+    if (kind != null) _kind = kind;
+    if (v != null) _q.text = v;
+    setState(() { _loading = true; _search = true; _d = null; });
+    try {
+      final qs = k == 'phone' ? {'phone': val} : {'courier': val, ..._rangeQs};
+      _d = await live.client.deliveryDashGet(widget.base, 'delivery-search', qs);
+      _items = (_d!['items'] as List?) ?? const [];
+      _search = true;
+      _error = null;
+    } catch (e) {
+      _error = _err(e);
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _export() async {
+    try {
+      final d = await live.client.deliveryDashGet(widget.base, 'delivery-export', _rangeQs);
+      await Clipboard.setData(ClipboardData(text: '${d['csv']}'));
+      if (mounted) showAppSnack(context, 'اتنسخ ملف CSV (${d['count']} أوردر) على الحافظة، الصقه في Excel أو واتساب');
+    } catch (e) {
+      if (mounted) showAppSnack(context, _err(e));
+    }
+  }
+
+  Future<void> _pickDate(bool from) async {
+    final now = DateTime.now();
+    final r = await showDatePicker(context: context, initialDate: (from ? _from : _to) ?? now, firstDate: DateTime(2024), lastDate: now.add(const Duration(days: 1)));
+    if (r != null) setState(() => from ? _from = r : _to = r);
+  }
+
+  Future<void> _toggle(int id) async {
+    if (_open.containsKey(id)) { setState(() => _open.remove(id)); return; }
+    setState(() => _open[id] = null);
+    try {
+      final x = await live.client.deliveryDashGet(widget.base, 'delivery-order', {'id': '$id'});
+      if (mounted) setState(() => _open[id] = x);
+    } catch (e) {
+      if (mounted) { setState(() => _open.remove(id)); showAppSnack(context, _err(e)); }
+    }
+  }
+
+  String _mn(dynamic s) => s == null ? '—' : (s as num) < 60 ? 'أقل من دقيقة' : '${(s / 60).round()} د';
+  String _tm(num t) {
+    final d = DateTime.fromMillisecondsSinceEpoch(t.toInt() * 1000);
+    return '${d.day}/${d.month} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _stat(String v, String l) => Container(
+        width: 100,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: AppColors.cream, borderRadius: BorderRadius.circular(10)),
+        child: Column(children: [Text(v, style: titleSm), Text(l, style: caption, textAlign: TextAlign.center)]),
+      );
+
+  Widget _summary(Map s) => Wrap(spacing: 8, runSpacing: 8, children: [
+        _stat('${s['total']}', 'أوردر'),
+        _stat('${s['completed']}', 'مكتمل'),
+        _stat('${s['cancelled']}', 'ملغي'),
+        _stat('${s['abandoned']}', 'تخلّي مندوب'),
+        _stat('${s['price_sum']}', 'إجمالي القيم (ج)'),
+        _stat(_mn(s['avg_accept_secs']), 'متوسط القبول'),
+        _stat(_mn(s['avg_pickup_secs']), 'متوسط الاستلام'),
+        _stat(_mn(s['avg_leg_secs']), 'متوسط التوصيل'),
+        _stat(_mn(s['avg_total_secs']), 'متوسط الإجمالي'),
+        _stat(s['late_pct'] == null ? '—' : '${s['late_pct']}%', 'نسبة التأخير'),
+      ]);
+
+  Widget _repeat(String title, List? a) {
+    if (a == null || a.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text(title, style: titleSm),
+        for (final x in a.whereType<Map>())
+          InkWell(key: Key('dd_rep_${x['phone']}'), onTap: () => _doSearch('phone', '${x['phone']}'), child: Text('${x['phone']} (${x['count']})', style: t(13, weight: FontWeight.w800, color: AppColors.orange))),
+      ]),
+    );
+  }
+
+  Widget _row(Map x) {
+    final id = (x['id'] as num).toInt();
+    final late = x['late'] == true, fast = x['fast'] == true;
+    final ab = (x['abandons'] as num?)?.toInt() ?? 0;
+    final det = _open[id];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AppCard(
+        key: Key('dd_row_$id'),
+        child: InkWell(
+          onTap: () => _toggle(id),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('#$id  ${_st['${x['status']}'] ?? x['status']}${late ? '  ⚠ متأخر' : ''}${fast ? '  سريع جدًا' : ''}${ab > 0 ? '  تخلّى $ab×' : ''}', style: titleSm),
+            Text([
+              _tm(x['created_at'] as num),
+              if (x['pd_cust_phone'] != null) '${x['pd_cust_phone']}',
+              if (x['pd_price'] != null) '${x['pd_price']} ج',
+              if (x['courier_name'] != null) '${x['courier_name']}',
+            ].join(' · '), style: caption),
+            if (_open.containsKey(id) && det == null) const Padding(padding: EdgeInsets.all(6), child: LinearProgressIndicator()),
+            if (det != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Column(key: Key('dd_detail_$id'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (det['pd_cust_phone'] != null) Text('العميل: ${det['pd_cust_phone']}', style: caption),
+                  if (det['pd_price'] != null) Text('السعر: ${det['pd_price']} ج', style: caption),
+                  if ('${det['pd_note'] ?? ''}'.isNotEmpty) Text('التفاصيل: ${det['pd_note']}', style: caption),
+                  if ('${det['dropoff_text'] ?? ''}'.isNotEmpty) Text('العنوان: ${det['dropoff_text']}', style: caption),
+                  if (det['courier_name'] != null) Text('المندوب: ${det['courier_name']}${det['courier_phone'] != null ? ' — ${det['courier_phone']}' : ''}', style: caption),
+                  Text('قبول ${_mn(det['accept_secs'])} · استلام ${_mn(det['pickup_secs'])} · توصيل ${_mn(det['leg_secs'])} · إجمالي ${_mn(det['total_secs'])}', style: caption),
+                  for (final v in ((det['events'] as List?) ?? const []).whereType<Map>())
+                    Text('${_tm(v['at'] as num)} — ${_st['${v['to']}'] ?? v['to']} (${_ev['${v['by']}'] ?? v['by']})', style: caption),
+                ]),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _d;
+    final custom = _from != null || _to != null;
+    return PageScaffold(
+      child: ListView(padding: EdgeInsets.zero, children: [
+        PageHeader(title: 'لوحة الدليفري', subtitle: widget.shop ? 'أوردرات المحل' : 'أوردرات الصيدلية'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(spacing: 6, children: [
+              for (final r in const [['today', 'اليوم'], ['week', 'أسبوع'], ['month', 'الشهر'], ['all', 'الكل']])
+                ChoiceChip(key: Key('dd_range_${r[0]}'), label: Text(r[1]), selected: _range == r[0] && !custom, onSelected: (_) { _range = r[0]; _from = _to = null; _load(); }),
+            ]),
+            Row(children: [
+              TextButton(key: const Key('dd_from'), onPressed: () => _pickDate(true), child: Text(_from == null ? 'من' : _ymd(_from!))),
+              TextButton(key: const Key('dd_to'), onPressed: () => _pickDate(false), child: Text(_to == null ? 'إلى' : _ymd(_to!))),
+              TextButton(key: const Key('dd_apply'), onPressed: custom ? _load : null, child: const Text('تطبيق')),
+              const Spacer(),
+              TextButton.icon(key: const Key('dd_export'), onPressed: _export, icon: const Icon(Icons.download, size: 18), label: const Text('CSV')),
+            ]),
+            Row(children: [
+              DropdownButton<String>(key: const Key('dd_kind'), value: _kind, items: const [DropdownMenuItem(value: 'phone', child: Text('رقم عميل')), DropdownMenuItem(value: 'courier', child: Text('مندوب'))], onChanged: (v) => setState(() => _kind = v ?? 'phone')),
+              const SizedBox(width: 8),
+              Expanded(child: TextField(key: const Key('dd_q'), controller: _q, maxLength: 40, decoration: const InputDecoration(hintText: 'ابحث…', counterText: ''), onSubmitted: (_) => _doSearch())),
+              IconButton(key: const Key('dd_search'), icon: const Icon(Icons.search), onPressed: () => _doSearch()),
+            ]),
+            if (_search) TextButton(key: const Key('dd_back'), onPressed: _load, child: const Text('رجوع للوحة')),
+          ]),
+        ),
+        if (_loading && d == null)
+          const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+        else
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (_error != null) Text(_error!, key: const Key('dd_error'), style: caption),
+              if (d != null && !_search) ...[
+                _summary(d['summary'] as Map),
+                if (d['truncated'] == true) Text('تم عرض أحدث ${(d['summary'] as Map)['total']} أوردر فقط', style: caption),
+                Text('حد التأخير: ${(d['late_minutes'] ?? 0) != 0 ? '${d['late_minutes']} د (من الاستلام للتسليم)' : 'غير مفعّل'}', key: const Key('dd_late'), style: caption),
+                _repeat('عملاء متكررون اليوم', d['repeat_today'] as List?),
+                _repeat('عملاء دائمون هذا الشهر', d['regular_month'] as List?),
+              ],
+              if (d != null && _search) ...[
+                if (d.containsKey('phone')) ...[
+                  Wrap(spacing: 8, children: [_stat('${d['today']}', 'اليوم'), _stat('${d['month']}', 'هذا الشهر'), _stat('${d['total']}', 'الإجمالي')]),
+                  Text('العميل ${d['phone']} — بدون الملغي', key: const Key('dd_phone_res'), style: caption),
+                ] else if (((d['couriers'] as List?) ?? const []).isNotEmpty) ...[
+                  Text((d['couriers'] as List).join('، '), style: caption),
+                  _summary(d['summary'] as Map),
+                ] else
+                  Text('لا مندوب بهذا الاسم/الرقم تعامل معك', key: const Key('dd_no_courier'), style: caption),
+              ],
+              const SizedBox(height: 10),
+              for (final x in _items.whereType<Map>()) _row(x),
+              if (_items.isEmpty && !_loading && _error == null && !_search) Text('لا أوردرات في هذه الفترة', key: const Key('dd_empty'), style: caption),
+              if (!_search && d != null && d['has_more'] == true)
+                OutlinedButton(key: const Key('dd_more'), onPressed: _loading ? null : () => _load(more: true), child: const Text('المزيد')),
+            ]),
+          ),
+      ]),
+    );
+  }
+}

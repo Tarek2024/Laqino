@@ -800,6 +800,12 @@ class LaqinoApi {
     final qs = <String, String>{if (phone != null && phone.isNotEmpty) 'phone': phone, if (courier != null && courier.isNotEmpty) 'courier': courier};
     return (await _call('GET', '/provider/delivery-search?${Uri(queryParameters: qs).query}')) as Map;
   }
+  /// لوحة الدليفري (main). base = '/provider' للصيدلية أو '/owner/shops/<id>' للمحل.
+  /// action: delivery-dashboard | delivery-search | delivery-order | delivery-export (كلها GET).
+  Future<Map> deliveryDashGet(String base, String action, Map<String, String> qs) async {
+    final q = Uri(queryParameters: {for (final e in qs.entries) if (e.value.isNotEmpty) e.key: e.value}).query;
+    return (await _call('GET', '$base/$action${q.isEmpty ? '' : '?$q'}')) as Map;
+  }
   Future<List> providerDeliveries() => _call('GET', '/provider/deliveries').then((r) => r as List);
 
   // ---- shop-owner dashboard (a13 phase 2). Mirrors the owner's لوحة المحل:

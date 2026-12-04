@@ -1,4 +1,5 @@
 import 'rx_pharmacy.dart';
+import 'delivery_dashboard_live.dart';
 import 'cart_panels.dart';
 import 'dart:convert';
 
@@ -1543,6 +1544,15 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_pdEnabled) requestButton,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: OutlinedButton.icon(
+            key: const Key('open_delivery_dash'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DeliveryDashboardPage(base: '/provider'))),
+            icon: const Icon(Icons.insights_outlined, size: 20),
+            label: const Text('لوحة الدليفري'),
+          ),
+        ),
         _pdSearchCard(),
         const SectionHeader(title: 'طلبات اطلب مندوب'),
         const SizedBox(height: 12),
