@@ -959,6 +959,7 @@ def _en_name(v):
     return t
 
 
+ACCESS_LOG = os.environ.get("LAQINO_ACCESS_LOG", "0") == "1"  # لوج وصول اختياري: مسار + IP + User-Agent + user id فقط، بلا body ولا توكن — مقفول افتراضيًا
 class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
@@ -976,6 +977,11 @@ class H(BaseHTTPRequestHandler):
         if extra:
             for k, v in extra.items(): self.send_header(k, v)
         self.end_headers(); self.wfile.write(b)
+        if ACCESS_LOG:  # لوج وصول اختياري (LAQINO_ACCESS_LOG=1): مسار + IP + UA + user id، بلا body ولا توكن
+            try:
+                ua = re.sub(r"\s+", " ", str(self.headers.get("User-Agent") or ""))[:120]
+                print("access %d %s %s %s uid=%s ua=%s" % (int(time.time()), self.command, (self.real_ip() or "-"), self.path.split("?")[0][:200], getattr(self, "_log_uid", None) or "-", ua), flush=True)
+            except Exception: pass
     def real_ip(self):
         """Client address. X-Forwarded-For is honoured only when the TCP peer is a local/private proxy (Caddy).
         Returns None for a direct loopback connection (local dev/tests): there is no remote client to limit."""
@@ -1000,8 +1006,9 @@ class H(BaseHTTPRequestHandler):
         return d
     def user(self, c):
         tok = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
-        if not tok: return None
+        if not tok: self._log_uid = None; return None
         r = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?", (hashlib.sha256(tok.encode()).hexdigest(), int(time.time()))).fetchone()
+        self._log_uid = r["id"] if r else None  # معرّف المستخدم في لوج الوصول (لو مفعّل)
         return r
     def need(self, u, *roles):
         if not u: raise E(401, "سجّل الدخول أولًا")

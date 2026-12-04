@@ -14,6 +14,7 @@ import shops, cart_rx
 
 MAX_LINES, MAX_QTY, MAX_OPEN, MAX_PER_HOUR = 20, 50, 5, 10
 OPEN_ST = ("searching", "assigned", "collecting", "heading_customer", "arrived")
+RELEASE_COOLDOWN = 120  # ثانية: نفس المندوب ما يقبلش نفس الطلب تاني بعد ما يتخلى عنه فورًا (حلقة accept/release كانت بتغرق العميل بإشعارات)
 _H = {}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS carts(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL UNIQUE REFERENCES users(id), region_id INTEGER, updated_at INTEGER NOT NULL);
@@ -526,10 +527,17 @@ def handle(h, c, u, method, path, q):
                 if c.execute("SELECT 1 FROM cart_offers WHERE cart_order_id=? AND courier_id=? AND status='rejected'", (oid, u["id"])).fetchone(): c.rollback(); return err(409, "رفض العميل أجرتك على هذا الطلب سابقًا")
                 wf = _H.get("wallet_free"); free = wf(c, u["id"])[1] if wf else None
                 if free is not None and free < o["commission"]: c.rollback(); return err(402, "رصيدك غير كافٍ لقبول هذا الطلب")  # نفس حاجز الطلب العادي
+                # حماية من حلقة accept/release: بعد ما المندوب يتخلى عن الطلب مايقبلوش تاني إلا بعد RELEASE_COOLDOWN ثانية
+                last_rel = c.execute("SELECT MAX(at) FROM cart_events WHERE cart_order_id=? AND actor_id=? AND event='released'", (oid, u["id"])).fetchone()[0]
+                if last_rel and now - last_rel < RELEASE_COOLDOWN:
+                    c.rollback(); return err(429, "تخليت عن الطلب ده قبل لحظات — جرّبه تاني بعد دقيقة")
+                first_accept = not c.execute("SELECT 1 FROM cart_events WHERE cart_order_id=? AND actor_id=? AND event='accepted'", (oid, u["id"])).fetchone()  # أول قبول للمندوب على الطلب ده
                 n = c.execute("UPDATE cart_orders SET status='assigned',courier_id=?,fare_status='draft',updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL AND (region_id IN " + _H["cover"] + " OR region_id IN " + _H["cover_rev"] + ")", (u["id"], now, oid, cr["region_id"], cr["region_id"])).rowcount
                 if not n: c.rollback(); return err(409, "الطلب لم يعد متاحًا")
                 c.execute("INSERT INTO cart_offers(cart_order_id,courier_id,status,at) VALUES(?,?,'accepted',?) ON CONFLICT(cart_order_id,courier_id) DO UPDATE SET status='accepted',at=excluded.at", (oid, u["id"], now))
-                _ev(c, oid, u["id"], "accepted"); audit("cart.accept", str(oid)); _note(c, o["customer_id"], "cart.accepted", "مندوب قبل طلبك وهيقترح الأجرة", None, "orders", oid); c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid)
+                _ev(c, oid, u["id"], "accepted"); audit("cart.accept", str(oid))
+                if first_accept: _note(c, o["customer_id"], "cart.accepted", "مندوب قبل طلبك وهيقترح الأجرة", None, "orders", oid)  # إشعار مرة واحدة لكل (طلب، مندوب)
+                c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid)
                 return ok({"ok": True, "fare_status": "draft", "reference_fee": o["fee"]})
             o = c.execute("SELECT * FROM cart_orders WHERE id=? AND courier_id=?", (oid, u["id"])).fetchone()
             if not o: c.rollback(); return err(404, "غير موجود")
