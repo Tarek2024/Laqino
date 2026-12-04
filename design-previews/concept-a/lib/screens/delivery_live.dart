@@ -501,7 +501,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                       mapController: _map,
                       options: MapOptions(initialCenter: LatLng(lat, lng), initialZoom: 15, onMapReady: () => _mapReady = true),
                       children: [
-                        TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.tarekmarket.app'),
+                        TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.tarekmarket.app', tileBuilder: AppColors.isDark ? darkModeTileBuilder : null),
                         SimpleAttributionWidget(source: plainText('© OpenStreetMap contributors')),
                         MarkerLayer(markers: [
                           Marker(point: LatLng(lat, lng), width: 40, height: 40, child: const Icon(Icons.two_wheeler, color: AppColors.orange, size: 32)),

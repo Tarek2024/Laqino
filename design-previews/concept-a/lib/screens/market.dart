@@ -34,12 +34,12 @@ Widget _featuredChip({double size = 10}) {
     padding: EdgeInsets.symmetric(
         horizontal: large ? 10 : 8, vertical: large ? 5 : 3),
     decoration: BoxDecoration(
-      color: const Color(0xFFC9A227),
+      color: AppColors.gold,
       borderRadius: BorderRadius.circular(large ? 8 : 6),
     ),
     child: Text('مميز',
         style:
-            t(size, weight: FontWeight.w800, color: Colors.white)),
+            t(size, weight: FontWeight.w800, color: AppColors.onGold)),
   );
 }
 

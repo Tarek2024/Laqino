@@ -198,8 +198,8 @@ class MedTopSections extends StatelessWidget {
                 child: _entryCard(
                   key: const Key('drug_search_card'),
                   icon: Icons.search_outlined,
-                  iconBg: const Color(0xFFEEF3FF),
-                  iconColor: AppColors.navy2,
+                  iconBg: AppColors.blueSoft,
+                  iconColor: AppColors.onBlueSoft,
                   title: 'دوّر على دواك',
                   line: 'اسم الدوا وبس',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
@@ -285,8 +285,8 @@ class MedTopSections extends StatelessWidget {
               child: smallCard(
                 key: const Key('dir_doctors'),
                 icon: Icons.medical_services_outlined,
-                iconBg: const Color(0xFFEEF3FF),
-                iconColor: AppColors.navy2,
+                iconBg: AppColors.blueSoft,
+                iconColor: AppColors.onBlueSoft,
                 title: 'دكاترة',
                 line: 'أطباء في منطقتك',
                 onTap: () => live.active

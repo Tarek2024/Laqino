@@ -80,6 +80,12 @@ class AppColors {
   static Color get line => palette.line;
   static Color get cream => palette.cream;
   static Color get greenSoft => palette.greenSoft;
+  /// شيب/أيقونة أزرق فاتح: في الدارك خلفية زرقاء غامقة والأيقونة/النص بلون العنوان الفاتح (كان 0xFFEEF3FF ثابت = أبيض تقريبًا).
+  static Color get blueSoft => isDark ? const Color(0xFF22345E) : const Color(0xFFEEF3FF);
+  static Color get onBlueSoft => isDark ? heading : BrandColors.navy2;
+  /// شيب «مميز»: ذهبي بنص كحلي غامق (الأبيض على الذهبي كان تباينه ~2:1).
+  static const gold = Color(0xFFC9A227);
+  static const onGold = BrandColors.navy;
 
   // ألوان الهوية — ثابتة في الوضعين.
   static const navy = BrandColors.navy;

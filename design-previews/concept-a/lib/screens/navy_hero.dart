@@ -30,13 +30,15 @@ class NavyHero extends StatelessWidget {
     final top = MediaQuery.of(context).padding.top;
     return Container(
       padding: EdgeInsets.fromLTRB(16, 14 + (top > 0 ? top : 24), 16, bottomPad),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
           begin: Alignment(0.34, -1),
           end: Alignment(-0.34, 1),
           colors: [AppColors.navy2, AppColors.navy],
         ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
+        // الدارك: الخلفية غامقة زي الكارت النيفي فبيضيع حرفه، فبنرسم له حافة خفيفة.
+        border: AppColors.isDark ? Border.all(color: AppColors.line) : null,
       ),
       child: ListenableBuilder(
         listenable: live,

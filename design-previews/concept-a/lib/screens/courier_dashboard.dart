@@ -547,8 +547,13 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   /// حساب مش مندوب: شاشة واحدة نظيفة، من غير سويتش توفر ولا محفظة ولا إحصائيات.
+  /// البوابة بس لما السيرفر رد فعلًا: 404/403/حالة مش معتمدة (_notCourier)، أو الدور معروف من /me ومش courier
+  /// (الاعتماد بيحوّل الدور لـ courier على السيرفر). فشل الشبكة أو 5xx مع دور مجهول أو courier ينزل على شاشة
+  /// الخطأ وزر «إعادة المحاولة» (_loadError)، مش على «سجّل كمندوب».
   bool get _showGate =>
-      live.active && !_approvedByServer && (_notCourier || (!live.isCourierAccount && !_loading));
+      live.active &&
+      !_approvedByServer &&
+      (_notCourier || (live.userRole != null && live.userRole != 'courier' && !live.canCourier && !_loading));
 
   Widget _notCourierView() {
     final pending = live.courierPending || '${_status?['status'] ?? ''}' == 'pending';

@@ -501,9 +501,9 @@ class _PharmacyTabState extends State<PharmacyTab> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                    color: const Color(0xFFEEF3FF), borderRadius: BorderRadius.circular(8)),
+                    color: AppColors.blueSoft, borderRadius: BorderRadius.circular(8)),
                 child: Text(trArgs('روشتة {0}', [num(r)]),
-                    style: t(10.5, weight: FontWeight.w800, color: AppColors.navy2)),
+                    style: t(10.5, weight: FontWeight.w800, color: AppColors.onBlueSoft)),
               ),
               const SizedBox(width: 8),
               Expanded(

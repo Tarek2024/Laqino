@@ -413,6 +413,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
                                     'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                                 userAgentPackageName:
                                     'com.tarekmarket.preview',
+                                tileBuilder: AppColors.isDark ? darkModeTileBuilder : null,
                                 errorTileCallback:
                                     (tile, error, stackTrace) {
                                   if (!_tilesFailed) {
