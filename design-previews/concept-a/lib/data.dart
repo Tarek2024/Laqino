@@ -614,6 +614,7 @@ class ChatStore extends ChangeNotifier {
   final List<ChatThread> _liveThreads = [];
 
   static String _fmtTime(int epoch) {
+    if (epoch <= 0) return ''; // مفيش وقت معروف: مبنطبعش 1970
     final d = DateTime.fromMillisecondsSinceEpoch(epoch * 1000);
     final n = DateTime.now();
     var h = d.hour % 12;

@@ -165,7 +165,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   String _ago(dynamic ts) {
-    if (ts is! int) return '';
+    if (ts is! int || ts <= 0) return '';
     final d = DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts;
     if (d < 60) return 'الآن';
     if (d < 3600) return trArgs('{0} د', [d ~/ 60]);

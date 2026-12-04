@@ -34,7 +34,7 @@ class _TrustPointsScreenState extends State<TrustPointsScreen> {
       for (final e in ev) {
         final d = ((e['delta'] ?? 0) as num).toInt();
         final ts = e['created_at'];
-        final dt = ts is int ? DateTime.fromMillisecondsSinceEpoch(ts * 1000) : null;
+        final dt = ts is int && ts > 0 ? DateTime.fromMillisecondsSinceEpoch(ts * 1000) : null;
         list.add(('${e['reason'] ?? ''}', dt == null ? '' : '${dt.day}/${dt.month}/${dt.year}', d.abs(), d >= 0));
       }
       if (mounted) setState(() { _total = ((r['total'] ?? 0) as num).toInt(); _events = list; _error = null; });

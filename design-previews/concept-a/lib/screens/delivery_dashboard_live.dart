@@ -146,6 +146,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
 
   String _mn(dynamic s) => s == null ? '—' : (s as num) < 60 ? 'أقل من دقيقة' : trArgs('{0} د', [(s / 60).round()]);
   String _tm(num t) {
+    if (t <= 0) return ''; // مفيش وقت معروف: مبنطبعش 1970
     final d = cairoTime(t);
     return '${d.day}/${d.month} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   }
@@ -196,7 +197,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('#$id  ${tr(_st['${x['status']}'] ?? '${x['status']}')}${late ? '  ${tr('⚠ متأخر')}' : ''}${fast ? '  ${tr('سريع جدًا')}' : ''}${ab > 0 ? '  ${trArgs('تخلّى {0}×', [ab])}' : ''}', style: titleSm),
             Text([
-              _tm(x['created_at'] as num),
+              if ((x['created_at'] as num? ?? 0) > 0) _tm(x['created_at'] as num),
               if (x['pd_cust_phone'] != null) '${x['pd_cust_phone']}',
               if (x['pd_price'] != null) trArgs('{0} ج', [x['pd_price']]),
               if (x['courier_name'] != null) '${x['courier_name']}',
@@ -213,7 +214,10 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
                   if (det['courier_name'] != null) Text(trArgs('المندوب: {0}{1}', [det['courier_name'], det['courier_phone'] != null ? ' — ${det['courier_phone']}' : '']), style: caption),
                   Text(trArgs('قبول {0} · استلام {1} · توصيل {2} · إجمالي {3}', [_mn(det['accept_secs']), _mn(det['pickup_secs']), _mn(det['leg_secs']), _mn(det['total_secs'])]), style: caption),
                   for (final v in ((det['events'] as List?) ?? const []).whereType<Map>())
-                    Text('${_tm(v['at'] as num)} — ${_st['${v['to']}'] ?? v['to']} (${_ev['${v['by']}'] ?? v['by']})', style: caption),
+                    Text([
+                      if (_tm(v['at'] as num).isNotEmpty) _tm(v['at'] as num),
+                      '${_st['${v['to']}'] ?? v['to']} (${_ev['${v['by']}'] ?? v['by']})',
+                    ].join(' — '), style: caption),
                 ]),
               ),
           ]),

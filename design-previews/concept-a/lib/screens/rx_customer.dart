@@ -867,7 +867,13 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
           Text('${x['note']}', style: body),
         ],
         const SizedBox(height: 8),
-        Text(trArgs('آخر تحديث: {0}{1}', [_tm(x['updated_at']), complete && !fresh ? ' — قديم، اطلب تأكيدًا من الصيدلية' : '']), style: caption),
+        if (_tm(x['updated_at']).isNotEmpty || (complete && !fresh))
+          Text(
+              _tm(x['updated_at']).isEmpty
+                  ? 'قديم، اطلب تأكيدًا من الصيدلية'
+                  : trArgs('آخر تحديث: {0}{1}',
+                      [_tm(x['updated_at']), complete && !fresh ? ' — قديم، اطلب تأكيدًا من الصيدلية' : '']),
+              style: caption),
         const SizedBox(height: 12),
         if (x['delivery_order_id'] != null)
           Text(trArgs('تم طلب التوصيل (طلب #{0}) — تابعه من «حسابي ← طلباتي».', [x['delivery_order_id']]), style: bodyBold)
@@ -934,8 +940,9 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
     );
   }
 
+  /// 0 أو قيمة ناقصة = مفيش وقت معروف: بنرجّع فاضي بدل ما نعرض 1970.
   static String _tm(dynamic ts) {
-    if (ts is! num) return '—';
+    if (ts is! num || ts <= 0) return '';
     final d = DateTime.fromMillisecondsSinceEpoch(ts.toInt() * 1000);
     String two(int n) => n.toString().padLeft(2, '0');
     return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';

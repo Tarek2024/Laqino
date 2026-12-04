@@ -135,6 +135,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
 
   /// تنسيق وقت زي tm() في main.
   static String _fmtTs(int ts) {
+    if (ts <= 0) return ''; // مفيش وقت معروف: مبنطبعش 1970
     final d = DateTime.fromMillisecondsSinceEpoch(ts * 1000);
     final h = d.hour > 12 ? d.hour - 12 : (d.hour == 0 ? 12 : d.hour);
     final ap = d.hour >= 12 ? 'م' : 'ص';
@@ -254,7 +255,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
             final since = (p['member_since'] as num?)?.toInt();
             final comments = (p['comments'] as List?) ?? const [];
             String sinceTxt = '';
-            if (since != null) {
+            if (since != null && since > 0) {
               final d = DateTime.fromMillisecondsSinceEpoch(since * 1000);
               sinceTxt = '${d.year}/${d.month.toString().padLeft(2, '0')}';
             }
@@ -475,7 +476,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                       ]),
                     ),
                   ],
-                  if (o['created_at'] != null) ...[
+                  if (((o['created_at'] as num?)?.toInt() ?? 0) > 0) ...[
                     const SizedBox(height: 6),
                     Text(trArgs('وقت الطلب: {0}', [_fmtTs((o['created_at'] as num).toInt())]), style: caption),
                   ],

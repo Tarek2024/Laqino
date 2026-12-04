@@ -36,7 +36,7 @@ String circleAgo(dynamic v) {
     final p = DateTime.tryParse('$v'.contains('Z') || '$v'.contains('+') ? '$v' : '${'$v'.replaceFirst(' ', 'T')}Z');
     if (p != null) ts = p.millisecondsSinceEpoch ~/ 1000;
   }
-  if (ts == null) return '';
+  if (ts == null || ts <= 0) return '';
   final d = (DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts).clamp(0, 1 << 40);
   if (d < 60) return 'دلوقتي';
   if (d < 3600) return trArgs('من {0} دقيقة', [(d / 60).ceil().clamp(1, 59)]);
