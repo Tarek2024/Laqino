@@ -2,8 +2,9 @@ name: Flutter Preview APK
 
 # بناء APK للنسخة التجريبية (Flutter) — يدوي فقط.
 # - الحزمة: com.tarekmarket.preview (flavor preview) — لا تلمس حزمة المتجر.
-# - Firebase: يُكتب design-previews/concept-a/android/app/src/preview/google-services.json
-#   من السكرت GOOGLE_SERVICES_JSON_PREVIEW وقت البناء فقط (الملف غير مرفوع للمستودع).
+# - Firebase: الملف design-previews/concept-a/android/app/src/preview/google-services.json
+#   مُلتزَم في المستودع (إعداد عميل Firebase — يُشحن داخل كل APK أصلًا، ومقيَّد باسم الحزمة،
+#   وليس سرًّا). الوركفلو يتحقق منه قبل البناء بدل ما يكتبه من سكرت.
 # - Flutter مثبّت على 3.35.7 عن قصد: نسخ Flutter الأحدث تطلب Gradle 9.3.1 بينما المستودع
 #   يثبّت 8.12 في gradle-wrapper.properties، فنثبّت Flutter الذي يعمل مع الـwrapper الحالي.
 on:
@@ -57,27 +58,24 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 
-      - name: Write preview google-services.json from the repository secret
+      - name: Check the committed preview google-services.json
         working-directory: design-previews/concept-a
-        env:
-          GOOGLE_SERVICES_JSON_PREVIEW: ${{ secrets.GOOGLE_SERVICES_JSON_PREVIEW }}
         run: |
-          if [ -z "$GOOGLE_SERVICES_JSON_PREVIEW" ]; then
-            echo "::error::Missing repository secret GOOGLE_SERVICES_JSON_PREVIEW. Add the preview google-services.json content as this secret."
+          F=android/app/src/preview/google-services.json
+          if [ ! -f "$F" ]; then
+            echo "::error::Missing $F in the repository (the preview Firebase client config is committed, not a secret)."
             exit 1
           fi
-          mkdir -p android/app/src/preview
-          printf '%s' "$GOOGLE_SERVICES_JSON_PREVIEW" > android/app/src/preview/google-services.json
-          python3 -m json.tool android/app/src/preview/google-services.json >/dev/null
-          grep -q '"com.tarekmarket.preview"' android/app/src/preview/google-services.json || {
+          python3 -m json.tool "$F" >/dev/null
+          grep -q '"com.tarekmarket.preview"' "$F" || {
             echo "::error::google-services.json does not contain package com.tarekmarket.preview"
             exit 1
           }
-          grep -q '"laqino-preview-test"' android/app/src/preview/google-services.json || {
+          grep -q '"laqino-preview-test"' "$F" || {
             echo "::error::google-services.json does not belong to project laqino-preview-test"
             exit 1
           }
-          echo "google-services.json written for the preview flavor (project laqino-preview-test)."
+          echo "google-services.json present for the preview flavor (project laqino-preview-test)."
 
       - name: Flutter pub get
         working-directory: design-previews/concept-a
