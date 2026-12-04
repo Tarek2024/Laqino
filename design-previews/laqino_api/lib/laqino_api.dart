@@ -563,6 +563,9 @@ class LaqinoApi {
 
   // ---- shops / menu. Image URL needs no login (browser/native cacheable).
   String shopImageUrl(int shopId, int fileId) => '$base/api/shops/$shopId/images/$fileId';
+  // Pharmacy logo/cover (task/pharmacy-image): same public, cacheable pattern
+  // as shops, but served from the medical namespace.
+  String pharmacyImageUrl(int pharmacyId, int fileId) => '$base/api/medical/pharmacies/$pharmacyId/images/$fileId';
   Future<List<Shop>> shops({int? typeId, String? q}) async {
     final qs = <String, String>{if (typeId != null) 'type_id': '$typeId', if (q != null && q.isNotEmpty) 'q': q};
     final r = await _call('GET', '/shops${qs.isEmpty ? '' : '?${Uri(queryParameters: qs).query}'}');

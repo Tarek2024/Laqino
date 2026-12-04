@@ -15,6 +15,8 @@ import 'circle/circle_home.dart';
 import 'delivery.dart';
 import 'region.dart';
 import 'restaurants.dart';
+import 'market.dart';
+import 'pharmacy_live.dart';
 
 /// a19 — Home tab, rebuilt to the approved a19 composition.
 ///
@@ -103,22 +105,30 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   /// نفس قايمة شريط «صيدليات قريبة» (med_sections._stripItems).
-  List<({String name, String addr, bool open, Pharmacy? ph, int id})> _pharmacyItems() {
+  List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> _pharmacyItems() {
     if (live.active) {
       return [
         for (final p in live.nearbyPharmacies)
-          (
-            name: '${p['name_ar'] ?? ''}',
-            addr: '${p['region_name'] ?? ''}',
-            open: p['is_open'] == true,
-            ph: null,
-            id: (p['id'] as num?)?.toInt() ?? 0
-          )
+          () {
+            final id = (p['id'] as num?)?.toInt() ?? 0;
+            final fid = (p['logo_file_id'] as num?)?.toInt() ??
+                (p['cover_file_id'] as num?)?.toInt();
+            return (
+              name: '${p['name_ar'] ?? ''}',
+              addr: '${p['region_name'] ?? ''}',
+              open: p['is_open'] == true,
+              ph: null,
+              id: id,
+              img: (id > 0 && fid != null)
+                  ? live.client.pharmacyImageUrl(id, fid)
+                  : null,
+            );
+          }()
       ];
     }
     return [
       for (final a in approvedPharmacies)
-        (name: a.name, addr: a.region, open: a.open, ph: a, id: 0)
+        (name: a.name, addr: a.region, open: a.open, ph: a, id: 0, img: null)
     ];
   }
 
@@ -226,6 +236,7 @@ class _HomeTabState extends State<HomeTab> {
                   addr: r.region,
                   open: r.open,
                   icon: Icons.restaurant_outlined,
+                  imageUrl: r.coverImage,
                   onTap: () => _push(RestaurantPage(cart: widget.cart, restaurant: r)),
                 )
             ],
@@ -245,7 +256,9 @@ class _HomeTabState extends State<HomeTab> {
                     open: false,
                     showStatus: false,
                     icon: Icons.sell_outlined,
-                    onTap: () => widget.onGoToTab(_tabMarket),
+                    imageUrl: a.photo,
+                    // الضغطة تفتح صفحة الإعلان نفسه (زي كروت السوق)، مش تبويب السوق.
+                    onTap: () => _push(ProductPage(ad: a)),
                   )
               ],
               emptyText: 'مفيش إعلانات في منطقتك لسه',
@@ -262,7 +275,11 @@ class _HomeTabState extends State<HomeTab> {
                     name: p.name,
                     addr: p.addr,
                     open: p.open,
-                    onTap: () => _push(AllPharmaciesPage(items: pharm)),
+                    imageUrl: p.img,
+                    // الضغطة تفتح صفحة الصيدلية نفسها (زي شريط تبويب صحة).
+                    onTap: p.id > 0
+                        ? () => _push(LivePharmacyPage(pharmacyId: p.id, name: p.name))
+                        : () => _push(AllPharmaciesPage(items: pharm)),
                   )
               ],
               emptyText: 'مفيش صيدليات معتمدة في منطقتك لسه',

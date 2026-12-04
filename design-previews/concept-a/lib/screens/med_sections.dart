@@ -32,23 +32,32 @@ class MedTopSections extends StatelessWidget {
           builder: (_) => PharmacyStorefrontPage(pharmacy: ph, cart: cart)));
 
   /// One nearby-pharmacy record for the strip (live server list or the
-  /// demo approved list). Server fields only: name, address, open flag.
-  List<({String name, String addr, bool open, Pharmacy? ph, int id})> _stripItems() {
+  /// demo approved list). Server fields only: name, address, open flag,
+  /// logo/cover (task/pharmacy-image — نفس حقول المحلات).
+  List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> _stripItems() {
     if (live.active) {
       return [
         for (final p in live.nearbyPharmacies)
-          (
-            name: '${p['name_ar'] ?? ''}',
-            addr: '${p['region_name'] ?? ''}',
-            open: p['is_open'] == true,
-            ph: null,
-            id: (p['id'] as num?)?.toInt() ?? 0
-          )
+          () {
+            final id = (p['id'] as num?)?.toInt() ?? 0;
+            final fid = (p['logo_file_id'] as num?)?.toInt() ??
+                (p['cover_file_id'] as num?)?.toInt();
+            return (
+              name: '${p['name_ar'] ?? ''}',
+              addr: '${p['region_name'] ?? ''}',
+              open: p['is_open'] == true,
+              ph: null,
+              id: id,
+              img: (id > 0 && fid != null)
+                  ? live.client.pharmacyImageUrl(id, fid)
+                  : null,
+            );
+          }()
       ];
     }
     return [
       for (final a in approvedPharmacies)
-        (name: a.name, addr: a.region, open: a.open, ph: a, id: 0)
+        (name: a.name, addr: a.region, open: a.open, ph: a, id: 0, img: null)
     ];
   }
 
@@ -307,11 +316,12 @@ class MedTopSections extends StatelessWidget {
   }
 
   Widget _chip(BuildContext context,
-          ({String name, String addr, bool open, Pharmacy? ph, int id}) it) =>
+          ({String name, String addr, bool open, Pharmacy? ph, int id, String? img}) it) =>
       PharmacyChip(
           name: it.name,
           addr: it.addr,
           open: it.open,
+          imageUrl: it.img,
           // متصل: صفحة الصيدلية الحقيقية من السيرفر (عروضها + الطلب منها).
           onTap: it.id > 0
               ? () => Navigator.of(context).push(MaterialPageRoute(
@@ -331,8 +341,32 @@ class PharmacyChip extends StatelessWidget {
   final VoidCallback? onTap;
   final IconData icon;
   final bool showStatus; // للدكاترة والمعامل: مفيش حالة مفتوح/مغلق من السيرفر
+  // صورة الكارت (لوجو/غلاف/صورة إعلان). null أو فشل التحميل → نفس مربع الأيقونة.
+  final String? imageUrl;
   const PharmacyChip(
-      {required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true});
+      {required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl});
+
+  Widget _thumb() {
+    final fallback = Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+          color: AppColors.greenSoft,
+          borderRadius: BorderRadius.circular(11)),
+      child: Icon(icon, color: AppColors.green, size: 20),
+    );
+    final u = imageUrl;
+    if (u == null || u.isEmpty) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(11),
+      child: Image.network(u,
+          key: const Key('chip_image'),
+          width: 34,
+          height: 34,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback),
+    );
+  }
   @override
   Widget build(BuildContext context) => SizedBox(
         width: 124,
@@ -351,14 +385,7 @@ class PharmacyChip extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                        color: AppColors.greenSoft,
-                        borderRadius: BorderRadius.circular(11)),
-                    child: Icon(icon, color: AppColors.green, size: 20),
-                  ),
+                  _thumb(),
                   const SizedBox(height: 6),
                   Text(name,
                       maxLines: 1,
@@ -392,7 +419,7 @@ class PharmacyChip extends StatelessWidget {
 }
 
 class AllPharmaciesPage extends StatelessWidget {
-  final List<({String name, String addr, bool open, Pharmacy? ph, int id})> items;
+  final List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> items;
   const AllPharmaciesPage({required this.items});
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -412,6 +439,7 @@ class AllPharmaciesPage extends StatelessWidget {
                             name: it.name,
                             addr: it.addr,
                             open: it.open,
+                            imageUrl: it.img,
                             onTap: it.id > 0
                                 ? () => Navigator.of(context).push(MaterialPageRoute(
                                     builder: (_) => LivePharmacyPage(pharmacyId: it.id, name: it.name)))

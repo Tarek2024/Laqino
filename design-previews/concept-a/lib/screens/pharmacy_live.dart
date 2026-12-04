@@ -127,6 +127,25 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// لوجو الصيدلية في هيدر الصفحة (task/pharmacy-image)؛ بيفضل null لو مفيش صورة.
+  Widget? get _logoAction {
+    final p = _ph;
+    if (p == null) return null;
+    final fid = (p['logo_file_id'] as num?)?.toInt();
+    if (fid == null) return null;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.network(
+        live.client.pharmacyImageUrl(widget.pharmacyId, fid),
+        key: const Key('pharmacy_page_logo'),
+        width: 44,
+        height: 44,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = _search.text.trim();
@@ -140,7 +159,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         .toList();
     return PageScaffold(
       child: Column(children: [
-        PageHeader(title: '${_ph?['name_ar'] ?? widget.name}', subtitle: '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}'),
+        PageHeader(title: '${_ph?['name_ar'] ?? widget.name}', subtitle: '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}', action: _logoAction),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator(color: AppColors.orange))

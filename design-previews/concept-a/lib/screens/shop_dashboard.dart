@@ -40,7 +40,7 @@ typedef _ShopOrder = ({
   OrderStatus status,
 });
 
-class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
+class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsBindingObserver {
   bool _loading = true;
   bool _loadError = false;
   bool _firstLoad = true;
@@ -222,7 +222,20 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  /// ملاحظة مراجعة (محمد): البولينج بتاع «اطلب مندوب» يقف والتطبيق في
+  /// الخلفية ويرجع أول ما الشاشة ترجع للواجهة.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncPickupTimer();
+    } else {
+      _pickupTimer?.cancel();
+      _pickupTimer = null;
+    }
   }
 
   void _snack(String msg) {
@@ -1624,6 +1637,8 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
   Timer? _pickupTimer;
 
   /// تحديث حي كل 5 ثواني لطلبات المندوب الشغالة وإنت فاتح تبويب «اطلب مندوب».
+  /// بيقف فورًا لما كل الطلبات توصل لحالة نهائية (مسلَّم/ملغي/مرفوض)،
+  /// ولما تسيب التبويب أو تنزل التطبيق للخلفية.
   void _syncPickupTimer() {
     final items = _pickupsByShop.length > _shopIndex ? _pickupsByShop[_shopIndex] : const <Map>[];
     final active = _liveMode && _tab == 3 && items.any((x) => !courierRequestFinal.contains('${x['status']}'));
@@ -1637,6 +1652,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
           final r = await live.client.ownerShopDeliveryRequests(_liveShopIds[_shopIndex]);
           if (!mounted) return;
           setState(() => _pickupsByShop[_shopIndex] = ((r['items'] as List?) ?? const []).whereType<Map>().toList());
+          _syncPickupTimer(); // لو كل الطلبات خلصت، وقّف البولينج فورًا
         } catch (_) {}
       });
     }
@@ -1644,6 +1660,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pickupTimer?.cancel();
     super.dispose();
   }
@@ -1731,7 +1748,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => setState(() => _tab = index),
+        onTap: () => setState(() { _tab = index; _syncPickupTimer(); }),
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),

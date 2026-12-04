@@ -160,16 +160,31 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
               border: Border.all(color: AppColors.line),
             ),
             child: Row(children: [
-              Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-                child: Text(name.isEmpty ? '' : name.characters.first,
-                    style: t(20,
-                        weight: FontWeight.w800,
-                        color: isLab ? AppColors.orange : AppColors.navy)),
-              ),
+              // صورة الدكتور/المعمل من السيرفر لو موجودة؛ غير كده حرف أول الاسم.
+              () {
+                final letter = Container(
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
+                  child: Text(name.isEmpty ? '' : name.characters.first,
+                      style: t(20,
+                          weight: FontWeight.w800,
+                          color: isLab ? AppColors.orange : AppColors.navy)),
+                );
+                final pu = '${m['photo_url'] ?? ''}';
+                if (pu.isEmpty) return letter;
+                return ClipOval(
+                  child: Image.network(
+                    live.client.directoryPhotoUrl(_path, m['id'] as int, pu),
+                    key: const Key('directory_card_photo'),
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => letter,
+                  ),
+                );
+              }(),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
