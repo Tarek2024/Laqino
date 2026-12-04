@@ -490,6 +490,16 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
               else if (const {'heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'assigned'}.contains(st))
                 Text('موقع المندوب لسه مش متاح', style: t(12, color: AppColors.muted)),
               const SizedBox(height: 12),
+              // قبل زرارَي موافقة/رفض الأجرة: مين المندوب بالصورة والاسم
+              // والتقييم — القرار يبقى على معلومات، مش على اسم بس.
+              if (o['fare_status'] == 'proposed' && (o['courier_id'] as num?) != null) ...[
+                FareCourierCard(
+                  key: ValueKey('fare_courier_${(o['courier_id'] as num).toInt()}'),
+                  courierId: (o['courier_id'] as num).toInt(),
+                  name: '${o['courier_name'] ?? ''}',
+                ),
+                const SizedBox(height: 8),
+              ],
               if (o['fare_status'] == 'proposed') ...[
                 OrangeButton(label: 'موافق على الأجرة', onTap: _busy ? null : () => _do(() => live.client.approveDeliveryFare(widget.orderId, (o['fee'] as num?) ?? 0))),
                 const SizedBox(height: 8),
@@ -535,4 +545,98 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
       ]),
     );
   }
+}
+
+/// كارت المندوب اللي اقترح الأجرة: صورة + اسم + تقييم.
+/// البيانات من GET /api/couriers/<id>/profile (السيرفر بيسمح بيها للعميل اللي
+/// مندوبه اقترح أجرة أو اتفق عليها) والصورة من /api/couriers/<id>/photo.
+/// الكارت بيظهر قبل زرارَي «موافق على الأجرة» و«ارفض الأجرة» عشان القرار
+/// يبقى على صورة وتقييم، مش على اسم بس.
+class FareCourierCard extends StatefulWidget {
+  final int courierId;
+  final String name;
+  const FareCourierCard({super.key, required this.courierId, this.name = ''});
+  @override
+  State<FareCourierCard> createState() => _FareCourierCardState();
+}
+
+class _FareCourierCardState extends State<FareCourierCard> {
+  Map? _p;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final p = await live.client.courierPublicProfile(widget.courierId);
+      if (mounted) setState(() => _p = p);
+    } catch (_) {
+      // التقييم مش متاح مش سبب يمنع الموافقة: بنعرض الاسم بس.
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = '${_p?['name'] ?? widget.name}'.trim();
+    final hasPhoto = _p?['has_photo'] == true;
+    final avg = (_p?['rating_avg'] as num?)?.toDouble();
+    final cnt = (_p?['rating_count'] as num?)?.toInt() ?? 0;
+    final done = (_p?['completed'] as num?)?.toInt() ?? 0;
+    final initial = name.isEmpty ? '؟' : name.substring(0, 1);
+    final ratingText = avg != null
+        ? '${avg.toStringAsFixed(1)} ($cnt تقييم)'
+        : (_failed ? 'التقييم مش متاح دلوقتي' : 'لسه مفيش تقييمات');
+    return AppCard(
+      key: const Key('fare_courier_card'),
+      child: Row(children: [
+        ClipOval(
+          child: SizedBox(
+            width: 52,
+            height: 52,
+            child: hasPhoto
+                ? Image.network(
+                    live.client.courierPhotoUrl(widget.courierId),
+                    key: const Key('fare_courier_photo'),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => _fallback(initial),
+                  )
+                : _fallback(initial),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name.isEmpty ? 'المندوب' : name,
+                key: const Key('fare_courier_name'), style: titleSm),
+            const SizedBox(height: 4),
+            Row(children: [
+              const Icon(Icons.star, size: 16, color: AppColors.orange),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(ratingText,
+                    key: const Key('fare_courier_rating'),
+                    style: t(12, weight: FontWeight.w800, color: AppColors.navy)),
+              ),
+              if (done > 0) ...[
+                const SizedBox(width: 8),
+                Text('• $done مشوار', style: t(11, color: AppColors.muted)),
+              ],
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _fallback(String initial) => Container(
+        color: AppColors.cream,
+        alignment: Alignment.center,
+        child: Text(initial,
+            style: t(20, weight: FontWeight.w800, color: AppColors.orange)),
+      );
 }
