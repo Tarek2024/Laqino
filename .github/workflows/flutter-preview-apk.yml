@@ -1,0 +1,104 @@
+name: Flutter Preview APK
+
+# بناء APK للنسخة التجريبية (Flutter) — يدوي فقط.
+# - الحزمة: com.tarekmarket.preview (flavor preview) — لا تلمس حزمة المتجر.
+# - Firebase: الملف design-previews/concept-a/android/app/src/preview/google-services.json
+#   مُلتزَم في المستودع (إعداد عميل Firebase — يُشحن داخل كل APK أصلًا، ومقيَّد باسم الحزمة،
+#   وليس سرًّا). الوركفلو يتحقق منه قبل البناء بدل ما يكتبه من سكرت.
+# - Flutter مثبّت على 3.35.7 عن قصد: نسخ Flutter الأحدث تطلب Gradle 9.3.1 بينما المستودع
+#   يثبّت 8.12 في gradle-wrapper.properties، فنثبّت Flutter الذي يعمل مع الـwrapper الحالي.
+on:
+  workflow_dispatch:
+    inputs:
+      api_base:
+        description: "عنوان الـAPI المحفوظ في البناء (يمكن تغييره داخل التطبيق بعد التثبيت)"
+        required: false
+        default: "https://laqino-test-production.up.railway.app"
+      flutter_version:
+        description: "إصدار Flutter (3.35.7 هو المتوافق مع Gradle 8.12 المثبّت في المستودع)"
+        required: false
+        default: "3.35.7"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-preview-apk
+  cancel-in-progress: false
+
+jobs:
+  build-preview-apk:
+    name: Build Laqino preview APK (arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ inputs.flutter_version }}
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Check the committed preview google-services.json
+        working-directory: design-previews/concept-a
+        run: |
+          F=android/app/src/preview/google-services.json
+          if [ ! -f "$F" ]; then
+            echo "::error::Missing $F in the repository (the preview Firebase client config is committed, not a secret)."
+            exit 1
+          fi
+          python3 -m json.tool "$F" >/dev/null
+          grep -q '"com.tarekmarket.preview"' "$F" || {
+            echo "::error::google-services.json does not contain package com.tarekmarket.preview"
+            exit 1
+          }
+          grep -q '"laqino-preview-test"' "$F" || {
+            echo "::error::google-services.json does not belong to project laqino-preview-test"
+            exit 1
+          }
+          echo "google-services.json present for the preview flavor (project laqino-preview-test)."
+
+      - name: Flutter pub get
+        working-directory: design-previews/concept-a
+        run: flutter pub get
+
+      - name: Build preview APK
+        working-directory: design-previews/concept-a
+        run: |
+          flutter --version
+          flutter build apk --debug --flavor preview --target-platform android-arm64 --split-per-abi \
+            --dart-define=API_BASE="${{ inputs.api_base }}"
+
+      - name: Show the built APKs
+        working-directory: design-previews/concept-a
+        run: |
+          ls -l build/app/outputs/flutter-apk/
+          sha256sum build/app/outputs/flutter-apk/*.apk
+          echo "commit: ${{ github.sha }}"
+
+      - name: Upload the APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: laqino-preview-apk-${{ github.sha }}
+          path: design-previews/concept-a/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
