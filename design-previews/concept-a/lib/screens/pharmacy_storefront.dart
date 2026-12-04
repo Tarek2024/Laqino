@@ -4,6 +4,7 @@ import '../cart.dart';
 import '../data.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridGap, gridPad;
 
 /// Screen a6 — Pharmacy storefront («صيدلية»): a pharmacy's own page
 /// in Concept A. Demo until the server exposes a per-pharmacy
@@ -242,68 +243,47 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                     ),
                   )
                 else
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 0.78,
-                    ),
-                    itemCount: products.length,
-                    itemBuilder: (_, i) {
-                      final p = products[i];
-                      return AppCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              height: 84,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: AppColors.cream,
-                                borderRadius: BorderRadius.circular(12),
+                  LayoutBuilder(builder: (ctx, cs) {
+                    // نفس كارت/شبكة الرئيسية: غلاف كبير، والاسم والسعر تحته، وزر الإضافة على الكارت.
+                      final w = gridCardWidth(cs.maxWidth);
+                      return Wrap(spacing: gridGap, runSpacing: gridGap, children: [
+                        for (final p in products)
+                          SizedBox(
+                            height: 168,
+                            child: Stack(children: [
+                              PharmacyChip(
+                                width: w,
+                                name: p.name,
+                                addr: '',
+                                open: false,
+                                showStatus: false,
+                                icon: p.icon,
+                                category: 'منتجات',
+                                meta: '${p.price} ج',
+                                onTap: () => _add(p),
                               ),
-                              child: Icon(p.icon,
-                                  size: 40, color: AppColors.navy),
-                            ),
-                            const SizedBox(height: 8),
-                            Expanded(
-                              child: Text(p.name,
-                                  style: t(13, weight: FontWeight.w800),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: priceText(p.price,
-                                      size: 15, color: AppColors.orange),
-                                ),
-                                Material(
+                              Positioned(
+                                bottom: 6,
+                                left: 6,
+                                child: Material(
                                   color: AppColors.orange,
                                   shape: const CircleBorder(),
                                   child: InkWell(
                                     onTap: () => _add(p),
                                     customBorder: const CircleBorder(),
                                     child: const SizedBox(
-                                      width: 34,
-                                      height: 34,
+                                      width: 30,
+                                      height: 30,
                                       child: Icon(Icons.add_outlined,
-                                          size: 20, color: Colors.white),
+                                          size: 18, color: Colors.white),
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+                              ),
+                            ]),
+                          ),
+                      ]);
+                  }),
                 const SizedBox(height: 16),
               ],
             ),

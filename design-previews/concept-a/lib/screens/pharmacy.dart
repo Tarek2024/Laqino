@@ -871,70 +871,28 @@ class _PharmacyTabState extends State<PharmacyTab> {
           ),
           const SizedBox(height: 12),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.85,
-              ),
-              itemCount: _filteredProducts.length,
-              itemBuilder: (_, i) {
-                final p = _filteredProducts[i];
-                return AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Clean icon tile (no food/market photos for
-                      // medicines): cream tile, navy pill icon.
-                      Container(
-                        height: 84,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: AppColors.cream,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(p.icon,
-                            size: 40, color: AppColors.navy),
-                      ),
-                      const SizedBox(height: 8),
-                      Expanded(
-                        child: Text(p.name,
-                            style: t(13, weight: FontWeight.w800),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis),
-                      ),
-                      const SizedBox(height: 4),
-                      priceText(p.price, size: 15, color: AppColors.orange),
-                      const SizedBox(height: 2),
-                      // Pharmacy name opens its storefront (a6).
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () =>
-                              _openStorefront(_pharmacyOf(p.pharmacy)),
-                          borderRadius: BorderRadius.circular(6),
-                          child: Row(
-                            children: [
-                              Text(p.pharmacy,
-                                  style: t(12,
-                                      weight: FontWeight.w700,
-                                      color: AppColors.navy)),
-                              const Icon(Icons.chevron_right_outlined,
-                                  size: 16, color: AppColors.orange),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+            padding: const EdgeInsets.symmetric(horizontal: gridPad),
+            // نفس كارت/شبكة الرئيسية: غلاف كبير، والاسم والسعر والصيدلية تحته.
+            child: LayoutBuilder(builder: (ctx, cs) {
+              final w = gridCardWidth(cs.maxWidth);
+              return Wrap(spacing: gridGap, runSpacing: gridGap, children: [
+                for (final p in _filteredProducts)
+                  SizedBox(
+                    height: 168,
+                    child: PharmacyChip(
+                      width: w,
+                      name: p.name,
+                      addr: p.pharmacy,
+                      open: false,
+                      showStatus: false,
+                      icon: p.icon,
+                      category: 'منتجات',
+                      meta: '${p.price} ج',
+                      onTap: () => _openStorefront(_pharmacyOf(p.pharmacy)),
+                    ),
                   ),
-                );
-              },
-            ),
+              ]);
+            }),
           ),
         ], // end demo products
         const SizedBox(height: 20),

@@ -3,6 +3,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridGap, gridPad;
 
 String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
 
@@ -43,6 +44,33 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
     if (mounted) setState(() => _loading = false);
   }
 
+  /// كارت المنتج: صورة المنتج كغلاف مالي لو موجودة، ونفس البديل بتاع باقي الكروت لو مفيش.
+  Widget _productCard(Map x, double width) {
+    final id = (x['id'] as num).toInt();
+    final imgs = (x['images'] as List?) ?? const [];
+    final url = imgs.isEmpty
+        ? null
+        : live.client.productImageUrl(id, (imgs.first as num).toInt());
+    final brand = '${x['brand'] ?? ''}';
+    final ph = '${x['pharmacy'] ?? ''}';
+    return SizedBox(
+      height: 168,
+      child: PharmacyChip(
+        key: Key('prod_$id'),
+        width: width,
+        name: '${x['title']}',
+        addr: ph,
+        open: false,
+        showStatus: false,
+        icon: Icons.medication_outlined,
+        imageUrl: url,
+        category: brand.isEmpty ? 'منتجات' : brand,
+        meta: x['price'] == null ? null : '${x['price']} ج',
+        onTap: null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PageScaffold(
@@ -70,21 +98,17 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
           if (_error == null && _items.isEmpty)
             Padding(padding: const EdgeInsets.all(16), child: Text('مفيش منتجات دلوقتي. جرّب كلمة تانية.', key: const Key('prod_empty'), style: caption)),
           if (_items.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 6), child: Text('$_total منتج', key: const Key('prod_count'), style: caption)),
-          for (final x in _items.whereType<Map>())
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: AppCard(
-                key: Key('prod_${x['id']}'),
-                child: Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${x['title']}', style: titleSm),
-                    if ('${x['brand'] ?? ''}'.isNotEmpty) Text('${x['brand']}', style: caption),
-                    if ('${x['pharmacy'] ?? ''}'.isNotEmpty) Text('${x['pharmacy']}', style: caption),
-                  ])),
-                  Text('${x['price']} ج', style: t(14, weight: FontWeight.w800, color: AppColors.orange)),
+          // نفس كارت/شبكة الرئيسية: غلاف مالي بصورة المنتج، والاسم والسعر والشركة تحته.
+          if (_items.isNotEmpty)
+            LayoutBuilder(builder: (ctx, cs) {
+              final w = gridCardWidth(cs.maxWidth);
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: gridPad),
+                child: Wrap(spacing: gridGap, runSpacing: gridGap, children: [
+                  for (final x in _items.whereType<Map>()) _productCard(x, w),
                 ]),
-              ),
-            ),
+              );
+            }),
           if (_items.length < _total)
             Padding(padding: const EdgeInsets.all(16), child: OutlinedButton(key: const Key('prod_more'), onPressed: () { _limit += 20; _load(); }, child: const Text('عرض المزيد'))),
         ],
