@@ -536,6 +536,36 @@ class LaqinoApi {
   Future<void> rejectFare(int orderId) => _call('POST', '/cart/orders/$orderId/fare/reject', {});
   Future<void> cancelOrder(int orderId) => _call('POST', '/cart/orders/$orderId/cancel', {});
 
+  // ---- cart: shop side. A shop's own stop inside a cart order (one stop per
+  // shop, several stops per order when the customer buys from more than one).
+  Future<List> cartShopStops(int shopId) =>
+      _call('GET', '/cart/shop/$shopId/stops').then((r) => (r as List).cast<Map>());
+  /// act: accept | ready | reject (reject takes a reason).
+  Future<Map> cartShopStopAct(int shopId, int stopId, String act, {String? reason}) =>
+      _call('POST', '/cart/shop/$shopId/stops/$stopId/$act',
+          {if (reason != null && reason.isNotEmpty) 'reason': reason}).then((r) => r as Map);
+
+  // ---- cart: courier side. One order, several pickup stops, one fare.
+  Future<List> cartCourierAvailable() =>
+      _call('GET', '/cart/courier/available').then((r) => (r as List).cast<Map>());
+  Future<List> cartCourierMine() =>
+      _call('GET', '/cart/courier/mine').then((r) => (r as List).cast<Map>());
+  Future<Map> cartCourierAccept(int id) =>
+      _call('POST', '/cart/courier/$id/accept', {}).then((r) => r as Map);
+  Future<Map> cartCourierFare(int id, double fee) =>
+      _call('POST', '/cart/courier/$id/fare', {'fee': fee}).then((r) => r as Map);
+  Future<Map> cartCourierRelease(int id) =>
+      _call('POST', '/cart/courier/$id/release', {}).then((r) => r as Map);
+  Future<Map> cartCourierPicked(int id, int stopId) =>
+      _call('POST', '/cart/courier/$id/stops/$stopId/picked', {}).then((r) => r as Map);
+  Future<Map> cartCourierAdvance(int id, String to) =>
+      _call('POST', '/cart/courier/$id/advance', {'to': to}).then((r) => r as Map);
+  Future<Map> cartCourierHandover(int id, String code) =>
+      _call('POST', '/cart/courier/$id/handover', {'code': code}).then((r) => r as Map);
+  Future<Map> cartCourierCounterRespond(int id, bool accept) =>
+      _call('POST', '/cart/courier/$id/${accept ? 'counter/accept' : 'counter/decline'}', {})
+          .then((r) => r as Map);
+
   // ---- courier dashboard (a8 phase 2: the courier panel's real endpoints).
   // These CALL the existing server endpoints only — no server change, and
   // no change to the delivery/fare/wallet logic itself.

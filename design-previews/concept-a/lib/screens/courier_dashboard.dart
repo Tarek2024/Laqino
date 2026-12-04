@@ -7,6 +7,7 @@ import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'cart_panels.dart';
 import 'tracking.dart';
 
 /// لوحة الدليفري — شاشة المندوب (تجريبي بالكامل).
@@ -927,15 +928,23 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         if (o is Map && (o['taken'] ?? 0) != 1) o
     ];
     if (offers.isEmpty) {
-      return _emptyCard(
-        'مفيش طلبات متاحة دلوقتي',
-        'لما ييجي طلب جديد هيظهر هنا.',
-        _refreshLive,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // طلبات السلة (قرار المالك 10:45): توصيلة واحدة بمحطات متعددة.
+          const CourierCartPanel(),
+          _emptyCard(
+            'مفيش طلبات متاحة دلوقتي',
+            'لما ييجي طلب جديد هيظهر هنا.',
+            _refreshLive,
+          ),
+        ],
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const CourierCartPanel(),
         const SectionHeader(title: 'طلبات متاحة'),
         const SizedBox(height: 12),
         ...offers.map((o) {
@@ -1151,13 +1160,19 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   Widget _liveCurrentTab() {
     final o = _liveCurrent;
     if (o == null) {
-      return _emptyCard(
-        'مفيش طلب حالي',
-        _lastDeliveredId == null
-            ? 'اقبل طلب من تبويب «متاح» عشان يظهر هنا.'
-            : 'تم تسليم الطلب $_lastDeliveredId — شكرًا.',
-        () => setState(() => _tab = 0),
-        actionLabel: 'روح لتبويب متاح',
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CourierCartPanel(mine: true, onChanged: _refreshLive),
+          _emptyCard(
+            'مفيش طلب حالي',
+            _lastDeliveredId == null
+                ? 'اقبل طلب من تبويب «متاح» عشان يظهر هنا.'
+                : 'تم تسليم الطلب $_lastDeliveredId — شكرًا.',
+            () => setState(() => _tab = 0),
+            actionLabel: 'روح لتبويب متاح',
+          ),
+        ],
       );
     }
     final id = (o['id'] as num?)?.toInt() ?? 0;
@@ -1199,6 +1214,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // طلبات السلة (قرار المالك 10:45): رحلة بمحطات متعددة وأجرة واحدة.
+        CourierCartPanel(mine: true, onChanged: _refreshLive),
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

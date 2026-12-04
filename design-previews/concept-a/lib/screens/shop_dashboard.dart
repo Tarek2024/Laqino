@@ -8,6 +8,7 @@ import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'cart_panels.dart';
 
 /// لوحة المحل — شاشة صاحب المحل.
 /// a13 (ديمو) + phase 2 wiring: لو الحساب مسجل دخول ومالك محل معتمد، اللوحة
@@ -1897,17 +1898,29 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
   }
 
   Widget _ordersTab() {
+    // طلبات السلة (قرار المالك 10:45): محطة المحل جوه أوردر واحد فيه أكتر من
+    // محل. بتظهر فوق طلبات main — نفس دورة المحل (قبول ثم تم التجهيز).
+    final cartSection = _liveMode && _liveShopIds.isNotEmpty
+        ? ShopCartStopsSection(shopId: _liveShopIds[_shopIndex])
+        : const SizedBox.shrink();
     if (_orders.isEmpty) {
-      return _emptyCard(
-        'مفيش طلبات لسه',
-        'طلبات العملاء من محلك هتظهر هنا.',
-        _refreshCurrent,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          cartSection,
+          _emptyCard(
+            'مفيش طلبات لسه',
+            'طلبات العملاء من محلك هتظهر هنا.',
+            _refreshCurrent,
+          ),
+        ],
       );
     }
     final hasPicked = _orders.any((o) => o.status == OrderStatus.picked);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        cartSection,
         Row(
           children: [
             const Expanded(child: SectionHeader(title: 'طلبات المحل')),

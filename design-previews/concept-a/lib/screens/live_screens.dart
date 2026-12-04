@@ -74,36 +74,41 @@ class _LiveCartPageState extends State<LiveCartPage> {
           throw api.ApiError(400, 'الصنف ${l.name} مش من السيرفر. امسح السلة وضيف من المطاعم');
         }
       }
-      // محل واحد = مسار main نفسه (POST /shops/<id>/order) — التتبع شاشة تتبع التوصيل الحقيقية.
-      // أكتر من محل = ميزة السلة المتعددة (زي ما هي).
+      // قرار المالك (10:45 ص): كل الطلبات بتمر على السلة — محل واحد أو أكتر =
+      // طلب واحد بتوصيلة واحدة ومندوب واحد وأجرة واحدة (محطة لكل محل).
+      // مسار main (POST /shops/<id>/order) بيفضل زي ما هو على السيرفر ويُستعمل
+      // احتياطيًا لما ميزة السلة تكون مقفولة (404) والطلب من محل واحد بس.
       final shopIds = cart.lines.map((l) => l.shopId).toSet();
-      if (shopIds.length == 1) {
-        final r = await live.client.orderFromShop(
-          shopIds.first,
-          items: [
-            for (final l in cart.lines)
-              {'item_id': l.itemId, 'qty': l.qty, 'option_ids': <int>[]}
-          ],
-          dropoffText: _addr.text.trim(),
-          requestKey: 'app-${DateTime.now().microsecondsSinceEpoch}',
-        );
+      final requestKey = 'app-${DateTime.now().microsecondsSinceEpoch}';
+      try {
+        await live.client.clearCart();
+        for (final l in cart.lines) {
+          await live.client.addToCart(l.shopId, l.itemId, qty: l.qty);
+        }
+        final r = await live.client.checkout(_addr.text.trim(), requestKey);
         cart.clear();
         if (!mounted) return;
         Navigator.of(context).pushReplacement(MaterialPageRoute(
-            builder: (_) =>
-                DeliveryLiveTrackingPage(orderId: (r['id'] as num).toInt())));
+            builder: (_) => LiveTrackingPage(orderId: r['id'] as int)));
         return;
+      } on api.ApiError catch (e) {
+        // 404 = مفتاح السلة مطفي على السيرفر: محل واحد يرجع لمسار main نفسه.
+        if (e.status != 404 || shopIds.length != 1) rethrow;
       }
-      await live.client.clearCart();
-      for (final l in cart.lines) {
-        await live.client.addToCart(l.shopId, l.itemId, qty: l.qty);
-      }
-      final r = await live.client.checkout(
-          _addr.text.trim(), 'app-${DateTime.now().microsecondsSinceEpoch}');
+      final r = await live.client.orderFromShop(
+        shopIds.first,
+        items: [
+          for (final l in cart.lines)
+            {'item_id': l.itemId, 'qty': l.qty, 'option_ids': <int>[]}
+        ],
+        dropoffText: _addr.text.trim(),
+        requestKey: requestKey,
+      );
       cart.clear();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(MaterialPageRoute(
-          builder: (_) => LiveTrackingPage(orderId: r['id'] as int)));
+          builder: (_) =>
+              DeliveryLiveTrackingPage(orderId: (r['id'] as num).toInt())));
     } catch (e) {
       if (mounted) {
         showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',

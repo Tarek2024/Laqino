@@ -5,6 +5,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'delivery_live.dart';
+import 'live_screens.dart' show LiveTrackingPage, orderStatusLabel;
 
 /// طلباتي — قائمة طلبات الدليفري بتاعة العميل (نشطة وسابقة).
 /// الطلب النشط يفضل ظاهر هنا ويوصّل لصفحة التتبع في أي وقت.
@@ -16,6 +17,9 @@ class MyDeliveryOrdersPage extends StatefulWidget {
 
 class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
   List<Map> _orders = [];
+  // طلبات السلة (قرار المالك 10:45: كل الطلبات بتمر على السلة): بتتحمّل لو
+  // مفتاح السلة مفتوح، وفشلها ما يمنعش طلبات main زي ما كانت.
+  List<api.CartOrder> _cartOrders = const [];
   String? _err;
   bool _loading = true;
   Timer? _timer;
@@ -51,9 +55,16 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
   Future<void> _load({bool silent = false}) async {
     try {
       final rows = (await live.client.deliveryOrders()).cast<Map>();
+      var cart = const <api.CartOrder>[];
+      try {
+        cart = await live.client.cartOrders();
+      } catch (_) {
+        // السلة مقفولة على السيرفر (404): طلبات main زي ما هي.
+      }
       if (mounted) {
         setState(() {
           _orders = rows;
+          _cartOrders = cart;
           _loading = false;
           _err = null;
         });
@@ -109,7 +120,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
                     Text('طلباتك بتظهر هنا بعد تسجيل الدخول.', style: caption, textAlign: TextAlign.center),
                   ]),
                 ),
-              if (live.active && !_loading && _err == null && _orders.isEmpty)
+              if (live.active && !_loading && _err == null && _orders.isEmpty && _cartOrders.isEmpty)
                 AppCard(
                   child: Column(children: [
                     const Icon(Icons.delivery_dining_outlined, size: 40, color: AppColors.muted),
@@ -119,6 +130,12 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
                     Text('أول ما تطلب دليفري هيظهر هنا.', style: caption, textAlign: TextAlign.center),
                   ]),
                 ),
+              if (_cartOrders.isNotEmpty) ...[
+                const SectionHeader(title: 'طلبات السلة'),
+                const SizedBox(height: 8),
+                for (final o in _cartOrders) _cartCard(o),
+                const SizedBox(height: 16),
+              ],
               if (active.isNotEmpty) ...[
                 const SectionHeader(title: 'طلب جاري'),
                 const SizedBox(height: 8),
@@ -133,6 +150,45 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
             ]),
           ),
         ]),
+      ),
+    );
+  }
+
+  Widget _cartCard(api.CartOrder o) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => LiveTrackingPage(orderId: o.id)))
+            .then((_) => _load()),
+        child: AppCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text('طلب #${o.id}', style: titleSm)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: o.status == 'completed' ? AppColors.greenSoft : AppColors.cream,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(orderStatusLabel(o.status),
+                    style: t(12,
+                        weight: FontWeight.w800,
+                        color: o.status == 'completed' ? AppColors.green : AppColors.orange)),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text('${o.stops.length} محل في نفس التوصيلة', style: body),
+            if (o.fee != null) Text('أجرة التوصيل: ${o.fee} ج', style: caption),
+            const SizedBox(height: 8),
+            Row(children: [
+              const Icon(Icons.chevron_left, size: 18, color: AppColors.orange),
+              Text('دوس للمتابعة المباشرة',
+                  style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+            ]),
+          ]),
+        ),
       ),
     );
   }
