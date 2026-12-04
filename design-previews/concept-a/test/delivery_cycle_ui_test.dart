@@ -760,6 +760,105 @@ void main() {
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
+  testWidgets('اطلب مندوب من لوحة المحل: زر بمفتاح المحل ← طلب ← قبول مباشر ← استلام ← «تم التسليم»', (t) async {
+    late int shopB2;
+    late api.LaqinoApi shopB2Client;
+    await t.runAsync(() async {
+      final adm = api.LaqinoApi(base: url!);
+      await adm.login('01000000001', 'adminpass1');
+      await _raw(url, 'POST', '/admin/shop-delivery', token: adm.token, body: {'enabled': true, 'commission': 0});
+      await _raw(url, 'POST', '/admin/shop-delivery/$shopSid/toggle', token: adm.token, body: {'enabled': true});
+      // محل تاني مقفول للمقارنة
+      final sb = api.LaqinoApi(base: url);
+      shopB2Client = sb;
+      final sPhone = '0118${((DateTime.now().millisecondsSinceEpoch + 3) % 10000000).toString().padLeft(7, '0')}';
+      await sb.register(sPhone, 'محل ج', 'password1');
+      await sb.login(sPhone, 'password1');
+      shopB2 = (await sb.shopApply(typeId: 1, nameAr: 'محل ج', address: 'شارع الهرم 9', phone: '01011112222', regionId: 3))['id'] as int;
+      await _raw(url, 'POST', '/admin/shops/$shopB2/review', token: adm.token, body: {'status': 'approved'});
+      await _raw(url, 'POST', '/admin/shop-delivery/$shopB2/toggle', token: adm.token, body: {'enabled': false});
+      await cour.courierSetOnline(true);
+    });
+    // المحل المفتوح: الزر ظاهر والطلب بيتعمل من الواجهة
+    live.client = shop; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 2600));
+    await t.pumpWidget(wrapPage(const ShopDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيل', skipOffstage: false));
+    await settle(t);
+    expect(find.text('اطلب مندوب', skipOffstage: false), findsWidgets,
+        reason: 'محل مفتوح: الزر لازم يظهر');
+    await expectLater(find.byType(ShopDashboardScreen),
+        matchesGoldenFile('goldens/shop_pd_on.png'));
+    await t.tap(find.text('اطلب مندوب', skipOffstage: false).first);
+    await settle(t);
+    await t.enterText(find.byType(TextField, skipOffstage: false).first,
+        'شارع الهرم 20 — الدور الأول');
+    await t.pump();
+    await t.tap(find.text('اطلب', skipOffstage: false).last);
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 800));
+    await settle(t);
+    final reqs = (await t.runAsync(() async =>
+        await _raw(url!, 'GET', '/owner/shops/$shopSid/delivery-requests', token: shop.token))) as Map;
+    final row = (reqs['items'] as List).cast<Map>().firstWhere(
+        (x) => '${x['dropoff_text'] ?? ''}'.contains('شارع الهرم 20'),
+        orElse: () => {});
+    expect(row['id'], isNotNull, reason: 'طلب المندوب لازم يتسجل من الواجهة');
+    final oid = (row['id'] as num).toInt();
+    expect(row['status'], 'searching');
+    expect(find.byKey(Key('shop_pd_status_$oid'), skipOffstage: false), findsOneWidget);
+    await unpump(t);
+    // المندوب: قبول مباشر ثم الحالات (بلا أجرة ولا تفاوض)
+    await t.runAsync(() async {
+      await cour.courierAcceptOrder(oid);
+      await cour.courierAdvanceOrder(oid, 'heading_pickup');
+      await cour.courierAdvanceOrder(oid, 'picked_up');
+      await cour.courierAdvanceOrder(oid, 'heading_customer');
+    });
+    // المحل: يرى المندوب والأوقات ويقفل الطلب «تم التسليم»
+    live.client = shop; live.active = true;
+    await t.pumpWidget(wrapPage(const ShopDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيل', skipOffstage: false));
+    await settle(t);
+    expect(find.byKey(Key('shop_pd_courier_$oid'), skipOffstage: false), findsOneWidget);
+    expect(find.byKey(Key('shop_pd_times_$oid'), skipOffstage: false), findsOneWidget);
+    await t.tap(find.byKey(Key('shop_pd_delivered_$oid'), skipOffstage: false));
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 800));
+    await settle(t);
+    final done = (await t.runAsync(() async =>
+        await _raw(url!, 'GET', '/owner/shops/$shopSid/delivery-requests', token: shop.token))) as Map;
+    expect((done['items'] as List).cast<Map>().firstWhere((x) => x['id'] == oid, orElse: () => {})['status'],
+        'completed', reason: '«تم التسليم» من لوحة المحل لازم يقفل الطلب');
+    await unpump(t);
+    // المحل المقفول: الزر غايب والسيرفر 403
+    live.client = shopB2Client; live.active = true;
+    await t.pumpWidget(wrapPage(const ShopDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيل', skipOffstage: false));
+    await settle(t);
+    expect(find.text('اطلب مندوب', skipOffstage: false), findsNothing,
+        reason: 'محل مقفول: الزر ممنوع يظهر');
+    await expectLater(find.byType(ShopDashboardScreen),
+        matchesGoldenFile('goldens/shop_pd_off.png'));
+    await unpump(t);
+    await t.runAsync(() async {
+      var code = 0;
+      try {
+        await shopB2Client.ownerShopDeliveryRequest(shopB2,
+            dropoffText: 'عنوان تجربة', requestKey: 'k${DateTime.now().microsecondsSinceEpoch}');
+        code = 201;
+      } catch (e) {
+        final m = RegExp(r'-> (\d{3})|ApiError\((\d{3})\)').firstMatch(e.toString());
+        code = m == null ? 0 : int.parse(m.group(1) ?? m.group(2)!);
+      }
+      expect(code, 403, reason: 'محل مقفول: 403');
+    });
+    await t.binding.setSurfaceSize(null);
+  }, skip: skip);
+
   testWidgets('لوحة المحل: قبول الطلب ثم «تم التجهيز» من الواجهة الحقيقية', (t) async {
     live.client = shop; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 1600)); // صفحة طويلة: الأزرار تحتاج مساحة ظاهرة للتحقق

@@ -636,4 +636,24 @@ class LaqinoApi {
       _call('POST', '/owner/shops/$shopId/orders/$orderId/$action', {});
   Future<Map> ownerShopDeliveryRequests(int shopId) =>
       _call('GET', '/owner/shops/$shopId/delivery-requests').then((r) => r as Map);
+  // «اطلب مندوب» للمحل — نفس مسار main (shop_delivery.py): POST /owner/shops/<id>/delivery-request
+  // ضغطة واحدة: عنوان التسليم اختياري، ورقم العميل/السعر/الملاحظة اختيارية.
+  Future<Map> ownerShopDeliveryRequest(int shopId,
+          {String dropoffText = '',
+          String? customerPhone,
+          num? price,
+          String? note,
+          String? requestKey}) =>
+      _call('POST', '/owner/shops/$shopId/delivery-request', {
+        'dropoff_text': dropoffText,
+        if (customerPhone != null && customerPhone.isNotEmpty)
+          'customer_phone': customerPhone,
+        if (price != null) 'price': price,
+        if (note != null && note.isNotEmpty) 'note': note,
+        if (requestKey != null) 'request_key': requestKey,
+      }).then((r) => r as Map);
+  // «تم التسليم» يدويًا من المحل (بعد الاستلام فقط) — POST /owner/shops/<id>/delivery-requests/<oid>/delivered
+  Future<Map> ownerShopDeliveryDelivered(int shopId, int orderId) =>
+      _call('POST', '/owner/shops/$shopId/delivery-requests/$orderId/delivered', {})
+          .then((r) => r as Map);
 }

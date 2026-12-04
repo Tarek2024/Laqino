@@ -48,6 +48,9 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
 
   List<List<_ShopCategory>> _menus = [];
   List<List<_ShopOrder>> _ordersByShop = [];
+  // «اطلب مندوب»: طلبات الاستلام من المحل (main: shop_pickup) — قائمة لكل محل + هل الزر مفتوح
+  List<List<Map>> _pickupsByShop = [];
+  List<bool> _pickupEnabledByShop = [];
   int _nextProductId = 100;
   String? _confirmDeleteId;
 
@@ -285,6 +288,8 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
       ];
       _openStates = [for (final s in approved) s['is_open'] == true];
       _deliveryStates = List.filled(approved.length, false);
+      _pickupsByShop = List.generate(approved.length, (_) => <Map>[]);
+      _pickupEnabledByShop = List.filled(approved.length, false);
       _menus = List.filled(approved.length, <_ShopCategory>[]);
       _ordersByShop = List.filled(approved.length, <_ShopOrder>[]);
       _featuredByShop = List.filled(approved.length, <String>{});
@@ -384,6 +389,9 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
       _ordersByShop[index] = orders;
       _featuredByShop[index] = featured;
       _deliveryStates[index] = delivRes['enabled'] == true;
+      _pickupEnabledByShop[index] = delivRes['enabled'] == true;
+      _pickupsByShop[index] =
+          ((delivRes['items'] as List?) ?? const []).whereType<Map>().toList();
       _confirmDeleteId = null;
     });
   }
@@ -1155,12 +1163,17 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
                         Expanded(
                             child: _tabButton(2, 'الطلبات',
                                 Icons.receipt_long_outlined)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                            child: _tabButton(3, 'توصيل',
+                                Icons.local_shipping_outlined)),
                       ],
                     ),
                     const SizedBox(height: 16),
                     if (_tab == 0) _shopTab(),
                     if (_tab == 1) _menuTab(),
                     if (_tab == 2) _ordersTab(),
+                    if (_tab == 3) _pickupTab(),
                     const SizedBox(height: 32),
                   ],
                 ),
@@ -1170,6 +1183,223 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
         ),
       ),
     );
+  }
+
+
+  /// «اطلب مندوب» للمحل — نفس مسار main: زر يظهر فقط لو السيرفر رجّع enabled
+  /// (المفتاح العام AND مفتاح المحل)، وقائمة طلبات المحل مع الحالة والمندوب والأوقات
+  /// وزر «تم التسليم» اليدوي (بعد الاستلام فقط). بلا أجرة ولا تفاوض: main كده.
+  Widget _pickupTab() {
+    if (!_liveMode) {
+      return _emptyCard('التوصيل شغال على بيانات السيرفر',
+          'سجّل الدخول كمحل معتمد عشان تشوف طلبات المندوب.', _refreshCurrent);
+    }
+    final sid = _liveShopIds[_shopIndex];
+    final items = _pickupsByShop.length > _shopIndex
+        ? _pickupsByShop[_shopIndex]
+        : <Map>[];
+    final enabled = _pickupEnabledByShop.length > _shopIndex
+        ? _pickupEnabledByShop[_shopIndex]
+        : false;
+    final requestButton = Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SizedBox(
+        height: 46,
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _busy ? null : () => _requestCourier(sid),
+          icon: const Icon(Icons.add_road_outlined, size: 20),
+          label: const Text('اطلب مندوب'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.navy,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (enabled) requestButton,
+        const SectionHeader(title: 'طلبات اطلب مندوب'),
+        const SizedBox(height: 12),
+        if (items.isEmpty)
+          _emptyCard('مفيش طلبات مندوب لسه',
+              'لما تضغط «اطلب مندوب» الطلب هيظهر هنا مع المندوب والوقت.',
+              _refreshCurrent)
+        else
+          ...items.map((d) {
+            final id = (d['id'] as num?)?.toInt() ?? 0;
+            final status = '${d['status'] ?? ''}';
+            final courier = d['courier_name'];
+            final acc = _hhmm(d['accepted_at']);
+            final pick = _hhmm(d['picked_at']);
+            final del = _hhmm(d['delivered_at']);
+            final price = d['pd_price'];
+            final note = d['pd_note'];
+            final canConfirm =
+                status == 'picked_up' || status == 'heading_customer';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text('طلب مندوب #$id', style: titleSm)),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.cream,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(_pickupStatusLabel(status),
+                              key: Key('shop_pd_status_$id'),
+                              style: t(12,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text('${d['dropoff_text'] ?? ''}', style: caption),
+                    if (courier != null)
+                      Text('المندوب: $courier',
+                          key: Key('shop_pd_courier_$id'), style: caption),
+                    if (acc.isNotEmpty || del.isNotEmpty)
+                      Text([
+                        if (acc.isNotEmpty) 'قبول $acc',
+                        if (pick.isNotEmpty) 'استلام $pick',
+                        if (del.isNotEmpty) 'تسليم $del',
+                      ].join(' · '),
+                          key: Key('shop_pd_times_$id'), style: caption),
+                    if (price != null)
+                      Text('سعر الطلب: ${(price as num).round()} ج',
+                          style: caption),
+                    if (note != null && '$note'.trim().isNotEmpty)
+                      Text('ملاحظة: $note', style: caption),
+                    if (canConfirm) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 40,
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          key: Key('shop_pd_delivered_$id'),
+                          onPressed: _busy
+                              ? null
+                              : () => _markPickupDelivered(sid, id),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppColors.orange),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text('تم التسليم',
+                              style: t(12,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  /// مسميات حالات main نفسها (STATUS_AR في provider_delivery.py).
+  String _pickupStatusLabel(String s) => switch (s) {
+        'searching' => 'بانتظار مندوب',
+        'assigned' => 'تم القبول',
+        'heading_pickup' => 'في الطريق للمحل',
+        'picked_up' => 'تم الاستلام',
+        'heading_customer' => 'في الطريق للعميل',
+        'completed' => 'تم التسليم',
+        'cancelled' => 'ملغي',
+        'disputed' => 'قيد المراجعة',
+        _ => s,
+      };
+
+  String _hhmm(dynamic secs) {
+    final n = (secs as num?)?.toInt() ?? 0;
+    if (n <= 0) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(n * 1000);
+    return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _requestCourier(int sid) async {
+    final addr = TextEditingController();
+    final phone = TextEditingController();
+    final price = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اطلب مندوب'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: addr,
+              decoration:
+                  const InputDecoration(hintText: 'عنوان التسليم (اختياري)')),
+          TextField(
+              controller: phone,
+              keyboardType: TextInputType.phone,
+              decoration:
+                  const InputDecoration(hintText: 'رقم العميل (اختياري)')),
+          TextField(
+              controller: price,
+              keyboardType: TextInputType.number,
+              decoration:
+                  const InputDecoration(hintText: 'سعر الطلب (اختياري)')),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('اطلب')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      await live.client.ownerShopDeliveryRequest(
+        sid,
+        dropoffText: addr.text.trim(),
+        customerPhone: phone.text.trim().isEmpty ? null : phone.text.trim(),
+        price: int.tryParse(price.text.trim()),
+        requestKey: 'sh-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      if (mounted) showAppSnack(context, 'طلب المندوب اتبعت');
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'حصل خطأ في الاتصال — حاول تاني');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    _refreshCurrent();
+  }
+
+  Future<void> _markPickupDelivered(int sid, int orderId) async {
+    setState(() => _busy = true);
+    try {
+      await live.client.ownerShopDeliveryDelivered(sid, orderId);
+      if (mounted) showAppSnack(context, 'الطلب اتقفل مسلَّم');
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'حصل خطأ في الاتصال — حاول تاني');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    _refreshCurrent();
   }
 
   Widget _shopPicker() {
