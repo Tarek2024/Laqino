@@ -662,6 +662,104 @@ void main() {
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
+  testWidgets('مفتاح «اطلب مندوب» لكل جهة: صيدلية مفتوحة وأخرى مقفولة + محل مفتوح وآخر مقفول (تحقق حقيقي)', (t) async {
+    // ---- جهة تانية من كل نوع (صيدلية ب + محل ب) على نفس السيرفر
+    late int phB, shopB;
+    late String phBPhone;
+    late api.LaqinoApi shopBClient;
+    await t.runAsync(() async {
+      final adm = api.LaqinoApi(base: url!);
+      await adm.login('01000000001', 'adminpass1');
+      final pb = api.LaqinoApi(base: url);
+      final pPhone = '0116${(DateTime.now().millisecondsSinceEpoch % 10000000).toString().padLeft(7, '0')}';
+      phBPhone = pPhone;
+      await pb.register(pPhone, 'صيدلية ب', 'password1');
+      await pb.login(pPhone, 'password1');
+      phB = (await pb.me())['id'] as int;
+      await pb.providerApply(nameAr: 'صيدلية ب', regionId: 3, address: 'شارع الجيش 3');
+      await _raw(url, 'POST', '/admin/providers/$phB/review', token: adm.token, body: {'status': 'approved'});
+      final sb = api.LaqinoApi(base: url);
+      shopBClient = sb;
+      final sPhone = '0117${((DateTime.now().millisecondsSinceEpoch + 7) % 10000000).toString().padLeft(7, '0')}';
+      await sb.register(sPhone, 'محل ب', 'password1');
+      await sb.login(sPhone, 'password1');
+      final ap = await sb.shopApply(typeId: 1, nameAr: 'محل ب', address: 'شارع الجيش 4', phone: '01098765432', regionId: 3);
+      shopB = ap['id'] as int;
+      await _raw(url, 'POST', '/admin/shops/$shopB/review', token: adm.token, body: {'status': 'approved'});
+      // المفتاح العام مفتوح، والقفل على الجهتين B فقط
+      await _raw(url, 'POST', '/admin/provider-delivery', token: adm.token, body: {'enabled': true, 'commission': 0});
+      await _raw(url, 'POST', '/admin/provider-delivery/$pharmacyId/toggle', token: adm.token, body: {'enabled': true});
+      await _raw(url, 'POST', '/admin/provider-delivery/$phB/toggle', token: adm.token, body: {'enabled': false});
+      await _raw(url, 'POST', '/admin/shop-delivery/$shopSid/toggle', token: adm.token, body: {'enabled': true});
+      await _raw(url, 'POST', '/admin/shop-delivery/$shopB/toggle', token: adm.token, body: {'enabled': false});
+    });
+    // ---- صيدلية مفتوحة: الزر ظاهر
+    live.client = pharmacy; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 2400));
+    await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيلات', skipOffstage: false));
+    await settle(t);
+    expect(find.text('اطلب مندوب', skipOffstage: false), findsWidgets,
+        reason: 'صيدلية مفتوحة: الزر لازم يظهر');
+    await expectLater(find.byType(PharmacyDashboardScreen),
+        matchesGoldenFile('goldens/pd_toggle_pharmacy_on.png'));
+    await unpump(t);
+    // ---- صيدلية مقفولة: الزر غايب
+    final phBClient = api.LaqinoApi(base: url);
+    await t.runAsync(() => phBClient.login(phBPhone, 'password1'));
+    live.client = phBClient; live.active = true;
+    await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيلات', skipOffstage: false));
+    await settle(t);
+    expect(find.text('اطلب مندوب', skipOffstage: false), findsNothing,
+        reason: 'صيدلية مقفولة: الزر ممنوع يظهر');
+    await expectLater(find.byType(PharmacyDashboardScreen),
+        matchesGoldenFile('goldens/pd_toggle_pharmacy_off.png'));
+    await unpump(t);
+    // ---- السيرفر: المقفولة 403 والمفتوحة 201 (نفس الشيء للمحلات)
+    await t.runAsync(() async {
+      Future<int> code(api.LaqinoApi c, String path) async {
+        try {
+          await _raw(url!, 'POST', path, token: c.token,
+              body: {'dropoff_text': 'عنوان تجربة المفتاح', 'request_key': 'k${DateTime.now().microsecondsSinceEpoch}'});
+          return 201;
+        } catch (e) {
+          // _raw يرمي StateError برسالة فيها كود الحالة: "POST <path> -> 403: ..."
+          final m = RegExp(r'-> (\d{3})').firstMatch(e.toString());
+          return m == null ? 0 : int.parse(m.group(1)!);
+        }
+      }
+      expect(await code(pharmacy, '/provider/delivery-request'), 201, reason: 'صيدلية مفتوحة: الطلب يُنشأ');
+      expect(await code(phBClient, '/provider/delivery-request'), 403, reason: 'صيدلية مقفولة: 403');
+      expect(await code(shop, '/owner/shops/$shopSid/delivery-request'), 201, reason: 'محل مفتوح: الطلب يُنشأ');
+      expect(await code(shopBClient, '/owner/shops/$shopB/delivery-request'), 403, reason: 'محل مقفول: 403');
+    });
+    // ---- المفتاح العام مقفول: الزر غايب للصيدلية المفتوحة كمان
+    await t.runAsync(() async {
+      final adm = api.LaqinoApi(base: url!);
+      await adm.login('01000000001', 'adminpass1');
+      await _raw(url, 'POST', '/admin/provider-delivery', token: adm.token, body: {'enabled': false, 'commission': 0});
+    });
+    live.client = pharmacy; live.active = true;
+    await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيلات', skipOffstage: false));
+    await settle(t);
+    expect(find.text('اطلب مندوب', skipOffstage: false), findsNothing,
+        reason: 'المفتاح العام مقفول: الزر غايب حتى للصيدلية المفتوحة');
+    await expectLater(find.byType(PharmacyDashboardScreen),
+        matchesGoldenFile('goldens/pd_toggle_global_off.png'));
+    await unpump(t);
+    await t.runAsync(() async {
+      final adm = api.LaqinoApi(base: url!);
+      await adm.login('01000000001', 'adminpass1');
+      await _raw(url, 'POST', '/admin/provider-delivery', token: adm.token, body: {'enabled': true, 'commission': 0});
+    });
+    await t.binding.setSurfaceSize(null);
+  }, skip: skip);
+
   testWidgets('لوحة المحل: قبول الطلب ثم «تم التجهيز» من الواجهة الحقيقية', (t) async {
     live.client = shop; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 1600)); // صفحة طويلة: الأزرار تحتاج مساحة ظاهرة للتحقق
