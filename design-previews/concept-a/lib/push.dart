@@ -66,8 +66,8 @@ class Push {
         nav.push(MaterialPageRoute(builder: (_) => screen));
     switch (kind) {
       case 'order':
-        // طلب جديد للمندوب → لوحة المندوب مباشرة
-        push(const CourierDashboardScreen());
+        // طلب جديد للمندوب → لوحة المندوب على تاب «متاح» مع بروز الطلب نفسه.
+        push(CourierDashboardScreen(initialTab: 0, focusOrderId: oid));
       case 'order_update':
         if (oid != null && oid > 0) {
           // نفس شاشة التتبع اللي بيوصلها من السلة/طلباتي — حسب نوع الطلب.
@@ -102,7 +102,8 @@ class Push {
           push(const NotificationsScreen());
         }
       case 'chat':
-        push(const ChatListScreen());
+        // شات: نفتح المحادثة نفسها لو الرقم معانا، وإلا القايمة.
+        push(ChatListScreen(openThreadId: oid));
       case 'market':
         // حالة إعلان في السوق (نُشر/اترفض) → إعلاناتي
         push(const MyListingsPage());

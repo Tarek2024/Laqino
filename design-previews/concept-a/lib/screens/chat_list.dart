@@ -16,7 +16,10 @@ import 'chat_thread.dart';
 class ChatListScreen extends StatefulWidget {
   /// '': عادي | 'error': حالة الخطأ | 'empty': قايمة فاضية.
   final String demoState;
-  const ChatListScreen({super.key, this.demoState = ''});
+
+  /// رقم المحادثة اللي نفتحها على طول (إشعار شات).
+  final int? openThreadId;
+  const ChatListScreen({super.key, this.demoState = '', this.openThreadId});
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -55,6 +58,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
         _loading = false;
         _firstLoad = false;
       });
+      // إشعار شات: نفتح المحادثة نفسها مش القايمة بس.
+      final want = widget.openThreadId;
+      if (want != null) {
+        final hit = chatStore.visibleThreads.where((x) => x.serverId == want);
+        if (hit.isNotEmpty) {
+          Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ChatThreadScreen(thread: hit.first)));
+        }
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {

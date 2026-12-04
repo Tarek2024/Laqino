@@ -42,6 +42,33 @@ void main() {
     await expectOpens(t, {'kind': 'order'}, CourierDashboardScreen);
   });
 
+  testWidgets('order برقم الطلب: اللوحة تفتح على تاب «متاح» والطلب مبروز',
+      (t) async {
+    await t.pumpWidget(app());
+    Push.openData({'kind': 'order', 'oid': '55', 'oid_kind': 'delivery'});
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final screen =
+        t.widget<CourierDashboardScreen>(find.byType(CourierDashboardScreen));
+    expect(screen.initialTab, 0, reason: 'الطلب المتاح في تاب «متاح»');
+    expect(screen.focusOrderId, 55, reason: 'الطلب اللي جاله إشعار لازم يبرز');
+    Push.navigatorKey.currentState!.pop();
+    await t.pump();
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('chat برقم المحادثة: بيفتح المحادثة نفسها', (t) async {
+    await t.pumpWidget(app());
+    Push.openData({'kind': 'chat', 'oid': '9', 'oid_kind': 'chat'});
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final screen = t.widget<ChatListScreen>(find.byType(ChatListScreen));
+    expect(screen.openThreadId, 9);
+    Push.navigatorKey.currentState!.pop();
+    await t.pump();
+    await t.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('order_update: يفتح تتبع نفس الطلب (توصيل عادي)', (t) async {
     await expectOpens(t, {'kind': 'order_update', 'oid': '77', 'oid_kind': 'delivery'}, DeliveryLiveTrackingPage);
   });

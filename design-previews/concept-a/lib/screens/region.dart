@@ -27,8 +27,7 @@ enum _Phase { prompt, gps, manual }
 ///
 /// a7b — real GPS: the button tries a real geolocation fix and
 /// POST /api/location/resolve. The demo resolver runs ONLY in
-/// demo/preview mode (no server); when it produced the outcome, a
-/// DemoBadge marks the GPS block. Real resolve shows no badge.
+/// demo/preview mode (no server); nothing is badged as demo any more.
 class RegionScreen extends StatefulWidget {
   final GpsDemo gpsDemo;
   final bool changeMode;
@@ -57,10 +56,6 @@ class _RegionScreenState extends State<RegionScreen> {
   bool _gpsUnspecified = false;
   bool _gpsDenied = false;
   String? _gpsError; // resolve/network failure — error card + manual
-  /// True when the GPS outcome came from the demo resolver: the GPS
-  /// block carries a DemoBadge. Real resolve shows no badge.
-  bool _gpsDemoUsed = false;
-
   // Manual flow state.
   List<Region> _trail = []; // breadcrumb: governorate → city → district
   List<Region>? _manualItems;
@@ -76,7 +71,6 @@ class _RegionScreenState extends State<RegionScreen> {
     _gpsUnspecified = false;
     _gpsDenied = false;
     _gpsError = null;
-    _gpsDemoUsed = false;
   }
 
   /// a7b — real GPS: a real geolocation fix + POST
@@ -172,7 +166,6 @@ class _RegionScreenState extends State<RegionScreen> {
       if (!mounted) return;
       setState(() {
         _resolvingGps = false;
-        _gpsDemoUsed = true;
         _phase = _Phase.gps;
         switch (widget.gpsDemo) {
           case GpsDemo.clear:

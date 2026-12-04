@@ -25,7 +25,14 @@ import 'tracking.dart';
 class CourierDashboardScreen extends StatefulWidget {
   /// '': عادي | 'error': حالة الخطأ | 'empty': قوائم فاضية.
   final String demoState;
-  const CourierDashboardScreen({super.key, this.demoState = ''});
+
+  /// التاب اللي اللوحة بتتفتح عليه: 0 = متاح، 1 = طلبي الحالي، 2 = المحفظة.
+  final int initialTab;
+
+  /// طلب نبرزه في تاب «متاح» (إشعار طلب جديد للمندوب).
+  final int? focusOrderId;
+  const CourierDashboardScreen(
+      {super.key, this.demoState = '', this.initialTab = 0, this.focusOrderId});
 
   @override
   State<CourierDashboardScreen> createState() =>
@@ -47,6 +54,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   Timer? _hbTimer;
   Timer? _pollTimer; // تحديث دوري خفيف للوحة (يقف في الخلفية)
   bool _refreshing = false; // في تحديث شغّال — مانبدأش واحد تاني فوقه
+  bool _refreshAgain = false; // جه حدث أثناء التحديث: نعيد بعد ما يخلص
   static const _pollActive = Duration(seconds: 15);
   static const _pollIdle = Duration(seconds: 45);
   /// أجزاء البيانات اللي نداؤها فشل — بتظهر للمندوب بدل ما تفضل صامتة.
@@ -106,6 +114,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _tab = widget.initialTab.clamp(0, 2);
+    // إشعار/حدث جديد = تحديث فوري للقايمة المتاحة، مش استنّى الـpoll.
+    ordersTick.addListener(_onOrdersTick);
     _load();
     _locTimer = Timer.periodic(const Duration(seconds: 15), (_) => _postLocation());
   }
@@ -258,6 +269,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     }
   }
 
+  /// نبضة الطلبات (بوش/حدث): القايمة المتاحة تتحدّث على طول.
+  /// لو فيه تحديث شغّال، بنعلّم إن فيه واحد مستني وبيتنفّذ بعد ما يخلص —
+  /// مش بنسيب الطلب الجديد يستنى الـpoll.
+  void _onOrdersTick() {
+    if (!mounted) return;
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    _refreshLive();
+  }
+
   Future<void> _refreshLive() async {
     if (_refreshing) return;
     _refreshing = true;
@@ -298,6 +321,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       });
     } finally {
       _refreshing = false;
+      if (_refreshAgain && mounted) {
+        _refreshAgain = false;
+        _refreshLive();
+      }
       _syncPolling();
     }
   }
@@ -358,6 +385,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
 
   @override
   void dispose() {
+    ordersTick.removeListener(_onOrdersTick);
     WidgetsBinding.instance.removeObserver(this);
     _locTimer?.cancel();
     _pollTimer?.cancel();
@@ -541,7 +569,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     return Directionality(
       textDirection: TextDirection.rtl,
       child: PageScaffold(
-        child: ListView(
+        child: RefreshIndicator(
+          onRefresh: _refreshLive,
+          child: ListView(
           padding: EdgeInsets.zero,
           children: [
             PageHeader(
@@ -703,6 +733,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               ),
             ],
           ],
+          ),
         ),
       ),
     );
@@ -1151,9 +1182,13 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           final region = '${o['region_name'] ?? ''}';
           final offerFee = (o['offer_fee'] as num?)?.toDouble();
           final expires = (o['expires_in'] as num?)?.toInt() ?? 0;
+          // إشعار طلب جديد بيفتح اللوحة على الطلب ده: بنبرزه بإطار برتقالي.
+          final focus = widget.focusOrderId == id;
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: AppCard(
+              key: focus ? const Key('courier_focus_order') : null,
+              borderColor: focus ? AppColors.orange : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

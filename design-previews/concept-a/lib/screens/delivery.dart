@@ -7,14 +7,13 @@ import 'package:latlong2/latlong.dart' hide Path;
 import '../data.dart';
 import '../page.dart';
 import '../theme.dart';
-import 'tracking.dart';
 import 'delivery_live.dart';
 import 'my_delivery_orders.dart';
 
 /// Screen a6-1 — «اطلب دليفري»: an independent courier errand
-/// (no restaurant). Demo in v1: nothing is sent to a server
-/// (no endpoint exists); confirm shows the sent state with the
-/// shared tracking timeline.
+/// (no restaurant). With a server the request is created for real and
+/// the courier sees it in his available list; without one the app says
+/// so and never shows a made-up tracking screen.
 ///
 /// Map (user decision, a6): flutter_map + free OSM tiles — keyless,
 /// no account, no API key anywhere. The canvas fallback
@@ -304,12 +303,9 @@ class _DeliveryPageState extends State<DeliveryPage> {
           icon: Icons.info_outline);
       return;
     }
-    Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => DeliveryTrackingPage(
-              address: _address.text.trim(),
-              details: _details.text.trim(),
-              fareText: _fare.text.trim(),
-            )));
+    // من غير سيرفر مفيش طلب حقيقي ومفيش مندوب: مفيش شاشة تتبع وهمية.
+    showAppSnack(context, 'محتاج اتصال بالسيرفر عشان نبعت الطلب ونتابعه',
+        icon: Icons.cloud_off_outlined);
   }
 
   InputDecoration _field(String label,
@@ -805,141 +801,4 @@ class _StreetsPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _StreetsPainter oldDelegate) =>
       oldDelegate.zoom != zoom;
-}
-
-/// Confirmation after a delivery request — reuses the shared
-/// tracking timeline + pickup-code card (tracking.dart), never a
-/// second timeline.
-class DeliveryTrackingPage extends StatelessWidget {
-  final String address;
-  final String details;
-  final String fareText;
-  const DeliveryTrackingPage(
-      {super.key,
-      required this.address,
-      required this.details,
-      required this.fareText});
-
-  static const _steps = [
-    ('تم إرسال الطلب', 'طلبك اتسجّل وبندوّر على مندوب', true, false),
-    ('مندوب قبل الطلب', 'المندوب هيقبل المشوار ويقترح الأجرة', false, true),
-    ('المندوب في الطريق', 'المندوب بيستلم وبيوصّل', false, false),
-    ('تم التوصيل', 'سلّم الكود للمندوب عند الاستلام', false, false),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final fare = int.tryParse(fareText);
-    return PageScaffold(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          const PageHeader(
-            title: 'تتبع المشوار',
-            subtitle: 'مشوار دليفري • تم الإرسال',
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                AppCard(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: AppColors.greenSoft,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.check_outlined,
-                            color: AppColors.green, size: 26),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('تم إرسال طلبك', style: titleSm),
-                            Text('بندوّر على مندوب يقبل المشوار',
-                                style: caption),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                // Demo pickup code for the errand.
-                const PickupCodeCard(
-                    code: '7391', hint: 'شارك الكود مع المندوب عند الاستلام'),
-                const SizedBox(height: 16),
-                OrderTimelineCard(
-                  statusLabel: 'بندوّر على مندوب',
-                  badgeBg: AppColors.cream,
-                  badgeColor: AppColors.orange,
-                  progress: 0.25,
-                  activeIcon: Icons.delivery_dining_outlined,
-                  steps: _steps,
-                ),
-                const SizedBox(height: 12),
-                AppCard(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined,
-                          color: AppColors.orange),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('عنوان الاستلام', style: caption),
-                            Text(address, style: bodyBold),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('تفاصيل المشوار', style: caption),
-                      const SizedBox(height: 4),
-                      Text(details, style: bodyBold),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                FeeExplainCard(
-                  text:
-                      'ولو سبتها فاضية المندوب يقترح الأجرة بعد قبول الطلب ولا يبدأ التوصيل إلا بموافقتك',
-                  footer: Row(
-                    children: [
-                      Text('أجرة التوصيل',
-                          style: t(14, weight: FontWeight.w800)),
-                      const Spacer(),
-                      if (fare != null)
-                        priceText(fare, color: AppColors.orange)
-                      else
-                        Text('تتحدد بعد قبول المندوب',
-                            style: t(12,
-                                weight: FontWeight.w700,
-                                color: AppColors.orange)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const CodNoticeCard(
-                    text: 'الأجرة تُدفع كاش للمندوب عند الاستلام'),
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
