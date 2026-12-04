@@ -145,4 +145,51 @@ for table, col in (("providers", "name_en"), ("shops", "name_en"), ("shop_items"
 ok("ترحيل قاعدة قديمة: الصفوف ما اتلمستش (الاسم العربي لسه موجود)", sql("SELECT name_ar FROM shops WHERE id=?", sid)[0][0] == "مطعم الشام")
 ok("ترحيل قاعدة قديمة: العمود رجع فاضي", sql("SELECT name_en FROM shops WHERE id=?", sid)[0][0] is None)
 ok("بعد الترحيل القائمة العامة لسه شغالة", call("GET", "/shops?region_id=3")[0] == 200)
+# ---- 8) أنواع المركبات والمناطق والسلة (اسم إنجليزي + fallback للعربي)
+vt = call("GET", "/vehicle-types")[1]
+ok("أنواع المركبات المزروعة ليها أسماء إنجليزية", [x["name_en"] for x in vt] == ["Motorcycle", "Tuk-tuk", "Private car", "Light truck"])
+ok("وname المعروض = الإنجليزي", [x["name"] for x in vt] == ["Motorcycle", "Tuk-tuk", "Private car", "Light truck"])
+ok("والعربي زي ما هو", [x["name_ar"] for x in vt] == ["موتوسيكل", "توك توك", "سيارة ملاكي", "سيارة نص نقل"])
+ok("الإدارة تعدّل الاسم الإنجليزي لنوع مركبة", call("POST", "/admin/vehicle-types/motorcycle/rename", {"name_ar": "موتوسيكل", "name_en": "Motorbike"}, at)[0] == 200)
+ok("التعديل ظاهر", [x for x in call("GET", "/vehicle-types")[1] if x["key"] == "motorcycle"][0]["name"] == "Motorbike")
+server.init("01000000000", "AdminPass123")  # إعادة إقلاع: البذرة بتمس الصفوف الفاضية بس، فتعديل الأدمن ما يتمسحش
+ok("إعادة الإقلاع ما بتمسحش تعديل الأدمن", [x for x in call("GET", "/vehicle-types")[1] if x["key"] == "motorcycle"][0]["name_en"] == "Motorbike")
+
+regs = call("GET", "/regions?parent_id=3")[1]
+ok("المناطق بترجع name_en (فاضي — مش مخترع) وname = العربي", all("name_en" in r and r["name_en"] is None and r["name"] == r["name_ar"] for r in regs))
+r0 = regs[0]
+ok("الإدارة تكتب اسم منطقة إنجليزي", call("POST", "/admin/regions/%d" % r0["id"], {"name_en": "Test Zone EN"}, at)[0] == 200)
+r0b = [r for r in call("GET", "/regions?parent_id=3")[1] if r["id"] == r0["id"]][0]
+ok("المنطقة بترجع الإنجليزي في name والعربي زي ما هو", r0b["name"] == "Test Zone EN" and r0b["name_en"] == "Test Zone EN" and r0b["name_ar"] == r0["name_ar"])
+ok("تفريغ الإنجليزي بيرجّع fallback للعربي", call("POST", "/admin/regions/%d" % r0["id"], {"name_en": ""}, at)[0] == 200 and [r for r in call("GET", "/regions?parent_id=3")[1] if r["id"] == r0["id"]][0]["name"] == r0["name_ar"])
+
+# قسم 7 شال أعمدة name_en وأعادها فاضية، فبنرجّع الأسماء الإنجليزية اللي هنختبر بيها
+call("POST", "/admin/shops/%d/edit" % sid, {"type_id": tid, "name_en": "Al-Sham Grill"}, at)
+call("POST", "/owner/shops/%d/items/%d/edit" % (sid, item_id), {"name_en": "Kebab Skewers"}, owner)
+call("POST", "/admin/providers/%d/settings" % pid, {"name_en": "Al Noor"}, at)
+call("POST", "/admin/cart", {"enabled": True}, at)
+cust, cid = user("01012220009")
+call("POST", "/owner/shops/%d/open" % sid, {}, owner)  # المحل لازم يكون مفتوح للدفع
+ok("إضافة صنف للسلة", call("POST", "/cart/items", {"shop_id": sid, "item_id": item_id, "qty": 2}, cust)[0] == 200)
+cr = call("GET", "/cart", None, cust)[1]
+grp = cr["shops"][0]
+ok("سلة: اسم المحل الإنجليزي جنب العربي", grp["shop_name_en"] == "Al-Sham Grill" and grp["shop_name"] == "Al-Sham Grill")
+ok("سلة: سطر الصنف فيه name_en", grp["lines"][0]["name_en"] == "Kebab Skewers" and grp["lines"][0]["name"] == "Kebab Skewers")
+s, r = call("POST", "/cart/checkout", {"dropoff_text": "شارع 5"}, cust)
+ok("الطلب اتعمل", s == 201)
+co = call("GET", "/cart/orders/%d" % r["id"], None, cust)[1]
+st0 = co["stops"][0]
+ok("محطة المحل في الطلب فيها shop_name_en جنب العربي", st0["shop_name_en"] == "Al-Sham Grill" and st0["shop_name"] == "مطعم الشام")
+ok("وأصناف المحطة فيها name_en", st0["items"][0]["name_en"] == "Kebab Skewers" and st0["items"][0]["name"] == "Kebab Skewers")
+# محطة صيدلية: الإنجليزي بييجي من اسم الصيدلية (اسم الدواء نفسه مفيش له مصدر إنجليزي)
+import cart as cartmod
+cc = sqlite3.connect(DB); cc.row_factory = sqlite3.Row
+cc.execute("INSERT INTO cart_rx_stops(cart_order_id,seq,provider_id,prescription_id,items_json,items_total,created_at) VALUES(?,?,?,?,?,?,?)",
+           (r["id"], 9, pid, 999, json.dumps([{"line_no": 1, "name": "دواء", "qty": 1, "price": 20.0}], ensure_ascii=False), 20.0, int(time.time())))
+cc.commit()
+view = cartmod._order_view(cc, cc.execute("SELECT * FROM cart_orders WHERE id=?", (r["id"],)).fetchone(), "customer")
+cc.close()
+rx_stop = [x for x in view["stops"] if x["stop_type"] == "pharmacy"][0]
+ok("محطة الصيدلية فيها pharmacy_name_en", rx_stop["pharmacy_name_en"] == "Al Noor" and rx_stop["pharmacy_name"] == "صيدلية النور")
+
 print("كل اختبارات name_en نجحت")

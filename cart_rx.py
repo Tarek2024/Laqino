@@ -35,7 +35,7 @@ def build_stop(c, uid, rid, pid):
     r = c.execute("SELECT id,status FROM prescriptions WHERE id=? AND customer_id=?", (rid, uid)).fetchone()
     if not r: return None, (404, "الروشتة غير موجودة")
     if r["status"] == "closed": return None, (409, "الروشتة مغلقة")
-    pv = c.execute("SELECT user_id,name_ar,address,region_id,lat,lng FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone()
+    pv = c.execute("SELECT user_id,name_ar,name_en,address,region_id,lat,lng FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone()
     if not pv: return None, (404, "الصيدلية غير موجودة")
     q = next((d for d in rx.customer_quotes(c, rid) if int(d["provider_id"]) == pid), None)
     if not q: return None, (409, "رد الصيدلية غير ظاهر أو غير معتمد")
@@ -53,7 +53,7 @@ def build_stop(c, uid, rid, pid):
         lines = [{"line_no": 0, "name": "روشتة رقم %d" % rid, "qty": 1, "price": round(float(p), 2)}]
     total = round(sum(l["price"] * l["qty"] for l in lines), 2)
     par = c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()
-    return {"provider_id": pid, "prescription_id": rid, "parent_prescription_id": par[0] if par else None, "pharmacy": pv["name_ar"], "address": pv["address"], "region_id": pv["region_id"], "lines": lines, "total": total, "complete": q["status"] == "available"}, None
+    return {"provider_id": pid, "prescription_id": rid, "parent_prescription_id": par[0] if par else None, "pharmacy": pv["name_ar"], "pharmacy_en": pv["name_en"], "address": pv["address"], "region_id": pv["region_id"], "lines": lines, "total": total, "complete": q["status"] == "available"}, None
 
 
 def rx_rows(c, cart_id):
@@ -71,7 +71,7 @@ def cart_view(c, uid, cart):
         s, e = build_stop(c, uid, row["prescription_id"], row["provider_id"])
         if not s:
             out.append({"prescription_id": row["prescription_id"], "provider_id": row["provider_id"], "orderable": False, "problem": e[1], "lines": [], "subtotal": 0}); continue
-        out.append({"prescription_id": s["prescription_id"], "parent_prescription_id": s["parent_prescription_id"], "provider_id": s["provider_id"], "pharmacy_name": s["pharmacy"], "orderable": True, "complete": s["complete"],
+        out.append({"prescription_id": s["prescription_id"], "parent_prescription_id": s["parent_prescription_id"], "provider_id": s["provider_id"], "pharmacy_name": s["pharmacy"], "pharmacy_name_en": s["pharmacy_en"], "orderable": True, "complete": s["complete"],
                     "lines": s["lines"], "subtotal": s["total"], "price_changed": abs(s["total"] - row["quoted_total"]) > 0.001}); grand += s["total"]
     return out, round(grand, 2)
 

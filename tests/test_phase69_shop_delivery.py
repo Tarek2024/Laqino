@@ -121,7 +121,7 @@ def _trace_owner_push(uid):
     _fcm_owner_calls.append(uid)
     return _owner_push_original(uid)
 server.shop_delivery._H["owner_push"] = _trace_owner_push
-def _capture_shop_fcm(c, uids, ttl=300, kind="order", target=None):
+def _capture_shop_fcm(c, uids, ttl=300, kind="order", target=None, **kw):  # **kw: fcm.send بقى بياخد oid/oid_kind كمان
     if oid_ in uids:
         _fcm_hits.append((list(uids), ttl, kind, target))
         # Other asynchronous order_update pushes can arrive from setup; only the shop-order
@@ -139,7 +139,7 @@ if not _fcm_ok: print("SHOP FCM TRACE", {"owner_id": oid_, "owner_callback": _fc
 ok("shop owner receives native FCM on the shop dashboard", _fcm_ok)
 ok("order created (201, total 81.0, delivery code)", s == 201 and r["status"] == "searching" and r["items_total"] == 81.0 and len(r["delivery_code"]) == 6)
 row = sql("SELECT origin_type,fee,commission,pickup_text,dropoff_text,details,fare_status,customer_id,region_id,comm_type,comm_value,dropoff_lat FROM delivery_orders WHERE id=?", oo)[0]
-ok("normal-flow order: no default region fee (0 — قرار 6:02، المندوب يقترح), commission 4 (platform setting, not the pickup 2), fare 'none', pickup=shop, region=shop region", row[0] == "shop_order" and row[1] == 0 and row[2] == 4 and "مطعم الأمل" in row[3] and row[4] == "عمارة 5 شقة 3" and row[6] == "none" and row[7] == cid and row[8] == Z2 and row[9] == "fixed" and row[10] == 4 and row[11] == 30.0)
+ok("normal-flow order: no default region fee (0 — قرار 6:02، المندوب يقترح), commission 0 (restaurant with no restaurant commission configured — owner decision), fare 'none', pickup=shop, region=shop region", row[0] == "shop_order" and row[1] == 0 and row[2] == 0 and "مطعم الأمل" in row[3] and row[4] == "عمارة 5 شقة 3" and row[6] == "none" and row[7] == cid and row[8] == Z2 and row[9] == "fixed" and row[10] == 0 and row[11] == 30.0)
 ok("details give the courier the order number, items and the normalized note — no prices", ("رقم الطلب %d" % oo) in row[5] and "2× كشري" in row[5] and "1× فول" in row[5] and "ملاحظة: من غير بصل" in row[5] and "35" not in row[5])
 lk = sql("SELECT shop_id,kind,items_total,note,items_json FROM shop_delivery_links WHERE order_id=?", oo)[0]
 ok("link snapshots items (name/price/qty) and note", lk[:4] == (S1, "shop_order", 81.0, "من غير بصل") and json.loads(lk[4]) == [{"id": i1, "name": "كشري", "price": 35.5, "qty": 2}, {"id": i2, "name": "فول", "price": 10, "qty": 1}])
@@ -161,7 +161,7 @@ ok("a pickup order cannot be rejected through the orders route", call("POST", "/
 _stage_has, _stage_send = server.fcm.has_tokens, server.fcm.send
 _stage_event, _stage_hits = threading.Event(), []
 server.fcm.has_tokens = lambda c, uid: uid == cid
-def _capture_shop_stage(c, uids, ttl=300, kind="order", target=None):
+def _capture_shop_stage(c, uids, ttl=300, kind="order", target=None, **kw):  # **kw: fcm.send بقى بياخد oid/oid_kind كمان
     if cid in uids:
         _stage_hits.append((kind, target)); _stage_event.set()
     return 1
@@ -180,7 +180,7 @@ ok("courier sees it as shop order", any(a["id"] == oo and a["origin_type"] == "s
 _order_has, _order_send = server.fcm.has_tokens, server.fcm.send
 _order_event, _order_hits = threading.Event(), []
 server.fcm.has_tokens = lambda c, uid: uid == cid
-def _capture_order_update(c, uids, ttl=300, kind="order", target=None):
+def _capture_order_update(c, uids, ttl=300, kind="order", target=None, **kw):  # **kw: fcm.send بقى بياخد oid/oid_kind كمان
     if cid in uids:
         _order_hits.append((kind, target)); _order_event.set()
     return 1
@@ -197,7 +197,7 @@ ok("shop sees courier after fare approval", it["courier_name"] and it["courier_p
 ok("normal stages: heading_pickup → picked_up → heading_customer → arrived → awaiting_confirmation", all(call("POST", f"/courier/orders/{oo}/status", {"to": t}, c1)[0] == 200 for t in ("heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation")))
 ok("shop can no longer reject after pickup", call("POST", "/owner/shops/%d/orders/%d/reject" % (S1, oo), {}, own)[0] == 409)
 code = sql("SELECT delivery_code FROM delivery_orders WHERE id=?", oo)[0][0]
-ok("wrong code refused; customer confirms; commission 35→fixed 4 charged once", call("POST", f"/courier/orders/{oo}/handover", {"code": "000000" if code != "000000" else "111111"}, c1)[0] == 403 and call("POST", f"/delivery/orders/{oo}/confirm", {}, cust)[0] == 200 and sql("SELECT COUNT(*),SUM(amount) FROM wallet_entries WHERE kind='commission' AND ref_id=?", oo)[0] == (1, -4.0))
+ok("wrong code refused; customer confirms; zero restaurant commission means no wallet entry at all", call("POST", f"/courier/orders/{oo}/handover", {"code": "000000" if code != "000000" else "111111"}, c1)[0] == 403 and call("POST", f"/delivery/orders/{oo}/confirm", {}, cust)[0] == 200 and sql("SELECT COUNT(*),SUM(amount) FROM wallet_entries WHERE kind='commission' AND ref_id=?", oo)[0] == (0, None))
 
 # ---- 8) رفض المحل قبل الاستلام
 s, r = ordr(**GOOD); o8 = r["id"]

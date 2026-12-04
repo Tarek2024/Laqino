@@ -467,6 +467,8 @@ def init(admin_phone=None, admin_pw=None):
     cart.bind(db, audit, commission_for, region_fee, _push_to_users, lambda cc, uid: bool(cc.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone()) or fcm.has_tokens(cc, uid), throttled, note_fail, COVER, COVER_REV, is_online, wallet_free); cart.install(c)  # السلة متعددة المحلات (وحدة مستقلة، مطفية افتراضيًا) — wallet_free لفحص تغطية العمولة عند قبول القاومة
     products.install(c)  # Phase 2: product_offers + medical sub-categories (idempotent)
     name_en.ensure(c)  # الأسماء الإنجليزية: عمود name_en اختياري (nullable) على كل جدول اسمه يظهر للمستخدم — إضافي فقط، idempotent، بلا مساس بأي عمود قائم
+    for _vk, _ven in (("motorcycle", "Motorcycle"), ("tuk-tuk", "Tuk-tuk"), ("sedan", "Private car"), ("half-truck", "Light truck")):  # بذرة إنجليزية للأنواع الأربعة (قائمة ثابتة يملكها الأدمن) — بعد ضمان العمود، وبتمس الصفوف الفاضية بس
+        c.execute("UPDATE vehicle_types SET name_en=? WHERE key=? AND name_en IS NULL", (_ven, _vk))
     product_orders.bind(push_new_order, push_stop_order, audit, region_fee, commission_for, COUNT_SQL["orders"], LIMITS["orders"]); product_orders.install(c)  # Phase 87: «اطلب من الصيدلية مباشرة» (بعد notif.install لأن triggers ntf_po_ تُنشأ هنا)
     rx.install(c)  # RX schema extensions (idempotent, additive migrations)
     try: c.execute("ALTER TABLE listings ADD COLUMN featured_until INTEGER")  # المرحلة 30: تمييز الإعلان حتى تاريخ (NULL = غير مميز). بعد market.migrate لأنه قد يعيد بناء الجدول
@@ -1616,7 +1618,7 @@ class H(BaseHTTPRequestHandler):
                     audit(c, u["id"], "courier.vehicle_type_update", str(uid), {"old": old["vehicle_type"], "new": vt}); c.commit()
                 return self.send(200, {"ok": True, "vehicle_type": vt})
             if method == "GET" and path == "/api/vehicle-types":
-                return self.send(200, [dict(r) for r in c.execute("SELECT key,name_ar,name_en FROM vehicle_types WHERE is_active=1 ORDER BY sort")])
+                return self.send(200, [{**dict(r), "name": (r["name_en"] or r["name_ar"])} for r in c.execute("SELECT key,name_ar,name_en FROM vehicle_types WHERE is_active=1 ORDER BY sort")])  # name: الإنجليزي إن وُجد وإلا العربي
             if method == "GET" and path == "/api/admin/vehicle-types":
                 self.need(u, "admin"); return self.send(200, [dict(r) for r in c.execute("SELECT * FROM vehicle_types ORDER BY sort")])
             if method == "POST" and path == "/api/admin/vehicle-types":

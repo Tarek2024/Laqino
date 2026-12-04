@@ -151,12 +151,12 @@ def _price_lines(c, sid, raw, strict):
                 if not groups.get(r["group_name"]): problem = "اختر الحجم أو النوع المطلوب للصنف «%s»" % (it["name_en"] or it["name_ar"])
         if problem:
             if strict: return None, problem
-            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]) if it else None, "qty": x["qty"], "option_ids": x["option_ids"], "unavailable": True, "problem": problem}); continue
+            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]) if it else None, "name_en": (it["name_en"] if it else None), "qty": x["qty"], "option_ids": x["option_ids"], "unavailable": True, "problem": problem}); continue
         unit = round(float(it["price"]) + sum(float(o["price_delta"]) for o in selected), 2)
         if not 0 < unit <= 1000000:
             if strict: return None, "سعر الصنف بعد الاختيارات غير صالح"
-            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "qty": x["qty"], "unavailable": True, "problem": "سعر غير صالح"}); continue
-        line = {"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "price": unit, "qty": x["qty"]}
+            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "name_en": it["name_en"], "qty": x["qty"], "unavailable": True, "problem": "سعر غير صالح"}); continue
+        line = {"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "name_en": it["name_en"], "price": unit, "qty": x["qty"]}  # name_en خام (NULL لو مفيش إنجليزي) عشان شاشة السلة الإنجليزية
         if selected: line["base_price"] = it["price"]; line["options"] = [{"id": o["id"], "group_name": o["group_name"], "kind": o["group_kind"], "name": o["option_name"], "price_delta": o["price_delta"]} for o in selected]
         lines.append(line); total += unit * x["qty"]
     return (lines, round(total, 2)) if strict else (lines, round(total, 2))
@@ -172,10 +172,10 @@ def _cart_rows(c, uid):
 
 
 def _order_view(c, o, for_role, uid=None):
-    stops = [dict(s) for s in c.execute("SELECT s.id,s.seq,s.shop_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,sh.name_ar shop_name,sh.address shop_address FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],))]
+    stops = [dict(s) for s in c.execute("SELECT s.id,s.seq,s.shop_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,sh.name_ar shop_name,sh.name_en shop_name_en,sh.address shop_address FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],))]
     for s in stops: s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "shop"
-    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.prescription_id,s.parent_prescription_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.address shop_address FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
-        s = dict(s); s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "pharmacy"; s["pharmacy_name"] = s["shop_name"]; stops.append(s)
+    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.prescription_id,s.parent_prescription_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
+        s = dict(s); s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "pharmacy"; s["pharmacy_name"] = s["shop_name"]; s["pharmacy_name_en"] = s["shop_name_en"]; stops.append(s)
     stops.sort(key=lambda s: s["seq"])
     out = {"id": o["id"], "status": o["status"], "fare_status": o["fare_status"], "fee": o["fee"] if o["fare_status"] in ("proposed", "approved") else None, "reference_fee": o["fee"] if o["fare_status"] in ("none", "draft") else None,
            "items_total": o["items_total"], "created_at": o["created_at"], "updated_at": o["updated_at"], "stops": stops, "dropoff_text": o["dropoff_text"] if for_role != "public" else None}
@@ -287,7 +287,7 @@ def handle(h, c, u, method, path, q):
             s = c.execute("SELECT id,name_ar,name_en,region_id,is_open,status FROM shops WHERE id=?", (sid,)).fetchone()
             lines, total = _price_lines(c, sid, raw, False)
             ok_shop = bool(s and s["status"] == "approved" and s["is_open"])
-            groups.append({"shop_id": sid, "shop_name": ((s["name_en"] or s["name_ar"]) if s else None), "is_open": bool(s and s["is_open"]), "orderable": ok_shop, "lines": lines, "subtotal": total}); grand += total
+            groups.append({"shop_id": sid, "shop_name": ((s["name_en"] or s["name_ar"]) if s else None), "shop_name_en": (s["name_en"] if s else None), "is_open": bool(s and s["is_open"]), "orderable": ok_shop, "lines": lines, "subtotal": total}); grand += total
         rid = cart["region_id"] if cart else None; f = _H["region_fee"](c, rid) if rid else None
         out = {"enabled": True, "max_stops": max_stops(c), "shops": groups, "items_total": round(grand, 2), "reference_fee": f["fee"] if f else None}
         if cart_rx.enabled(c):
