@@ -588,6 +588,9 @@ LEDGER_SQL = ("SELECT kind,amount,ref_type,ref_id,created_at,NULL reason FROM wa
 def wallet_free(c, uid):
     bal = c.execute("SELECT (SELECT COALESCE(SUM(amount),0) FROM wallet_entries WHERE user_id=?)+(SELECT COALESCE(SUM(amount),0) FROM wallet_adjustments WHERE user_id=?)", (uid, uid)).fetchone()[0]
     held = c.execute("SELECT COALESCE(SUM(commission),0) FROM delivery_orders o WHERE courier_id=? AND status NOT IN('completed','cancelled','disputed') AND NOT EXISTS(SELECT 1 FROM wallet_entries w WHERE w.kind='commission' AND w.ref_type='order' AND w.ref_id=o.id)", (uid,)).fetchone()[0]  # المرحلة 28: العمولة المخصومة فعلًا (عند التسليم) لا تُحجز مرة ثانية
+    try:  # عمولة طلبات السلة المقبولة ولم تُحصّل بعد محجوزة زي الطلب العادي (قرار المالك: حاجز رصيد للسلة كمان)
+        held += c.execute("SELECT COALESCE(SUM(commission),0) FROM cart_orders o WHERE o.courier_id=? AND o.status NOT IN('completed','cancelled') AND NOT EXISTS(SELECT 1 FROM wallet_entries w WHERE w.kind='commission' AND w.ref_type='cart_order' AND w.ref_id=o.id)", (uid,)).fetchone()[0]
+    except sqlite3.Error: pass  # قاعدة بلا جداول السلة (وحدة السلة لسه ما اتركبتش): مفيش حجز سلة
     return bal, bal - held
 # ---- Web Push (VAPID, no payload): wakes a courier's device when a new order appears. The push carries NO data; the app fetches orders itself after login.
 PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com")  # known push services only (SSRF guard)

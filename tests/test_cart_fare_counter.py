@@ -31,6 +31,14 @@ st, uid1 = user("01091000001"); sid = call("POST", "/shops/apply", {"type_id": 1
 call("POST", "/admin/shops/%d/review" % sid, {"status": "approved"}, at); call("POST", "/owner/shops/%d/open" % sid, {}, st)
 item = call("POST", "/owner/shops/%d/items" % sid, {"name_ar": "وجبة", "price": 100}, st)[1]["id"]
 call("POST", "/admin/cart", {"enabled": True}, at)
+def new_proposed4(rk, tok):
+    assert call("POST", "/cart/items", {"shop_id": sid, "item_id": item, "qty": 1}, cust)[0] == 200
+    st, co = call("POST", "/cart/checkout", {"dropoff_text": "عمارة 5 شقة 3", "request_key": rk}, cust)
+    assert st == 201, co
+    oid = co["id"]
+    assert call("POST", f"/cart/courier/{oid}/accept", None, tok)[0] == 200
+    assert call("POST", f"/cart/courier/{oid}/fare", {"fee": 40}, tok)[0] == 200
+    return oid
 def new_proposed(rk):
     assert call("POST", "/cart/items", {"shop_id": sid, "item_id": item, "qty": 1}, cust)[0] == 200
     st, co = call("POST", "/cart/checkout", {"dropoff_text": "عمارة 5 شقة 3", "request_key": rk}, cust)
@@ -77,15 +85,18 @@ ok("courier accept after expiry: 404", call("POST", f"/cart/courier/{OID3}/count
 ok("counter expired lazily on read", "counter" not in call("GET", f"/cart/orders/{OID3}", None, cust)[1] and sql("SELECT status FROM fare_counters WHERE order_id=?", OID3)[0][0] == "expired")
 ok("original proposed fare still approvable after counter expiry", call("POST", f"/cart/orders/{OID3}/fare/approve", {"fee": 40}, cust)[0] == 200)
 
-# ---- 5) قبول القاومة بلا حاجز رصيد: القبول يتم والعمولة تُحسب بنفس commission_for حتى لو wallet_free أقل منها
-call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 500}, at)
-OID4 = new_proposed("rk-c4")
-ok("counter for wallet test", call("POST", f"/cart/orders/{OID4}/fare/counter", {"amount": 35}, cust)[0] == 201)
-s, r = call("POST", f"/cart/courier/{OID4}/counter/accept", None, c1)
-ok("courier accepts counter despite low wallet_free", s == 200 and r.get("fare_status") == "approved")
+# ---- 5) حاجز الرصيد على القاومة (قرار المالك: عيب لازم يتصلح): مندوب رصيده 8، عمولة 20%
+call("POST", "/admin/settings", {"commission_type": "percent", "commission_value": 20}, at)
+c4, u4 = user("01091000008"); apply_docs(call, c4); call("POST", f"/admin/couriers/{u4}/review", {"status": "approved"}, at)
+sql("INSERT INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", u4, "topup", 8, "test", 1, int(time.time()))
+call("POST", "/courier/online", {"online": True}, c4)
+OID4 = new_proposed4("rk-c4", c4)
+ok("counter at a fare the balance cannot cover", call("POST", f"/cart/orders/{OID4}/fare/counter", {"amount": 100}, cust)[0] == 201)
+s, r = call("POST", f"/cart/courier/{OID4}/counter/accept", None, c4)
+ok("counter accept refused when wallet_free < the counter's commission", s == 402 and "رصيدك" in r.get("error", ""))
 row = sql("SELECT fee,commission,fare_status FROM cart_orders WHERE id=?", OID4)[0]
-ok("counter accept recomputes commission via commission_for", row == (35, 500, "approved"))
-ok("counter no longer pending after accept", "counter" not in call("GET", f"/cart/orders/{OID4}", None, cust)[1])
+ok("refused counter accept changes nothing", row == (40, 8, "proposed"))
+ok("counter still pending after the refusal", sql("SELECT status FROM fare_counters WHERE order_id=?", OID4)[0][0] == "pending")
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
 
 # ---- 6) تزامن: قاومتان في نفس اللحظة — واحدة تنجح فقط
