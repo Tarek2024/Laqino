@@ -383,7 +383,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
       Text(trArgs('حالة البحث: {0}', [rxSearchStateLabels[st] ?? '']), style: bodyBold),
       if (b != null) ...[
         const SizedBox(height: 6),
-        Text(trArgs('أفضل عرض جزئي: {0}{1}', [b['pharmacy'], b['price'] != null ? ' — إجمالي المؤكد ${b['price']} ج' : '']), style: bodyBold),
+        Text(trArgs('أفضل عرض جزئي: {0}{1}', [b['pharmacy'], b['price'] != null ? trArgs(' — إجمالي المؤكد {0} ج', [b['price']]) : '']), style: bodyBold),
         Text(trArgs('مؤكد التوافر: {0}', [(b['confirmed'] as List).isNotEmpty ? _partialLine(b['confirmed']) : '—']), style: caption),
         if ((b['unavailable'] as List).isNotEmpty) Text(trArgs('غير متوفر: {0}', [_partialLine(b['unavailable'])]), style: caption),
         if ((b['undecided'] as List).isNotEmpty) Text(trArgs('لم تُحسم حالته (يحتاج مراجعة): {0}', [_partialLine(b['undecided'])]), style: caption),

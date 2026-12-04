@@ -2016,7 +2016,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               const SizedBox(height: 4),
               priceText(bal, size: 24, color: AppColors.navy),
               const SizedBox(height: 2),
-              Text(trArgs('متاح: {0} ج{1}', [avail, held > 0 ? ' • محجوز لطلبات جارية: $held ج' : '']),
+              Text(trArgs('متاح: {0} ج{1}', [avail, held > 0 ? trArgs(' • محجوز لطلبات جارية: {0} ج', [held]) : '']),
                   style: caption),
             ],
           ),

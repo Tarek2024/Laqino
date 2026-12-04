@@ -214,8 +214,18 @@ class _DeliveryPageState extends State<DeliveryPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('تأكيد الطلب'),
-        content: Text('من: ${_pickup.text.trim()}\nإلى: ${_address.text.trim()}\n'
-            '${fare == null ? 'من غير أجرة معروضة: المندوب هيقترح أجرة وإنت توافق أو ترفض.' : 'الأجرة اللي عرضتها: ${fare.toStringAsFixed(fare == fare.roundToDouble() ? 0 : 2)} ج (المندوب ممكن يقترح غيرها وإنت اللي توافق).'}'),
+        content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(trArgs('من: {0}', [_pickup.text.trim()])),
+              Text(trArgs('إلى: {0}', [_address.text.trim()])),
+              Text(fare == null
+                  ? tr('من غير أجرة معروضة: المندوب هيقترح أجرة وإنت توافق أو ترفض.')
+                  : trArgs(
+                      'الأجرة اللي عرضتها: {0} ج (المندوب ممكن يقترح غيرها وإنت اللي توافق).',
+                      [fare.toStringAsFixed(fare == fare.roundToDouble() ? 0 : 2)])),
+            ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('رجوع')),
           TextButton(key: Key('confirm_send'), onPressed: () => Navigator.pop(c, true), child: const Text('ابعت الطلب')),
