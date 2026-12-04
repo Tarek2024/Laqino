@@ -18,6 +18,10 @@ on:
         description: "إصدار Flutter (3.35.7 هو المتوافق مع Gradle 8.12 المثبّت في المستودع)"
         required: false
         default: "3.35.7"
+      build_mode:
+        description: "نوع البناء: release (أصغر حجمًا، يُوقّع بمفتاح الديبج) أو debug"
+        required: false
+        default: "release"
   # بناء تلقائي عند وصول شغل جديد للتطبيق على الفرع (لا يعمل على أي فرع آخر، ولا على main).
   push:
     branches: [feature/flutter-integrated]
@@ -92,7 +96,9 @@ jobs:
         working-directory: design-previews/concept-a
         run: |
           flutter --version
-          flutter build apk --debug --flavor preview --target-platform android-arm64 --split-per-abi \
+          MODE="${{ inputs.build_mode || 'release' }}"
+          echo "build mode: $MODE"
+          flutter build apk --$MODE --flavor preview --target-platform android-arm64 --split-per-abi \
             --dart-define=API_BASE="${{ inputs.api_base || 'https://laqino-test-production.up.railway.app' }}"
 
       - name: Show the built APKs
@@ -105,7 +111,7 @@ jobs:
       - name: Upload the APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: laqino-preview-apk-${{ github.sha }}
+          name: laqino-preview-apk-${{ github.sha }}-${{ inputs.build_mode || 'release' }}
           path: design-previews/concept-a/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14
