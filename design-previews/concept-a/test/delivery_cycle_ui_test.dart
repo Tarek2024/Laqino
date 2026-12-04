@@ -17,6 +17,7 @@ import 'package:concept_a/screens/home.dart';
 import 'package:concept_a/screens/market_hub.dart';
 import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/pharmacy_dashboard.dart';
+import 'package:concept_a/screens/pharmacy.dart';
 import 'package:concept_a/cart.dart';
 import 'package:concept_a/data.dart';
 
@@ -143,6 +144,8 @@ void main() {
     await shop.login(sPhone, 'password1');
     await _raw(url, 'POST', '/admin/shops-settings', token: admin.token, body: {'enabled': true});
     await _raw(url, 'POST', '/admin/shop-delivery', token: admin.token, body: {'enabled': true});
+    // مفتاح «اطلب مندوب» العام في main مطفي افتراضيًا — نفتحه للإدارة فقط في بيئة الاختبار
+    await _raw(url, 'POST', '/admin/provider-delivery', token: admin.token, body: {'enabled': true, 'commission': 0});
     final shopApply = await shop.shopApply(typeId: 1, nameAr: 'مطعم الواجهة', address: 'شارع النصر', phone: '01012345678', regionId: 3);
     shopSid = shopApply['id'] as int;
     await _raw(url, 'POST', '/admin/shops/$shopSid/review', token: admin.token, body: {'status': 'approved'});
@@ -487,6 +490,91 @@ void main() {
     final mine2 = custSide!.cast<Map>().firstWhere((x) => x['id'] == inquiryId, orElse: () => {});
     final responses = (mine2['responses'] as List?) ?? const [];
     expect(responses.any((r) => (r as Map)['status'] == 'available'), isTrue);
+    await unpump(t);
+    await t.binding.setSurfaceSize(null);
+  }, skip: skip);
+
+
+  testWidgets('دورة الصيدلية المالية من الواجهة: روشتة ← عرض صيدلية ← «اختر العرض» ← مندوب ← أجرة ← تسليم ← مكتمل', (t) async {
+    late int rxId;
+    await t.runAsync(() async {
+      final fid = await cust.uploadFileBase64(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==');
+      final rx = await _raw(url!, 'POST', '/medical/prescriptions',
+          token: cust.token,
+          body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة اختبار'}) as Map;
+      rxId = rx['id'] as int;
+      // الإدارة توجّه الروشتة للصيدلية (نفس مسار main: forward-many) وبعدها ترد الصيدلية
+      final adm = api.LaqinoApi(base: url!);
+      await adm.login('01000000001', 'adminpass1');
+      await _raw(url, 'POST', '/admin/prescriptions/$rxId/forward-many',
+          token: adm.token, body: {'provider_ids': [pharmacyId]});
+      await pharmacy.providerPrescriptionRespond(rxId, status: 'available', price: 40);
+    });
+    live.client = cust; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 2600));
+    await t.pumpWidget(wrapPage(PharmacyTab(cart: CartModel())));
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 900));
+    await settle(t);
+    expect(find.text('اطلب المتاح', skipOffstage: false), findsWidgets, reason: 'عرض الصيدلية لازم يظهر للعميل');
+    await t.ensureVisible(find.text('اطلب المتاح', skipOffstage: false).first);
+    await settle(t);
+    await t.tap(find.text('اطلب المتاح', skipOffstage: false).first);
+    await settle(t);
+    await t.enterText(find.byKey(const Key('rx_delivery_address'), skipOffstage: false), 'شارع الهرم 40 — الدور التالت');
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_delivery_send'), skipOffstage: false));
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    final orders = await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
+    final created = orders!.cast<Map>().firstWhere(
+        (x) => '${x['dropoff_text'] ?? ''}'.contains('شارع الهرم 40'), orElse: () => {});
+    expect(created['id'], isNotNull, reason: 'طلب التوصيل لازم يتعمل من الواجهة');
+    final oid = (created['id'] as num).toInt();
+    expect(created['fare_status'], 'none');
+    await unpump(t);
+    // المندوب يقبل ويقترح أجرة
+    await t.runAsync(() async {
+      await cour.courierSetOnline(true);
+      await cour.courierAcceptOrder(oid);
+      await cour.courierProposeFare(oid, 45);
+    });
+    // العميل يوافق على الأجرة من شاشة المتابعة
+    live.client = cust; live.active = true;
+    await t.pumpWidget(wrapPage(DeliveryLiveTrackingPage(orderId: oid)));
+    await settle(t);
+    expect(find.text('موافق على الأجرة', skipOffstage: false), findsWidgets);
+    await t.tap(find.text('موافق على الأجرة', skipOffstage: false).first);
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    final approved = await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
+    expect(approved!.cast<Map>().firstWhere((x) => x['id'] == oid, orElse: () => {})['fare_status'], 'approved');
+    await unpump(t);
+    // المندوب يمشي بالحالات لحد التسليم، والعميل يأكد الاستلام
+    await t.runAsync(() async {
+      for (final st in ['heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation']) {
+        await cour.courierAdvanceOrder(oid, st);
+      }
+    });
+    live.client = cust; live.active = true;
+    await t.pumpWidget(wrapPage(DeliveryLiveTrackingPage(orderId: oid)));
+    await settle(t);
+    expect(find.text('تأكيد الاستلام', skipOffstage: false), findsWidgets);
+    await t.tap(find.text('تأكيد الاستلام', skipOffstage: false).first);
+    await settle(t);
+    await t.tap(find.byKey(const Key('confirm_yes'), skipOffstage: false));
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    final done = await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
+    expect(done!.cast<Map>().any((x) => x['id'] == oid && x['status'] == 'completed'), isTrue,
+        reason: 'الطلب لازم يقفل مكتمل');
     await unpump(t);
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
