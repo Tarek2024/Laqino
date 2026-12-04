@@ -245,6 +245,25 @@ class Live extends ChangeNotifier {
   /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوائم الحية.
   Future<void> _loadAfterAuth() async {
     active = true;
+    await refreshAccount();
+    await loadShops();
+    try {
+      await loadMarket();
+    } catch (_) {}
+    try {
+      await loadPharmacy();
+    } catch (_) {}
+    try {
+      await loadProfile();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// تحديث بيانات الحساب والصلاحيات (مندوب/صيدلية/محل) من السيرفر.
+  /// بتتنادى عند الدخول، وكل ما تفتح «حسابي» — عشان موافقة الأدمن
+  /// على طلب مندوب/صيدلية/محل تظهر فورًا من غير تسجيل خروج ودخول.
+  Future<void> refreshAccount() async {
+    if (!active) return;
     try {
       final me = await client.me();
       userName = me['name'] as String?;
@@ -276,17 +295,7 @@ class Live extends ChangeNotifier {
         canShop = shops.any((s) => s is Map && s['status'] == 'approved');
       } catch (_) {}
     } catch (_) {}
-    Push.register(client); // لا ننتظره: فشله ما يعطّلش الدخول
-    await loadShops();
-    try {
-      await loadMarket();
-    } catch (_) {}
-    try {
-      await loadPharmacy();
-    } catch (_) {}
-    try {
-      await loadProfile();
-    } catch (_) {}
+    Push.register(client); // لا ننتظره: فشله ما يعطّلش الدخول — ويحاول تاني لو فشل قبل كده
     notifyListeners();
   }
 

@@ -1,12 +1,43 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'screens/courier_dashboard.dart';
+import 'screens/my_delivery_orders.dart';
 
 /// إشعارات FCM. آمنة: لو الـ build من غير google-services.json (أو السيرفر
 /// مش مفعّل FCM) التطبيق يكمل عادي من غير إشعارات.
 class Push {
   static bool _ready = false;
+  /// مفتاح الملاحة العام: الضغط على إشعار يفتح الشاشة المناسبة.
+  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+  static bool _listenersSet = false;
+
+  /// الضغط على إشعار: حدّد الوجهة من data.kind اللي السيرفر بيبعته.
+  static void _openMessage(RemoteMessage m) {
+    final kind = '${m.data['kind'] ?? ''}';
+    final nav = navigatorKey.currentState;
+    if (nav == null) return;
+    if (kind == 'order') {
+      // طلب جديد للمندوب → لوحة المندوب مباشرة
+      nav.push(MaterialPageRoute(builder: (_) => const CourierDashboardScreen()));
+    } else if (kind == 'order_update' || kind == 'shop_update' || kind == 'product_update') {
+      // تحديث طلب للعميل (قبول مندوب/تحرك/إلخ) → طلباتي
+      nav.push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage()));
+    }
+  }
+
+  static void _setupOpenListeners() {
+    if (_listenersSet) return;
+    _listenersSet = true;
+    FirebaseMessaging.onMessageOpenedApp.listen(_openMessage);
+    // التطبيق كان مقفول تمامًا واتفتح بالضغط على إشعار:
+    FirebaseMessaging.instance.getInitialMessage().then((m) {
+      if (m != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openMessage(m));
+      }
+    });
+  }
   /// null = لسه ما اتحاولش، true = الجهاز مسجّل على السيرفر، false = الإشعارات مش مفعّلة (السبب في [lastError]).
   static final ValueNotifier<bool?> enabled = ValueNotifier(null);
   static String? lastError;
@@ -42,6 +73,7 @@ class Push {
       _token = t;
       await client.fcmRegister(t);
       enabled.value = true;
+      _setupOpenListeners();
       m.onTokenRefresh.listen((n) {
         _token = n;
         client.fcmRegister(n).catchError((_) {});

@@ -1,0 +1,375 @@
+import 'package:flutter/material.dart';
+import '../cart.dart';
+import '../data.dart';
+import '../live.dart';
+import '../theme.dart';
+import 'directory_live.dart';
+import 'drug_search.dart';
+import 'pharmacy_storefront.dart';
+import 'search_live.dart';
+
+/// a19 medical top sections shared by the home tab and the health tab
+/// (home_final): two cards overlapping the hero edge, an optional
+/// middle slot (the replies section on the health tab), the nearby
+/// pharmacies strip, and the doctors / labs cards.
+// a18 heroC copy: the Rx-upload card line lives in one const.
+const String uploadCardLine = 'صوّرها مرة واحدة — والردود توصلك';
+
+class MedTopSections extends StatelessWidget {
+  final CartModel cart;
+  final Widget? middle;
+  final String? uploadLine;
+  const MedTopSections(
+      {super.key, required this.cart, this.middle, this.uploadLine});
+
+  void _openStorefront(BuildContext context, Pharmacy ph) =>
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => PharmacyStorefrontPage(pharmacy: ph, cart: cart)));
+
+  /// One nearby-pharmacy record for the strip (live server list or the
+  /// demo approved list). Server fields only: name, address, open flag.
+  List<({String name, String addr, bool open, Pharmacy? ph})> _stripItems() {
+    if (live.active) {
+      return [
+        for (final p in live.nearbyPharmacies)
+          (
+            name: '${p['name_ar'] ?? ''}',
+            addr: '${p['region_name'] ?? ''}',
+            open: p['is_open'] == true,
+            ph: null
+          )
+      ];
+    }
+    return [
+      for (final a in approvedPharmacies)
+        (name: a.name, addr: a.region, open: a.open, ph: a)
+    ];
+  }
+
+
+  static Widget _entryCard({
+    Key? key,
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+    required String title,
+    required String line,
+    required VoidCallback onTap,
+  }) =>
+      Material(
+        key: key,
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        elevation: 0,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.line),
+              boxShadow: [
+                BoxShadow(
+                    color: AppColors.navy.withValues(alpha: .07),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8)),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  margin: const EdgeInsets.only(bottom: 7),
+                  decoration: BoxDecoration(
+                      color: iconBg, borderRadius: BorderRadius.circular(12)),
+                  child: Icon(icon, color: iconColor, size: 20),
+                ),
+                Text(title, style: t(13, weight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(line,
+                    style: t(10.5, color: AppColors.muted, height: 1.4)),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  static Widget smallCard({
+    Key? key,
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+    required String title,
+    required String line,
+    required VoidCallback onTap,
+  }) =>
+      Material(
+        key: key,
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.line),
+            ),
+            child: Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                    color: iconBg, borderRadius: BorderRadius.circular(12)),
+                child: Icon(icon, color: iconColor, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: t(13, weight: FontWeight.w800),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    Text(line,
+                        style: t(10.5, color: AppColors.muted),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+        // a19 — two cards overlapping the hero edge (margin-top -14).
+        Transform.translate(
+          offset: const Offset(0, -14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: _entryCard(
+                  key: const Key('rx_upload_card'),
+                  icon: Icons.camera_alt_outlined,
+                  iconBg: AppColors.cream,
+                  iconColor: AppColors.orange,
+                  title: 'ارفع روشتتك',
+                  line: uploadLine ?? uploadCardLine,
+                  onTap: () => showAppSnack(
+                      context,
+                      live.active
+                          ? 'رفع الروشتة بالكاميرا لسه مش متوصل — ارفعها من موقع لقينو وهتظهر عروضها هنا'
+                          : 'تم اختيار الروشتة',
+                      icon: Icons.check_circle_outlined),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _entryCard(
+                  key: const Key('drug_search_card'),
+                  icon: Icons.search_outlined,
+                  iconBg: const Color(0xFFEEF3FF),
+                  iconColor: AppColors.navy2,
+                  title: 'دوّر على دواك',
+                  line: 'اسم الدوا وبس',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => live.active
+                          ? const SearchLivePage()
+                          : const DrugSearchPage())),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      if (middle != null) middle!,
+        // Nearby pharmacies: horizontal strip.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: SectionHeader(
+            title: 'صيدليات قريبة',
+            action: 'كل الصيدليات',
+            onAction: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => AllPharmaciesPage(items: _stripItems()))),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: live,
+          builder: (_, __) {
+            final items = _stripItems();
+            if (live.active && live.nearbyLoading && items.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (items.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: AppCard(
+                  child: Text('مفيش صيدليات معتمدة في منطقتك لسه',
+                      style: caption, textAlign: TextAlign.center),
+                ),
+              );
+            }
+            return SizedBox(
+              height: 150,
+              child: ListView.separated(
+                key: const Key('nearby_strip'),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (_, i) => _chip(context, items[i]),
+              ),
+            );
+          },
+        ),
+        // Doctors / labs: two compact cards side by side.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Row(children: [
+            Expanded(
+              child: smallCard(
+                key: const Key('dir_doctors'),
+                icon: Icons.medical_services_outlined,
+                iconBg: const Color(0xFFEEF3FF),
+                iconColor: AppColors.navy2,
+                title: 'دكاترة',
+                line: 'أطباء في منطقتك',
+                onTap: () => live.active
+                    ? Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => const DirectoryLivePage(kind: DirectoryKind.doctors)))
+                    : showAppSnack(context, 'الدكاترة — قريبًا', icon: Icons.medical_services_outlined),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: smallCard(
+                key: const Key('dir_labs'),
+                icon: Icons.science_outlined,
+                iconBg: AppColors.cream,
+                iconColor: AppColors.orange,
+                title: 'معامل',
+                line: 'تحاليل وزيارات منزلية',
+                onTap: () => live.active
+                    ? Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => const DirectoryLivePage(kind: DirectoryKind.labs)))
+                    : showAppSnack(context, 'المعامل — قريبًا', icon: Icons.science_outlined),
+              ),
+            ),
+          ]),
+        ),
+    ]);
+  }
+
+  Widget _chip(BuildContext context,
+          ({String name, String addr, bool open, Pharmacy? ph}) it) =>
+      PharmacyChip(
+          name: it.name,
+          addr: it.addr,
+          open: it.open,
+          onTap: it.ph == null ? null : () => _openStorefront(context, it.ph!));
+}
+
+/// Nearby pharmacy card (spec: width 124, white, border line, radius 16,
+/// 34x34 logo square on greenSoft with a green cross, name 12.5 w800,
+/// address 10.5 muted, status pill). Status text is «مفتوح»/«مغلق» only:
+/// the server sends no response-time field, so no «رد سريع» claim.
+class PharmacyChip extends StatelessWidget {
+  final String name, addr;
+  final bool open;
+  final VoidCallback? onTap;
+  const PharmacyChip(
+      {required this.name, required this.addr, required this.open, this.onTap});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 124,
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                        color: AppColors.greenSoft,
+                        borderRadius: BorderRadius.circular(11)),
+                    child: const Icon(Icons.add_box_outlined,
+                        color: AppColors.green, size: 20),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t(12.5, weight: FontWeight.w800)),
+                  Expanded(
+                    child: Text(addr,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: t(10.5, color: AppColors.muted)),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: open ? AppColors.greenSoft : AppColors.line,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(open ? 'مفتوح' : 'مغلق',
+                        style: t(9.5,
+                            weight: FontWeight.w800,
+                            color: open ? AppColors.green : AppColors.muted)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class AllPharmaciesPage extends StatelessWidget {
+  final List<({String name, String addr, bool open, Pharmacy? ph})> items;
+  const AllPharmaciesPage({required this.items});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+            title: Text('كل الصيدليات',
+                style: t(16, weight: FontWeight.w800, color: AppColors.navy)),
+            backgroundColor: AppColors.bg,
+            elevation: 0),
+        body: items.isEmpty
+            ? Center(child: Text('مفيش صيدليات معتمدة في منطقتك لسه', style: caption))
+            : ListView(padding: const EdgeInsets.all(16), children: [
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  for (final it in items)
+                    SizedBox(
+                        height: 150,
+                        child: PharmacyChip(
+                            name: it.name, addr: it.addr, open: it.open)),
+                ]),
+              ]),
+      );
+}

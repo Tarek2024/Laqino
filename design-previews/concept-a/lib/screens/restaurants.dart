@@ -630,7 +630,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
                 color: AppColors.orange,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
                     color: AppColors.orange.withValues(alpha: 0.4),

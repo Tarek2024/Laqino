@@ -54,7 +54,9 @@ class _LiveCartPageState extends State<LiveCartPage> {
     try {
       final o = await live.client.cartOrders();
       if (mounted) setState(() => _orders = o);
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _orders ??= []); // ميزة السلة مقفولة أو السيرفر مش متاح: نوقف الدوّارة
+    }
   }
 
   Future<void> _checkout() async {
