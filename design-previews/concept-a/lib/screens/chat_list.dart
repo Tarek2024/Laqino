@@ -14,12 +14,9 @@ import 'chat_thread.dart';
 /// with «إعادة المحاولة» (via ?demo=error, like the dashboards).
 /// Entry points: Profile «محادثاتي» + ?page=chat-list.
 class ChatListScreen extends StatefulWidget {
-  /// '': عادي | 'error': حالة الخطأ | 'empty': قايمة فاضية.
-  final String demoState;
-
   /// رقم المحادثة اللي نفتحها على طول (إشعار شات).
   final int? openThreadId;
-  const ChatListScreen({super.key, this.demoState = '', this.openThreadId});
+  const ChatListScreen({super.key, this.openThreadId});
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -28,8 +25,6 @@ class ChatListScreen extends StatefulWidget {
 class _ChatListScreenState extends State<ChatListScreen> {
   bool _loading = true;
   bool _loadError = false;
-  bool _firstLoad = true;
-  bool _forceEmpty = false;
 
   @override
   void initState() {
@@ -56,7 +51,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _firstLoad = false;
       });
       // إشعار شات: نفتح المحادثة نفسها مش القايمة بس.
       final want = widget.openThreadId;
@@ -73,27 +67,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
     }
   }
 
-  /// تحميل الديمو: تحميل قصير، ثم محتوى — أو خطأ في أول تحميل لو
-  /// demoState == 'error' (زرار إعادة المحاولة بيحمل المحتوى عادي)، أو
-  /// قايمة فاضية لو demoState == 'empty'.
+  /// من غير سيرفر: مفيش محادثات حقيقية — الحالة الفاضية هي الصح.
   void _loadDemo() {
     setState(() {
-      _loading = true;
+      _loading = false;
       _loadError = false;
-    });
-    Future.delayed(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        if (widget.demoState == 'error' && _firstLoad) {
-          _loadError = true;
-        } else if (widget.demoState == 'empty' && _firstLoad) {
-          _forceEmpty = true;
-        } else {
-          _forceEmpty = false;
-        }
-        _firstLoad = false;
-      });
     });
   }
 
@@ -243,7 +221,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 listenable: chatStore,
                 builder: (_, __) {
                   final threads =
-                      _forceEmpty ? <ChatThread>[] : chatStore.visibleThreads;
+                      chatStore.visibleThreads;
                   if (threads.isEmpty) {
                     return ListView(
                       padding: const EdgeInsets.all(16),

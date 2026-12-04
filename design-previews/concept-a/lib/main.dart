@@ -220,13 +220,11 @@ class _RootShellState extends State<RootShell> {
           case 'pharmacy-dashboard':
             if (live.active && !live.canPharmacy) break;
             Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => PharmacyDashboardScreen(
-                    demoState: _dashboardDemo(qp['demo']))));
+                builder: (_) => const PharmacyDashboardScreen()));
           case 'shop-dashboard':
             if (live.active && !live.canShop) break;
             Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => ShopDashboardScreen(
-                    demoState: _dashboardDemo(qp['demo']))));
+                builder: (_) => const ShopDashboardScreen()));
           // a15b deep link (dev only): the minimal add-listing
           // screen (?page=add-listing). Demo mode only — in live
           // mode the market button keeps the old SnackBar.
@@ -239,8 +237,7 @@ class _RootShellState extends State<RootShell> {
           // An unknown listing falls back to the chat list.
           case 'chat-list':
             Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => ChatListScreen(
-                    demoState: _dashboardDemo(qp['demo']))));
+                builder: (_) => const ChatListScreen()));
           case 'chat-thread':
             {
               MarketAd? ad;
@@ -254,8 +251,7 @@ class _RootShellState extends State<RootShell> {
                   ad == null ? null : chatStore.threadForListing(ad);
               Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => thread == null
-                      ? ChatListScreen(
-                          demoState: _dashboardDemo(qp['demo']))
+                      ? const ChatListScreen()
                       : ChatThreadScreen(
                           thread: thread,
                           demoState: _dashboardDemo(qp['demo']))));

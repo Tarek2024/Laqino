@@ -22,9 +22,7 @@ import 'courier_request_widgets.dart';
 /// التوصيل لكل محل بيفتحه الأدمن (قرار المالك) — السويتش هنا للعرض فقط في
 /// الوضع الحقيقي. مفيش نجوم خالص. مفيش كيلومترات.
 class ShopDashboardScreen extends StatefulWidget {
-  /// '': عادي | 'error': حالة الخطأ | 'empty': قوائم فاضية (ديمو فقط).
-  final String demoState;
-  const ShopDashboardScreen({super.key, this.demoState = ''});
+  const ShopDashboardScreen({super.key});
 
   @override
   State<ShopDashboardScreen> createState() => _ShopDashboardScreenState();
@@ -70,19 +68,12 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
   List<int> _liveShopIds = [];
   List<Set<String>> _featuredByShop = [];
 
-  // محلات صاحب المحل (ديمو): بيتزا كينج + كبابجي الحاتي.
-  static const _demoShops = <Restaurant>[];
-
-  List<Restaurant> get _shops => _liveMode ? _liveShops : _demoShops;
+  List<Restaurant> get _shops => _liveMode ? _liveShops : const <Restaurant>[];
   Restaurant get _shop => _shops[_shopIndex];
   List<_ShopCategory> get _menu => _menus[_shopIndex];
   List<_ShopOrder> get _orders => _ordersByShop[_shopIndex];
   bool get _isOpen => _openStates[_shopIndex];
   bool get _deliveryOpen => _deliveryStates[_shopIndex];
-
-  static const _demoMenus = <List<_ShopCategory>>[];
-
-  static const _demoOrders = <List<_ShopOrder>>[];
 
   @override
   void initState() {
@@ -107,31 +98,21 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     if (mounted) showAppSnack(context, msg);
   }
 
-  /// التحميل: في وضع الديمو تحميل قصير ثم محتوى (أو خطأ/فاضي حسب
-  /// demoState). في الوضع الحقيقي بيانات محلات المالك من السيرفر.
+  /// التحميل: في الوضع الحقيقي بيانات محلات المالك من السيرفر، ومن غير
+  /// سيرفر مفيش محل ولا داتا تجريبية — حالة فاضية صريحة.
   void _load() {
     setState(() {
       _loading = true;
       _loadError = false;
     });
-    if (widget.demoState == '' && live.active) {
+    if (live.active) {
       _loadLive();
       return;
     }
-    Future.delayed(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        if (widget.demoState == 'error' && _firstLoad) {
-          _loadError = true;
-        } else if (widget.demoState == 'empty' && _firstLoad) {
-          _menus = [[], []];
-          _ordersByShop = [[], []];
-        } else {
-          _restoreDemoLists(silent: true);
-        }
-        _firstLoad = false;
-      });
+    setState(() {
+      _loading = false;
+      _menus = [];
+      _ordersByShop = [];
     });
   }
 
@@ -314,22 +295,17 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
   }
 
   void _restoreDemoLists({bool silent = false}) {
+    if (_liveMode) {
+      _loadShopData(_shopIndex).catchError((_) {});
+      if (!silent) showAppSnack(context, 'تم تحديث البيانات');
+      return;
+    }
     setState(() {
-      _menus = _demoMenus
-          .map((cats) => cats
-              .map((c) => (
-                    name: c.name,
-                    liveId: c.liveId,
-                    products: List.of(c.products)
-                  ))
-              .toList())
-          .toList();
-      _ordersByShop = _demoOrders.map((orders) => List.of(orders)).toList();
-      _openStates = [true, false];
-      _deliveryStates = [false, false];
+      _menus = [];
+      _ordersByShop = [];
       _confirmDeleteId = null;
     });
-    if (!silent && !_liveMode) showAppSnack(context, 'تم تحديث البيانات');
+    if (!silent) showAppSnack(context, 'مفيش بيانات من غير اتصال بالسيرفر');
   }
 
   void _refreshCurrent() {
@@ -1263,13 +1239,6 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _shopPicker(),
-                    if (!_liveMode) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.',
-                        style: caption,
-                      ),
-                    ],
                     const SizedBox(height: 16),
                     Row(
                       children: [

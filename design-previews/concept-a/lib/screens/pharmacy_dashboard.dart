@@ -23,9 +23,7 @@ import '../theme.dart';
 /// مفيش نجوم خالص في اللوحة دي (ممنوعة لمحل أو دواء أو مستخدم).
 /// مفيش كيلومترات.
 class PharmacyDashboardScreen extends StatefulWidget {
-  /// '': عادي | 'error': حالة الخطأ | 'empty': قوائم فاضية.
-  final String demoState;
-  const PharmacyDashboardScreen({super.key, this.demoState = ''});
+  const PharmacyDashboardScreen({super.key});
 
   @override
   State<PharmacyDashboardScreen> createState() =>
@@ -92,14 +90,6 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   final List<int> _xImageIds = [];
   bool _xUploading = false;
 
-  static const _demoStock = <_StockItem>[];
-
-  static const _demoInquiries = <_Inquiry>[];
-
-  static const _demoRxs = <_Rx>[];
-
-  static const _demoDeliveries = <_Delivery>[];
-
   @override
   void initState() {
     super.initState();
@@ -116,9 +106,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     super.dispose();
   }
 
-  /// تحميل اللوحة: حي لو المستخدم مسجل دخول، وإلا ديمو.
+  /// تحميل اللوحة: حي لو المستخدم مسجل دخول، وإلا حالة فاضية صريحة.
   void _load() {
-    if (widget.demoState.isNotEmpty || !live.active) {
+    if (!live.active) {
       _loadDemo();
       return;
     }
@@ -277,41 +267,30 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         _ => s,
       };
 
-  /// تحميل الديمو: تحميل قصير، ثم محتوى — أو خطأ في أول تحميل لو
-  /// demoState == 'error' (زرار إعادة المحاولة بيحمل المحتوى عادي)، أو
-  /// قوائم فاضية لو demoState == 'empty'.
+  /// من غير سيرفر: مفيش بيانات صيدلية حقيقية — حالة فاضية، مش داتا تجريبية.
   void _loadDemo() {
     setState(() {
-      _loading = true;
+      _loading = false;
       _loadError = false;
-    });
-    Future.delayed(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        if (widget.demoState == 'error' && _firstLoad) {
-          _loadError = true;
-        } else if (widget.demoState == 'empty' && _firstLoad) {
-          _stock = <_StockItem>[];
-          _inquiries = <_Inquiry>[];
-          _rxs = <_Rx>[];
-          _deliveries = <_Delivery>[];
-        } else {
-          _restoreDemoLists(silent: true);
-        }
-        _firstLoad = false;
-      });
+      _stock = <_StockItem>[];
+      _inquiries = <_Inquiry>[];
+      _rxs = <_Rx>[];
+      _deliveries = <_Delivery>[];
     });
   }
 
   void _restoreDemoLists({bool silent = false}) {
+    if (_liveMode) {
+      _load();
+      return;
+    }
     setState(() {
-      _stock = List.of(_demoStock);
-      _inquiries = List.of(_demoInquiries);
-      _rxs = List.of(_demoRxs);
-      _deliveries = List.of(_demoDeliveries);
+      _stock = <_StockItem>[];
+      _inquiries = <_Inquiry>[];
+      _rxs = <_Rx>[];
+      _deliveries = <_Delivery>[];
     });
-    if (!silent) showAppSnack(context, 'تم تحديث البيانات');
+    if (!silent) showAppSnack(context, 'مفيش بيانات من غير اتصال بالسيرفر');
   }
 
   void _changeStock(int index, int delta) {
@@ -422,14 +401,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     ],
                     _deliveryStateCard(),
                     const SizedBox(height: 8),
-                    if (!_liveMode) ...[
-                      Text(
-                        'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.',
-                        style: caption,
-                      ),
-                      const SizedBox(height: 16),
-                    ] else
-                      const SizedBox(height: 16),
+                    const SizedBox(height: 16),
                     Row(
                       children: [
                         Expanded(
