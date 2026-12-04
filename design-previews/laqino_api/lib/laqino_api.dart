@@ -343,6 +343,16 @@ class LaqinoApi {
   /// Pharmacy application: display name + active region (+ optional address).
   /// a12: reveal a listing seller's phone (rate-limited on the server,
   /// 30 reveals/hour): returns {seller, phone}.
+  /// main: GET /listings/<id> (تفاصيل: عام للمنشور، ولصاحبه بأي حالة غير محذوف).
+  Future<Map> listingDetail(int id) async => (await _call('GET', '/listings/$id')) as Map;
+  /// main: GET /my/listings — إعلاناتي بكل الحالات (pending/approved/rejected/hidden).
+  Future<List> myListings() async => (await _call('GET', '/my/listings')) as List;
+  /// main: POST /listings/<id>/edit — أي تعديل بيرجّع الإعلان للمراجعة.
+  Future<Map> listingEdit(int id, Map<String, dynamic> body) async => (await _call('POST', '/listings/$id/edit', body)) as Map;
+  /// main: POST /listings/<id>/delete.
+  Future<void> listingDelete(int id) => _call('POST', '/listings/$id/delete', {});
+  /// main: POST /listings/<id>/contact-mode — mode: chat | phone | both.
+  Future<void> listingContactMode(int id, String mode) => _call('POST', '/listings/$id/contact-mode', {'mode': mode});
   Future<Map> listingContact(int id) => _call('GET', '/listings/$id/contact').then((r) => r as Map);
 
   Future<Map> providerApply({required String nameAr, required int regionId, String? address}) =>
