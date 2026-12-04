@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'screens/chat_list.dart';
 import 'screens/courier_dashboard.dart';
+import 'screens/inquiries_live.dart';
 import 'screens/my_delivery_orders.dart';
+import 'screens/my_listings_live.dart';
+import 'screens/notifications.dart';
 import 'screens/order_router.dart';
+import 'screens/pharmacy_dashboard.dart';
+import 'screens/shop_dashboard.dart';
+import 'theme.dart';
 
 /// إشعارات FCM. آمنة: لو الـ build من غير google-services.json (أو السيرفر
 /// مش مفعّل FCM) التطبيق يكمل عادي من غير إشعارات.
@@ -12,36 +20,134 @@ class Push {
   static bool _ready = false;
   /// مفتاح الملاحة العام: الضغط على إشعار يفتح الشاشة المناسبة.
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+  /// مفتاح الـScaffoldMessenger: بانر الإشعار والتطبيق مفتوح (onMessage).
+  static final GlobalKey<ScaffoldMessengerState> messengerKey = GlobalKey<ScaffoldMessengerState>();
   static bool _listenersSet = false;
 
+  /// قناة أندرويد اللي السيرفر بيبعت عليها (domains/fcm.py: CHANNEL = laqino_alerts).
+  /// من غير إنشاء التطبيق ليها، أندرويد 8+ بيعمل قناة بديلة بأهمية واطية أو
+  /// يخفي التنبيه — عشان كده بتتنشأ عند بدء التطبيق بأهمية عالية وصوت.
+  static const MethodChannel _androidChannel = MethodChannel('laqino/notifications');
+
+  /// إنشاء قنوات الإشعارات (idempotent: آمنة تتنده كل مرة يفتح التطبيق).
+  /// على غير أندرويد أو في الاختبارات مفيش MethodChannel فبترجع بهدوء.
+  static Future<void> createChannels() async {
+    try {
+      await _androidChannel.invokeMethod('createChannels');
+    } catch (_) {
+      // مش أندرويد (أو اختبار ويدجت): مفيش قنوات، والتطبيق يكمل عادي.
+    }
+  }
+
   /// الضغط على إشعار: حدّد الوجهة من data.kind اللي السيرفر بيبعته.
-  static void _openMessage(RemoteMessage m) {
-    final kind = '${m.data['kind'] ?? ''}';
+  static void _openMessage(RemoteMessage m) => openData(m.data);
+
+  /// كل أنواع البوش اللي السيرفر بيبعتها (domains/fcm.py → TEXTS) وكل نوع
+  /// بيفتح شاشته: مفيش نوع بيرجع للرئيسية ولا «يظهر العدد وبس».
+  /// - order (مندوب) / product (صيدلية) / shop (محل) / inquiry (صيدلية)
+  ///   وmedical: لو البيانات جاية من نسخة الصيدلية (data.url فيها
+  ///   pharmacy.html) تفتح لوحة الصيدلية، وغير كده شاشة إشعارات العميل
+  ///   (السيرفر مش بيبعت رقم الروشتة في data، فمفيش تفاصيل تتفتح).
+  /// - order_update / shop_update / product_update: طلب العميل نفسه.
+  /// - chat: قائمة المحادثات. market: إعلاناتي.
+  static void openData(Map<String, dynamic> data) {
     final nav = navigatorKey.currentState;
     if (nav == null) return;
+    final kind = '${data['kind'] ?? ''}';
+    final url = '${data['url'] ?? ''}';
     // نقطة 4: الإشعار يفتح صفحة الطلب نفسها، مش الرئيسية.
-    // السيرفر بيبعت رقم الطلب في data.oid (إضافة جديدة)؛ لو مش موجود نرجع للقائمة.
-    final oid = int.tryParse('${m.data['oid'] ?? ''}');
-    final kindOfOrder = orderKindOf(oidKind: '${m.data['oid_kind'] ?? ''}');
-    if (kind == 'order') {
-      // طلب جديد للمندوب → لوحة المندوب مباشرة
-      nav.push(MaterialPageRoute(builder: (_) => const CourierDashboardScreen()));
-    } else if (kind == 'order_update') {
-      if (oid != null && oid > 0) {
-        // نفس شاشة التتبع اللي بيوصلها من السلة/طلباتي — حسب نوع الطلب.
-        openOrderTracking(nav.context, oid, kindOfOrder);
-      } else {
-        nav.push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage()));
-      }
-    } else if (kind == 'shop_update' || kind == 'product_update') {
-      // تحديث طلب منتجات/محل → طلباتي
-      nav.push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage()));
+    // السيرفر بيبعت رقم الطلب في data.oid؛ لو مش موجود نرجع للقائمة.
+    final oid = int.tryParse('${data['oid'] ?? ''}');
+    final kindOfOrder = orderKindOf(oidKind: '${data['oid_kind'] ?? ''}');
+    void push(Widget screen) =>
+        nav.push(MaterialPageRoute(builder: (_) => screen));
+    switch (kind) {
+      case 'order':
+        // طلب جديد للمندوب → لوحة المندوب مباشرة
+        push(const CourierDashboardScreen());
+      case 'order_update':
+        if (oid != null && oid > 0) {
+          // نفس شاشة التتبع اللي بيوصلها من السلة/طلباتي — حسب نوع الطلب.
+          openOrderTracking(nav.context, oid, kindOfOrder);
+        } else {
+          push(const MyDeliveryOrdersPage());
+        }
+      case 'shop_update':
+      case 'product_update':
+        // تحديث طلب منتجات/محل → طلباتي
+        push(const MyDeliveryOrdersPage());
+      case 'product':
+        // طلب منتجات جديد → الصيدلية تقبله من لوحتها (تاب المنتجات)
+        push(const PharmacyDashboardScreen());
+      case 'shop':
+        // طلب جديد من عميل → لوحة المحل
+        push(const ShopDashboardScreen());
+      case 'inquiry':
+        // استفسار دواء جديد → استفسارات الصيدلية
+        push(const MedicineInquiriesPage());
+      case 'medical':
+        // روشتة/رد طبي: نسخة الصيدلية توصلها بـ data.url = /pharmacy.html
+        push(url.contains('pharmacy')
+            ? const PharmacyDashboardScreen()
+            : const NotificationsScreen());
+      case 'chat':
+        push(const ChatListScreen());
+      case 'market':
+        // حالة إعلان في السوق (نُشر/اترفض) → إعلاناتي
+        push(const MyListingsPage());
+      default:
+        // نوع جديد من السيرفر: نفتح شاشة الإشعارات بدل ما نرمي المستخدم للرئيسية.
+        push(const NotificationsScreen());
     }
+  }
+
+  /// التطبيق مفتوح: أندرويد مش بيعرض إشعار FCM في الفورجراوند، فبنعرضه هنا
+  /// كبانر جوّه التطبيق بنفس النص، والضغط عليه بيفتح نفس الشاشة.
+  static void _showForeground(RemoteMessage m) => showBanner(
+        title: m.notification?.title ?? 'لاقينو',
+        body: m.notification?.body ?? '',
+        data: m.data,
+      );
+
+  /// بانر الإشعار جوّه التطبيق (منفصل عن [_showForeground] عشان يتختبر).
+  static void showBanner({
+    required String title,
+    required String body,
+    required Map<String, dynamic> data,
+  }) {
+    final messenger = messengerKey.currentState;
+    if (messenger == null) return;
+    messenger.hideCurrentMaterialBanner();
+    messenger.showMaterialBanner(MaterialBanner(
+      key: const Key('push_banner'),
+      backgroundColor: AppColors.navy,
+      leading: const Icon(Icons.notifications_active_outlined, color: AppColors.orange),
+      content: Text(
+        body.isEmpty ? title : '$title\n$body',
+        style: t(13, weight: FontWeight.w700, color: Colors.white),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('push_banner_open'),
+          onPressed: () {
+            messenger.hideCurrentMaterialBanner();
+            openData(data);
+          },
+          child: Text('عرض', style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
+        ),
+        TextButton(
+          key: const Key('push_banner_close'),
+          onPressed: messenger.hideCurrentMaterialBanner,
+          child: Text('إغلاق', style: t(13, color: Colors.white70)),
+        ),
+      ],
+    ));
   }
 
   static void _setupOpenListeners() {
     if (_listenersSet) return;
     _listenersSet = true;
+    FirebaseMessaging.onMessage.listen(_showForeground);
     FirebaseMessaging.onMessageOpenedApp.listen(_openMessage);
     // التطبيق كان مقفول تمامًا واتفتح بالضغط على إشعار:
     FirebaseMessaging.instance.getInitialMessage().then((m) {
@@ -74,6 +180,9 @@ class Push {
         enabled.value = false;
         return;
       }
+      // القناة بتتنشأ تاني هنا بعد إذن الإشعارات (أول تشغيل ممكن يكون
+      // التطبيق فتح قبل ما المستخدم يسمح).
+      await createChannels();
       final m = FirebaseMessaging.instance;
       await m.requestPermission();
       final t = await m.getToken();

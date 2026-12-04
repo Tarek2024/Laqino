@@ -33,6 +33,9 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // قناة الإشعارات لازم تكون موجودة قبل أول إشعار من السيرفر
+  // (laqino_alerts بأهمية عالية وصوت) — بتتنشأ من كود أندرويد في MainActivity.
+  await Push.createChannels();
   await live.init();
   runApp(const LaqinoConceptA());
 }
@@ -49,6 +52,7 @@ class LaqinoConceptA extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: Push.navigatorKey,
+      scaffoldMessengerKey: Push.messengerKey,
       title: 'لاقينو',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
