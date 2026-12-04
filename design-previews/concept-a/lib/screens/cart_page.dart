@@ -319,7 +319,7 @@ class _CartPageState extends State<CartPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             _stepBtn(Icons.add_outlined,
-                                () => cart.setQty(l.name, l.qty + 1, shopId: l.shopId)),
+                                () => cart.setQtyLine(l, l.qty + 1)),
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 6),
@@ -328,7 +328,7 @@ class _CartPageState extends State<CartPage> {
                                       weight: FontWeight.w800)),
                             ),
                             _stepBtn(Icons.remove_outlined,
-                                () => cart.setQty(l.name, l.qty - 1, shopId: l.shopId)),
+                                () => cart.setQtyLine(l, l.qty - 1)),
                           ],
                         ),
                       ),

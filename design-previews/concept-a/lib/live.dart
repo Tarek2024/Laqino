@@ -493,6 +493,7 @@ class Live extends ChangeNotifier {
             Icons.restaurant_outlined, const Color(0xFFFF6B00),
             const Color(0xFFC2410C),
             id: m.id,
+            groups: m.groups,
             images: [for (final f in m.imageIds) client.shopImageUrl(shopId, f)])
     ];
   }

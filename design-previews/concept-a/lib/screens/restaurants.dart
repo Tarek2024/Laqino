@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'item_options_sheet.dart';
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
@@ -459,6 +460,24 @@ class _RestaurantPageState extends State<RestaurantPage> {
     );
   }
 
+  /// صنف بخيارات: شيت الاختيار الأول (إلزامي/إضافات). صنف عادي: يتضاف علطول.
+  Future<void> _addItem(MenuItem m) async {
+    if (m.groups.isEmpty) {
+      widget.cart.add(m, shop: widget.restaurant.name, shopId: widget.restaurant.id);
+      showAppSnack(context, 'تمت إضافة ${m.name} للسلة', icon: Icons.shopping_cart_outlined);
+      return;
+    }
+    final pick = await showItemOptionsSheet(context, m);
+    if (pick == null || !mounted) return;
+    widget.cart.add(m,
+        shop: widget.restaurant.name,
+        shopId: widget.restaurant.id,
+        optionIds: pick.ids,
+        extra: pick.extra,
+        optionsLabel: pick.label);
+    showAppSnack(context, 'تمت إضافة ${m.name} للسلة', icon: Icons.shopping_cart_outlined);
+  }
+
   /// Orange "+" circle overlapping the photo's bottom edge (or the
   /// quantity stepper once the item is in the cart).
   Widget _addControl(MenuItem m) {
@@ -470,13 +489,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
           return Material(
             color: Colors.transparent,
             child: InkWell(
-              onTap: () {
-                widget.cart.add(m,
-                    shop: widget.restaurant.name,
-                    shopId: widget.restaurant.id);
-                showAppSnack(context, 'تمت إضافة ${m.name} للسلة',
-                    icon: Icons.shopping_cart_outlined);
-              },
+              onTap: () => _addItem(m),
               borderRadius: BorderRadius.circular(17),
               child: Container(
                 width: 34,
@@ -513,7 +526,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               IconButton(
                 icon: const Icon(Icons.add_outlined, size: 16),
                 color: AppColors.orange,
-                onPressed: () => widget.cart.setQty(m.name, qty + 1, shopId: widget.restaurant.id),
+                onPressed: () => _addItem(m),
                 constraints:
                     const BoxConstraints(minWidth: 28, minHeight: 34),
                 padding: EdgeInsets.zero,
@@ -522,7 +535,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               IconButton(
                 icon: const Icon(Icons.remove_outlined, size: 16),
                 color: AppColors.orange,
-                onPressed: () => widget.cart.setQty(m.name, qty - 1, shopId: widget.restaurant.id),
+                onPressed: () => widget.cart.decItem(m.name, shopId: widget.restaurant.id),
                 constraints:
                     const BoxConstraints(minWidth: 28, minHeight: 34),
                 padding: EdgeInsets.zero,

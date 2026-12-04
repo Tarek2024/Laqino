@@ -26,14 +26,33 @@ class Shop {
       j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id']);
 }
 
+/// مجموعة اختيارات صنف (main: shop_item_options): kind = variant (إلزامي: مقاس...) أو addon (إضافات).
+class OptGroup {
+  final String name, kind;
+  final bool required;
+  final List<OptValue> values;
+  OptGroup(this.name, this.kind, this.required, this.values);
+  factory OptGroup.fromJson(Map j) => OptGroup(j['name_ar'] ?? '', j['kind'] ?? 'variant', j['required'] == true,
+      [for (final v in (j['values'] ?? [])) OptValue(v['id'], v['name_ar'] ?? '', ((v['price_delta'] ?? 0) as num).toDouble())]);
+}
+
+class OptValue {
+  final int id;
+  final String name;
+  final double delta;
+  OptValue(this.id, this.name, this.delta);
+}
+
 class MenuItem {
   final int id;
   final String name, description;
   final double price;
   final List<int> imageIds;
-  MenuItem(this.id, this.name, this.description, this.price, this.imageIds);
+  final List<OptGroup> groups;
+  MenuItem(this.id, this.name, this.description, this.price, this.imageIds, [this.groups = const []]);
   factory MenuItem.fromJson(Map j) => MenuItem(j['id'], j['name_ar'], j['description'] ?? '', (j['price'] as num).toDouble(),
-      [for (final x in (j['image_ids'] ?? [])) x as int]);
+      [for (final x in (j['image_ids'] ?? [])) x as int],
+      [for (final g in (j['options'] ?? [])) OptGroup.fromJson(g as Map)]);
 }
 
 class CartLine {
@@ -539,7 +558,8 @@ class LaqinoApi {
 
   // ---- cart (needs feature/cart-multishop with cart_enabled=1)
   Future<Cart> cart() async => Cart.fromJson(await _call('GET', '/cart'));
-  Future<void> addToCart(int shopId, int itemId, {int qty = 1}) => _call('POST', '/cart/items', {'shop_id': shopId, 'item_id': itemId, 'qty': qty});
+  Future<void> addToCart(int shopId, int itemId, {int qty = 1, List<int> optionIds = const []}) =>
+      _call('POST', '/cart/items', {'shop_id': shopId, 'item_id': itemId, 'qty': qty, if (optionIds.isNotEmpty) 'option_ids': optionIds});
   Future<void> clearCart() => _call('POST', '/cart/clear', {});
   // طلب من محل واحد على مسار main نفسه (shop_delivery.py): POST /shops/<id>/order
   // items = [{'item_id': id, 'qty': n, 'option_ids': [...]}] — بيرجع {id, status, delivery_code, items_total}

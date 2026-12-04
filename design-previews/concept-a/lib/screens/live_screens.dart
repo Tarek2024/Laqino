@@ -114,7 +114,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
       try {
         await live.client.clearCart();
         for (final l in cart.lines) {
-          await live.client.addToCart(l.shopId, l.itemId, qty: l.qty);
+          await live.client.addToCart(l.shopId, l.itemId, qty: l.qty, optionIds: l.optionIds);
         }
         final r = await live.client.checkout(_addr.text.trim(), requestKey);
         cart.clear();
@@ -130,7 +130,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         shopIds.first,
         items: [
           for (final l in cart.lines)
-            {'item_id': l.itemId, 'qty': l.qty, 'option_ids': <int>[]}
+            {'item_id': l.itemId, 'qty': l.qty, 'option_ids': l.optionIds}
         ],
         dropoffText: _addr.text.trim(),
         requestKey: requestKey,
@@ -198,7 +198,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _stepBtn(Icons.add_outlined,
-                              () => cart.setQty(l.name, l.qty + 1, shopId: l.shopId)),
+                              () => cart.setQtyLine(l, l.qty + 1)),
                           Padding(
                             padding:
                                 const EdgeInsets.symmetric(horizontal: 6),
@@ -206,7 +206,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 style: t(14, weight: FontWeight.w800)),
                           ),
                           _stepBtn(Icons.remove_outlined,
-                              () => cart.setQty(l.name, l.qty - 1, shopId: l.shopId)),
+                              () => cart.setQtyLine(l, l.qty - 1)),
                         ],
                       ),
                     ),

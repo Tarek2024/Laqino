@@ -65,7 +65,6 @@ class _HomeTabState extends State<HomeTab> {
     'restaurant'
   );
 
-  @override
   Timer? _notifTimer;
 
   @override

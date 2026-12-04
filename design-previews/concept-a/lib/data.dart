@@ -45,8 +45,9 @@ class MenuItem {
   final Color from;
   final Color to;
   final int id; // server item id (0 = demo)
+  final List<api.OptGroup> groups; // خيارات الصنف من السيرفر (فاضية = بدون خيارات)
   const MenuItem(this.name, this.description, this.price, this.icon,
-      this.from, this.to, {this.images = const [], this.id = 0});
+      this.from, this.to, {this.images = const [], this.id = 0, this.groups = const []});
 }
 
 /// Server fields only (laqino_api contract): name, type, region, address,

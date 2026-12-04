@@ -25,6 +25,8 @@ class CartLine {
   final String shop;
   final int shopId; // server ids (0 = demo)
   final int itemId;
+  /// اختيارات الصنف (ids من السيرفر) — بتتبعت مع السلة والطلب. السعر فيه فروق الاختيارات.
+  final List<int> optionIds;
   int qty;
   // icon/colors are presentation fallbacks (used only when a line has no
   // photo); demo lines from DemoOrder rely on the defaults.
@@ -36,7 +38,10 @@ class CartLine {
       this.photo,
       this.shopId = 0,
       this.itemId = 0,
+      this.optionIds = const [],
       required this.shop});
+
+  String get key => CartModel._k(shopId, name, optionIds);
 }
 
 class CartModel extends ChangeNotifier {
@@ -109,19 +114,43 @@ class CartModel extends ChangeNotifier {
   bool get canConfirm => feeAccepted && _lines.isNotEmpty;
 
   /// Lines are keyed by shop + item (two shops may sell an item with the same name).
-  static String _k(int shopId, String name) => '$shopId|$name';
+  static String _k(int shopId, String name, [List<int> opts = const []]) {
+    final o = [...opts]..sort();
+    return o.isEmpty ? '$shopId|$name' : '$shopId|$name|${o.join(',')}';
+  }
 
-  int qtyOf(String name, {int shopId = 0}) => _lines[_k(shopId, name)]?.qty ?? 0;
+  /// كمية الصنف في السلة (مجموع كل اختياراته).
+  int qtyOf(String name, {int shopId = 0}) =>
+      _lines.values.where((l) => l.shopId == shopId && l.name == name).fold(0, (s, l) => s + l.qty);
+
+  /// ينقص واحد من آخر سطر اتضاف للصنف ده (لما الصنف له اختيارات متعددة).
+  void decItem(String name, {int shopId = 0}) {
+    final ls = _lines.values.where((l) => l.shopId == shopId && l.name == name).toList();
+    if (ls.isEmpty) return;
+    setQtyLine(ls.last, ls.last.qty - 1);
+  }
+
+  void setQtyLine(CartLine l, int qty) {
+    if (qty <= 0) {
+      _lines.remove(l.key);
+    } else {
+      _lines[l.key]?.qty = qty;
+    }
+    notifyListeners();
+  }
 
   void acceptFee() {
     feeAccepted = true;
     notifyListeners();
   }
 
-  void add(MenuItem item, {String shop = 'بيتزا كينج', int shopId = 0}) {
-    final line = _lines[_k(shopId, item.name)];
+  void add(MenuItem item,
+      {String shop = 'بيتزا كينج', int shopId = 0, List<int> optionIds = const [], int extra = 0, String optionsLabel = ''}) {
+    final k = _k(shopId, item.name, optionIds);
+    final line = _lines[k];
     if (line == null) {
-      _lines[_k(shopId, item.name)] = CartLine(item.name, item.description, item.price,
+      _lines[k] = CartLine(item.name, optionsLabel.isEmpty ? item.description : optionsLabel, item.price + extra,
+          optionIds: optionIds,
           icon: item.icon, from: item.from, to: item.to,
           photo: item.images.isEmpty ? null : item.images.first,
           shop: shop, shopId: shopId, itemId: item.id);
