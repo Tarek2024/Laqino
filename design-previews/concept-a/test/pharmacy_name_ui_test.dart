@@ -27,7 +27,7 @@ void main() {
 
     // نفس ارتفاع شريط «صيدليات قريبة» في قسم الصحة.
     await t.pumpWidget(host(SizedBox(
-      height: 168,
+      height: 196,
       width: 150,
       child: const PharmacyChip(name: longName, addr: 'الهرم — الجيزة', open: true),
     )));
@@ -37,5 +37,15 @@ void main() {
     final text = t.widget<Text>(find.text(longName));
     expect(text.maxLines, 2, reason: 'الاسم على سطرين');
     expect(text.overflow, TextOverflow.ellipsis);
+
+    // قياس فعلي: النص جوّه الكارت بمسافة من فوق ومن تحت — مش بس إن مفيش
+    // تحذير overflow (الحروف كانت بتتقص من فوق).
+    final card = t.getRect(find.byType(Material).first);
+    final nameRect = t.getRect(find.text(longName));
+    expect(nameRect.top, greaterThanOrEqualTo(card.top + 4),
+        reason: 'padding فوق الاسم، أعلى الحروف مش على الحد');
+    expect(nameRect.bottom, lessThanOrEqualTo(card.bottom - 4),
+        reason: 'الاسم كله جوّه الكارت');
+    expect(nameRect.height, greaterThan(20), reason: 'سطرين مش سطر مضغوط');
   });
 }

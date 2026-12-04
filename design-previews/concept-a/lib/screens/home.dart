@@ -198,7 +198,7 @@ class _HomeTabState extends State<HomeTab> {
           )
         else
           SizedBox(
-            height: 168,
+            height: 196,
             child: ListView.separated(
               key: Key(keyName),
               scrollDirection: Axis.horizontal,

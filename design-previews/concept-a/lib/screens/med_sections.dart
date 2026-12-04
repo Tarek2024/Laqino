@@ -242,7 +242,7 @@ class MedTopSections extends StatelessWidget {
               );
             }
             return SizedBox(
-              height: 168,
+              height: 196,
               child: ListView.separated(
                 key: const Key('nearby_strip'),
                 scrollDirection: Axis.horizontal,
@@ -446,7 +446,7 @@ class PharmacyChip extends StatelessWidget {
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -460,7 +460,7 @@ class PharmacyChip extends StatelessWidget {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
-                                style: t(12, weight: FontWeight.w800)),
+                                style: t(12, weight: FontWeight.w800, height: 1.25)),
                           ),
                           if (category != null && category!.isNotEmpty)
                             Flexible(
