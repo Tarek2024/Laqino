@@ -16,6 +16,17 @@ export 'package:flutter/material.dart' hide Text;
 export 'i18n.dart'
     show tr, trArgs, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, entityTitle, notifKindText, installApiErrorLocalizer;
 
+/// اتجاه القراءة بيتبع اللغة المختارة (عربي rtl / إنجليزي ltr) بدل ما
+/// يتثبّت على rtl. أي شاشة كانت بتلف نفسها في Directionality(rtl) تستخدم دي.
+class AppDirectionality extends StatelessWidget {
+  final Widget child;
+  const AppDirectionality({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) =>
+      Directionality(textDirection: AppSettings.instance.direction, child: child);
+}
+
 class Text extends m.StatelessWidget {
   final String data;
   final m.TextStyle? style;

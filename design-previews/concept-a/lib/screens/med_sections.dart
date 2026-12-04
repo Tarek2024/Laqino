@@ -188,7 +188,7 @@ class MedTopSections extends StatelessWidget {
                     }
                     // نفس مسار «ارفع روشتة» الصغير (RxUploadScreen على main).
                     final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                        builder: (_) => const Directionality(textDirection: TextDirection.rtl, child: RxUploadScreen())));
+                        builder: (_) => const AppDirectionality(child: RxUploadScreen())));
                     if (ok == true) onUploaded?.call();
                   },
                 ),

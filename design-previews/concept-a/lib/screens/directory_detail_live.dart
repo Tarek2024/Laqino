@@ -59,9 +59,7 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
           context: context,
           backgroundColor: AppColors.card,
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-          builder: (ctx) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: Padding(
+          builder: (ctx) => AppDirectionality(child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(entityName(c).isEmpty ? widget.name : entityName(c), style: titleSm),

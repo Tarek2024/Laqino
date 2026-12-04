@@ -205,8 +205,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
               TextButton(
                 key: Key('rx_details_${rx.id}'),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => Directionality(
-                        textDirection: TextDirection.rtl, child: RxDetailScreen(id: rx.id)))),
+                    builder: (_) => AppDirectionality(child: RxDetailScreen(id: rx.id)))),
                 child: const Text('التفاصيل والبحث'),
               ),
             ],
@@ -577,8 +576,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                           key: Key('rx_upload_open'),
                           onPressed: () async {
                             final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                                builder: (_) => Directionality(
-                                    textDirection: TextDirection.rtl, child: RxUploadScreen())));
+                                builder: (_) => AppDirectionality(child: RxUploadScreen())));
                             if (ok == true && mounted) setState(() {});
                           },
                           icon: Icon(Icons.add_a_photo_outlined, size: 18),

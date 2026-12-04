@@ -215,7 +215,7 @@ class TrackingPage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text('التوصيل إلى', style: caption),
-                            Text(DemoOrder.deliveryAddress, style: bodyBold),
+                            Text('مفيش عنوان محفوظ — هتحدده وقت الطلب', style: bodyBold),
                           ],
                         ),
                       ),

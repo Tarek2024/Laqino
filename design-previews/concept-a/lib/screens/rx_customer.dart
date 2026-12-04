@@ -71,9 +71,7 @@ String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال ب
 Future<bool> _confirm(BuildContext c, String msg) async =>
     (await showDialog<bool>(
         context: c,
-        builder: (ctx) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(content: Text(msg), actions: [
+        builder: (ctx) => AppDirectionality(child: AlertDialog(content: Text(msg), actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('إلغاء')),
               FilledButton(
                   key: Key('rx_confirm_ok'),
@@ -509,8 +507,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
                     onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => Directionality(
-                                textDirection: TextDirection.rtl, child: RxQuoteDetailScreen(rxId: rx.id, quote: x)))).then((_) => _load(silent: true)),
+                            builder: (_) => AppDirectionality(child: RxQuoteDetailScreen(rxId: rx.id, quote: x)))).then((_) => _load(silent: true)),
                     child: _card([
                       if (best != null && x['provider_id'] == best) Text('★ الأكمل', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
                       Row(children: [Expanded(child: Text('${x['pharmacy']}', style: bodyBold)), _badge(x)]),
@@ -651,9 +648,7 @@ class _MissingDialogState extends State<_MissingDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+  Widget build(BuildContext context) => AppDirectionality(child: AlertDialog(
           title: const Text('الأصناف الناقصة'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -794,9 +789,7 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
   /// «اطلب توصيل»: يفتح السلة اللي فيها الرد (ومعاه أي أكل) ويتم الطلب من هناك.
   Future<void> _openCart() async {
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: LiveCartPage(cart: CartModel.shared))));
+        builder: (_) => AppDirectionality(child: LiveCartPage(cart: CartModel.shared))));
     await _checkCart();
     if (mounted) setState(() {});
   }

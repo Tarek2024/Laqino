@@ -1152,9 +1152,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
   @override
   Widget build(BuildContext context) {
     if (_shops.isEmpty) {
-      return Directionality(
-        textDirection: TextDirection.rtl,
-        child: PageScaffold(
+      return AppDirectionality(child: PageScaffold(
           child: ListView(
             padding: EdgeInsets.zero,
             children: const [
@@ -1172,9 +1170,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         ),
       );
     }
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: PageScaffold(
+    return AppDirectionality(child: PageScaffold(
         child: ListView(
           padding: EdgeInsets.zero,
           children: [

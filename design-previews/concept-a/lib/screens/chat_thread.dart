@@ -447,9 +447,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   Widget _bubble(ChatMessage m) {
     final mine = m.mine;
     return Align(
-      // RTL chat: my messages on the left, the other's on the right
-      // (the mirrored WhatsApp convention).
-      alignment: mine ? Alignment.centerLeft : Alignment.centerRight,
+      // الاتجاه بيتبع اللغة: رساي على جهة النهاية، ورسايل الطرف التاني على
+      // جهة البداية (عربي: شمال/يمين، إنجليزي: يمين/شمال).
+      alignment:
+          mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
       child: Container(
         constraints: BoxConstraints(
             maxWidth: MediaQuery.of(context).size.width * 0.75),

@@ -75,9 +75,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
       isScrollControlled: true,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Padding(
+      builder: (ctx) => AppDirectionality(child: Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
           child: Padding(
             padding: const EdgeInsets.all(16),

@@ -3,6 +3,7 @@ import '../theme.dart';
 import '../live.dart';
 import 'verify_phone.dart';
 import 'reset_password.dart';
+import '../i18n.dart';
 
 /// Screen 1 — Login / signup, rebuilt to the owner's reference:
 /// cream background, real logo lockup, navy-pill tabs, outlined fields
@@ -59,9 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final ok = await Navigator.push<bool>(
           context,
           MaterialPageRoute(
-              builder: (_) => Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: VerifyPhoneScreen(phone: ph, purpose: 'register'))));
+              builder: (_) => AppDirectionality(child: VerifyPhoneScreen(phone: ph, purpose: 'register'))));
       if (ok != true || !mounted) return;
     }
     setState(() => _busy = true);
@@ -150,7 +149,7 @@ class _LoginScreenState extends State<LoginScreen> {
       controller: _phone,
       keyboardType: TextInputType.phone,
       textDirection: TextDirection.ltr,
-      textAlign: TextAlign.right,
+      textAlign: AppSettings.instance.isArabic ? TextAlign.right : TextAlign.left,
       style: t(16, weight: FontWeight.w700),
       decoration: _field('رقم الموبايل',
           prefixIcon: Icon(Icons.phone_android_outlined,
@@ -217,14 +216,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     onEye: () => setState(() => _showPass = !_showPass)),
                 const SizedBox(height: 8),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TextButton(
                     onPressed: () => Navigator.push<bool>(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => Directionality(
-                                textDirection: TextDirection.rtl,
-                                child: ResetPasswordScreen(
+                            builder: (_) => AppDirectionality(child: ResetPasswordScreen(
                                     initialPhone: _phone.text.trim())))),
                     style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 4)),

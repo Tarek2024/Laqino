@@ -54,9 +54,7 @@ class _MyListingsPageState extends State<MyListingsPage> {
   Future<void> _delete(Map r) async {
     final yes = await showDialog<bool>(
       context: context,
-      builder: (c) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (c) => AppDirectionality(child: AlertDialog(
           title: Text('حذف الإعلان؟'),
           content: Text(trArgs('«{0}» هيتشال من السوق.', [r['title']])),
           actions: [
@@ -78,9 +76,7 @@ class _MyListingsPageState extends State<MyListingsPage> {
   Future<void> _mode(Map r) async {
     final m = await showModalBottomSheet<String>(
       context: context,
-      builder: (c) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
+      builder: (c) => AppDirectionality(child: SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             for (final e in _modes.entries)
               ListTile(

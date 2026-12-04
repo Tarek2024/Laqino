@@ -29,7 +29,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
       await live.client.createMedicineInquiry(q, rid);
       if (!mounted) return;
       showAppSnack(context, 'الاستفسار اتبعت للصيدليات');
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Directionality(textDirection: TextDirection.rtl, child: MedicineInquiriesPage())));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppDirectionality(child: MedicineInquiriesPage())));
     } catch (e) {
       if (mounted) showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'));
     }
@@ -86,7 +86,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               key: Key('search_my_inquiries'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Directionality(textDirection: TextDirection.rtl, child: MedicineInquiriesPage()))),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AppDirectionality(child: MedicineInquiriesPage()))),
               icon: Icon(Icons.forum_outlined, size: 18),
               label: const Text('استفساراتي وردود الصيدليات'),
             ),

@@ -58,9 +58,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final ok = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
-            builder: (_) => Directionality(
-                textDirection: TextDirection.rtl,
-                child: VerifyPhoneScreen(
+            builder: (_) => AppDirectionality(child: VerifyPhoneScreen(
                     phone: _phone.text.trim(), purpose: 'reset'))));
     if (ok != true || !mounted) return;
     setState(() => _busy = true);

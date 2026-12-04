@@ -430,9 +430,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   Future<void> _releaseOrder(int id) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (c) => AppDirectionality(child: AlertDialog(
           title: Text('التخلي عن الطلب؟'),
           content: Text('الطلب هيرجع للبحث عن مندوب تاني، وده بيأثر على نسبة التخلي عندك.'),
           actions: [
@@ -543,9 +541,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: PageScaffold(
+    return AppDirectionality(child: PageScaffold(
         child: RefreshIndicator(
           onRefresh: _refreshLive,
           child: ListView(

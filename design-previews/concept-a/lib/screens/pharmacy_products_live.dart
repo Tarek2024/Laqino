@@ -89,9 +89,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: Padding(
+        builder: (ctx, setSheet) => AppDirectionality(child: Padding(
             padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -193,9 +191,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     final c = TextEditingController(text: '${p['price'] ?? ''}');
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (ctx) => AppDirectionality(child: AlertDialog(
           title: Text('السعر الحالي'),
           content: TextField(key: Key('pp_new_price'), controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: tr('السعر الحالي (أو سيبه زي ما هو لتأكيده بس)'))),
           actions: [
@@ -215,9 +211,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     final reason = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (ctx) => AppDirectionality(child: AlertDialog(
           title: Text('سبب الرفض'),
           content: TextField(controller: reason, decoration: InputDecoration(hintText: tr('اكتب السبب للعميل'))),
           actions: [

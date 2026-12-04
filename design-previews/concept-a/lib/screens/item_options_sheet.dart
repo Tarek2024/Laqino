@@ -17,7 +17,7 @@ Future<ItemPick?> showItemOptionsSheet(BuildContext context, MenuItem m) {
     isScrollControlled: true,
     backgroundColor: AppColors.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (_) => Directionality(textDirection: TextDirection.rtl, child: _ItemOptionsSheet(m)),
+    builder: (_) => AppDirectionality(child: _ItemOptionsSheet(m)),
   );
 }
 

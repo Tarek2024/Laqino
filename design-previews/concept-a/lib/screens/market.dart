@@ -10,6 +10,7 @@ import 'favorites.dart';
 import 'chat_thread.dart';
 import '../cart.dart';
 import 'restaurants.dart';
+import '../i18n.dart';
 
 /// a15 — market "contact seller": opens the in-app chat thread for the
 /// ad. WhatsApp is cancelled — the number is never opened in any
@@ -924,11 +925,13 @@ class ProductPage extends StatelessWidget {
                 ),
                 child: Stack(
                   children: [
-                    Positioned(
+                    PositionedDirectional(
                       top: 48,
-                      right: 16,
+                      start: 16,
                       child: IconButton(
-                        icon: const Icon(Icons.arrow_back_outlined),
+                        icon: Icon(AppSettings.instance.isArabic
+                            ? Icons.arrow_forward_outlined
+                            : Icons.arrow_back_outlined),
                         color: Colors.white,
                         style: IconButton.styleFrom(
                           backgroundColor:

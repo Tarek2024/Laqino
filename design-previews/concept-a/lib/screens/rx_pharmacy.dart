@@ -119,9 +119,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   Future<void> _decline() async {
     final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(content: Text('الاعتذار عن هذا الطلب؟ لن يظهر لصيدليتك مرة أخرى.'), actions: [
+        builder: (ctx) => AppDirectionality(child: AlertDialog(content: Text('الاعتذار عن هذا الطلب؟ لن يظهر لصيدليتك مرة أخرى.'), actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('إلغاء')),
               FilledButton(key: Key('rx_decline_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('موافق')),
             ])));

@@ -331,9 +331,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: PageScaffold(
+    return AppDirectionality(child: PageScaffold(
         child: ListView(
           padding: EdgeInsets.zero,
           children: [

@@ -137,9 +137,7 @@ Widget courierPhoneLink(String phone, {Key? key}) => InkWell(
 Future<bool> confirmCancelCourier(BuildContext context) async {
   final yes = await showDialog<bool>(
     context: context,
-    builder: (c) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
+    builder: (c) => AppDirectionality(child: AlertDialog(
         title: Text('إلغاء طلب المندوب؟'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
