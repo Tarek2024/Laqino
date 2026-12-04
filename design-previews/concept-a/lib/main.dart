@@ -136,19 +136,12 @@ class _RootShellState extends State<RootShell> {
     }
     final page = qp['page'];
     if (page != null) {
-      if (qp['demo'] == '1') _cart.fillDemoOrder();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         switch (page) {
-          case 'restaurant':
-            Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => RestaurantPage(cart: _cart)));
           case 'cart':
             Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => CartPage(cart: _cart)));
-          case 'product':
-            Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => ProductPage(ad: marketAds[0])));
           // a6 deep links (dev only): delivery request screen
           // (?page=delivery&map=canvas forces the canvas map), the
           // drug-availability search (?page=drugsearch&q=بانادول)
@@ -162,10 +155,6 @@ class _RootShellState extends State<RootShell> {
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) =>
                     DrugSearchPage(initialQuery: qp['q'] ?? '')));
-          case 'storefront':
-            Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => PharmacyStorefrontPage(
-                    pharmacy: approvedPharmacies[0], cart: _cart)));
           // a7 deep link (dev only): region screen
           // (?page=region&gps=clear|ambiguous|unspecified|denied).
           case 'region':

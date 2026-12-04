@@ -448,7 +448,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
   // تقييم طلب السلة بعد التسليم — نفس تقييم الطلب العادي.
   int _stars = 5;
   final _rateComment = TextEditingController();
-  // قاومة الأجرة: العميل بيعدّل الأجرة المقترحة ويبعتها للمندوب.
+  // تعديل الأجرة: العميل بيعدّل الأجرة المقترحة ويبعتها للمندوب من تاني.
   bool _editFare = false;
   final _fareCtl = TextEditingController();
   // Server-side reply window (cart_stop_reply_minutes) is an admin-only
@@ -512,7 +512,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
               o.courierName != null
-                  ? trArgs('الكابتن {0} اقترح أجرة التوصيل', [o.courierName])
+                  ? trArgs('{0} اقترح أجرة التوصيل', [o.courierName])
                   : 'المندوب اقترح أجرة التوصيل',
               style: t(14, weight: FontWeight.w800)),
           const SizedBox(height: 6),
@@ -530,7 +530,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
             const SizedBox(height: 10),
           ],
           if (counterAmount != null) ...[
-            // بعت قاومة: الأجرة الأصلية لسه قدامه، والمندوب بيرد قبل ما الوقت يخلص.
+            // بعت أجرة معدّلة: الأجرة الأصلية لسه قدامه، والمندوب بيرد قبل ما الوقت يخلص.
             Container(
               key: const Key('cart_counter_waiting'),
               width: double.infinity,
@@ -550,7 +550,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                     const SizedBox(height: 4),
                     Text(
                         counterLeft <= 0
-                            ? 'خلص وقت القاومة — الأجرة الأصلية لسه قدامك'
+                            ? 'خلص وقت الرد — الأجرة الأصلية لسه قدامك'
                             : counterLeft < 60
                                 ? 'باقي أقل من دقيقة لرد المندوب'
                                 : trArgs('باقي {0} دقيقة لرد المندوب',

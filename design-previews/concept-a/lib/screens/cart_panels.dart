@@ -36,10 +36,10 @@ String cartItemsSummary(List items) => items
     .map((e) => '${e['qty']}× ${e['name'] ?? tr('صنف')}')
     .join(' + ');
 
-/// الوقت الباقي للمندوب عشان يرد على قاومة العميل (السيرفر بيسجّل expires_at).
+/// الوقت الباقي للمندوب عشان يرد على الأجرة المعدّلة (السيرفر بيسجّل expires_at).
 String _counterLeftLabel(int expiresAt) {
   final left = expiresAt - DateTime.now().millisecondsSinceEpoch ~/ 1000;
-  if (left <= 0) return 'خلص وقت القاومة';
+  if (left <= 0) return 'خلص وقت الرد على الأجرة';
   if (left < 60) return 'باقي أقل من دقيقة ترد';
   return trArgs('عندك {0} دقيقة ترد على العميل', [(left + 59) ~/ 60]);
 }
@@ -542,7 +542,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
             decoration: BoxDecoration(
                 color: AppColors.cream, borderRadius: BorderRadius.circular(10)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(trArgs('العميل قاوم على الأجرة: {0} ج', [counter['amount'] is num ? (counter['amount'] as num).round() : counter['amount']]), style: bodyBold),
+              Text(trArgs('العميل عدّل الأجرة إلى {0} ج', [counter['amount'] is num ? (counter['amount'] as num).round() : counter['amount']]), style: bodyBold),
               if ((counter['expires_at'] as num?) != null) ...[
                 const SizedBox(height: 2),
                 Text(
@@ -555,11 +555,11 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
               Row(children: [
                 Expanded(
                     child: _action('اقبل', AppColors.green,
-                        _busy ? null : () => _run(() async => live.client.cartCourierCounterRespond(id, true), 'قبلت قاومة العميل'))),
+                        _busy ? null : () => _run(() async => live.client.cartCourierCounterRespond(id, true), 'قبلت الأجرة الجديدة'))),
                 const SizedBox(width: 8),
                 Expanded(
                     child: _action('اعتذر', AppColors.red,
-                        _busy ? null : () => _run(() async => live.client.cartCourierCounterRespond(id, false), 'اعتذرت عن القاومة'))),
+                        _busy ? null : () => _run(() async => live.client.cartCourierCounterRespond(id, false), 'اعتذرت عن الطلب'))),
               ]),
             ]),
           ),

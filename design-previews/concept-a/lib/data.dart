@@ -211,13 +211,7 @@ class PharmacyProduct {
       {required this.storeCategory});
 }
 
-const pharmacyProductSections = [
-  'الكل',
-  'مسكنات',
-  'فيتامينات',
-  'عناية بالبشرة',
-  'أطفال',
-];
+const pharmacyProductSections = <String>[];
 
 /// a6 — Approved pharmacies (demo until the server exposes them).
 /// SWAP POINT: replace `approvedPharmacies` with the pharmacies
@@ -230,61 +224,13 @@ class Pharmacy {
   const Pharmacy(this.name, this.region, {this.open = true});
 }
 
-const approvedPharmacies = [
-  Pharmacy('صيدلية النور', 'مدينة نصر'),
-  Pharmacy('صيدلية الشفاء', 'الدقي'),
-  Pharmacy('صيدلية الحياة', 'المعادي'),
-  Pharmacy('صيدلية السلام', 'مصر الجديدة', open: false),
-];
+const approvedPharmacies = <Pharmacy>[];
 
 /// a6 — Storefront category taxonomy (fixed, Egyptian, no Gulf
 /// category). Each category is (name, icon).
-const pharmacyStoreCategories = [
-  ('فيتامينات ومكملات', Icons.medication_liquid_outlined),
-  ('العناية بالبشرة', Icons.spa_outlined),
-  ('الاسعافات الأولية', Icons.medical_services_outlined),
-  ('الأدوية', Icons.medication_outlined),
-  ('العناية بالطفل والأم', Icons.child_care_outlined),
-  ('مستحضرات التجميل', Icons.face_outlined),
-  ('المعدات والرعاية المنزلية', Icons.home_outlined),
-  ('اللياقة والنظام الغذائي', Icons.fitness_center_outlined),
-  ('تنظيم الأسرة', Icons.family_restroom_outlined),
-  ('العناية بالمرأة', Icons.woman_outlined),
-  ('نظر', Icons.visibility_outlined),
-  ('العناية الشخصية', Icons.person_outlined),
-];
+const pharmacyStoreCategories = <(String, IconData)>[];
 
-const pharmacyProducts = [
-  PharmacyProduct('بانادول إكسترا 24 قرص', 'مسكنات', 45, 'صيدلية النور',
-      Icons.medication_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
-      storeCategory: 'الأدوية'),
-  PharmacyProduct('بروفين 400 مجم 20 قرص', 'مسكنات', 38, 'صيدلية الشفاء',
-      Icons.medication_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
-      storeCategory: 'الأدوية'),
-  PharmacyProduct('كتافلام 50 مجم 20 قرص', 'مسكنات', 52, 'صيدلية الحياة',
-      Icons.medication_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
-      storeCategory: 'الأدوية'),
-  PharmacyProduct('فيتامين سي 1000 مجم 10 أقراص فوارة', 'فيتامينات', 65,
-      'صيدلية النور', Icons.medication_liquid_outlined, Color(0xFF00B15E),
-      Color(0xFF065F46),
-      storeCategory: 'فيتامينات ومكملات'),
-  PharmacyProduct('فيتامين د 5000 وحدة 30 كبسولة', 'فيتامينات', 120,
-      'صيدلية الشفاء', Icons.medication_liquid_outlined, Color(0xFF00B15E),
-      Color(0xFF065F46),
-      storeCategory: 'فيتامينات ومكملات'),
-  PharmacyProduct('كريم مرطب للبشرة 100 مل', 'عناية بالبشرة', 95,
-      'صيدلية الحياة', Icons.spa_outlined, Color(0xFFEC4899),
-      Color(0xFF9D174D),
-      storeCategory: 'العناية بالبشرة'),
-  PharmacyProduct('واقي شمس SPF 50+ 50 مل', 'عناية بالبشرة', 180,
-      'صيدلية النور', Icons.spa_outlined, Color(0xFFEC4899),
-      Color(0xFF9D174D),
-      storeCategory: 'العناية بالبشرة'),
-  PharmacyProduct('شراب خافض حرارة للأطفال 120 مل', 'أطفال', 42,
-      'صيدلية الشفاء', Icons.child_care_outlined, Color(0xFF7C3AED),
-      Color(0xFF4C1D95),
-      storeCategory: 'العناية بالطفل والأم'),
-];
+const pharmacyProducts = <PharmacyProduct>[];
 
 /// a6 — Drug availability search (demo until the server exposes
 /// stock). SWAP POINT: replace `drugAvailability` with the
@@ -303,33 +249,7 @@ class DrugAvailability {
   const DrugAvailability(this.drug, this.stocks);
 }
 
-const drugAvailability = [
-  DrugAvailability('بانادول', [
-    DrugStock('صيدلية النور', 'مدينة نصر', 45),
-    DrugStock('صيدلية الشفاء', 'الدقي', 48),
-    DrugStock('صيدلية الحياة', 'المعادي', 45),
-  ]),
-  DrugAvailability('أوجمنتين', [
-    DrugStock('صيدلية النور', 'مدينة نصر', 120),
-    DrugStock('صيدلية الحياة', 'المعادي', 125),
-  ]),
-  DrugAvailability('كونجستال', [
-    DrugStock('صيدلية الشفاء', 'الدقي', 28),
-    DrugStock('صيدلية النور', 'مدينة نصر', 30),
-  ]),
-  DrugAvailability('فيتامين سي', [
-    DrugStock('صيدلية النور', 'مدينة نصر', 65),
-    DrugStock('صيدلية الشفاء', 'الدقي', 68),
-    DrugStock('صيدلية الحياة', 'المعادي', 65),
-  ]),
-  DrugAvailability('ريفوا', [
-    DrugStock('صيدلية الحياة', 'المعادي', 18),
-  ]),
-  DrugAvailability('فلاجيل', [
-    DrugStock('صيدلية الشفاء', 'الدقي', 35),
-    DrugStock('صيدلية النور', 'مدينة نصر', 35),
-  ]),
-];
+const drugAvailability = <DrugAvailability>[];
 
 /// Substring search over the demo drug index (Arabic, case-insensitive
 /// for the Latin letters that may appear in a typed name).
@@ -355,14 +275,7 @@ class Lab {
       this.region);
 }
 
-const labs = [
-  Lab('معمل المختبر', 'تحاليل دم • سكر • كوليسترول • وظائف كبد', true, 150,
-      'مدينة نصر'),
-  Lab('معمل ألفا', 'تحاليل دم • هرمونات • فيتامين د', true, 180,
-      'مصر الجديدة'),
-  Lab('معمل النيل', 'تحاليل بول • مزرعة • سكر تراكمي', false, 120, 'الدقي'),
-  Lab('معمل الشفاء', 'تحاليل دم • سيولة • وظائف كلى', true, 140, 'المعادي'),
-];
+const labs = <Lab>[];
 
 /// a6 (map centring) — approximate centres of the demo regions
 /// (latitude, longitude). The delivery map opens on the centre of
@@ -514,28 +427,7 @@ class Region {
 /// a7 — Demo region tree (same shape as the API: id / name /
 /// parent_id / level). Level-2 children exist only under مدينة نصر,
 /// to demonstrate the third level; every other level-1 node is a leaf.
-const demoRegions = [
-  Region(1, 'القاهرة', level: 0, hasChildren: true),
-  Region(11, 'مدينة نصر', parentId: 1, level: 1, hasChildren: true),
-  Region(111, 'الحي الثامن', parentId: 11, level: 2),
-  Region(112, 'الحي العاشر', parentId: 11, level: 2),
-  Region(113, 'زهراء مدينة نصر', parentId: 11, level: 2),
-  Region(12, 'مصر الجديدة', parentId: 1, level: 1),
-  Region(13, 'المعادي', parentId: 1, level: 1),
-  Region(14, 'عين شمس', parentId: 1, level: 1),
-  Region(15, 'حلوان', parentId: 1, level: 1),
-  Region(2, 'الجيزة', level: 0, hasChildren: true),
-  Region(21, 'الدقي', parentId: 2, level: 1),
-  Region(22, 'المهندسين', parentId: 2, level: 1),
-  Region(23, 'فيصل', parentId: 2, level: 1),
-  Region(24, 'الهرم', parentId: 2, level: 1),
-  Region(25, '6 أكتوبر', parentId: 2, level: 1),
-  Region(3, 'كفر الشيخ', level: 0, hasChildren: true),
-  Region(31, 'مركز الرياض', parentId: 3, level: 1),
-  Region(32, 'كفر الشيخ', parentId: 3, level: 1),
-  Region(33, 'دسوق', parentId: 3, level: 1),
-  Region(34, 'فوه', parentId: 3, level: 1),
-];
+const demoRegions = <Region>[];
 
 final Map<int, Region> demoRegionById = {
   for (final r in demoRegions) r.id: r,
@@ -579,27 +471,17 @@ abstract final class DemoOrder {
 
   /// Demo journey cart lines — the exact lines CartModel.fillDemoOrder
   /// loads. (name, desc, price, qty, shop, photo)
-  static const demoLines = [
-    ('مارجريتا (وسط + جبنة زيادة)', 'بيتزا كينج • وسط 30 سم', 110, 1,
-        'بيتزا كينج', 'assets/img/pizza.jpg'),
-    ('فطير مشكل', 'بيتزا كينج • فطير', 40, 2, 'بيتزا كينج',
-        'assets/img/pizza3.jpg'),
-    ('كباب مشكل', 'كبابجي الحاتي • مشويات', 160, 1, 'كبابجي الحاتي',
-        'assets/img/bbq.jpg'),
-  ];
+  static const demoLines = <(String, String, int, int, String, String)>[];
 
   /// Per-shop statuses for the demo journey — the cart model and the
   /// tracking page both read this map.
-  static const demoShopStatuses = {
-    'بيتزا كينج': OrderStatus.accepted,
-    'كبابجي الحاتي': OrderStatus.rejected,
-  };
+  static const demoShopStatuses = <String, OrderStatus>{};
 
   /// Minutes each demo shop took to reply.
-  static const demoReplyMinutes = {'بيتزا كينج': 10};
+  static const demoReplyMinutes = <String, int>{};
 
   /// Per-shop product totals for the static tracking summary.
-  static const demoShopTotals = {'بيتزا كينج': 190, 'كبابجي الحاتي': 160};
+  static const demoShopTotals = <String, int>{};
 }
 
 const pizzaKing = Restaurant('بيتزا كينج', 'بيتزا • فطير • فراخ', 'مدينة نصر',
@@ -607,140 +489,24 @@ const pizzaKing = Restaurant('بيتزا كينج', 'بيتزا • فطير •
     Color(0xFFFF6B00), Color(0xFFC2410C),
     coverImage: 'assets/img/pizza.jpg');
 
-List<Restaurant> restaurants = [
-  pizzaKing,
-  Restaurant('كبابجي الحاتي', 'مشويات • كباب', 'مدينة نصر',
-      'شارع مصطفى النحاس', 24, Icons.restaurant_outlined,
-      Color(0xFF7C3AED), Color(0xFF4C1D95),
-      coverImage: 'assets/img/bbq.jpg'),
-  Restaurant('برجر هاوس', 'برجر • بطاطس', 'مصر الجديدة', 'شارع روكسي', 32,
-      Icons.fastfood_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
-      coverImage: 'assets/img/burger.jpg'),
-  Restaurant('فطاطري النيل', 'فطير • حلويات', 'الدقي', 'شارع التحرير', 18,
-      Icons.cake_outlined, Color(0xFFEC4899), Color(0xFF9D174D),
-      open: false, coverImage: 'assets/img/dessert.jpg'),
-  Restaurant('شاورما زمان', 'شاورما • سوري', 'المعادي', 'شارع 9', 27,
-      Icons.kebab_dining_outlined, Color(0xFF00B15E), Color(0xFF065F46),
-      coverImage: 'assets/img/sandwich.jpg'),
-];
+List<Restaurant> restaurants = <Restaurant>[];
 
-const pizzaMenu = [
-  MenuItem('مارجريتا', 'صلصة طماطم • موزاريلا • ريحان', 105,
-      Icons.local_pizza_outlined, Color(0xFFFF6B00), Color(0xFFC2410C),
-      images: ['assets/img/pizza.jpg']),
-  MenuItem('سوبر سوبريم', 'بيبروني • فلفل • زيتون • مشروم', 140,
-      Icons.local_pizza_outlined, Color(0xFF7C3AED), Color(0xFF4C1D95),
-      images: ['assets/img/pizza2.jpg']),
-  MenuItem('تشيكن باربكيو', 'فراخ مشوية • صوص باربكيو • بصل', 120,
-      Icons.local_pizza_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1),
-      images: ['assets/img/bbq.jpg']),
-  MenuItem('فطير مشكل', 'جبنة • سجق • طماطم • فلفل', 40,
-      Icons.cake_outlined, Color(0xFFEC4899), Color(0xFF9D174D),
-      images: ['assets/img/pizza3.jpg']),
-  MenuItem('زنجر', 'فراخ مقرمشة • صوص حار • خس', 115,
-      Icons.fastfood_outlined, Color(0xFFEAB308), Color(0xFF92400E),
-      images: ['assets/img/burger.jpg']),
-  MenuItem('كريسبي', 'فراخ كريسبي • جبنة • مايونيز', 115,
-      Icons.fastfood_outlined, Color(0xFF00B15E), Color(0xFF065F46),
-      images: ['assets/img/crispy.jpg']),
-];
+const pizzaMenu = <MenuItem>[];
 
 /// Market chips (live mode replaces them with the server's souq categories).
 List<String> marketChips = ['الكل', 'سيارات', 'ملابس', 'موبايلات', 'أثاث', 'عقارات'];
 
-List<MarketAd> marketAds = [
-  // a15 demo values: Honda is chat-only (its number stays hidden);
-  // عباية بيتي shows the number (both); فستان سهرة is phone-only;
-  // العباية السوداء is anonymous; الآيفون is unavailable.
-  MarketAd('هوندا سيتي 2016', 'سيارات', 615000, 'مدينة نصر',
-      Icons.directions_car_outlined, Color(0xFF0C1A30), Color(0xFF1D3A6E),
-      photo: 'assets/img/ad-honda-city.jpg',
-      phone: '01011112222',
-      contactMethod: ContactMethod.chat,
-      featured: true),
-  MarketAd('عباية بيتي', 'ملابس', 1500, 'مصر الجديدة', Icons.checkroom_outlined,
-      Color(0xFFEC4899), Color(0xFF9D174D),
-      badge: 'جديد',
-      photo: 'assets/img/ad-abaya-home.jpg',
-      phone: '01012345678',
-      contactMethod: ContactMethod.both,
-      featured: true),
-  MarketAd('فستان سهرة', 'ملابس', 350, 'المعادي', Icons.checkroom_outlined,
-      Color(0xFF7C3AED), Color(0xFF4C1D95),
-      photo: 'assets/img/ad-evening-dress.jpg',
-      phone: '01098765432',
-      contactMethod: ContactMethod.phone),
-  MarketAd('عباية سوداء مطرزة', 'ملابس', 800, 'الدقي', Icons.checkroom_outlined,
-      Color(0xFF0EA5E9), Color(0xFF0369A1),
-      photo: 'assets/img/ad-abaya-black.jpg', anonymous: true),
-  MarketAd('آيفون 13 - 128GB', 'موبايلات', 18500, 'مدينة نصر',
-      Icons.smartphone_outlined, Color(0xFF1B2433), Color(0xFF475569),
-      photo: 'assets/img/ad-iphone.jpg', available: false),
-  MarketAd('كنبة 3 مقاعد', 'أثاث', 4200, 'مصر الجديدة', Icons.weekend_outlined,
-      Color(0xFFB45309), Color(0xFF78350F),
-      photo: 'assets/img/ad-sofa.jpg'),
-  MarketAd('شقة 90م - إيجار', 'عقارات', 8500, 'المعادي', Icons.apartment_outlined,
-      Color(0xFF00B15E), Color(0xFF065F46),
-      photo: 'assets/img/ad-apartment.jpg',
-      featured: true),
-  MarketAd('غسالة أوتوماتيك', 'أجهزة', 6800, 'الدقي', Icons.local_laundry_service_outlined,
-      Color(0xFF0284C7), Color(0xFF0C4A6E),
-      photo: 'assets/img/ad-washer.jpg'),
-];
+List<MarketAd> marketAds = <MarketAd>[];
 
-const marketShops = [
-  Shop('سوبر ماركت أولاد رجب', 'سوبر ماركت', 'مدينة نصر', 'شارع عباس العقاد',
-      120, Icons.shopping_basket_outlined, Color(0xFF00B15E),
-      Color(0xFF065F46)),
-  Shop('مخبز الفرن الذهبي', 'مخبوزات', 'مصر الجديدة', 'شارع روكسي', 45,
-      Icons.bakery_dining_outlined, Color(0xFFB45309), Color(0xFF78350F)),
-  Shop('صيدلية النور', 'صيدلية', 'الدقي', 'شارع التحرير', 300,
-      Icons.local_pharmacy_outlined, Color(0xFF0EA5E9), Color(0xFF0369A1)),
-  Shop('تك ستور للموبايلات', 'موبايلات', 'المعادي', 'شارع 9', 85,
-      Icons.smartphone_outlined, Color(0xFF1B2433), Color(0xFF475569)),
-  Shop('مطعم كبابجي الأصيل', 'مطاعم', 'مدينة نصر', 'شارع مكرم عبيد', 60,
-      Icons.restaurant_outlined, Color(0xFF7C3AED), Color(0xFF4C1D95)),
-  Shop('كافيه روسترو', 'مقاهي', 'مصر الجديدة', 'شارع الكوربة', 25,
-      Icons.local_cafe_outlined, Color(0xFFB45309), Color(0xFF78350F),
-      open: false),
-];
+const marketShops = <Shop>[];
 
-const pharmacyOffers = [
-  PharmacyOffer('صيدلية النور', 'شارع الجلاء', 4.8, 320, 'توصيل 30 د',
-      distance: '1.2 كم'),
-  PharmacyOffer('صيدلية الشفاء', 'شارع التحرير', 4.6, 310, 'توصيل 25 د',
-      distance: '0.8 كم'),
-  PharmacyOffer('صيدلية الحياة', 'حي الجامعة', 4.9, 335, 'توصيل 40 د',
-      distance: '2.1 كم'),
-];
+const pharmacyOffers = <PharmacyOffer>[];
 
-const doctors = [
-  Doctor('د. أحمد سامي', 'باطنة - استشاري', 'عيادة النور - شارع الجلاء', 4.9, 200,
-      available: true, avatar: 'assets/img/avatar-doctor-ahmed.png'),
-  Doctor('د. سارة محمد', 'أطفال وحديثي الولادة', 'مركز الشفاء الطبي', 4.8, 120,
-      available: false, avatar: 'assets/img/avatar-doctor-sara.png'),
-  Doctor('د. عمر خالد', 'عظام ومفاصل', 'عيادة السلام', 4.7, 180,
-      available: true, avatar: 'assets/img/avatar-doctor-omar.png'),
-  Doctor('د. منى علي', 'جلدية وتجميل', 'مركز الحياة', 4.9, 200,
-      available: false, avatar: 'assets/img/avatar-doctor-mona.png'),
-];
+const doctors = <Doctor>[];
 
-const notifications = [
-  ('تم توصيل طلبك', 'طلبك من بيتزا كينج وصل بالسلامة. بالهنا والشفا!', '2 س', Icons.check_circle_outlined, Color(0xFF00B15E)),
-  ('مطعم جديد: كبابجي الحاتي', 'مشويات وكباب — مدينة نصر.', '5 س', Icons.local_offer_outlined, Color(0xFFFF6B00)),
-  ('روشتتك جاهزة', 'صيدلية النور ردت على روشتتك بعرض 320 ج. اختار العرض المناسب.', '1 ي', Icons.local_pharmacy_outlined, Color(0xFF0EA5E9)),
-  ('دليفري في الطريق', 'الكابتن أحمد استلم طلبك وهو في الطريق ليك دلوقتي.', '1 ي', Icons.delivery_dining_outlined, Color(0xFF7C3AED)),
-];
+const notifications = <(String, String, String, IconData, Color)>[];
 
-const categories = [
-  ('مطاعم', Icons.restaurant_outlined, Color(0xFFFF6B00)),
-  ('ماركت', Icons.shopping_basket_outlined, Color(0xFF00B15E)),
-  ('صيدلية', Icons.local_pharmacy_outlined, Color(0xFF0EA5E9)),
-  ('خضار', Icons.eco_outlined, Color(0xFF65A30D)),
-  ('حلويات', Icons.cake_outlined, Color(0xFFEC4899)),
-  ('مشروبات', Icons.local_cafe_outlined, Color(0xFFB45309)),
-  ('مخبوزات', Icons.bakery_dining_outlined, Color(0xFF7C3AED)),
-];
+const categories = <(String, IconData, Color)>[];
 
 /// a15 — in-app buyer↔seller chat (demo only, replaces WhatsApp).
 /// No network anywhere: the store is in-memory; sending a message
@@ -1088,92 +854,7 @@ class ChatStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  static List<ChatThread> _demoThreads() => [
-        ChatThread(
-          id: 'هوندا سيتي 2016',
-          listingTitle: 'هوندا سيتي 2016',
-          listingPrice: 615000,
-          listingPhoto: 'assets/img/ad-honda-city.jpg',
-          sellerName: 'أحمد م.',
-          unread: 2,
-          messages: [
-            const ChatMessage('h1', 'أهلًا، العربية لسه متاحة',
-                mine: false, time: '10:02 ص'),
-            const ChatMessage('h2', 'تمام، ممكن أشوفها النهاردة؟',
-                mine: true, time: '10:05 ص'),
-            const ChatMessage('h3', 'أيوه، المعاينة في مدينة نصر بعد العصر',
-                mine: false, time: '10:20 ص'),
-            const ChatMessage('h4', 'والسعر قابل للتفاوض البسيط',
-                mine: false, time: '10:21 ص'),
-          ],
-        ),
-        ChatThread(
-          id: 'عباية بيتي',
-          listingTitle: 'عباية بيتي',
-          listingPrice: 1500,
-          listingPhoto: 'assets/img/ad-abaya-home.jpg',
-          sellerName: 'سارة ع.',
-          unread: 1,
-          messages: [
-            const ChatMessage('a1', 'العباية لسه متاحة؟',
-                mine: true, time: 'أمس 8:10 م'),
-            const ChatMessage('a2', 'أيوه متاحة، المقاس M',
-                mine: false, time: 'أمس 8:12 م'),
-            const ChatMessage('a3', '',
-                image: 'assets/img/ad-abaya-home.jpg',
-                mine: false,
-                time: 'أمس 8:13 م'),
-          ],
-        ),
-        ChatThread(
-          id: 'فستان سهرة',
-          listingTitle: 'فستان سهرة',
-          listingPrice: 350,
-          listingPhoto: 'assets/img/ad-evening-dress.jpg',
-          sellerName: 'محمد س.',
-          blocked: true,
-          messages: [
-            const ChatMessage('f1', 'الفستان لسه موجود؟',
-                mine: true, time: 'أمس 6:00 م'),
-            const ChatMessage('f2', 'موجود، بس السعر نهائي',
-                mine: false, time: 'أمس 6:05 م'),
-            const ChatMessage('f3', 'تمام، هكلمك بكرة',
-                mine: true, time: 'أمس 6:10 م'),
-          ],
-        ),
-        ChatThread(
-          id: 'عباية سوداء مطرزة',
-          listingTitle: 'عباية سوداء مطرزة',
-          listingPrice: 800,
-          listingPhoto: 'assets/img/ad-abaya-black.jpg',
-          sellerName: 'بائع',
-          anonymousSeller: true,
-          messages: [
-            const ChatMessage('b1', 'أهلًا، العباية مقاس L',
-                mine: false, time: 'أمس 2:30 م'),
-            const ChatMessage('b2', 'ممكن صورة أوضح للتطريز؟',
-                mine: true, time: 'أمس 2:35 م'),
-            const ChatMessage('b3', 'حاضر، هبعتها دلوقتي',
-                mine: false, time: 'أمس 2:40 م'),
-          ],
-        ),
-        ChatThread(
-          id: 'آيفون 13 - 128GB',
-          listingTitle: 'آيفون 13 - 128GB',
-          listingPrice: 18500,
-          listingPhoto: 'assets/img/ad-iphone.jpg',
-          sellerName: 'كريم ح.',
-          listingAvailable: false,
-          messages: [
-            const ChatMessage('i1', 'الآيفون لسه متاح؟',
-                mine: true, time: 'أول أمس 11:00 ص'),
-            const ChatMessage('i2', 'أيوه، البطارية 92%',
-                mine: false, time: 'أول أمس 11:05 ص'),
-            const ChatMessage('i3', 'تمام، هتواصل معاك',
-                mine: true, time: 'أول أمس 11:10 ص'),
-          ],
-        ),
-      ];
+  static List<ChatThread> _demoThreads() => <ChatThread>[];
 }
 
 /// a15 — the single in-memory chat store (demo only).

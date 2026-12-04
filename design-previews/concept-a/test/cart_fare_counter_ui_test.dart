@@ -156,7 +156,7 @@ void main() {
     await t.pumpWidget(app(const Scaffold(body: CourierCartPanel(mine: true))));
     await flush(t);
 
-    expect(find.text('العميل قاوم على الأجرة: 25 ج'), findsOneWidget);
+    expect(find.text('العميل عدّل الأجرة إلى 25 ج'), findsOneWidget);
     expect(find.byKey(const Key('cart_counter_left')), findsOneWidget);
     expect(find.textContaining('دقيقة'), findsWidgets);
 

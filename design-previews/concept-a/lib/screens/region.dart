@@ -176,7 +176,8 @@ class _RegionScreenState extends State<RegionScreen> {
         _phase = _Phase.gps;
         switch (widget.gpsDemo) {
           case GpsDemo.clear:
-            _gpsRegion = demoRegionById[11]; // مدينة نصر — القاهرة
+            // الديمو الإقليمي اتشال من التطبيق: مفيش منطقة وهمية نعرضها.
+            _gpsUnspecified = true;
           case GpsDemo.ambiguous:
             _gpsAmbiguous = true;
           case GpsDemo.unspecified:
