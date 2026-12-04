@@ -489,6 +489,36 @@ class LaqinoApi {
     return _call('GET', '/medical/pharmacies$qs').then((r) => r as List);
   }
 
+  // ---- الصيدلية للعميل (main: products.py / product_orders.py)
+  /// صفحة صيدلية: بياناتها + عروضها المنشورة.
+  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async =>
+      (await _call('GET', '/medical/pharmacies/$id?limit=$limit&offset=$offset')) as Map;
+  /// أقسام المنتجات الطبية مع عدد المنتجات.
+  Future<List> productCategories({int? regionId}) async =>
+      (await _call('GET', '/medical/product-categories${regionId != null ? '?region_id=$regionId' : ''}')) as List;
+  /// بحث/تصفح المنتجات المنشورة (كل الصيدليات أو صيدلية واحدة).
+  Future<Map> medicalProducts({String q = '', int? categoryId, int? regionId, int limit = 20, int offset = 0}) async {
+    final qs = <String, String>{
+      if (q.isNotEmpty) 'q': q,
+      if (categoryId != null) 'category_id': '$categoryId',
+      if (regionId != null) 'region_id': '$regionId',
+      'limit': '$limit',
+      'offset': '$offset',
+    };
+    return (await _call('GET', '/medical/products?${Uri(queryParameters: qs).query}')) as Map;
+  }
+  String productImageUrl(int offerId, int fileId) => '$base/api/medical/products/$offerId/images/$fileId';
+  /// طلب منتجات من صيدلية (توصيل): [{offer_id, qty}] + عنوان التسليم.
+  Future<Map> orderFromPharmacy(int providerId, {required List<Map<String, dynamic>> items, required String dropoffText, String? note, String? requestKey}) =>
+      _call('POST', '/medical/pharmacies/$providerId/order', {
+        'items': items,
+        'dropoff_text': dropoffText,
+        if (note != null && note.isNotEmpty) 'note': note,
+        if (requestKey != null) 'request_key': requestKey,
+      }).then((r) => r as Map);
+  Future<List> myProductOrders() async => (await _call('GET', '/my/product-orders')) as List;
+  Future<void> cancelProductOrder(int id) => _call('POST', '/my/product-orders/$id/cancel', {});
+
   Future<List> ownerShops() async {
     final r = await _call('GET', '/owner/shops');
     return r is Map ? (r['items'] as List? ?? const []) : (r as List? ?? const []);

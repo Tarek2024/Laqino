@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'pharmacy_live.dart';
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
@@ -28,7 +29,7 @@ class MedTopSections extends StatelessWidget {
 
   /// One nearby-pharmacy record for the strip (live server list or the
   /// demo approved list). Server fields only: name, address, open flag.
-  List<({String name, String addr, bool open, Pharmacy? ph})> _stripItems() {
+  List<({String name, String addr, bool open, Pharmacy? ph, int id})> _stripItems() {
     if (live.active) {
       return [
         for (final p in live.nearbyPharmacies)
@@ -36,13 +37,14 @@ class MedTopSections extends StatelessWidget {
             name: '${p['name_ar'] ?? ''}',
             addr: '${p['region_name'] ?? ''}',
             open: p['is_open'] == true,
-            ph: null
+            ph: null,
+            id: (p['id'] as num?)?.toInt() ?? 0
           )
       ];
     }
     return [
       for (final a in approvedPharmacies)
-        (name: a.name, addr: a.region, open: a.open, ph: a)
+        (name: a.name, addr: a.region, open: a.open, ph: a, id: 0)
     ];
   }
 
@@ -235,6 +237,25 @@ class MedTopSections extends StatelessWidget {
             );
           },
         ),
+        // متصل: طلبات المنتجات من الصيدليات (main: /api/my/product-orders)
+        if (live.active)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('my_product_orders_btn'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const MyProductOrdersPage())),
+                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                label: const Text('طلباتي من الصيدليات'),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.line),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          ),
         // Doctors / labs: two compact cards side by side.
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -274,12 +295,18 @@ class MedTopSections extends StatelessWidget {
   }
 
   Widget _chip(BuildContext context,
-          ({String name, String addr, bool open, Pharmacy? ph}) it) =>
+          ({String name, String addr, bool open, Pharmacy? ph, int id}) it) =>
       PharmacyChip(
           name: it.name,
           addr: it.addr,
           open: it.open,
-          onTap: it.ph == null ? null : () => _openStorefront(context, it.ph!));
+          // متصل: صفحة الصيدلية الحقيقية من السيرفر (عروضها + الطلب منها).
+          onTap: it.id > 0
+              ? () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => LivePharmacyPage(pharmacyId: it.id, name: it.name)))
+              : it.ph == null
+                  ? null
+                  : () => _openStorefront(context, it.ph!));
 }
 
 /// Nearby pharmacy card (spec: width 124, white, border line, radius 16,
@@ -351,7 +378,7 @@ class PharmacyChip extends StatelessWidget {
 }
 
 class AllPharmaciesPage extends StatelessWidget {
-  final List<({String name, String addr, bool open, Pharmacy? ph})> items;
+  final List<({String name, String addr, bool open, Pharmacy? ph, int id})> items;
   const AllPharmaciesPage({required this.items});
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -368,7 +395,13 @@ class AllPharmaciesPage extends StatelessWidget {
                     SizedBox(
                         height: 150,
                         child: PharmacyChip(
-                            name: it.name, addr: it.addr, open: it.open)),
+                            name: it.name,
+                            addr: it.addr,
+                            open: it.open,
+                            onTap: it.id > 0
+                                ? () => Navigator.of(context).push(MaterialPageRoute(
+                                    builder: (_) => LivePharmacyPage(pharmacyId: it.id, name: it.name)))
+                                : null)),
                 ]),
               ]),
       );

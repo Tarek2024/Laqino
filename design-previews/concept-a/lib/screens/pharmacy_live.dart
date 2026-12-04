@@ -1,0 +1,292 @@
+import 'package:flutter/material.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../live.dart';
+import '../page.dart';
+import '../theme.dart';
+
+String _errText(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+
+/// صفحة صيدلية حقيقية (main: GET /api/medical/pharmacies/<id>) — عروضها المنشورة،
+/// والطلب منها (POST /medical/pharmacies/<id>/order) مع عنوان التسليم.
+class LivePharmacyPage extends StatefulWidget {
+  final int pharmacyId;
+  final String name;
+  const LivePharmacyPage({super.key, required this.pharmacyId, required this.name});
+  @override
+  State<LivePharmacyPage> createState() => _LivePharmacyPageState();
+}
+
+class _LivePharmacyPageState extends State<LivePharmacyPage> {
+  final _search = TextEditingController();
+  Map? _ph;
+  List _items = [];
+  bool _loading = true;
+  String? _error;
+  final Map<int, int> _qty = {}; // offer id -> qty
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final p = await live.client.pharmacyPage(widget.pharmacyId);
+      if (!mounted) return;
+      setState(() {
+        _ph = p;
+        _items = (p['items'] as List?) ?? const [];
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _loading = false; _error = _errText(e); });
+    }
+  }
+
+  int get _total => _qty.entries.fold(0, (s, e) {
+        final it = _items.whereType<Map>().firstWhere((x) => (x['id'] as num?)?.toInt() == e.key,
+            orElse: () => const {});
+        final price = ((it['price'] as num?) ?? 0);
+        return s + (price * e.value).round();
+      });
+
+  Future<void> _order() async {
+    final lines = [
+      for (final e in _qty.entries)
+        if (e.value > 0) {'offer_id': e.key, 'qty': e.value}
+    ];
+    if (lines.isEmpty) return;
+    final addr = TextEditingController();
+    final note = TextEditingController();
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('عنوان التسليم', style: titleSm),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('pharmacy_dropoff'),
+                controller: addr,
+                style: t(14, weight: FontWeight.w700),
+                decoration: const InputDecoration(hintText: 'الشارع، رقم العمارة، علامة مميزة'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: note,
+                style: t(14, weight: FontWeight.w700),
+                decoration: const InputDecoration(hintText: 'ملاحظة للصيدلية (اختياري)'),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const Key('pharmacy_order_send'),
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: Text('اطلب · $_total ج', style: t(14, weight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final r = await live.client.orderFromPharmacy(widget.pharmacyId,
+          items: lines,
+          dropoffText: addr.text.trim(),
+          note: note.text.trim(),
+          requestKey: 'ph-${DateTime.now().microsecondsSinceEpoch}');
+      if (!mounted) return;
+      setState(() => _qty.clear());
+      showAppSnack(context, 'الطلب اتسجل (رقم ${r['id']}) — الصيدلية هترد');
+    } catch (e) {
+      if (mounted) showAppSnack(context, _errText(e));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _search.text.trim();
+    final items = _items.whereType<Map>().where((x) => q.isEmpty || '${x['title'] ?? ''}'.contains(q)).toList();
+    return PageScaffold(
+      child: Column(children: [
+        PageHeader(title: '${_ph?['name_ar'] ?? widget.name}', subtitle: '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}'),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator(color: AppColors.orange))
+              : _error != null
+                  ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_error!, style: caption)))
+                  : ListView(padding: const EdgeInsets.all(16), children: [
+                      TextField(
+                        controller: _search,
+                        style: t(14, weight: FontWeight.w700),
+                        decoration: const InputDecoration(hintText: 'دوّر على منتج في الصيدلية'),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      const SizedBox(height: 12),
+                      if (items.isEmpty)
+                        AppCard(child: Text('مفيش منتجات منشورة للصيدلية دي دلوقتي', style: caption))
+                      else
+                        for (final x in items) ...[
+                          AppCard(
+                            child: Row(children: [
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text('${x['title'] ?? ''}', style: bodyBold),
+                                  if ('${x['brand'] ?? ''}'.isNotEmpty) Text('${x['brand']}', style: caption),
+                                  priceText(((x['price'] as num?) ?? 0).round(), size: 15, color: AppColors.orange),
+                                ]),
+                              ),
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                IconButton(
+                                  icon: const Icon(Icons.remove_circle_outline, color: AppColors.orange),
+                                  onPressed: () => setState(() {
+                                    final id = (x['id'] as num).toInt();
+                                    final v = (_qty[id] ?? 0) - 1;
+                                    v <= 0 ? _qty.remove(id) : _qty[id] = v;
+                                  }),
+                                ),
+                                Text('${_qty[(x['id'] as num).toInt()] ?? 0}', style: t(14, weight: FontWeight.w800)),
+                                IconButton(
+                                  icon: const Icon(Icons.add_circle_outline, color: AppColors.orange),
+                                  onPressed: () => setState(() {
+                                    final id = (x['id'] as num).toInt();
+                                    _qty[id] = (_qty[id] ?? 0) + 1;
+                                  }),
+                                ),
+                              ]),
+                            ]),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                    ]),
+        ),
+        if (_qty.isNotEmpty)
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const Key('pharmacy_order_btn'),
+                  onPressed: _busy ? null : _order,
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
+                  child: Text(_busy ? 'بنبعت...' : 'اطلب من الصيدلية · $_total ج',
+                      style: t(14, weight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// «طلباتي من الصيدليات» (main: GET /api/my/product-orders + إلغاء قبل القبول).
+class MyProductOrdersPage extends StatefulWidget {
+  const MyProductOrdersPage({super.key});
+  @override
+  State<MyProductOrdersPage> createState() => _MyProductOrdersPageState();
+}
+
+class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
+  List _items = [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await live.client.myProductOrders();
+      if (!mounted) return;
+      setState(() { _items = r; _loading = false; _error = null; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _loading = false; _error = _errText(e); });
+    }
+  }
+
+  static const _labels = {
+    'new': 'بانتظار رد الصيدلية',
+    'accepted': 'الصيدلية قبلت',
+    'ready': 'جاهز للتوصيل',
+    'rejected': 'مرفوض',
+    'cancelled': 'ملغي',
+    'delivering': 'في التوصيل',
+    'completed': 'اتسلّم',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return PageScaffold(
+      child: Column(children: [
+        const PageHeader(title: 'طلباتي من الصيدليات', subtitle: 'طلبات المنتجات اللي بعتها للصيدليات'),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator(color: AppColors.orange))
+              : _error != null
+                  ? Center(child: Text(_error!, style: caption))
+                  : _items.isEmpty
+                      ? Center(child: Text('مفيش طلبات من صيدليات لسه', style: caption))
+                      : ListView(padding: const EdgeInsets.all(16), children: [
+                          for (final o in _items.whereType<Map>()) ...[
+                            AppCard(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Row(children: [
+                                  Expanded(child: Text('طلب #${o['id']}', style: bodyBold)),
+                                  Text(_labels['${o['status']}'] ?? '${o['status']}', style: caption),
+                                ]),
+                                const SizedBox(height: 4),
+                                Text('${o['pharmacy'] ?? ''} • ${((o['items_total'] as num?) ?? 0).round()} ج', style: caption),
+                                if ('${o['status']}' == 'new')
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: TextButton(
+                                      onPressed: () async {
+                                        try {
+                                          await live.client.cancelProductOrder((o['id'] as num).toInt());
+                                        } catch (e) {
+                                          if (context.mounted) showAppSnack(context, _errText(e));
+                                        }
+                                        _load();
+                                      },
+                                      child: Text('إلغاء الطلب', style: t(12, weight: FontWeight.w800, color: AppColors.red)),
+                                    ),
+                                  ),
+                              ]),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ]),
+        ),
+      ]),
+    );
+  }
+}
