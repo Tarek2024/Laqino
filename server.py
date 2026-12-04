@@ -1856,7 +1856,11 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin"); d = self.body()
                 if "products" in d and not isinstance(d.get("products"), bool): raise E(400, "قيمة غير صالحة")
                 if "labs" in d and not isinstance(d.get("labs"), bool): raise E(400, "قيمة غير صالحة")
-                if "products" not in d and "labs" not in d: raise E(400, "لا يوجد ما يُحفظ")
+                if "products_global_list" in d and not isinstance(d.get("products_global_list"), bool): raise E(400, "قيمة غير صالحة")
+                if "products" not in d and "labs" not in d and "products_global_list" not in d: raise E(400, "لا يوجد ما يُحفظ")
+                if "products_global_list" in d:
+                    c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("products_global_list", "1" if d["products_global_list"] else "0"))
+                    audit(c, u["id"], "settings.products_global_list", None, {"products_global_list": d["products_global_list"]})
                 if "products" in d:
                     c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("products_enabled", "1" if d["products"] else "0"))
                     audit(c, u["id"], "settings.products_enabled", None, {"products": d["products"]})
@@ -1864,7 +1868,7 @@ class H(BaseHTTPRequestHandler):
                     c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("labs_enabled", "1" if d["labs"] else "0"))
                     audit(c, u["id"], "settings.labs_enabled", None, {"labs": d["labs"]})
                 c.commit(); r = c.execute("SELECT value FROM settings WHERE key='labs_enabled'").fetchone()
-                return self.send(200, {"products": bool(c.execute("SELECT 1 FROM settings WHERE key='products_enabled' AND value='1'").fetchone()), "labs": True if r is None else str(r[0]) == "1"})
+                return self.send(200, {"products": bool(c.execute("SELECT 1 FROM settings WHERE key='products_enabled' AND value='1'").fetchone()), "labs": True if r is None else str(r[0]) == "1", "products_global_list": bool(c.execute("SELECT 1 FROM settings WHERE key='products_global_list' AND value='1'").fetchone())})
 
             if path == "/api/home-campaigns" and method == "GET":
                 today = home_campaign_today().isoformat()

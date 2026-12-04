@@ -26,6 +26,7 @@ call("POST", "/providers/apply", {"name_ar": "صيدلية بعيدة", "region_
 ok("products are hidden from customers by default (launch state)", call("GET", "/features")[1] == {"products": False, "labs": True} and call("GET", "/medical/products")[1] == {"items": [], "total": 0})
 ok("features endpoint is admin-only and validates input", call("POST", "/admin/features", {"products": True}, cust)[0] == 403 and call("POST", "/admin/features", {"products": "yes"}, at)[0] == 400)
 ok("admin turns products on", call("POST", "/admin/features", {"products": True}, at)[1].get("products") is True and call("GET", "/features")[1] == {"products": True, "labs": True})
+call("POST", "/admin/features", {"products_global_list": True}, at)  # القايمة العامة مطفية افتراضيًا (قرار المالك)؛ الاختبارات دي تغطي سلوكها وهي شغالة
 ok("no product categories exist before admin seeds them", call("GET", "/medical/product-categories")[1] == [])
 ok("seed endpoint is admin-only", call("POST", "/admin/products/seed-categories", {}, cust)[0] == 403)
 s, r = call("POST", "/admin/products/seed-categories", {}, at); ok("admin seeds 4 categories", s == 200 and r["created"] == 4)
@@ -148,4 +149,10 @@ ok("flag off: public list, categories and /api/search hide products", call("GET"
 ok("flag off: pharmacy still manages its offers", call("GET", "/provider/products", None, ph1)[0] == 200)
 call("POST", "/admin/features", {"products": True}, at)
 ok("flag on again: data intact", call("GET", "/medical/products?region_id=3")[1]["total"] >= 1)
+# القايمة العامة مطفية افتراضيًا: فاضية، وصفحة الصيدلية والمسارات التانية شغالة
+ok("global list flag validated (admin only, boolean)", call("POST", "/admin/features", {"products_global_list": "x"}, at)[0] == 400 and call("POST", "/admin/features", {"products_global_list": False}, cust)[0] == 403)
+ok("global list off: GET /medical/products is empty", call("POST", "/admin/features", {"products_global_list": False}, at)[1].get("products_global_list") is False and call("GET", "/medical/products?region_id=3")[1] == {"items": [], "total": 0} and call("GET", "/medical/products")[1] == {"items": [], "total": 0})
+s, r = call("GET", f"/medical/pharmacies/{u1}"); ok("global list off: pharmacy page still returns its approved offers", s == 200 and len(r.get("items", [])) >= 1)
+ok("global list off: owner and admin routes unchanged", call("GET", "/provider/products", None, ph1)[0] == 200 and call("GET", "/admin/products?status=approved", None, at)[0] == 200 and len(call("GET", "/admin/products?status=approved", None, at)[1]) >= 1)
+ok("global list back on without code", call("POST", "/admin/features", {"products_global_list": True}, at)[1].get("products_global_list") is True and call("GET", "/medical/products?region_id=3")[1]["total"] >= 1)
 print("ALL PASSED")

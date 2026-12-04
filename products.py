@@ -34,6 +34,14 @@ def enabled(c):
     return bool(r) and str(r[0]) == "1"
 
 
+def global_list_enabled(c):
+    """القايمة العامة لكل منتجات الصيدليات (GET /api/medical/products). الافتراضي مطفي (قرار المالك على فرع التطبيق):
+    المنتجات بتتعرض جوه صفحة كل صيدلية بس. تتشغّل من الإعدادات بدون كود: settings.products_global_list=1
+    (أو POST /api/admin/features {"products_global_list": true}). مابتأثرش على صفحة الصيدلية ولا مسارات المالك/الأدمن."""
+    r = c.execute("SELECT value FROM settings WHERE key='products_global_list'").fetchone()
+    return bool(r) and str(r[0]) == "1"
+
+
 def autoseed(c):
     """بذر تلقائي لتصنيفات المنتجات: بدونها تظهر قائمة التصنيف فارغة في لوحة الصيدلية فيفشل نشر أي منتج («تصنيف غير صالح»).
     يعمل فقط حين يكون القسم الطبي مفعّلًا (حتى لا تظهر تصنيفات قبل تفعيل الإدارة للقسم) وحين لا يوجد أي تصنيف فرعي له (فلا يعيد إنشاء ما حذفته الإدارة)."""
@@ -208,6 +216,7 @@ def handle(h, c, u, method, path, q):
         except OSError: return err(404, "غير موجود")
         h.send(200, None, r["mime"], raw, {"Cache-Control": "public, max-age=3600" if public else "private, no-store"}); return True
     if method == "GET" and path == "/api/medical/products":
+        if not global_list_enabled(c): h.send(200, {"items": [], "total": 0}); return True
         qt = (q.get("q", [""])[0] or "").strip()[:80]
         rid, cid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62), _int(q.get("category_id", [0])[0], 0, 0, 2 ** 62)
         if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر

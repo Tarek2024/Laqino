@@ -108,9 +108,11 @@ void main() {
       expect(inA['category'], catName);
       final b = await cust.pharmacyPage(247);
       expect((b['items'] as List).any((x) => (x['id'] as num).toInt() == id), isFalse, reason: 'مش عند صيدلية تانية');
-      // القايمة المشتركة في السيرفر (main) لسه بترجّعه باسم صيدليته، بس التطبيق مفيش له مدخل ليها
+      // القايمة العامة مطفية افتراضيًا على الفرع (settings.products_global_list): لازم تطلع فاضية
       final shared = await cust.medicalProducts(q: name);
-      print('SHARED /medical/products total=${shared['total']} pharmacy=${((shared['items'] as List).first as Map)['pharmacy']}');
+      print('SHARED /medical/products total=${shared['total']} items=${(shared['items'] as List).length}');
+      expect(shared['total'], 0, reason: 'مفيش قايمة عامة');
+      expect((shared['items'] as List), isEmpty);
     });
     // تغيير السعر بس: يفضل منشور
     await t.runAsync(() async {

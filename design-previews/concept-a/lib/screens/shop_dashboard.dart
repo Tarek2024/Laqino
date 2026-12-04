@@ -55,6 +55,9 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
   List<List<Map>> _pickupsByShop = [];
   List<bool> _pickupEnabledByShop = [];
   int _nextProductId = 100;
+  // بيانات الأصناف الخام من السيرفر (وصف/توفر/صور/سعر عشري) وحدود النوع — live فقط
+  final Map<String, Map> _rawItems = {};
+  final Map<int, Map> _itemLimits = {};
   String? _confirmDeleteId;
 
   // ---- phase-2 live state
@@ -328,12 +331,22 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
     final client = live.client;
     final res = await Future.wait([
       client.ownerShopCategories(sid),
-      client.ownerShopItems(sid),
+      client.ownerShopItemsFull(sid),
       client.ownerShopOrders(sid),
       client.ownerShopDeliveryRequests(sid),
     ]);
     final cats = res[0] as List;
-    final items = res[1] as List;
+    final itemsRes = res[1] as Map;
+    final items = (itemsRes['items'] as List? ?? const []);
+    _itemLimits[sid] = {
+      'max_items': itemsRes['max_items'],
+      'max_images': itemsRes['max_images'],
+      'require_image': itemsRes['require_image'] == true,
+    };
+    _rawItems.removeWhere((k, _) => k.startsWith('$sid:'));
+    for (final it in items.whereType<Map>()) {
+      _rawItems['$sid:${it['id']}'] = it;
+    }
     final ordersRes = res[2] as Map;
     final delivRes = res[3] as Map;
 
@@ -633,7 +646,209 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
     return (fid, live.client.shopImageUrl(_liveShopIds[_shopIndex], fid));
   }
 
+
+  /// فورم الصنف (إضافة/تعديل) على عقد main: وصف اختياري (1-500)، متاح/غير متاح،
+  /// صور لحد max_images، سعر عشري، وقسم اختياري. بعد الحفظ بنعيد تحميل المحل.
+  Future<void> _liveItemForm({int? catIndex, int? prodIndex}) async {
+    final sid = _liveShopIds[_shopIndex];
+    final lim = _itemLimits[sid] ?? const {};
+    final maxImages = (lim['max_images'] as num?)?.toInt() ?? 3;
+    final needImage = lim['require_image'] == true;
+    final p = (catIndex != null && prodIndex != null)
+        ? _menu[catIndex].products[prodIndex]
+        : null;
+    final raw = p == null ? null : _rawItems['$sid:${p.id}'];
+    final editing = p != null;
+    String fmt(num? v) {
+      if (v == null) return '';
+      final d = v.toDouble();
+      return d == d.roundToDouble() ? '${d.round()}' : '$d';
+    }
+    final nameC = TextEditingController(text: p?.name ?? '');
+    final priceC = TextEditingController(text: fmt(raw?['price'] as num? ?? p?.price));
+    final descC = TextEditingController(text: '${raw?['description'] ?? ''}');
+    var available = raw == null ? true : (raw['is_available'] != false && raw['is_available'] != 0);
+    final imgs = <(int, String)>[
+      for (final id in ((raw?['image_ids'] as List?) ?? const []))
+        ((id as num).toInt(), live.client.shopImageUrl(sid, id.toInt())),
+    ];
+    final imagesChanged = ValueNotifier<bool>(false);
+    int? catId = catIndex == null ? null : _menu[catIndex].liveId;
+    var picking = false;
+    String? error;
+    InputDecoration dec(String h) => InputDecoration(
+          hintText: h,
+          hintStyle: caption,
+          filled: true,
+          fillColor: AppColors.bg,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.line),
+          ),
+        );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => StatefulBuilder(
+        builder: (dctx, setDialog) => AlertDialog(
+          title: Text(editing ? 'تعديل الصنف' : 'إضافة صنف جديد', style: titleSm),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(key: const Key('item_name'), controller: nameC, decoration: dec('اسم الصنف')),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('item_price'),
+                  controller: priceC,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+                  decoration: dec('السعر (ج)'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('item_desc'),
+                  controller: descC,
+                  maxLines: 3,
+                  maxLength: 500,
+                  decoration: dec('وصف الصنف (اختياري)'),
+                ),
+                if (!editing)
+                  DropdownButtonFormField<int?>(
+                    key: const Key('item_cat'),
+                    value: catId,
+                    decoration: dec('القسم'),
+                    items: [
+                      const DropdownMenuItem<int?>(value: null, child: Text('من غير قسم')),
+                      for (final c in _menu.where((c) => c.liveId != null))
+                        DropdownMenuItem<int?>(value: c.liveId, child: Text(c.name)),
+                    ],
+                    onChanged: (v) => setDialog(() => catId = v),
+                  ),
+                SwitchListTile(
+                  key: const Key('item_available'),
+                  contentPadding: EdgeInsets.zero,
+                  value: available,
+                  title: Text('متاح للطلب', style: t(13, weight: FontWeight.w800)),
+                  onChanged: (v) => setDialog(() => available = v),
+                ),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (var i = 0; i < imgs.length; i++)
+                    Stack(children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(imgs[i].$2, width: 64, height: 64, fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(width: 64, height: 64, color: AppColors.bg, child: const Icon(Icons.image_outlined))),
+                      ),
+                      PositionedDirectional(
+                        top: 0, end: 0,
+                        child: InkWell(
+                          key: Key('item_img_rm_$i'),
+                          onTap: () => setDialog(() { imgs.removeAt(i); imagesChanged.value = true; }),
+                          child: const CircleAvatar(radius: 10, backgroundColor: Colors.black54, child: Icon(Icons.close, size: 12, color: Colors.white)),
+                        ),
+                      ),
+                    ]),
+                ]),
+                if (imgs.length < maxImages)
+                  OutlinedButton.icon(
+                    key: const Key('item_add_image'),
+                    onPressed: picking
+                        ? null
+                        : () async {
+                            setDialog(() => picking = true);
+                            try {
+                              final r = await _pickAndUploadImage();
+                              if (r != null) { imgs.add(r); imagesChanged.value = true; }
+                            } on api.ApiError catch (e) {
+                              _snack(e.message);
+                            }
+                            setDialog(() => picking = false);
+                          },
+                    icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                    label: Text(
+                      picking ? 'بيترفع...' : 'أضف صورة (${imgs.length}/$maxImages)${needImage ? ' — مطلوبة' : ''}',
+                      style: t(13, weight: FontWeight.w800, color: AppColors.orange),
+                    ),
+                  ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(error!, key: const Key('item_error'), style: t(12, weight: FontWeight.w800, color: AppColors.red)),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dctx).pop(false), child: Text('إلغاء', style: t(14, weight: FontWeight.w800, color: AppColors.muted))),
+            FilledButton(
+              key: const Key('item_save'),
+              onPressed: () {
+                final n = nameC.text.trim();
+                final pr = double.tryParse(priceC.text.trim().replaceAll(',', '.'));
+                String? e;
+                if (n.length < 2 || n.length > 80) {
+                  e = 'اسم الصنف من 2 لـ 80 حرف';
+                } else if (pr == null || pr <= 0) {
+                  e = 'اكتب سعر صحيح أكبر من صفر';
+                } else if (descC.text.trim().length > 500) {
+                  e = 'الوصف أقصاه 500 حرف';
+                } else if (needImage && imgs.isEmpty) {
+                  e = 'صورة الصنف مطلوبة لنوع المحل ده';
+                }
+                if (e != null) {
+                  setDialog(() => error = e);
+                  return;
+                }
+                Navigator.of(dctx).pop(true);
+              },
+              style: FilledButton.styleFrom(backgroundColor: AppColors.orange, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+              child: Text(editing ? 'حفظ' : 'أضف', style: t(14, weight: FontWeight.w800, color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+    final name = nameC.text.trim();
+    final price = double.tryParse(priceC.text.trim().replaceAll(',', '.')) ?? 0;
+    final desc = descC.text.trim();
+    // مفيش dispose: الديالوج لسه بيقفل بأنيميشن وبيستخدم الكنترولرز
+    if (ok != true || _busy) return;
+    _busy = true;
+    try {
+      final ids = imgs.map((e) => e.$1).toList();
+      if (editing) {
+        await live.client.ownerShopEditItem(sid, int.parse(p.id),
+            nameAr: name, price: price, description: desc, isAvailable: available,
+            imageIds: imagesChanged.value ? ids : null);
+        _snack('تم تعديل الصنف');
+      } else {
+        await live.client.ownerShopAddItem(sid,
+            nameAr: name, price: price, categoryId: catId,
+            description: desc.isEmpty ? null : desc, isAvailable: available, imageIds: ids);
+        _snack('تم إضافة الصنف');
+      }
+      await _loadShopData(_shopIndex);
+    } on api.ApiError catch (e) {
+      if (e.status == 429 && mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text('وصلت للحد الأقصى', style: titleSm),
+            content: Text(e.message, key: const Key('item_limit_msg')),
+            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('تمام'))],
+          ),
+        );
+      } else {
+        _snack(e.message);
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
   Future<void> _showAddProduct(int catIndex) async {
+    if (_liveMode) return _liveItemForm(catIndex: catIndex);
     final nameController = TextEditingController();
     final priceController = TextEditingController();
     (int, String)? pickedImage; // live فقط
@@ -787,6 +1002,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
   }
 
   Future<void> _showEditProduct(int catIndex, int prodIndex) async {
+    if (_liveMode) return _liveItemForm(catIndex: catIndex, prodIndex: prodIndex);
     final p = _menu[catIndex].products[prodIndex];
     final nameController = TextEditingController(text: p.name);
     final priceController = TextEditingController(text: '${p.price}');
@@ -1720,13 +1936,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
   }
 
   Widget _menuTab() {
-    if (_menu.every((c) => c.products.isEmpty)) {
-      return _emptyCard(
-        'مفيش منتجات في المنيو',
-        'المنتجات اللي تضيفها هتظهر هنا.',
-        _refreshCurrent,
-      );
-    }
+    final noItems = _menu.every((c) => c.products.isEmpty);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1734,6 +1944,34 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
             title: 'أقسام المنيو',
             action: 'أضف قسم',
             onAction: _showAddCategory),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: FilledButton.icon(
+            key: const Key('shop_add_item_top'),
+            onPressed: () {
+              if (_liveMode) {
+                _liveItemForm();
+              } else if (_menu.isNotEmpty) {
+                _showAddProduct(0);
+              }
+            },
+            icon: const Icon(Icons.add, size: 20),
+            label: Text('＋ إضافة صنف جديد',
+                style: t(14, weight: FontWeight.w800, color: Colors.white)),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.orange,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+        ),
+        if (noItems) ...[
+          const SizedBox(height: 8),
+          Text('مفيش منتجات في المنيو لسه. ضيف صنف أو قسم من فوق، والمنتجات هتظهر هنا.',
+              key: const Key('shop_menu_empty_hint'), style: caption),
+        ],
         const SizedBox(height: 4),
         Text('رتّب الأقسام والمنتجات بالأسهم — الترتيب ده هو ترتيب المنيو اللي بيشوفه العميل.',
             style: caption),

@@ -825,15 +825,24 @@ class LaqinoApi {
     final r = await _call('GET', '/owner/shops/$shopId/items');
     return r is Map ? (r['items'] as List? ?? const []) : const [];
   }
-  Future<Map> ownerShopAddItem(int shopId, {required String nameAr, required double price, int? categoryId, List<int>? imageIds}) =>
+  /// الرد الكامل: items + max_items + max_images + require_image (main shops.py)
+  Future<Map> ownerShopItemsFull(int shopId) async {
+    final r = await _call('GET', '/owner/shops/$shopId/items');
+    return r is Map ? r : const {};
+  }
+  Future<Map> ownerShopAddItem(int shopId, {required String nameAr, required double price, int? categoryId, List<int>? imageIds, String? description, bool? isAvailable}) =>
       _call('POST', '/owner/shops/$shopId/items', {
         'name_ar': nameAr, 'price': price,
+        if (description != null && description.isNotEmpty) 'description': description,
+        if (isAvailable != null) 'is_available': isAvailable,
         if (categoryId != null) 'category_id': categoryId,
         if (imageIds != null && imageIds.isNotEmpty) 'image_ids': imageIds,
       }).then((r) => r as Map);
-  Future<void> ownerShopEditItem(int shopId, int itemId, {String? nameAr, double? price, List<int>? imageIds}) =>
+  Future<void> ownerShopEditItem(int shopId, int itemId, {String? nameAr, double? price, List<int>? imageIds, String? description, bool? isAvailable}) =>
       _call('POST', '/owner/shops/$shopId/items/$itemId/edit', {
         if (nameAr != null) 'name_ar': nameAr,
+        if (description != null) 'description': description,
+        if (isAvailable != null) 'is_available': isAvailable,
         if (price != null) 'price': price,
         if (imageIds != null) 'image_ids': imageIds,
       });
