@@ -1,6 +1,7 @@
 import 'rx_pharmacy.dart';
 import 'delivery_dashboard_live.dart';
 import 'cart_panels.dart';
+import 'courier_request_widgets.dart';
 import 'dart:convert';
 
 import '../ui.dart';
@@ -1545,6 +1546,18 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                           style: caption),
                     if (note != null && '$note'.trim().isNotEmpty)
                       Text(trArgs('ملاحظة: {0}', [note]), style: caption),
+                    if (status == 'searching' || status == 'assigned' || status == 'heading_pickup') ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 40,
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          key: Key('pd_cancel_$id'),
+                          onPressed: _actionBusy ? null : () => _cancelCourierRequest(id),
+                          child: Text('إلغاء', style: t(12, weight: FontWeight.w800, color: AppColors.muted)),
+                        ),
+                      ),
+                    ],
                     if (canConfirm) ...[
                       const SizedBox(height: 8),
                       SizedBox(
@@ -1638,6 +1651,16 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
 
   /// «تم التسليم» يدويًا من الصيدلية — نفس مسار main: POST /provider/delivery-requests/<id>/delivered
   /// (متاح بعد الاستلام فقط، وبيشتغل حتى لو المفتاح العام مقفول).
+  /// «إلغاء» طلب المندوب (searching/assigned/heading_pickup فقط) — نفس main: POST /delivery/orders/<id>/cancel
+  Future<void> _cancelCourierRequest(int id) async {
+    if (!await confirmCancelCourier(context)) return;
+    await _runLive(() async {
+      await live.client.cancelDeliveryOrder(id);
+      if (mounted) showAppSnack(context, 'اتلغى طلب المندوب');
+    });
+    await _refreshLive();
+  }
+
   Future<void> _markDelivered(int id) async {
     await _runLive(() async {
       await live.client.providerDeliveryDelivered(id);

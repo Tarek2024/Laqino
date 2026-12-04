@@ -1382,19 +1382,24 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       'awaiting_confirmation': 2,
     };
     final idx = stepIdx[status] ?? 0;
-    const nextTo = {
+    // طلب «استلام من صيدلية/محل»: بلا أجرة، وينتهي عند التسليم للعميل (heading_customer -> completed) بلا «وصلت» ولا كود — زي main (provider_delivery.NEXT)
+    final origin = '${o['origin_type'] ?? ''}';
+    final pickup = origin == 'provider_pickup' || origin == 'shop_pickup';
+    final nextTo = <String, String>{
       'assigned': 'heading_pickup',
       'heading_pickup': 'picked_up',
       'picked_up': 'heading_customer',
-      'heading_customer': 'arrived',
-      'arrived': 'awaiting_confirmation',
+      'heading_customer': pickup ? 'completed' : 'arrived',
+      if (!pickup) 'arrived': 'awaiting_confirmation',
     };
-    const nextLabel = {
-      'assigned': 'تحركت للمحل',
-      'heading_pickup': 'استلمت من المحل',
-      'picked_up': 'في الطريق للعميل',
-      'heading_customer': 'وصلت للعميل',
-      'arrived': 'ابدأ تأكيد التسليم',
+    final isShop = origin == 'shop_pickup';
+    // نصوص طلب الاستلام مطابقة لـ static/pdelivery-courier.js (NXP / NXS)
+    final nextLabel = <String, String>{
+      'assigned': pickup ? (isShop ? 'أنا في الطريق للمحل' : 'أنا في الطريق للصيدلية') : 'تحركت للمحل',
+      'heading_pickup': pickup ? (isShop ? 'استلمت الأوردر من المحل' : 'استلمت الأوردر من الصيدلية') : 'استلمت من المحل',
+      'picked_up': pickup ? 'أنا في الطريق للعميل' : 'في الطريق للعميل',
+      'heading_customer': pickup ? 'سلّمت الأوردر للعميل ✓' : 'وصلت للعميل',
+      if (!pickup) 'arrived': 'ابدأ تأكيد التسليم',
     };
     const nextIcon = {
       'assigned': Icons.directions_bike_outlined,
@@ -1405,6 +1410,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     };
     final custName = o['customer_name'];
     final custPhone = o['customer_phone'];
+    final pdPhone = o['pd_cust_phone'];
+    final pdPrice = o['pd_price'];
+    final pdNote = o['pd_note'];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1424,30 +1432,46 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                 ],
               ),
               const SizedBox(height: 4),
+              if (pickup)
+                Text(isShop ? '🏪 استلام من محل' : '🏪 استلام من صيدلية', key: const Key('courier_pickup_kind'), style: caption),
               if ('${o['pickup_text'] ?? ''}'.isNotEmpty)
-                Text(trArgs('من: {0}', [o['pickup_text']]), style: body),
+                Text(pickup ? trArgs('الاستلام من: {0}', [o['pickup_text']]) : trArgs('من: {0}', [o['pickup_text']]), style: body),
               if ('${o['dropoff_text'] ?? ''}'.isNotEmpty)
-                Text(trArgs('إلى: {0}', [o['dropoff_text']]), style: body),
-              if ('${o['details'] ?? ''}'.isNotEmpty) ...[
+                Text(pickup ? trArgs('عنوان العميل: {0}', [o['dropoff_text']]) : trArgs('إلى: {0}', [o['dropoff_text']]), style: body),
+              if (!pickup && '${o['details'] ?? ''}'.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text('${o['details']}', style: caption),
               ],
-              if (custName != null || custPhone != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                    trArgs('العميل: {0}{1}', [custName ?? '', custPhone != null ? ' — $custPhone' : '']),
-                    style: caption),
-              ],
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Text('الأجرة: ', style: caption),
-                  if (fareStatus == 'approved' && fee != null)
-                    priceText(fee.round(), size: 13)
-                  else
-                    Text('لسه بتتفاوض', style: caption),
+              if (pickup) ...[
+                // في طلب الاستلام customer_phone هو رقم المؤسسة (صيدلية/محل) والعميل الحقيقي في pd_cust_phone
+                if (pdPhone != null && '$pdPhone'.isNotEmpty)
+                  Text(trArgs('رقم العميل — {0}', [pdPhone]), key: const Key('courier_pd_phone'), style: bodyBold),
+                if (pdPrice != null)
+                  Text(trArgs('سعر الأوردر: {0} ج', [(pdPrice as num).round()]), key: const Key('courier_pd_price'), style: body),
+                if (pdNote != null && '$pdNote'.trim().isNotEmpty)
+                  Text(trArgs('التفاصيل: {0}', [pdNote]), key: const Key('courier_pd_note'), style: caption),
+                if (custPhone != null)
+                  Text(trArgs(isShop ? 'المحل — {0}' : 'الصيدلية — {0}', ['$custPhone']), style: caption),
+                const SizedBox(height: 8),
+                Text('لا أجرة داخل التطبيق لهذا الطلب', key: const Key('courier_no_fare'), style: caption),
+              ] else ...[
+                if (custName != null || custPhone != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                      trArgs('العميل: {0}{1}', [custName ?? '', custPhone != null ? ' — $custPhone' : '']),
+                      style: caption),
                 ],
-              ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text('الأجرة: ', style: caption),
+                    if (fareStatus == 'approved' && fee != null)
+                      priceText(fee.round(), size: 13)
+                    else
+                      Text('لسه بتتفاوض', style: caption),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -1460,18 +1484,25 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           steps: _stepsFor(idx),
         ),
         const SizedBox(height: 12),
-        _liveFareCard(id, fareStatus, fee),
-        const SizedBox(height: 12),
+        if (!pickup) ...[
+          _liveFareCard(id, fareStatus, fee),
+          const SizedBox(height: 12),
+        ],
         if (status == 'awaiting_confirmation')
           _liveHandoverCard(id)
         else if (nextTo.containsKey(status) && fareStatus == 'approved')
           OrangeButton(
             label: nextLabel[status]!,
             icon: nextIcon[status]!,
-            onTap: () => _runLive(() async {
-              await live.client.courierAdvanceOrder(id, nextTo[status]!);
-              await _refreshLive();
-            }),
+            onTap: () async {
+              // التسليم النهائي لطلب الاستلام بتأكيد لمنع الضغط بالخطأ (زي main)
+              if (pickup && status == 'heading_customer' && !await _confirmDelivered()) return;
+              await _runLive(() async {
+                await live.client.courierAdvanceOrder(id, nextTo[status]!);
+                if (nextTo[status] == 'completed') _lastDeliveredId = '#$id';
+                await _refreshLive();
+              });
+            },
           )
         else if (nextTo.containsKey(status))
           Text('هتقدر تحرك الطلب بعد ما العميل يوافق على الأجرة.',
@@ -1487,6 +1518,17 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         ],
       ],
     );
+  }
+
+  Future<bool> _confirmDelivered() async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AppDirectionality(
+            child: AlertDialog(content: Text('تأكيد: سلّمت الأوردر للعميل؟'), actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('إلغاء')),
+              FilledButton(key: const Key('courier_confirm_delivered'), onPressed: () => Navigator.pop(ctx, true), child: Text('تأكيد')),
+            ])));
+    return ok == true;
   }
 
   String _statusLabel(String s) => switch (s) {
