@@ -19,6 +19,9 @@ class DeliveryLiveTrackingPage extends StatefulWidget {
   State<DeliveryLiveTrackingPage> createState() => _DeliveryLiveTrackingPageState();
 }
 
+const _deliverySteps = {'searching': 0, 'assigned': 1, 'heading_pickup': 1, 'picked_up': 2, 'heading_customer': 3, 'arrived': 3, 'awaiting_confirmation': 4, 'completed': 5};
+int? _stepOf(String st) => _deliverySteps[st];
+
 const deliveryStatusAr = {
   'searching': 'بندوّر على مندوب',
   'assigned': 'مندوب قبل الطلب',
@@ -390,6 +393,27 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(deliveryStatusAr[st] ?? st, key: const Key('delivery_status'), style: titleMd),
                   const SizedBox(height: 8),
+                  // نقط المراحل زي main (STEP): بحث ← قبول ← استلام ← في الطريق/وصل ← تأكيد ← تم
+                  if (_stepOf(st) != null)
+                    Padding(
+                      key: const Key('delivery_phase_dots'),
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(children: [
+                        for (var i = 0; i < 5; i++)
+                          Expanded(
+                            child: Container(
+                              height: 4,
+                              margin: EdgeInsetsDirectional.only(end: i < 4 ? 4 : 0),
+                              decoration: BoxDecoration(
+                                color: i <= _stepOf(st)! ? AppColors.orange : AppColors.line,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                      ]),
+                    ),
+                  Text('من: ${o['pickup_text']}', style: body),
+                  Text('إلى: ${o['dropoff_text']}', style: body),
                   if (o['courier_name'] != null) ...[
                     const SizedBox(height: 6),
                     if (o['courier_id'] != null)

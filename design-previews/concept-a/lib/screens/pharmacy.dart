@@ -6,14 +6,16 @@ import 'directory_live.dart';
 import 'service_requests_live.dart';
 import 'inquiries_live.dart';
 import '../theme.dart';
-import 'drug_search.dart';
 import 'pharmacy_storefront.dart';
+import 'delivery_live.dart';
+import 'navy_hero.dart';
+import 'med_sections.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 
 // a18 — heroC copy: the second hero line and the Rx-upload card line live
 // in single consts so either can change in one line.
 const String _heroSpeedLine =
     'أسرع صيدلية عندها الدوا هي اللي بترد — في ثواني، من غير ما تلف على صيدليات.';
-const String _uploadCardLine = 'صوّرها مرة واحدة — والردود توصلك';
 
 /// Screen 5 — Pharmacy & care, rebuilt per the owner's reference:
 /// big title, search with orange filter, orange Rx banner, WhatsApp
@@ -25,9 +27,59 @@ const String _uploadCardLine = 'صوّرها مرة واحدة — والردو�
 /// a6: no ratings or distances anywhere on this screen — the server
 /// does not return them (pharmacy lines use the region or
 /// «صيدلية معتمدة»); the doctor rating star was removed too.
+
+/// «اطلب دليفري» من رد صيدلية: لو فيه طلب توصيل متعمل قبل كده يفتح المتابعة على طول؛
+/// غير كده يسأل عن عنوان التسليم، ينشئ الطلب من السيرفر (POST /medical/delivery)، ويفتح شاشة المتابعة الحية.
+Future<void> _pharmacyDeliveryTap(BuildContext context,
+    {required int sourceId, required int providerId, required String pharmacy, int? existingOrderId}) async {
+  if (existingOrderId != null) {
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => DeliveryLiveTrackingPage(orderId: existingOrderId)));
+    return;
+  }
+  final ctl = TextEditingController();
+  final addr = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: const Key('rx_delivery_dialog'),
+      title: Text('التوصيل من $pharmacy'),
+      content: TextField(
+        key: const Key('rx_delivery_address'),
+        controller: ctl,
+        autofocus: true,
+        maxLines: 2,
+        decoration: const InputDecoration(hintText: 'عنوان التسليم بالتفصيل'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+        FilledButton(
+          key: const Key('rx_delivery_send'),
+          onPressed: () => Navigator.of(ctx).pop(ctl.text.trim()),
+          child: const Text('اطلب التوصيل'),
+        ),
+      ],
+    ),
+  );
+  if (addr == null || addr.length < 3) {
+    if (addr != null) showAppSnack(context, 'اكتب عنوان التسليم بالتفصيل', icon: Icons.info_outline);
+    return;
+  }
+  try {
+    final r = await live.client.createMedicalDelivery(
+        sourceType: 'prescription', sourceId: sourceId, providerId: providerId, dropoffText: addr);
+    if (!context.mounted) return;
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => DeliveryLiveTrackingPage(orderId: r['id'] as int)));
+  } on api.ApiError catch (e) {
+    if (context.mounted) showAppSnack(context, e.message, icon: Icons.error_outline);
+  }
+}
+
 class PharmacyTab extends StatefulWidget {
   final CartModel cart;
-  const PharmacyTab({super.key, required this.cart});
+  final VoidCallback? onBell;
+  final VoidCallback? onUnauthorized;
+  const PharmacyTab({super.key, required this.cart, this.onBell, this.onUnauthorized});
 
   @override
   State<PharmacyTab> createState() => _PharmacyTabState();
@@ -97,8 +149,9 @@ class _PharmacyTabState extends State<PharmacyTab> {
   };
 
   /// Live prescriptions + their approved offers, one block per prescription.
-  List<Widget> _liveRxBlocks() {
-    if (live.prescriptions.isEmpty) {
+  List<Widget> _liveRxBlocks({List<api.Prescription>? only}) {
+    final rxs = only ?? live.prescriptions;
+    if (rxs.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -120,7 +173,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
       ];
     }
     return [
-      for (final rx in live.prescriptions) ...[
+      for (final rx in rxs) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
           child: Row(
@@ -235,9 +288,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
                     height: 38,
                     child: FilledButton(
                       onPressed: o.status == 'available'
-                          ? () => showAppSnack(context,
-                              'طلب التوصيل من الصيدلية هيتوصل في الدفعة الجاية',
-                              icon: Icons.local_shipping_outlined)
+                          ? () => _pharmacyDeliveryTap(context,
+                              sourceId: rx.id,
+                              providerId: o.providerId,
+                              pharmacy: o.pharmacy,
+                              existingOrderId: o.deliveryOrderId)
                           : null,
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.orange,
@@ -259,6 +314,224 @@ class _PharmacyTabState extends State<PharmacyTab> {
     ];
   }
 
+  int _rxFilter = 0; // 0 الكل، 1 فيها رد جديد، 2 انتهى البحث
+
+  bool _rxFinished(api.Prescription r) =>
+      r.stage == 'completed' || r.stage == 'closed';
+  bool _rxHasReply(api.Prescription r) => r.offers.isNotEmpty && !_rxFinished(r);
+
+  void _showRx(api.Prescription rx) => showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppColors.bg,
+        builder: (_) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: .7,
+          maxChildSize: .95,
+          builder: (_, c) => ListView(
+              controller: c, children: [..._liveRxBlocks(only: [rx]), const SizedBox(height: 24)]),
+        ),
+      );
+
+  /// «ردود على روشتتك»: filter chips, the newest prescription as an open
+  /// card, the rest as compact rows. Every number comes from the
+  /// prescription offers the server returns.
+  Widget _repliesSection() {
+    final all = live.prescriptions;
+    if (all.isEmpty) return Column(children: _liveRxBlocks());
+    final list = all.where((r) => switch (_rxFilter) {
+          1 => _rxHasReply(r),
+          2 => _rxFinished(r),
+          _ => true,
+        }).toList();
+    Widget chip(int i, String label) {
+      final sel = _rxFilter == i;
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: InkWell(
+          key: Key('rx_filter_$i'),
+          borderRadius: BorderRadius.circular(99),
+          onTap: () => setState(() => _rxFilter = i),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: sel ? AppColors.navy2 : Colors.white,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: sel ? AppColors.navy2 : AppColors.line),
+            ),
+            child: Text(label,
+                style: t(12,
+                    weight: FontWeight.w800,
+                    color: sel ? Colors.white : AppColors.muted)),
+          ),
+        ),
+      );
+    }
+
+    Widget tag(api.Prescription r) {
+      final fin = _rxFinished(r);
+      final rep = _rxHasReply(r);
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: rep ? AppColors.greenSoft : const Color(0xFFF1F4F9),
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Text(rep ? 'رد جديد' : (fin ? 'انتهى البحث' : 'بنستنى ردود'),
+            style: t(9.5,
+                weight: FontWeight.w800,
+                color: rep ? AppColors.green : AppColors.muted)),
+      );
+    }
+
+    api.RxOffer? best(api.Prescription r) {
+      for (final o in r.offers) {
+        if (o.status == 'available' && o.price != null) return o;
+      }
+      return r.offers.isEmpty ? null : r.offers.first;
+    }
+
+    int num(api.Prescription r) => all.length - all.indexOf(r);
+    Widget openCard(api.Prescription r) {
+      final o = best(r);
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.orange, width: 1.5),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                  color: AppColors.greenSoft, borderRadius: BorderRadius.circular(11)),
+              child: const Icon(Icons.add_box_outlined, color: AppColors.green, size: 20),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(o?.pharmacy ?? 'روشتة #${r.id}',
+                  style: t(12.5, weight: FontWeight.w800)),
+            ),
+            tag(r),
+          ]),
+          const SizedBox(height: 6),
+          Text('روشتة ${num(r)}', style: t(10.5, weight: FontWeight.w700, color: AppColors.muted)),
+          if (o?.price != null) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              Text('الإجمالي', style: t(9.5, color: AppColors.muted)),
+              const SizedBox(width: 6),
+              priceText(o!.price!.round(), size: 16, color: AppColors.orangeDark),
+            ]),
+          ],
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: SizedBox(
+                height: 40,
+                child: FilledButton(
+                  onPressed: (o != null && o.status == 'available')
+                      ? () => _pharmacyDeliveryTap(context,
+                          sourceId: r.id,
+                          providerId: o.providerId,
+                          pharmacy: o.pharmacy,
+                          existingOrderId: o.deliveryOrderId)
+                      : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.orange,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text('اطلب المتاح', style: t(11.5, weight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SizedBox(
+                height: 40,
+                child: OutlinedButton(
+                  key: Key('rx_view_${r.id}'),
+                  onPressed: () => _showRx(r),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.line, width: 1.5),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text('شوف الرد', style: t(11.5, weight: FontWeight.w800, color: AppColors.navy)),
+                ),
+              ),
+            ),
+          ]),
+        ]),
+      );
+    }
+
+    Widget row(api.Prescription r) {
+      final o = best(r);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => _showRx(r),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.line),
+            ),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                    color: const Color(0xFFEEF3FF), borderRadius: BorderRadius.circular(8)),
+                child: Text('روشتة ${num(r)}',
+                    style: t(10.5, weight: FontWeight.w800, color: AppColors.navy2)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(o?.pharmacy ?? 'بنستنى ردود',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t(10.5, weight: FontWeight.w800)),
+              ),
+              if (o?.price != null) ...[
+                priceText(o!.price!.round(), size: 11, color: AppColors.orangeDark),
+                const SizedBox(width: 8),
+              ],
+              tag(r),
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_left, size: 18, color: AppColors.muted),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [chip(0, 'الكل'), chip(1, 'فيها رد جديد'), chip(2, 'انتهى البحث')]),
+        ),
+      ),
+      if (list.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppCard(child: Text('مفيش روشتات في الفلتر ده', style: caption)),
+        )
+      else ...[
+        openCard(list.first),
+        for (final r in list.skip(1)) row(r),
+      ],
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
@@ -267,139 +540,96 @@ class _PharmacyTabState extends State<PharmacyTab> {
       child: ListView(
       padding: EdgeInsets.zero,
       children: [
-        // Light header (per the owner's 4th reference): navy title on the
-        // light background + white search field with a light border.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 52, 16, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('دواك موجود؟ اسأل كل صيدليات منطقتك مرة واحدة',
-                  style: t(22,
-                      weight: FontWeight.w800, color: AppColors.navy)),
-              const SizedBox(height: 4),
-              Text(_heroSpeedLine,
-                  style:
-                      t(13, weight: FontWeight.w600, color: AppColors.muted)),
-              const SizedBox(height: 14),
-              // Drug search: a6 opens the availability results page
-              // in demo mode; in live mode it keeps the honest "not
-              // connected yet" snackbar + تجريبي badge from a5.
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    if (live.active) {
-                      showAppSnack(context,
-                          'البحث عن دواء لسه مش متوصل — هيتوصل في الدفعة الجاية',
-                          icon: Icons.search_outlined);
-                    } else {
-                      Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => const DrugSearchPage()));
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.line),
-                    ),
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 12),
-                        const Icon(Icons.search_outlined,
-                            color: AppColors.orange),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text('دوّر على دواك',
-                              style: t(13, color: AppColors.muted)),
-                        ),
-                        if (live.active) const DemoBadge(),
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: () => showAppSnack(
-                                context, 'فلاتر البحث — قريبًا',
-                                icon: Icons.tune_outlined),
-                            borderRadius: BorderRadius.circular(10),
-                            child: const Padding(
-                              padding: EdgeInsets.all(8),
-                              child: Icon(Icons.tune_outlined,
-                                  color: AppColors.orange, size: 22),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                    ),
+        // a19 — navy hero (greeting, bell, region pill, title, speed line).
+        NavyHero(
+          title: 'دواك موجود؟ اسأل كل صيدليات منطقتك مرة واحدة',
+          subtitle: _heroSpeedLine,
+          bottomPad: 38,
+          onBell: widget.onBell,
+          onUnauthorized: widget.onUnauthorized,
+        ),
+        MedTopSections(
+          cart: widget.cart,
+          middle: live.active
+              ? Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text('ردود على روشتتك',
+                            style: t(16, weight: FontWeight.w800, color: AppColors.navy))),
                   ),
+                  _repliesSection(),
+                  const SizedBox(height: 12),
+                ])
+              : null,
+        ),
+        // Live services kept (nothing removed): same compact cards under
+        // doctors / labs.
+        if (live.active) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Row(children: [
+              Expanded(
+                child: MedTopSections.smallCard(
+                  key: const Key('dir_services'),
+                  icon: Icons.handyman_outlined,
+                  iconBg: AppColors.cream,
+                  iconColor: AppColors.orange,
+                  title: 'خدمات',
+                  line: 'خدمات صحية ومنزلية',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const DirectoryLivePage(kind: DirectoryKind.services))),
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        // Orange Rx banner.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: const LinearGradient(
-                colors: [AppColors.orange, AppColors.orangeDark],
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('ارفع روشتتك',
-                    style:
-                        t(18, weight: FontWeight.w800, color: Colors.white)),
-                const SizedBox(height: 4),
-                Text(_uploadCardLine,
-                    style:
-                        t(13, weight: FontWeight.w600, color: Colors.white)),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 44,
-                  child: FilledButton(
-                    onPressed: () => showAppSnack(
-                        context,
-                        live.active
-                            ? 'رفع الروشتة بالكاميرا لسه مش متوصل — ارفعها من موقع لقينو وهتظهر عروضها هنا'
-                            : 'تم اختيار الروشتة',
-                        icon: Icons.check_circle_outlined),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppColors.orange,
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.camera_alt_outlined, size: 20),
-                        const SizedBox(width: 8),
-                        Text('ارفع صورة',
-                            style: t(14,
-                                weight: FontWeight.w800,
-                                color: AppColors.orange)),
-                      ],
-                    ),
-                  ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: MedTopSections.smallCard(
+                  key: const Key('open_inquiries'),
+                  icon: Icons.medication_outlined,
+                  iconBg: AppColors.greenSoft,
+                  iconColor: AppColors.green,
+                  title: 'اسأل عن دوا',
+                  line: 'استفساراتك للصيدليات',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const MedicineInquiriesPage())),
                 ),
-              ],
-            ),
+              ),
+            ]),
           ),
-        ),
-        const SizedBox(height: 16),
-        // WhatsApp support card.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Row(children: [
+              Expanded(
+                child: MedTopSections.smallCard(
+                  key: const Key('open_svc_requests'),
+                  icon: Icons.assignment_outlined,
+                  iconBg: const Color(0xFFEEF3FF),
+                  iconColor: AppColors.navy2,
+                  title: 'طلبات الخدمات',
+                  line: 'طلباتك الحالية',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const ServiceRequestsPage())),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: MedTopSections.smallCard(
+                  key: const Key('open_svc_jobs'),
+                  icon: Icons.work_outline,
+                  iconBg: AppColors.cream,
+                  iconColor: AppColors.orange,
+                  title: 'شغل الخدمات',
+                  line: 'للمقدّمين',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const ServiceJobsPage())),
+                ),
+              ),
+            ]),
+          ),
+        ],
+        // WhatsApp support row (unchanged widget).
+        const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: AppCard(
@@ -424,8 +654,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                     children: [
                       Text('دعم واتساب', style: titleSm),
                       const SizedBox(height: 2),
-                      Text('اسأل الصيدلي عن أي دواء - رد سريع',
-                          style: caption),
+                      Text('اسأل الصيدلي عن أي دواء', style: caption),
                     ],
                   ),
                 ),
@@ -436,43 +665,6 @@ class _PharmacyTabState extends State<PharmacyTab> {
           ),
         ),
         const SizedBox(height: 20),
-        if (live.active)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Row(children: [
-              for (final e in const [
-                ('دكاترة', Icons.medical_services_outlined, DirectoryKind.doctors),
-                ('معامل', Icons.science_outlined, DirectoryKind.labs),
-                ('خدمات', Icons.handyman_outlined, DirectoryKind.services),
-              ])
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: AppCard(
-                      key: Key('dir_${e.$3.name}'),
-                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => DirectoryLivePage(kind: e.$3))),
-                      child: Column(children: [
-                        Icon(e.$2, color: AppColors.orange),
-                        const SizedBox(height: 6),
-                        Text(e.$1, style: t(13, weight: FontWeight.w800)),
-                      ]),
-                    ),
-                  ),
-                ),
-            ]),
-          ),
-        if (live.active)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Row(children: [
-              Expanded(child: TonalButton(key: const Key('open_svc_requests'), label: 'طلبات الخدمات', icon: Icons.assignment_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ServiceRequestsPage())))),
-              const SizedBox(width: 8),
-              Expanded(child: TonalButton(key: const Key('open_inquiries'), label: 'اسأل عن دوا', icon: Icons.medication_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MedicineInquiriesPage())))),
-              const SizedBox(width: 8),
-              Expanded(child: TonalButton(key: const Key('open_svc_jobs'), label: 'شغل الخدمات', icon: Icons.work_outline, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ServiceJobsPage())))),
-            ]),
-          ),
         // Doctors section (demo data: hidden in live mode; no booking in v1).
         if (!live.active) ...[
         Padding(
@@ -669,98 +861,6 @@ class _PharmacyTabState extends State<PharmacyTab> {
             )),
         ], // end demo pharmacies in your area
         const SizedBox(height: 20),
-        // a15 — connected mode: real approved pharmacies from
-        // GET /api/medical/pharmacies, nearest first (GPS fix from
-        // first open / OS last-known). Registered + approved only.
-        // Storefront tap is NOT wired in live mode yet — the list is
-        // display-only for now.
-        if (live.active) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SectionHeader(title: 'صيدليات في منطقتك'),
-          ),
-          const SizedBox(height: 12),
-          ListenableBuilder(
-            listenable: live,
-            builder: (_, __) {
-              if (live.nearbyLoading && live.nearbyPharmacies.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              if (live.nearbyPharmacies.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: AppCard(
-                    child: Text('مفيش صيدليات معتمدة في منطقتك لسه',
-                        style: caption, textAlign: TextAlign.center),
-                  ),
-                );
-              }
-              return Column(
-                children: [
-                  for (final ph in live.nearbyPharmacies)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 5),
-                      child: AppCard(
-                        child: Row(
-                          children: [
-                            const IconTile(
-                                icon: Icons.local_pharmacy_outlined,
-                                from: Color(0xFF0EA5E9),
-                                to: Color(0xFF0369A1),
-                                size: 56),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                children: [
-                                  Text('${ph['name_ar'] ?? ''}',
-                                      style: titleSm),
-                                  Text(
-                                      '${ph['region_name'] ?? ''} • صيدلية معتمدة',
-                                      style: caption),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    children: [
-                                      Icon(Icons.circle,
-                                          size: 8,
-                                          color: ph['is_open'] == true
-                                              ? AppColors.green
-                                              : AppColors.muted),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                          ph['is_open'] == true
-                                              ? 'مفتوح الآن'
-                                              : 'مغلق',
-                                          style: t(12,
-                                              weight: FontWeight.w700,
-                                              color:
-                                                  ph['is_open'] == true
-                                                      ? AppColors.green
-                                                      : AppColors.muted)),
-                                      if (ph['distance_km'] != null) ...[
-                                        const SizedBox(width: 8),
-                                        Text('• ${ph['distance_km']} كم',
-                                            style: caption),
-                                      ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ], // end live nearby pharmacies
         const SizedBox(height: 20),
         // Products catalog (a6, demo data until the server exposes
         // products — hidden in live mode like the doctors section).
@@ -877,12 +977,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
         const SizedBox(height: 20),
         // Rx offers (kept from the previous design: pharmacies reply
         // to the uploaded prescription with named prices).
-        Padding(
+        if (!live.active) Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(title: 'عروض الصيدليات على روشتتك'),
         ),
-        const SizedBox(height: 12),
-        if (live.active) ..._liveRxBlocks(),
+        if (!live.active) const SizedBox(height: 12),
         if (!live.active)
           ...pharmacyOffers.map((p) => Padding(
                 padding:
@@ -1021,3 +1120,5 @@ class _RxReservations extends StatelessWidget {
     );
   }
 }
+
+

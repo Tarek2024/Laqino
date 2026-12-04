@@ -385,6 +385,9 @@ class LaqinoApi {
         if (dropoffLat != null && dropoffLng != null) ...{'dropoff_lat': dropoffLat, 'dropoff_lng': dropoffLng},
         if (confirmMismatch) 'confirm_region_mismatch': true,
       })) as Map;
+  /// phase-40/75: طلب دليفري من صيدلية على رد روشتة/استفسار — 201 {id,status}
+  Future<Map> createMedicalDelivery({required String sourceType, required int sourceId, required int providerId, required String dropoffText}) =>
+      _call('POST', '/medical/delivery', {'source_type': sourceType, 'source_id': sourceId, 'provider_id': providerId, 'dropoff_text': dropoffText}).then((r) => r as Map);
   Future<List> deliveryOrders() async => (await _call('GET', '/delivery/orders')) as List;
   Future<void> cancelDeliveryOrder(int id) => _call('POST', '/delivery/orders/$id/cancel', {});
   Future<void> confirmDeliveryOrder(int id) => _call('POST', '/delivery/orders/$id/confirm', {});
