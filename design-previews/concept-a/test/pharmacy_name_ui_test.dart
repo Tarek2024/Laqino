@@ -40,7 +40,7 @@ void main() {
 
     // قياس فعلي: النص جوّه الكارت بمسافة من فوق ومن تحت — مش بس إن مفيش
     // تحذير overflow (الحروف كانت بتتقص من فوق).
-    final card = t.getRect(find.byType(Material).first);
+    final card = t.getRect(find.byKey(const Key('pharmacy_chip_card')));
     final nameRect = t.getRect(find.text(longName));
     expect(nameRect.top, greaterThanOrEqualTo(card.top + 4),
         reason: 'padding فوق الاسم، أعلى الحروف مش على الحد');

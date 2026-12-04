@@ -487,7 +487,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                   width: double.infinity,
                                   child: OrangeButton(
                                     key: const Key('cart_login_btn'),
-                                    label: 'سجّل دخول',
+                                    label: tr('سجّل دخول'),
                                     icon: Icons.login,
                                     onTap: _busy
                                         ? null

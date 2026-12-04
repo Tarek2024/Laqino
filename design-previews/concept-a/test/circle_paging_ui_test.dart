@@ -44,6 +44,27 @@ Future<void> settle(WidgetTester t) async {
   }
 }
 
+/// سيرفر بيرجّع صفحات أقصر من limit (بيفلتر بعد الـLIMIT) وبعدين فاضية.
+class ShortPageApi extends api.LaqinoApi {
+  ShortPageApi() : super(base: 'http://127.0.0.1:9');
+  final calls = <int?>[];
+  int page = 0;
+  @override
+  Future<Map> circleMe() async => {'title': 'جار', 'trust': 10};
+  @override
+  Future<List> circleRequests({bool mine = false, String? category, int? limit, int? beforeId}) async {
+    calls.add(beforeId);
+    final sizes = [6, 2, 0];
+    final n = page < sizes.length ? sizes[page] : 0;
+    final start = 100 - (page == 0 ? 0 : (page == 1 ? 6 : 8));
+    page++;
+    return [
+      for (var i = 0; i < n; i++)
+        {'id': start - i, 'title': 'طلب رقم ${start - i}', 'nickname': 'جار', 'category': 'أدوات', 'budget': 0, 'created_at': 1, 'status': 'open'}
+    ];
+  }
+}
+
 void main() {
   test('طلب الصفحة بيبعت limit + before_id ومفيش page', () async {
     Uri? seen;
@@ -60,6 +81,34 @@ void main() {
     expect(seen!.queryParameters['before_id'], '81');
     expect(seen!.queryParameters.containsKey('page'), isFalse,
         reason: 'السيرفر مش بيعرف page خالص');
+  });
+
+  testWidgets('صفحة قصيرة مش نهاية: بيفضل يجيب لحد ما الصفحة تيجي فاضية', (t) async {
+    final fl = FontLoader('Cairo')
+      ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
+    await fl.load();
+    final f = ShortPageApi();
+    live.client = f;
+    live.active = true;
+    t.view.physicalSize = const Size(430, 700);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+
+    await t.pumpWidget(host(const CircleHomePage()));
+    await settle(t);
+    expect(f.calls.length, 1);
+
+    for (var i = 0; i < 10 && f.calls.length < 3; i++) {
+      await t.fling(find.byType(ListView).first, const Offset(0, -1600), 2500);
+      await settle(t);
+    }
+
+    expect(f.calls.length, greaterThanOrEqualTo(3),
+        reason: 'صفحة 6 عناصر (أقل من limit 20) مش معناها إن مفيش أقدم');
+    expect(f.calls[1], 95, reason: 'before_id = آخر id في الصفحة القصيرة');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
   });
 
   testWidgets('التمرير لتحت بيجيب الصفحة اللي بعدها بـbefore_id', (t) async {

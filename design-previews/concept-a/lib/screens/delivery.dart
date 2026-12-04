@@ -10,6 +10,13 @@ import '../theme.dart';
 import 'delivery_live.dart';
 import 'my_delivery_orders.dart';
 
+/// الوضع الليلي للخريطة: فلتر واحد على حاوية البلاطات (أسرع) بدل فلتر لكل
+/// بلاطة. flutter_map 8.3.2 مابتاخدش container builder على TileLayer،
+/// فبنلف طبقة البلاطات نفسها — والماركرز بتفضل بألوانها.
+Widget _darkTiles(BuildContext c, Widget tiles) =>
+    AppColors.isDark ? darkModeTilesContainerBuilder(c, tiles) : tiles;
+
+
 /// Screen a6-1 — «اطلب دليفري»: an independent courier errand
 /// (no restaurant). With a server the request is created for real and
 /// the courier sees it in his available list; without one the app says
@@ -408,18 +415,20 @@ class _DeliveryPageState extends State<DeliveryPage> {
                               onPositionChanged: (cam, _) => _zoom = cam.zoom,
                             ),
                             children: [
-                              TileLayer(
-                                urlTemplate:
-                                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                userAgentPackageName:
-                                    'com.tarekmarket.preview',
-                                tileBuilder: AppColors.isDark ? darkModeTileBuilder : null,
-                                errorTileCallback:
-                                    (tile, error, stackTrace) {
-                                  if (!_tilesFailed) {
-                                    setState(() => _tilesFailed = true);
-                                  }
-                                },
+                              _darkTiles(
+                                context,
+                                TileLayer(
+                                  urlTemplate:
+                                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                  userAgentPackageName:
+                                      'com.tarekmarket.preview',
+                                  errorTileCallback:
+                                      (tile, error, stackTrace) {
+                                    if (!_tilesFailed) {
+                                      setState(() => _tilesFailed = true);
+                                    }
+                                  },
+                                ),
                               ),
                               MarkerLayer(
                                 markers: [

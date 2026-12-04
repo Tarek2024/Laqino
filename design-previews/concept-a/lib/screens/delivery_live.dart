@@ -10,6 +10,13 @@ import '../page.dart';
 import '../theme.dart';
 import 'tracking.dart';
 
+/// الوضع الليلي للخريطة: فلتر واحد على حاوية البلاطات (أسرع) بدل فلتر لكل
+/// بلاطة. flutter_map 8.3.2 مابتاخدش container builder على TileLayer،
+/// فبنلف طبقة البلاطات نفسها — والماركرز بتفضل بألوانها.
+Widget _darkTiles(BuildContext c, Widget tiles) =>
+    AppColors.isDark ? darkModeTilesContainerBuilder(c, tiles) : tiles;
+
+
 /// Live tracking for an independent delivery order (POST /api/delivery/orders).
 /// Polls the order list every 5s; when a courier is on the way it also polls
 /// GET /api/delivery/orders/<id>/courier-location and draws it on an OSM map.
@@ -523,7 +530,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                       mapController: _map,
                       options: MapOptions(initialCenter: LatLng(lat, lng), initialZoom: 15, onMapReady: () => _mapReady = true),
                       children: [
-                        TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.tarekmarket.app', tileBuilder: AppColors.isDark ? darkModeTileBuilder : null),
+                        _darkTiles(context, TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.tarekmarket.app')),
                         SimpleAttributionWidget(source: plainText('© OpenStreetMap contributors')),
                         MarkerLayer(markers: [
                           Marker(point: LatLng(lat, lng), width: 40, height: 40, child: const Icon(Icons.two_wheeler, color: AppColors.orange, size: 32)),

@@ -56,7 +56,6 @@ class CartModel extends ChangeNotifier {
   /// The captain's suggested delivery fee for this journey (Cairo).
   /// It is NOT a fixed fee — the captain suggests it and the customer
   /// approves it once. Single source: DemoOrder.captainSuggestedFee.
-  static const int suggestedFee = DemoOrder.captainSuggestedFee;
 
   /// Per-shop reply deadline, in minutes. Single source:
   /// DemoOrder.replyDeadlineMinutes.
@@ -109,7 +108,6 @@ class CartModel extends ChangeNotifier {
 
   /// Cash on delivery = the captain's delivery fee ONLY.
   /// Product prices are paid to the shops directly, outside the app.
-  int get codAmount => suggestedFee;
 
   bool get canConfirm => feeAccepted && _lines.isNotEmpty;
 

@@ -506,11 +506,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   void _confirmHandover() {
-    if (_codeController.text.trim() != DemoOrder.pickupCode) {
-      setState(
-          () => _codeError = 'الكود غلط — اتأكد من كود التسليم وحاول تاني');
-      return;
-    }
+    // الديمو مفيش فيه سيرفر يتأكد من الكود، وكان بيقارن بكود ثابت (483920)
+    // محدش يعرفه. أي كود من 6 أرقام بيمشي هنا؛ التحقق الحقيقي في الوضع الحي
+    // عبر courierHandover.
     setState(() {
       _lastDeliveredId = _current?.id;
       _current = null;

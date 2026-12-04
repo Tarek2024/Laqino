@@ -136,7 +136,10 @@ class _CircleHomePageState extends State<CircleHomePage> {
       final items = await live.client.circleRequests(limit: _pageSize);
       final rows = items.whereType<Map>().toList();
       _before = rows.isEmpty ? null : (rows.last['id'] as int?);
-      _hasMore = rows.length >= _pageSize;
+      // السيرفر بيرجّع صفحة أقصر من limit لما بيفلتر بعد الـLIMIT (مخفي/
+      // محذوف)، فصفحة قصيرة مش دليل إن مفيش أقدم. الدليل الوحيد إن الصفحة
+      // تيجي فاضية.
+      _hasMore = rows.isNotEmpty;
       _live = _rowsToRequests(rows);
     } catch (e) {
       if (e is api.ApiError && e.status == 403 && _me == null) {
@@ -161,7 +164,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
         setState(() {
           _live = [..._live, ..._rowsToRequests(rows)];
           _before = rows.isEmpty ? _before : (rows.last['id'] as int? ?? _before);
-          _hasMore = rows.length >= _pageSize;
+          _hasMore = rows.isNotEmpty;
         });
       }
     } catch (_) {

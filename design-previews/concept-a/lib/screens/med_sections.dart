@@ -402,6 +402,7 @@ class PharmacyChip extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         width: width ?? 150,
         child: Material(
+          key: const Key('pharmacy_chip_card'),
           color: AppColors.card,
           borderRadius: BorderRadius.circular(16),
           child: InkWell(

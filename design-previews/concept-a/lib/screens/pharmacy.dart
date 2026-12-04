@@ -148,6 +148,8 @@ class _PharmacyTabState extends State<PharmacyTab> {
     'quoted': 'وصلت ردود',
     'completed': 'اكتملت',
     'closed': 'مغلقة',
+    // السيرفر بيرجّع search_ended لما البحث يخلص من غير أي رد (rx.py:823)
+    'search_ended': 'انتهى البحث',
   };
 
   static const _statusLabels = {
@@ -333,8 +335,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
   bool _rxAll = false;
   static const int _rxPage = 4; // أقصى عدد روشتات في القسم قبل «شوف الكل»
 
+  /// انتهى البحث من غير أي رد من الصيدليات: مش «قيد المراجعة» ولا «بنستنى
+  /// الرد» — مفيش حد هيرد، فالروشتة بتتقفل وتنزل تاب «خلصت».
+  bool _rxSearchEnded(api.Prescription r) => r.stage == 'search_ended';
   bool _rxFinished(api.Prescription r) =>
-      r.stage == 'completed' || r.stage == 'closed';
+      r.stage == 'completed' || r.stage == 'closed' || _rxSearchEnded(r);
   bool _rxHasReply(api.Prescription r) => r.offers.isNotEmpty && !_rxFinished(r);
   /// بنستنى الرد بس لما مفيش رد فعلًا ولا الطلب خلص: الحالة من السيرفر
   /// (stage) + الردود اللي وصلت، مش من نص مكتوب في الواجهة.
@@ -396,16 +401,25 @@ class _PharmacyTabState extends State<PharmacyTab> {
       final fin = _rxFinished(r);
       final rep = _rxHasReply(r);
       final wait = _rxAwaiting(r);
+      final ended = _rxSearchEnded(r);
       return Container(
+        key: Key('rx_tag_${r.id}'),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: rep ? AppColors.greenSoft : const Color(0xFFF1F4F9),
+          // لون من الثيم مش لون ثابت: في الوضع الليلي الشيب الأبيض كان
+          // بيبان كلوحة فاضية وسط الشاشة الغامقة.
+          color: rep ? AppColors.greenSoft : AppColors.blueSoft,
           borderRadius: BorderRadius.circular(99),
         ),
-        child: Text(rep ? 'رد جديد' : (fin ? 'خلصت' : (wait ? 'بنستنى الرد' : 'قيد المراجعة')),
+        child: Text(
+            rep
+                ? 'رد جديد'
+                : (ended
+                    ? 'انتهى البحث'
+                    : (fin ? 'خلصت' : (wait ? 'بنستنى الرد' : 'قيد المراجعة'))),
             style: t(9.5,
                 weight: FontWeight.w800,
-                color: rep ? AppColors.green : AppColors.muted)),
+                color: rep ? AppColors.green : AppColors.onBlueSoft)),
       );
     }
 
@@ -439,7 +453,9 @@ class _PharmacyTabState extends State<PharmacyTab> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(o?.pharmacy ?? trArgs('روشتة #{0}', [r.id]),
+              child: Text(
+                  o?.pharmacy ??
+                      (_rxSearchEnded(r) ? 'مفيش رد من الصيدليات' : trArgs('روشتة #{0}', [r.id])),
                   style: t(12.5, weight: FontWeight.w800)),
             ),
             tag(r),
@@ -521,7 +537,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(o?.pharmacy ?? (_rxAwaiting(r) ? 'بنستنى الرد' : 'وصل الرد — افتح التفاصيل'),
+                child: Text(
+                    o?.pharmacy ??
+                        (_rxSearchEnded(r)
+                            ? 'مفيش رد من الصيدليات'
+                            : (_rxAwaiting(r) ? 'بنستنى الرد' : 'وصل الرد — افتح التفاصيل')),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: t(10.5, weight: FontWeight.w800)),

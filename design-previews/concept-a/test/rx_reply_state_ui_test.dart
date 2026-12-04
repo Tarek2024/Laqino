@@ -121,6 +121,28 @@ void main() {
     await end(t);
   });
 
+  testWidgets('«أضف للسلة» بيبعت رقم الروشتة ورقم الصيدلية الصح', (t) async {
+    final f = await setup(t);
+    f.rx = rxOf(stage: 'quoted');
+    f.quotes = {
+      'quotes': [quoteMap(complete: true, providerId: 12)],
+      'has_reply': true,
+      'awaiting_reply': false,
+      'remaining_enabled': true,
+      'completed': true,
+      'aggregate_status': 'complete',
+    };
+    await t.pumpWidget(host(const RxDetailScreen(id: 5)));
+    await settle(t);
+
+    await t.tap(find.byKey(const Key('rx_add_cart_12')));
+    await settle(t);
+
+    expect(f.cartAdds, ['5/12'],
+        reason: 'الإضافة لازم تروح للروشتة 5 ورد الصيدلية 12 بالتحديد');
+    await end(t);
+  });
+
   testWidgets('رد جزئي: إرسال الأصناف الناقصة لصيدلية أخرى ظاهر', (t) async {
     final f = await setup(t);
     f.rx = rxOf(stage: 'quoted');
