@@ -131,7 +131,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
 
   /// كارت الدكتور/المعمل بنفس كارت الرئيسية بالحرف: غلاف مالي للكارت من فوق،
   /// الاسم، النوع تحته، وفي الآخر سطر العنوان (+ «زيارة منزلية» للمعامل).
-  Widget _card(Map m) {
+  Widget _card(Map m, double width) {
     final name = '${m['name_ar'] ?? ''}';
     final isLab = widget.kind == DirectoryKind.labs;
     final line1 = isLab
@@ -146,12 +146,11 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       if (m['region_name'] != null) '${m['region_name']}',
     ].join('، ');
     final pu = '${m['photo_url'] ?? ''}';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SizedBox(
+    return SizedBox(
         height: 168,
         child: PharmacyChip(
           key: Key('directory_card_${m['id']}'),
+          width: width,
           name: name,
           addr: line2,
           open: true,
@@ -168,7 +167,6 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
               builder: (_) => DirectoryDetailPage(
                   kind: _path, id: m['id'] as int, name: name))),
         ),
-      ),
     );
   }
 
@@ -234,12 +232,15 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
                         style: t(13, color: AppColors.muted)))),
           // نفس مقاس كارت الرئيسية بالظبط (150×168) — عمودين.
           if (_shown.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final m in _shown) _card(m),
-              ]),
-            ),
+            LayoutBuilder(builder: (ctx, cs) {
+              final w = gridCardWidth(cs.maxWidth);
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: gridPad),
+                child: Wrap(spacing: gridGap, runSpacing: gridGap, children: [
+                  for (final m in _shown) _card(m, w),
+                ]),
+              );
+            }),
           const SizedBox(height: 24),
         ],
       ),

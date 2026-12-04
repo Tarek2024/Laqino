@@ -336,6 +336,11 @@ class MedTopSections extends StatelessWidget {
 /// 34x34 logo square on greenSoft with a green cross, name 12.5 w800,
 /// address 10.5 muted, status pill). Status text is «مفتوح»/«مغلق» only:
 /// the server sends no response-time field, so no «رد سريع» claim.
+// شبكة قوائم الصحة: نفس هوامش الرئيسية (16) ونفس المسافة بين الكروت (10)،
+// وعرض الكارت محسوب عشان عمودين يملوا السطر بالظبط.
+const double gridPad = 16, gridGap = 10;
+double gridCardWidth(double maxWidth) => (maxWidth - gridPad * 2 - gridGap) / 2;
+
 class PharmacyChip extends StatelessWidget {
   final String name, addr;
   final bool open;
@@ -346,8 +351,10 @@ class PharmacyChip extends StatelessWidget {
   final String? imageUrl;
   // تحت الاسم: نوع المحل (مطاعم/صيدليات...) وعلى اليمين عدد الأصناف أو السعر.
   final String? category, meta;
+  // عرض الكارت: 150 في الشرائط الأفقية، ومحسوب في الشبكة عشان عمودين يملوا السطر.
+  final double? width;
   const PharmacyChip(
-      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta});
+      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width});
 
   Widget _thumb() {
     final fallback = Container(
@@ -389,7 +396,7 @@ class PharmacyChip extends StatelessWidget {
   }
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 150,
+        width: width ?? 150,
         child: Material(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
@@ -498,23 +505,31 @@ class AllPharmaciesPage extends StatelessWidget {
             elevation: 0),
         body: items.isEmpty
             ? Center(child: Text('مفيش صيدليات معتمدة في منطقتك لسه', style: caption))
-            : ListView(padding: const EdgeInsets.all(16), children: [
-                Wrap(spacing: 10, runSpacing: 10, children: [
-                  for (final it in items)
-                    SizedBox(
-                        height: 168,
-                        child: PharmacyChip(
-                            name: it.name,
-                            addr: it.addr,
-                            open: it.open,
-                            imageUrl: it.img,
-                            category: 'صيدليات',
-                            onTap: it.id > 0
-                                ? () => Navigator.of(context).push(MaterialPageRoute(
-                                    builder: (_) => LivePharmacyPage(pharmacyId: it.id, name: it.name)))
-                                : null)),
-                ]),
-              ]),
+            // عمودين بنفس العرض ونفس المسافات، وبيبدأوا من اليمين (RTL) وبيملوا السطر.
+            : LayoutBuilder(builder: (ctx, cs) {
+                final w = gridCardWidth(cs.maxWidth);
+                return ListView(
+                  padding: const EdgeInsets.all(gridPad),
+                  children: [
+                    Wrap(spacing: gridGap, runSpacing: gridGap, children: [
+                      for (final it in items)
+                        SizedBox(
+                            height: 168,
+                            child: PharmacyChip(
+                                width: w,
+                                name: it.name,
+                                addr: it.addr,
+                                open: it.open,
+                                imageUrl: it.img,
+                                category: 'صيدليات',
+                                onTap: it.id > 0
+                                    ? () => Navigator.of(context).push(MaterialPageRoute(
+                                        builder: (_) => LivePharmacyPage(pharmacyId: it.id, name: it.name)))
+                                    : null)),
+                    ]),
+                  ],
+                );
+              }),
       );
 }
 
