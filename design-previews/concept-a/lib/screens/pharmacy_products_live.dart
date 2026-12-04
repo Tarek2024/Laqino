@@ -10,6 +10,19 @@ String _e(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال با
 /// «منتجاتي» و«طلبات المنتجات» للصيدلية — نفس مسارات main:
 /// GET/POST /api/provider/products، POST /api/provider/products/<id>/(confirm|delete)
 /// GET /api/provider/product-orders، POST /api/provider/product-orders/<id>/(accept|ready|reject)
+/// سقف صور المنتج الواحد — نفس رقم السيرفر (products.py: MAX_IMAGES = 3).
+/// السيرفر بيرفض أي قائمة أكبر، فالواجهة لازم تمنعه قبل الرفع مش بعده.
+const int maxImagesPerProduct = 3;
+
+/// منتقي صور المنتج. الاختبارات بتستبدله عشان تضيف صور من غير منتقي النظام.
+Future<List<XFile>> Function() pickProductImages =
+    () => ImagePicker().pickMultiImage(maxWidth: 1600, imageQuality: 85);
+
+/// «فاضل لك كام صورة» — بجملة عربية سليمة للواحد والاتنين.
+String slotsHint(int slots) => slots == 1
+    ? 'فاضل لك صورة واحدة'
+    : (slots == 2 ? 'فاضل لك صورتين' : trArgs('فاضل لك {0} صور', [slots]));
+
 class PharmacyProductsTab extends StatefulWidget {
   const PharmacyProductsTab({super.key});
   @override
@@ -159,11 +172,14 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     // الصور المحفوظة في وضع التعديل. السيرفر بيستبدل كل صور المنتج في كل
     // edit، فلازم نبعت اللي فضل منها — وإلا صورة موجودة تتمسح من غير ما
     // المستخدم يطلب.
-    final keep = <int>[
+    // كل صور المنتج المحفوظة. القسم بيفضل معروض طول ما فيه صور محفوظة، حتى
+    // لو المستخدم شالهم كلهم من اللي هيتبعت (الإزالة علامة ولها تراجع).
+    final savedImgs = <int>[
       if (editing)
         for (final i in ((existing['images'] as List?) ?? const []))
           if (i is num) i.toInt()
     ];
+    final keep = <int>[...savedImgs];
     String? err;
     if (!mounted) return;
     final ok = await showModalBottomSheet<bool>(
@@ -194,40 +210,56 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                 TextField(key: const Key('pp_old_price'), controller: oldPrice, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('السعر قبل الخصم (اختياري)'))),
                 TextField(key: const Key('pp_desc'), controller: desc, maxLength: 1000, maxLines: 3, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('وصف (اختياري)'), counterText: '')),
                 const SizedBox(height: 6),
-                if (editing && keep.isNotEmpty) ...[
+                if (editing && savedImgs.isNotEmpty) ...[
                   Text('صور المنتج الحالية', style: caption),
                   const SizedBox(height: 6),
                   Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final i in ((existing['images'] as List?) ?? const []))
-                      if (i is num) _existingImage(setSheet, keep, (existing['id'] as num).toInt(), i.toInt()),
+                    for (final i in savedImgs)
+                      _existingImage(setSheet, keep, (existing['id'] as num).toInt(), i),
                   ]),
                   const SizedBox(height: 8),
                 ],
-                Row(children: [
-                  OutlinedButton.icon(
-                    key: const Key('pp_pick_images'),
-                    onPressed: () async {
-                      final r = await ImagePicker().pickMultiImage(maxWidth: 1600, imageQuality: 85);
-                      if (r.isEmpty) return;
-                      if (r.length > 3) { setSheet(() => err = 'الحد الأقصى 3 صور'); return; }
-                      for (final f in r) {
-                        if (await f.length() > 4000000) { setSheet(() => err = 'الصورة كبيرة (الحد 4 ميجابايت)'); return; }
-                      }
-                      setSheet(() { picked..clear()..addAll(r); err = null; });
-                    },
-                    icon: Icon(Icons.add_photo_alternate_outlined, size: 18),
-                    label: const Text('صور المنتج (حتى 3)'),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: Text(
-                          picked.isNotEmpty
-                              ? trArgs('{0} صورة جاهزة', [picked.length])
-                              : (editing
-                                  ? (keep.isEmpty ? 'مفيش صور هتتبعت' : trArgs('{0} صورة محفوظة', [keep.length]))
-                                  : 'من غير صور'),
-                          style: caption)),
-                ]),
+                // السقف للمنتج كله (المحفوظة + الجديدة). المحفوظة اللي لسه
+                // مختارة بتاخد من السقف، فالمتاح للجديد = 3 - عددها — وإلا
+                // الرفع بينجح والتعديل بيرفض على السيرفر والصور تفضل يتيمة.
+                Builder(builder: (_) {
+                  final slots = maxImagesPerProduct - keep.length;
+                  return Row(children: [
+                    OutlinedButton.icon(
+                      key: const Key('pp_pick_images'),
+                      onPressed: () async {
+                        if (slots <= 0) {
+                          setSheet(() => err = 'الحد الأقصى 3 صور — شيل صورة محفوظة الأول');
+                          return;
+                        }
+                        final r = await pickProductImages();
+                        if (r.isEmpty) return;
+                        for (final f in r) {
+                          if (await f.length() > 4000000) { setSheet(() => err = 'الصورة كبيرة (الحد 4 ميجابايت)'); return; }
+                        }
+                        final take = r.length > slots ? r.sublist(0, slots) : r;
+                        setSheet(() {
+                          picked..clear()..addAll(take);
+                          err = r.length > slots ? slotsHint(slots) : null;
+                        });
+                      },
+                      icon: Icon(Icons.add_photo_alternate_outlined, size: 18),
+                      label: const Text('صور المنتج (حتى 3)'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: Text(
+                            picked.isNotEmpty
+                                ? trArgs('{0} صورة جاهزة', [picked.length])
+                                : slots <= 0
+                                    ? 'مفيش مكان لصور جديدة'
+                                    : (editing && savedImgs.isNotEmpty && keep.isEmpty)
+                                        ? 'مفيش صور هتتبعت'
+                                        : (editing && keep.isNotEmpty ? slotsHint(slots) : 'من غير صور'),
+                            key: const Key('pp_slots_hint'),
+                            style: caption)),
+                  ]);
+                }),
                 if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, key: const Key('pp_err'), style: t(12, weight: FontWeight.w700, color: AppColors.red))),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -247,6 +279,8 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                         e = 'اكتب السعر';
                       } else if (oldPrice.text.trim().isNotEmpty && (op == null || op <= pr)) {
                         e = 'السعر قبل الخصم لازم يكون أكبر من السعر الحالي';
+                      } else if (keep.length + picked.length > maxImagesPerProduct) {
+                        e = 'عدد الصور أكتر من 3';
                       }
                       if (e != null) { setSheet(() => err = e); return; }
                       Navigator.of(ctx).pop(true);
