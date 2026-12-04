@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../theme.dart';
 import '../live.dart';
+import '../cart.dart';
+import 'live_screens.dart' show LiveCartPage;
 import 'pharmacy.dart' show rxDeliveryTap;
 
 // Customer side of the prescription cycle, ported 1:1 from main's web
@@ -639,6 +641,39 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
     } catch (_) {/* السلة مش متاحة: الزرار هيفشل ويقول السبب */}
   }
 
+  /// «أضف للسلة»: لو مفتاح السلة أو مفتاح سلة الروشتات مقفول على السيرفر
+  /// (404) بنقولها بصراحة بدل ما الزرار يفضل ساكت.
+  Future<void> _addToCart() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await live.client.cartRxReply(widget.rxId, _pid);
+      await _checkCart();
+      if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
+    } on api.ApiError catch (e) {
+      if (mounted) {
+        final msg = e.status == 404
+            ? 'السلة مقفولة على السيرفر دلوقتي (مفتاح السلة أو سلة الروشتات مقفول) — الإدارة لازم تفتحها.'
+            : e.message;
+        showAppSnack(context, msg, icon: Icons.error_outline);
+      }
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// «اطلب توصيل»: يفتح السلة اللي فيها الرد (ومعاه أي أكل) ويتم الطلب من هناك.
+  Future<void> _openCart() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: LiveCartPage(cart: CartModel.shared))));
+    await _checkCart();
+    if (mounted) setState(() {});
+  }
+
   Future<void> _run(Future<void> Function() f, String ok) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -727,16 +762,23 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
               height: 50,
               child: FilledButton(
                   key: const Key('rx_quote_add_cart'),
-                  onPressed: _inCart || _busy
-                      ? null
-                      : () => _run(() => live.client.cartRxReply(widget.rxId, pid), 'الرد اتضاف للسلة'),
+                  onPressed: _inCart || _busy ? null : _addToCart,
                   style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
-                  child: Text(_inCart ? 'الرد في السلة ✓' : 'أضف الرد للسلة'))),
-          if (_inCart)
+                  child: Text(_inCart ? 'في السلة ✓' : 'أضف للسلة'))),
+          if (_inCart) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+                height: 50,
+                child: FilledButton(
+                    key: const Key('rx_quote_open_cart'),
+                    onPressed: _busy ? null : _openCart,
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
+                    child: const Text('اطلب توصيل'))),
             TextButton(
                 key: const Key('rx_quote_remove_cart'),
                 onPressed: _busy ? null : () => _run(() => live.client.cartRxReplyRemove(widget.rxId, pid), 'اتشال من السلة'),
                 child: const Text('احذفه من السلة')),
+          ],
           if (complete) ...[
             const SizedBox(height: 8),
             SizedBox(

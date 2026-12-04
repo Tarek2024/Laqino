@@ -286,9 +286,23 @@ void main() {
     live.client = cour;
     live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 2400));
+    // المندوب لازم يكون «متصل» دلوقتي: من غير إشارة حديثة اللوحة بتعرض «أنت مش متاح» ومفيش طلبات.
+    await t.runAsync(() async {
+      await cour.courierSetOnline(true);
+      await cour.courierHeartbeat();
+    });
     await t.pumpWidget(wrapPage(const CourierDashboardScreen()));
-    await settle(t);
-    expect(find.text('طلبات سلة متاحة'), findsOneWidget);
+    // اللوحة بتحمّل 4 نداءات، وبعدها لوحة السلة بتحمّل لوحدها — بنستنى لحد 60 ثانية
+    var found = false;
+    for (var i = 0; i < 6 && !found; i++) {
+      await settle(t);
+      found = find.text('طلبات سلة متاحة').evaluate().isNotEmpty;
+    }
+    final visible = [
+      for (final e in find.byType(Text).evaluate())
+        if ((e.widget as Text).data != null) (e.widget as Text).data!
+    ].where((x) => x.contains('سلة') || x.contains('متاح') || x.contains('بيحمّل')).toList();
+    expect(found, isTrue, reason: 'لوحة طلبات السلة في تبويب «متاح» — اللي ظاهر: $visible');
     await t.tap(find.text('قبول الطلب واقتراح أجرة', skipOffstage: false).first);
     await settle(t);
     // تبويب «طلبي الحالي» → كارت السلة: اقتراح الأجرة

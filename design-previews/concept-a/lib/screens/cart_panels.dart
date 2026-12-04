@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -311,15 +313,21 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   bool _busy = false;
   final Map<int, TextEditingController> _fare = {};
   final Map<int, TextEditingController> _code = {};
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // تحديث دوري: الطلبات الجديدة تظهر من غير ما المندوب يقفل الشاشة ويفتحها.
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!_busy) _load();
+    });
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     for (final c in _fare.values) {
       c.dispose();
     }

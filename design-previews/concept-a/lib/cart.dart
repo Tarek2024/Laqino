@@ -40,6 +40,10 @@ class CartLine {
 }
 
 class CartModel extends ChangeNotifier {
+  /// نفس السلة اللي التطبيق كله شغال عليها (main.dart بيستخدمها)، عشان شاشة
+  /// رد الصيدلية تفتح السلة نفسها اللي فيها الأكل مش سلة جديدة.
+  static final CartModel shared = CartModel();
+
   final Map<String, CartLine> _lines = {};
   final Map<String, OrderStatus> _shopStatus = {};
   final Map<String, int> _replyMinutes = {};

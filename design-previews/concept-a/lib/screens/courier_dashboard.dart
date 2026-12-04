@@ -137,17 +137,25 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               ? 'حساب المندوب قيد المراجعة — اللوحة بتعرض بيانات تجريبية لحد الاعتماد.'
               : 'حساب المندوب $role — اللوحة بتعرض بيانات تجريبية.';
         } else {
-          final res = await Future.wait([
-            live.client.courierAvailable(),
-            live.client.courierOrders(),
-            live.client.courierWallet(),
-            live.client.courierStats(),
-          ]);
+          // كل نداء لوحده: فشل المحفظة أو الإحصائيات ما يشيلش لوحة الطلبات
+          // (كان Future.wait بيرجّع اللوحة كلها لديمو لو أي نداء واحد فشل).
+          Future<Object?> safe(Future<Object?> Function() f, Object? fallback) async {
+            try {
+              return await f();
+            } catch (_) {
+              return fallback;
+            }
+          }
+
+          final av = await safe(() => live.client.courierAvailable(), const []);
+          final ords = await safe(() => live.client.courierOrders(), const []);
+          final wal = await safe(() => live.client.courierWallet(), const {});
+          final stt = await safe(() => live.client.courierStats(), const {});
           _status = st;
-          _liveAvailable = res[0] as List;
-          _liveOrders = res[1] as List;
-          _wallet = res[2] as Map;
-          _stats = res[3] as Map;
+          _liveAvailable = (av as List?) ?? const [];
+          _liveOrders = (ords as List?) ?? const [];
+          _wallet = (wal as Map?)?.cast<String, dynamic>();
+          _stats = (stt as Map?)?.cast<String, dynamic>();
           _liveMode = true;
           _liveNote = null;
           _online = st['receiving'] == true;

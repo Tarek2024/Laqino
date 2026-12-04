@@ -412,7 +412,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       ),
                       const SizedBox(height: 14),
                       OrangeButton(
-                        label: _busy ? 'جاري الإرسال...' : 'تأكيد الطلب',
+                        label: _busy ? 'جاري الإرسال...' : 'اطلب توصيل',
                         icon: Icons.check_circle_outline,
                         onTap: _busy ? null : _checkout,
                       ),

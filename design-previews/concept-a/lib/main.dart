@@ -105,7 +105,7 @@ class _RootShellState extends State<RootShell> {
   bool _loggedIn = false;
   bool _regionGate = false; // a7 — location-first gate after a real login
   int _tab = 0;
-  final CartModel _cart = CartModel();
+  final CartModel _cart = CartModel.shared;
 
   static const _navItems = [
     ('الرئيسية', Icons.home_outlined),
