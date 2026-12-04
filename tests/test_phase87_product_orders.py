@@ -100,7 +100,7 @@ ok("native push sent to customer after pharmacy acceptance", _accept_push)
 ok("accept -> accepted and a delivery order is created from it", s == 200 and r["status"] == "accepted" and did and dcount() == n0 + 1)
 d = sql("SELECT origin_type,customer_id,pickup_text,dropoff_text,details,fee,commission,status,fare_status,region_id FROM delivery_orders WHERE id=?", did)[0]
 ok("delivery order: origin=product_order, customer, pickup=pharmacy, dropoff=customer address, items in details, searching", d[0] == "product_order" and d[1] == cid and "صيدلية النور" in d[2] and d[3] == "عمارة 5 شقة 3" and "2× كريم مرطب للبشرة" in d[4] and "1× شامبو أطفال" in d[4] and d[7] == "searching" and d[8] == "none" and d[9] == Z2)
-ok("zone fee + commission snapshot taken from settings (25 / 4)", d[5] == 25 and d[6] == 4)
+ok("no default zone fee (0 — قرار 6:02، المندوب يقترح) + fixed commission snapshot (4)", d[5] == 0 and d[6] == 4)
 ok("accept twice -> 409 and no second delivery order", A(phm, "accept")[0] == 409 and dcount() == n0 + 1)
 ok("customer cannot cancel after the pharmacy replied (409)", call("POST", f"/my/product-orders/{pid_}/cancel", {}, cust)[0] == 409)
 ok("customer notified 'الصيدلية قبلت طلبك' (link orders)", [n["title"] for n in notes(cust, "product_order.stage")] == ["الصيدلية قبلت طلبك"] and notes(cust, "product_order.stage")[0]["link"] == "orders")

@@ -491,7 +491,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                 Text('موقع المندوب لسه مش متاح', style: t(12, color: AppColors.muted)),
               const SizedBox(height: 12),
               if (o['fare_status'] == 'proposed') ...[
-                OrangeButton(label: 'موافق على الأجرة', onTap: _busy ? null : () => _do(() => live.client.approveDeliveryFare(widget.orderId))),
+                OrangeButton(label: 'موافق على الأجرة', onTap: _busy ? null : () => _do(() => live.client.approveDeliveryFare(widget.orderId, (o['fee'] as num?) ?? 0))),
                 const SizedBox(height: 8),
                 TonalButton(label: 'ارفض الأجرة', onTap: _busy ? null : () => _do(() => live.client.rejectDeliveryFare(widget.orderId))),
                 const SizedBox(height: 8),

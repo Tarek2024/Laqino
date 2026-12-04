@@ -395,7 +395,7 @@ class LaqinoApi {
   /// ملف مندوب عام للعميل (نفس بيانات ملف الويب في main):
   /// {id,name,has_photo,available,member_since,rating_avg,rating_count,completed,completion_rate,comments[]}
   Future<Map> courierPublicProfile(int id) => _call('GET', '/couriers/$id/profile').then((r) => r as Map);
-  Future<void> approveDeliveryFare(int id) => _call('POST', '/delivery/orders/$id/fare/approve', {});
+  Future<void> approveDeliveryFare(int id, num fee) => _call('POST', '/delivery/orders/$id/fare/approve', {'fee': fee});  // الخادم يتحقق أن الأجرة هي المعروضة فعلًا (حارس سباق)
   Future<void> rejectDeliveryFare(int id) => _call('POST', '/delivery/orders/$id/fare/reject', {});
   /// موقع المندوب لطلب توصيل (إضافة جديدة): {lat,lng,updated_at} أو lat=null لو مفيش موقع حديث.
   Future<Map> deliveryCourierLocation(int id) async =>

@@ -272,4 +272,45 @@ void main() {
     expect(fake.lastLng, isNull);
     await unpump(t);
   });
+
+  testWidgets('fare: no default → courier proposes → customer rejects → back to pool (tracking + طلباتي)', (t) async {
+    live.client = cust; live.active = true;
+    final stamp2 = DateTime.now().millisecondsSinceEpoch % 10000000;
+    late int oidB;
+    await t.runAsync(() async {
+      final rB = await cust.createDeliveryOrder(regionId: 3, pickupText: 'صيدلية النور', dropoffText: 'شارع الهرم 8', details: 'روشتة', requestKey: 'uiB$stamp2');
+      oidB = rB['id'] as int;
+    });
+
+    // 1) بلا أجرة افتراضية: المتابعة في وضع البحث ولا تعرض أي أجرة
+    await t.pumpWidget(wrap(DeliveryLiveTrackingPage(orderId: oidB)));
+    await settle(t);
+    expect(find.text('بندوّر على مندوب'), findsWidgets);
+    expect(find.byKey(const Key('delivery_fee')), findsNothing);
+    await expectLater(find.byType(DeliveryLiveTrackingPage), matchesGoldenFile('goldens/d10_searching_no_fare.png'));
+
+    // 2) المندوب يقبل ويقترح 40: الأجرة تظهر + زرّا الموافقة/الرفض
+    await t.runAsync(() async { await cour.courierSetOnline(true); await cour.courierAcceptOrder(oidB); await cour.courierProposeFare(oidB, 40); });
+    await t.pumpWidget(wrap(DeliveryLiveTrackingPage(orderId: oidB)));
+    await settle(t);
+    expect(find.byKey(const Key('delivery_fee')), findsOneWidget);
+    expect(find.textContaining('40'), findsWidgets);
+    expect(find.text('موافق على الأجرة'), findsOneWidget);
+    expect(find.text('ارفض الأجرة'), findsOneWidget);
+    await expectLater(find.byType(DeliveryLiveTrackingPage), matchesGoldenFile('goldens/d11_fare_proposed.png'));
+
+    // 3) العميل يرفض من الشاشة: يرجع للبحث والأجرة تختفي
+    await t.tap(find.text('ارفض الأجرة'));
+    await settle(t);
+    expect(find.text('بندوّر على مندوب'), findsWidgets);
+    expect(find.byKey(const Key('delivery_fee')), findsNothing);
+    await expectLater(find.byType(DeliveryLiveTrackingPage), matchesGoldenFile('goldens/d12_after_reject.png'));
+
+    // 4) طلباتي: نفس الحالة (بحث) بلا أجرة
+    await t.pumpWidget(wrap(const MyDeliveryOrdersPage()));
+    await settle(t);
+    expect(find.text('طلب توصيل #$oidB'), findsOneWidget);
+    await expectLater(find.byType(MyDeliveryOrdersPage), matchesGoldenFile('goldens/d13_orders_searching_after_reject.png'));
+    await unpump(t);
+  }, skip: skip);
 }

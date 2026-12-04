@@ -288,7 +288,7 @@ def handle(h, c, u, method, path, q):
         if c.execute("SELECT COUNT(*) FROM shop_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE o.customer_id=? AND l.kind=? AND l.created_at>?", (u["id"], ORDER, int(time.time()) - 3600)).fetchone()[0] >= MAX_PER_HOUR: return err(429, "طلبات كثيرة من المحلات في ساعة، حاول لاحقًا")  # م6: سقف إساءة الاستخدام
         if c.execute(_H["count_sql"], (u["id"],)).fetchone()[0] >= _H["cust_limit"]: return err(429, "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
-        comm = 0.0; now = int(time.time())  # قرار 6:02: بلا أجرة افتراضية — تُحسب العمولة عند اقتراح المندوب; code = "%06d" % secrets.randbelow(10 ** 6)
+        comm = _H["commission_for"](c, 0, ct, cv); now = int(time.time()); code = "%06d" % secrets.randbelow(10 ** 6)  # قرار 6:02: بلا أجرة افتراضية — الثابتة تُحتسب من الآن والنسبية عند اقتراح الأجرة
         vt = str(d.get("vehicle_type") or "motorcycle").strip()
         if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
         pk = ("محل " + s["name_ar"] + (" — " + s["address"] if s["address"] else ""))[:300]

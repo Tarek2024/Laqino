@@ -1761,7 +1761,7 @@ class H(BaseHTTPRequestHandler):
                     if not cr: raise E(403, "حساب المندوب غير معتمد")
                     if not is_online(c, cr): raise E(403, "أنت غير متصل حاليًا")
                     bal, free = wallet_free(c, u["id"])
-                    need_ = c.execute("SELECT fee,commission,customer_id,region_id,comm_type,comm_value,offer_fee,origin_type,search_started_at,created_at,vehicle_type FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+                    need_ = c.execute("SELECT fee,commission,customer_id,region_id,comm_type,comm_value,offer_fee,origin_type,search_started_at,created_at,vehicle_type,fare_status FROM delivery_orders WHERE id=?", (oid,)).fetchone()
                     if not need_: raise E(404, "غير موجود")
                     ext_ = 1 if can_extend(c, cr["region_id"], need_, now) else 0  # المرحلة 64: مندوب منطقة مجاورة بعد التوسّع
                     dflt = None; cm_ = need_["commission"]  # قرار 6:02: بلا أجرة افتراضية من المنطقة — الأجرة تظهر فقط لو العميل حددها أو المندوب اقترحها
@@ -1779,7 +1779,7 @@ class H(BaseHTTPRequestHandler):
                     c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at) VALUES(?,?,'accepted',?,?) ON CONFLICT(order_id,courier_id) DO UPDATE SET status='accepted',responded_at=excluded.responded_at", (oid, u["id"], now, now))
                     c.execute("UPDATE order_offers SET status='lost',responded_at=? WHERE order_id=? AND courier_id!=? AND status IN('offered','expired')", (now, oid, u["id"]))
                     if dflt: c.execute("UPDATE delivery_orders SET fee=?,commission=? WHERE id=?", (dflt["fee"], cm_, oid))
-                    direct = (pk_ and bool(need_["fee"])) or (need_["offer_fee"] is not None and not counter)  # طلبات الاستلام بأجرة مثبتة (قديمة) تُقبل مباشرة؛ الجديدة بلا أجرة: المندوب يقترح والعميل يوافق  # طلب الصيدلية يُقبل مباشرة بلا تفاوض أجرة
+                    direct = need_["fare_status"] == "approved" or pk_ or (need_["offer_fee"] is not None and not counter)  # الأجرة محسومة سلفًا (العميل حددها أو طلب استلام) ← قبول مباشر؛ غير كده: المندوب يقترح والعميل يوافق
                     c.execute("UPDATE delivery_orders SET fare_status=? WHERE id=?", ("approved" if direct else "draft", oid))  # draft: المندوب يرى الأجرة المرجعية ويعدّلها ثم يرسلها للعميل
                     if direct: audit(c, u["id"], "order.fare_accepted_offer", str(oid), {"fee": need_["offer_fee"]})
                     ev(oid, "searching", "assigned"); c.commit(); push_stop_order(oid); order_update_push(need_["customer_id"]); return self.send(200, {"ok": True, "fee": dflt["fee"] if dflt else None, "fare_status": "approved" if direct else "draft"})
@@ -1813,6 +1813,7 @@ class H(BaseHTTPRequestHandler):
                     for k_ in ("pd_cust_phone", "pd_price", "pd_note"):
                         if r.get(k_) is None: r.pop(k_, None)  # الطلبات العادية والبيانات الفارغة: نفس شكل الاستجابة القديم
                     f = region_fee(c, r.pop("region_id"))
+                    if r["fare_status"] not in ("proposed", "approved"): r["fee"] = None  # قرار 6:02: لا أجرة افتراضية تظهر للمندوب — يراها فقط بعد اقتراحها/اعتمادها
                     if r["fare_status"] != "approved": r["customer_name"] = r["customer_phone"] = r["dropoff_lat"] = r["dropoff_lng"] = None  # بيانات العميل لا تُكشف قبل موافقته على الأجرة
                 return self.send(200, rows)
             m = re.fullmatch(r"/api/courier/orders/(\d+)/fare", path)
@@ -2819,7 +2820,7 @@ class H(BaseHTTPRequestHandler):
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
                 vt = str(d.get("vehicle_type") or "motorcycle").strip()
                 if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
-                now = int(time.time()); cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; comm = 0.0  # العمولة تُحسب عند اقتراح الأجرة (بلا أجرة افتراضية)
+                now = int(time.time()); cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; comm = commission_for(c, 0, cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)))  # بلا أجرة افتراضية: الثابتة تُحتسب من الآن والنسبية عند اقتراح الأجرة
                 # the courier sees only a reference code: never the medicine name or the prescription
                 code = "%06d" % secrets.randbelow(10 ** 6)  # كان ناقصًا: بدون رمز لا يستطيع المندوب إنهاء التسليم بالرمز ولا يراه العميل
                 # TODO(مراجعة كريم، مسجّلة بلا تنفيذ الآن): التوصيل الجزئي يُرسل كطلب استلام عام — لا الكورير ولا العميل يرى أي الأصناف داخلة في الطلب؛ يحتاج قائمة الأصناف المؤكدة في تفاصيل الطلب وإشعار الكورير.

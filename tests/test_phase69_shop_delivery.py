@@ -139,7 +139,7 @@ if not _fcm_ok: print("SHOP FCM TRACE", {"owner_id": oid_, "owner_callback": _fc
 ok("shop owner receives native FCM on the shop dashboard", _fcm_ok)
 ok("order created (201, total 81.0, delivery code)", s == 201 and r["status"] == "searching" and r["items_total"] == 81.0 and len(r["delivery_code"]) == 6)
 row = sql("SELECT origin_type,fee,commission,pickup_text,dropoff_text,details,fare_status,customer_id,region_id,comm_type,comm_value,dropoff_lat FROM delivery_orders WHERE id=?", oo)[0]
-ok("normal-flow order: region fee 25 (the shop's region), commission 4 (platform setting, not the pickup 2), fare 'none', pickup=shop, region=shop region", row[0] == "shop_order" and row[1] == 25 and row[2] == 4 and "مطعم الأمل" in row[3] and row[4] == "عمارة 5 شقة 3" and row[6] == "none" and row[7] == cid and row[8] == Z2 and row[9] == "fixed" and row[10] == 4 and row[11] == 30.0)
+ok("normal-flow order: no default region fee (0 — قرار 6:02، المندوب يقترح), commission 4 (platform setting, not the pickup 2), fare 'none', pickup=shop, region=shop region", row[0] == "shop_order" and row[1] == 0 and row[2] == 4 and "مطعم الأمل" in row[3] and row[4] == "عمارة 5 شقة 3" and row[6] == "none" and row[7] == cid and row[8] == Z2 and row[9] == "fixed" and row[10] == 4 and row[11] == 30.0)
 ok("details give the courier the order number, items and the normalized note — no prices", ("رقم الطلب %d" % oo) in row[5] and "2× كشري" in row[5] and "1× فول" in row[5] and "ملاحظة: من غير بصل" in row[5] and "35" not in row[5])
 lk = sql("SELECT shop_id,kind,items_total,note,items_json FROM shop_delivery_links WHERE order_id=?", oo)[0]
 ok("link snapshots items (name/price/qty) and note", lk[:4] == (S1, "shop_order", 81.0, "من غير بصل") and json.loads(lk[4]) == [{"id": i1, "name": "كشري", "price": 35.5, "qty": 2}, {"id": i2, "name": "فول", "price": 10, "qty": 1}])
@@ -188,7 +188,7 @@ server.fcm.send = _capture_order_update
 _accept_result = call("POST", f"/courier/orders/{oo}/accept", {}, c1)
 _order_push = _order_event.wait(3) and ("order_update", "/") in _order_hits
 server.fcm.has_tokens, server.fcm.send = _order_has, _order_send
-ok("accept goes to fare draft (not direct)", _accept_result == (200, {"ok": True, "fee": 25, "fare_status": "draft"}))
+ok("accept goes to fare draft (not direct; no default fee — قرار 6:02)", _accept_result == (200, {"ok": True, "fee": None, "fare_status": "draft"}))
 ok("customer receives native push when courier accepts delivery", _order_push)
 ok("cannot start before the customer approves the fare", call("POST", f"/courier/orders/{oo}/status", {"to": "heading_pickup"}, c1)[0] == 409)
 ok("courier proposes 35, customer approves", call("POST", f"/courier/orders/{oo}/fare", {"fee": 35}, c1)[0] == 200 and call("POST", f"/delivery/orders/{oo}/fare/approve", {"fee": 35}, cust)[0] == 200)
@@ -211,7 +211,7 @@ ok("customer sees the cancelled order", [x for x in call("GET", "/delivery/order
 # ---- 9) منطقة المحل بلا أجرة: لا طلب
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
 saved = sql("SELECT region_id,fee FROM region_fees"); sql("DELETE FROM region_fees")
-ok("no region fee for the shop's region: order refused (400) and nothing created", ordr(**GOOD)[0] == 400)
+s9, r9 = ordr(**GOOD); ok("no region fee for the shop's region: order created anyway (no default fare — قرار 6:02) and can be cancelled", s9 == 201 and call("POST", f"/delivery/orders/{r9['id']}/cancel", {}, cust)[0] == 200)
 for rid_, fee_ in saved: call("POST", "/admin/region-fees", {"region_id": rid_, "fee": fee_}, at)
 
 # ---- 9b) أحجام وإضافات الصنف: تُسعّر وتُحفظ كنسخة ثابتة داخل الطلب

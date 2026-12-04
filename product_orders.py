@@ -157,7 +157,7 @@ def handle(h, c, u, method, path, q):
     if act == "accept":  # الطلب يتحوّل هنا لطلب توصيل: أجرة المنطقة ثابتة من region_fees لمنطقة الصيدلية، والمندوب يقترح الأجرة ويوافق العميل عليها كباقي الطلبات
         if po["status"] != "new": return err(409, "تم الرد على هذا الطلب بالفعل")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
-        comm = 0.0  # قرار 6:02: بلا أجرة افتراضية — تُحسب العمولة عند اقتراح المندوب
+        comm = _H["commission_for"](c, 0, ct, cv)  # قرار 6:02: بلا أجرة افتراضية — الثابتة تُحتسب من الآن والنسبية عند اقتراح الأجرة
         code = "%06d" % secrets.randbelow(10 ** 6)
         pk = ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300]
         lines = json.loads(po["items_json"]); det = "\n".join("%d× %s" % (x["qty"], x["name"]) for x in lines) + ("\nملاحظة: " + po["note"] if po["note"] else "")
