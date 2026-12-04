@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 import market
 import community
 
-import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import, en_names
+import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
 from core.helpers import (
     E, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
@@ -59,7 +59,6 @@ def _community_handle(h, c, u, method, path, q):
 import domains.regions
 import domains.prefs as prefs
 DB = os.environ.get("LAQINO_DB", "laqino.db")
-en_names.bind(DB)  # أسماء إنجليزية اختيارية على الكيانات الظاهرة (إضافة فقط، بتتحط في الرد وقت الإرسال)
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 
 HOME_CAMPAIGN_SCREENS = {
@@ -907,7 +906,6 @@ class H(BaseHTTPRequestHandler):
         if raw is None and isinstance(obj, dict) and prefs.wants_en(self.headers):  # X-Lang: en -> رسائل النجاح/الخطأ بالإنجليزي
             for k in ("error", "message", "msg"):
                 if isinstance(obj.get(k), str): obj = {**obj, k: prefs.tr(obj[k], "en")}
-        if raw is None and isinstance(obj, (dict, list)): obj = en_names.decorate(obj)  # name_en/title_en لما يكونوا متسجلين، من غير أي تغيير في باقي الحقول
         b = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code); self.send_header("Content-Type", ctype + ("; charset=utf-8" if "json" in ctype or "text" in ctype else ""))
         self.send_header("Content-Length", str(len(b))); self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("X-Frame-Options", "DENY"); self.send_header("Referrer-Policy", "same-origin")
