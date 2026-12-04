@@ -328,6 +328,11 @@ def init(admin_phone=None, admin_pw=None):
                 'ALTER TABLE phone_verifications ADD COLUMN salt TEXT'):  # P0: أكواد تحقق واتساب تُخزَّن كهاش PBKDF2 بملح؛ الصفوف القديمة (salt NULL) تُقارن كنص حتى انتهائها (10 دقائق)
         try: c.execute(ddl)
         except sqlite3.OperationalError: pass
+    # الأسماء الإنجليزية الاختيارية (إضافة فقط، بلا إعادة كتابة أي صف): null = مفيش إنجليزي والواجهة بتقع على العربي.
+    # بتبان بالـ PRAGMA قبل الإضافة فإعادة التشغيل آمنة، وبتترمي لو فشلت بدل ما تعدّي في صمت.
+    for _tbl, _col in (("categories", "name_en"), ("providers", "name_en"), ("listings", "title_en")):
+        if _col not in {r[1] for r in c.execute("PRAGMA table_info(%s)" % _tbl)}:
+            c.execute("ALTER TABLE %s ADD COLUMN %s TEXT" % (_tbl, _col))
     # P0: الصفوف النصية القديمة (salt NULL) كانت تقارن كنص حتى انتهائها؛ نُنهيها فورًا عند الإقلاع
     # بدل بقائها قابلة للتسريب حتى 10 دقائق. المستخدم صاحب الكود القديم يطلب كودًا جديدًا ببساطة.
     c.execute("UPDATE phone_verifications SET expires=0 WHERE salt IS NULL")
@@ -899,6 +904,16 @@ def LEGAL_VARS():
     national = digits[2:] if digits.startswith("20") and len(digits) == 12 else digits.lstrip("0")
     display = "+20 " + (national[:2] + " " + national[2:6] + " " + national[6:] if len(national) == 10 else national)
     return {"CONTACT_NAME": os.environ.get("LAQINO_CONTACT_NAME", "Laqino"), "SUPPORT_EMAIL": os.environ.get("LAQINO_SUPPORT_EMAIL", "Laqino100@gmail.com"), "SUPPORT_WA": WA_NUMBER, "SUPPORT_WA_LINK": "20" + national, "SUPPORT_WA_INTL": display, "UPDATED": "نوفمبر 2026"}
+def _en_name(v):
+    """اسم إنجليزي اختياري (nullable) للكيانات: null أو فاضي = مفيش اسم إنجليزي، وإلا نص مشذّب بحد 60 حرفًا.
+    ما يمسش الاسم العربي؛ التطبيق بيقع على العربي لو مفيش إنجليزي."""
+    if v is None: return None
+    t = re.sub(r"\s+", " ", str(v)).strip()
+    if not t: return None
+    if len(t) > 60: raise E(400, "الاسم الإنجليزي: 60 حرفًا كحد أقصى")
+    return t
+
+
 class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
@@ -963,7 +978,7 @@ class H(BaseHTTPRequestHandler):
                 c = db()
                 try:
                     listing = c.execute(
-                        "SELECT id,title,description,price,status,category_id FROM listings WHERE id=?",
+                        "SELECT id,title,title_en,description,price,status,category_id FROM listings WHERE id=?",
                         (listing_id,)
                     ).fetchone()
                     if not listing or listing["status"] != "approved" or not market.is_visible_category(c, listing["category_id"]):
@@ -1217,7 +1232,7 @@ class H(BaseHTTPRequestHandler):
                 c.execute("UPDATE regions SET is_active=? WHERE id=?", (a, rid)); audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/categories":
                 sec = q.get("section", [None])[0]; allv = q.get("all", ["0"])[0] == "1" and u and u["role"] in ("admin", "staff")
-                sql = "SELECT id,parent_id,section,slug,name_ar,description,icon,display_mode,sort,is_active FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
+                sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
                 rows = [dict(r) for r in c.execute(sql, (sec,))]
                 if q.get("browse", ["0"])[0] == "1" and not allv:  # browsing view: hide categories with no approved listing (in the user's region if given); posting still sees every active category
                     rid = toint(q.get("region_id", [0])[0])
@@ -1233,7 +1248,8 @@ class H(BaseHTTPRequestHandler):
                 if d.get("parent_id") is not None:
                     par = c.execute("SELECT section FROM categories WHERE id=?", (d.get("parent_id"),)).fetchone()
                     if not par or par["section"] != d.get("section"): raise E(400, "التصنيف الأب غير موجود أو من قسم مختلف")
-                try: cur = c.execute("INSERT INTO categories(parent_id,section,slug,name_ar,description,icon,display_mode,sort,is_active) VALUES(?,?,?,?,?,?,?,?,?)", (d.get("parent_id"), d.get("section"), d.get("slug"), d.get("name_ar"), str(d.get("description") or "")[:500], str(d.get("icon") or "")[:40], d.get("display_mode") if d.get("display_mode") in ("auto","categories","content","both") else "auto", int(d.get("sort") or 0), int(bool(d.get("is_active")))))
+                name_en = _en_name(d.get("name_en"))
+                try: cur = c.execute("INSERT INTO categories(parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active) VALUES(?,?,?,?,?,?,?,?,?,?)", (d.get("parent_id"), d.get("section"), d.get("slug"), d.get("name_ar"), name_en, str(d.get("description") or "")[:500], str(d.get("icon") or "")[:40], d.get("display_mode") if d.get("display_mode") in ("auto","categories","content","both") else "auto", int(d.get("sort") or 0), int(bool(d.get("is_active")))))
                 except sqlite3.Error: raise E(400, "بيانات التصنيف غير صالحة")
                 audit(c, u["id"], "category.create", str(cur.lastrowid), d); c.commit(); return self.send(201, {"id": cur.lastrowid})
             if method == "POST" and path == "/api/admin/categories/reorder":  # {"ids":[...]} — كلها أبناء أب واحد؛ الترتيب = ترتيب القائمة
@@ -1255,10 +1271,11 @@ class H(BaseHTTPRequestHandler):
                 c.execute("DELETE FROM categories WHERE id=?", (cid,)); audit(c, u["id"], "category.delete", str(cid)); c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/categories/(\d+)", path)
             if method == "POST" and m:
-                self.need(u, "admin"); d = self.body(); cid = int(m[1]); ch = {k: d[k] for k in ("name_ar", "description", "icon", "display_mode", "sort", "is_active") if k in d}
+                self.need(u, "admin"); d = self.body(); cid = int(m[1]); ch = {k: d[k] for k in ("name_ar", "name_en", "description", "icon", "display_mode", "sort", "is_active") if k in d}
                 cat = c.execute("SELECT id,parent_id,section FROM categories WHERE id=?", (cid,)).fetchone()
                 if not cat: raise E(404, "التصنيف غير موجود")
                 if not ch and "parent_id" not in d: raise E(400, "لا توجد تعديلات")
+                if "name_en" in ch: ch["name_en"] = _en_name(ch["name_en"])
                 if "description" in ch: ch["description"] = str(ch["description"] or "")[:500]
                 if "icon" in ch: ch["icon"] = str(ch["icon"] or "")[:40]
                 if "display_mode" in ch and ch["display_mode"] not in ("auto", "categories", "content", "both"): raise E(400, "طريقة العرض غير صالحة")
@@ -1298,12 +1315,13 @@ class H(BaseHTTPRequestHandler):
                 if not cat: raise E(400, "التصنيف غير متاح")
                 if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (d.get("region_id"),)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
                 if not 3 <= len(title) <= 120: raise E(400, "العنوان من 3 إلى 120 حرفًا")
+                title_en = _en_name(d.get("title_en"))
                 clean, price = listing_clean_fields(c, cat["id"], d.get("fields") or {})
                 if d.get("contact_mode") is not None and d.get("contact_mode") not in chat.MODES: raise E(400, "طريقة التواصل غير صالحة")
                 cond, neg = listing_flags(d); img_ids = listing_image_ids(c, u["id"], d.get("image_file_ids"))
                 anon = 1 if d.get("anonymous") in (1, True, "1", "true", "yes") else 0
                 now = int(time.time())
-                cur = c.execute("INSERT INTO listings(user_id,category_id,region_id,title,description,price,data,created_at,updated_at,condition,negotiable,anonymous) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (u["id"], cat["id"], d["region_id"], title, str(d.get("description", ""))[:2000], price, json.dumps(clean, ensure_ascii=False), now, now, cond, neg, anon))
+                cur = c.execute("INSERT INTO listings(user_id,category_id,region_id,title,title_en,description,price,data,created_at,updated_at,condition,negotiable,anonymous) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (u["id"], cat["id"], d["region_id"], title, title_en, str(d.get("description", ""))[:2000], price, json.dumps(clean, ensure_ascii=False), now, now, cond, neg, anon))
                 for i, fid in enumerate(img_ids): c.execute("INSERT INTO listing_images(listing_id,file_id,position,created_at) VALUES(?,?,?,?)", (cur.lastrowid, fid, i, now))
                 chat.set_mode(c, cur.lastrowid, d.get("contact_mode") or "both"); c.commit(); return self.send(201, {"id": cur.lastrowid, "status": "pending", "images": img_ids})
             if method == "POST" and path == "/api/listings/images":  # رفع صورة إعلان: سقف مستقل (MAX_MARKET_UPLOADS) عن سقف الـ20 ملفًا
@@ -1336,6 +1354,7 @@ class H(BaseHTTPRequestHandler):
                     if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (region,)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
                 title = str(d["title"]).strip() if "title" in d else r["title"]
                 if not 3 <= len(title) <= 120: raise E(400, "العنوان من 3 إلى 120 حرفًا")
+                title_en = _en_name(d["title_en"]) if "title_en" in d else r["title_en"]
                 desc = str(d.get("description", ""))[:2000] if "description" in d else r["description"]
                 data, price = r["data"], r["price"]
                 if "fields" in d or cat_id != r["category_id"]:
@@ -1344,7 +1363,7 @@ class H(BaseHTTPRequestHandler):
                 new_imgs = listing_image_ids(c, u["id"], d["image_file_ids"], lid) if "image_file_ids" in d else None
                 now = int(time.time()); drop = []
                 anon = (1 if d.get("anonymous") in (1, True, "1", "true", "yes") else 0) if "anonymous" in d else r["anonymous"]
-                c.execute("UPDATE listings SET category_id=?,region_id=?,title=?,description=?,price=?,data=?,condition=?,negotiable=?,anonymous=?,status='pending',reject_reason=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=? WHERE id=?", (cat_id, region, title, desc, price, data, cond, neg, anon, now, lid))
+                c.execute("UPDATE listings SET category_id=?,region_id=?,title=?,title_en=?,description=?,price=?,data=?,condition=?,negotiable=?,anonymous=?,status='pending',reject_reason=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=? WHERE id=?", (cat_id, region, title, title_en, desc, price, data, cond, neg, anon, now, lid))
                 if new_imgs is not None:
                     old = market.images_for(c, [lid])[lid]; c.execute("DELETE FROM listing_images WHERE listing_id=?", (lid,))
                     for i, fid in enumerate(new_imgs): c.execute("INSERT INTO listing_images(listing_id,file_id,position,created_at) VALUES(?,?,?,?)", (lid, fid, i, now))
@@ -1403,7 +1422,7 @@ class H(BaseHTTPRequestHandler):
                 lim = max(1, min(toint(q.get("limit", ["20"])[0]), 50)); off = max(0, toint(q.get("offset", ["0"])[0]))
                 pre = ("WITH RECURSIVE " + ",".join(ctes) + " ") if ctes else ""; where = " AND ".join(sql_w)
                 total = c.execute(pre + "SELECT COUNT(*) FROM listings l WHERE " + where, (*cargs, *args)).fetchone()[0]
-                rows = [dict(r) for r in c.execute(pre + "SELECT l.id,l.title,l.description,l.price,l.data,l.category_id,l.region_id,l.condition,l.negotiable,l.contact_mode,l.closed_kind,l.created_at,l.anonymous,CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 1 ELSE 0 END featured,CASE WHEN COALESCE(l.anonymous,0)=1 THEN 'مستخدم مجهول' ELSE u.name END seller FROM listings l JOIN users u ON u.id=l.user_id WHERE " + where + " ORDER BY " + ("l.featured_until DESC,l.id DESC" if only_feat else "CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 0 ELSE 1 END," + SORTS[srt]) + " LIMIT ? OFFSET ?", (*cargs, *args, lim, off)).fetchall()]
+                rows = [dict(r) for r in c.execute(pre + "SELECT l.id,l.title,l.title_en,l.description,l.price,l.data,l.category_id,l.region_id,l.condition,l.negotiable,l.contact_mode,l.closed_kind,l.created_at,l.anonymous,CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 1 ELSE 0 END featured,CASE WHEN COALESCE(l.anonymous,0)=1 THEN 'مستخدم مجهول' ELSE u.name END seller FROM listings l JOIN users u ON u.id=l.user_id WHERE " + where + " ORDER BY " + ("l.featured_until DESC,l.id DESC" if only_feat else "CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 0 ELSE 1 END," + SORTS[srt]) + " LIMIT ? OFFSET ?", (*cargs, *args, lim, off)).fetchall()]
                 imgs = market.images_for(c, [r["id"] for r in rows])
                 for r in rows: r["images"] = imgs[r["id"]]
                 return self.send(200, rows, extra={"X-Total-Count": str(total)})
@@ -2635,7 +2654,8 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and path == "/api/providers/apply":
                 self.need(u); d = self.body(); nm = str(d.get("name_ar", "")).strip()
                 if len(nm) < 3 or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (d.get("region_id"),)).fetchone(): raise E(400, "اسم الصيدلية ومنطقة مفعّلة مطلوبان")
-                try: c.execute("INSERT INTO providers(user_id,name_ar,region_id,address,created_at) VALUES(?,?,?,?,?)", (u["id"], nm, d["region_id"], str(d.get("address", ""))[:200], int(time.time())))
+                name_en = _en_name(d.get("name_en"))
+                try: c.execute("INSERT INTO providers(user_id,name_ar,name_en,region_id,address,created_at) VALUES(?,?,?,?,?,?)", (u["id"], nm, name_en, d["region_id"], str(d.get("address", ""))[:200], int(time.time())))
                 except sqlite3.IntegrityError: raise E(409, "طلبك مقدّم بالفعل")
                 c.commit(); return self.send(201, {"status": "pending"})
             if method == "GET" and path == "/api/admin/providers":
@@ -2700,6 +2720,8 @@ class H(BaseHTTPRequestHandler):
                 if 'lat' in d or 'lng' in d: lat, lng = geo_pair(d.get('lat'), d.get('lng'))
                 enabled = int(bool(d.get('distribution_enabled', old['distribution_enabled'])))
                 if enabled and old['status'] != 'approved': raise E(400, "لا يمكن إشراك صيدلية غير معتمدة في التوزيع")
+                if 'name_en' in d:  # الإدارة تصحّح الاسم الإنجليزي؛ غياب المفتاح لا يمس القيمة الحالية
+                    c.execute('UPDATE providers SET name_en=? WHERE user_id=?', (_en_name(d.get('name_en')), pid))
                 c.execute('UPDATE providers SET region_id=?,lat=?,lng=?,distribution_enabled=? WHERE user_id=?', (rid,lat,lng,enabled,pid))
                 audit(c,u['id'],'provider.settings',str(pid),{'region_id':rid,'distribution_enabled':enabled,'lat':lat,'lng':lng}); c.commit(); return self.send(200, {'ok':True})
             m = re.fullmatch(r"/api/admin/providers/(\d+)/identity", path)  # صورة الصيدلية (لوجو/غلاف) — نفس عقد هوية المحل في shops.py

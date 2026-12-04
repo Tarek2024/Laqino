@@ -218,7 +218,7 @@ def handle(h, c, u, method, path, q):
             where = " AND ".join(filters)
             total_items = c.execute("SELECT COUNT(*) FROM shop_items WHERE " + where, args).fetchone()[0]
             rows = c.execute(
-                "SELECT id,name_ar,description,price,category_id,is_featured FROM shop_items WHERE " + where +
+                "SELECT id,name_ar,name_en,description,price,category_id,is_featured FROM shop_items WHERE " + where +
                 " ORDER BY is_featured DESC,sort,id LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
             item_ids = [r["id"] for r in rows]
             imgs = {}
@@ -226,8 +226,8 @@ def handle(h, c, u, method, path, q):
                 marks = ",".join("?" * len(item_ids))
                 for r in c.execute("SELECT item_id,file_id FROM shop_item_images WHERE item_id IN (" + marks + ") ORDER BY item_id,position,id", item_ids):
                     imgs.setdefault(r["item_id"], []).append(r["file_id"])
-            cats = [dict(r) for r in c.execute("SELECT id,name_ar,sort FROM shop_categories WHERE shop_id=? AND is_active=1 ORDER BY sort,id", (sid,))]
-            its = [{"id": r["id"], "name_ar": r["name_ar"], "description": r["description"] or "", "price": r["price"],
+            cats = [dict(r) for r in c.execute("SELECT id,name_ar,name_en,sort FROM shop_categories WHERE shop_id=? AND is_active=1 ORDER BY sort,id", (sid,))]
+            its = [{"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "description": r["description"] or "", "price": r["price"],
                     "category_id": r["category_id"], "is_featured": bool(r["is_featured"]), "image_ids": imgs.get(r["id"], [])}
                    for r in rows]
             opts = shops._item_options(c, sid, item_ids) if item_ids else {}

@@ -55,6 +55,8 @@ def install(c):
     """جدول العروض فقط (إضافة؛ آمنة للتكرار). التصنيفات الفرعية تُنشأ بقرار الإدارة عبر POST /api/admin/products/seed-categories."""
     c.executescript(SCHEMA)
     autoseed(c)
+    if "title_en" not in {r[1] for r in c.execute("PRAGMA table_info(product_offers)")}:
+        c.execute("ALTER TABLE product_offers ADD COLUMN title_en TEXT")  # الاسم الإنجليزي الاختياري (إضافة فقط، بلا إعادة كتابة صفوف)
     # إشعارات (triggers بنفس بادئة notif.py `ntf_` فتُحذف معها عند إزالة الإشعارات): للإدارة عند عرض جديد/معدَّل، وللصيدلية عند النشر/الرفض.
     for n, in c.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'ntf_prod_%'").fetchall(): c.execute("DROP TRIGGER IF EXISTS " + n)
     adm = lambda title: notif._ins("(users.id)", "admin.product", title, body="NEW.title", link="admin:products", ref_type="product", ref_id="NEW.id", frm="FROM users", where="WHERE users.role IN ('admin','staff')")
@@ -64,6 +66,15 @@ def install(c):
                     notif._ins("NEW.provider_id", "product.review", "CASE NEW.status WHEN 'approved' THEN 'تم نشر عرض المنتج' ELSE 'تم رفض عرض المنتج' END", body="COALESCE(NEW.reject_reason, NEW.title)", link="pharmacy", ref_type="product", ref_id="NEW.id"))}
     for name, (when, cond, body) in T.items(): c.execute("CREATE TRIGGER ntf_prod_%s %s %s BEGIN %s END" % (name, when, cond, body))
     c.commit()
+
+
+def _en_name(v):
+    """اسم إنجليزي اختياري: null أو فاضي = مفيش، وإلا نص مشذّب بحد 60 حرفًا."""
+    if v is None: return None
+    t = re.sub(r"\s+", " ", str(v)).strip()
+    if not t: return None
+    if len(t) > 60: raise ValueError("الاسم الإنجليزي: 60 حرفًا كحد أقصى")
+    return t
 
 
 def _fresh_cut(c):
@@ -96,6 +107,9 @@ def _clean(c, d, cur=None):
     t = re.sub(r"\s+", " ", str(pick("title") or "")).strip()
     if not 3 <= len(t) <= 120: raise ValueError("اسم المنتج من 3 إلى 120 حرفًا")
     out["title"] = t
+    en = re.sub(r"\s+", " ", str(pick("title_en") or "")).strip()
+    if len(en) > 60: raise ValueError("الاسم الإنجليزي: 60 حرفًا كحد أقصى")
+    out["title_en"] = en or None
     out["brand"] = (str(pick("brand") or "").strip()[:60]) or None
     out["description"] = (str(pick("description") or "").strip()[:1000]) or None
     try: cid = int(pick("category_id"))
@@ -144,7 +158,7 @@ def _rm(paths):
 
 
 def _pub(r):
-    return {k: r[k] for k in ("id", "title", "brand", "description", "price", "old_price", "category", "category_id", "pharmacy_id", "pharmacy", "address", "region_name", "confirmed_at")}
+    return {k: r[k] for k in ("id", "title", "title_en", "brand", "description", "price", "old_price", "category", "category_id", "pharmacy_id", "pharmacy", "address", "region_name", "confirmed_at")}
 
 
 def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
@@ -157,7 +171,7 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
     if pharmacy_id: w.append("o.provider_id=?"); a.append(pharmacy_id)
     if cid:
         sub = market.subtree_ids(c, cid); w.append("o.category_id IN (%s)" % ",".join("?" * len(sub))); a += sub
-    rows = c.execute("SELECT o.id,o.title,o.brand,o.description,o.price,o.old_price,o.category_id,k.name_ar category,o.confirmed_at,p.user_id pharmacy_id,p.name_ar pharmacy,p.address,g.name_ar region_name "
+    rows = c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.category_id,k.name_ar category,k.name_en category_en,o.confirmed_at,p.user_id pharmacy_id,p.name_ar pharmacy,p.address,g.name_ar region_name "
                      "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id "
                      "WHERE " + " AND ".join(w) + " ORDER BY o.confirmed_at DESC,o.id DESC LIMIT ?", (*a, SCAN)).fetchall()
     toks = gsearch.norm(qtext).split()
@@ -217,22 +231,22 @@ def pharmacy_public_image(c, file_id):
 
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
-    if not path.startswith(("/api/medical/product", "/api/medical/pharmacies", "/api/provider/products", "/api/provider/open", "/api/admin/products")): return False
+    if not path.startswith(("/api/medical/product", "/api/medical/pharmacies", "/api/provider/products", "/api/provider/open", "/api/provider/name", "/api/admin/products")): return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     if method == "GET" and path == "/api/medical/product-categories":
         if not enabled(c): h.send(200, []); return True
         autoseed(c)
         rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62)
         if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
-        cats = c.execute("SELECT k.id,k.name_ar FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
-        h.send(200, [{"id": k["id"], "name": k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
+        cats = c.execute("SELECT k.id,k.name_ar,k.name_en FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
+        h.send(200, [{"id": k["id"], "name": k["name_ar"], "name_ar": k["name_ar"], "name_en": k["name_en"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
     if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
         la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
-        rows = c.execute("SELECT p.user_id id,p.name_ar,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,p.logo_file_id,p.cover_file_id,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.status='approved'").fetchall()
+        rows = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,p.logo_file_id,p.cover_file_id,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.status='approved'").fetchall()
         out = []
         for r in rows:
             dk = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if la is not None and r["lat"] is not None and r["lng"] is not None else None
-            out.append({"id": r["id"], "name_ar": r["name_ar"], "address": r["address"], "region_id": r["region_id"], "region_name": r["region_name"],
+            out.append({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "address": r["address"], "region_id": r["region_id"], "region_name": r["region_name"],
                         "lat": r["lat"], "lng": r["lng"], "distribution_enabled": bool(r["distribution_enabled"]), "is_open": bool(r["is_open"]),
                         "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"], "distance_km": dk})
         out.sort(key=(lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"])) if la is not None else (lambda x: x["name_ar"]))
@@ -251,9 +265,16 @@ def handle(h, c, u, method, path, q):
         v = 1 if (h.body() or {}).get("is_open") else 0
         c.execute("UPDATE providers SET is_open=? WHERE user_id=?", (v, u["id"])); c.commit()
         h.send(200, {"id": u["id"], "is_open": bool(v)}); return True
+    if method == "POST" and path == "/api/provider/name":  # الصيدلية تعدّل اسمها الإنجليزي الاختياري بنفسها؛ الاسم العربي يفضل قرار الإدارة
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if not c.execute("SELECT 1 FROM providers WHERE user_id=?", (u["id"],)).fetchone(): return err(403, "حساب صيدلية مطلوب")
+        try: en = _en_name((h.body() or {}).get("name_en"))
+        except ValueError as e: return err(400, str(e))
+        c.execute("UPDATE providers SET name_en=? WHERE user_id=?", (en, u["id"])); c.commit()
+        h.send(200, {"name_en": en}); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d+)", path)
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
-        p = c.execute("SELECT p.user_id id,p.name_ar,p.address,p.logo_file_id,p.cover_file_id,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
+        p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
         if not p: return err(404, "غير موجود")
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, "", 0, 0, lim, off, p["id"])
@@ -283,7 +304,7 @@ def handle(h, c, u, method, path, q):
         if method == "GET" and path == "/api/admin/products":
             st = q.get("status", ["pending"])[0]
             if st not in ("pending", "approved", "rejected"): return err(400, "حالة غير صالحة")
-            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.brand,o.description,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,k.name_ar category,p.name_ar pharmacy,p.status pharmacy_status "
+            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,k.name_ar category,k.name_en category_en,p.name_ar pharmacy,p.name_en pharmacy_en,p.status pharmacy_status "
                                                "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id WHERE o.status=? ORDER BY o.id LIMIT 200", (st,))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
@@ -313,7 +334,7 @@ def handle(h, c, u, method, path, q):
         pid, now = u["id"], int(time.time())
         if method == "GET" and path == "/api/provider/products":
             autoseed(c)
-            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.brand,o.description,o.price,o.old_price,o.available,o.status,o.reject_reason,o.category_id,k.name_ar category,o.confirmed_at "
+            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.available,o.status,o.reject_reason,o.category_id,k.name_ar category,k.name_en category_en,o.confirmed_at "
                                                "FROM product_offers o JOIN categories k ON k.id=o.category_id WHERE o.provider_id=? AND o.status!='deleted' ORDER BY o.id DESC LIMIT ?", (pid, MAX_PER_PHARMACY + 50))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
@@ -323,8 +344,8 @@ def handle(h, c, u, method, path, q):
             d = h.body()
             try: f = _clean(c, d); imgs = _check_images(c, pid, d.get("image_file_ids"))
             except ValueError as e: return err(400, str(e))
-            cur = c.execute("INSERT INTO product_offers(provider_id,category_id,title,brand,description,price,old_price,available,created_at,updated_at,confirmed_at) VALUES(?,?,?,?,?,?,?,1,?,?,?)",
-                            (pid, f["category_id"], f["title"], f["brand"], f["description"], f["price"], f["old_price"], now, now, now))
+            cur = c.execute("INSERT INTO product_offers(provider_id,category_id,title,title_en,brand,description,price,old_price,available,created_at,updated_at,confirmed_at) VALUES(?,?,?,?,?,?,?,?,1,?,?,?)",
+                            (pid, f["category_id"], f["title"], f["title_en"], f["brand"], f["description"], f["price"], f["old_price"], now, now, now))
             if imgs: _set_images(c, cur.lastrowid, pid, imgs, now)
             c.commit(); h.send(200, {"ok": True, "id": cur.lastrowid, "status": "pending"}); return True
         m = re.fullmatch(r"/api/provider/products/(\d+)/(edit|confirm|delete)", path)
@@ -348,9 +369,9 @@ def handle(h, c, u, method, path, q):
             try: f = _clean(c, d, cur); new_imgs = _check_images(c, pid, d.get("image_file_ids") if "image_file_ids" in d else None, cur["id"])
             except ValueError as e: return err(400, str(e))
             old_imgs = images_for(c, [cur["id"]])[cur["id"]]
-            if (f["title"], f["brand"], f["description"], f["category_id"]) != (cur["title"], cur["brand"], cur["description"], cur["category_id"]) or (new_imgs is not None and new_imgs != old_imgs):
-                c.execute("UPDATE product_offers SET title=?,brand=?,description=?,category_id=?,price=?,old_price=?,status='pending',reject_reason=NULL,reviewed_by=NULL,reviewed_at=NULL,confirmed_at=?,updated_at=? WHERE id=?",
-                          (f["title"], f["brand"], f["description"], f["category_id"], f["price"], f["old_price"], now, now, cur["id"])); st = "pending"
+            if (f["title"], f["title_en"], f["brand"], f["description"], f["category_id"]) != (cur["title"], cur["title_en"], cur["brand"], cur["description"], cur["category_id"]) or (new_imgs is not None and new_imgs != old_imgs):
+                c.execute("UPDATE product_offers SET title=?,title_en=?,brand=?,description=?,category_id=?,price=?,old_price=?,status='pending',reject_reason=NULL,reviewed_by=NULL,reviewed_at=NULL,confirmed_at=?,updated_at=? WHERE id=?",
+                          (f["title"], f["title_en"], f["brand"], f["description"], f["category_id"], f["price"], f["old_price"], now, now, cur["id"])); st = "pending"
             else:
                 c.execute("UPDATE product_offers SET price=?,old_price=?,confirmed_at=?,updated_at=? WHERE id=?", (f["price"], f["old_price"], now, now, cur["id"])); st = cur["status"]
             drop = _set_images(c, cur["id"], pid, new_imgs, now) if new_imgs is not None and new_imgs != old_imgs else []
