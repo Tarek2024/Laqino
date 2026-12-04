@@ -16,6 +16,7 @@ import 'package:concept_a/screens/shop_dashboard.dart';
 import 'package:concept_a/screens/home.dart';
 import 'package:concept_a/screens/market_hub.dart';
 import 'package:concept_a/screens/live_screens.dart';
+import 'package:concept_a/screens/pharmacy_dashboard.dart';
 import 'package:concept_a/cart.dart';
 import 'package:concept_a/data.dart';
 
@@ -104,7 +105,8 @@ void main() {
   final url = Platform.environment['API_URL'];
   final skip = url == null;
   late api.LaqinoApi cust, cour, shop, shopCust;
-  late int shopSid, shopOrderId, shopItemId;
+  late int shopSid, shopOrderId, shopItemId, pharmacyId, inquiryId;
+  late api.LaqinoApi pharmacy;
   int oid = 0;
 
   setUpAll(() async {
@@ -154,6 +156,18 @@ void main() {
     await shopCust.login(scPhone, 'password1');
     final shopOrder = await _raw(url, 'POST', '/shops/$shopSid/order', token: shopCust.token, body: {'items': [{'item_id': itemId, 'qty': 1}], 'dropoff_text': 'شارع سعد 5'}) as Map;
     shopOrderId = shopOrder['id'] as int;
+
+    // ---- صيدلية معتمدة + استفسار عميل (لواجهة الصيدلية)
+    final phPhone = '0115${stamp.toString().padLeft(7, '0')}';
+    pharmacy = api.LaqinoApi(base: url);
+    await pharmacy.register(phPhone, 'صيدلية الواجهة', 'password1');
+    await pharmacy.login(phPhone, 'password1');
+    final phMe = await pharmacy.me();
+    pharmacyId = phMe['id'] as int;
+    await pharmacy.providerApply(nameAr: 'صيدلية الواجهة', regionId: 3, address: 'شارع النصر 10');
+    await _raw(url, 'POST', '/admin/providers/$pharmacyId/review', token: admin.token, body: {'status': 'approved'});
+    final inq = await _raw(url, 'POST', '/medical/inquiries', token: cust.token, body: {'medicine_name': 'بانادول 500', 'region_id': 3, 'note': 'محتاجه بكرة الصبح'}) as Map;
+    inquiryId = inq['id'] as int;
 
     // order A -> awaiting_confirmation
     final r = await cust.createDeliveryOrder(
@@ -441,6 +455,39 @@ void main() {
         (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
     expect(done!.any((x) => (x as Map)['id'] == cycleOid && x['status'] == 'completed'), isTrue,
         reason: 'الطلب لازم يقفل مسلَّم');
+    await t.binding.setSurfaceSize(null);
+  }, skip: skip);
+
+
+  testWidgets('دورة الصيدلية من الواجهة: العميل يسأل عن دوا ← الصيدلية ترد «متوفر» بسعر من لوحتها', (t) async {
+    live.client = pharmacy; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 2000));
+    await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('استفسارات', skipOffstage: false));
+    await settle(t);
+    expect(find.text('بانادول 500', skipOffstage: false), findsWidgets);
+    await t.tap(find.text('رد', skipOffstage: false).first);
+    await settle(t);
+    await t.tap(find.text('متوفر', skipOffstage: false).first);
+    await settle(t);
+    await t.enterText(find.byType(TextField, skipOffstage: false).first, '25');
+    await t.pump();
+    await t.tap(find.text('ابعت الرد', skipOffstage: false).first);
+    await settle(t);
+    // السيرفر: الرد اتسجل من الواجهة الحقيقية
+    final mine = await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/provider/inquiries', token: pharmacy.token)) as List);
+    final row = mine!.cast<Map>().firstWhere((x) => x['id'] == inquiryId, orElse: () => {});
+    expect(row['my_status'], 'available');
+    expect((row['my_price'] as num?)?.round(), 25);
+    // والعميل شايف الرد على استفساره
+    final custSide = await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/medical/inquiries', token: cust.token)) as List);
+    final mine2 = custSide!.cast<Map>().firstWhere((x) => x['id'] == inquiryId, orElse: () => {});
+    final responses = (mine2['responses'] as List?) ?? const [];
+    expect(responses.any((r) => (r as Map)['status'] == 'available'), isTrue);
+    await unpump(t);
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
