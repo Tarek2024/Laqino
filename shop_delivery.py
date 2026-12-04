@@ -280,8 +280,7 @@ def handle(h, c, u, method, path, q):
         if len(dr) < 3: return err(400, "عنوان التسليم مطلوب")
         try: dla, dln = shops._geo({"lat": d.get("dropoff_lat"), "lng": d.get("dropoff_lng")})
         except ValueError as e: return err(400, str(e))
-        f = _H["region_fee"](c, s["region_id"])
-        if not f: return err(400, "الدليفري غير متاح في منطقة المحل")
+        # قرار 6:02: التوصيل متاح بلا أجرة منطقة افتراضية — المندوب يقترح والعميل يوافق
         rk = str(d.get("request_key", "")).strip()[:64] or None
         if rk:
             dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
@@ -289,14 +288,14 @@ def handle(h, c, u, method, path, q):
         if c.execute("SELECT COUNT(*) FROM shop_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE o.customer_id=? AND l.kind=? AND l.created_at>?", (u["id"], ORDER, int(time.time()) - 3600)).fetchone()[0] >= MAX_PER_HOUR: return err(429, "طلبات كثيرة من المحلات في ساعة، حاول لاحقًا")  # م6: سقف إساءة الاستخدام
         if c.execute(_H["count_sql"], (u["id"],)).fetchone()[0] >= _H["cust_limit"]: return err(429, "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
-        comm = _H["commission_for"](c, f["fee"], ct, cv); now = int(time.time()); code = "%06d" % secrets.randbelow(10 ** 6)
+        comm = 0.0; now = int(time.time())  # قرار 6:02: بلا أجرة افتراضية — تُحسب العمولة عند اقتراح المندوب; code = "%06d" % secrets.randbelow(10 ** 6)
         vt = str(d.get("vehicle_type") or "motorcycle").strip()
         if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
         pk = ("محل " + s["name_ar"] + (" — " + s["address"] if s["address"] else ""))[:300]
         det = "\n".join("%d× %s%s" % (x["qty"], x["name"], (" (" + "، ".join(o["name"] for o in x.get("options", [])) + ")") if x.get("options") else "") for x in lines) + ("\nملاحظة: " + note if note else "")
         try:
             cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,origin_type,comm_type,comm_value,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?,?,?,?)",
-                            (u["id"], s["region_id"], pk, dr[:300], "", f["fee"], round(comm, 2), now, now, now, code, rk, dla, dln, ORDER, ct, cv, vt))
+                            (u["id"], s["region_id"], pk, dr[:300], "", 0, round(comm, 2), now, now, now, code, rk, dla, dln, ORDER, ct, cv, vt))
         except sqlite3.IntegrityError:  # م6: سباق مفتاح الطلب المكرر (طلبان متزامنان) ← نُرجع الأول
             c.rollback(); dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
             if dup: return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})

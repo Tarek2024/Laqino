@@ -102,7 +102,7 @@ def handle(h, c, u, method, path, q):
         try: dla, dln = shops._geo({"lat": d.get("dropoff_lat"), "lng": d.get("dropoff_lng")})
         except ValueError as e: return err(400, str(e))
         note = re.sub(r"\s+", " ", str(d.get("note") or "")).strip()[:300]
-        if not _H["region_fee"](c, pv["region_id"]): return err(400, "الدليفري غير متاح في منطقة الصيدلية")
+        # قرار 6:02: التوصيل متاح بلا أجرة منطقة افتراضية — المندوب يقترح والعميل يوافق
         rk = str(d.get("request_key", "")).strip()[:64] or None
         if rk:
             dup = c.execute("SELECT id,status FROM product_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
@@ -156,15 +156,14 @@ def handle(h, c, u, method, path, q):
     if not po: return err(404, "الطلب غير موجود")
     if act == "accept":  # الطلب يتحوّل هنا لطلب توصيل: أجرة المنطقة ثابتة من region_fees لمنطقة الصيدلية، والمندوب يقترح الأجرة ويوافق العميل عليها كباقي الطلبات
         if po["status"] != "new": return err(409, "تم الرد على هذا الطلب بالفعل")
-        f = _H["region_fee"](c, pv["region_id"])
-        if not f: return err(409, "الدليفري غير متاح في منطقة الصيدلية حاليًا")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
-        comm = _H["commission_for"](c, f["fee"], ct, cv); code = "%06d" % secrets.randbelow(10 ** 6)
+        comm = 0.0  # قرار 6:02: بلا أجرة افتراضية — تُحسب العمولة عند اقتراح المندوب
+        code = "%06d" % secrets.randbelow(10 ** 6)
         pk = ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300]
         lines = json.loads(po["items_json"]); det = "\n".join("%d× %s" % (x["qty"], x["name"]) for x in lines) + ("\nملاحظة: " + po["note"] if po["note"] else "")
         if not c.execute("UPDATE product_orders SET status='accepted',accepted_at=?,updated_at=? WHERE id=? AND status='new'", (now, now, oid)).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")  # القفل قبل إنشاء الطلب فلا يتكرر مع نقرتين
         cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?,?,?)",
-                        (po["customer_id"], pv["region_id"], pk, po["dropoff_text"], "", f["fee"], round(comm, 2), now, now, now, code, po["dropoff_lat"], po["dropoff_lng"], ORIGIN, ct, cv))
+                        (po["customer_id"], pv["region_id"], pk, po["dropoff_text"], "", 0, round(comm, 2), now, now, now, code, po["dropoff_lat"], po["dropoff_lng"], ORIGIN, ct, cv))
         did = cur.lastrowid
         c.execute("UPDATE delivery_orders SET details=? WHERE id=?", ("طلب منتجات من صيدلية %s — رقم الطلب %d\n%s" % (pv["name_ar"], did, det[:900]), did))
         c.execute("UPDATE product_orders SET order_id=? WHERE id=?", (did, oid))

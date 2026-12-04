@@ -1595,6 +1595,12 @@ class H(BaseHTTPRequestHandler):
                     c.execute("INSERT INTO region_fees(region_id,fee) VALUES(?,?) ON CONFLICT(region_id) DO UPDATE SET fee=excluded.fee", (d.get("region_id"), fee))
                 except (sqlite3.Error, TypeError, ValueError): raise E(400, "بيانات الرسوم غير صالحة")
                 audit(c, u["id"], "fee.set", str(d.get("region_id")), d); c.commit(); return self.send(200, {"ok": True})
+            if method == "POST" and path == "/api/admin/region-fees/delete":  # additive (قرار 6:02): حذف أجرة افتراضية لمنطقة
+                self.need(u, "admin"); d = self.body()
+                try: rid = int(d.get("region_id"))
+                except (TypeError, ValueError): raise E(400, "بيانات غير صالحة")
+                n = c.execute("DELETE FROM region_fees WHERE region_id=?", (rid,)).rowcount
+                audit(c, u["id"], "fee.delete", str(rid), d); c.commit(); return self.send(200, {"ok": True, "deleted": n})
             if method == "POST" and path == "/api/delivery/orders":
                 self.need(u); d = self.body(); rid = d.get("region_id")
                 act = lambda x: bool(x) and bool(c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (x,)).fetchone())
@@ -1755,10 +1761,10 @@ class H(BaseHTTPRequestHandler):
                     if not cr: raise E(403, "حساب المندوب غير معتمد")
                     if not is_online(c, cr): raise E(403, "أنت غير متصل حاليًا")
                     bal, free = wallet_free(c, u["id"])
-                    need_ = c.execute("SELECT commission,customer_id,region_id,comm_type,comm_value,offer_fee,origin_type,search_started_at,created_at,vehicle_type FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+                    need_ = c.execute("SELECT fee,commission,customer_id,region_id,comm_type,comm_value,offer_fee,origin_type,search_started_at,created_at,vehicle_type FROM delivery_orders WHERE id=?", (oid,)).fetchone()
                     if not need_: raise E(404, "غير موجود")
                     ext_ = 1 if can_extend(c, cr["region_id"], need_, now) else 0  # المرحلة 64: مندوب منطقة مجاورة بعد التوسّع
-                    dflt = region_fee(c, need_["region_id"]); cm_ = commission_for(c, dflt["fee"], need_["comm_type"], need_["comm_value"]) if dflt else need_["commission"]
+                    dflt = None; cm_ = need_["commission"]  # قرار 6:02: بلا أجرة افتراضية من المنطقة — الأجرة تظهر فقط لو العميل حددها أو المندوب اقترحها
                     if need_["offer_fee"] is not None: dflt = {"fee": need_["offer_fee"]}; cm_ = commission_for(c, need_["offer_fee"], need_["comm_type"], need_["comm_value"])  # المرحلة 27: السعر المرجعي هو سعر العميل لا الافتراضي  # الأجرة الافتراضية الحالية للمنطقة (الإدارة قد تكون عدّلتها بعد إنشاء الطلب)
                     pk_ = need_["origin_type"] in PICKUP_KINDS
                     if pk_: dflt = None; cm_ = need_["commission"]
@@ -1773,7 +1779,7 @@ class H(BaseHTTPRequestHandler):
                     c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at) VALUES(?,?,'accepted',?,?) ON CONFLICT(order_id,courier_id) DO UPDATE SET status='accepted',responded_at=excluded.responded_at", (oid, u["id"], now, now))
                     c.execute("UPDATE order_offers SET status='lost',responded_at=? WHERE order_id=? AND courier_id!=? AND status IN('offered','expired')", (now, oid, u["id"]))
                     if dflt: c.execute("UPDATE delivery_orders SET fee=?,commission=? WHERE id=?", (dflt["fee"], cm_, oid))
-                    direct = pk_ or (need_["offer_fee"] is not None and not counter)  # طلب الصيدلية يُقبل مباشرة بلا تفاوض أجرة
+                    direct = (pk_ and bool(need_["fee"])) or (need_["offer_fee"] is not None and not counter)  # طلبات الاستلام بأجرة مثبتة (قديمة) تُقبل مباشرة؛ الجديدة بلا أجرة: المندوب يقترح والعميل يوافق  # طلب الصيدلية يُقبل مباشرة بلا تفاوض أجرة
                     c.execute("UPDATE delivery_orders SET fare_status=? WHERE id=?", ("approved" if direct else "draft", oid))  # draft: المندوب يرى الأجرة المرجعية ويعدّلها ثم يرسلها للعميل
                     if direct: audit(c, u["id"], "order.fare_accepted_offer", str(oid), {"fee": need_["offer_fee"]})
                     ev(oid, "searching", "assigned"); c.commit(); push_stop_order(oid); order_update_push(need_["customer_id"]); return self.send(200, {"ok": True, "fee": dflt["fee"] if dflt else None, "fare_status": "approved" if direct else "draft"})
@@ -2809,16 +2815,15 @@ class H(BaseHTTPRequestHandler):
                     c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (sid, pid_))
                 if c.execute("SELECT 1 FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE l.source_type=? AND l.source_id=? AND l.provider_id=? AND o.status!='cancelled'", (st, sid, pid_)).fetchone(): raise E(409, "يوجد طلب توصيل لهذا الرد بالفعل")
                 if st == "prescription" and rx.reply_in_live_cart(c, sid, pid_): raise E(409, "هذا الرد ضمن طلب سلة جارٍ بالفعل — أكمل طلب السلة أو ألغِه بدل طلب توصيل منفصل")  # حارس فلوس (قرار المدير 3:57): دايمًا شغال، خامل من غير جداول سلة؛ ممنوع مندوبين لنفس الرد
-                f = region_fee(c, pv["region_id"])
-                if not f: raise E(400, "الدليفري غير متاح في منطقة الصيدلية")
+                # قرار 6:02: بلا شرط أجرة منطقة وبلا أجرة افتراضية — المندوب يقترح والعميل يوافق
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
                 vt = str(d.get("vehicle_type") or "motorcycle").strip()
                 if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
-                now = int(time.time()); cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; comm = float(cm.get("commission_value", 0)) * (f["fee"] / 100 if cm.get("commission_type") == "percent" else 1)
+                now = int(time.time()); cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; comm = 0.0  # العمولة تُحسب عند اقتراح الأجرة (بلا أجرة افتراضية)
                 # the courier sees only a reference code: never the medicine name or the prescription
                 code = "%06d" % secrets.randbelow(10 ** 6)  # كان ناقصًا: بدون رمز لا يستطيع المندوب إنهاء التسليم بالرمز ولا يراه العميل
                 # TODO(مراجعة كريم، مسجّلة بلا تنفيذ الآن): التوصيل الجزئي يُرسل كطلب استلام عام — لا الكورير ولا العميل يرى أي الأصناف داخلة في الطلب؛ يحتاج قائمة الأصناف المؤكدة في تفاصيل الطلب وإشعار الكورير.
-                cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), f["fee"], round(comm, 2), now, now, now, code, dla, dln, vt))
+                cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), 0, round(comm, 2), now, now, now, code, dla, dln, vt))
                 c.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (cur.lastrowid, st, sid, pid_, now))
                 if st == "inquiry": c.execute("UPDATE medicine_inquiries SET status='closed' WHERE id=? AND status='open'", (sid,))  # قرار الـ user: اختيار العميل صيدلية يقفل السؤال لباقي الصيدليات؛ لا يمس إنشاء طلب التوصيل نفسه
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), cur.lastrowid))
