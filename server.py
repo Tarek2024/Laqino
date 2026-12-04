@@ -3004,15 +3004,6 @@ def rx_claim_worker(stop_event=None, interval=None, db_factory=None):
 
 if __name__ == "__main__":
     init(os.environ.get("LAQINO_ADMIN_PHONE"), os.environ.get("LAQINO_ADMIN_PASSWORD"))
-    _wt = os.environ.get("LAQINO_WIPE_ON_BOOT", "").strip()
-    if _wt and _wt != "0":  # نشرة نظيفة: مرة واحدة لكل قيمة؛ العلامة جوه القاعدة (settings.wipe_done_token) فإعادة التشغيل مستحيل تمسح ثانية
-        import wipe_data
-        _wc = db()
-        _done = wipe_data.wipe(_wc, uploads=UP, community_dir=os.environ.get("LAQINO_COMMUNITY_PRIVATE_DIR", os.environ.get("COMMUNITY_PRIVATE_DIR")), backups_dir=os.path.join(os.path.dirname(os.path.abspath(DB)), "backups"), token=_wt); _wc.close()
-        if _done:
-            os.environ["LAQINO_AUTO_BACKUP"] = "0"  # ما ننسخش القاعدة الفاضية فوق مجلد النسخ اللي لسه ممسوح
-            init(os.environ.get("LAQINO_ADMIN_PHONE"), os.environ.get("LAQINO_ADMIN_PASSWORD"))  # يعيد زرع الأساسيات (أقسام، أنواع مركبات، مناطق) وحساب المدير من البيئة
-            _wc = db(); wipe_data.activate_roots(_wc); _wc.close()
     try: print("push resume: %d searching order(s) re-armed" % len(push_resume()))
     except Exception as e: print("push resume failed:", e, file=sys.stderr)
     threading.Thread(target=rx_claim_worker, name="rx-claim-deadlines", daemon=True).start()
