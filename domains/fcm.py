@@ -6,7 +6,7 @@
 # التفعيل: ضع مسار ملف حساب الخدمة (Service Account JSON من Firebase) في LAQINO_FCM_SERVICE_ACCOUNT. بدونه لا شيء يُرسل ولا شبكة تُلمس.
 # الرسالة عامة بلا بيانات (مثل Web Push الحالي): عنوان ثابت ونص عام حسب النوع (order/chat) فقط، لا أسماء ولا أرقام ولا عناوين.
 # إضافة فقط: جدول fcm_tokens. مفتاح التوقيع RS256 عبر مكتبة cryptography (نفسها المستخدمة لمفاتيح VAPID).
-import base64, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, json, os, re, sqlite3, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 MAX_PER_USER = 5
@@ -31,6 +31,36 @@ _cache = {"sa_path": None, "sa": None, "tok": None, "exp": 0}
 
 def install(c):
     c.executescript(SCHEMA)
+    # موديل متعدد الحسابات (additive): نفس الجهاز بيخدم أكتر من حساب، فالتوكن مش ملك حساب واحد.
+    # الجدول القديم fcm_tokens بيفضل شغال زي ما هو (توكن واحد ↔ حساب واحد) لحد ما الجديد يتأكد في الاستخدام.
+    c.executescript("""
+CREATE TABLE IF NOT EXISTS fcm_tokens_user(user_id INTEGER NOT NULL, token TEXT NOT NULL,
+ platform TEXT NOT NULL DEFAULT 'android', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+ PRIMARY KEY(user_id, token));
+CREATE INDEX IF NOT EXISTS ix_fcm_tokens_user_user ON fcm_tokens_user(user_id);
+CREATE INDEX IF NOT EXISTS ix_fcm_tokens_user_token ON fcm_tokens_user(token);
+""")
+    # تعبئة أولية مرة واحدة من الجدول القديم (idempotent، بلا حذف)
+    try:
+        c.execute("INSERT OR IGNORE INTO fcm_tokens_user(user_id,token,platform,created_at,updated_at) "
+                  "SELECT user_id,token,platform,created_at,updated_at FROM fcm_tokens")
+        c.commit()
+    except sqlite3.Error:
+        try: c.rollback()
+        except Exception: pass
+
+
+def tokens_of(c, uid):
+    """كل توكنات المستخدم من الموديلين (union بلا تكرار): القديم (توكن واحد لحساب واحد) + الجديد (توكن لكل حساب)."""
+    out = []
+    try:
+        for r in c.execute("SELECT token FROM fcm_tokens_user WHERE user_id=?", (uid,)).fetchall():
+            if r[0] not in out: out.append(r[0])
+    except sqlite3.Error:
+        pass
+    for r in c.execute("SELECT token FROM fcm_tokens WHERE user_id=?", (uid,)).fetchall():
+        if r[0] not in out: out.append(r[0])
+    return out
 
 
 from core.helpers import _b64u  # identical copy removed (restructure D1, verified byte-equal behavior)
@@ -151,7 +181,7 @@ def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
 
 
 def has_tokens(c, uid):
-    return bool(c.execute("SELECT 1 FROM fcm_tokens WHERE user_id=?", (uid,)).fetchone())
+    return bool(tokens_of(c, uid))
 
 
 def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
@@ -162,14 +192,16 @@ def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
             return 0
         n = 0
         for uid in uids:
-            for r in c.execute("SELECT token FROM fcm_tokens WHERE user_id=?", (uid,)).fetchall():
+            for _tok in tokens_of(c, uid):
+                r = {"token": _tok}
                 # الاستدعاء القديم يفضل بنفس الشكل بالظبط لما مفيش رقم طلب (توافق خلفي).
                 if oid is not None:
                     st, dead = send_one(sa, r["token"], kind, ttl, target, oid, oid_kind) if target else send_one(sa, r["token"], kind, ttl, oid=oid, oid_kind=oid_kind)
                 else:
                     st, dead = send_one(sa, r["token"], kind, ttl, target) if target else send_one(sa, r["token"], kind, ttl)
-                if dead:
-                    c.execute("DELETE FROM fcm_tokens WHERE token=?", (r["token"],)); c.commit()
+                if dead:  # توكن ميت: يتحذف للحساب ده في الجدولين — من غير ما يمسح حساب تاني على نفس الجهاز
+                    c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id=?", (r["token"], uid))
+                    c.execute("DELETE FROM fcm_tokens WHERE token=? AND user_id=?", (r["token"], uid)); c.commit()
                 elif 200 <= st < 300:
                     n += 1
         return n
@@ -199,6 +231,8 @@ def handle(h, c, u, method, path, q):
     if not TOKEN_RE.match(tok):
         return err(400, "توكن الجهاز غير صالح")
     if path == "/api/fcm/unregister":
+        # logout: يشيل توكن الحساب ده بس — حساب تاني على نفس الجهاز يفضل مستلم إشعاراته
+        c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id=?", (tok, u["id"]))
         c.execute("DELETE FROM fcm_tokens WHERE token=? AND user_id=?", (tok, u["id"])); c.commit()
         h.send(200, {"ok": True}); return True
     if not enabled():
@@ -210,6 +244,9 @@ def handle(h, c, u, method, path, q):
         # can trace push hijack/denial reports. Behavior is unchanged: the token follows the signed-in user.
         c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)",
                   (u["id"], "fcm.token.transfer", str(prev["user_id"]), json.dumps({"note": "device token reassigned to a new owner"}, ensure_ascii=False), now))
+    # الجديد: التوكن يتسجل للحساب ده من غير ما يتشال من حساب تاني على نفس الجهاز.
+    c.execute("INSERT INTO fcm_tokens_user(user_id,token,platform,created_at,updated_at) VALUES(?,?,'android',?,?) "
+              "ON CONFLICT(user_id,token) DO UPDATE SET updated_at=excluded.updated_at", (u["id"], tok, now, now))
     c.execute("INSERT INTO fcm_tokens(token,user_id,platform,created_at,updated_at) VALUES(?,?,'android',?,?) "
               "ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, updated_at=excluded.updated_at", (tok, u["id"], now, now))
     # لا نرفض التسجيل عند تجاوز الحد (إعادة تثبيت التطبيق تولّد توكنات جديدة): نُبقي الأحدث 5 فقط

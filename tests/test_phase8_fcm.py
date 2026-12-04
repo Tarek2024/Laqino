@@ -73,7 +73,7 @@ ok("GET/other methods on register -> 404", call("GET", "/fcm/register", None, cu
 ok("status counts devices (admin sees a number only)", call("GET", "/admin/fcm/status", None, at)[1] == {"enabled": True, "devices": 5})
 
 # ---- الإرسال الفعلي
-q("delete from fcm_tokens"); cuid = call("GET", "/me", None, cu)[1]["id"]
+q("delete from fcm_tokens"); q("delete from fcm_tokens_user"); cuid = call("GET", "/me", None, cu)[1]["id"]  # الجدول الجديد كمان: الإرسال بيغطي الموديلين
 call("POST", "/fcm/register", {"token": tk(20)}, cu)
 db = server.db(); n = fcm.send(db, [cuid], 300, "order"); n2 = fcm.send(db, [cuid], 300, "chat"); db.close()
 ok("send accepted twice", n == 1 and n2 == 1 and len(MSGS) == 2)
