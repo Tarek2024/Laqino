@@ -61,11 +61,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
       // إشعار شات: نفتح المحادثة نفسها مش القايمة بس.
       final want = widget.openThreadId;
       if (want != null) {
-        final hit = chatStore.visibleThreads.where((x) => x.serverId == want);
-        if (hit.isNotEmpty) {
-          Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => ChatThreadScreen(thread: hit.first)));
-        }
+        Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => ChatThreadScreen(thread: chatStore.threadById(want))));
       }
     } catch (_) {
       if (!mounted) return;

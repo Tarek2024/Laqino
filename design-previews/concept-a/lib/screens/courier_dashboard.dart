@@ -572,6 +572,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         child: RefreshIndicator(
           onRefresh: _refreshLive,
           child: ListView(
+          // السحب للتحديث لازم يشتغل حتى لو القايمة قصيرة أو فاضية.
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
           children: [
             PageHeader(

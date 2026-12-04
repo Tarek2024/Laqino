@@ -43,6 +43,8 @@ class _DeliveryPageState extends State<DeliveryPage> {
   // first centre is the GPS fix; the region centre is used when GPS
   // is denied or unavailable.
   static const _demoPoint = LatLng(30.05, 31.32);
+  // في الوضع الحي مفيش نقطة وهمية: لو مفيش منطقة محفوظة بنفتح على مصر كلها.
+  static const _egyptCenter = LatLng(26.82, 30.80);
 
   final MapController _mapCtl = MapController();
   final _address = TextEditingController();
@@ -71,7 +73,8 @@ class _DeliveryPageState extends State<DeliveryPage> {
   /// name; the demo default is مدينة نصر).
   LatLng get _regionCenter {
     final c = regionCenterFor(widget.regionName);
-    return c == null ? _demoPoint : LatLng(c.$1, c.$2);
+    if (c != null) return LatLng(c.$1, c.$2);
+    return live.active ? _egyptCenter : _demoPoint;
   }
 
   @override
@@ -727,7 +730,7 @@ class _CanvasMapState extends State<_CanvasMap> {
                   color: AppColors.card.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text(live.active ? 'خريطة توضيحية' : 'خريطة توضيحية',
+                child: Text(live.active ? 'خريطة الموقع' : 'خريطة توضيحية',
                     style: t(11,
                         weight: FontWeight.w800, color: AppColors.muted)),
               ),

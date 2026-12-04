@@ -624,6 +624,9 @@ class ChatStore extends ChangeNotifier {
     return '${d.day}/${d.month} $t';
   }
 
+  /// محادثة برقمها — بنعملها لو مش موجودة (إشعار شات لموضوع لسه مش في القايمة).
+  ChatThread threadById(int sid) => _liveThread(sid);
+
   ChatThread _liveThread(int sid,
       {String title = '', String seller = '', bool anon = false}) {
     for (final t in _liveThreads) {

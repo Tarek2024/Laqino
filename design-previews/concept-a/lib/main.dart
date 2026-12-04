@@ -169,15 +169,8 @@ class _RootShellState extends State<RootShell> {
           // a7 deep link (dev only): region screen
           // (?page=region&gps=clear|ambiguous|unspecified|denied).
           case 'region':
-            final gps = switch (qp['gps']) {
-              'ambiguous' => GpsDemo.ambiguous,
-              'unspecified' => GpsDemo.unspecified,
-              'denied' => GpsDemo.denied,
-              _ => GpsDemo.clear,
-            };
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => RegionScreen(
-                      gpsDemo: gps,
                       onSaved: () => Navigator.of(context).maybePop(),
                       onUnauthorized: () =>
                           Navigator.of(context).maybePop(),

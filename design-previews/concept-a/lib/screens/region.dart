@@ -5,13 +5,6 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 
-/// Demo GPS outcomes (the web demo / preview has no server to resolve
-/// against). The state is chosen by the dev deep link
-/// (?page=region&gps=...) — there is NO visible switcher on this
-/// screen. In live mode the real geolocation + resolve is used
-/// instead; the demo resolver below runs only in demo mode.
-enum GpsDemo { clear, ambiguous, unspecified, denied }
-
 enum _Phase { prompt, gps, manual }
 
 /// Screen a7 — «فين توصلك؟»: location-first, first thing after
@@ -25,17 +18,16 @@ enum _Phase { prompt, gps, manual }
 /// shows a short message + manual selection. No invented
 /// distances, no stars anywhere on this screen.
 ///
-/// a7b — real GPS: the button tries a real geolocation fix and
-/// POST /api/location/resolve. The demo resolver runs ONLY in
-/// demo/preview mode (no server); nothing is badged as demo any more.
+/// a7b — real GPS only: the button tries a real geolocation fix and
+/// POST /api/location/resolve. There is no demo resolver any more: with
+/// no server the screen says so and asks for a manual region instead of
+/// showing an invented location.
 class RegionScreen extends StatefulWidget {
-  final GpsDemo gpsDemo;
   final bool changeMode;
   final void Function()? onSaved;
   final void Function()? onUnauthorized;
   const RegionScreen({
     super.key,
-    this.gpsDemo = GpsDemo.clear,
     this.changeMode = false,
     this.onSaved,
     this.onUnauthorized,
@@ -86,10 +78,14 @@ class _RegionScreenState extends State<RegionScreen> {
       _resolvingGps = true;
       _resetGpsOutcome();
     });
-    // Demo/preview mode: no server to resolve against — the
-    // deep-link harness is the only path (badged as demo).
+    // من غير سيرفر مفيش تحديد موقع حقيقي: مفيش موقع وهمي ومفيش منطقة
+    // افتراضية — بنقول للمستخدم يختار منطقته بنفسه.
     if (!live.active) {
-      _resolveGpsDemo();
+      setState(() {
+        _resolvingGps = false;
+        _phase = _Phase.gps;
+        _gpsError = 'تحديد الموقع محتاج اتصال بالسيرفر — اختار منطقتك بنفسك.';
+      });
       return;
     }
     try {
@@ -151,34 +147,6 @@ class _RegionScreenState extends State<RegionScreen> {
       _resolvingGps = false;
       _phase = _Phase.gps;
       _gpsDenied = true;
-    });
-  }
-
-  // -- DEMO GPS resolver (demo/preview mode ONLY) -------------------------
-  // No server to resolve against: the button resolves
-  // deterministically from widget.gpsDemo (dev deep link only).
-  // Default clear result is مدينة نصر (id 11); ambiguous shows the
-  // manual-only state (no candidates — confirmed contract);
-  // unspecified resolves outside the activated areas.
-  // NEVER runs in live mode (see _resolveGps).
-  void _resolveGpsDemo() {
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (!mounted) return;
-      setState(() {
-        _resolvingGps = false;
-        _phase = _Phase.gps;
-        switch (widget.gpsDemo) {
-          case GpsDemo.clear:
-            // الديمو الإقليمي اتشال من التطبيق: مفيش منطقة وهمية نعرضها.
-            _gpsUnspecified = true;
-          case GpsDemo.ambiguous:
-            _gpsAmbiguous = true;
-          case GpsDemo.unspecified:
-            _gpsUnspecified = true;
-          case GpsDemo.denied:
-            _gpsDenied = true;
-        }
-      });
     });
   }
 

@@ -66,8 +66,13 @@ class Push {
         nav.push(MaterialPageRoute(builder: (_) => screen));
     switch (kind) {
       case 'order':
-        // طلب جديد للمندوب → لوحة المندوب على تاب «متاح» مع بروز الطلب نفسه.
-        push(CourierDashboardScreen(initialTab: 0, focusOrderId: oid));
+        // طلب جديد للمندوب → لوحة المندوب على تاب «متاح».
+        // طلبات السلة (oid_kind=cart) أرقامها في مساحة تانية عن طلبات
+        // التوصيل، فمنبرزشش رقم ممكن يطابق طلب تاني — بنفتح اللوحة بس.
+        final okind = '${data['oid_kind'] ?? ''}'.toLowerCase();
+        push(CourierDashboardScreen(
+            initialTab: 0,
+            focusOrderId: (okind == 'cart' || okind == 'product') ? null : oid));
       case 'order_update':
         if (oid != null && oid > 0) {
           // نفس شاشة التتبع اللي بيوصلها من السلة/طلباتي — حسب نوع الطلب.
