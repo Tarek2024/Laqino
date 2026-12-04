@@ -632,6 +632,22 @@ class LaqinoApi {
   // Pharmacy logo/cover (task/pharmacy-image): same public, cacheable pattern
   // as shops, but served from the medical namespace.
   String pharmacyImageUrl(int pharmacyId, int fileId) => '$base/api/medical/pharmacies/$pharmacyId/images/$fileId';
+
+  /// لوجو/غلاف الصيدلية: القراءة والكتابة من حساب الصيدلية نفسه.
+  /// GET بيرجّع {id, logo_file_id, cover_file_id}، وPOST بيغيّر المفتاح اللي
+  /// بيتبعت بس — والقيمة null بتمسح (نفس نمط هوية المحل في shops.py).
+  Future<Map> providerIdentityInfo() async =>
+      (await _call('GET', '/api/provider/identity')) as Map;
+  Future<Map> providerIdentity(
+      {int? logoFileId, int? coverFileId, bool clearLogo = false, bool clearCover = false}) async {
+    final body = <String, dynamic>{
+      if (logoFileId != null) 'logo_file_id': logoFileId,
+      if (clearLogo) 'logo_file_id': null,
+      if (coverFileId != null) 'cover_file_id': coverFileId,
+      if (clearCover) 'cover_file_id': null,
+    };
+    return (await _call('POST', '/api/provider/identity', body)) as Map;
+  }
   Future<List<Shop>> shops({int? typeId, String? q}) async {
     final qs = <String, String>{if (typeId != null) 'type_id': '$typeId', if (q != null && q.isNotEmpty) 'q': q};
     final r = await _call('GET', '/shops${qs.isEmpty ? '' : '?${Uri(queryParameters: qs).query}'}');

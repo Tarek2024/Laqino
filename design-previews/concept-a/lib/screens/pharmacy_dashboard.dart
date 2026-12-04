@@ -14,6 +14,11 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 
+
+/// منتقي صورة الصيدلية (لوجو/غلاف). الاختبارات بتستبدله.
+Future<XFile?> Function() pickIdentityImage =
+    () => ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
+
 /// لوحة الصيدلية — شاشة صاحب الصيدلية (تجريبي بالكامل).
 /// تصميم على خريطة الـ endpoints الحقيقية (للتصميم بس — مفيش أي نداء شبكة):
 /// POST /api/provider/stock | GET inquiries +
@@ -54,6 +59,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   List<dynamic> _liveDeliveries = [];
   List<dynamic> _liveRequests = [];
   bool _pdEnabled = false; // main: الزر يظهر فقط لو المفتاح العام ومفتاح الصيدلية مفعّلان معًا
+  // صورة الصيدلية (لوجو/غلاف) من GET /api/provider/identity.
+  int? _providerId, _logoFid, _coverFid;
+  bool _idBusy = false;
   // مخزون الصيدلية من GET /api/provider/stock (إضافة جديدة).
   final List<Map<String, dynamic>> _liveStock = [];
   final Set<int> _reservedRx = {};
@@ -121,7 +129,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       _loadError = false;
     });
     final c = live.client;
-    Future.wait([
+    Future.wait<dynamic>([
       c.providerInquiries(),
       c.providerPrescriptions(),
       c.providerDeliveries(),
@@ -129,6 +137,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       c.providerDeliveryRequests()
           .then((m) => [m['enabled'] == true, (m['items'] as List?) ?? const []])
           .catchError((_) => <dynamic>[false, const []]),
+      // فشل قراءة الهوية مايوقفش اللوحة؛ البلوك بيظهر من غير صور.
+      c.providerIdentityInfo().catchError((_) => <String, dynamic>{}),
     ]).then((r) {
       if (!mounted) return;
       setState(() {
@@ -141,6 +151,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         _liveDeliveries = r[2];
         _pdEnabled = (r[4] as List)[0] == true;
         _liveRequests = (r[4] as List)[1] as List;
+        _identityFrom(r[5] as Map);
         _loading = false;
         _firstLoad = false;
       });
@@ -342,7 +353,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             PageHeader(
               title: 'لوحة الصيدلية',
               subtitle: live.userName ?? 'صيدليتك',
-              action: null,
+              action: _liveMode ? _identityButton() : null,
             ),
             if (_loading) ...[
               const SizedBox(height: 120),
@@ -518,6 +529,170 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         ],
       ),
     );
+  }
+
+  // ---- صورة الصيدلية (لوجو + غلاف) ----
+
+  void _identityFrom(Map m) {
+    _providerId = (m['id'] as num?)?.toInt() ?? _providerId;
+    _logoFid = (m['logo_file_id'] as num?)?.toInt();
+    _coverFid = (m['cover_file_id'] as num?)?.toInt();
+  }
+
+  Widget _identityButton() => InkWell(
+        key: const Key('pharmacy_identity_btn'),
+        borderRadius: BorderRadius.circular(14),
+        onTap: _identitySheet,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: _logoFid != null && _providerId != null
+              ? Image.network(live.client.pharmacyImageUrl(_providerId!, _logoFid!),
+                  key: const Key('pharmacy_logo_avatar'),
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => _logoPlaceholder())
+              : _logoPlaceholder(),
+        ),
+      );
+
+  Widget _logoPlaceholder() => Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: AppColors.greenSoft,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const Icon(Icons.local_pharmacy_outlined, color: AppColors.green, size: 22),
+      );
+
+  Future<void> _identitySheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AppDirectionality(child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('صورة الصيدلية', style: titleSm),
+            const SizedBox(height: 4),
+            Text('اللوجو بيظهر للعملاء في صفحة صيدليتك وفي الكروت.', style: caption),
+            const SizedBox(height: 12),
+            _identityCard('logo', setSheet),
+            const SizedBox(height: 12),
+            _identityCard('cover', setSheet),
+          ]),
+        )),
+      ),
+    );
+  }
+
+  Widget _identityCard(String kind, void Function(void Function()) setSheet) {
+    final isLogo = kind == 'logo';
+    final fid = isLogo ? _logoFid : _coverFid;
+    final w = isLogo ? 64.0 : 120.0;
+    final h = isLogo ? 64.0 : 68.0;
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(isLogo ? 'اللوجو' : 'الغلاف', style: t(13, weight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: fid != null && _providerId != null
+                ? Image.network(live.client.pharmacyImageUrl(_providerId!, fid),
+                    key: Key('pharmacy_${kind}_preview'),
+                    width: w,
+                    height: h,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => _identityEmpty(w, h))
+                : _identityEmpty(w, h),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                height: 36,
+                width: double.infinity,
+                child: OutlinedButton(
+                  key: Key('pharmacy_${kind}_change'),
+                  onPressed: _idBusy ? null : () => _pickIdentity(kind, setSheet),
+                  child: Text(fid == null ? 'ارفع صورة' : 'تغيير', style: t(12, weight: FontWeight.w800)),
+                ),
+              ),
+              if (fid != null) ...[
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 36,
+                  width: double.infinity,
+                  child: TextButton(
+                    key: Key('pharmacy_${kind}_remove'),
+                    onPressed: _idBusy ? null : () => _clearIdentity(kind, setSheet),
+                    child: Text('إزالة', style: t(12, weight: FontWeight.w800, color: AppColors.red)),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _identityEmpty(double w, double h) => Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.line)),
+        child: Icon(Icons.image_outlined, color: AppColors.muted),
+      );
+
+  Future<void> _pickIdentity(String kind, void Function(void Function()) setSheet) async {
+    final picked = await pickIdentityImage();
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 4000000) {
+      if (mounted) showAppSnack(context, 'الصورة كبيرة (الحد 4 ميجابايت)');
+      return;
+    }
+    setState(() => _idBusy = true);
+    setSheet(() {});
+    try {
+      final fid = await live.client.uploadFileBase64(base64Encode(bytes));
+      final r = await live.client.providerIdentity(
+          logoFileId: kind == 'logo' ? fid : null,
+          coverFileId: kind == 'cover' ? fid : null);
+      if (!mounted) return;
+      setState(() => _identityFrom(r));
+      setSheet(() {});
+      showAppSnack(context, kind == 'logo' ? 'اللوجو اتغير' : 'الغلاف اتغير');
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'مش عارفين نحفظ الصورة دلوقتي — جرّب تاني');
+    } finally {
+      if (mounted) { setState(() => _idBusy = false); setSheet(() {}); }
+    }
+  }
+
+  Future<void> _clearIdentity(String kind, void Function(void Function()) setSheet) async {
+    setState(() => _idBusy = true);
+    setSheet(() {});
+    try {
+      final r = await live.client.providerIdentity(
+          clearLogo: kind == 'logo', clearCover: kind == 'cover');
+      if (!mounted) return;
+      setState(() => _identityFrom(r));
+      setSheet(() {});
+      showAppSnack(context, kind == 'logo' ? 'اللوجو اتشال' : 'الغلاف اتشال');
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'مش عارفين نحفظ التغيير دلوقتي — جرّب تاني');
+    } finally {
+      if (mounted) { setState(() => _idBusy = false); setSheet(() {}); }
+    }
   }
 
   Widget _tabButton(int index, String label, IconData icon) {
