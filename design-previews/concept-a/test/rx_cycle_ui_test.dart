@@ -1,6 +1,7 @@
-// Connected verification of the prescription cycle (customer + pharmacy) against a LOCAL main server.
-// Server must be in auto distribution (rx_claim_mode=1) with 2 enrolled pharmacies; /tmp/seed.json describes them.
-//   API_URL=http://127.0.0.1:8099 SEED=/tmp/seed.json flutter test test/rx_cycle_ui_test.dart
+// Connected verification of the prescription cycle (customer + pharmacy).
+// Self-contained: setUpAll starts tools/rx_test_server.py (temp DB, auto distribution,
+// 2 enrolled pharmacies) on a free port and reads its seed from stdout; tearDownAll kills it.
+// Needs python3 on PATH. No manual preparation.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -28,6 +29,13 @@ Future<void> wait(WidgetTester t, [int ms = 1200]) async {
   for (var i = 0; i < 10; i++) {
     await t.runAsync(() => Future.delayed(Duration(milliseconds: ms ~/ 4)));
     await t.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// Waits (real time) until [f] matches, up to ~15s, so slow machines do not make the test flaky.
+Future<void> until(WidgetTester t, Finder f) async {
+  for (var i = 0; i < 10 && f.evaluate().isEmpty; i++) {
+    await wait(t, 1500);
   }
 }
 
@@ -67,16 +75,33 @@ class _PH extends State<ProviderHost> {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final url = Platform.environment['API_URL'];
-  final seedPath = Platform.environment['SEED'] ?? '/tmp/seed.json';
+  late String url;
+  late Map seedData;
+  Process? srv;
+  setUpAll(() async {
+    final sock = await ServerSocket.bind('127.0.0.1', 0);
+    final port = sock.port;
+    await sock.close();
+    srv = await Process.start('python3', ['../../tools/rx_test_server.py'],
+        environment: {'LAQINO_WA_VERIFY': '0', 'PORT': '$port'});
+    final ready = Completer<void>();
+    srv!.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((l) {
+      if (l.startsWith('SEED ')) seedData = jsonDecode(l.substring(5)) as Map;
+      if (l == 'READY' && !ready.isCompleted) ready.complete();
+    });
+    srv!.stderr.drain();
+    await ready.future.timeout(const Duration(seconds: 60));
+    url = 'http://127.0.0.1:$port';
+  });
+  tearDownAll(() => srv?.kill());
   testWidgets('prescription cycle: upload, offer, claim, quote, customer detail, delivery', (t) async {
     HttpOverrides.global = null;
     t.view.physicalSize = const Size(900, 3000);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
-    final seed = jsonDecode(File(seedPath).readAsStringSync()) as Map;
+    final seed = seedData;
     final rz = (await t.runAsync(() async => Zone.current))!;
-    api.LaqinoApi mk() => api.LaqinoApi(base: url!, client: RealZoneClient(rz));
+    api.LaqinoApi mk() => api.LaqinoApi(base: url, client: RealZoneClient(rz));
     final cust = mk(), pa = mk(), pb = mk(), admin = mk();
     await t.runAsync(() async {
       await cust.login(seed['cust'][0], seed['cust'][1]);
@@ -123,6 +148,7 @@ void main() {
     expect(find.byKey(const Key('rx_offer_box')), findsOneWidget);
     await t.tap(find.byKey(Key('rx_accept_$rxId')));
     await wait(t, 1500);
+    await until(t, find.byKey(const Key('rx_claim_box')));
     expect(find.textContaining('تم الحجز لمدة'), findsWidgets);
     expect(find.byKey(const Key('rx_claim_box')), findsOneWidget);
     // B no longer sees it (taken)
@@ -151,7 +177,7 @@ void main() {
     await t.tap(find.byKey(Key('rx_quote_${seed['a'][2]}')));
     await t.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.byKey(const Key('rx_quote_total')), findsOneWidget);
-    expect((t.widget(find.byKey(const Key('rx_quote_total'))) as Text).data, '40 ج');
+    expect(((t.widget(find.byKey(const Key('rx_quote_total'))) as dynamic).data), '40 ج');
     expect(find.byKey(const Key('rx_quote_delivery')), findsOneWidget);
     await t.tap(find.byKey(const Key('rx_quote_delivery')));
     await t.pumpAndSettle(const Duration(milliseconds: 100));
@@ -167,9 +193,9 @@ void main() {
     t.view.physicalSize = const Size(900, 3200);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
-    final seed = jsonDecode(File(seedPath).readAsStringSync()) as Map;
+    final seed = seedData;
     final rz = (await t.runAsync(() async => Zone.current))!;
-    api.LaqinoApi mk() => api.LaqinoApi(base: url!, client: RealZoneClient(rz));
+    api.LaqinoApi mk() => api.LaqinoApi(base: url, client: RealZoneClient(rz));
     final cust = mk(), pa = mk(), pb = mk();
     await t.runAsync(() async {
       await cust.login(seed['cust'][0], seed['cust'][1]);
@@ -259,9 +285,9 @@ void main() {
     t.view.physicalSize = const Size(900, 3000);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
-    final seed = jsonDecode(File(seedPath).readAsStringSync()) as Map;
+    final seed = seedData;
     final rz = (await t.runAsync(() async => Zone.current))!;
-    final cust = api.LaqinoApi(base: url!, client: RealZoneClient(rz));
+    final cust = api.LaqinoApi(base: url, client: RealZoneClient(rz));
     await t.runAsync(() => cust.login(seed['cust'][0], seed['cust'][1]));
     final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC');
     final rxId = (await t.runAsync(() async {

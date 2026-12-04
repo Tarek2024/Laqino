@@ -397,7 +397,7 @@ class TonalButton extends StatelessWidget {
               Icon(icon, size: 18),
               const SizedBox(width: 6),
             ],
-            Text(label, style: t(14, weight: FontWeight.w800)),
+            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t(14, weight: FontWeight.w800))),
           ],
         ),
       ),
