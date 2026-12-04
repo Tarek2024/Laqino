@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
@@ -194,6 +196,85 @@ class _ServiceRequestDetailPageState extends State<ServiceRequestDetailPage> {
     _load();
   }
 
+  final _rateComment = TextEditingController();
+
+  Future<void> _editRating(Map cur) async {
+    var stars = ((cur['stars'] as num?)?.toInt() ?? 5);
+    final tx = TextEditingController(text: '${cur['comment'] ?? ''}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('تعديل التقييم'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              for (var i = 1; i <= 5; i++)
+                IconButton(key: Key('svc_edit_star_$i'), icon: Icon(i <= stars ? Icons.star : Icons.star_border, color: AppColors.orange), onPressed: () => set(() => stars = i)),
+            ]),
+            TextField(key: const Key('svc_edit_comment'), controller: tx, maxLength: 300, decoration: const InputDecoration(hintText: 'تعليق')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+            TextButton(key: const Key('svc_edit_save'), onPressed: () => Navigator.pop(c, true), child: const Text('حفظ')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) await _do(() => live.client.updateServiceRating(widget.id, stars, comment: tx.text.trim()), ok: 'اتعدّل التقييم');
+  }
+
+  Future<void> _addImage() async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 4000000) {
+      if (mounted) showAppSnack(context, 'الصورة كبيرة (الحد 4 ميجابايت)');
+      return;
+    }
+    await _do(() => live.client.uploadServiceRequestImage(widget.id, base64Encode(bytes)), ok: 'اترفعت الصورة');
+  }
+
+  Widget _imagesCard(Map r) {
+    final imgs = ((r['images'] as List?) ?? const []).map((e) => (e as num).toInt()).toList();
+    final st = '${r['status']}';
+    final canEdit = !const {'done', 'cancelled', 'disputed', 'rejected'}.contains(st);
+    if (imgs.isEmpty && !canEdit) return const SizedBox.shrink();
+    return AppCard(
+      key: const Key('svc_images_card'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('صور الطلب (${imgs.length}/3)', style: titleSm),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final f in imgs)
+            Stack(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(live.client.serviceRequestImageUrl(widget.id, f),
+                    key: Key('svc_img_$f'), width: 80, height: 80, fit: BoxFit.cover,
+                    headers: {'Authorization': 'Bearer ${live.client.token}'},
+                    errorBuilder: (_, __, ___) => Container(width: 80, height: 80, color: AppColors.bg, child: const Icon(Icons.image_outlined, color: AppColors.muted))),
+              ),
+              if (canEdit)
+                Positioned(
+                  top: 0, left: 0,
+                  child: InkWell(
+                    key: Key('svc_img_del_$f'),
+                    onTap: _busy ? null : () => _do(() => live.client.deleteServiceRequestImage(widget.id, f), ok: 'اتحذفت الصورة'),
+                    child: const CircleAvatar(radius: 11, backgroundColor: Colors.black54, child: Icon(Icons.close, size: 14, color: Colors.white)),
+                  ),
+                ),
+            ]),
+          if (canEdit && imgs.length < 3)
+            InkWell(
+              key: const Key('svc_img_add'),
+              onTap: _busy ? null : _addImage,
+              child: Container(width: 80, height: 80, decoration: BoxDecoration(border: Border.all(color: AppColors.line), borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.add_a_photo_outlined, color: AppColors.orange)),
+            ),
+        ]),
+      ]),
+    );
+  }
+
   Future<bool> _confirm(String msg) async =>
       (await showDialog<bool>(
         context: context,
@@ -246,6 +327,7 @@ class _ServiceRequestDetailPageState extends State<ServiceRequestDetailPage> {
             ]),
           ),
           const SizedBox(height: 12),
+          _imagesCard(r),
           if (_q != null && ((_q!['quotes'] as List?) ?? const []).isNotEmpty) ...[
             Text('عروض الأسعار', style: titleSm),
             for (final x in (_q!['quotes'] as List).whereType<Map>())
@@ -272,12 +354,23 @@ class _ServiceRequestDetailPageState extends State<ServiceRequestDetailPage> {
             const SizedBox(height: 8),
             TonalButton(label: 'فتح نزاع', onTap: _busy ? null : _dispute),
           ],
-          if (st == 'done' && r['rated'] != true) ...[
+          if (st == 'done' && r['rating'] is! Map) ...[
             const SizedBox(height: 8),
             Text('قيّم المقدم', style: titleSm),
+            TextField(key: const Key('svc_rate_comment'), controller: _rateComment, maxLength: 300, decoration: const InputDecoration(hintText: 'تعليق (اختياري، من غير أرقام تليفون)')),
             Row(children: [
               for (var i = 1; i <= 5; i++)
-                IconButton(key: Key('svc_rate_$i'), icon: const Icon(Icons.star_border, color: AppColors.orange), onPressed: _busy ? null : () => _do(() => live.client.rateServiceRequest(widget.id, i), ok: 'شكرًا على تقييمك')),
+                IconButton(key: Key('svc_rate_$i'), icon: const Icon(Icons.star_border, color: AppColors.orange), onPressed: _busy ? null : () => _do(() => live.client.rateServiceRequest(widget.id, i, comment: _rateComment.text.trim()), ok: 'شكرًا على تقييمك')),
+            ]),
+          ],
+          if (st == 'done' && r['rating'] is Map) ...[
+            const SizedBox(height: 8),
+            Text('تقييمك: ${'★' * (((r['rating'] as Map)['stars'] as num?)?.toInt() ?? 0)}${'${(r['rating'] as Map)['comment'] ?? ''}'.isNotEmpty ? ' — ${(r['rating'] as Map)['comment']}' : ''}',
+                key: const Key('svc_my_rating'), style: titleSm),
+            if ((r['rating'] as Map)['hidden'] == true) Text('الإدارة أخفت تقييمك (تقدر تحذفه بس).', style: caption),
+            Row(children: [
+              TextButton(key: const Key('svc_rate_edit'), onPressed: _busy || (r['rating'] as Map)['hidden'] == true ? null : () => _editRating(r['rating'] as Map), child: const Text('عدّل التقييم')),
+              TextButton(key: const Key('svc_rate_delete'), onPressed: _busy ? null : () async { if (await _confirm('تحذف تقييمك؟')) await _do(() => live.client.deleteServiceRating(widget.id), ok: 'اتحذف التقييم'); }, child: const Text('احذف التقييم')),
             ]),
           ],
           if (const {'open', 'awaiting_quotes', 'quotes_received', 'provider_selected'}.contains(st)) ...[
@@ -304,6 +397,7 @@ class ServiceJobsPage extends StatefulWidget {
 
 class _ServiceJobsPageState extends State<ServiceJobsPage> {
   Map? _d;
+  List _ratings = const [];
   String? _error;
   bool _busy = false;
 
@@ -316,7 +410,9 @@ class _ServiceJobsPageState extends State<ServiceJobsPage> {
   Future<void> _load() async {
     try {
       final d = await live.client.myServiceJobs();
-      if (mounted) setState(() { _d = d; _error = null; });
+      List rt = const [];
+      try { rt = await live.client.myServiceRatings(); } catch (_) {}
+      if (mounted) setState(() { _d = d; _ratings = rt; _error = null; });
     } catch (e) {
       if (mounted) setState(() => _error = _err(e));
     }
@@ -327,6 +423,25 @@ class _ServiceJobsPageState extends State<ServiceJobsPage> {
     try { await fn(); } catch (e) { if (mounted) showAppSnack(context, _err(e)); }
     if (mounted) setState(() => _busy = false);
     _load();
+  }
+
+  Future<void> _report(Map g) async {
+    final tx = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('بلاغ على تقييم'),
+        content: TextField(key: const Key('svc_report_reason'), controller: tx, maxLines: 3, maxLength: 300, decoration: const InputDecoration(hintText: 'سبب البلاغ (5 حروف على الأقل)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          TextButton(key: const Key('svc_report_send'), onPressed: () => Navigator.pop(c, true), child: const Text('ابعت')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _do(() => live.client.reportServiceRating((g['id'] as num).toInt(), tx.text.trim()));
+      if (mounted) showAppSnack(context, 'اتبعت البلاغ للإدارة');
+    }
   }
 
   Future<void> _quote(Map j) async {
@@ -388,6 +503,25 @@ class _ServiceJobsPageState extends State<ServiceJobsPage> {
               ]),
             ),
           ),
+        if (_ratings.isNotEmpty) ...[
+          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 6), child: Text('تقييمات خدماتي', style: titleSm)),
+          for (final g in _ratings.whereType<Map>())
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: AppCard(
+                key: Key('svc_rating_${g['id']}'),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${g['provider_name']} • ${'★' * ((g['stars'] as num?)?.toInt() ?? 0)}', style: titleSm),
+                  if ('${g['comment'] ?? ''}'.isNotEmpty) Text('${g['comment']}', style: caption),
+                  if (g['hidden'] == true) Text('مخفي بقرار الإدارة', style: caption),
+                  if (g['my_report'] != null)
+                    Text('بلّغت عنه (${g['my_report']})', style: caption)
+                  else if (g['hidden'] != true)
+                    TextButton(key: Key('svc_rating_report_${g['id']}'), onPressed: () => _report(g), child: const Text('بلّغ عن التقييم')),
+                ]),
+              ),
+            ),
+        ],
       ]),
     );
   }

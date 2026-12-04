@@ -248,7 +248,20 @@ class LaqinoApi {
   Future<Map> serviceQuotes(int id) async => (await _call('GET', '/service-requests/$id/quotes')) as Map;
   Future<void> selectServiceQuote(int id, int quoteId) => _call('POST', '/service-requests/$id/select', {'quote_id': quoteId});
   Future<void> disputeServiceRequest(int id, String reason) => _call('POST', '/service-requests/$id/dispute', {'reason': reason});
-  Future<void> rateServiceRequest(int id, int stars) => _call('POST', '/service-requests/$id/rate', {'stars': stars});
+  Future<void> rateServiceRequest(int id, int stars, {String comment = ''}) =>
+      _call('POST', '/service-requests/$id/rate', {'stars': stars, if (comment.isNotEmpty) 'comment': comment});
+  /// main: POST /service-requests/<id>/rate/update (نجوم و/أو تعليق) و /rate/delete.
+  Future<void> updateServiceRating(int id, int stars, {String? comment}) =>
+      _call('POST', '/service-requests/$id/rate/update', {'stars': stars, if (comment != null) 'comment': comment});
+  Future<void> deleteServiceRating(int id) => _call('POST', '/service-requests/$id/rate/delete', {});
+  /// مالك مقدم الخدمة: تقييمات خدماته (main: GET /my/service-ratings) وبلاغ على تقييم.
+  Future<List> myServiceRatings() async => (await _call('GET', '/my/service-ratings')) as List;
+  Future<void> reportServiceRating(int ratingId, String reason) => _call('POST', '/my/service-ratings/$ratingId/report', {'reason': reason});
+  /// صور طلب الخدمة (حتى 3): رفع base64، رابط بيحتاج Authorization، حذف.
+  Future<Map> uploadServiceRequestImage(int id, String dataB64) async =>
+      (await _call('POST', '/service-requests/$id/images', {'data': dataB64})) as Map;
+  String serviceRequestImageUrl(int id, int fileId) => '$base/api/service-requests/$id/images/$fileId';
+  Future<void> deleteServiceRequestImage(int id, int fileId) => _call('POST', '/service-requests/$id/images/$fileId/delete', {});
   /// مقدم الخدمة: {providers, jobs}
   Future<Map> myServiceJobs() async => (await _call('GET', '/my/service-jobs')) as Map;
   Future<void> serviceJobAction(int id, String action, [Map? body]) => _call('POST', '/my/service-jobs/$id/$action', body ?? {});
