@@ -351,11 +351,15 @@ class _RestaurantPageState extends State<RestaurantPage> {
   };
 
   List<MenuItem>? _liveMenu;
+  Map? _prof; // main: GET /shops/<id>/profile (بيانات المحل الحالية)
 
   @override
   void initState() {
     super.initState();
     if (live.active && widget.restaurant.id > 0) {
+      live.client.shopProfile(widget.restaurant.id).then((p) {
+        if (mounted) setState(() => _prof = p);
+      }).catchError((_) {});
       live.menu(widget.restaurant.id).then((m) {
         if (mounted) setState(() => _liveMenu = m);
       }).catchError((_) {
@@ -681,7 +685,13 @@ class _RestaurantPageState extends State<RestaurantPage> {
 
   @override
   Widget build(BuildContext context) {
-    final r = widget.restaurant;
+    final r0 = widget.restaurant;
+    final pf = _prof;
+    final r = pf == null
+        ? r0
+        : Restaurant('${pf['name_ar'] ?? r0.name}', '${pf['type_name'] ?? r0.type}', '${pf['region_name'] ?? r0.region}',
+            '${pf['address'] ?? r0.address}', r0.itemCount, r0.icon, r0.from, r0.to,
+            open: pf['is_open'] == true, coverImage: r0.coverImage, id: r0.id);
     return PageScaffold(
       floatingBottom: Column(
         mainAxisSize: MainAxisSize.min,

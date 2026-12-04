@@ -563,6 +563,8 @@ class LaqinoApi {
     final r = await _call('GET', '/shops${qs.isEmpty ? '' : '?${Uri(queryParameters: qs).query}'}');
     return [for (final j in (r['items'] as List)) Shop.fromJson(j)];
   }
+  /// main: GET /shops/<id>/profile (public، المحل المعتمد فقط): الاسم/النوع/المنطقة/العنوان/مفتوح/لوجو/غلاف.
+  Future<Map> shopProfile(int shopId) async => (await _call('GET', '/shops/$shopId/profile')) as Map;
   Future<List<MenuItem>> menu(int shopId) async {
     final r = await _call('GET', '/shops/$shopId/menu');
     return [for (final j in (r['items'] as List)) MenuItem.fromJson(j)];
