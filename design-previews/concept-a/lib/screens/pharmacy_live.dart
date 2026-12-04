@@ -18,6 +18,7 @@ class LivePharmacyPage extends StatefulWidget {
 
 class _LivePharmacyPageState extends State<LivePharmacyPage> {
   final _search = TextEditingController();
+  String? _cat; // تصنيف المنتجات داخل الصيدلية (الكل = null)
   Map? _ph;
   List _items = [];
   bool _loading = true;
@@ -129,7 +130,14 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   @override
   Widget build(BuildContext context) {
     final q = _search.text.trim();
-    final items = _items.whereType<Map>().where((x) => q.isEmpty || '${x['title'] ?? ''}'.contains(q)).toList();
+    final cats = <String>[
+      for (final x in _items.whereType<Map>())
+        if ('${x['category'] ?? ''}'.isNotEmpty) '${x['category']}'
+    ].toSet().toList();
+    final items = _items
+        .whereType<Map>()
+        .where((x) => (q.isEmpty || '${x['title'] ?? ''}'.contains(q)) && (_cat == null || '${x['category']}' == _cat))
+        .toList();
     return PageScaffold(
       child: Column(children: [
         PageHeader(title: '${_ph?['name_ar'] ?? widget.name}', subtitle: '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}'),
@@ -145,6 +153,27 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                         decoration: const InputDecoration(hintText: 'دوّر على منتج في الصيدلية'),
                         onChanged: (_) => setState(() {}),
                       ),
+                      if (cats.length > 1)
+                        SizedBox(
+                          height: 48,
+                          child: ListView(scrollDirection: Axis.horizontal, children: [
+                            Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                                child: ChoiceChip(
+                                    key: const Key('ph_cat_all'),
+                                    label: const Text('الكل'),
+                                    selected: _cat == null,
+                                    onSelected: (_) => setState(() => _cat = null))),
+                            for (final c in cats)
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                                  child: ChoiceChip(
+                                      key: Key('ph_cat_$c'),
+                                      label: Text(c),
+                                      selected: _cat == c,
+                                      onSelected: (_) => setState(() => _cat = c))),
+                          ]),
+                        ),
                       const SizedBox(height: 12),
                       if (items.isEmpty)
                         AppCard(child: Text('مفيش منتجات منشورة للصيدلية دي دلوقتي', style: caption))
