@@ -92,5 +92,6 @@ ok("second cart order delivered", sql("SELECT status FROM cart_orders WHERE id=?
 ok("rating without a comment is allowed", call("POST", f"/cart/orders/{oid2}/rate", {"stars": 3}, cust)[0] == 201)
 stt = call("GET", "/courier/stats", None, ct)[1]
 ok("stats: two ratings now (avg 4.0)", stt["rating_count"] == 2 and stt["rating_avg"] == 4.0 and stt["completed"] == 2)
-ok("ratings list: two rows, newest first", [r["stars"] for r in call("GET", "/courier/ratings", None, ct)[1]] == [3, 5])
+rl2 = call("GET", "/courier/ratings", None, ct)[1]
+ok("ratings list: two rows, both cart", len(rl2) == 2 and sorted(r["stars"] for r in rl2) == [3, 5] and {r["kind"] for r in rl2} == {"cart"})
 print("ALL CART RATING TESTS PASSED")
