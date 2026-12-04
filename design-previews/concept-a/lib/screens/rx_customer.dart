@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
@@ -80,8 +82,34 @@ Future<bool> _confirm(BuildContext c, String msg) async =>
             ])))) ==
     true;
 
-/// Picks images (compressed by the picker to stay under the 4MB server limit) and uploads them.
-Future<String> _b64(XFile x) async => base64Encode(await x.readAsBytes());
+/// حد السيرفر للصورة الواحدة 4 ميجا (وبعد فك الترميز)، وبيقبل JPG أو PNG بس.
+/// منتقي الصور بيصغّر عادةً، وده حزام أمان: لو الصورة أكبر من الحد أو صيغتها
+/// مش من الاتنين، بنفكّها بمحرك فلاتر ونصغّرها ونعيد ترميزها PNG.
+const _rxImageLimit = 3800000;
+
+Future<String> _b64(XFile x) async => base64Encode(await _rxImageBytes(await x.readAsBytes()));
+
+Future<Uint8List> _rxImageBytes(Uint8List raw) async {
+  final isJpg = raw.length > 2 && raw[0] == 0xFF && raw[1] == 0xD8;
+  final isPng = raw.length > 3 && raw[0] == 0x89 && raw[1] == 0x50;
+  if ((isJpg || isPng) && raw.length <= _rxImageLimit) return raw;
+  for (final w in const [1600, 1200, 900, 700]) {
+    try {
+      final codec = await ui.instantiateImageCodec(raw, targetWidth: w);
+      final frame = await codec.getNextFrame();
+      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      frame.image.dispose();
+      codec.dispose();
+      if (png == null) continue;
+      final out = png.buffer.asUint8List();
+      if (out.length <= _rxImageLimit) return out;
+    } catch (_) {
+      // صيغة مش قادرين نفكّها هنا: بنرفع الأصل والسيرفر بيرد برسالته الواضحة.
+      break;
+    }
+  }
+  return raw;
+}
 
 // ───────────────────────── upload ─────────────────────────
 
@@ -151,15 +179,20 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
       }
       await live.client.createPrescription(
           fileIds: ids, regionId: region, note: _note.text.trim(), kind: _kind);
-      await live.loadPharmacy();
-      if (!mounted) return;
-      showAppSnack(context, 'تم إرسال الطلب.', icon: Icons.check_circle_outline);
-      Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showAppSnack(context, _err(e), icon: Icons.error_outline);
-    } finally {
       if (mounted) setState(() => _busy = false);
+      return;
     }
+    if (mounted) setState(() => _busy = false);
+    // الطلب اتبعت خلاص (201): تحديث قايمة الروشتات مش جزء من الإرسال، وفشله
+    // مايظهرش كأن الإرسال فشل — كان بيخلي المستخدم يبعت تاني ويتكرر الطلب.
+    try {
+      await live.loadPharmacy();
+    } catch (_) {}
+    if (!mounted) return;
+    showAppSnack(context, 'تم إرسال الطلب.', icon: Icons.check_circle_outline);
+    Navigator.pop(context, true);
   }
 
   @override

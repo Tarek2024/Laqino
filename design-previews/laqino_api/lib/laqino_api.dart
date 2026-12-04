@@ -281,8 +281,13 @@ class LaqinoApi {
 
   // ---- join requests (role applications) — mirrors the main app's حسابي flows
   /// Upload one JPG/PNG image (base64, <= 4 MB after client-side shrink). Returns the file id.
-  Future<int> uploadFileBase64(String dataB64) async =>
-      (await _call('POST', '/files', {'data': dataB64}) as Map)['id'] as int;
+  Future<int> uploadFileBase64(String dataB64) async {
+    final r = await _call('POST', '/files', {'data': dataB64});
+    final id = r is Map ? (r['id'] as num?)?.toInt() : null;
+    // رد غير متوقع: رسالة واضحة بدل ما يطلع كأنه مشكلة اتصال.
+    if (id == null) throw ApiError(500, 'رد السيرفر مش مفهوم بعد رفع الصورة — جرّب تاني');
+    return id;
+  }
 
   /// Courier application. id_front/id_back required; selfie optional.
   Future<Map> courierApply({required int regionId, required int idFrontFileId, required int idBackFileId, int? selfieFileId, String? vehicleType}) =>
