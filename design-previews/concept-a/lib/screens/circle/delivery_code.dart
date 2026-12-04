@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../../ui.dart';
 import 'package:flutter/services.dart';
 import '../../live.dart';
@@ -31,8 +33,11 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
   bool _wrong = false;
   bool _receiptConfirmed = false;
 
-  /// Demo refresh codes (a11): «جدّد الكود» cycles through these.
-  static const _demoCodes = ['4821', '7391', '2058', '9146'];
+  /// كود تجريبي للعرض بس: بيتولّد عشوائيًا في الجلسة (4 أرقام) بدل قيمة
+  /// ثابتة ممكن تتلخبط مع كود طلب حقيقي. «جدّد الكود» بيلف على الأربعة.
+  static String _randomCode() =>
+      List.generate(4, (_) => Random().nextInt(10)).join();
+  final List<String> _demoCodes = List.generate(4, (_) => _randomCode());
   int _codeIndex = 0;
   int _refreshesUsed = 0;
 
@@ -105,7 +110,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                   ),
                   child: Column(
                     children: [
-                      Text('قول الكود ده للمستلم لما يسلمك الطلب',
+                      Text('كود تجريبي للعرض — مفيش طلب حقيقي',
                           style: t(13,
                               weight: FontWeight.w600,
                               color: Colors.white70)),

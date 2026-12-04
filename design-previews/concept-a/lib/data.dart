@@ -817,9 +817,9 @@ class ChatStore extends ChangeNotifier {
       listingTitle: ad.title,
       listingPrice: ad.price,
       listingPhoto: ad.photo,
-      // Demo ads carry no seller name (server field) — same fallback
-      // the ProductPage shows: 'أحمد م.'.
-      sellerName: ad.seller ?? 'أحمد م.',
+      // Demo ads carry no seller name (server field): a neutral «بائع»
+      // instead of an invented person.
+      sellerName: ad.seller ?? 'بائع',
       anonymousSeller: ad.anonymous,
       listingAvailable: ad.available,
     );

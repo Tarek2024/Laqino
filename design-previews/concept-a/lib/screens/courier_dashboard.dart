@@ -451,7 +451,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   String _ratingLine() {
-    if (!_liveMode) return '4.9 • 86 تقييم';
+    // وضع الديمو مالوش تقييمات حقيقية: مانعرضش رقم مخترع.
+    if (!_liveMode) return 'مفيش تقييمات لسه';
     final avg = _stats?['rating_avg'];
     final count = _stats?['rating_count'] ?? 0;
     if (avg == null || count == 0) return 'مفيش تقييمات لسه';

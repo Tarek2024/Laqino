@@ -2036,4 +2036,5 @@ const Map<String, String> enStrings = {
   'اختر منطقتك': 'Choose your region',
   'طلب المحل وصل للإدارة — لوحة المحل بتتفتح بعد الاعتماد.': 'Your shop application reached the admin. The shop dashboard opens after approval.',
   'مفيش عنوان محفوظ — هتحدده وقت الطلب': 'No saved address. You set it when you order',
+  'كود تجريبي للعرض — مفيش طلب حقيقي': 'Demo code for display only. There is no real order.',
 };
