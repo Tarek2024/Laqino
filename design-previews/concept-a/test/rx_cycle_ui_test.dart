@@ -236,7 +236,7 @@ void main() {
     await t.enterText(find.byKey(const Key('rx_missing_qty')), '2');
     await t.tap(find.byKey(const Key('rx_missing_send')));
     await wait(t, 2000);
-    final kids = (await t.runAsync(() => cust.prescriptionChildren(rxId))) as dynamic;
+    final kids = (await t.runAsync(() => cust.raw('GET', '/medical/prescriptions/$rxId/children'))) as dynamic;
     expect((kids is Map ? kids['children'] ?? kids['items'] ?? [] : kids as List).length, 1, reason: 'child search created on the server');
     await wait(t, 1500);
     expect(find.textContaining('عمليات البحث السابقة عن النواقص'), findsOneWidget);

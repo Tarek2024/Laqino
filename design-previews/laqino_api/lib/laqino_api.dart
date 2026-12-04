@@ -622,7 +622,6 @@ class LaqinoApi {
         if (note != null && note.isNotEmpty) 'note': note,
         if (fileIds != null && fileIds.isNotEmpty) 'file_ids': fileIds,
       })) as Map;
-  Future<dynamic> prescriptionChildren(int id) => _call('GET', '/medical/prescriptions/$id/children');
   Future<Map> prescriptionClose(int id) async => (await _call('POST', '/medical/prescriptions/$id/close', {})) as Map;
   // pharmacy side
   Future<Map> providerRxAccept(int id) async => (await _call('POST', '/provider/prescriptions/$id/accept', {})) as Map;

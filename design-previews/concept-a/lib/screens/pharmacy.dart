@@ -6,6 +6,7 @@ import '../live.dart';
 import 'directory_live.dart';
 import 'service_requests_live.dart';
 import 'inquiries_live.dart';
+import 'medical_products_live.dart';
 import '../theme.dart';
 import 'pharmacy_storefront.dart';
 import 'delivery_live.dart';
@@ -623,6 +624,18 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 ),
               ),
             ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: MedTopSections.smallCard(
+              key: const Key('open_med_products'),
+              icon: Icons.shopping_bag_outlined,
+              iconBg: AppColors.cream,
+              iconColor: AppColors.orange,
+              title: 'منتجات الصيدليات',
+              line: 'ابحث في عروض المنتجات',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MedicalProductsPage())),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
