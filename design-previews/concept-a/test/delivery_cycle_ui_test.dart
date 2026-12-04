@@ -12,6 +12,7 @@ import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/delivery.dart';
 import 'package:concept_a/screens/delivery_live.dart';
 import 'package:concept_a/screens/my_delivery_orders.dart';
+import 'package:concept_a/screens/shop_dashboard.dart';
 
 Widget wrap(Widget w) => MaterialApp(key: UniqueKey(), theme: ThemeData(fontFamily: 'Cairo'), home: Directionality(textDirection: TextDirection.rtl, child: w));
 
@@ -89,7 +90,8 @@ class MismatchFake extends api.LaqinoApi {
 void main() {
   final url = Platform.environment['API_URL'];
   final skip = url == null;
-  late api.LaqinoApi cust, cour;
+  late api.LaqinoApi cust, cour, shop, shopCust;
+  late int shopSid, shopOrderId;
   int oid = 0;
 
   setUpAll(() async {
@@ -118,6 +120,26 @@ void main() {
     final me = ((await _raw(url!, 'GET', '/admin/couriers', token: admin.token)) as List).cast<Map>().firstWhere((x) => x['phone'] == kPhone);
     await _raw(url, 'POST', '/admin/couriers/${me['user_id']}/review', token: admin.token, body: {'status': 'approved'});
     await cour.courierSetOnline(true);
+
+    // ---- محل: مالك + محل مقبول + صنف + طلب عميل (لواجهة لوحة المحل)
+    final sPhone = '0113${stamp.toString().padLeft(7, '0')}';
+    shop = api.LaqinoApi(base: url);
+    await shop.register(sPhone, 'صاحب المحل', 'password1');
+    await shop.login(sPhone, 'password1');
+    await _raw(url, 'POST', '/admin/shops-settings', token: admin.token, body: {'enabled': true});
+    await _raw(url, 'POST', '/admin/shop-delivery', token: admin.token, body: {'enabled': true});
+    final shopApply = await shop.shopApply(typeId: 1, nameAr: 'مطعم الواجهة', address: 'شارع النصر', phone: '01012345678', regionId: 3);
+    shopSid = shopApply['id'] as int;
+    await _raw(url, 'POST', '/admin/shops/$shopSid/review', token: admin.token, body: {'status': 'approved'});
+    await shop.ownerShopSetOpen(shopSid, true);
+    final itemId = (await shop.ownerShopAddItem(shopSid, nameAr: 'بيتزا', price: 90))['id'] as int;
+    // عميل منفصل لطلب المحل: طلب المحل بيظهر في «طلباتي» كطلب توصيل، فلو استخدمنا نفس عميل الاختبار هيبوّظ عدّاد الطلبات النشطة
+    final scPhone = '0114${stamp.toString().padLeft(7, '0')}';
+    shopCust = api.LaqinoApi(base: url);
+    await shopCust.register(scPhone, 'عميل المحل', 'password1');
+    await shopCust.login(scPhone, 'password1');
+    final shopOrder = await _raw(url, 'POST', '/shops/$shopSid/order', token: shopCust.token, body: {'items': [{'item_id': itemId, 'qty': 1}], 'dropoff_text': 'شارع سعد 5'}) as Map;
+    shopOrderId = shopOrder['id'] as int;
 
     // order A -> awaiting_confirmation
     final r = await cust.createDeliveryOrder(
@@ -211,7 +233,7 @@ void main() {
     await expectLater(find.byType(MyDeliveryOrdersPage), matchesGoldenFile('goldens/d6_orders_list_live.png'));
 
     // tap the active card -> live tracker (reachable any time until done)
-    await t.tap(find.text('دوس للمتابعة المباشرة'));
+    await t.tap(find.text('دوس للمتابعة المباشرة').first); // الكارت النشط الأول؛ النص موجود كمان في كارت «طلبات سابقة»
     await settle(t);
     expect(find.byType(DeliveryLiveTrackingPage), findsOneWidget);
     expect(find.text('بندوّر على مندوب'), findsWidgets);
@@ -312,5 +334,42 @@ void main() {
     expect(find.text('طلب توصيل #$oidB'), findsOneWidget);
     await expectLater(find.byType(MyDeliveryOrdersPage), matchesGoldenFile('goldens/d13_orders_searching_after_reject.png'));
     await unpump(t);
+  }, skip: skip);
+
+  testWidgets('لوحة المحل: قبول الطلب ثم «تم التجهيز» من الواجهة الحقيقية', (t) async {
+    live.client = shop; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 1600)); // صفحة طويلة: الأزرار تحتاج مساحة ظاهرة للتحقق
+    await t.pumpWidget(wrap(const ShopDashboardScreen()));
+    await settle(t);
+    if (find.text('الطلبات', skipOffstage: false).evaluate().isEmpty) {
+      final texts = t.widgetList<Text>(find.byType(Text, skipOffstage: false)).map((w) => w.data ?? '').where((x) => x.isNotEmpty).toList();
+      // ignore: avoid_print
+      print('SHOP_DEBUG_TEXTS: $texts');
+      // ignore: avoid_print
+      print('SHOP_DEBUG_SHOPS: ${(await t.runAsync(() async { try { return await shop.ownerShops(); } catch (e) { return 'ERR $e'; } }))}');
+      await t.runAsync(() async {
+        print('SHOP_DEBUG_ACTIVE: ${live.active} sid=$shopSid tok=${shop.token != null}');
+        try { print('SHOP_OK cats ${await shop.ownerShopCategories(shopSid)}'); } catch (e) { print('SHOP_ERR cats $e'); }
+        try { print('SHOP_OK items ${(await shop.ownerShopItems(shopSid)).length}'); } catch (e) { print('SHOP_ERR items $e'); }
+        try { print('SHOP_OK orders ${await shop.ownerShopOrders(shopSid)}'); } catch (e) { print('SHOP_ERR orders $e'); }
+        try { print('SHOP_OK deliv ${await shop.ownerShopDeliveryRequests(shopSid)}'); } catch (e) { print('SHOP_ERR deliv $e'); }
+      });
+    }
+    await t.tap(find.text('الطلبات', skipOffstage: false));
+    await settle(t);
+    expect(find.text('قبول الطلب', skipOffstage: false), findsWidgets);
+    await expectLater(find.byType(ShopDashboardScreen), matchesGoldenFile('goldens/s1_shop_new_order.png'));
+    await t.tap(find.text('قبول الطلب', skipOffstage: false).first);
+    await settle(t);
+    final st1 = await t.runAsync(() async => ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
+    expect(st1!.any((x) => x['id'] == shopOrderId && x['shop_status'] == 'accepted'), isTrue);
+    expect(find.text('تم التجهيز للاستلام', skipOffstage: false), findsWidgets);
+    await t.tap(find.text('تم التجهيز للاستلام', skipOffstage: false).first);
+    await settle(t);
+    final st2 = await t.runAsync(() async => ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
+    expect(st2!.any((x) => x['id'] == shopOrderId && x['shop_status'] == 'ready'), isTrue);
+    await expectLater(find.byType(ShopDashboardScreen), matchesGoldenFile('goldens/s2_shop_ready.png'));
+    await unpump(t);
+    await t.binding.setSurfaceSize(null);
   }, skip: skip);
 }

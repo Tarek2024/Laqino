@@ -582,27 +582,13 @@ class LaqinoApi {
         if (logoFileId != null) 'logo_file_id': logoFileId,
         if (coverFileId != null) 'cover_file_id': coverFileId,
       });
-  // طلبات العملاء على المحل = توقفات السلة (cart stops)، وليست توصيلات المحل الخاصة.
-  Future<Map> ownerShopOrders(int shopId) async {
-    final stops = await _call('GET', '/cart/shop/$shopId/stops') as List;
-    return {
-      'enabled': true,
-      'items': [
-        for (final s in stops.whereType<Map>())
-          {
-            'id': s['stop_id'],
-            'status': s['order_status'],
-            'shop_status': s['status'],
-            'items': s['items'] ?? const [],
-            'items_total': s['items_total'] ?? 0,
-            'note': s['note'] ?? '',
-            'courier_name': null,
-          }
-      ]
-    };
-  }
-  Future<void> ownerShopOrderAction(int shopId, int stopId, String action) =>
-      _call('POST', '/cart/shop/$shopId/stops/$stopId/$action', {});
+  // طلبات العملاء على المحل: نفس مسار main (shop_delivery.py) — GET /owner/shops/<id>/orders
+  // والرد فيه id/status/shop_status/items/items_total/note/courier_name/can_reject زي ما هو.
+  Future<Map> ownerShopOrders(int shopId) async =>
+      (await _call('GET', '/owner/shops/$shopId/orders')) as Map;
+  // قبول/تجهيز/رفض الطلب: نفس مسار main — POST /owner/shops/<id>/orders/<oid>/(accept|ready|reject)
+  Future<void> ownerShopOrderAction(int shopId, int orderId, String action) =>
+      _call('POST', '/owner/shops/$shopId/orders/$orderId/$action', {});
   Future<Map> ownerShopDeliveryRequests(int shopId) =>
       _call('GET', '/owner/shops/$shopId/delivery-requests').then((r) => r as Map);
 }

@@ -390,7 +390,12 @@ class Live extends ChangeNotifier {
   int? orderCount;
 
   Future<void> loadProfile() async {
-    orderCount = (await client.cartOrders()).length;
+    // عدد الطلبات من مسار main نفسه (delivery_orders) — مش من موديول السلة الجديد
+    try {
+      orderCount = (await client.deliveryOrders()).length;
+    } catch (_) {
+      orderCount = null;
+    }
     notifyListeners();
   }
 
