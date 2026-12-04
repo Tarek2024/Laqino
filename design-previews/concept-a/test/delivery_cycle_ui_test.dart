@@ -368,7 +368,7 @@ void main() {
   }, skip: skip);
 
 
-  testWidgets('الرئيسية: تركيبة a19 المعتمدة (هيرو واحد + الوصول السريع، بلا بانرات ولا شريط طلبات)', (t) async {
+  testWidgets('الرئيسية: الوصول السريع دواير + شرائح مطاعم/سوق/صيدليات، بلا هيرو ولا شريط طلبات', (t) async {
     live.client = cust; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 2400));
     await t.pumpWidget(wrapPage(HomeTab(cart: CartModel(), onGoToTab: (_) {})));
@@ -376,15 +376,18 @@ void main() {
     await settle(t);
     // المداخل الكبيرة (تصميم a19)
     expect(find.text('الوصول السريع', skipOffstage: false), findsOneWidget);
-    for (final label in ['صحة', 'المحلات', 'السوق', 'التوصيل']) {
-      expect(find.text(label, skipOffstage: false), findsWidgets, reason: 'مدخل $label');
+    for (final label in ['صيدليات', 'دكاترة', 'معامل', 'مطاعم', 'السوق', 'اطلب دليفري']) {
+      expect(find.text(label, skipOffstage: false), findsWidgets, reason: 'دايرة $label');
     }
+    for (final title in ['مطاعم قريبة منك', 'أحدث إعلانات السوق', 'صيدليات قريبة منك']) {
+      expect(find.text(title, skipOffstage: false), findsOneWidget, reason: 'شريط $title');
+    }
+    expect(find.text('تجريبي', skipOffstage: false), findsNothing, reason: 'كارت الهيرو التجريبي اتشال');
     // الشكل القديم ممنوع: لا شريط طلبات في الرئيسية ولا كارت خطأ
     expect(find.textContaining('طلب توصيل #', skipOffstage: false), findsNothing);
     expect(find.text('تعذّر تحميل طلباتك — اسحب لتحت عشان تحاول تاني', skipOffstage: false), findsNothing);
     expect(find.text('الأقرب إليك', skipOffstage: false), findsNothing,
         reason: 'القايمة مكررة في الوضع الحي — القسم التاني ما يظهرش');
-    await expectLater(find.byType(HomeTab), matchesGoldenFile('goldens/s3_home_a19.png'));
     await unpump(t);
     await t.binding.setSurfaceSize(null);
   }, skip: skip);

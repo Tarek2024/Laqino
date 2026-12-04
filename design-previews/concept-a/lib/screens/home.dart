@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'directory_live.dart';
+import 'med_sections.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../live.dart';
 import 'search_live.dart';
@@ -56,20 +60,255 @@ class _HomeTabState extends State<HomeTab> {
   // Server fields only — no rating, no delivery time, no fee to sort by.
   static const _sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
 
-  /// a19 hero: one offer card instead of the old three-slide carousel.
-  /// Same copy and same destination as the first banner it replaces.
-  static const _hero = (
-    'assets/img/pizza.jpg',
-    'بيتزا كينج',
-    'بيتزا وفطير — اطلب من منطقتك',
-    'اطلب الآن',
-    'restaurant'
-  );
-
   Timer? _notifTimer;
   // حملات/أقسام الرئيسية اللي الإدارة بتديرها (main). فاضية = تصميم a19 زي ما هو.
   List<Map> _campaigns = [];
   List<Map>? _sections;
+  // الوصول السريع: عداد الضغطات لكل وجهة على الجهاز بس (shared_preferences، مفيش سيرفر)
+  Map<String, int> _qaTaps = {};
+  bool _labsOn = true;
+  static const _qaPrefKey = 'quick_taps_v1';
+
+  Future<void> _loadQuickPrefs() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final raw = sp.getString(_qaPrefKey);
+      if (raw != null && raw.isNotEmpty) {
+        final m = jsonDecode(raw) as Map;
+        if (mounted) setState(() => _qaTaps = {for (final e in m.entries) '${e.key}': (e.value as num).toInt()});
+      }
+    } catch (_) {}
+    if (live.active) {
+      final f = await live.client.features();
+      if (mounted && f != null) setState(() => _labsOn = f['labs'] != false);
+    }
+  }
+
+  Future<void> _qaTap(String key, VoidCallback go) async {
+    setState(() => _qaTaps = {..._qaTaps, key: (_qaTaps[key] ?? 0) + 1});
+    go();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString(_qaPrefKey, jsonEncode(_qaTaps));
+    } catch (_) {}
+  }
+
+  bool _sectionVisible(String key) {
+    final s = _sections;
+    if (s == null) return true;
+    for (final x in s) {
+      if ('${x['key']}' == key && x['visible'] == false) return false;
+    }
+    return true;
+  }
+
+  /// نفس قايمة شريط «صيدليات قريبة» (med_sections._stripItems).
+  List<({String name, String addr, bool open, Pharmacy? ph, int id})> _pharmacyItems() {
+    if (live.active) {
+      return [
+        for (final p in live.nearbyPharmacies)
+          (
+            name: '${p['name_ar'] ?? ''}',
+            addr: '${p['region_name'] ?? ''}',
+            open: p['is_open'] == true,
+            ph: null,
+            id: (p['id'] as num?)?.toInt() ?? 0
+          )
+      ];
+    }
+    return [
+      for (final a in approvedPharmacies)
+        (name: a.name, addr: a.region, open: a.open, ph: a, id: 0)
+    ];
+  }
+
+  void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
+
+  /// الترتيب الافتراضي: صيدليات، دكاترة، معامل، مطاعم، السوق، دليفري، (الدايرة).
+  /// بعدها بالأكتر استخدامًا على الجهاز؛ التعادل بالترتيب الافتراضي.
+  List<({String key, IconData icon, Color color, String name, VoidCallback go})> _quickEntries() {
+    final all = <({String key, IconData icon, Color color, String name, VoidCallback go})>[
+      if (_sectionVisible('med'))
+        (key: 'pharm', icon: Icons.local_pharmacy_outlined, color: const Color(0xFF00B8A9), name: 'صيدليات',
+         go: () => _push(AllPharmaciesPage(items: _pharmacyItems()))),
+      if (_sectionVisible('med'))
+        (key: 'doctors', icon: Icons.medical_services_outlined, color: const Color(0xFF3F7CAC), name: 'دكاترة',
+         go: () => _push(const DirectoryLivePage(kind: DirectoryKind.doctors))),
+      if (_sectionVisible('med') && _labsOn)
+        (key: 'labs', icon: Icons.biotech_outlined, color: const Color(0xFF7B61C9), name: 'معامل',
+         go: () => _push(const DirectoryLivePage(kind: DirectoryKind.labs))),
+      (key: 'rest', icon: Icons.restaurant_outlined, color: AppColors.orange, name: 'مطاعم',
+       go: () {
+         restaurantsChipReset.value++;
+         widget.onGoToTab(_tabRestaurants);
+       }),
+      if (_sectionVisible('souq'))
+        (key: 'market', icon: Icons.storefront_outlined, color: AppColors.navy2, name: 'السوق',
+         go: () => widget.onGoToTab(_tabMarket)),
+      if (_sectionVisible('dlv'))
+        (key: 'dlv', icon: Icons.delivery_dining_outlined, color: AppColors.navy, name: 'اطلب دليفري',
+         go: () => _push(DeliveryPage(regionName: live.regionCenterName))),
+      if (live.communityEnabled)
+        (key: 'circle', icon: Icons.groups_outlined, color: AppColors.navy3, name: 'الدايرة',
+         go: () => _push(const CircleHomePage())),
+    ];
+    final idx = {for (var i = 0; i < all.length; i++) all[i].key: i};
+    final out = [...all]..sort((a, b) {
+        final c = (_qaTaps[b.key] ?? 0).compareTo(_qaTaps[a.key] ?? 0);
+        return c != 0 ? c : idx[a.key]!.compareTo(idx[b.key]!);
+      });
+    return out;
+  }
+
+
+  /// شريط أفقي بنفس مكوّن «صيدليات قريبة منك» (SectionHeader + PharmacyChip، ارتفاع 150).
+  Widget _homeStrip({
+    required String keyName,
+    required String title,
+    required String action,
+    required VoidCallback onAction,
+    required List<Widget> chips,
+    required String emptyText,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: SectionHeader(title: title, action: action, onAction: onAction),
+        ),
+        if (chips.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AppCard(child: Text(emptyText, style: caption, textAlign: TextAlign.center)),
+          )
+        else
+          SizedBox(
+            height: 150,
+            child: ListView.separated(
+              key: Key(keyName),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: chips.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => chips[i],
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// بعد الدواير: (4) مطاعم قريبة منك، (5) أحدث إعلانات السوق، (6) صيدليات قريبة منك.
+  Widget _homeStrips() {
+    final all = _nearest; // مرتّبة بإعداد «ترتيب المطاعم» (زر الفلتر)
+    final rs = (live.active && restaurants.any((r) => r.typeSlug == 'restaurants'))
+        ? all.where((r) => r.typeSlug == 'restaurants').toList()
+        : all;
+    final pharm = _pharmacyItems();
+    return ListenableBuilder(
+      listenable: live,
+      builder: (_, __) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _homeStrip(
+            keyName: 'home_strip_restaurants',
+            title: 'مطاعم قريبة منك',
+            action: 'كل المحلات',
+            onAction: () {
+              restaurantsChipReset.value++;
+              widget.onGoToTab(_tabRestaurants);
+            },
+            chips: [
+              for (final r in rs.take(12))
+                PharmacyChip(
+                  name: r.name,
+                  addr: r.region,
+                  open: r.open,
+                  icon: Icons.restaurant_outlined,
+                  onTap: () => _push(RestaurantPage(cart: widget.cart, restaurant: r)),
+                )
+            ],
+            emptyText: 'مفيش مطاعم في منطقتك لسه',
+          ),
+          if (_sectionVisible('souq'))
+            _homeStrip(
+              keyName: 'home_strip_market',
+              title: 'أحدث إعلانات السوق',
+              action: 'كل الإعلانات',
+              onAction: () => widget.onGoToTab(_tabMarket),
+              chips: [
+                for (final a in marketAds.take(12))
+                  PharmacyChip(
+                    name: a.title,
+                    addr: a.price > 0 ? '${a.price} ج · ${a.area}' : a.area,
+                    open: false,
+                    showStatus: false,
+                    icon: Icons.sell_outlined,
+                    onTap: () => widget.onGoToTab(_tabMarket),
+                  )
+              ],
+              emptyText: 'مفيش إعلانات في منطقتك لسه',
+            ),
+          if (_sectionVisible('med'))
+            _homeStrip(
+              keyName: 'home_strip_pharmacies',
+              title: 'صيدليات قريبة منك',
+              action: 'كل الصيدليات',
+              onAction: () => _push(AllPharmaciesPage(items: pharm)),
+              chips: [
+                for (final p in pharm.take(12))
+                  PharmacyChip(
+                    name: p.name,
+                    addr: p.addr,
+                    open: p.open,
+                    onTap: () => _push(AllPharmaciesPage(items: pharm)),
+                  )
+              ],
+              emptyText: 'مفيش صيدليات معتمدة في منطقتك لسه',
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickRow() {
+    final es = _quickEntries();
+    return SizedBox(
+      key: const Key('quick_access_row'),
+      height: 98,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: es.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 14),
+        itemBuilder: (_, i) {
+          final e = es[i];
+          return InkWell(
+            key: Key('qa_${e.key}'),
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => _qaTap(e.key, e.go),
+            child: SizedBox(
+              width: 72,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(color: e.color, shape: BoxShape.circle),
+                    child: Icon(e.icon, color: Colors.white, size: 26),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(e.name, style: caption, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   Future<void> _loadHomeAdmin() async {
     if (!live.active) return;
@@ -95,6 +334,7 @@ class _HomeTabState extends State<HomeTab> {
     super.initState();
     live.refreshNotifCount();
     _loadHomeAdmin();
+    _loadQuickPrefs();
     _notifTimer = Timer.periodic(const Duration(seconds: 60), (_) => live.refreshNotifCount());
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
@@ -134,17 +374,6 @@ class _HomeTabState extends State<HomeTab> {
         list.sort((a, b) => a.name.compareTo(b.name));
     }
     return list;
-  }
-
-  /// true لو «الأقرب إليك» هي نفس قايمة «المطاعم» بالترتيب (مفيش بيانات مسافة) —
-  /// في الحالة دي القسم التاني مش بيتعرض عشان ما يتكررش بنفس الكروت.
-  bool get _sameAsMainList {
-    final a = restaurants, b = _nearest;
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i].id != b[i].id) return false;
-    }
-    return true;
   }
 
   void _openFilterSheet() {
@@ -211,24 +440,6 @@ class _HomeTabState extends State<HomeTab> {
         ),
       ),
     );
-  }
-
-  void _heroTap(String target) {
-    switch (target) {
-      case 'restaurant':
-        // In live mode there is no single default restaurant: go to the
-        // live shops list instead of the demo pizza page.
-        if (live.active) {
-          widget.onGoToTab(_tabRestaurants);
-          return;
-        }
-        Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => RestaurantPage(cart: widget.cart)));
-      case 'market':
-        widget.onGoToTab(_tabMarket);
-      case 'pharmacy':
-        widget.onGoToTab(_tabHealth);
-    }
   }
 
   @override
@@ -446,9 +657,7 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        // a19 hero — one wide offer card (was a three-slide carousel).
-        _heroCard(),
+        const SizedBox(height: 8),
         // حملات الرئيسية من الإدارة (main: /api/home-campaigns) — تظهر بس لو
         // الإدارة ضابطة حملات فعلًا؛ غير كده الرئيسية تفضل a19 بالظبط.
         if (_campaigns.isNotEmpty) ...[
@@ -476,232 +685,11 @@ class _HomeTabState extends State<HomeTab> {
           child: SectionHeader(title: 'الوصول السريع'),
         ),
         const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            children: [
-              ..._hubEntries().map((e) => _hubCard(
-                    icon: e.$1,
-                    from: e.$2,
-                    to: e.$3,
-                    title: e.$4,
-                    subtitle: e.$5,
-                    onTap: e.$6,
-                  )),
-              // a19 — الدايرة: a card in the home, only while the flag is on
-              // (owner, 4:03 PM: مش مكانها في الشريط اللي تحت).
-              if (live.communityEnabled)
-                _hubCard(
-                  icon: Icons.groups_outlined,
-                  from: AppColors.navy3,
-                  to: AppColors.navy2,
-                  title: 'الدايرة',
-                  subtitle: 'اطلب من اللي حواليك ويوصلوك',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const CircleHomePage())),
-                  showDemo: true,
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        // Live mode has no offers (the server returns no discounts),
-        // so the first section is just the shops list. When the server
-        // returns no shops at all, show an honest empty state instead
-        // of two empty carousels.
-        if (live.active && restaurants.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: AppCard(
-              child: Row(
-                children: [
-                  const Icon(Icons.store_outlined,
-                      color: AppColors.muted, size: 26),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                        'مفيش محلات متاحة دلوقتي — اسحب لتحت عشان تحدّث القايمة',
-                        style: caption),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SectionHeader(
-                title: live.active ? 'المطاعم' : 'الأكثر طلبًا',
-                action: 'عرض الكل',
-                onAction: () => onGoToTab(_tabRestaurants)),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 206,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: restaurants.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => _offerCard(context, restaurants[i], cart),
-            ),
-          ),
-          // «الأقرب إليك» تظهر فقط لو قايمتها مختلفة فعلًا عن قايمة «المطاعم»؛
-          // من غير مسافة من السيرفر القايمتين بيتطابقوا فكان القسم بيتكرر بنفس الكروت.
-          if (!_sameAsMainList) ...[
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SectionHeader(
-                  title: 'الأقرب إليك',
-                  action: 'عرض الكل',
-                  onAction: () => onGoToTab(_tabRestaurants)),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 216,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: _nearest.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (_, i) =>
-                    _restaurantCard(context, _nearest[i], cart),
-              ),
-            ),
-          ],
-        ],
+        _quickRow(),
+        _homeStrips(),
         const SizedBox(height: 110), // room for floating nav + cart bar
       ],
     );
-  }
-
-  /// a19 hero offer card — full-width photo, navy wash, orange title,
-  /// one CTA. Carries the تجريبي badge in live mode (the copy is demo).
-  Widget _heroCard() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => _heroTap(_hero.$5),
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            height: 168,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.navy.withValues(alpha: 0.18),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(_hero.$1, fit: BoxFit.cover),
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppColors.navy.withValues(alpha: 0.92),
-                        AppColors.navy.withValues(alpha: 0.55),
-                        Colors.transparent,
-                      ],
-                      begin: Alignment.centerRight,
-                      end: Alignment.centerLeft,
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(_hero.$2,
-                          style: t(21,
-                              weight: FontWeight.w900, color: AppColors.orange)),
-                      const SizedBox(height: 4),
-                      Text(_hero.$3,
-                          style: t(13,
-                              weight: FontWeight.w600, color: Colors.white)),
-                      const SizedBox(height: 14),
-                      SizedBox(
-                        height: 38,
-                        child: FilledButton(
-                          onPressed: () => _heroTap(_hero.$5),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.orange,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: Text(_hero.$4,
-                              style: t(13,
-                                  weight: FontWeight.w800,
-                                  color: Colors.white)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (live.active)
-                  const Positioned(top: 12, left: 12, child: DemoBadge()),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// مدخلات الوصول السريع: a19 الافتراضية، أو اللي الإدارة ظبطته
-  /// (main: /api/home-sections: name/description/visible/order) لو موجود.
-  List<(IconData, Color, Color, String, String, VoidCallback)> _hubEntries() {
-    final defs = <String, (IconData, Color, Color, String, String, VoidCallback)>{
-      'med': (
-        Icons.local_pharmacy_outlined,
-        const Color(0xFF00B8A9),
-        const Color(0xFF0B6B61),
-        'صحة',
-        'روشتتك، صيدليات منطقتك، الدكاترة والمعامل',
-        () => widget.onGoToTab(_tabHealth)
-      ),
-      'souq': (
-        Icons.storefront_outlined,
-        AppColors.navy2,
-        AppColors.navy,
-        'السوق',
-        'متاجر وإعلانات المنطقة',
-        () => widget.onGoToTab(_tabMarket)
-      ),
-      'dlv': (
-        Icons.delivery_dining_outlined,
-        AppColors.navy,
-        AppColors.navy2,
-        'التوصيل',
-        'اطلب مندوب يوصّل حاجتك',
-        () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => DeliveryPage(regionName: live.regionCenterName)))
-      ),
-    };
-    final saved = _sections;
-    if (saved == null) return defs.values.toList();
-    final out = <(IconData, Color, Color, String, String, VoidCallback)>[];
-    for (final s in [...saved]..sort((a, b) => ((a['order'] as num?) ?? 0).compareTo((b['order'] as num?) ?? 0))) {
-      final d = defs['${s['key']}'];
-      if (d == null) continue;
-      if (s['visible'] == false) continue;
-      final name = '${s['name'] ?? ''}'.trim();
-      final desc = '${s['description'] ?? ''}'.trim();
-      out.add((d.$1, d.$2, d.$3, name.isEmpty ? d.$4 : name, desc.isEmpty ? d.$5 : desc, d.$6));
-    }
-    return out.isEmpty ? defs.values.toList() : out;
   }
 
   /// كارت حملة من الإدارة: صورة + عنوان + وصف، والضغط بيفتح الوجهة.
@@ -764,64 +752,6 @@ class _HomeTabState extends State<HomeTab> {
     if (href.contains('section=services')) return widget.onGoToTab(_tabHealth);
   }
 
-  /// a19 hub entry — the same shape as the صحة and ماركت hubs: a big
-  /// rounded icon, a title, one line under it, and wide spacing.
-  Widget _hubCard({
-    required IconData icon,
-    required Color from,
-    required Color to,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    bool showDemo = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AppCard(
-        onTap: onTap,
-        padding: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              IconTile(
-                  icon: icon,
-                  from: from,
-                  to: to,
-                  size: 58,
-                  iconSize: 29,
-                  radius: 16),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(title,
-                            style: t(17,
-                                weight: FontWeight.w800,
-                                color: AppColors.navy)),
-                        if (showDemo && live.active) ...[
-                          const SizedBox(width: 8),
-                          const DemoBadge(),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: caption),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_outlined,
-                  color: AppColors.muted, size: 22),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _headerCircle(
       {required IconData icon,
       required VoidCallback onTap,
@@ -880,157 +810,4 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  Widget _offerCard(BuildContext context, Restaurant r, CartModel cart) {
-    return SizedBox(
-      width: 240,
-      child: AppCard(
-        padding: EdgeInsets.zero,
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => RestaurantPage(cart: cart, restaurant: r))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 118,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  FoodPhoto(
-                    asset: r.coverImage,
-                    seed: r.name,
-                    icon: r.icon,
-                    iconSize: 44,
-                    radius: const BorderRadius.only(
-                      topLeft: Radius.circular(16),
-                      topRight: Radius.circular(16),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: r.open ? AppColors.green : AppColors.muted,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(r.open ? 'مفتوح' : 'مغلق',
-                          style: t(10,
-                              weight: FontWeight.w800,
-                              color: Colors.white)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(r.name, style: t(14, weight: FontWeight.w800)),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 14, color: AppColors.muted),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(r.region,
-                            style: captionBold,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
-                      ),
-                      const SizedBox(width: 6),
-                      Text('${r.itemCount} صنف',
-                          style: captionBold, maxLines: 1),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _restaurantCard(BuildContext context, Restaurant r, CartModel cart) {
-    return SizedBox(
-      width: 200,
-      child: AppCard(
-        padding: EdgeInsets.zero,
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => RestaurantPage(cart: cart, restaurant: r))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 104,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  FoodPhoto(
-                    asset: r.coverImage,
-                    seed: r.name,
-                    icon: r.icon,
-                    iconSize: 44,
-                    radius: const BorderRadius.only(
-                      topLeft: Radius.circular(16),
-                      topRight: Radius.circular(16),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: r.open ? AppColors.green : AppColors.muted,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(r.open ? 'مفتوح' : 'مغلق',
-                          style: t(10,
-                              weight: FontWeight.w800,
-                              color: Colors.white)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(r.name, style: t(14, weight: FontWeight.w800)),
-                  const SizedBox(height: 2),
-                  Text(r.type, style: caption),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 14, color: AppColors.muted),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(r.region,
-                            style: captionBold,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
-                      ),
-                      const SizedBox(width: 6),
-                      Text('${r.itemCount} صنف',
-                          style: captionBold, maxLines: 1),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

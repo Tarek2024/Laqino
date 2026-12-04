@@ -90,8 +90,10 @@ void main() {
     await t.drag(find.byType(ListView).first, const Offset(0, -300));
     await t.pump(const Duration(milliseconds: 100));
     // الأقسام: اسم الإدارة ظاهر، والمخفي مش موجود
-    expect(find.text('التوصيل السريع'), findsOneWidget);
-    expect(find.text('متاجر وإعلانات المنطقة'), findsNothing, reason: 'قسم السوق مخفي في إعداد الإدارة');
+    // الوصول السريع بقى دواير بأسماء ثابتة: إخفاء الإدارة للسوق بيخفي دايرة السوق، والباقي ظاهر
+    expect(find.byKey(const Key('qa_dlv')), findsOneWidget);
+    expect(find.text('اطلب دليفري'), findsOneWidget);
+    expect(find.byKey(const Key('qa_market')), findsNothing, reason: 'قسم السوق مخفي في إعداد الإدارة');
     await t.runAsync(() async {
       final adm = await raw(url, 'POST', '/login', body: {'phone': '01000000001', 'password': 'adminpass1'}) as Map;
       await raw(url, 'POST', '/admin/home-campaigns/$cid/delete', token: adm['token'] as String);

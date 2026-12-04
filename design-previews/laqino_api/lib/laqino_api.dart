@@ -814,6 +814,14 @@ class LaqinoApi {
   String campaignImageUrl(int id) => '$base/api/home-campaigns/$id/image';
   /// أقسام الرئيسية اللي الإدارة ظبطتها. null = الإدارة ما ظبطتش (السيرفر بيرجع 503)
   /// فالتطبيق يفضل على تصميمه المعتمد.
+  /// GET /features: {products, labs}. أي فشل = null (الواجهة تعتبرها مفعّلة).
+  Future<Map?> features() async {
+    try {
+      return (await _call('GET', '/features')) as Map;
+    } catch (_) {
+      return null;
+    }
+  }
   Future<List?> homeSections() async {
     try {
       return (await _call('GET', '/home-sections')) as List;

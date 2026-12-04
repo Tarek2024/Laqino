@@ -16,7 +16,26 @@ class RestaurantsTab extends StatefulWidget {
   State<RestaurantsTab> createState() => _RestaurantsTabState();
 }
 
+/// الوصول السريع في الرئيسية بيزوّدها عشان تفتح التاب على شيب «مطاعم».
+final ValueNotifier<int> restaurantsChipReset = ValueNotifier<int>(0);
+
 class _RestaurantsTabState extends State<RestaurantsTab> {
+  void _resetChip() {
+    if (mounted) setState(() => _sel = 'restaurants');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    restaurantsChipReset.addListener(_resetChip);
+  }
+
+  @override
+  void dispose() {
+    restaurantsChipReset.removeListener(_resetChip);
+    super.dispose();
+  }
+
   String _chip = 'الكل';
   String _sort = 'الكل';
   static const _demoChips = ['الكل', 'بيتزا', 'برجر', 'مشويات', 'فطير', 'حلويات'];
