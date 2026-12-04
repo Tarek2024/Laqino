@@ -370,17 +370,29 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
   }
 
   Future<void> _missing() async {
-    final r = await showDialog<_MissingInput>(context: context, builder: (_) => _MissingDialog());
+    // قائمة الأصناف الناقصة جاية من أفضل عرض جزئي: غير المتوفر + اللي حالته
+    // لسه ما اتحسمتش — نفس اللي الشاشة بتقوله فوق، بدل ما يكتبه بإيده تاني.
+    final b = _q?['best_partial'] as Map?;
+    final miss = <Map>[
+      for (final k in const ['unavailable', 'undecided'])
+        for (final i in ((b?[k] as List?) ?? const []))
+          if (i is Map && '${i['name'] ?? ''}'.trim().length >= 2)
+            {'name': '${i['name']}'.trim(), 'qty': i['qty'] ?? 1},
+    ];
+    final r = await showDialog<_MissingInput>(
+        context: context,
+        builder: (_) => _MissingDialog(missing: miss, pharmacy: b?['pharmacy']?.toString()));
     if (r == null || !mounted) return;
     await _run(() async {
       List<int>? fids;
       if (r.photo != null) fids = [await live.client.uploadFileBase64(await _b64(r.photo!))];
       final res = await live.client.prescriptionMissingSearch(widget.id,
-          items: r.name.isNotEmpty ? [{'name': r.name, 'qty': r.qty, 'item_status': 'unavailable'}] : null,
-          note: r.extra,
-          fileIds: fids);
+          items: r.items.isEmpty ? null : r.items, note: r.extra, fileIds: fids);
+      final n = r.items.length;
       return res['provider_assigned'] == true
-          ? 'بدأ البحث عن الصنف الناقص — نفس نظام التوزيع والحجز والمهلة.'
+          ? (n > 1
+              ? 'بدأ البحث عن $n أصناف ناقصة — نفس نظام التوزيع والحجز والمهلة.'
+              : 'بدأ البحث عن الصنف الناقص — نفس نظام التوزيع والحجز والمهلة.')
           : 'تم إنشاء البحث، لكن لا توجد صيدلية متاحة حاليًا؛ يمكنك مراجعة سجل الطلب.';
     });
   }
@@ -529,7 +541,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
             OutlinedButton(
                 key: Key('rx_missing'),
                 onPressed: _missing,
-                child: Text('ابحث عن صنف ناقص (اكتب اسمه أو ارفع صورته)')),
+                child: Text('ابحث عن الأصناف الناقصة (علّم من القائمة أو اكتب اسمه أو ارفع صورته)')),
           if (!closed && q?['remaining_enabled'] == true)
             OutlinedButton(
                 key: Key('rx_remaining'),
@@ -561,43 +573,122 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
 }
 
 class _MissingInput {
-  final String name, extra;
-  final int qty;
+  final List<Map> items;
+  final String extra;
   final XFile? photo;
-  _MissingInput(this.name, this.qty, this.extra, this.photo);
+  _MissingInput(this.items, this.extra, this.photo);
 }
 
 class _MissingDialog extends StatefulWidget {
-  _MissingDialog();
+  /// أصناف الرد الجزئي الناقصة (غير متوفرة أو لسه محتاجة مراجعة): بتظهر
+  /// كقائمة معلّمة جاهزة، فالعميل يعلّم على اللي عايزه بدل ما يكتب الأسماء تاني.
+  final List<Map> missing;
+  final String? pharmacy;
+  _MissingDialog({this.missing = const [], this.pharmacy});
   @override
   State<_MissingDialog> createState() => _MissingDialogState();
 }
 
 class _MissingDialogState extends State<_MissingDialog> {
+  late final List<bool> _pick = [for (final _ in widget.missing) true];
+  late final List<TextEditingController> _pickQty = [
+    for (final m in widget.missing) TextEditingController(text: '${m['qty'] ?? 1}')
+  ];
   final _name = TextEditingController(), _qty = TextEditingController(text: '1'), _extra = TextEditingController();
   XFile? _photo;
   String? _err;
 
   @override
   void dispose() {
+    for (final c in _pickQty) {
+      c.dispose();
+    }
     _name.dispose();
     _qty.dispose();
     _extra.dispose();
     super.dispose();
   }
 
+  /// كل الأصناف اللي هيتبعتوا في طلب واحد: المعلّمة من القائمة + المكتوب بإيده.
+  List<Map> _collect() {
+    final out = <Map>[];
+    for (var i = 0; i < widget.missing.length; i++) {
+      if (!_pick[i]) continue;
+      final nm = '${widget.missing[i]['name'] ?? ''}'.trim();
+      if (nm.length < 2) continue;
+      out.add({
+        'name': nm,
+        'qty': (int.tryParse(_pickQty[i].text.trim()) ?? 1).clamp(1, 99),
+        'item_status': 'unavailable'
+      });
+    }
+    final nm = _name.text.trim();
+    if (nm.isNotEmpty) {
+      out.add({
+        'name': nm,
+        'qty': (int.tryParse(_qty.text.trim()) ?? 1).clamp(1, 99),
+        'item_status': 'unavailable'
+      });
+    }
+    return out;
+  }
+
+  void _send() {
+    final items = _collect();
+    if (items.isEmpty && _photo == null) {
+      setState(() => _err = 'علّم على صنف من القائمة أو اكتب اسمه أو ارفع صورته');
+      return;
+    }
+    if (items.any((i) => '${i['name']}'.length < 2)) {
+      setState(() => _err = 'اسم الصنف لازم يكون حرفين على الأقل');
+      return;
+    }
+    if (items.length > 30) {
+      setState(() => _err = 'الحد الأقصى 30 صنف في البحث الواحد');
+      return;
+    }
+    Navigator.pop(context, _MissingInput(items, _extra.text.trim(), _photo));
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('صنف ناقص'),
+          title: const Text('الأصناف الناقصة'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (widget.missing.isNotEmpty) ...[
+                Text(
+                    (widget.pharmacy == null || widget.pharmacy!.isEmpty)
+                        ? 'علّم على الأصناف اللي عايز تبحث عنها:'
+                        : 'علّم على الأصناف اللي عايز تبحث عنها من رد ${widget.pharmacy}:',
+                    style: caption),
+                for (var i = 0; i < widget.missing.length; i++)
+                  Row(children: [
+                    Checkbox(
+                        key: Key('rx_missing_pick_$i'),
+                        activeColor: AppColors.navy,
+                        value: _pick[i],
+                        onChanged: (v) => setState(() => _pick[i] = v ?? false)),
+                    Expanded(child: Text('${widget.missing[i]['name']}', style: body)),
+                    SizedBox(
+                        width: 64,
+                        child: TextField(
+                            key: Key('rx_missing_pick_qty_$i'),
+                            controller: _pickQty[i],
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'الكمية'))),
+                  ]),
+                const Divider(),
+              ],
               TextField(
                   key: const Key('rx_missing_name'),
                   controller: _name,
                   maxLength: 80,
-                  decoration: InputDecoration(labelText: tr('اسم الصنف الناقص (أو اتركه فارغًا لو هترفع صورته فقط)'))),
+                  decoration: InputDecoration(
+                      labelText: tr(widget.missing.isEmpty
+                          ? 'اسم الصنف الناقص (أو اتركه فارغًا لو هترفع صورته فقط)'
+                          : 'اسم صنف تاني (اختياري)'))),
               TextField(
                   key: const Key('rx_missing_qty'),
                   controller: _qty,
@@ -607,7 +698,7 @@ class _MissingDialogState extends State<_MissingDialog> {
                   key: const Key('rx_missing_extra'),
                   controller: _extra,
                   maxLength: 200,
-                  decoration: InputDecoration(labelText: tr('تفاصيل إضافية مثل التركيز أو الشركة (اختياري)'))),
+                  decoration: InputDecoration(labelText: tr('تفاصيل إضافية (اختياري)'))),
               OutlinedButton.icon(
                   key: const Key('rx_missing_photo'),
                   onPressed: () async {
@@ -623,15 +714,8 @@ class _MissingDialogState extends State<_MissingDialog> {
             TextButton(onPressed: () => Navigator.pop(context), child: Text('إلغاء')),
             FilledButton(
                 key: Key('rx_missing_send'),
-                onPressed: () {
-                  final name = _name.text.trim();
-                  if (name.isEmpty && _photo == null) {
-                    setState(() => _err = 'اكتب اسم الصنف أو ارفع صورته');
-                    return;
-                  }
-                  final qty = (int.tryParse(_qty.text.trim()) ?? 1).clamp(1, 99);
-                  Navigator.pop(context, _MissingInput(name, qty, _extra.text.trim(), _photo));
-                },
+                onPressed: _send,
+                style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
                 child: const Text('ابدأ البحث')),
           ],
         ),
@@ -654,6 +738,9 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
   // نفس الطلب. زرار التوصيل القديم (مسار main) باقي زي ما هو تحت.
   bool _inCart = false;
   bool _busy = false;
+  /// سلة الروشتات مفتوحة على السيرفر؟ null = لسه ما اتأكدتش. لو مقفولة
+  /// بنخفي زر الإضافة ونقول السبب بدل ما الزرار يفشل بـ404.
+  bool? _rxCartOn;
 
   int get _pid => (widget.quote['provider_id'] as num).toInt();
 
@@ -670,8 +757,15 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
       final has = c.rxReplies.any((r) =>
           (r['prescription_id'] as num?)?.toInt() == widget.rxId &&
           (r['provider_id'] as num?)?.toInt() == _pid);
-      if (mounted && has != _inCart) setState(() => _inCart = has);
-    } catch (_) {/* السلة مش متاحة: الزرار هيفشل ويقول السبب */}
+      if (!mounted) return;
+      setState(() {
+        _rxCartOn = c.rxEnabled;
+        _inCart = has;
+      });
+    } on api.ApiError catch (e) {
+      // 404 = مفتاح السلة أو سلة الروشتات مقفول على السيرفر.
+      if (mounted && e.status == 404) setState(() => _rxCartOn = false);
+    } catch (_) {/* السيرفر مش متاح: بنسيب الحالة زي ما هي */}
   }
 
   /// «أضف للسلة»: لو مفتاح السلة أو مفتاح سلة الروشتات مقفول على السيرفر
@@ -790,36 +884,48 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
                 child: Text(rxPartialNote, style: caption)),
             const SizedBox(height: 10),
           ],
-          // السلة هي مكان الطلب: الرد يتحول لمحطة صيدلية جوه الطلب.
-          SizedBox(
-              height: 50,
-              child: FilledButton(
-                  key: const Key('rx_quote_add_cart'),
-                  onPressed: _inCart || _busy ? null : _addToCart,
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
-                  child: Text(_inCart ? 'في السلة ✓' : 'أضف للسلة'))),
-          if (_inCart) ...[
-            SizedBox(height: 8),
+          if (_rxCartOn == false) ...[
+            Container(
+                key: const Key('rx_cart_off'),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                    color: AppColors.line.withValues(alpha: .35), borderRadius: BorderRadius.circular(10)),
+                child: Text('سلة الروشتات مقفولة على السيرفر دلوقتي، فمفيش إضافة للسلة. تقدر تطلب توصيل من الصيدلية على طول من تحت.', style: caption)),
+            const SizedBox(height: 8),
+          ] else ...[
+            // السلة هي مكان الطلب: الرد يتحول لمحطة صيدلية جوه الطلب.
             SizedBox(
                 height: 50,
                 child: FilledButton(
-                    key: Key('rx_quote_open_cart'),
-                    onPressed: _busy ? null : _openCart,
-                    style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-                    child: Text('اطلب توصيل'))),
-            TextButton(
-                key: Key('rx_quote_remove_cart'),
-                onPressed: _busy ? null : () => _run(() => live.client.cartRxReplyRemove(widget.rxId, pid), 'اتشال من السلة'),
-                child: const Text('احذفه من السلة')),
+                    key: const Key('rx_quote_add_cart'),
+                    onPressed: _inCart || _busy ? null : _addToCart,
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
+                    child: Text(_inCart ? 'في السلة ✓' : 'أضف للسلة'))),
+            if (_inCart) ...[
+              SizedBox(height: 8),
+              SizedBox(
+                  height: 50,
+                  child: FilledButton(
+                      key: Key('rx_quote_open_cart'),
+                      onPressed: _busy ? null : _openCart,
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
+                      child: Text('اطلب توصيل'))),
+              TextButton(
+                  key: Key('rx_quote_remove_cart'),
+                  onPressed: _busy ? null : () => _run(() => live.client.cartRxReplyRemove(widget.rxId, pid), 'اتشال من السلة'),
+                  child: const Text('احذفه من السلة')),
+            ],
           ],
-          if (complete) ...[
+          // التوصيل المباشر: السيرفر بيقبله لأي رد ظاهر (كامل أو جزئي)، مش
+          // الكامل بس. (مسار السلة بيحسب المتاح بس من rx_quote_items.)
+          if (complete || partial) ...[
             const SizedBox(height: 8),
             SizedBox(
                 height: 50,
                 child: OutlinedButton(
                     key: const Key('rx_quote_delivery'),
                     onPressed: () => rxDeliveryTap(context, sourceId: widget.rxId, providerId: pid, pharmacy: '${x['pharmacy']}'),
-                    child: Text(x['requested_items_only'] != true
+                    child: Text(x['requested_items_only'] != true && complete
                         ? 'اطلب توصيل من هذه الصيدلية'
                         : 'اطلب توصيل المتاح من هذه الصيدلية (اختياري)'))),
           ],

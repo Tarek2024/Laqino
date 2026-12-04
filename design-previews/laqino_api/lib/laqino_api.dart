@@ -96,15 +96,19 @@ class Cart {
   final List<CartShop> shops;
   /// ردود الصيدليات في نفس السلة (cart_rx): كل رد = محطة صيدلية في نفس الطلب.
   final List<Map> rxReplies;
+  /// سلة الروشتات مفتوحة على السيرفر؟ السيرفر بيبعت مفتاح rx_replies بس لما
+  /// الميزة مفعّلة، فغياب المفتاح معناه إنها مقفولة — الشاشات بتخفي زراير
+  /// الإضافة للسلة بدل ما تفشل بـ404 من غير سبب واضح.
+  final bool rxEnabled;
   Cart(this.enabled, this.maxStops, this.itemsTotal, this.referenceFee, this.shops,
-      [this.rxReplies = const []]);
+      [this.rxReplies = const [], this.rxEnabled = false]);
   factory Cart.fromJson(Map j) => Cart(j['enabled'] == true, j['max_stops'] ?? 3, (j['items_total'] as num? ?? 0).toDouble(),
       (j['reference_fee'] as num?)?.toDouble(), [
         for (final s in (j['shops'] ?? []))
           CartShop(s['shop_id'], s['shop_name'], s['is_open'] == true, s['orderable'] == true, (s['subtotal'] as num).toDouble(), [
             for (final l in s['lines']) CartLine(l['id'], l['name'], (l['price'] as num).toDouble(), l['qty'])
           ])
-      ], [for (final r in (j['rx_replies'] ?? [])) (r as Map)]);
+      ], [for (final r in (j['rx_replies'] ?? [])) (r as Map)], j.containsKey('rx_replies'));
 }
 
 class CartStop {
