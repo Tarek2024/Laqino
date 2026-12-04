@@ -114,7 +114,13 @@ class CartOrder {
   final int createdAt; // epoch seconds (stops are created with the order)
   final String? courierName, courierPhone; // set once a courier is assigned
   final List<CartStop> stops;
-  CartOrder(this.id, this.status, this.fareStatus, this.fee, this.referenceFee, this.itemsTotal, this.dropoffText, this.deliveryCode, this.createdAt, this.courierName, this.courierPhone, this.stops);
+  // قرار المالك 6:18م: طلب السلة يتصرف زي الطلب العادي — رقم المندوب للتقييم/البروفايل،
+  // rated (اتقيّم ولا لأ)، والإجمالي.
+  final int? courierId;
+  final bool rated;
+  final double? grandTotal;
+  CartOrder(this.id, this.status, this.fareStatus, this.fee, this.referenceFee, this.itemsTotal, this.dropoffText, this.deliveryCode, this.createdAt, this.courierName, this.courierPhone, this.stops,
+      {this.courierId, this.rated = false, this.grandTotal});
   factory CartOrder.fromJson(Map j) => CartOrder(j['id'], j['status'], j['fare_status'] ?? 'none', (j['fee'] as num?)?.toDouble(),
       (j['reference_fee'] as num?)?.toDouble(), (j['items_total'] as num? ?? 0).toDouble(), j['dropoff_text'], j['delivery_code'],
       j['created_at'] ?? 0, j['courier']?['name'], j['courier']?['phone'], [
@@ -124,7 +130,11 @@ class CartOrder {
               stopType: '${s['stop_type'] ?? 'shop'}',
               itemsTotal: (s['items_total'] as num? ?? 0).toDouble(),
               prescriptionId: (s['prescription_id'] as num?)?.toInt())
-      ]);
+      ],
+      courierId: (j['courier_id'] as num?)?.toInt(),
+      // السيرفر بيرجع rated كـ true/false أو 0/1 حسب المسار.
+      rated: j['rated'] == true || j['rated'] == 1,
+      grandTotal: (j['grand_total'] as num?)?.toDouble());
 }
 
 class Category {
@@ -665,6 +675,8 @@ class LaqinoApi {
     await _call('POST', '/cart/orders/$orderId/fare/approve', {'fee': fee});
   }
   Future<void> rejectFare(int orderId) => _call('POST', '/cart/orders/$orderId/fare/reject', {});
+  /// تقييم طلب السلة بعد التسليم (قرار المالك 6:18م): نفس تقييم الطلب العادي — مرة واحدة، 1..5.
+  Future<void> rateCartOrder(int orderId, int stars, {String comment = ''}) => _call('POST', '/cart/orders/$orderId/rate', {'stars': stars, 'comment': comment});
   Future<void> cancelOrder(int orderId) => _call('POST', '/cart/orders/$orderId/cancel', {});
 
   // ---- cart: shop side. A shop's own stop inside a cart order (one stop per

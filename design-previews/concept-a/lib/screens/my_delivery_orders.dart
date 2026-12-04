@@ -181,6 +181,21 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
             const SizedBox(height: 6),
             Text('${o.stops.length} محل في نفس التوصيلة', style: body),
             if (o.fee != null) Text('أجرة التوصيل: ${o.fee} ج', style: caption),
+            if (o.courierName != null) Text('المندوب: ${o.courierName}', style: caption),
+            // قرار المالك 6:18م: تقييم طلب السلة زي الطلب العادي — بعد التسليم مرة واحدة.
+            if (o.status == 'completed' && !o.rated)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: TonalButton(
+                  key: const Key('cart_rate_btn'),
+                  label: 'قيّم المندوب',
+                  icon: Icons.star_border,
+                  onTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute(
+                          builder: (_) => LiveTrackingPage(orderId: o.id)))
+                      .then((_) => _load()),
+                ),
+              ),
             const SizedBox(height: 8),
             Row(children: [
               const Icon(Icons.chevron_left, size: 18, color: AppColors.orange),

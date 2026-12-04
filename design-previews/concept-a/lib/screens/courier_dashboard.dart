@@ -671,7 +671,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
-                                    '${'★' * (((r as Map)['stars'] as num?)?.toInt() ?? 0)} ${r['comment'] ?? ''}'.trim(),
+                                    // kind: delivery | cart — عشان المندوب يعرف التقييم من أنهي نوع طلب.
+                                    '${'★' * (((r as Map)['stars'] as num?)?.toInt() ?? 0)} ${r['comment'] ?? ''}${(r as Map)['kind'] == 'cart' ? ' · سلة' : ''}'.trim(),
                                     style: caption),
                               ),
                           ],

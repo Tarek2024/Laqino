@@ -434,12 +434,16 @@ class LiveTrackingPage extends StatefulWidget {
 
 class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerProviderStateMixin {
   // أنيميشن «بندوّر على مندوب» (نقطة 2 من ملاحظاته): نبض واضح بدل نص ساكن.
-  late final AnimationController _pulse =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+  // بتتعمل في initState (مش late في مكانها) عشان لو الصفحة اتقفلت قبل ما
+  // الأنيميشن يتقرأ، dispose ما يحاولش ينشئها على شجرة متهدّية.
+  late final AnimationController _pulse;
   api.CartOrder? _o;
   String? _err;
   Timer? _timer;
   bool _busy = false;
+  // تقييم طلب السلة بعد التسليم — نفس تقييم الطلب العادي.
+  int _stars = 5;
+  final _rateComment = TextEditingController();
   // Server-side reply window (cart_stop_reply_minutes) is an admin-only
   // setting; the agreed default is 30 and the server auto-rejects on expiry.
   static const int _replyMin = api.LaqinoApi.cartReplyMinutesDefault;
@@ -447,6 +451,9 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
   @override
   void initState() {
     super.initState();
+    _pulse = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1100))
+      ..repeat(reverse: true);
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
   }
@@ -459,6 +466,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
   void dispose() {
     _pulse.dispose();
     _timer?.cancel();
+    _rateComment.dispose();
     super.dispose();
   }
 
@@ -499,6 +507,14 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
           Text('كاش للمندوب عند الاستلام. الأصناف بتدفعها للمحل مباشرة.',
               style: t(12, color: AppColors.muted)),
           const SizedBox(height: 10),
+          // نفس كارت المندوب (صورة/اسم/تقييم) اللي في الطلب العادي قبل الموافقة على الأجرة.
+          if (o.courierId != null) ...[
+            FareCourierCard(
+                key: ValueKey('cart_fare_courier_${o.courierId}'),
+                courierId: o.courierId!,
+                name: o.courierName ?? ''),
+            const SizedBox(height: 10),
+          ],
           Row(children: [
             Expanded(
                 child: OrangeButton(
@@ -531,6 +547,39 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
       Text(CartModel.feePendingLabel, style: t(12, weight: FontWeight.w700, color: AppColors.orange)),
     ]));
   }
+
+  /// تقييم المندوب بعد التسليم: يظهر مرة واحدة، ويختفي بعد التقييم (rated).
+  Widget _rateCard(api.CartOrder o) => AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('قيّم المندوب', style: t(13, weight: FontWeight.w800)),
+          Row(children: [
+            for (var i = 1; i <= 5; i++)
+              IconButton(
+                key: Key('cart_rate_$i'),
+                icon: Icon(i <= _stars ? Icons.star : Icons.star_border,
+                    color: AppColors.orange),
+                onPressed: _busy ? null : () => setState(() => _stars = i),
+              ),
+          ]),
+          TextField(
+            key: const Key('cart_rate_comment'),
+            controller: _rateComment,
+            maxLength: 300,
+            decoration:
+                const InputDecoration(hintText: 'اكتب تعليقك عن المندوب (اختياري)'),
+          ),
+          const SizedBox(height: 8),
+          OrangeButton(
+              key: const Key('cart_rate_submit'),
+              label: 'قيّم المندوب',
+              onTap: _busy
+                  ? null
+                  : () => _act(
+                      () => live.client.rateCartOrder(o.id, _stars,
+                          comment: _rateComment.text.trim()),
+                      'شكرًا على تقييمك')),
+        ]),
+      );
 
   /// Timeline position derived from the server order status only —
   /// no invented state: (done steps, active step, badge label).
@@ -706,6 +755,10 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                   const SizedBox(height: 12),
                   _timelineCard(o),
                   const SizedBox(height: 12),
+                  if (o.status == 'completed' && !o.rated) ...[
+                    _rateCard(o),
+                    const SizedBox(height: 12),
+                  ],
                   if (o.dropoffText != null && o.dropoffText!.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
