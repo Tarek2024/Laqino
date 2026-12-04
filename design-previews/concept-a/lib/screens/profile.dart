@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'my_delivery_orders.dart';
 import 'my_listings_live.dart';
+import 'favorites.dart';
 import '../data.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -228,6 +229,28 @@ class _ProfileTabState extends State<ProfileTab> {
                   Text('إعلاناتي', style: titleSm),
                   const SizedBox(height: 2),
                   Text('عدّل أو احذف إعلاناتك في السوق', style: t(12, color: AppColors.muted)),
+                ])),
+                const Icon(Icons.chevron_left, color: AppColors.muted),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AppCard(
+              key: const Key('profile_favorites'),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FavoritesScreen())),
+              child: Row(children: [
+                Container(
+                  width: 44, height: 44,
+                  decoration: BoxDecoration(color: AppColors.orange.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.favorite_border, color: AppColors.orange, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('مفضلتي', style: titleSm),
+                  const SizedBox(height: 2),
+                  Text('الإعلانات اللي حفظتها من السوق', style: t(12, color: AppColors.muted)),
                 ])),
                 const Icon(Icons.chevron_left, color: AppColors.muted),
               ]),

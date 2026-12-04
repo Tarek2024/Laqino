@@ -115,6 +115,35 @@ void main() {
       expect(x['is_available'] == false || x['is_available'] == 0, isTrue, reason: 'الزر قفل التوفر');
       expect(x['description'], 'وصف الصنف التجريبي');
     });
+    // بلاغ A: صنف من غير قسم ← قسم جديد ← «تعديل» لازم يظهر فيه اختيار القسم ويتحفظ
+    late int newCat;
+    await t.runAsync(() async {
+      final r = await owner.ownerShopAddCategory(shopId, 'قسم لاحق');
+      newCat = (r['id'] as num).toInt();
+    });
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(theme: ThemeData(fontFamily: 'Cairo'), home: const Directionality(textDirection: TextDirection.rtl, child: ShopDashboardScreen())));
+    await settle(14);
+    await t.tap(find.text('المنيو', skipOffstage: false).first);
+    await settle();
+    await t.ensureVisible(find.byIcon(Icons.edit_outlined).first);
+    await t.tap(find.byIcon(Icons.edit_outlined).first);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('item_cat')), findsOneWidget, reason: 'اختيار القسم لازم يظهر في التعديل');
+    await t.tap(find.byKey(const Key('item_cat')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('قسم لاحق').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('item_save')));
+    await settle(14);
+    await t.runAsync(() async {
+      final r = await owner.ownerShopItemsFull(shopId);
+      final x = (r['items'] as List).whereType<Map>().firstWhere((x) => (x['id'] as num).toInt() == itemId);
+      print('CATEGORY after edit=${x['category_id']}');
+      expect((x['category_id'] as num?)?.toInt(), newCat, reason: 'القسم اتحفظ من التعديل');
+      expect(x['name_ar'], itemName);
+      expect((x['price'] as num).toDouble(), 50.0, reason: 'باقي الحقول ماتغيرتش');
+    });
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 25));
   });

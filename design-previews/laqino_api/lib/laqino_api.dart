@@ -846,8 +846,9 @@ class LaqinoApi {
         if (categoryId != null) 'category_id': categoryId,
         if (imageIds != null && imageIds.isNotEmpty) 'image_ids': imageIds,
       }).then((r) => r as Map);
-  Future<void> ownerShopEditItem(int shopId, int itemId, {String? nameAr, double? price, List<int>? imageIds, String? description, bool? isAvailable}) =>
+  Future<void> ownerShopEditItem(int shopId, int itemId, {String? nameAr, double? price, List<int>? imageIds, String? description, bool? isAvailable, bool sendCategory = false, int? categoryId}) =>
       _call('POST', '/owner/shops/$shopId/items/$itemId/edit', {
+        if (sendCategory) 'category_id': categoryId,
         if (nameAr != null) 'name_ar': nameAr,
         if (description != null) 'description': description,
         if (isAvailable != null) 'is_available': isAvailable,

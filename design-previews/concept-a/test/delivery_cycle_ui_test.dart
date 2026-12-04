@@ -789,11 +789,11 @@ void main() {
     await settle(t);
     await t.tap(find.text('توصيل', skipOffstage: false));
     await settle(t);
-    expect(find.text('اطلب مندوب', skipOffstage: false), findsWidgets,
+    expect(find.byKey(const Key('courier_request_btn'), skipOffstage: false), findsWidgets,
         reason: 'محل مفتوح: الزر لازم يظهر');
     await expectLater(find.byType(ShopDashboardScreen),
         matchesGoldenFile('goldens/shop_pd_on.png'));
-    await t.tap(find.text('اطلب مندوب', skipOffstage: false).first);
+    await t.tap(find.byKey(const Key('courier_request_btn'), skipOffstage: false));
     await settle(t);
     await t.enterText(find.byType(TextField, skipOffstage: false).first,
         'شارع الهرم 20 — الدور الأول');
@@ -811,13 +811,34 @@ void main() {
     final oid = (row['id'] as num).toInt();
     expect(row['status'], 'searching');
     expect(find.byKey(Key('shop_pd_status_$oid'), skipOffstage: false), findsOneWidget);
+    // شاشة البحث الحية: دوائر نابضة + «جاري البحث عن مندوب…» + زر إلغاء
+    expect(find.byKey(const Key('courier_ring_0'), skipOffstage: false), findsOneWidget, reason: 'أنيميشن البحث');
+    expect(find.text('جاري البحث عن مندوب…', skipOffstage: false), findsOneWidget);
+    // إلغاء من الواجهة (main: dlx → POST /delivery/orders/<id>/cancel)
+    await t.tap(find.byKey(Key('shop_pd_cancel_$oid'), skipOffstage: false));
+    await settle(t);
+    await t.tap(find.byKey(const Key('courier_cancel_confirm')));
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 800));
+    await settle(t);
+    final cx = (await t.runAsync(() async =>
+        await _raw(url!, 'GET', '/owner/shops/$shopSid/delivery-requests', token: shop.token))) as Map;
+    expect((cx['items'] as List).cast<Map>().firstWhere((x) => x['id'] == oid)['status'], 'cancelled',
+        reason: 'الإلغاء أثناء البحث لازم يوصل للسيرفر');
+    expect(find.byKey(Key('shop_pd_cancel_$oid'), skipOffstage: false), findsNothing);
+    expect(find.byKey(const Key('courier_ring_0'), skipOffstage: false), findsNothing);
     await unpump(t);
+    // طلب تاني (من الـAPI) يكمل بيه المسار
+    final oid2 = await t.runAsync(() async {
+      final r = await shop.ownerShopDeliveryRequest(shopSid, dropoffText: 'شارع الهرم 21', requestKey: 'k2${DateTime.now().microsecondsSinceEpoch}');
+      return (r['id'] as num).toInt();
+    }) as int;
     // المندوب: قبول مباشر ثم الحالات (بلا أجرة ولا تفاوض)
     await t.runAsync(() async {
-      await cour.courierAcceptOrder(oid);
-      await cour.courierAdvanceOrder(oid, 'heading_pickup');
-      await cour.courierAdvanceOrder(oid, 'picked_up');
-      await cour.courierAdvanceOrder(oid, 'heading_customer');
+      await cour.courierAcceptOrder(oid2);
+      await cour.courierAdvanceOrder(oid2, 'heading_pickup');
+      await cour.courierAdvanceOrder(oid2, 'picked_up');
+      await cour.courierAdvanceOrder(oid2, 'heading_customer');
     });
     // المحل: يرى المندوب والأوقات ويقفل الطلب «تم التسليم»
     live.client = shop; live.active = true;
@@ -825,15 +846,16 @@ void main() {
     await settle(t);
     await t.tap(find.text('توصيل', skipOffstage: false));
     await settle(t);
-    expect(find.byKey(Key('shop_pd_courier_$oid'), skipOffstage: false), findsOneWidget);
-    expect(find.byKey(Key('shop_pd_times_$oid'), skipOffstage: false), findsOneWidget);
-    await t.tap(find.byKey(Key('shop_pd_delivered_$oid'), skipOffstage: false));
+    expect(find.byKey(Key('shop_pd_courier_$oid2'), skipOffstage: false), findsOneWidget);
+    expect(find.byKey(Key('shop_pd_times_$oid2'), skipOffstage: false), findsOneWidget);
+    expect(find.byKey(Key('shop_pd_phone_$oid2'), skipOffstage: false), findsOneWidget, reason: 'رقم المندوب بعد القبول');
+    await t.tap(find.byKey(Key('shop_pd_delivered_$oid2'), skipOffstage: false));
     await settle(t);
     await t.pump(const Duration(milliseconds: 800));
     await settle(t);
     final done = (await t.runAsync(() async =>
         await _raw(url!, 'GET', '/owner/shops/$shopSid/delivery-requests', token: shop.token))) as Map;
-    expect((done['items'] as List).cast<Map>().firstWhere((x) => x['id'] == oid, orElse: () => {})['status'],
+    expect((done['items'] as List).cast<Map>().firstWhere((x) => x['id'] == oid2, orElse: () => {})['status'],
         'completed', reason: '«تم التسليم» من لوحة المحل لازم يقفل الطلب');
     await unpump(t);
     // المحل المقفول: الزر غايب والسيرفر 403
@@ -842,7 +864,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('توصيل', skipOffstage: false));
     await settle(t);
-    expect(find.text('اطلب مندوب', skipOffstage: false), findsNothing,
+    expect(find.byKey(const Key('courier_request_btn'), skipOffstage: false), findsNothing,
         reason: 'محل مقفول: الزر ممنوع يظهر');
     await expectLater(find.byType(ShopDashboardScreen),
         matchesGoldenFile('goldens/shop_pd_off.png'));
@@ -856,6 +878,7 @@ void main() {
       } catch (e) {
         final m = RegExp(r'-> (\d{3})|ApiError\((\d{3})\)').firstMatch(e.toString());
         code = m == null ? 0 : int.parse(m.group(1) ?? m.group(2)!);
+        if (code == 0) print('CLOSED-SHOP ERR: $e');
       }
       expect(code, 403, reason: 'محل مقفول: 403');
     });

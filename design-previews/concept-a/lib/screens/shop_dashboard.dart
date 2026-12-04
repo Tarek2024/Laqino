@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../page.dart';
 import '../theme.dart';
 import 'cart_panels.dart';
 import 'delivery_dashboard_live.dart';
+import 'courier_request_widgets.dart';
 
 /// لوحة المحل — شاشة صاحب المحل.
 /// a13 (ديمو) + phase 2 wiring: لو الحساب مسجل دخول ومالك محل معتمد، اللوحة
@@ -674,6 +676,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
     ];
     final imagesChanged = ValueNotifier<bool>(false);
     int? catId = catIndex == null ? null : _menu[catIndex].liveId;
+    final origCatId = catId;
     var picking = false;
     String? error;
     InputDecoration dec(String h) => InputDecoration(
@@ -713,7 +716,6 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
                   maxLength: 500,
                   decoration: dec('وصف الصنف (اختياري)'),
                 ),
-                if (!editing)
                   DropdownButtonFormField<int?>(
                     key: const Key('item_cat'),
                     value: catId,
@@ -820,7 +822,8 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
       if (editing) {
         await live.client.ownerShopEditItem(sid, int.parse(p.id),
             nameAr: name, price: price, description: desc, isAvailable: available,
-            imageIds: imagesChanged.value ? ids : null);
+            imageIds: imagesChanged.value ? ids : null,
+            sendCategory: catId != origCatId, categoryId: catId);
         _snack('تم تعديل الصنف');
       } else {
         await live.client.ownerShopAddItem(sid,
@@ -1409,6 +1412,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
   /// (المفتاح العام AND مفتاح المحل)، وقائمة طلبات المحل مع الحالة والمندوب والأوقات
   /// وزر «تم التسليم» اليدوي (بعد الاستلام فقط). بلا أجرة ولا تفاوض: main كده.
   Widget _pickupTab() {
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _syncPickupTimer(); });
     if (!_liveMode) {
       return _emptyCard('التوصيل شغال على بيانات السيرفر',
           'سجّل الدخول كمحل معتمد عشان تشوف طلبات المندوب.', _refreshCurrent);
@@ -1420,23 +1424,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
     final enabled = _pickupEnabledByShop.length > _shopIndex
         ? _pickupEnabledByShop[_shopIndex]
         : false;
-    final requestButton = Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SizedBox(
-        height: 46,
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: _busy ? null : () => _requestCourier(sid),
-          icon: const Icon(Icons.add_road_outlined, size: 20),
-          label: const Text('اطلب مندوب'),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.navy,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-      ),
-    );
+    final requestButton = CourierRequestHeader(items: items, busy: _busy, onRequest: () => _requestCourier(sid));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1488,6 +1476,8 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
                     if (courier != null)
                       Text('المندوب: $courier',
                           key: Key('shop_pd_courier_$id'), style: caption),
+                    if (d['courier_phone'] != null && '${d['courier_phone']}'.isNotEmpty)
+                      courierPhoneLink('${d['courier_phone']}', key: Key('shop_pd_phone_$id')),
                     if (acc.isNotEmpty || del.isNotEmpty)
                       Text([
                         if (acc.isNotEmpty) 'قبول $acc',
@@ -1500,6 +1490,15 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
                           style: caption),
                     if (note != null && '$note'.trim().isNotEmpty)
                       Text('ملاحظة: $note', style: caption),
+                    if (courierRequestCancellable.contains(status))
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          key: Key('shop_pd_cancel_$id'),
+                          onPressed: _busy ? null : () => _cancelCourier(id),
+                          child: Text('إلغاء', style: t(12, weight: FontWeight.w800, color: AppColors.red)),
+                        ),
+                      ),
                     if (canConfirm) ...[
                       const SizedBox(height: 8),
                       SizedBox(
@@ -1604,6 +1603,49 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
       if (mounted) setState(() => _busy = false);
     }
     _refreshCurrent();
+  }
+
+  Future<void> _cancelCourier(int orderId) async {
+    if (!await confirmCancelCourier(context)) return;
+    setState(() => _busy = true);
+    try {
+      await live.client.cancelDeliveryOrder(orderId);
+      if (mounted) showAppSnack(context, 'اتلغى طلب المندوب');
+    } on api.ApiError catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'حصل خطأ في الاتصال — حاول تاني');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    _loadShopData(_shopIndex).catchError((_) {});
+  }
+
+  Timer? _pickupTimer;
+
+  /// تحديث حي كل 5 ثواني لطلبات المندوب الشغالة وإنت فاتح تبويب «اطلب مندوب».
+  void _syncPickupTimer() {
+    final items = _pickupsByShop.length > _shopIndex ? _pickupsByShop[_shopIndex] : const <Map>[];
+    final active = _liveMode && _tab == 3 && items.any((x) => !courierRequestFinal.contains('${x['status']}'));
+    if (!active) {
+      _pickupTimer?.cancel();
+      _pickupTimer = null;
+    } else {
+      _pickupTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {
+        if (!mounted) return;
+        try {
+          final r = await live.client.ownerShopDeliveryRequests(_liveShopIds[_shopIndex]);
+          if (!mounted) return;
+          setState(() => _pickupsByShop[_shopIndex] = ((r['items'] as List?) ?? const []).whereType<Map>().toList());
+        } catch (_) {}
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pickupTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _markPickupDelivered(int sid, int orderId) async {

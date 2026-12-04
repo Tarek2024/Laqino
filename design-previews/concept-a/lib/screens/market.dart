@@ -6,6 +6,7 @@ import '../page.dart';
 import '../theme.dart';
 import 'add_listing.dart';
 import 'my_listings_live.dart';
+import 'favorites.dart';
 import 'chat_thread.dart';
 import '../cart.dart';
 import 'restaurants.dart';
@@ -61,13 +62,22 @@ class _MarketTabState extends State<MarketTab> {
   static const sorts = ['الأحدث', 'السعر: من الأقل', 'السعر: من الأعلى'];
   final Set<String> _favs = {};
 
+  void _favTick() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    favoriteIds.removeListener(_favTick);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    favoriteIds.addListener(_favTick);
     if (live.active) {
-      live.client.myFavorites().then((l) {
-        if (mounted) setState(() => _favs.addAll(l.whereType<Map>().map((m) => '${m['title']}')));
-      }).catchError((_) {});
+      loadFavoriteIds();
     }
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
@@ -473,6 +483,13 @@ class _MarketTabState extends State<MarketTab> {
                   ),
                   if (live.active)
                     IconButton(
+                      key: const Key('market_favorites'),
+                      tooltip: 'مفضلتي',
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FavoritesScreen())),
+                      icon: const Icon(Icons.favorite_border, color: Colors.white),
+                    ),
+                  if (live.active)
+                    IconButton(
                       key: const Key('market_my_listings'),
                       tooltip: 'إعلاناتي',
                       onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyListingsPage())),
@@ -657,7 +674,7 @@ class _MarketTabState extends State<MarketTab> {
                     itemCount: list.length,
                     itemBuilder: (_, i) {
                       final ad = list[i];
-                      final fav = _favs.contains(ad.title);
+                      final fav = ad.listingId != null ? favoriteIds.value.contains(ad.listingId) : _favs.contains(ad.title);
                       // Featured listings (المرحلة 30) get the gold
                       // frame like the web market's .fc cards.
                       return Container(
@@ -739,27 +756,24 @@ class _MarketTabState extends State<MarketTab> {
                                         child: Material(
                                           color: Colors.transparent,
                                           child: InkWell(
-                                            onTap: () {
-                                              setState(() {
-                                                fav
-                                                    ? _favs.remove(ad.title)
-                                                    : _favs.add(ad.title);
-                                              });
+                                            onTap: () async {
                                               if (live.active && ad.listingId != null) {
-                                                live.client.listingFavorite(ad.listingId!, !fav).catchError((e) {
-                                                  if (mounted) {
-                                                    setState(() => fav ? _favs.add(ad.title) : _favs.remove(ad.title));
-                                                    showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر حفظ المفضلة');
-                                                  }
-                                                });
+                                                final now = await toggleFavorite(context, ad.listingId!);
+                                                if (mounted) {
+                                                  setState(() {});
+                                                  showAppSnack(context, now ? 'تمت إضافة "${ad.title}" للمفضلة' : 'تمت إزالة "${ad.title}" من المفضلة', icon: Icons.favorite_outlined);
+                                                }
+                                                return;
                                               }
+                                              setState(() {
+                                                fav ? _favs.remove(ad.title) : _favs.add(ad.title);
+                                              });
                                               showAppSnack(
                                                   context,
                                                   fav
                                                       ? 'تمت إزالة "${ad.title}" من المفضلة'
                                                       : 'تمت إضافة "${ad.title}" للمفضلة',
-                                                  icon:
-                                                      Icons.favorite_outlined);
+                                                  icon: Icons.favorite_outlined);
                                             },
                                             borderRadius:
                                                 BorderRadius.circular(15),
@@ -782,6 +796,25 @@ class _MarketTabState extends State<MarketTab> {
                                           ),
                                         ),
                                       ),
+                                      if (live.active && ad.listingId != null)
+                                        Positioned(
+                                          top: 8,
+                                          left: 44,
+                                          child: Material(
+                                            color: Colors.transparent,
+                                            child: InkWell(
+                                              key: Key('share_card_${ad.listingId}'),
+                                              onTap: () => shareListing(context, title: ad.title, price: ad.price, id: ad.listingId!),
+                                              borderRadius: BorderRadius.circular(15),
+                                              child: Ink(
+                                                width: 30,
+                                                height: 30,
+                                                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                                child: const Icon(Icons.share_outlined, size: 16, color: AppColors.muted),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ),
@@ -1042,16 +1075,35 @@ class ProductPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Material(
+                    if (live.active && ad.listingId != null) ...[
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const Key('detail_share'),
+                          onTap: () => shareListing(context, title: ad.title, price: ad.price, id: ad.listingId!),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Ink(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.line)),
+                            child: const Icon(Icons.share_outlined, color: AppColors.navy),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    ValueListenableBuilder<Set<int>>(
+                      valueListenable: favoriteIds,
+                      builder: (context, ids, _) {
+                        final isFav = ad.listingId != null && ids.contains(ad.listingId);
+                        return Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: () {
+                        key: const Key('detail_fav'),
+                        onTap: () async {
                           if (live.active && ad.listingId != null) {
-                            live.client.listingFavorite(ad.listingId!, true).then((_) {
-                              if (context.mounted) showAppSnack(context, 'تمت إضافة "${ad.title}" للمفضلة', icon: Icons.favorite_outlined);
-                            }).catchError((e) {
-                              if (context.mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر حفظ المفضلة');
-                            });
+                            final now = await toggleFavorite(context, ad.listingId!);
+                            if (context.mounted) showAppSnack(context, now ? 'تمت إضافة "${ad.title}" للمفضلة' : 'تمت إزالة "${ad.title}" من المفضلة', icon: Icons.favorite_outlined);
                             return;
                           }
                           showAppSnack(context, 'تمت إضافة "${ad.title}" للمفضلة', icon: Icons.favorite_outlined);
@@ -1066,10 +1118,12 @@ class ProductPage extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: AppColors.line),
                           ),
-                          child: const Icon(Icons.favorite_border,
+                          child: Icon(isFav ? Icons.favorite : Icons.favorite_border,
                               color: AppColors.red),
                         ),
                       ),
+                    );
+                      },
                     ),
                   ],
                 ),

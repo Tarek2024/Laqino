@@ -6,6 +6,7 @@ import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'market.dart' show ProductPage;
 
 /// a15 — chat thread (demo only, no network).
 /// My messages on one side, the other's on the other, bubbles in the
@@ -299,15 +300,37 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     );
   }
 
+  /// فتح تفاصيل الإعلان من الثريد (الوضع الحي).
+  void _openListing() {
+    final id = _thread.listingId;
+    if (!live.active || id == null) return;
+    final ad = MarketAd(_thread.titleDisplay, '', _thread.listingPriceLive ?? _thread.listingPrice, '', Icons.sell_outlined, AppColors.navy, AppColors.navy,
+        listingId: id, photo: _thread.listingPhotoLive);
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductPage(ad: ad)));
+  }
+
   Widget _listingCard() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: AppCard(
+        key: const Key('thread_listing_card'),
+        onTap: live.active && _thread.listingId != null ? _openListing : null,
         child: Row(
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: _thread.listingPhoto != null
+              child: _thread.listingPhotoLive != null
+                  ? Image.network(_thread.listingPhotoLive!,
+                      width: 56,
+                      height: 56,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                          width: 56,
+                          height: 56,
+                          color: AppColors.cream,
+                          child: const Icon(Icons.sell_outlined,
+                              color: AppColors.orange)))
+                  : _thread.listingPhoto != null
                   ? Image.asset(_thread.listingPhoto!,
                       width: 56,
                       height: 56,
@@ -332,13 +355,21 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                 children: [
                   Text(_thread.listingTitle, style: titleSm),
                   const SizedBox(height: 2),
-                  priceText(_thread.listingPrice,
+                  priceText(_thread.listingPriceLive ?? _thread.listingPrice,
                       size: 14, color: AppColors.orange),
                 ],
               ),
             ),
+            if (live.active && _thread.listingAvailable)
+              Container(
+                key: const Key('thread_listing_status'),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(color: AppColors.green.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                child: Text('متاح', style: t(11, weight: FontWeight.w800, color: AppColors.green)),
+              ),
             if (!_thread.listingAvailable)
               Container(
+                key: const Key('thread_listing_status'),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
@@ -523,9 +554,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     return PageScaffold(
       child: Column(
         children: [
-          PageHeader(
+          GestureDetector(
+            key: const Key('thread_header'),
+            behavior: HitTestBehavior.translucent,
+            onTap: live.active && _thread.listingId != null ? _openListing : null,
+            child: PageHeader(
             title: _thread.sellerDisplay,
-            subtitle: _thread.titleDisplay,
+            subtitle: 'بخصوص: ${_thread.titleDisplay}',
             action: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -552,7 +587,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                 ),
               ],
             ),
-          ),
+          )),
           if (_loading) ...[
             const SizedBox(height: 120),
             const Center(child: CircularProgressIndicator()),

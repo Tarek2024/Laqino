@@ -780,6 +780,12 @@ class ChatThread {
   int? lastServerMsgId;
   String? sellerNameLive;
   String? listingTitleLive;
+  // الوضع الحي: بيانات الإعلان من payload الثريد + GET /listings/<id>
+  int? listingId;
+  String? listingStatus;
+  int? listingPriceLive;
+  String? listingPhotoLive;
+  bool listingFetched = false;
   String? lastTimeLive;
   String? reportedReason;
   final List<ChatMessage> messages;
@@ -937,12 +943,28 @@ class ChatStore extends ChangeNotifier {
     t.blocked = th['blocked'] == true;
     t.blockedByMe = th['blocked_by_me'] == true;
     t.listingAvailable = th['listing_status'] == 'approved';
+    t.listingStatus = th['listing_status'] == null ? null : '${th['listing_status']}';
+    final lidv = th['listing_id'];
+    if (lidv is num) t.listingId = lidv.toInt();
     final on = '${th['other_name'] ?? ''}';
     if (on.isNotEmpty) t.sellerNameLive = on;
     final lt = '${th['listing_title'] ?? ''}';
     if (lt.isNotEmpty) t.listingTitleLive = lt;
     t.unread = 0;
     notifyListeners();
+    // السعر والصورة مش في payload الثريد: بنجيب الإعلان مرة واحدة (بدل ما نعرض 0)
+    if (!t.listingFetched && t.listingId != null) {
+      t.listingFetched = true;
+      try {
+        final d = await live.client.listingDetail(t.listingId!);
+        t.listingPriceLive = ((d['price'] as num?) ?? 0).round();
+        final imgs = (d['images'] as List?) ?? const [];
+        if (imgs.isNotEmpty) t.listingPhotoLive = live.client.listingImageUrl(t.listingId!, (imgs.first as num).toInt());
+        notifyListeners();
+      } catch (_) {
+        t.listingFetched = false;
+      }
+    }
   }
 
   /// Returns null on success, or the server's Arabic error message.

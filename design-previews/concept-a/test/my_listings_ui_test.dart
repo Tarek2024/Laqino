@@ -16,7 +16,7 @@ void main() {
     await fl.load();
     final c = api.LaqinoApi(base: url);
     final adm = api.LaqinoApi(base: url);
-    late int lid;
+    late int lid, img1, img2;
     await t.runAsync(() async {
       await adm.login('01000000001', 'adminpass1');
       var cats = await c.categories();
@@ -34,8 +34,19 @@ void main() {
         cats = await c.categories();
         sub = cats.where((x) => x.section == 'souq' && x.parentId != null).toList();
       }
+      // حقل سعر + حقل اختيار على التصنيف (لو مش موجودين) عشان نختبر الحقول الديناميكية
+      for (final f in [
+        {'key': 'price', 'label_ar': 'السعر', 'type': 'price', 'required': 1},
+        {'key': 'brand', 'label_ar': 'الماركة', 'type': 'text', 'required': 0},
+      ]) {
+        try { await adm.raw('POST', '/admin/categories/${sub.first.id}/fields', f); } catch (_) {}
+      }
       await c.login('01199200001', 'password1');
-      final r = await c.createListing(categoryId: sub.first.id, regionId: 3, title: 'إعلان للاختبار', price: 100, description: 'وصف قديم');
+      // صورتين PNG صغيرتين للاختبار (الترتيب: الأولى رئيسية)
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      img1 = await c.uploadMarketImageBase64(png);
+      img2 = await c.uploadMarketImageBase64(png + '');
+      final r = await c.createListing(categoryId: sub.first.id, regionId: 3, title: 'إعلان للاختبار', price: 100, description: 'وصف قديم', imageFileIds: [img1, img2]);
       lid = (r['id'] as num).toInt();
       expect((await c.myListings()).whereType<Map>().any((x) => x['id'] == lid), isTrue);
     });
@@ -52,19 +63,41 @@ void main() {
     }
     await settle();
     expect(find.byKey(Key('ml_row_$lid')), findsOneWidget);
-    expect(find.text('إعلان للاختبار'), findsOneWidget);
-    // تعديل
+    expect(find.text('إعلان للاختبار'), findsWidgets);
+    // تعديل كامل (شاشة التعديل الجديدة)
     await t.tap(find.byKey(Key('ml_edit_$lid')));
-    await t.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 6; i++) { await settle(); }
     await t.pump(const Duration(seconds: 1));
-    await t.enterText(find.byKey(const Key('ml_title')), 'عنوان معدّل');
-    await t.tap(find.byKey(const Key('ml_save')));
+    debugPrint('TEXTS: ${t.widgetList<Text>(find.byType(Text)).map((x) => x.data).take(15).toList()}');
+    expect(find.byKey(const Key('edl_notice')), findsOneWidget, reason: 'تنبيه إن التعديل بيرجع للمراجعة');
+    expect(find.byKey(const Key('edl_main_badge')), findsOneWidget);
+    await t.enterText(find.byKey(const Key('edl_title')), 'عنوان معدّل');
+    await t.enterText(find.byKey(const Key('edl_desc')), 'وصف جديد بعد التعديل');
+    await t.ensureVisible(find.byKey(const Key('edl_f_price')));
+    await t.enterText(find.byKey(const Key('edl_f_price')), '250');
+    await t.ensureVisible(find.byKey(const Key('edl_cond_used')));
+    await t.tap(find.byKey(const Key('edl_cond_used')));
+    await t.tap(find.byKey(const Key('edl_neg')));
+    await t.pump();
+    await t.ensureVisible(find.byKey(const Key('edl_img_main_1')));
+    await t.tap(find.byKey(const Key('edl_img_main_1')));
+    await t.pump();
+    await t.ensureVisible(find.text('احفظ وابعت للمراجعة'));
+    await t.tap(find.text('احفظ وابعت للمراجعة'));
+    await settle();
     await settle();
     await t.runAsync(() async {
       final d = await c.listingDetail(lid);
       expect(d['title'], 'عنوان معدّل');
-      expect(d['status'], 'pending');
+      expect(d['description'], 'وصف جديد بعد التعديل');
+      expect((d['price'] as num).toInt(), 250, reason: 'السعر بيتحسب من حقول التصنيف');
+      expect(d['condition'], 'used');
+      expect(d['negotiable'] == 1 || d['negotiable'] == true, isTrue);
+      expect(d['status'], 'pending', reason: 'أي تعديل بيرجّع الإعلان للمراجعة');
+      expect((d['images'] as List).map((x) => (x as num).toInt()).toList(), [img2, img1], reason: '★ رئيسية: الصورة التانية بقت الأولى');
+      expect(((d['region'] as List).last as Map)['id'], 3, reason: 'المنطقة ما اتغيرتش');
     });
+    expect(find.text('قيد المراجعة'), findsWidgets);
     // طريقة التواصل
     await t.tap(find.byKey(Key('ml_modebtn_$lid')));
     await t.pump(const Duration(milliseconds: 200));

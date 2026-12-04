@@ -3,6 +3,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'edit_listing.dart';
 
 String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
 
@@ -70,31 +71,8 @@ class _MyListingsPageState extends State<MyListingsPage> {
   }
 
   Future<void> _edit(Map r) async {
-    final title = TextEditingController(text: '${r['title'] ?? ''}');
-    final desc = TextEditingController(text: '${r['description'] ?? ''}');
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (c) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('تعديل الإعلان'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(key: const Key('ml_title'), controller: title, decoration: const InputDecoration(labelText: 'العنوان')),
-            TextField(key: const Key('ml_desc'), controller: desc, maxLines: 3, decoration: const InputDecoration(labelText: 'الوصف')),
-            const SizedBox(height: 8),
-            const Text('بعد التعديل الإعلان بيرجع للمراجعة قبل ما يظهر تاني.', style: TextStyle(fontSize: 12)),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
-            TextButton(key: const Key('ml_save'), onPressed: () => Navigator.pop(c, true), child: const Text('حفظ')),
-          ],
-        ),
-      ),
-    );
-    if (go != true) return;
-    await _run(
-        () => live.client.listingEdit((r['id'] as num).toInt(), {'title': title.text.trim(), 'description': desc.text.trim()}),
-        'اتبعت التعديل للمراجعة');
+    final done = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => EditListingScreen(listing: r)));
+    if (done == true) await _load();
   }
 
   Future<void> _mode(Map r) async {
