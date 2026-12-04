@@ -31,10 +31,15 @@ def bind(push, push_stop, audit, region, count_sql, region_fee, commission_for, 
     _H.update(push=push, push_stop=push_stop, audit=audit, region=region, count_sql=count_sql, region_fee=region_fee, commission_for=commission_for, cust_limit=cust_limit, owner_push=owner_push, customer_push=customer_push, wallet_free=wallet_free, courier_push=courier_push)
 
 
-def _best_effort_push(key, uid):
+def _best_effort_push(key, uid, oid=None):
+    """oid اختياري: رقم الطلب عشان التطبيق يفتح الطلب نفسه من الإشعار (زي باقي مسارات الطلب)."""
     try:
         callback = _H.get(key)
-        if callback: callback(int(uid))
+        if not callback: return
+        if oid is not None:
+            try: callback(int(uid), int(oid))
+            except TypeError: callback(int(uid))  # هوك قديم بمَعامل واحد
+        else: callback(int(uid))
     except Exception:
         pass  # الإشعار لا يجوز أن يفشل عملية الطلب الأصلية
 
@@ -379,7 +384,7 @@ def handle(h, c, u, method, path, q):
         except sqlite3.IntegrityError: c.rollback(); return err(409, "لديك قاومة مفتوحة على هذا الطلب بالفعل")
         audit("shop.fare_counter", str(oid), {"amount": amt, "courier_id": o["courier_id"]})
         _note(c, o["courier_id"], "shop.fare_counter", "العميل قاوم على أجرة التوصيل", "راجع المبلغ واقبل أو اعتذر", "courier", oid); c.commit()
-        _best_effort_push("courier_push", o["courier_id"])
+        _best_effort_push("courier_push", o["courier_id"], oid)
         return ok({"ok": True, "counter": {"amount": amt, "expires_at": exp}}, 201)
 
     if mcr:
@@ -463,7 +468,7 @@ def handle(h, c, u, method, path, q):
             _note(c, o["courier_id"], "order.cancelled_by_shop", "طلب المحل اتلغى", "المحل رفض الطلب — مش محتاج توصله", "courier", oid)
         audit("shop.order_reject", str(oid), {"shop": sid, "released_courier": o["courier_id"]}); c.commit(); _H["push_stop"](oid)
         _best_effort_push("customer_push", o["customer_id"])
-        if o["courier_id"]: _best_effort_push("courier_push", o["courier_id"])
+        if o["courier_id"]: _best_effort_push("courier_push", o["courier_id"], oid)
         return ok({"status": "cancelled"})
     # POST delivery-request: ضغطة واحدة — بلا أجرة ولا تفاصيل؛ عنوان العميل اختياري (نفس منطق الصيدلية)
     if not on: return err(403, "طلب المندوب من المحل غير مفعّل حاليًا")

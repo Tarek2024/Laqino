@@ -463,7 +463,7 @@ def init(admin_phone=None, admin_pw=None):
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
     provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"]); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
     shops.bind(audit, UP); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)
-    shop_delivery.bind(push_new_order, push_stop_order, audit, default_delivery_region, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push, wallet_free=wallet_free, courier_push=order_update_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
+    shop_delivery.bind(push_new_order, push_stop_order, audit, default_delivery_region, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push, wallet_free=wallet_free, courier_push=courier_order_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
     cart.bind(db, audit, commission_for, region_fee, _push_to_users, lambda cc, uid: bool(cc.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone()) or fcm.has_tokens(cc, uid), throttled, note_fail, COVER, COVER_REV, is_online, wallet_free); cart.install(c)  # السلة متعددة المحلات (وحدة مستقلة، مطفية افتراضيًا) — wallet_free لفحص تغطية العمولة عند قبول القاومة
     products.install(c)  # Phase 2: product_offers + medical sub-categories (idempotent)
     name_en.ensure(c)  # الأسماء الإنجليزية: عمود name_en اختياري (nullable) على كل جدول اسمه يظهر للمستخدم — إضافي فقط، idempotent، بلا مساس بأي عمود قائم
@@ -776,8 +776,15 @@ def _user_event_push(uid, kind, target="/", oid=None, oid_kind=None):
     except Exception: pass
 
 
-def order_update_push(uid, oid=None):
-    _user_event_push(uid, "order_update", "/", oid=oid, oid_kind="delivery")
+def order_update_push(uid, oid=None, courier=False):
+    """تحديث حالة طلب توصيل. oid = رقم الطلب (التطبيق يفتح الطلب نفسه بدل الرئيسية).
+    courier=True: المستلم مندوب (قاومة/إلغاء محل) → target=/courier.html؛ العميل يفضل على "/" زي ما كان."""
+    _user_event_push(uid, "order_update", "/courier.html" if courier else "/", oid=oid, oid_kind="delivery")
+
+
+def courier_order_push(uid, oid=None):
+    """هوك المندوب من مسار المحل (shop_delivery): نفس إشعار الطلب لكن على شاشة المندوب + رقم الطلب."""
+    return order_update_push(uid, oid, courier=True)
 
 
 def product_customer_push(uid):
@@ -825,7 +832,7 @@ def medical_push(uid, kind="rx.update", rx_id=None):
 rx.push_hook = medical_push
 
 
-def chat_push(uid):
+def chat_push(uid, oid=None):
     """Phase 4: wakes the recipient's devices for a new chat message. Data-less like the courier push: sw.js asks /api/push/state for the unread COUNT. Best effort, background thread."""
     def run():
         try:
@@ -834,7 +841,8 @@ def chat_push(uid):
                 has_web = bool(c.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone())
                 has_native = fcm.has_tokens(c, uid)
                 if has_web or has_native:
-                    _push_to_users(c, [uid], 3600, kind="chat")
+                    # oid = رقم المحادثة: التطبيق يفتح المحادثة نفسها (openThreadId) بدل قايمة المحادثات
+                    _push_to_users(c, [uid], 3600, kind="chat", target="/market.html#/chats", oid=oid)
             finally:
                 c.close()
         except Exception as e:

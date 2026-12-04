@@ -141,7 +141,7 @@ def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
     data = {"kind": kind}
     # "/provider" هو المسار اللي بيبعته server.py للصيدلية؛ التطبيق بيعرف "/pharmacy.html" — لازم يتحوّل مش يتشال.
     if target == "/provider": target = "/pharmacy.html"
-    if target in ("/", "/pharmacy.html", "/shop.html", "/shop.html#o", "/courier.html", "/market.html", "/market.html#/chats"):
+    if target in ("/", "/pharmacy.html", "/shop.html", "/shop.html#o", "/courier.html", "/market.html", "/market.html#/chats", "/community.html"):
         data["url"] = target
     # إضافة فقط: رقم الطلب/الروشتة (أرقام فقط) عشان التطبيق يفتح صفحة الطلب نفسها.
     if oid is not None and str(oid).isdigit():
