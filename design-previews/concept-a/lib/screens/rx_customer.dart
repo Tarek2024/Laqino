@@ -391,7 +391,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
       final n = r.items.length;
       return res['provider_assigned'] == true
           ? (n > 1
-              ? 'بدأ البحث عن $n أصناف ناقصة — نفس نظام التوزيع والحجز والمهلة.'
+              ? trArgs('بدأ البحث عن {0} أصناف ناقصة — نفس نظام التوزيع والحجز والمهلة.', [n])
               : 'بدأ البحث عن الصنف الناقص — نفس نظام التوزيع والحجز والمهلة.')
           : 'تم إنشاء البحث، لكن لا توجد صيدلية متاحة حاليًا؛ يمكنك مراجعة سجل الطلب.';
     });
@@ -661,7 +661,7 @@ class _MissingDialogState extends State<_MissingDialog> {
                 Text(
                     (widget.pharmacy == null || widget.pharmacy!.isEmpty)
                         ? 'علّم على الأصناف اللي عايز تبحث عنها:'
-                        : 'علّم على الأصناف اللي عايز تبحث عنها من رد ${widget.pharmacy}:',
+                        : trArgs('علّم على الأصناف اللي عايز تبحث عنها من رد {0}:', [widget.pharmacy]),
                     style: caption),
                 for (var i = 0; i < widget.missing.length; i++)
                   Row(children: [
