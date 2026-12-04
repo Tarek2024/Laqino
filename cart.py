@@ -3,7 +3,7 @@
 # الاستخدام الوحيد لما هو موجود: commission_for (قراءة الإعداد نفسه) والكتابة في wallet_entries بنفس الشكل بـ ref_type='cart_order' عند التسليم بالكود.
 # المسارات:
 #   عميل:   GET /api/cart | POST /api/cart/items | POST /api/cart/clear | POST /api/cart/checkout | GET /api/cart/orders | GET /api/cart/orders/<id>
-#           POST /api/cart/orders/<id>/fare/(approve|reject) | POST /api/cart/orders/<id>/cancel
+#           POST /api/cart/orders/<id>/fare/(approve|reject) | POST /api/cart/orders/<id>/cancel | POST /api/cart/orders/<id>/rate
 #   محل:    GET /api/cart/shop/<shop_id>/stops | POST /api/cart/shop/<shop_id>/stops/<stop_id>/(accept|ready|reject)
 #   مندوب:  GET /api/cart/courier/available | GET /api/cart/courier/mine | POST /api/cart/courier/<id>/(accept|fare|release|advance|handover)
 #           POST /api/cart/courier/<id>/stops/<stop_id>/picked
@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS cart_stops(id INTEGER PRIMARY KEY, cart_order_id INTE
  reject_reason TEXT, accepted_at INTEGER, ready_at INTEGER, picked_at INTEGER, created_at INTEGER NOT NULL, UNIQUE(cart_order_id,seq));
 CREATE INDEX IF NOT EXISTS ix_cart_stops_shop ON cart_stops(shop_id,stop_status);
 CREATE TABLE IF NOT EXISTS cart_offers(cart_order_id INTEGER NOT NULL, courier_id INTEGER NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(cart_order_id,courier_id));
+-- تقييم العميل للمندوب على طلب السلة (نفس تقييم الطلب العادي). جدول منفصل لأن أرقام الطلبات مشتركة بين الجدولين.
+CREATE TABLE IF NOT EXISTS cart_ratings(cart_order_id INTEGER NOT NULL REFERENCES cart_orders(id), customer_id INTEGER NOT NULL REFERENCES users(id), courier_id INTEGER, stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5), comment TEXT, created_at INTEGER NOT NULL, PRIMARY KEY(cart_order_id,customer_id));
 CREATE TABLE IF NOT EXISTS cart_events(id INTEGER PRIMARY KEY, cart_order_id INTEGER NOT NULL, actor_id INTEGER, event TEXT NOT NULL, detail TEXT, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_cart_events ON cart_events(cart_order_id,id);
 -- قاومة العميل على الأجرة (قرار المالك 14:14): جدول مشترك بين السلة (kind='cart') وطلبات المحلات (kind='delivery').
@@ -109,12 +111,13 @@ def _push(uids, kind, target, ttl=3600, oid=None):
 
 
 def _courier_targets(c, oid):
-    """مناديب المنطقة المعتمدون والمتاحون (بلا فحص رصيد: قرار المالك، المندوب يقبل زي الطلب العادي)."""
-    o = c.execute("SELECT customer_id,region_id FROM cart_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
+    """مناديب المنطقة المعتمدون والمتاحون ورصيدهم يغطي عمولة الطلب (زي push_targets في الطلب العادي)."""
+    o = c.execute("SELECT customer_id,region_id,commission FROM cart_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
     if not o: return []
     q = ("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND (cr.region_id IN " + _H["cover_rev"] + " OR cr.region_id IN " + _H["cover"] + ")"
          " AND NOT EXISTS(SELECT 1 FROM cart_offers f WHERE f.cart_order_id=? AND f.courier_id=cr.user_id AND f.status='rejected')")
-    return [r[0] for r in c.execute(q, (o["customer_id"], o["region_id"], o["region_id"], oid))]
+    wf = _H.get("wallet_free")
+    return [r[0] for r in c.execute(q, (o["customer_id"], o["region_id"], o["region_id"], oid)) if not wf or wf(c, r[0])[1] >= o["commission"]]
 
 
 # ---------- بناء سطور محل من (صنف + كمية + اختيارات): نفس قواعد shop_delivery لكن بدون كتابة ----------
@@ -172,6 +175,9 @@ def _order_view(c, o, for_role, uid=None):
            "items_total": o["items_total"], "created_at": o["created_at"], "updated_at": o["updated_at"], "stops": stops, "dropoff_text": o["dropoff_text"] if for_role != "public" else None}
     if for_role == "customer":
         out["delivery_code"] = o["delivery_code"]; out["note"] = o["note"]
+        out["courier_id"] = o["courier_id"]
+        out["rated"] = bool(c.execute("SELECT 1 FROM cart_ratings WHERE cart_order_id=?", (o["id"],)).fetchone())  # نفس rated في الطلب العادي
+        if out["fee"] is not None: out["grand_total"] = round(float(o["items_total"] or 0) + float(out["fee"] or 0), 2)
         out["events"] = [dict(e) for e in c.execute("SELECT event,detail,at FROM cart_events WHERE cart_order_id=? ORDER BY id", (o["id"],))]
         if o["courier_id"]:
             cu = c.execute("SELECT name,phone FROM users WHERE id=?", (o["courier_id"],)).fetchone()
@@ -387,12 +393,22 @@ def handle(h, c, u, method, path, q):
     if m and method == "GET":
         o = c.execute("SELECT * FROM cart_orders WHERE id=? AND customer_id=?", (int(m[1]), u["id"])).fetchone()
         return ok(_order_view(c, o, "customer")) if o else err(404, "غير موجود")
-    m = re.fullmatch(r"/api/cart/orders/(\d+)/(cancel|fare/approve|fare/reject|fare/counter)", path)
+    m = re.fullmatch(r"/api/cart/orders/(\d+)/(cancel|fare/approve|fare/reject|fare/counter|rate)", path)
     if m and method == "POST":
         oid, act = int(m[1]), m[2]; d = h.body(); c.commit(); _expire_counters(c, now); c.commit(); c.execute("BEGIN IMMEDIATE")
         try:
             o = c.execute("SELECT * FROM cart_orders WHERE id=? AND customer_id=?", (oid, u["id"])).fetchone()
             if not o: c.rollback(); return err(404, "غير موجود")
+            if act == "rate":
+                # تقييم الطلب بعد التسليم فقط، مرة واحدة، 1..5 — نفس قواعد تقييم الطلب العادي (/api/delivery/orders/<id>/rate).
+                if o["status"] != "completed": c.rollback(); return err(404, "لا يمكن تقييم هذا الطلب")
+                stars = d.get("stars")
+                if isinstance(stars, bool) or not isinstance(stars, int) or stars not in (1, 2, 3, 4, 5): c.rollback(); return err(400, "التقييم من 1 إلى 5")
+                try: c.execute("INSERT INTO cart_ratings(cart_order_id,customer_id,courier_id,stars,comment,created_at) VALUES(?,?,?,?,?,?)", (oid, u["id"], o["courier_id"], stars, str(d.get("comment") or "")[:300], now))
+                except sqlite3.IntegrityError: c.rollback(); return err(409, "قيّمت هذا الطلب من قبل")
+                _ev(c, oid, u["id"], "rated", {"stars": stars}); audit("cart.rate", str(oid), {"stars": stars})
+                if o["courier_id"]: _note(c, o["courier_id"], "cart.rated", "العميل قيّم الطلب", "تقييم %d من 5" % stars, "courier", oid)
+                c.commit(); return ok({"ok": True}, 201)
             if act == "fare/counter":
                 # قاومة العميل على الأجرة المقترحة (قرار المالك 14:14): مبلغ جديد يذهب للمندوب، مهلة 10 دقائق.
                 try: amt = round(float(d.get("amount")), 2)
@@ -473,8 +489,10 @@ def handle(h, c, u, method, path, q):
                 return ok([])
             rows = c.execute("SELECT o.* FROM cart_orders o WHERE o.status='searching' AND o.customer_id!=? AND (o.region_id IN " + _H["cover"] + " OR o.region_id IN " + _H["cover_rev"] + ") AND NOT EXISTS(SELECT 1 FROM cart_offers f WHERE f.cart_order_id=o.id AND f.courier_id=? AND f.status='rejected') ORDER BY o.id DESC LIMIT 30",
                             (u["id"], cr["region_id"], cr["region_id"], u["id"])).fetchall()
+            wf = _H.get("wallet_free"); free = wf(c, u["id"])[1] if wf else None  # حاجز رصيد زي الطلب العادي: اللي رصيده ما يغطيش العمولة ما يشوفش الطلب
             out = []
             for o in rows:
+                if free is not None and o["commission"] > free: continue
                 v = _order_view(c, o, "public"); v["stops"] = [{"seq": s["seq"], "stop_type": s["stop_type"], "shop_name": s["shop_name"], "shop_address": s["shop_address"], "stop_status": s["stop_status"]} for s in v["stops"] if s["stop_status"] != "rejected"]; out.append(v)
             return ok(out)
         if path == "/api/cart/courier/mine" and method == "GET":
@@ -500,6 +518,8 @@ def handle(h, c, u, method, path, q):
                 if not o: c.rollback(); return err(404, "غير موجود")
                 if o["customer_id"] == u["id"]: c.rollback(); return err(403, "لا يمكنك قبول طلب أنشأته بنفسك")
                 if c.execute("SELECT 1 FROM cart_offers WHERE cart_order_id=? AND courier_id=? AND status='rejected'", (oid, u["id"])).fetchone(): c.rollback(); return err(409, "رفض العميل أجرتك على هذا الطلب سابقًا")
+                wf = _H.get("wallet_free"); free = wf(c, u["id"])[1] if wf else None
+                if free is not None and free < o["commission"]: c.rollback(); return err(402, "رصيدك غير كافٍ لقبول هذا الطلب")  # نفس حاجز الطلب العادي
                 n = c.execute("UPDATE cart_orders SET status='assigned',courier_id=?,fare_status='draft',updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL AND (region_id IN " + _H["cover"] + " OR region_id IN " + _H["cover_rev"] + ")", (u["id"], now, oid, cr["region_id"], cr["region_id"])).rowcount
                 if not n: c.rollback(); return err(409, "الطلب لم يعد متاحًا")
                 c.execute("INSERT INTO cart_offers(cart_order_id,courier_id,status,at) VALUES(?,?,'accepted',?) ON CONFLICT(cart_order_id,courier_id) DO UPDATE SET status='accepted',at=excluded.at", (oid, u["id"], now))
@@ -521,6 +541,8 @@ def handle(h, c, u, method, path, q):
                 if o["status"] != "assigned": c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 if act == "counter/accept":
                     comm = _H["commission_for"](c, ctr["amount"], o["comm_type"], o["comm_value"])
+                    wf = _H.get("wallet_free"); free = wf(c, u["id"])[1] if wf else None
+                    if free is not None and free + o["commission"] < comm: c.rollback(); return err(402, "رصيدك غير كافٍ لعمولة هذه الأجرة (العمولة %s ج)" % comm)  # عمولة الطلب الحالية محجوزة، فنضيفها قبل المقارنة
                     if not c.execute("UPDATE cart_orders SET fee=?,commission=?,fare_status='approved',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='proposed'", (ctr["amount"], comm, now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                     c.execute("UPDATE fare_counters SET status='accepted' WHERE id=?", (ctr["id"],))
                     _ev(c, oid, u["id"], "fare_counter_accepted", {"fee": ctr["amount"]}); audit("cart.fare_counter_accept", str(oid), {"fee": ctr["amount"]})
@@ -540,6 +562,18 @@ def handle(h, c, u, method, path, q):
                 if o["status"] != "assigned" or o["fare_status"] not in ("draft", "proposed"): c.rollback(); return err(409, "لا يمكن تعديل الأجرة في الحالة الحالية")
                 if not 0 < fee <= 100000: c.rollback(); return err(400, "أجرة غير صالحة")
                 comm = _H["commission_for"](c, fee, o["comm_type"], o["comm_value"])
+                wf = _H.get("wallet_free"); free = wf(c, u["id"])[1] if wf else None
+                if free is not None and free + o["commission"] < comm:  # عمولة الطلب الحالية محجوزة، فنضيفها قبل المقارنة زي الطلب العادي
+                    if o["fare_status"] == "proposed":
+                        c.rollback(); return err(402, "رصيدك غير كافٍ لعمولة هذه الأجرة الجديدة؛ أجرتك السابقة ما زالت قائمة عند العميل")
+                    # أول أجرة (draft) مرفوضة للرصيد: الطلب ما يفضلش مسند له بلا أجرة — يتحرر ويرجع للبحث وما يتعرضش عليه تاني
+                    ref = _H["region_fee"](c, o["region_id"])
+                    c.execute("UPDATE cart_orders SET status='searching',courier_id=NULL,fare_status='none',fee=?,updated_at=?,search_started_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='draft'", (ref["fee"] if ref else o["fee"], now, now, oid, u["id"]))
+                    c.execute("INSERT INTO cart_offers(cart_order_id,courier_id,status,at) VALUES(?,?,'rejected',?) ON CONFLICT(cart_order_id,courier_id) DO UPDATE SET status='rejected',at=excluded.at", (oid, u["id"], now))
+                    _ev(c, oid, u["id"], "fare_refused_balance", {"fee": fee, "commission": comm}); audit("cart.fare_refused_balance", str(oid), {"fee": fee, "commission": comm})
+                    _note(c, o["customer_id"], "cart.fare_released", "المندوب اعتذر — نجهز لك مندوبًا آخر", None, "orders", oid)
+                    targets = _courier_targets(c, oid); c.commit(); _push(targets, "order", "/", ttl=300, oid=oid); _push([o["customer_id"]], "cart_update", "/", oid=oid)
+                    return err(402, "رصيدك غير كافٍ لعمولة هذه الأجرة (العمولة %s ج). تم تحرير الطلب وعاد للبحث عن مندوب آخر" % comm)
                 if not c.execute("UPDATE cart_orders SET fee=?,commission=?,fare_status='proposed',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status IN ('draft','proposed')", (fee, comm, now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 _ev(c, oid, u["id"], "fare_proposed", {"fee": fee}); audit("cart.fare_propose", str(oid), {"fee": fee}); _note(c, o["customer_id"], "cart.fare", "المندوب اقترح أجرة التوصيل", "راجعها ووافق أو ارفض", "orders", oid); c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid); return ok({"fee": fee, "fare_status": "proposed"})
             if act == "release":
@@ -563,16 +597,19 @@ def handle(h, c, u, method, path, q):
             key = "cartotp|%d" % oid
             if _H["throttled"](c, key, 5, 900): c.rollback(); return err(429, "محاولات كثيرة، اطلب من العميل مراجعة الكود")
             if not secrets.compare_digest(str(d.get("code", "")).strip(), o["delivery_code"]): _H["note_fail"](c, key); return err(403, "رمز التسليم غير صحيح")
-            if not c.execute("UPDATE cart_orders SET status='completed',updated_at=? WHERE id=? AND courier_id=? AND status='arrived'", (now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تم إغلاق الطلب")
-            # عمولة السلة: قرار المالك إن مفيش حاجز رصيد عند القبول، فالرصيد ممكن ما يغطيش العمولة عند التسليم.
+            # عمولة السلة: شبكة أمان للتسليم — الرصيد كان مغطي العمولة عند القبول لكن ممكن يكون اتصرف قبل التسليم.
             # القرار: نسجّل الدين صراحةً (خصم العمولة كاملة زي العادي + حدث + تدقيق + إشعار للمندوب + debt في الرد) بدل ما الرصيد ينزل بالسالب في صمت.
-            # ليه مش بنرفض التسليم: العميل استلم الطلب فعلًا والكود صح، فالرفض بيحبس الطلب للأبد ويعاقب العميل على قرار المالك بإلغاء الحاجز.
+            # ليه مش بنرفض التسليم: العميل استلم الطلب فعلًا والكود صح، فالرفض بيحبس الطلب للأبد ويعاقب العميل على قرار المالك بالحاجز.
+            # الحساب قبل تحويل الطلب لـcompleted: وقتها عمولته لسه محجوزة في wallet_free، فنرجّعها للمقارنة.
             debt = 0.0
             if o["commission"] > 0:
                 wf = _H.get("wallet_free")
                 if wf:
                     bal, free = wf(c, u["id"])
-                    if free < o["commission"]: debt = round(o["commission"] - free, 2)
+                    avail = free + o["commission"]
+                    if avail < o["commission"]: debt = round(o["commission"] - avail, 2)
+            if not c.execute("UPDATE cart_orders SET status='completed',updated_at=? WHERE id=? AND courier_id=? AND status='arrived'", (now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تم إغلاق الطلب")
+            if o["commission"] > 0:
                 c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (u["id"], "commission", -o["commission"], "cart_order", oid, now))
                 if debt > 0:
                     _f = lambda v: ("%.2f" % v).rstrip("0").rstrip(".")

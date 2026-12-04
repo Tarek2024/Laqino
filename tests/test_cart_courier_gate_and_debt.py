@@ -46,7 +46,7 @@ bal = lambda u: sql("SELECT COALESCE(SUM(amount),0) FROM wallet_entries WHERE us
 # ---- 1) الظهور: متصل ومستلم = يظهر الطلب
 OID, CODE = new_order("rk-g1")
 ok("online+receiving courier sees the cart order", [o["id"] for o in avail(c1)[1]] == [OID])
-ok("courier with zero balance still sees it (no balance gate: owner decision)", [o["id"] for o in avail(c3)[1]] == [OID])
+ok("courier with zero balance does not see it (balance gate, owner reversed the old decision)", avail(c3)[1] == [])
 
 # ---- 2) استقبال مقفول: مفيش طلبات سلة تظهر
 call("POST", "/courier/online", {"online": False}, c1)
@@ -63,18 +63,21 @@ s, r = avail(c1, why=True)
 ok("stale heartbeat: ?why=1 names the reason", s == 200 and r.get("reason") == "connection_lost" and r.get("items") == [])
 s, r = call("POST", f"/cart/courier/{OID}/accept", None, c1)
 ok("stale heartbeat: accept refused with the connection message", s == 403 and "الاتصال" in r.get("error", ""))
-ok("another online courier still sees the order", [o["id"] for o in avail(c3)[1]] == [OID])
+ok("zero-balance courier still sees nothing while the funded one is stale", avail(c3)[1] == [])
 call("POST", "/courier/heartbeat", {}, c1)
 ok("fresh heartbeat restores visibility", [o["id"] for o in avail(c1)[1]] == [OID])
 
-# ---- 4) العمولة غير مغطاة عند التسليم: دين صريح + الطلب يكتمل
-ok("zero-balance courier accepts (no balance gate)", call("POST", f"/cart/courier/{OID}/accept", None, c3)[0] == 200)
+# ---- 4) العمولة غير مغطاة عند التسليم (شبكة أمان): الرصيد كان مغطي عند القبول واتصرف قبل التسليم ← دين صريح والطلب يكتمل
+ok("zero-balance courier cannot accept (balance gate)", call("POST", f"/cart/courier/{OID}/accept", None, c3)[0] == 402)
+sql("INSERT INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", u3, "topup", 4, "test", 2, int(time.time()))
+ok("courier funded with exactly the commission accepts", call("POST", f"/cart/courier/{OID}/accept", None, c3)[0] == 200)
 ok("proposes fare 40", call("POST", f"/cart/courier/{OID}/fare", {"fee": 40}, c3)[0] == 200)
 ok("customer approves the fare", call("POST", f"/cart/orders/{OID}/fare/approve", {"fee": 40}, cust)[0] == 200)
 ST = sql("SELECT id FROM cart_stops WHERE cart_order_id=? ORDER BY seq", OID)[0][0]
 ok("picks the only stop", call("POST", f"/cart/courier/{OID}/stops/{ST}/picked", {}, c3)[0] == 200)
 ok("heading to customer then arrived", call("POST", f"/cart/courier/{OID}/advance", {"to": "heading_customer"}, c3)[0] == 200 and call("POST", f"/cart/courier/{OID}/advance", {"to": "arrived"}, c3)[0] == 200)
-ok("balance before delivery is zero", bal(u3) == 0)
+sql("INSERT INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", u3, "reversal", -4, "test", 3, int(time.time()))  # الرصيد اتصرف بعد القبول
+ok("balance drained before delivery", bal(u3) == 0)
 s, r = call("POST", f"/cart/courier/{OID}/handover", {"code": CODE}, c3)
 ok("delivery completes (not refused) and reports the debt", s == 200 and r.get("status") == "completed" and r.get("debt") == 4)
 ok("full commission charged once, wallet now -4", bal(u3) == -4 and sql("SELECT COUNT(*) FROM wallet_entries WHERE ref_type='cart_order' AND ref_id=?", OID)[0][0] == 1)
