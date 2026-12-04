@@ -776,15 +776,15 @@ def _user_event_push(uid, kind, target="/", oid=None, oid_kind=None):
     except Exception: pass
 
 
-def order_update_push(uid, oid=None, courier=False):
-    """تحديث حالة طلب توصيل. oid = رقم الطلب (التطبيق يفتح الطلب نفسه بدل الرئيسية).
-    courier=True: المستلم مندوب (قاومة/إلغاء محل) → target=/courier.html؛ العميل يفضل على "/" زي ما كان."""
-    _user_event_push(uid, "order_update", "/courier.html" if courier else "/", oid=oid, oid_kind="delivery")
+def order_update_push(uid, oid=None):
+    """تحديث حالة طلب توصيل للعميل. oid = رقم الطلب (التطبيق يفتح الطلب نفسه بدل الرئيسية)."""
+    _user_event_push(uid, "order_update", "/", oid=oid, oid_kind="delivery")
 
 
 def courier_order_push(uid, oid=None):
-    """هوك المندوب من مسار المحل (shop_delivery): نفس إشعار الطلب لكن على شاشة المندوب + رقم الطلب."""
-    return order_update_push(uid, oid, courier=True)
+    """تحديث حالة طلب توصيل للمندوب (قاومة/إلغاء محل): kind="courier_order" مش "order_update" —
+    التطبيق بيفرّق بينهم فيفتح شاشة المندوب، والويب على /courier.html، ورقم الطلب في oid."""
+    _user_event_push(uid, "courier_order", "/courier.html", oid=oid, oid_kind="delivery")
 
 
 def product_customer_push(uid):
