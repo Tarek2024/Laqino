@@ -1489,12 +1489,13 @@ class H(BaseHTTPRequestHandler):
                 def chain(table, rid):
                     out = []
                     while rid is not None and len(out) < 10:
-                        n = c.execute("SELECT id,parent_id,name_ar FROM %s WHERE id=?" % table, (rid,)).fetchone()
+                        n = c.execute("SELECT id,parent_id,name_ar,name_en FROM %s WHERE id=?" % table, (rid,)).fetchone()
                         if not n: break
-                        out.append({"id": n["id"], "name": n["name_ar"]}); rid = n["parent_id"]
+                        # name_en الخام + name المترجَم (إنجليزي لو موجود وإلا عربي)؛ name القديم بيفضل عربي زي ما هو لعدم كسر أي عميل
+                        out.append({"id": n["id"], "name": n["name_ar"], "name_ar": n["name_ar"], "name_en": n["name_en"]}); rid = n["parent_id"]
                     return list(reversed(out))
                 seller_name = r["seller"] if (own or adm or not r["anonymous"]) else "مستخدم مجهول"
-                out = {"id": r["id"], "title": r["title"], "description": r["description"], "price": r["price"], "condition": r["condition"], "negotiable": r["negotiable"],
+                out = {"id": r["id"], "title": r["title"], "title_en": r["title_en"], "description": r["description"], "price": r["price"], "condition": r["condition"], "negotiable": r["negotiable"],
                        "closed_kind": r["closed_kind"], "created_at": r["created_at"], "updated_at": r["updated_at"], "seller": seller_name, "anonymous": bool(r["anonymous"]), "fields": fields,
                        "category": chain("categories", r["category_id"]), "region": chain("regions", r["region_id"]), "images": market.images_for(c, [r["id"]])[r["id"]], "is_owner": own, "contact_mode": r["contact_mode"], "featured": bool(r["featured_until"] and r["featured_until"] > time.time())}
                 if own or adm: out["status"] = r["status"]; out["reject_reason"] = r["reject_reason"] if own else None

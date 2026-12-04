@@ -192,4 +192,28 @@ cc.close()
 rx_stop = [x for x in view["stops"] if x["stop_type"] == "pharmacy"][0]
 ok("محطة الصيدلية فيها pharmacy_name_en", rx_stop["pharmacy_name_en"] == "Al Noor" and rx_stop["pharmacy_name"] == "صيدلية النور")
 
+# ---- 9) تفاصيل الإعلان: title_en + أسماء التصنيف والمنطقة بالإنجليزي (زي قائمة الإعلانات)
+sql("UPDATE listings SET title_en='Car for sale' WHERE title='عربية للبيع'")
+sql("UPDATE categories SET name_en='Furniture' WHERE id=?", cat_id)
+sql("UPDATE regions SET name_en='Riyad Center EN' WHERE id=3")
+lid = sql("SELECT id FROM listings WHERE title='عربية للبيع'")[0][0]
+det = call("GET", "/listings/%d" % lid)[1]
+ok("تفاصيل الإعلان فيها title_en", det.get("title_en") == "Car for sale")
+ok("والعنوان العربي زي ما هو", det["title"] == "عربية للبيع")
+catnode = det["category"][-1]
+ok("تصنيف الإعلان في التفاصيل فيه name_en", catnode.get("name_en") == "Furniture" and catnode.get("name_ar") == "أثاث")
+ok("وname المترجَم في التفاصيل = الإنجليزي زي باقي الـAPI (localize)", catnode["name"] == "Furniture")
+r3_ar = sql("SELECT name_ar FROM regions WHERE id=3")[0][0]
+regnode = det["region"][-1]
+ok("منطقة الإعلان في التفاصيل فيها name_en", regnode.get("name_en") == "Riyad Center EN" and regnode["name_ar"] == r3_ar)
+ok("وname المترجَم للمنطقة = الإنجليزي", regnode["name"] == "Riyad Center EN")
+
+# ---- 10) منيو المحل: كائن المحل فيه name_en وname زي قائمة المحلات والسلة
+menu = call("GET", "/shops/%d/menu" % sid)[1]
+ok("منيو المحل بيرجع name_en للمحل", menu["shop"].get("name_en") == "Al-Sham Grill")
+ok("وname المترجَم = الإنجليزي", menu["shop"]["name"] == "Al-Sham Grill")
+ok("والاسم العربي زي ما هو", menu["shop"]["name_ar"] == "مطعم الشام")
+menu2 = call("GET", "/shops/%d/menu" % r2["id"])[1]
+ok("محل بلا إنجليزي: name_en فاضي وname بيرجع العربي", menu2["shop"]["name_en"] is None and menu2["shop"]["name"] == "مطعم بلا إنجليزي")
+
 print("كل اختبارات name_en نجحت")
