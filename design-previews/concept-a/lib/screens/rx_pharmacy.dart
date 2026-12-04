@@ -184,11 +184,11 @@ class _RxProviderBodyState extends State<RxProviderBody> {
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(children: [
-              Expanded(flex: 5, child: TextField(key: Key('rx_q_name_$id\_$i'), controller: _rows[i].name, decoration: const InputDecoration(hintText: 'اسم الدواء المتوفر', isDense: true))),
+              Expanded(flex: 5, child: TextField(key: Key('rx_q_name_$id\_$i'), controller: _rows[i].name, decoration: InputDecoration(hintText: tr('اسم الدواء المتوفر'), isDense: true))),
               const SizedBox(width: 6),
-              Expanded(flex: 2, child: TextField(key: Key('rx_q_qty_$id\_$i'), controller: _rows[i].qty, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: 'الكمية', isDense: true))),
+              Expanded(flex: 2, child: TextField(key: Key('rx_q_qty_$id\_$i'), controller: _rows[i].qty, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: tr('الكمية'), isDense: true))),
               SizedBox(width: 6),
-              Expanded(flex: 3, child: TextField(key: Key('rx_q_price_$id\_$i'), controller: _rows[i].price, keyboardType: TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: 'سعر الوحدة', isDense: true))),
+              Expanded(flex: 3, child: TextField(key: Key('rx_q_price_$id\_$i'), controller: _rows[i].price, keyboardType: TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: tr('سعر الوحدة'), isDense: true))),
             ])),
       Align(alignment: AlignmentDirectional.centerStart, child: TextButton(key: Key('rx_q_add_$id'), onPressed: () => setState(() => _rows.add(_Row())), child: const Text('+ بند'))),
       ExpansionTile(
@@ -199,7 +199,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
                 '«الروشتة كاملة» تعني إنك وفّرت كل أصناف الروشتة دون استبدال أي صنف ببديل إلا بعد موافقة العميل، وبعدها يتقفل البحث. لو في صنف ناقص اختر «تم إرسال المتاح وسيتم توفير الناقص» وهيتعرض الباقي على صيدليات تانية.',
                 style: caption)
           ]),
-      TextField(key: Key('rx_q_note_$id'), controller: _note, decoration: InputDecoration(hintText: 'ملاحظة (اختياري)', isDense: true)),
+      TextField(key: Key('rx_q_note_$id'), controller: _note, decoration: InputDecoration(hintText: tr('ملاحظة (اختياري)'), isDense: true)),
       SizedBox(height: 8),
       SizedBox(
           height: 44,

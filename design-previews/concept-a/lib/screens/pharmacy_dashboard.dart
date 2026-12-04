@@ -725,7 +725,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                       controller: _replyController,
                       maxLines: 2,
                       decoration: InputDecoration(
-                        hintText: 'اكتب ردك...',
+                        hintText: tr('اكتب ردك...'),
                         hintStyle: caption,
                         filled: true,
                         fillColor: AppColors.bg,
@@ -853,7 +853,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         FilteringTextInputFormatter.digitsOnly
                       ],
                       decoration: InputDecoration(
-                        hintText: 'اكتب سعر العرض (ج)',
+                        hintText: tr('اكتب سعر العرض (ج)'),
                         hintStyle: caption,
                         filled: true,
                         fillColor: AppColors.bg,
@@ -999,7 +999,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
               TextField(
                 controller: _stockNameController,
                 decoration: InputDecoration(
-                  hintText: 'اسم الدواء',
+                  hintText: tr('اسم الدواء'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,
@@ -1015,7 +1015,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  hintText: 'السعر (ج)',
+                  hintText: tr('السعر (ج)'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,
@@ -1215,7 +1215,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                           FilteringTextInputFormatter.digitsOnly
                         ],
                         decoration: InputDecoration(
-                          hintText: 'السعر (ج) — مطلوب عند تأكيد التوفر',
+                          hintText: tr('السعر (ج) — مطلوب عند تأكيد التوفر'),
                           hintStyle: caption,
                           filled: true,
                           fillColor: AppColors.bg,
@@ -1232,7 +1232,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                       controller: _replyController,
                       maxLines: 2,
                       decoration: InputDecoration(
-                        hintText: 'ملاحظة للعميل (اختياري)',
+                        hintText: tr('ملاحظة للعميل (اختياري)'),
                         hintStyle: caption,
                         filled: true,
                         fillColor: AppColors.bg,
@@ -1436,20 +1436,20 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
             controller: addr,
-            decoration: const InputDecoration(
-                hintText: 'عنوان التسليم (مطلوب)'),
+            decoration: InputDecoration(
+                hintText: tr('عنوان التسليم (مطلوب)')),
           ),
           TextField(
             controller: phone,
             keyboardType: TextInputType.phone,
             decoration:
-                InputDecoration(hintText: 'رقم العميل (اختياري)'),
+                InputDecoration(hintText: tr('رقم العميل (اختياري)')),
           ),
           TextField(
             controller: price,
             keyboardType: TextInputType.number,
             decoration:
-                InputDecoration(hintText: 'سعر الطلب (اختياري)'),
+                InputDecoration(hintText: tr('سعر الطلب (اختياري)')),
           ),
         ]),
         actions: [
@@ -1502,7 +1502,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           TextField(
             key: Key('pd_search_q'),
             controller: _pdQ,
-            decoration: InputDecoration(hintText: 'رقم عميل أو اسم/رقم مندوب'),
+            decoration: InputDecoration(hintText: tr('رقم عميل أو اسم/رقم مندوب')),
           ),
           Row(children: [
             TextButton(key: Key('pd_search_phone'), onPressed: () => _pdSearch(true), child: Text('بحث برقم عميل')),
@@ -1853,7 +1853,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         content: TextField(
           controller: ctrl,
           maxLines: 3,
-          decoration: InputDecoration(hintText: 'سبب البلاغ؟'),
+          decoration: InputDecoration(hintText: tr('سبب البلاغ؟')),
         ),
         actions: [
           TextButton(
@@ -2154,7 +2154,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                 textInputAction: TextInputAction.search,
                 onSubmitted: (v) => _loadExchange(q: v.trim()),
                 decoration: InputDecoration(
-                  hintText: 'ابحث في السوق',
+                  hintText: tr('ابحث في السوق'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: Colors.white,

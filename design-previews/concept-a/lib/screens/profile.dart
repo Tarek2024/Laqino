@@ -34,8 +34,8 @@ class _ProfileTabState extends State<ProfileTab> {
       builder: (c) => AlertDialog(
         title: Text('تغيير كلمة السر'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(key: Key('old_pw'), controller: o, obscureText: true, decoration: InputDecoration(labelText: 'الحالية')),
-          TextField(key: Key('new_pw'), controller: n, obscureText: true, decoration: InputDecoration(labelText: 'الجديدة (8 أحرف على الأقل)')),
+          TextField(key: Key('old_pw'), controller: o, obscureText: true, decoration: InputDecoration(labelText: tr('الحالية'))),
+          TextField(key: Key('new_pw'), controller: n, obscureText: true, decoration: InputDecoration(labelText: tr('الجديدة (8 أحرف على الأقل)'))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء')),
@@ -58,7 +58,7 @@ class _ProfileTabState extends State<ProfileTab> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('حذف الحساب نهائيًا؟'),
-        content: TextField(key: Key('del_pw'), controller: p, obscureText: true, decoration: InputDecoration(labelText: 'اكتب كلمة السر للتأكيد')),
+        content: TextField(key: Key('del_pw'), controller: p, obscureText: true, decoration: InputDecoration(labelText: tr('اكتب كلمة السر للتأكيد'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),

@@ -208,7 +208,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
           controller: ctrl,
           maxLength: 500,
           maxLines: 3,
-          decoration: InputDecoration(hintText: 'ما سبب الاعتراض؟'),
+          decoration: InputDecoration(hintText: tr('ما سبب الاعتراض؟')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: Text('رجوع')),
@@ -525,7 +525,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                   key: const Key('rate_comment'),
                   controller: _rateComment,
                   maxLength: 300,
-                  decoration: const InputDecoration(hintText: 'اكتب تعليقك عن المندوب (اختياري)'),
+                  decoration: InputDecoration(hintText: tr('اكتب تعليقك عن المندوب (اختياري)')),
                 ),
                 const SizedBox(height: 8),
                 OrangeButton(key: const Key('rate_submit'), label: 'قيّم المندوب', onTap: _busy ? null : () => _do(() => live.client.rateDeliveryOrder(widget.orderId, _stars, comment: _rateComment.text.trim()))),

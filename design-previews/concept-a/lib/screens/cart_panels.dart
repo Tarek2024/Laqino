@@ -474,8 +474,8 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
                 key: Key('cart_fare_$id'),
                 controller: fareCtl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'أجرة التوصيل للرحلة',
+                decoration: InputDecoration(
+                  labelText: tr('أجرة التوصيل للرحلة'),
                   isDense: true,
                   border: OutlineInputBorder(),
                 ),
@@ -558,8 +558,8 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
                   key: Key('cart_code_$id'),
                   controller: codeCtl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'كود التسليم',
+                  decoration: InputDecoration(
+                    labelText: tr('كود التسليم'),
                     isDense: true,
                     border: OutlineInputBorder(),
                   ),

@@ -256,7 +256,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                 maxLines: 4,
                 minLines: 3,
                 decoration: InputDecoration(
-                  hintText: 'سبب البلاغ...',
+                  hintText: tr('سبب البلاغ...'),
                   errorText: error,
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -511,7 +511,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
           IconButton(
             icon: const Icon(Icons.image_outlined, color: AppColors.orange),
             onPressed: canSend ? _sendImage : null,
-            tooltip: 'إرسال صورة',
+            tooltip: tr('إرسال صورة'),
           ),
           Expanded(
             child: TextField(

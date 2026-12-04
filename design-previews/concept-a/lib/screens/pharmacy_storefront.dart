@@ -146,7 +146,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                     controller: _search,
                     style: t(15, weight: FontWeight.w700),
                     decoration: InputDecoration(
-                      hintText: 'ابحث عن منتجات',
+                      hintText: tr('ابحث عن منتجات'),
                       hintStyle: t(13, color: AppColors.muted),
                       prefixIcon: const Icon(Icons.search_outlined,
                           color: AppColors.orange),

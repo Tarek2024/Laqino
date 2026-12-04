@@ -48,8 +48,8 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
         autofocus: true,
         maxLines: 2,
         decoration: InputDecoration(
-            hintText: 'عنوان التسليم بالتفصيل',
-            helperText: 'لاقينو لا تحصّل ثمن الدواء، اتفق مع الصيدلية على طريقة الدفع.',
+            hintText: tr('عنوان التسليم بالتفصيل'),
+            helperText: tr('لاقينو لا تحصّل ثمن الدواء، اتفق مع الصيدلية على طريقة الدفع.'),
             helperMaxLines: 2),
       ),
       actions: [

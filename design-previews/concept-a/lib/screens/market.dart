@@ -484,14 +484,14 @@ class _MarketTabState extends State<MarketTab> {
                   if (live.active)
                     IconButton(
                       key: const Key('market_favorites'),
-                      tooltip: 'مفضلتي',
+                      tooltip: tr('مفضلتي'),
                       onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FavoritesScreen())),
                       icon: const Icon(Icons.favorite_border, color: Colors.white),
                     ),
                   if (live.active)
                     IconButton(
                       key: const Key('market_my_listings'),
-                      tooltip: 'إعلاناتي',
+                      tooltip: tr('إعلاناتي'),
                       onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyListingsPage())),
                       icon: const Icon(Icons.list_alt_outlined, color: Colors.white),
                     ),
@@ -544,7 +544,7 @@ class _MarketTabState extends State<MarketTab> {
                       decoration: InputDecoration(
                           border: InputBorder.none,
                           isDense: true,
-                          hintText: 'دوّر على عربية، لبس، موبايل...',
+                          hintText: tr('دوّر على عربية، لبس، موبايل...'),
                           hintStyle: t(13, color: AppColors.muted)),
                     ),
                   ),

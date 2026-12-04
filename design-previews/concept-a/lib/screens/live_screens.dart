@@ -246,7 +246,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                     style: t(15, weight: FontWeight.w800, color: AppColors.heading))),
             IconButton(
                 key: Key('cart_rx_remove_${r['prescription_id']}_${r['provider_id']}'),
-                tooltip: 'احذف من السلة',
+                tooltip: tr('احذف من السلة'),
                 onPressed: _rxBusy ? null : () => _removeRx(r),
                 icon: Icon(Icons.close, size: 18, color: AppColors.muted)),
           ]),
@@ -390,7 +390,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       TextField(
                         controller: _addr,
                         decoration: InputDecoration(
-                          labelText: 'عنوان التسليم',
+                          labelText: tr('عنوان التسليم'),
                           prefixIcon: const Icon(
                               Icons.location_on_outlined,
                               color: AppColors.orange),
@@ -566,7 +566,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
             controller: _rateComment,
             maxLength: 300,
             decoration:
-                const InputDecoration(hintText: 'اكتب تعليقك عن المندوب (اختياري)'),
+                InputDecoration(hintText: tr('اكتب تعليقك عن المندوب (اختياري)')),
           ),
           const SizedBox(height: 8),
           OrangeButton(

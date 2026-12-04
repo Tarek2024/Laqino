@@ -219,7 +219,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
           maxLength: 300,
           maxLines: 3,
           decoration: InputDecoration(
-              hintText: 'ملاحظة اختيارية للصيدلية',
+              hintText: tr('ملاحظة اختيارية للصيدلية'),
               filled: true,
               fillColor: Colors.white,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
@@ -564,17 +564,17 @@ class _MissingDialogState extends State<_MissingDialog> {
                   key: const Key('rx_missing_name'),
                   controller: _name,
                   maxLength: 80,
-                  decoration: const InputDecoration(labelText: 'اسم الصنف الناقص (أو اتركه فارغًا لو هترفع صورته فقط)')),
+                  decoration: InputDecoration(labelText: tr('اسم الصنف الناقص (أو اتركه فارغًا لو هترفع صورته فقط)'))),
               TextField(
                   key: const Key('rx_missing_qty'),
                   controller: _qty,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'الكمية')),
+                  decoration: InputDecoration(labelText: tr('الكمية'))),
               TextField(
                   key: const Key('rx_missing_extra'),
                   controller: _extra,
                   maxLength: 200,
-                  decoration: const InputDecoration(labelText: 'تفاصيل إضافية مثل التركيز أو الشركة (اختياري)')),
+                  decoration: InputDecoration(labelText: tr('تفاصيل إضافية مثل التركيز أو الشركة (اختياري)'))),
               OutlinedButton.icon(
                   key: const Key('rx_missing_photo'),
                   onPressed: () async {

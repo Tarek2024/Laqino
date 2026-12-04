@@ -68,8 +68,8 @@ class _MedicineInquiriesPageState extends State<MedicineInquiriesPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Column(children: [
-            TextField(key: const Key('inq_name'), controller: _name, decoration: const InputDecoration(labelText: 'اسم الدوا')),
-            TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
+            TextField(key: const Key('inq_name'), controller: _name, decoration: InputDecoration(labelText: tr('اسم الدوا'))),
+            TextField(controller: _note, decoration: InputDecoration(labelText: tr('ملاحظة (اختياري)'))),
             const SizedBox(height: 8),
             OrangeButton(label: 'اسأل الصيدليات', onTap: _busy ? null : _send),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: t(13, color: AppColors.red))),

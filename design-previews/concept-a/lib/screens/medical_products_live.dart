@@ -79,7 +79,7 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(children: [
-            Expanded(child: TextField(key: const Key('prod_search'), controller: _q, textInputAction: TextInputAction.search, onSubmitted: (_) { _limit = 20; _load(); }, decoration: InputDecoration(hintText: 'اسم المنتج أو الماركة'))),
+            Expanded(child: TextField(key: const Key('prod_search'), controller: _q, textInputAction: TextInputAction.search, onSubmitted: (_) { _limit = 20; _load(); }, decoration: InputDecoration(hintText: tr('اسم المنتج أو الماركة')))),
             IconButton(key: Key('prod_search_btn'), icon: Icon(Icons.search), onPressed: () { _limit = 20; _load(); }),
           ]),
         ),

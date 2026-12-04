@@ -42,7 +42,7 @@ class NavyHero extends StatelessWidget {
         listenable: live,
         builder: (_, __) {
           final name = live.active ? (live.userName ?? '') : 'محمد';
-          final initial = name.isEmpty ? (AppSettings.en ? 'M' : 'ل') : name.characters.first;
+          final initial = name.isEmpty ? (AppSettings.instance.isArabic ? 'ل' : 'M') : name.characters.first;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

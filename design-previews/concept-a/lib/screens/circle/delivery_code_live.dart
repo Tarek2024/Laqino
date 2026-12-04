@@ -95,7 +95,7 @@ class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
             ] else ...[
               if (_status == 'accepted') ...[
                 TextField(key: const Key('circle_deliver_code'), controller: _codeCtl, keyboardType: TextInputType.number, maxLength: 4,
-                    decoration: const InputDecoration(labelText: 'كود التسليم (4 أرقام)', counterText: '')),
+                    decoration: InputDecoration(labelText: tr('كود التسليم (4 أرقام)'), counterText: '')),
                 const SizedBox(height: 8),
                 OrangeButton(label: 'تأكيد التسليم', icon: Icons.check_outlined, onTap: _busy ? null : () => _run(() async {
                   await live.client.circleDeliver(widget.requestId, _codeCtl.text.trim());

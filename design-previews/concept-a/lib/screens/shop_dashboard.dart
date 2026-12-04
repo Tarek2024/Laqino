@@ -585,7 +585,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         content: TextField(
           controller: nameController,
           decoration: InputDecoration(
-            hintText: 'اسم القسم',
+            hintText: tr('اسم القسم'),
             hintStyle: caption,
             filled: true,
             fillColor: AppColors.bg,
@@ -880,7 +880,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
               TextField(
                 controller: nameController,
                 decoration: InputDecoration(
-                  hintText: 'اسم المنتج',
+                  hintText: tr('اسم المنتج'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,
@@ -896,7 +896,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  hintText: 'السعر (ج)',
+                  hintText: tr('السعر (ج)'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,
@@ -1035,7 +1035,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
               TextField(
                 controller: nameController,
                 decoration: InputDecoration(
-                  hintText: 'اسم المنتج',
+                  hintText: tr('اسم المنتج'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,
@@ -1051,7 +1051,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  hintText: 'السعر (ج)',
+                  hintText: tr('السعر (ج)'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,
@@ -1575,17 +1575,17 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
           TextField(
               controller: addr,
               decoration:
-                  const InputDecoration(hintText: 'عنوان التسليم (اختياري)')),
+                  InputDecoration(hintText: tr('عنوان التسليم (اختياري)'))),
           TextField(
               controller: phone,
               keyboardType: TextInputType.phone,
               decoration:
-                  InputDecoration(hintText: 'رقم العميل (اختياري)')),
+                  InputDecoration(hintText: tr('رقم العميل (اختياري)'))),
           TextField(
               controller: price,
               keyboardType: TextInputType.number,
               decoration:
-                  InputDecoration(hintText: 'سعر الطلب (اختياري)')),
+                  InputDecoration(hintText: tr('سعر الطلب (اختياري)'))),
         ]),
         actions: [
           TextButton(
@@ -2119,7 +2119,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                               color: AppColors.heading,
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
-                              tooltip: 'خيارات الصنف',
+                              tooltip: tr('خيارات الصنف'),
                               onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                                   builder: (_) => ShopItemOptionsScreen(
                                       shopId: _liveShopIds[_shopIndex],

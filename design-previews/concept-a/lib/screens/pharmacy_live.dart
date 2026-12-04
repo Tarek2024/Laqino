@@ -88,13 +88,13 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                 key: const Key('pharmacy_dropoff'),
                 controller: addr,
                 style: t(14, weight: FontWeight.w700),
-                decoration: const InputDecoration(hintText: 'الشارع، رقم العمارة، علامة مميزة'),
+                decoration: InputDecoration(hintText: tr('الشارع، رقم العمارة، علامة مميزة')),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: note,
                 style: t(14, weight: FontWeight.w700),
-                decoration: const InputDecoration(hintText: 'ملاحظة للصيدلية (اختياري)'),
+                decoration: InputDecoration(hintText: tr('ملاحظة للصيدلية (اختياري)')),
               ),
               const SizedBox(height: 14),
               SizedBox(
@@ -170,7 +170,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                       TextField(
                         controller: _search,
                         style: t(14, weight: FontWeight.w700),
-                        decoration: const InputDecoration(hintText: 'دوّر على منتج في الصيدلية'),
+                        decoration: InputDecoration(hintText: tr('دوّر على منتج في الصيدلية')),
                         onChanged: (_) => setState(() {}),
                       ),
                       if (cats.length > 1)

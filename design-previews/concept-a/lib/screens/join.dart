@@ -796,7 +796,7 @@ class _CourierApplyPageState extends State<CourierApplyPage>
                 onChanged: (v) =>
                     setState(() => _vehicleType = v ?? 'motorcycle'),
                 decoration: InputDecoration(
-                  labelText: 'نوع المركبة',
+                  labelText: tr('نوع المركبة'),
                   prefixIcon: Icon(Icons.two_wheeler_outlined,
                       color: AppColors.heading),
                   filled: true,
@@ -983,7 +983,7 @@ class _ShopApplyPageState extends State<ShopApplyPage> with _ApplyFormState {
                 ],
                 onChanged: (v) => setState(() => _typeId = v),
                 decoration: InputDecoration(
-                  labelText: 'نوع المحل',
+                  labelText: tr('نوع المحل'),
                   prefixIcon: Icon(Icons.category_outlined,
                       color: AppColors.heading),
                   filled: true,

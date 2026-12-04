@@ -132,7 +132,7 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
                   ),
                 const SizedBox(height: 12),
               ],
-              TextField(key: const Key('circle_budget'), controller: _budget, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الميزانية (ج)')),
+              TextField(key: const Key('circle_budget'), controller: _budget, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('الميزانية (ج)'))),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(14),

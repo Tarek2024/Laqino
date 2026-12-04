@@ -1049,7 +1049,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             controller: ctl,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(labelText: 'الأجرة (ج)'),
+            decoration: InputDecoration(labelText: tr('الأجرة (ج)')),
           ),
         ]),
         actions: [
@@ -1519,7 +1519,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
-                hintText: 'اكتب الأجرة المقترحة (ج)',
+                hintText: tr('اكتب الأجرة المقترحة (ج)'),
                 hintStyle: caption,
                 filled: true,
                 fillColor: AppColors.bg,
@@ -1632,7 +1632,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             ],
             onChanged: (_) => setState(() => _codeError = null),
             decoration: InputDecoration(
-              hintText: 'اكتب كود التسليم (6 أرقام)',
+              hintText: tr('اكتب كود التسليم (6 أرقام)'),
               hintStyle: caption,
               filled: true,
               fillColor: AppColors.bg,
@@ -1710,7 +1710,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
-                hintText: 'اكتب الأجرة المقترحة (ج)',
+                hintText: tr('اكتب الأجرة المقترحة (ج)'),
                 hintStyle: caption,
                 filled: true,
                 fillColor: AppColors.bg,
@@ -1832,7 +1832,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             ],
             onChanged: (_) => setState(() => _codeError = null),
             decoration: InputDecoration(
-              hintText: 'اكتب كود التسليم (6 أرقام)',
+              hintText: tr('اكتب كود التسليم (6 أرقام)'),
               hintStyle: caption,
               filled: true,
               fillColor: AppColors.bg,
@@ -1902,7 +1902,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  hintText: 'اكتب المبلغ (ج)',
+                  hintText: tr('اكتب المبلغ (ج)'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,
@@ -2037,7 +2037,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  hintText: 'اكتب المبلغ (ج)',
+                  hintText: tr('اكتب المبلغ (ج)'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,
@@ -2051,7 +2051,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               TextField(
                 controller: _topupRefController,
                 decoration: InputDecoration(
-                  hintText: 'مرجع التحويل (رقم العملية)',
+                  hintText: tr('مرجع التحويل (رقم العملية)'),
                   hintStyle: caption,
                   filled: true,
                   fillColor: AppColors.bg,

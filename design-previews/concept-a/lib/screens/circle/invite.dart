@@ -175,7 +175,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                         RegExp(r'[0-9A-Fa-f]')),
                   ],
                   decoration: InputDecoration(
-                    hintText: 'اكتب كود الدعوة',
+                    hintText: tr('اكتب كود الدعوة'),
                     hintStyle: t(14, color: AppColors.muted),
                     counterText: '',
                     filled: true,
@@ -208,7 +208,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                   controller: _nickCtl,
                   maxLength: 20,
                   decoration: InputDecoration(
-                    hintText: 'اختار نِك نيم من حرفين لـ 20 حرف',
+                    hintText: tr('اختار نِك نيم من حرفين لـ 20 حرف'),
                     hintStyle: t(14, color: AppColors.muted),
                     filled: true,
                     fillColor: Colors.white,

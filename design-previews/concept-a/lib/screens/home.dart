@@ -673,7 +673,7 @@ class _HomeTabState extends State<HomeTab> {
                       icon: Icon(Icons.tune_outlined,
                           color: AppColors.heading, size: 22),
                       onPressed: _openFilterSheet,
-                      tooltip: 'فلترة',
+                      tooltip: tr('فلترة'),
                     ),
                   ],
                 ),

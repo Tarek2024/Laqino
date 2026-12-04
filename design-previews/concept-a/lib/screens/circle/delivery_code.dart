@@ -161,7 +161,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                   maxLength: 4,
                   enabled: !_locked && !_success,
                   decoration: InputDecoration(
-                    hintText: 'اكتب كود التسليم (4 أرقام)',
+                    hintText: tr('اكتب كود التسليم (4 أرقام)'),
                     hintStyle: t(14, color: AppColors.muted),
                     counterText: '',
                     filled: true,

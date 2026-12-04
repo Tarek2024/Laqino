@@ -77,7 +77,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
             controller: _q,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _go(),
-            decoration: InputDecoration(hintText: 'دوا، صيدلية، إعلان، تخصص...', suffixIcon: IconButton(icon: Icon(Icons.search), onPressed: _go)),
+            decoration: InputDecoration(hintText: tr('دوا، صيدلية، إعلان، تخصص...'), suffixIcon: IconButton(icon: Icon(Icons.search), onPressed: _go)),
           ),
         ),
         Padding(

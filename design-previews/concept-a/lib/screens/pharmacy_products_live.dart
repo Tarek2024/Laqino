@@ -99,19 +99,19 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                 Text(editing ? 'تعديل المنتج' : 'أضف منتج', style: titleSm),
                 if (editing) Text('تغيير الاسم أو الوصف أو التصنيف أو الصور بيرجّع المنتج لمراجعة الإدارة. تغيير السعر بس مش بيرجّعه.', style: caption),
                 const SizedBox(height: 8),
-                TextField(key: Key('pp_title'), controller: title, maxLength: 120, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: 'اسم المنتج', counterText: '')),
-                TextField(key: Key('pp_brand'), controller: brand, maxLength: 60, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: 'الماركة (اختياري)', counterText: '')),
+                TextField(key: Key('pp_title'), controller: title, maxLength: 120, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('اسم المنتج'), counterText: '')),
+                TextField(key: Key('pp_brand'), controller: brand, maxLength: 60, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('الماركة (اختياري)'), counterText: '')),
                 DropdownButtonFormField<int>(
                   key: Key('pp_cat'),
                   initialValue: cat,
-                  decoration: InputDecoration(labelText: 'التصنيف (إجباري)'),
+                  decoration: InputDecoration(labelText: tr('التصنيف (إجباري)')),
                   hint: const Text('اختار التصنيف'),
                   items: [for (final c in cats.whereType<Map>()) DropdownMenuItem(value: (c['id'] as num).toInt(), child: Text('${c['name']}'))],
                   onChanged: (v) => setSheet(() => cat = v),
                 ),
-                TextField(key: const Key('pp_price'), controller: price, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'السعر')),
-                TextField(key: const Key('pp_old_price'), controller: oldPrice, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'السعر قبل الخصم (اختياري)')),
-                TextField(key: const Key('pp_desc'), controller: desc, maxLength: 1000, maxLines: 3, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'وصف (اختياري)', counterText: '')),
+                TextField(key: const Key('pp_price'), controller: price, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('السعر'))),
+                TextField(key: const Key('pp_old_price'), controller: oldPrice, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('السعر قبل الخصم (اختياري)'))),
+                TextField(key: const Key('pp_desc'), controller: desc, maxLength: 1000, maxLines: 3, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('وصف (اختياري)'), counterText: '')),
                 const SizedBox(height: 6),
                 Row(children: [
                   OutlinedButton.icon(
@@ -197,7 +197,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           title: Text('السعر الحالي'),
-          content: TextField(key: Key('pp_new_price'), controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: 'السعر الحالي (أو سيبه زي ما هو لتأكيده بس)')),
+          content: TextField(key: Key('pp_new_price'), controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: tr('السعر الحالي (أو سيبه زي ما هو لتأكيده بس)'))),
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text('إلغاء')),
             FilledButton(key: Key('pp_new_price_ok'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('تأكيد')),
@@ -219,7 +219,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           title: Text('سبب الرفض'),
-          content: TextField(controller: reason, decoration: InputDecoration(hintText: 'اكتب السبب للعميل')),
+          content: TextField(controller: reason, decoration: InputDecoration(hintText: tr('اكتب السبب للعميل'))),
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('ارفض')),

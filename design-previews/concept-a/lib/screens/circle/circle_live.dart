@@ -71,12 +71,12 @@ class _CircleJoinFormState extends State<CircleJoinForm> {
           TextField(
               key: const Key('circle_join_code'),
               controller: _code,
-              decoration: const InputDecoration(labelText: 'كود الدعوة')),
+              decoration: InputDecoration(labelText: tr('كود الدعوة'))),
           const SizedBox(height: 8),
           TextField(
               key: const Key('circle_join_nick'),
               controller: _nick,
-              decoration: const InputDecoration(labelText: 'الكنية (اسم الشهرة)')),
+              decoration: InputDecoration(labelText: tr('الكنية (اسم الشهرة)'))),
           const SizedBox(height: 12),
           OrangeButton(
             label: _busy ? 'ثواني...' : 'انضم',

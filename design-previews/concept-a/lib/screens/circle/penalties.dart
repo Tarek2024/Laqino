@@ -221,7 +221,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                     enabled: !_appealSent,
                     style: t(14),
                     decoration: InputDecoration(
-                      hintText: 'مثال: ألغيت الطلب لأن المحل كان مغلق...',
+                      hintText: tr('مثال: ألغيت الطلب لأن المحل كان مغلق...'),
                       hintStyle: t(13, color: AppColors.muted),
                       filled: true,
                       fillColor: AppColors.bg,

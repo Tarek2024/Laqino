@@ -132,7 +132,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             shape: const CircleBorder(),
             child: IconButton(
               key: Key('fav_rm_$id'),
-              tooltip: 'شيل من المفضلة',
+              tooltip: tr('شيل من المفضلة'),
               visualDensity: VisualDensity.compact,
               onPressed: () => _remove(x),
               icon: const Icon(Icons.favorite, color: AppColors.red, size: 18),

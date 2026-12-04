@@ -98,7 +98,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
                       RadioListTile<String>(value: e.key, title: Text(e.value, style: t(14)), contentPadding: EdgeInsets.zero),
                   ]),
                 ),
-                TextField(controller: text, maxLines: 3, decoration: const InputDecoration(labelText: 'تفاصيل البلاغ')),
+                TextField(controller: text, maxLines: 3, decoration: InputDecoration(labelText: tr('تفاصيل البلاغ'))),
                 const SizedBox(height: 10),
                 OrangeButton(label: 'أرسل البلاغ', onTap: picked == null ? null : () => Navigator.pop(ctx, true)),
               ]),
@@ -155,7 +155,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
                 const SizedBox(height: 10),
               ],
               if (status == 'open' || status == 'accepted') ...[
-                TextField(key: const Key('circle_msg'), controller: _msg, decoration: InputDecoration(labelText: mine ? 'اكتب ردك' : 'اسأل صاحب الطلب')),
+                TextField(key: const Key('circle_msg'), controller: _msg, decoration: InputDecoration(labelText: tr(mine ? 'اكتب ردك' : 'اسأل صاحب الطلب'))),
                 const SizedBox(height: 8),
                 TonalButton(
                   label: mine ? 'ابعت الرد' : 'ابعت السؤال',

@@ -246,7 +246,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
             Row(children: [
               DropdownButton<String>(key: Key('dd_kind'), value: _kind, items: [DropdownMenuItem(value: 'phone', child: Text('رقم عميل')), DropdownMenuItem(value: 'courier', child: Text('مندوب'))], onChanged: (v) => setState(() => _kind = v ?? 'phone')),
               SizedBox(width: 8),
-              Expanded(child: TextField(key: Key('dd_q'), controller: _q, maxLength: 40, decoration: InputDecoration(hintText: 'ابحث…', counterText: ''), onSubmitted: (_) => _doSearch())),
+              Expanded(child: TextField(key: Key('dd_q'), controller: _q, maxLength: 40, decoration: InputDecoration(hintText: tr('ابحث…'), counterText: ''), onSubmitted: (_) => _doSearch())),
               IconButton(key: Key('dd_search'), icon: Icon(Icons.search), onPressed: () => _doSearch()),
             ]),
             if (_search) TextButton(key: Key('dd_back'), onPressed: _load, child: const Text('رجوع للوحة')),

@@ -653,7 +653,7 @@ class _RegionScreenState extends State<RegionScreen> {
                     side: BorderSide(color: AppColors.line)),
               ),
               onPressed: _manualBack,
-              tooltip: 'رجوع',
+              tooltip: tr('رجوع'),
             ),
             const SizedBox(width: 12),
             Expanded(child: Text(_manualTitle, style: titleLg)),

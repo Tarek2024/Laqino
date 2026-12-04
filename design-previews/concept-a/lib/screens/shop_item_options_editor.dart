@@ -130,7 +130,7 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
                           TextField(
                             controller: _groups[gi].name,
                             style: t(15, weight: FontWeight.w800),
-                            decoration: InputDecoration(labelText: 'اسم المجموعة (مثال: المقاس)'),
+                            decoration: InputDecoration(labelText: tr('اسم المجموعة (مثال: المقاس)')),
                           ),
                           SizedBox(height: 6),
                           Row(children: [
@@ -160,7 +160,7 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
                                 child: TextField(
                                   controller: _groups[gi].values[vi].name,
                                   style: t(14, weight: FontWeight.w700),
-                                  decoration: const InputDecoration(labelText: 'الاختيار'),
+                                  decoration: InputDecoration(labelText: tr('الاختيار')),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -170,7 +170,7 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
                                   controller: _groups[gi].values[vi].delta,
                                   keyboardType: TextInputType.number,
                                   style: t(14, weight: FontWeight.w700),
-                                  decoration: const InputDecoration(labelText: 'فرق السعر'),
+                                  decoration: InputDecoration(labelText: tr('فرق السعر')),
                                 ),
                               ),
                               IconButton(
