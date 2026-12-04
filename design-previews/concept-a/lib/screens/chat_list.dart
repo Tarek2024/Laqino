@@ -134,7 +134,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   const SizedBox(height: 2),
                   Text(thread.titleDisplay,
                       style: t(13,
-                          weight: FontWeight.w700, color: AppColors.navy2)),
+                          weight: FontWeight.w700, color: AppColors.heading)),
                   const SizedBox(height: 2),
                   Row(
                     children: [

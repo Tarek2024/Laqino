@@ -92,6 +92,16 @@ class AppColors {
   static const amber = BrandColors.amber;
 }
 
+/// لون أيقونة يبان على الكارت الحالي: ألوان الهوية الغامقة (navy/navy2/navy3)
+/// بتختفي على الكارت الغامق في الوضع الداكن، فبنستبدلها بلون العنوان الفاتح.
+Color accentOnCard(Color c) {
+  if (!AppColors.isDark) return c;
+  if (c == AppColors.navy || c == AppColors.navy2 || c == AppColors.navy3) {
+    return AppColors.heading;
+  }
+  return c;
+}
+
 /// Cairo text style helper. All numerals in the app are Latin digits.
 TextStyle t(double size,
         {FontWeight weight = FontWeight.w400,
@@ -618,14 +628,15 @@ class StatPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        // في الوضع الداكن الكارت نفسه غامق: نستخدم خلفية أغمق عشان الحد يبان.
+        color: AppColors.isDark ? AppColors.bg : AppColors.card,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
+          Icon(icon, size: 14, color: accentOnCard(color)),
           const SizedBox(width: 4),
           Text(value, style: t(12, weight: FontWeight.w700)),
         ],
@@ -686,9 +697,22 @@ class LaqinoLogoMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipOval(
+    final img = ClipOval(
       child: Image.asset('assets/logo-mark.jpg',
           width: size, height: size, fit: BoxFit.cover),
+    );
+    // العلامة نفسها كحلي على كحلي في الوضع الداكن (~1.05:1): بنحطها على دايرة
+    // فاتحة بنفس المقاس، فالمقاس والتخطيط مايتغيّروش والتباين يبقى مقروء.
+    if (!AppColors.isDark) return img;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+        border: Border.all(color: AppColors.line),
+      ),
+      child: img,
     );
   }
 }

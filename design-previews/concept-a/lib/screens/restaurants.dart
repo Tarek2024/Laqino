@@ -446,14 +446,14 @@ class _RestaurantPageState extends State<RestaurantPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AppColors.isDark ? AppColors.bg : AppColors.card,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: color),
+          Icon(icon, size: 15, color: accentOnCard(color)),
           const SizedBox(width: 4),
           Text(label, style: t(12, weight: FontWeight.w700)),
         ],
