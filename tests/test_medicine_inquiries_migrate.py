@@ -51,9 +51,21 @@ def child(case):
     except sqlite3.Error:
         closed_ok = False
     extra = c.execute("SELECT extra_note FROM medicine_inquiries WHERE id=1").fetchone() if "extra_note" in cols_now else None
+    # مسار الانتهاء الزمني (expire_inquiries) على نفس الجدول: قاعدة اتخطّت إعادة بنائها (CHECK قديم)
+    # لازم تنتهي من غير ما ترمي — الـ500 هنا هو اللي بيقع في صفحة الاستفسارات.
+    c.execute("INSERT INTO medicine_inquiries(id,customer_id,region_id,medicine_name,note,status,created_at) VALUES (98,7,3,'منتهي',NULL,'open',1)")
+    c.commit()
+    exp_err = None; exp_status = None
+    c.row_factory = sqlite3.Row  # نفس نمط اتصال السيرفر (db()) — الكود بيقرأ الأعمدة بالاسم
+    try:
+        server.expire_inquiries(c, now=10 ** 9)  # created_at=1 أقدم من الحد، فالاستفسار لازم ينتهي
+        exp_status = c.execute("SELECT status FROM medicine_inquiries WHERE id=98").fetchone()[0]
+    except Exception as ex:
+        exp_err = "%s: %s" % (type(ex).__name__, ex)
     c.close()
     print(json.dumps({"case": case, "cols": cols_now, "rows": rows, "closed_ok": closed_ok,
-                      "check_all": all(("'%s'" % s) in sql_now for s in NEW_STATUSES), "extra": extra}, ensure_ascii=False))
+                      "check_all": all(("'%s'" % s) in sql_now for s in NEW_STATUSES), "extra": extra,
+                      "exp_status": exp_status, "exp_err": exp_err}, ensure_ascii=False))
 
 
 def parent():
@@ -77,6 +89,10 @@ def parent():
     ok("ترتيب مختلف: الـCHECK اتحدّث كذلك", b["check_all"] and b["closed_ok"])
     ok("عمود زيادة: مفيش إعادة بناء تدميرية — العمود والبيانات لسه موجودين",
        "extra_note" in e["cols"] and e["extra"] == ["محفوظ"] and e["rows"] == [[1, 7, 3, "دواء أ", "ملاحظة أ", "open", 111]])
+    ok("قاعدة حديثة: الاستفسار المنتهي بيتحول expired", a["exp_err"] is None and a["exp_status"] == "expired")
+    ok("ترتيب مختلف: الانتهاء كذلك expired", b["exp_err"] is None and b["exp_status"] == "expired")
+    ok("قاعدة قديمة اتخطّى بناؤها (CHECK بدون expired): الانتهاء ما بيرميش 500",
+       e["exp_err"] is None and e["exp_status"] in ("closed", "cancelled", "answered"))
     print("ALL MEDICINE INQUIRIES MIGRATION TESTS PASSED")
 
 

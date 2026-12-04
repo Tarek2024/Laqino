@@ -554,12 +554,26 @@ COUNT_SQL = {
 def check_limit(c, what, uid, msg):
     if c.execute(COUNT_SQL[what], (uid,)).fetchone()[0] >= LIMITS[what]: raise E(429, msg)
 
+def _inquiry_expire_status(c):
+    """الحالة اللي تتكتب للاستفسار المنتهي: expired لو الـCHECK بيقبلها، وإلا أقرب حالة نهائية مسموحة.
+    قاعدة قديمة الـCHECK بتاعها ما بيعرفش expired (زي open/answered) — الكتابة وقتها بترمي IntegrityError
+    وترجّع 500 من صفحة الاستفسارات، فبنختار حالة مسموحة فعلًا. مفيش ولا حالة مسموحة: None (منلمسش الصفوف)."""
+    sql = (c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='medicine_inquiries'").fetchone() or [None])[0] or ""
+    for st in ("expired", "closed", "cancelled", "answered"):
+        if ("'" + st + "'") in sql: return st
+    return None
+
 def expire_inquiries(c, now=None):
     """قرار الـ user: سؤال التوفر المفتوح ينتهي بعد inquiry_ttl_hours ساعة (افتراضي 24،
     قابل للتغيير من settings). Lazy: يُحدَّث عند أي قراءة/كتابة على الاستفسارات، فلا
     يحتاج مجدولًا. خارج rx.py ومنطق التوصيل تمامًا."""
     hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("inquiry_ttl_hours", 24))
-    c.execute("UPDATE medicine_inquiries SET status='expired' WHERE status='open' AND created_at<?", (int((now or time.time()) - hrs * 3600),))
+    st = _inquiry_expire_status(c)
+    if not st: return  # جدول مش موجود أو CHECK قديم ما بيقبلش أي حالة نهائية: نسيب الصفوف بدل ما نكسر الصفحة
+    try:
+        c.execute("UPDATE medicine_inquiries SET status=? WHERE status='open' AND created_at<?", (st, int((now or time.time()) - hrs * 3600)))
+    except sqlite3.IntegrityError:
+        c.rollback(); return  # حزام أمان: CHECK قديم يرفض الحالة — الصفحة تفضل شغالة
     c.commit()
 LOGIN_MAX, LOGIN_WINDOW = 5, 900
 REG_PER_IP, REG_PER_IP_WINDOW = int(os.environ.get("LAQINO_REG_PER_HOUR", 5)), 3600
