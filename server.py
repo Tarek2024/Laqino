@@ -673,7 +673,7 @@ def push_pending(c, uid):
     for o in c.execute("SELECT o.id,o.commission,o.region_id,o.search_started_at,o.created_at FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND o.vehicle_type=? AND (CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>? AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=o.id AND f.courier_id=? AND f.status IN('rejected','lost'))", (uid, cr["vehicle_type"], now - win, uid)).fetchall():  # المرحلة 64: التوسّع للمجاورة
         if free >= o["commission"] and can_extend(c, cr["region_id"], o, now): n += 1
     return n
-def _push_to_users(c, uids, ttl, native=True, kind="order", target=None, oid=None):
+def _push_to_users(c, uids, ttl, native=True, kind="order", target=None, oid=None, oid_kind=None):
     """Web Push and Android FCM are independent best-effort channels; failure in either must not suppress the other."""
     n = 0
     try:
@@ -688,11 +688,11 @@ def _push_to_users(c, uids, ttl, native=True, kind="order", target=None, oid=Non
         print("web push failed:", e, file=sys.stderr)
     if native:
         try:
-            n += fcm.send(c, uids, ttl, kind, target=target, oid=oid) if target else fcm.send(c, uids, ttl, kind, oid=oid)
+            n += fcm.send(c, uids, ttl, kind, target=target, oid=oid, oid_kind=oid_kind) if target else fcm.send(c, uids, ttl, kind, oid=oid, oid_kind=oid_kind)
         except Exception as e:
             print("native FCM push failed:", e, file=sys.stderr)
     return n
-def _user_event_push(uid, kind, target="/", oid=None):
+def _user_event_push(uid, kind, target="/", oid=None, oid_kind=None):
     """إشعار عام آمن للمستخدم بعد حفظ الحدث؛ لا يحمل بيانات الطلب.
 
     oid اختياري (إضافة فقط): رقم الطلب يروح في data عشان التطبيق يفتح صفحة
@@ -703,7 +703,7 @@ def _user_event_push(uid, kind, target="/", oid=None):
             c = db()
             try:
                 if c.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone() or fcm.has_tokens(c, uid):
-                    _push_to_users(c, [uid], 3600, kind=kind, target=target, oid=oid)
+                    _push_to_users(c, [uid], 3600, kind=kind, target=target, oid=oid, oid_kind=oid_kind)
             finally:
                 c.close()
         except Exception as e:
@@ -713,7 +713,7 @@ def _user_event_push(uid, kind, target="/", oid=None):
 
 
 def order_update_push(uid, oid=None):
-    _user_event_push(uid, "order_update", "/", oid=oid)
+    _user_event_push(uid, "order_update", "/", oid=oid, oid_kind="delivery")
 
 
 def product_customer_push(uid):

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data.dart';
 import '../live.dart';
+import 'order_router.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'my_delivery_orders.dart';
@@ -25,9 +26,10 @@ class _Item {
   final Color color;
   final bool unread;
   final bool tracking;
-  final int? orderId; // وضع متصل: طلب توصيل العميل (order.status فقط)
+  final int? orderId; // وضع متصل: رقم الطلب (توصيل عادي أو سلة)
+  final OrderKind orderKind;
   const _Item(this.id, this.title, this.body, this.time, this.icon, this.color,
-      {this.unread = false, this.tracking = false, this.orderId});
+      {this.unread = false, this.tracking = false, this.orderId, this.orderKind = OrderKind.delivery});
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
@@ -90,9 +92,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       icon,
       color,
       unread: m['read_at'] == null,
-      orderId: kind == 'order.status' && m['ref_type'] == 'order' && m['ref_id'] is int
+      // نوع الطلب من ref_type بتاع الإشعار: cart_order = سلة، order = توصيل عادي
+      orderId: m['ref_id'] is int &&
+              (m['ref_type'] == 'order' || m['ref_type'] == 'cart_order') &&
+              (kind == 'order.status' || kind.startsWith('cart.'))
           ? m['ref_id'] as int
           : null,
+      orderKind: orderKindOf(refType: '${m['ref_type'] ?? ''}'),
     );
   }
 

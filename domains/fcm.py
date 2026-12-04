@@ -100,7 +100,7 @@ def _base():
     return b.rstrip("/") or "https://fcm.googleapis.com"
 
 
-def build_message(token, kind, ttl, target=None, oid=None):
+def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
     kind = kind if kind in TEXTS else "order"
     data = {"kind": kind}
     if target in ("/", "/pharmacy.html", "/shop.html", "/shop.html#o", "/courier.html", "/market.html", "/market.html#/chats"):
@@ -108,17 +108,21 @@ def build_message(token, kind, ttl, target=None, oid=None):
     # إضافة فقط: رقم الطلب (أرقام فقط) عشان التطبيق يفتح صفحة الطلب نفسها.
     if oid is not None and str(oid).isdigit():
         data["oid"] = str(oid)
+        # نوع الطلب: 'cart' (سلة متعددة المحلات) أو 'delivery' (طلب توصيل عادي)
+        # عشان التطبيق يفتح شاشة التتبع الصح لنفس الطلب من أي مدخل.
+        if oid_kind in ("cart", "delivery"):
+            data["oid_kind"] = oid_kind
     return {"message": {"token": token, "notification": {"title": TITLE, "body": TEXTS[kind]}, "data": data,
                         "android": {"priority": "HIGH", "ttl": "%ds" % max(30, min(int(ttl), 3600)), "collapse_key": kind,
                                     "notification": {"tag": kind, "channel_id": CHANNEL}}}}
 
 
-def send_one(sa, token, kind, ttl, target=None, oid=None):
+def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
     """يرجع (status, dead): dead=True إن كان التوكن لم يعد صالحًا (يُحذف). لا يرمي."""
     try:
         at = access_token(sa)
         rq = urllib.request.Request("%s/v1/projects/%s/messages:send" % (_base(), urllib.parse.quote(sa["project_id"], safe="")),
-                                    json.dumps(build_message(token, kind, ttl, target, oid)).encode(),
+                                    json.dumps(build_message(token, kind, ttl, target, oid, oid_kind)).encode(),
                                     {"Authorization": "Bearer " + at, "Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(rq, timeout=10) as r:
             return r.status, False
@@ -142,7 +146,7 @@ def has_tokens(c, uid):
     return bool(c.execute("SELECT 1 FROM fcm_tokens WHERE user_id=?", (uid,)).fetchone())
 
 
-def send(c, uids, ttl=300, kind="order", target=None, oid=None):
+def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
     """يوقظ أجهزة أندرويد المستخدمين. يرجع عدد الرسائل المقبولة. لا يرمي أبدًا، ولا يفعل شيئًا إن كان FCM غير مفعّل."""
     try:
         sa = service_account()
@@ -153,7 +157,7 @@ def send(c, uids, ttl=300, kind="order", target=None, oid=None):
             for r in c.execute("SELECT token FROM fcm_tokens WHERE user_id=?", (uid,)).fetchall():
                 # الاستدعاء القديم يفضل بنفس الشكل بالظبط لما مفيش رقم طلب (توافق خلفي).
                 if oid is not None:
-                    st, dead = send_one(sa, r["token"], kind, ttl, target, oid) if target else send_one(sa, r["token"], kind, ttl, oid=oid)
+                    st, dead = send_one(sa, r["token"], kind, ttl, target, oid, oid_kind) if target else send_one(sa, r["token"], kind, ttl, oid=oid, oid_kind=oid_kind)
                 else:
                     st, dead = send_one(sa, r["token"], kind, ttl, target) if target else send_one(sa, r["token"], kind, ttl)
                 if dead:
