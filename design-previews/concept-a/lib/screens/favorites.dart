@@ -6,6 +6,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'market.dart' show ProductPage;
+import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridGap, gridPad;
 
 /// مفضلة السوق: مفتاحها رقم الإعلان (مش العنوان — عناوين الإعلانات ممكن تتكرر).
 final ValueNotifier<Set<int>> favoriteIds = ValueNotifier<Set<int>>(<int>{});
@@ -101,6 +102,47 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductPage(ad: ad)));
   }
 
+  Widget _favCard(Map x, double width) {
+    final id = (x['id'] as num).toInt();
+    final imgs = (x['images'] as List?) ?? const [];
+    final url = imgs.isEmpty
+        ? null
+        : live.client.listingImageUrl(id, (imgs.first as num).toInt());
+    return SizedBox(
+      height: 168,
+      child: Stack(children: [
+        PharmacyChip(
+          key: Key('fav_row_$id'),
+          width: width,
+          name: '${x['title']}',
+          addr: '',
+          open: false,
+          showStatus: false,
+          icon: Icons.sell_outlined,
+          imageUrl: url,
+          category: 'السوق',
+          meta: x['price'] == null ? null : '${x['price']} ج',
+          onTap: () => _open(x),
+        ),
+        Positioned(
+          top: 4,
+          left: 4,
+          child: Material(
+            color: Colors.white,
+            shape: const CircleBorder(),
+            child: IconButton(
+              key: Key('fav_rm_$id'),
+              tooltip: 'شيل من المفضلة',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _remove(x),
+              icon: const Icon(Icons.favorite, color: AppColors.red, size: 18),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
@@ -113,35 +155,17 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!, style: caption)),
           if (rows.isEmpty && _error == null)
             Padding(padding: const EdgeInsets.all(24), child: Center(child: Text('لا توجد إعلانات في المفضلة بعد', key: const Key('fav_empty'), style: caption))),
-          for (final x in rows)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: AppCard(
-                key: Key('fav_row_${(x as Map)['id']}'),
-                onTap: () => _open(x),
-                child: Row(children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: ((x['images'] as List?) ?? const []).isEmpty
-                        ? Container(width: 64, height: 64, color: AppColors.cream, child: const Icon(Icons.image_outlined, color: AppColors.muted))
-                        : Image.network(live.client.listingImageUrl((x['id'] as num).toInt(), (((x['images'] as List).first) as num).toInt()), width: 64, height: 64, fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(width: 64, height: 64, color: AppColors.cream, child: const Icon(Icons.image_outlined))),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${x['title']}', style: titleSm, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 2),
-                    Text(shareMoney(x['price'] as num?), style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
-                  ])),
-                  IconButton(
-                    key: Key('fav_rm_${x['id']}'),
-                    tooltip: 'شيل من المفضلة',
-                    onPressed: () => _remove(x),
-                    icon: const Icon(Icons.favorite, color: AppColors.red),
-                  ),
+          // نفس كارت/شبكة الرئيسية: غلاف مالي، اسم، والسعر في سطر تحت (مش صورة صغيرة).
+          if (rows.isNotEmpty)
+            LayoutBuilder(builder: (ctx, cs) {
+              final w = gridCardWidth(cs.maxWidth);
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: gridPad),
+                child: Wrap(spacing: gridGap, runSpacing: gridGap, children: [
+                  for (final x in rows) _favCard(x as Map, w),
                 ]),
-              ),
-            ),
+              );
+            }),
         ],
       ]),
     );
