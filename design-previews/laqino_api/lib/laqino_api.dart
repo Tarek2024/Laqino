@@ -170,6 +170,14 @@ class LaqinoApi {
     return r;
   }
   Future<Map> register(String phone, String name, String password) => _call('POST', '/register', {'phone': phone, 'name': name, 'password': password}).then((r) => r as Map);
+  // ---- WhatsApp verification + password reset (server.py: /verify/start, /verify/status, /password/reset)
+  /// purpose: 'register' | 'reset'. Returns {code, wa_number, wa_link, expires_in}.
+  Future<Map> verifyStart(String phone, String purpose) => _call('POST', '/verify/start', {'phone': phone, 'purpose': purpose}).then((r) => r as Map);
+  Future<bool> verifyStatus(String phone, String purpose) async => ((await _call('POST', '/verify/status', {'phone': phone, 'purpose': purpose})) as Map)['verified'] == true;
+  /// Self-service reset after WhatsApp proof (purpose 'reset' verified).
+  Future<void> resetPasswordWa(String phone, String newPassword) => _call('POST', '/password/reset', {'phone': phone, 'wa': true, 'new_password': newPassword});
+  /// Reset with the 8-digit one-time code issued by the admin.
+  Future<void> resetPasswordCode(String phone, String code, String newPassword) => _call('POST', '/password/reset', {'phone': phone, 'code': code, 'new_password': newPassword});
   Future<Map> me() => _call('GET', '/me').then((r) => r as Map);
   // ---- directory (server.py): public GET lists, contact needs login
   Future<List> doctors({String q = '', int? regionId}) async => (await _call('GET', '/doctors?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;

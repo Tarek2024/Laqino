@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../live.dart';
+import 'verify_phone.dart';
+import 'reset_password.dart';
 
 /// Screen 1 — Login / signup, rebuilt to the owner's reference:
 /// cream background, real logo lockup, navy-pill tabs, outlined fields
@@ -41,6 +43,26 @@ class _LoginScreenState extends State<LoginScreen> {
       showAppSnack(context, 'اكتب رقم الموبايل وكلمة المرور',
           icon: Icons.info_outline);
       return;
+    }
+    if (_isSignup) {
+      // main requires WhatsApp proof of the number before /register (403 otherwise)
+      final ph = _phone.text.trim();
+      if (!RegExp(r'^01[0125]\d{8}$').hasMatch(ph)) {
+        showAppSnack(context, 'رقم الهاتف غير صحيح', icon: Icons.info_outline);
+        return;
+      }
+      if (_pass.text.length < 8) {
+        showAppSnack(context, 'كلمة المرور 8 أحرف على الأقل',
+            icon: Icons.info_outline);
+        return;
+      }
+      final ok = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(
+              builder: (_) => Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: VerifyPhoneScreen(phone: ph, purpose: 'register'))));
+      if (ok != true || !mounted) return;
     }
     setState(() => _busy = true);
     final err = _isSignup
@@ -197,9 +219,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
-                    onPressed: () => showAppSnack(
-                        context, 'لاسترجاع كلمة المرور تواصل مع الإدارة لإصدار كود جديد',
-                        icon: Icons.lock_reset_outlined),
+                    onPressed: () => Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: ResetPasswordScreen(
+                                    initialPhone: _phone.text.trim())))),
                     style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 4)),
                     child: Text('نسيت كلمة المرور؟',

@@ -299,9 +299,52 @@ class Live extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- WhatsApp verification + password reset (same endpoints as the web)
+  Future<Map?> verifyStart(String phone, String purpose, void Function(String) onErr) async {
+    try {
+      final r = await client.verifyStart(phone.trim(), purpose);
+      if (!RegExp(r'^https://wa\.me/').hasMatch('${r['wa_link']}')) {
+        onErr('تعذّر تجهيز رابط واتساب');
+        return null;
+      }
+      return r;
+    } catch (e) {
+      onErr(_err(e));
+      return null;
+    }
+  }
+
+  /// null = request failed (keep polling), else verified or not.
+  Future<bool?> verifyStatus(String phone, String purpose) async {
+    try {
+      return await client.verifyStatus(phone.trim(), purpose);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Returns null on success, else an Arabic message.
+  Future<String?> resetPassword(String phone, String newPassword, {String? code}) async {
+    try {
+      if (code == null) {
+        await client.resetPasswordWa(phone.trim(), newPassword);
+      } else {
+        await client.resetPasswordCode(phone.trim(), code.trim(), newPassword);
+      }
+      return null;
+    } catch (e) {
+      return _err(e);
+    }
+  }
+
   Future<String?> register(String phone, String name, String password) async {
     try {
-      await client.register(phone.trim(), name.trim(), password);
+      try {
+        await client.register(phone.trim(), name.trim(), password);
+      } on api.ApiError catch (e) {
+        // same as the web: if the number is already registered (retry after verify), just log in
+        if (!RegExp('الرقم مسجّل بالفعل|الرقم مسجل بالفعل').hasMatch(e.message)) rethrow;
+      }
       return await login(phone, password);
     } catch (e) {
       return _err(e);
