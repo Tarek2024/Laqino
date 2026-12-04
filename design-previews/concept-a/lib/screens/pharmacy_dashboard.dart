@@ -3,6 +3,7 @@ import 'cart_panels.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'pharmacy_products_live.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
@@ -485,6 +486,12 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         Expanded(
                             child: _tabButton(
                                 4, 'السوق', Icons.swap_horiz)),
+                        if (_liveMode) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: _tabButton(
+                                  5, 'منتجاتي', Icons.inventory_outlined)),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -493,6 +500,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     if (_tab == 2) _rxTab(),
                     if (_tab == 3) _deliveriesTab(),
                     if (_tab == 4) _exchangeTab(),
+                    if (_tab == 5) const PharmacyProductsTab(),
                     const SizedBox(height: 32),
                   ],
                 ),

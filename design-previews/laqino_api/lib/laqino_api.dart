@@ -489,6 +489,23 @@ class LaqinoApi {
     return _call('GET', '/medical/pharmacies$qs').then((r) => r as List);
   }
 
+  // ---- الصيدلية صاحبة الحساب (main: products.py / product_orders.py)
+  Future<List> providerProducts() async => (await _call('GET', '/provider/products')) as List;
+  Future<Map> providerAddProduct({required String title, required double price, String brand = '', int? categoryId, List<int>? imageFileIds}) =>
+      _call('POST', '/provider/products', {
+        'title': title,
+        'price': price,
+        if (brand.isNotEmpty) 'brand': brand,
+        if (categoryId != null) 'category_id': categoryId,
+        if (imageFileIds != null && imageFileIds.isNotEmpty) 'image_file_ids': imageFileIds,
+      }).then((r) => r as Map);
+  Future<void> providerConfirmProduct(int id, {double? price, bool available = true}) =>
+      _call('POST', '/provider/products/$id/confirm', {if (price != null) 'price': price, 'available': available});
+  Future<void> providerDeleteProduct(int id) => _call('POST', '/provider/products/$id/delete', {});
+  Future<List> providerProductOrders() async => (await _call('GET', '/provider/product-orders')) as List;
+  Future<void> providerProductOrderAct(int id, String action, {String? reason}) =>
+      _call('POST', '/provider/product-orders/$id/$action', {if (reason != null && reason.isNotEmpty) 'reason': reason});
+
   // ---- الصيدلية للعميل (main: products.py / product_orders.py)
   /// صفحة صيدلية: بياناتها + عروضها المنشورة.
   Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async =>
