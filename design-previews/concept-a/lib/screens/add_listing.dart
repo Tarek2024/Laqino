@@ -508,7 +508,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
           maxLines: maxLines,
           keyboardType: keyboardType,
           decoration: InputDecoration(
-            hintText: hint,
+            hintText: tr(hint),
             hintStyle: t(14, color: AppColors.muted),
             filled: true,
             fillColor: Colors.white,

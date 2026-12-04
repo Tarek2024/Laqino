@@ -567,8 +567,8 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
         maxLength: maxLength,
         style: t(15, weight: FontWeight.w700),
         decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
+          labelText: tr(label),
+          hintText: hint == null ? null : tr(hint),
           counterText: '',
           prefixIcon:
               icon != null ? Icon(icon, color: AppColors.heading) : null,

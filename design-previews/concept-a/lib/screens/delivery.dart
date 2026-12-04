@@ -315,8 +315,8 @@ class _DeliveryPageState extends State<DeliveryPage> {
   InputDecoration _field(String label,
       {Widget? prefixIcon, String? hint}) {
     return InputDecoration(
-      labelText: label,
-      hintText: hint,
+      labelText: tr(label),
+      hintText: hint == null ? null : tr(hint),
       hintStyle: t(13, color: AppColors.muted),
       prefixIcon: prefixIcon,
       filled: true,

@@ -2212,7 +2212,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))]
           : null,
       decoration: InputDecoration(
-        hintText: hint,
+        hintText: tr(hint),
         hintStyle: caption,
         filled: true,
         fillColor: AppColors.bg,

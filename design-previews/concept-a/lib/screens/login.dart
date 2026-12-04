@@ -123,7 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
       {Widget? prefixIcon, Widget? prefix, Widget? suffixIcon}) {
     final navyBorder = BorderSide(color: AppColors.heading, width: 1.5);
     return InputDecoration(
-      labelText: label,
+      labelText: tr(label),
       labelStyle: t(14, weight: FontWeight.w600, color: AppColors.muted),
       floatingLabelBehavior: FloatingLabelBehavior.always,
       floatingLabelStyle:

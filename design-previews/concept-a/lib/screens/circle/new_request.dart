@@ -204,7 +204,7 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
       controller: ctl,
       maxLines: maxLines,
       decoration: InputDecoration(
-        hintText: hint,
+        hintText: tr(hint),
         hintStyle: t(14, color: AppColors.muted),
         filled: true,
         fillColor: Colors.white,
