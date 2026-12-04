@@ -35,6 +35,8 @@ class Live extends ChangeNotifier {
   bool pharmacyPending = false;
   bool canPharmacy = false;
   bool canShop = false;
+  // محل لسه تحت المراجعة: نعرض كارت «طلبك تحت المراجعة» بدل ما تبان فاضية.
+  bool shopPending = false;
   String baseUrl = api.kApiBase;
   static const _kUrl = 'api_base_override';
   static const _kTok = 'auth_token'; // جلسة محفوظة: تبقى بعد غلق التطبيق
@@ -95,16 +97,17 @@ class Live extends ChangeNotifier {
 
   /// Header text: full region path, or the previous static text
   /// while no region is saved yet.
-  String get regionDisplay => currentRegion?.path ?? 'القاهرة — مدينة نصر';
+  String get regionDisplay => currentRegion?.path ?? 'اختر منطقتك';
 
   /// City/center name for the delivery map fallback (regionCenterFor
   /// in data.dart). The path is «governorate — city — district», so
   /// the level-1 segment is parts[1]; a district resolves to its
-  /// parent city, a bare governorate to itself (then the map falls
-  /// back to its demo point). Default مدينة نصر when nothing saved.
+  /// parent city, a bare governorate to itself. Empty when nothing is
+  /// saved: the map then centres on the country, never on an invented
+  /// district.
   String get regionCenterName {
     final p = currentRegion?.path;
-    if (p == null || p.isEmpty) return 'مدينة نصر';
+    if (p == null || p.isEmpty) return '';
     final parts = p.split(' — ');
     return parts.length > 1 ? parts[1] : parts[0];
   }
@@ -299,30 +302,42 @@ class Live extends ChangeNotifier {
       // شاشات المندوب بتتفتح على «مندوب معتمد» من /courier/status (بالتوكن)،
       // مش على الدور. /push/state بيقرا endpoint الجهاز من البودي وبيرجّع
       // courier:false لأي طلب من غيره، فمايصحّش نبني عليه صلاحية.
-      canCourier = false;
-      courierPending = false;
+      // ملاحظة: مابنصفّرش الصلاحية قبل النداء. فشل الشبكة أو خطأ 5xx مش
+      // إجابة من السيرفر، فبنسيب آخر حالة معروفة زي ما هي؛ الرفض الحقيقي
+      // (4xx أو حالة غير approved) هو اللي بيقفل اللوحة.
       try {
         final cs = await client.courierStatus();
         canCourier = cs['status'] == 'approved';
         courierPending = cs['status'] == 'pending';
-      } on api.ApiError {
-        // 404 = مفيش طلب انضمام خالص، وأي خطأ تاني: الحساب مش مندوب معتمد.
+      } on api.ApiError catch (e) {
+        if (e.status >= 400 && e.status < 500) {
+          canCourier = false;
+          courierPending = false;
+        }
       } catch (_) {
-        // فشل الشبكة: نسيبها مقفولة — الأمان أهم من ظهور اللوحة.
+        // فشل الشبكة: آخر حالة معروفة تفضل زي ما هي.
       }
       // الصيدلية: /my/applications بيرجّع صف providers نفسه وحالته، فالدور
       // مش شرط — صيدلية معتمدة ممكن يكون دور حسابها مش medical_provider.
-      canPharmacy = false;
-      canShop = false;
-      pharmacyPending = false;
       try {
         final apps = await client.myApplications();
         canPharmacy = (apps['pharmacy'] as Map?)?['status'] == 'approved';
         pharmacyPending = (apps['pharmacy'] as Map?)?['status'] == 'pending';
+      } on api.ApiError catch (e) {
+        if (e.status >= 400 && e.status < 500) {
+          canPharmacy = false;
+          pharmacyPending = false;
+        }
       } catch (_) {}
       try {
         final shops = await client.ownerShops();
         canShop = shops.any((s) => s is Map && s['status'] == 'approved');
+        shopPending = shops.any((s) => s is Map && s['status'] == 'pending');
+      } on api.ApiError catch (e) {
+        if (e.status >= 400 && e.status < 500) {
+          canShop = false;
+          shopPending = false;
+        }
       } catch (_) {}
     } catch (_) {}
     Push.register(client); // لا ننتظره: فشله ما يعطّلش الدخول — ويحاول تاني لو فشل قبل كده
@@ -505,6 +520,7 @@ class Live extends ChangeNotifier {
     canPharmacy = false;
     pharmacyPending = false;
     canShop = false;
+    shopPending = false;
     communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.
     currentRegion = null;

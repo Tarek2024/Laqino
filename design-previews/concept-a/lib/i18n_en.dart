@@ -2033,4 +2033,7 @@ const Map<String, String> enStrings = {
   'تفاصيل إضافية (اختياري)': 'Extra details (optional)',
   'قديم، اطلب تأكيدًا من الصيدلية': 'Old, ask the pharmacy to confirm',
   'سلة الروشتات مقفولة على السيرفر دلوقتي، فمفيش إضافة للسلة. تقدر تطلب توصيل من الصيدلية على طول من تحت.': 'The prescription cart is closed on the server right now, so nothing can be added. You can still ask the pharmacy to deliver below.',
+  'اختر منطقتك': 'Choose your region',
+  'طلب المحل وصل للإدارة — لوحة المحل بتتفتح بعد الاعتماد.': 'Your shop application reached the admin. The shop dashboard opens after approval.',
+  'مفيش عنوان محفوظ — هتحدده وقت الطلب': 'No saved address. You set it when you order',
 };

@@ -261,7 +261,8 @@ class _ProfileTabState extends State<ProfileTab> {
         ],
         // طلب انضمام لسه تحت المراجعة: بدل ما «حسابي» تبان فاضية بلا أي لوحة،
         // بنقول صريح إن الطلب وصل وأن اللوحة بتتفتح بعد الاعتماد.
-        if (live.active && (live.courierPending || live.pharmacyPending)) ...[
+        if (live.active &&
+            (live.courierPending || live.pharmacyPending || live.shopPending)) ...[
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -279,6 +280,10 @@ class _ProfileTabState extends State<ProfileTab> {
                     if (live.pharmacyPending) ...[
                       const SizedBox(height: 2),
                       Text('طلب الصيدلية وصل للإدارة — لوحة الصيدلية بتتفتح بعد الاعتماد.', style: caption),
+                    ],
+                    if (live.shopPending) ...[
+                      const SizedBox(height: 2),
+                      Text('طلب المحل وصل للإدارة — لوحة المحل بتتفتح بعد الاعتماد.', style: caption),
                     ],
                   ]),
                 ),

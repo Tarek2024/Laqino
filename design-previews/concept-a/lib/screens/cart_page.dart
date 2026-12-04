@@ -139,7 +139,7 @@ class _CartPageState extends State<CartPage> {
             children: [
               PageHeader(
                   title: 'السلة',
-                  subtitle: trArgs('رحلة متعددة المحلات • {0}', [DemoOrder.deliveryArea])),
+                  subtitle: 'رحلة متعددة المحلات'),
               Expanded(
                 child: cart.lines.isEmpty
                     ? _emptyState()
@@ -443,7 +443,7 @@ class _CartPageState extends State<CartPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('التوصيل إلى', style: caption),
-                Text(DemoOrder.deliveryAddress, style: bodyBold),
+                Text('مفيش عنوان محفوظ — هتحدده وقت الطلب', style: bodyBold),
               ],
             ),
           ),
