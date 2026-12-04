@@ -1679,6 +1679,8 @@ const Map<String, String> enStrings = {
   'لو مفيش مندوب قبل خلال {0} دقايق تقدر تعيد البحث أو تلغي': 'If no courier accepts within {0} minutes, you can search again or cancel.',
   'لوحاتك': 'Your dashboards',
   'لوحة الدليفري': 'Delivery dashboard',
+  'الحساب ده مش مسجل كمندوب': 'This account is not registered as a courier',
+  'سجّل كمندوب': 'Register as a courier',
   'لوحة الصيدلية': 'Pharmacy dashboard',
   'لوحة المحل': 'Shop dashboard',
   'ليه بنطلب التحقق؟': 'Why do we ask for verification?',

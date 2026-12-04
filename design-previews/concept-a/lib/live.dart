@@ -31,6 +31,8 @@ class Live extends ChangeNotifier {
   bool canCourier = false;
   // طلب مندوب لسه تحت المراجعة (من /api/courier/status بالتوكن).
   bool courierPending = false;
+  /// حساب مندوب: معتمد من /courier/status أو دوره في /me = courier. أي واجهة/إشعار خاص بالمندوبين لازم يعدّي من هنا.
+  bool get isCourierAccount => canCourier || userRole == 'courier';
   // طلب صيدلية لسه تحت المراجعة (من /my/applications).
   bool pharmacyPending = false;
   bool canPharmacy = false;

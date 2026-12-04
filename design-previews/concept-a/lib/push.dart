@@ -66,6 +66,10 @@ class Push {
         nav.push(MaterialPageRoute(builder: (_) => screen));
     switch (kind) {
       case 'order':
+        if (!showsToCurrentAccount(data)) {
+          push(const NotificationsScreen());
+          break;
+        }
         // طلب جديد للمندوب → لوحة المندوب على تاب «متاح».
         // طلبات السلة (oid_kind=cart) أرقامها في مساحة تانية عن طلبات
         // التوصيل، فمنبرزشش رقم ممكن يطابق طلب تاني — بنفتح اللوحة بس.
@@ -150,6 +154,12 @@ class Push {
         data: m.data,
       );
 
+  /// نوع «order» = طلب توصيل جديد لمندوب: لحساب المندوب فقط (live.isCourierAccount من /me + /courier/status).
+  static bool showsToCurrentAccount(Map<String, dynamic> data) {
+    if ('${data['kind'] ?? ''}' == 'order' && live.active && !live.isCourierAccount) return false;
+    return true;
+  }
+
   /// بانر الإشعار جوّه التطبيق (منفصل عن [_showForeground] عشان يتختبر).
   static void showBanner({
     required String title,
@@ -158,6 +168,8 @@ class Push {
   }) {
     final messenger = messengerKey.currentState;
     if (messenger == null) return;
+    // إشعارات المندوبين (طلب توصيل جديد) ما تظهرش لحساب مش مندوب حتى لو وصلت (الفلتر هنا كمان مش بس السيرفر).
+    if (!showsToCurrentAccount(data)) return;
     // إنجليزي: نص الإشعار بيتترجم من kind، والعربي بيفضل نص السيرفر.
     final kindTitle = notifKindText('${data['kind'] ?? ''}');
     final showTitle = kindTitle.isNotEmpty ? kindTitle : title;

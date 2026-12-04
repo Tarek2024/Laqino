@@ -10,6 +10,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'cart_panels.dart';
+import 'join.dart' show CourierApplyPage;
 import 'tracking.dart';
 
 /// لوحة الدليفري — شاشة المندوب (تجريبي بالكامل).
@@ -82,6 +83,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   // ?demo= preview link) Mohamed's demo data stays, with an honest note
   // saying why. No server code changed; the demo path is untouched.
   bool _liveMode = false;
+  /// السيرفر قال إن الحساب مش مندوب معتمد (404/403 أو حالة غير approved): اللوحة كلها تتبدّل بشاشة «سجّل كمندوب».
+  bool _notCourier = false;
+  bool _approvedByServer = false;
   Map? _status; // /courier/status
   List _liveAvailable = const [];
   List _liveOrders = const [];
@@ -127,12 +131,16 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         final st = await live.client.courierStatus();
         final role = '${st['status'] ?? ''}';
         if (role != 'approved') {
+          _notCourier = true;
           _status = st;
           _liveMode = false;
           _liveNote = role == 'pending'
               ? 'حساب المندوب قيد المراجعة — اللوحة بتتفتح بعد الاعتماد.'
               : trArgs('حساب المندوب {0} — مفيش بيانات للعرض.', [role]);
         } else {
+          _notCourier = false;
+          _approvedByServer = true;
+          live.canCourier = true;
           // كل نداء لوحده: فشل المحفظة أو الإحصائيات ما يشيلش لوحة الطلبات
           // (كان Future.wait بيرجّع اللوحة كلها لديمو لو أي نداء واحد فشل).
           Future<Object?> safe(Future<Object?> Function() f, Object? fallback, String label) async {
@@ -179,6 +187,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       } on api.ApiError catch (e) {
         if (!mounted) return;
         if (e.status == 404 || e.status == 403) {
+          _notCourier = true;
           _liveMode = false;
           _liveNote = 'الحساب ده مش مسجل كمندوب — مفيش بيانات للعرض.';
           setState(() {
@@ -537,8 +546,47 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     }).toList();
   }
 
+  /// حساب مش مندوب: شاشة واحدة نظيفة، من غير سويتش توفر ولا محفظة ولا إحصائيات.
+  bool get _showGate =>
+      live.active && !_approvedByServer && (_notCourier || (!live.isCourierAccount && !_loading));
+
+  Widget _notCourierView() {
+    final pending = live.courierPending || '${_status?['status'] ?? ''}' == 'pending';
+    return AppDirectionality(
+        child: PageScaffold(
+            child: ListView(padding: EdgeInsets.zero, children: [
+      PageHeader(title: 'لوحة الدليفري', subtitle: '', action: null),
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: AppCard(
+          child: Column(children: [
+            Icon(Icons.delivery_dining_outlined, color: AppColors.muted, size: 44),
+            const SizedBox(height: 10),
+            Text('الحساب ده مش مسجل كمندوب', key: const Key('not_courier_title'), style: titleSm),
+            const SizedBox(height: 14),
+            if (pending)
+              Text('طلبك تحت المراجعة', key: const Key('not_courier_pending'), style: bodyBold)
+            else
+              SizedBox(
+                height: 48,
+                width: double.infinity,
+                child: FilledButton(
+                  key: const Key('not_courier_apply'),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CourierApplyPage())),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.orange, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  child: Text('سجّل كمندوب', style: t(14, weight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    ])));
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_showGate) return _notCourierView();
     return AppDirectionality(child: PageScaffold(
         child: RefreshIndicator(
           onRefresh: _refreshLive,
