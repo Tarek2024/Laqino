@@ -372,6 +372,7 @@ class LaqinoApi {
     double? dropoffLng,
     String vehicleType = 'motorcycle',
     required String requestKey,
+    bool confirmMismatch = false,
   }) async =>
       (await _call('POST', '/delivery/orders', {
         'region_id': regionId,
@@ -382,10 +383,15 @@ class LaqinoApi {
         'request_key': requestKey,
         if (offerFee != null) 'offer_fee': offerFee,
         if (dropoffLat != null && dropoffLng != null) ...{'dropoff_lat': dropoffLat, 'dropoff_lng': dropoffLng},
-        'confirm_region_mismatch': true,
+        if (confirmMismatch) 'confirm_region_mismatch': true,
       })) as Map;
   Future<List> deliveryOrders() async => (await _call('GET', '/delivery/orders')) as List;
   Future<void> cancelDeliveryOrder(int id) => _call('POST', '/delivery/orders/$id/cancel', {});
+  Future<void> confirmDeliveryOrder(int id) => _call('POST', '/delivery/orders/$id/confirm', {});
+  Future<void> disputeDeliveryOrder(int id, String reason) => _call('POST', '/delivery/orders/$id/dispute', {'reason': reason});
+  /// ملف مندوب عام للعميل (نفس بيانات ملف الويب في main):
+  /// {id,name,has_photo,available,member_since,rating_avg,rating_count,completed,completion_rate,comments[]}
+  Future<Map> courierPublicProfile(int id) => _call('GET', '/couriers/$id/profile').then((r) => r as Map);
   Future<void> approveDeliveryFare(int id) => _call('POST', '/delivery/orders/$id/fare/approve', {});
   Future<void> rejectDeliveryFare(int id) => _call('POST', '/delivery/orders/$id/fare/reject', {});
   /// موقع المندوب لطلب توصيل (إضافة جديدة): {lat,lng,updated_at} أو lat=null لو مفيش موقع حديث.

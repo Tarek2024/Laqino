@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
+import 'package:url_launcher/url_launcher.dart';
+import 'dart:convert' as convert;
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
@@ -30,7 +32,7 @@ const deliveryStatusAr = {
   'disputed': 'فيه شكوى',
 };
 
-class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> with WidgetsBindingObserver {
+class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final _map = MapController();
   bool _mapReady = false;
   Map? _o;
@@ -38,10 +40,16 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   String? _err;
   Timer? _timer;
   bool _busy = false;
+  int _stars = 5;
+  final _rateComment = TextEditingController();
+  // يتعمل في initState مش lazy: لو اتحذفت الصفحة قبل أول searching view،
+  // إنشاء الكنترولر جوه dispose بيكسر (ticker على شجرة غير نشطة).
+  late final AnimationController _pulse;
 
   @override
   void initState() {
     super.initState();
+    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))..repeat();
     WidgetsBinding.instance.addObserver(this);
     _refresh();
     _startTimer();
@@ -67,6 +75,8 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _pulse.dispose();
+    _rateComment.dispose();
     super.dispose();
   }
 
@@ -113,12 +123,260 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     _refresh();
   }
 
+  /// تنسيق وقت زي tm() في main.
+  static String _fmtTs(int ts) {
+    final d = DateTime.fromMillisecondsSinceEpoch(ts * 1000);
+    final h = d.hour > 12 ? d.hour - 12 : (d.hour == 0 ? 12 : d.hour);
+    final ap = d.hour >= 12 ? 'م' : 'ص';
+    return '${d.day}/${d.month}/${d.year} — $h:${d.minute.toString().padLeft(2, '0')} $ap';
+  }
+
+  /// بطاقة طلب المحل/الصيدلية — نفس بيانات shopTrk/shopBill في main:
+  /// مراحل تجهيز المحل فوق، وبنود الفاتورة وإجماليها وملاحظة المحل تحت.
+  Widget _shopCard(Map o) {
+    final st = '${o['status']}';
+    final ss = '${o['shop_status'] ?? 'new'}';
+    final pk = const {'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation', 'completed'}.contains(st);
+    final hc = const {'heading_customer', 'arrived', 'awaiting_confirmation', 'completed'}.contains(st);
+    final dn = const {'awaiting_confirmation', 'completed'}.contains(st);
+    final f = [true, ss != 'new', ss == 'ready' || pk, pk, hc, dn];
+    var cur = 0;
+    for (var i = 0; i < f.length; i++) { if (f[i]) cur = i; }
+    final pharmacy = o['place_kind'] == 'pharmacy';
+    final steps = pharmacy
+        ? const ['تم إرسال الطلب', 'الصيدلية قبلت الطلب', 'جاهز للاستلام من الصيدلية', 'المندوب استلم طلبك', 'المندوب في الطريق إليك', 'تم التسليم']
+        : const ['تم إرسال الطلب', 'المحل قبل الطلب', 'جاهز للاستلام من المحل', 'المندوب استلم طلبك', 'المندوب في الطريق إليك', 'تم التسليم'];
+    List items = const [];
+    try {
+      final raw = o['items_json'];
+      if (raw is String && raw.isNotEmpty) items = convert.jsonDecode(raw) as List;
+    } catch (_) {}
+    String money(num v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(2);
+    return AppCard(
+      key: const Key('shop_card'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (o['shop_name'] != null) Text('طلبك من ${o['shop_name']}', key: const Key('shop_name'), style: titleSm),
+        const SizedBox(height: 8),
+        for (var i = 0; i < steps.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(children: [
+              Icon(i < cur || (i == cur && i == 5) ? Icons.check_circle : (i == cur ? Icons.radio_button_checked : Icons.radio_button_off),
+                  size: 16, color: i <= cur ? AppColors.orange : AppColors.muted),
+              const SizedBox(width: 6),
+              Text(steps[i], style: t(12, weight: i == cur ? FontWeight.w800 : FontWeight.w500, color: i <= cur ? AppColors.navy : AppColors.muted)),
+            ]),
+          ),
+        if (items.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final it in items)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1),
+              child: Row(children: [
+                Expanded(child: Text('${it['qty']}× ${it['name']}${it['price'] != null ? ' (${money((it['price'] as num))} ج للواحد)' : ''}', style: body)),
+                if (it['line_total'] != null) Text('${money((it['line_total'] as num))} ج', style: body),
+              ]),
+            ),
+        ],
+        if (o['items_total'] != null) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(child: Text('ثمن الأصناف', style: titleSm)),
+            Text('${money((o['items_total'] as num))} ج', key: const Key('shop_items_total'), style: titleSm),
+          ]),
+        ],
+        if (o['shop_note'] != null && '${o['shop_note']}'.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text('ملاحظة: ${o['shop_note']}', style: caption),
+        ],
+      ]),
+    );
+  }
+
+  /// «لم أستلم / اعتراض» — نفس مسار main: سبب إجباري (٣ أحرف على الأقل).
+  Future<void> _dispute() async {
+    final ctrl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('اعتراض على التسليم'),
+        content: TextField(
+          key: const Key('dispute_reason'),
+          controller: ctrl,
+          maxLength: 500,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: 'ما سبب الاعتراض؟'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('رجوع')),
+          TextButton(
+            key: const Key('dispute_send'),
+            onPressed: () { final r = ctrl.text.trim(); if (r.length >= 3) Navigator.pop(c, r); },
+            child: const Text('ابعت الاعتراض'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (reason == null || !mounted) return;
+    await _do(() => live.client.disputeDeliveryOrder(widget.orderId, reason));
+  }
+
+  /// ملف المندوب للعميل — نفس بيانات ملف الويب في main (تقييم + سجل + تعليقات).
+  Future<void> _showCourierProfile(int cid) async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false, initialChildSize: 0.55, maxChildSize: 0.9,
+        builder: (c, sc) => FutureBuilder<Map>(
+          future: live.client.courierPublicProfile(cid),
+          builder: (c, snap) {
+            if (!snap.hasData) {
+              return const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()));
+            }
+            final p = snap.data!;
+            final avg = (p['rating_avg'] as num?)?.toDouble();
+            final cnt = (p['rating_count'] as num?)?.toInt() ?? 0;
+            final done = (p['completed'] as num?)?.toInt() ?? 0;
+            final rate = (p['completion_rate'] as num?)?.toDouble();
+            final since = (p['member_since'] as num?)?.toInt();
+            final comments = (p['comments'] as List?) ?? const [];
+            String sinceTxt = '';
+            if (since != null) {
+              final d = DateTime.fromMillisecondsSinceEpoch(since * 1000);
+              sinceTxt = '${d.year}/${d.month.toString().padLeft(2, '0')}';
+            }
+            return ListView(controller: sc, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+              Row(children: [
+                CircleAvatar(radius: 26, backgroundColor: AppColors.cream, child: Text('${p['name'] ?? ''}'.isEmpty ? '؟' : '${p['name']}'.trim()[0], style: t(20, weight: FontWeight.w800, color: AppColors.orange))),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${p['name'] ?? 'المندوب'}', key: const Key('courier_profile_name'), style: titleMd),
+                  if (p['available'] == true) Text('● متاح دلوقتي', style: t(12, weight: FontWeight.w700, color: AppColors.orange)),
+                ])),
+              ]),
+              const SizedBox(height: 16),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                _statChip(key: const Key('courier_rating'), icon: Icons.star, label: avg != null ? '${avg.toStringAsFixed(1)} ($cnt تقييم)' : 'لسه مفيش تقييمات'),
+                _statChip(icon: Icons.check_circle_outline, label: '$done مشوار مكتمل'),
+                if (rate != null) _statChip(icon: Icons.verified_outlined, label: 'نسبة الإتمام ${(rate * 100).round()}%'),
+                if (sinceTxt.isNotEmpty) _statChip(icon: Icons.calendar_month_outlined, label: 'معانا من $sinceTxt'),
+              ]),
+              const SizedBox(height: 16),
+              Text('تعليقات العملاء', style: t(13, weight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              if (comments.isEmpty) Text('لسه مفيش تعليقات مكتوبة.', style: caption),
+              for (final cm in comments.take(30))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      for (var i = 1; i <= 5; i++)
+                        Icon(i <= ((cm['stars'] as num?)?.toInt() ?? 0) ? Icons.star : Icons.star_border, size: 16, color: AppColors.orange),
+                      const SizedBox(width: 6),
+                      Text('${cm['customer'] ?? 'عميل'}', style: caption),
+                    ]),
+                    const SizedBox(height: 4),
+                    Text('${cm['comment'] ?? ''}', style: body),
+                  ])),
+                ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _statChip({Key? key, required IconData icon, required String label}) => Container(
+    key: key,
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(color: AppColors.cream, borderRadius: BorderRadius.circular(16)),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 16, color: AppColors.orange),
+      const SizedBox(width: 4),
+      Text(label, style: t(12, weight: FontWeight.w700)),
+    ]),
+  );
+
+  /// صفحة كاملة بأنيميشن بحث طالما الطلب في حالة searching: دوائر نابضة
+  /// حوالين أيقونة المندوب + الوقت اللي عدّى + أزرار إعادة البحث والإلغاء.
+  Widget _searchingView(Map o) {
+    final started = (o['search_started_at'] as num?)?.toInt() ?? (o['created_at'] as num?)?.toInt() ?? 0;
+    final win = (o['search_window'] as num?)?.toInt() ?? 300;
+    final elapsed = DateTime.now().millisecondsSinceEpoch ~/ 1000 - started;
+    final mm = (elapsed ~/ 60).toString().padLeft(2, '0');
+    final ss = (elapsed % 60).toString().padLeft(2, '0');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(children: [
+        const SizedBox(height: 40),
+        SizedBox(
+          width: 220, height: 220,
+          child: AnimatedBuilder(
+            animation: _pulse,
+            builder: (context, _) {
+              return Stack(alignment: Alignment.center, children: [
+                for (var i = 0; i < 3; i++)
+                  () {
+                    final t = (_pulse.value + i / 3) % 1.0;
+                    return Container(
+                      width: 90 + t * 130,
+                      height: 90 + t * 130,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.orange.withValues(alpha: (1 - t) * 0.55), width: 2),
+                      ),
+                    );
+                  }(),
+                Container(
+                  width: 84, height: 84,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.cream),
+                  child: const Icon(Icons.two_wheeler, color: AppColors.orange, size: 44),
+                ),
+              ]);
+            },
+          ),
+        ),
+        const SizedBox(height: 28),
+        Text('بندوّر على مندوب', key: const Key('delivery_status'), style: titleMd),
+        const SizedBox(height: 8),
+        Text('بنبعت طلبك للمناديب القريبة منك — أول ما حد يقبل هيوصلك إشعار', style: t(13, color: AppColors.muted), textAlign: TextAlign.center),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(color: AppColors.cream, borderRadius: BorderRadius.circular(20)),
+          child: Text('بنبحث منذ $mm:$ss', style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
+        ),
+        const SizedBox(height: 10),
+        if (o['offer_fee'] != null) ...[
+          Text('أجرتك المقترحة: ${o['offer_fee']} ج — بانتظار مندوب يقبلها أو يعدّلها', style: t(12, weight: FontWeight.w700), textAlign: TextAlign.center),
+          const SizedBox(height: 6),
+        ],
+        Text('لو مفيش مندوب قبل خلال ${win ~/ 60} دقايق تقدر تعيد البحث أو تلغي', style: t(12, color: AppColors.muted), textAlign: TextAlign.center),
+        const SizedBox(height: 28),
+        OrangeButton(label: 'ابحث عن مندوب تاني', icon: Icons.refresh, onTap: _busy ? null : () => _do(() => live.client.retryDeliverySearch(widget.orderId))),
+        const SizedBox(height: 10),
+        TonalButton(label: 'إلغاء الطلب', icon: Icons.cancel_outlined, onTap: _busy ? null : () async { if (await _confirm('تلغي الطلب؟')) await _do(() => live.client.cancelDeliveryOrder(widget.orderId)); }),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final o = _o;
     final st = '${o?['status'] ?? ''}';
     final lat = (_loc?['lat'] as num?)?.toDouble();
     final lng = (_loc?['lng'] as num?)?.toDouble();
+    if (o != null && st == 'searching') {
+      return PageScaffold(
+        child: ListView(padding: EdgeInsets.zero, children: [
+          const PageHeader(title: 'تتبع المشوار', subtitle: 'مشوار دليفري'),
+          _searchingView(o),
+        ]),
+      );
+    }
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
         const PageHeader(title: 'تتبع المشوار', subtitle: 'مشوار دليفري'),
@@ -132,10 +390,47 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(deliveryStatusAr[st] ?? st, key: const Key('delivery_status'), style: titleMd),
                   const SizedBox(height: 8),
-                  Text('من: ${o['pickup_text']}', style: body),
-                  Text('إلى: ${o['dropoff_text']}', style: body),
-                  if (o['courier_name'] != null) ...[const SizedBox(height: 6), Text('المندوب: ${o['courier_name']}', style: titleSm)],
+                  if (o['courier_name'] != null) ...[
+                    const SizedBox(height: 6),
+                    if (o['courier_id'] != null)
+                      InkWell(
+                        key: const Key('courier_profile_link'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _showCourierProfile((o['courier_id'] as num).toInt()),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Flexible(child: Text('المندوب: ${o['courier_name']}', style: titleSm)),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.chevron_left, size: 18, color: AppColors.orange),
+                            Text('دوس لعرض التقييمات', style: t(11, weight: FontWeight.w700, color: AppColors.orange)),
+                          ]),
+                        ),
+                      )
+                    else
+                      Text('المندوب: ${o['courier_name']}', style: titleSm),
+                  ],
                   if (o['fee'] != null) ...[const SizedBox(height: 6), Text(o['fare_status'] == 'proposed' ? 'الأجرة المقترحة: ${o['fee']} ج (لسه محتاجة موافقتك)' : 'الأجرة: ${o['fee']} ج', key: const Key('delivery_fee'), style: titleSm)],
+                  if (st == 'assigned' && o['fare_status'] == 'draft') ...[
+                    const SizedBox(height: 6),
+                    Text('تم قبول طلبك، والمندوب يحدد الأجرة الآن.', key: const Key('fare_draft_note'), style: t(12, color: AppColors.muted)),
+                  ],
+                  if (o['courier_phone'] != null) ...[
+                    const SizedBox(height: 6),
+                    InkWell(
+                      key: const Key('courier_phone_link'),
+                      onTap: () => launchUrl(Uri.parse('tel:${o['courier_phone']}')),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.phone, size: 16, color: AppColors.orange),
+                        const SizedBox(width: 4),
+                        Text('${o['courier_phone']}', style: t(13, weight: FontWeight.w700, color: AppColors.orange)),
+                      ]),
+                    ),
+                  ],
+                  if (o['created_at'] != null) ...[
+                    const SizedBox(height: 6),
+                    Text('وقت الطلب: ${_fmtTs((o['created_at'] as num).toInt())}', style: caption),
+                  ],
                   if (o['delivery_code'] != null && const {'assigned', 'heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation'}.contains(st)) ...[
                     const SizedBox(height: 6),
                     Text('كود التسليم: ${o['delivery_code']}', key: const Key('delivery_code'), style: titleSm),
@@ -143,6 +438,10 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                 ]),
               ),
               const SizedBox(height: 12),
+              if (o['shop_status'] != null || o['items_json'] != null) ...[
+                _shopCard(o),
+                const SizedBox(height: 12),
+              ],
               if (lat != null && lng != null)
                 SizedBox(
                   height: 220,
@@ -177,18 +476,34 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                 TonalButton(label: 'ابحث عن مندوب تاني', icon: Icons.refresh, onTap: _busy ? null : () => _do(() => live.client.retryDeliverySearch(widget.orderId))),
                 const SizedBox(height: 8),
               ],
-              if (st == 'completed') ...[
+              // السيرفر بيرجع rated كـ 0/1 مش boolean.
+              if (st == 'completed' && (o['rated'] == null || o['rated'] == false || o['rated'] == 0)) ...[
                 Text('قيّم المندوب', style: t(13, weight: FontWeight.w800)),
                 Row(children: [
                   for (var i = 1; i <= 5; i++)
                     IconButton(
                       key: Key('rate_$i'),
-                      icon: const Icon(Icons.star_border, color: AppColors.orange),
-                      onPressed: _busy ? null : () => _do(() => live.client.rateDeliveryOrder(widget.orderId, i)),
+                      icon: Icon(i <= _stars ? Icons.star : Icons.star_border, color: AppColors.orange),
+                      onPressed: _busy ? null : () => setState(() => _stars = i),
                     ),
                 ]),
+                TextField(
+                  key: const Key('rate_comment'),
+                  controller: _rateComment,
+                  maxLength: 300,
+                  decoration: const InputDecoration(hintText: 'اكتب تعليقك عن المندوب (اختياري)'),
+                ),
+                const SizedBox(height: 8),
+                OrangeButton(key: const Key('rate_submit'), label: 'قيّم المندوب', onTap: _busy ? null : () => _do(() => live.client.rateDeliveryOrder(widget.orderId, _stars, comment: _rateComment.text.trim()))),
+                const SizedBox(height: 8),
               ],
-              if (const {'searching', 'assigned'}.contains(st))
+              if (st == 'awaiting_confirmation') ...[
+                OrangeButton(label: 'تأكيد الاستلام', icon: Icons.check_circle_outline, onTap: _busy ? null : () async { if (await _confirm('استلمت الطلب من المندوب؟')) await _do(() => live.client.confirmDeliveryOrder(widget.orderId)); }),
+                const SizedBox(height: 8),
+                TonalButton(label: 'لم أستلم / اعتراض', icon: Icons.report_outlined, onTap: _busy ? null : _dispute),
+                const SizedBox(height: 8),
+              ],
+              if (const {'searching', 'assigned', 'heading_pickup'}.contains(st))
                 TonalButton(label: 'إلغاء الطلب', icon: Icons.cancel_outlined, onTap: _busy ? null : () async { if (await _confirm('تلغي الطلب؟')) await _do(() => live.client.cancelDeliveryOrder(widget.orderId)); }),
             ],
           ]),

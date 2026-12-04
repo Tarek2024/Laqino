@@ -1,0 +1,169 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../live.dart';
+import '../page.dart';
+import '../theme.dart';
+import 'delivery_live.dart';
+
+/// طلباتي — قائمة طلبات الدليفري بتاعة العميل (نشطة وسابقة).
+/// الطلب النشط يفضل ظاهر هنا ويوصّل لصفحة التتبع في أي وقت.
+class MyDeliveryOrdersPage extends StatefulWidget {
+  const MyDeliveryOrdersPage({super.key});
+  @override
+  State<MyDeliveryOrdersPage> createState() => _MyDeliveryOrdersPageState();
+}
+
+class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
+  List<Map> _orders = [];
+  String? _err;
+  bool _loading = true;
+  Timer? _timer;
+
+  static const _active = {
+    'searching',
+    'assigned',
+    'heading_pickup',
+    'picked_up',
+    'heading_customer',
+    'arrived',
+    'awaiting_confirmation',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    // زي main: القايمة بتتحدث تلقائيًا كل 4 ثواني طالما الصفحة مفتوحة.
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _load(silent: true));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    try {
+      final rows = (await live.client.deliveryOrders()).cast<Map>();
+      if (mounted) {
+        setState(() {
+          _orders = rows;
+          _loading = false;
+          _err = null;
+        });
+      }
+    } catch (e) {
+      // التحديث الصامت ما يمسحش القايمة المعروضة ولا يطلع خطأ كل مرة.
+      if (mounted && !silent) {
+        setState(() {
+          _loading = false;
+          _err = e is api.ApiError ? e.message : 'اتأكد من الاتصال';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = [for (final o in _orders) if (_active.contains('${o['status']}')) o];
+    final past = [for (final o in _orders) if (!_active.contains('${o['status']}')) o];
+    return PageScaffold(
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(padding: EdgeInsets.zero, children: [
+          PageHeader(title: 'طلباتي', subtitle: 'طلبات الدليفري بتاعتك'),
+          if (active.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Row(children: [
+                Container(
+                  key: const Key('orders_live_badge'),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: AppColors.cream, borderRadius: BorderRadius.circular(14)),
+                  child: Text('● مباشر', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+                ),
+              ]),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (_loading) const Center(child: CircularProgressIndicator()),
+              if (_err != null) ...[
+                Text(_err!, style: t(13, color: AppColors.muted)),
+                const SizedBox(height: 8),
+                TonalButton(label: 'حاول تاني', icon: Icons.refresh, onTap: () { setState(() { _loading = true; _err = null; }); _load(); }),
+              ],
+              if (!_loading && _err == null && _orders.isEmpty)
+                AppCard(
+                  child: Column(children: [
+                    const Icon(Icons.delivery_dining_outlined, size: 40, color: AppColors.muted),
+                    const SizedBox(height: 8),
+                    Text('لسه مفيش طلبات', style: titleSm),
+                    const SizedBox(height: 4),
+                    Text('أول ما تطلب دليفري هيظهر هنا.', style: caption, textAlign: TextAlign.center),
+                  ]),
+                ),
+              if (active.isNotEmpty) ...[
+                const SectionHeader(title: 'طلب جاري'),
+                const SizedBox(height: 8),
+                for (final o in active) _orderCard(o, isActive: true),
+                const SizedBox(height: 16),
+              ],
+              if (past.isNotEmpty) ...[
+                const SectionHeader(title: 'طلبات سابقة'),
+                const SizedBox(height: 8),
+                for (final o in past) _orderCard(o),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _orderCard(Map o, {bool isActive = false}) {
+    final st = '${o['status'] ?? ''}';
+    final id = (o['id'] as num?)?.toInt() ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => DeliveryLiveTrackingPage(orderId: id)))
+            .then((_) => _load()),
+        child: AppCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text('طلب توصيل #$id', style: titleSm)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isActive ? AppColors.cream : AppColors.bg,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(deliveryStatusAr[st] ?? st,
+                    style: t(12, weight: FontWeight.w800, color: isActive ? AppColors.orange : AppColors.muted)),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text('من: ${o['pickup_text']}', style: body),
+            Text('إلى: ${o['dropoff_text']}', style: body),
+            if (o['courier_name'] != null) ...[
+              const SizedBox(height: 4),
+              Text('المندوب: ${o['courier_name']}', style: caption),
+            ],
+            if (isActive) ...[
+              const SizedBox(height: 8),
+              Row(children: [
+                const Icon(Icons.chevron_left, size: 18, color: AppColors.orange),
+                Text('دوس للمتابعة المباشرة', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+              ]),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}

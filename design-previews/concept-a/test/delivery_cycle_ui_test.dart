@@ -1,0 +1,266 @@
+// Connected UI verification for the delivery cycle ported from main.
+// Needs a LOCAL backend: API_URL=http://127.0.0.1:8099 flutter test --update-goldens test/delivery_cycle_ui_test.dart
+// Self-seeding: registers a fresh customer + courier, approves the courier, and
+// drives a real order to awaiting_confirmation before the UI checks.
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/live.dart';
+import 'package:concept_a/screens/delivery.dart';
+import 'package:concept_a/screens/delivery_live.dart';
+import 'package:concept_a/screens/my_delivery_orders.dart';
+
+Widget wrap(Widget w) => MaterialApp(key: UniqueKey(), theme: ThemeData(fontFamily: 'Cairo'), home: Directionality(textDirection: TextDirection.rtl, child: w));
+
+Future<void> settle(WidgetTester t) async {
+  for (var i = 0; i < 8; i++) {
+    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 250)));
+    await t.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// يقدّم وقت الاختبار فوق فترة الاستعلام (5ث/4ث) عشان الصفحة تعمل refresh فعلي.
+Future<void> settleLong(WidgetTester t) async {
+  for (var i = 0; i < 4; i++) {
+    await t.pump(const Duration(seconds: 6));
+    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 400)));
+    await t.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> unpump(WidgetTester t) async {
+  await t.pumpWidget(wrap(const SizedBox()));
+  await settle(t);
+}
+
+const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+Future<dynamic> _raw(String url, String method, String path, {String? token, Map? body}) async {
+  final c = HttpClient();
+  final req = await c.openUrl(method, Uri.parse('$url/api$path'));
+  req.headers.set('Content-Type', 'application/json');
+  if (token != null) req.headers.set('Authorization', 'Bearer $token');
+  if (body != null) {
+    final bytes = utf8.encode(jsonEncode(body));
+    req.contentLength = bytes.length;
+    req.add(bytes);
+  }
+  final res = await req.close();
+  final txt = await res.transform(utf8.decoder).join();
+  c.close();
+  if (res.statusCode >= 400) throw StateError('$method $path -> ${res.statusCode}: $txt');
+  return jsonDecode(txt);
+}
+
+/// Fake client for the REGION_MISMATCH dialog: first create attempt fails
+/// exactly like the server (409 with the pipe-coded message), the retry is recorded.
+class MismatchFake extends api.LaqinoApi {
+  MismatchFake() : super(base: 'http://127.0.0.1:1');
+  int calls = 0;
+  int? lastRegion;
+  bool? lastConfirm;
+  double? lastLat, lastLng;
+  @override
+  Future<Map> createDeliveryOrder({
+    required int regionId,
+    required String pickupText,
+    required String dropoffText,
+    String details = '',
+    double? offerFee,
+    double? dropoffLat,
+    double? dropoffLng,
+    String vehicleType = 'motorcycle',
+    required String requestKey,
+    bool confirmMismatch = false,
+  }) async {
+    calls++;
+    lastRegion = regionId;
+    lastConfirm = confirmMismatch;
+    lastLat = dropoffLat;
+    lastLng = dropoffLng;
+    if (calls == 1) throw api.ApiError(409, 'REGION_MISMATCH|3|14|مركز الرياض|مركز كفر الشيخ');
+    return {'id': 777};
+  }
+}
+
+void main() {
+  final url = Platform.environment['API_URL'];
+  final skip = url == null;
+  late api.LaqinoApi cust, cour;
+  int oid = 0;
+
+  setUpAll(() async {
+    if (skip) return;
+    HttpOverrides.global = null;
+    final fl = FontLoader('Cairo')
+      ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Cairo-SemiBold.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
+    await fl.load();
+
+    final stamp = DateTime.now().millisecondsSinceEpoch % 10000000;
+    final cPhone = '0111${stamp.toString().padLeft(7, '0')}';
+    final kPhone = '0112${stamp.toString().padLeft(7, '0')}';
+    cust = api.LaqinoApi(base: url);
+    await cust.register(cPhone, 'عميل التجربة', 'password1');
+    await cust.login(cPhone, 'password1');
+    cour = api.LaqinoApi(base: url);
+    await cour.register(kPhone, 'مندوب التجربة', 'password1');
+    await cour.login(kPhone, 'password1');
+    final f1 = await cour.uploadFileBase64(_png);
+    final f2 = await cour.uploadFileBase64(_png);
+    await cour.courierApply(regionId: 3, idFrontFileId: f1, idBackFileId: f2);
+    final admin = api.LaqinoApi(base: url);
+    await admin.login('01000000001', 'adminpass1');
+    final me = ((await _raw(url!, 'GET', '/admin/couriers', token: admin.token)) as List).cast<Map>().firstWhere((x) => x['phone'] == kPhone);
+    await _raw(url, 'POST', '/admin/couriers/${me['user_id']}/review', token: admin.token, body: {'status': 'approved'});
+    await cour.courierSetOnline(true);
+
+    // order A -> awaiting_confirmation
+    final r = await cust.createDeliveryOrder(
+      regionId: 3,
+      pickupText: 'شارع الجمهورية 5',
+      dropoffText: 'شارع سعد زغلول 12',
+      details: 'شنطة فيها أدوية',
+      offerFee: 30,
+      requestKey: 'uiA$stamp',
+    );
+    oid = r['id'] as int;
+    await cour.courierAcceptOrder(oid);
+    for (final st in ['heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation']) {
+      await cour.courierAdvanceOrder(oid, st);
+    }
+  });
+
+  testWidgets('delivery cycle: confirm/dispute/profile/rate + orders list + searching', (t) async {
+    live.client = cust;
+    live.active = true;
+
+    // --- state: order A at awaiting_confirmation ---
+    print('STEP 1: state: order A at awaiting_confirmation');
+    await t.pumpWidget(wrap(DeliveryLiveTrackingPage(orderId: oid)));
+    await settle(t);
+    expect(find.byKey(const Key('courier_profile_link')), findsOneWidget);
+    expect(find.text('تأكيد الاستلام'), findsOneWidget);
+    expect(find.text('لم أستلم / اعتراض'), findsOneWidget);
+    expect(find.byKey(const Key('courier_phone_link')), findsOneWidget);
+    await expectLater(find.byType(DeliveryLiveTrackingPage), matchesGoldenFile('goldens/d1_awaiting_confirmation.png'));
+
+    // --- courier profile sheet ---
+    print('STEP 2: courier profile sheet');
+    await t.tap(find.byKey(const Key('courier_profile_link')));
+    await settle(t);
+    expect(find.byKey(const Key('courier_profile_name')), findsOneWidget);
+    expect(find.byKey(const Key('courier_rating')), findsOneWidget);
+    await expectLater(find.byType(BottomSheet), matchesGoldenFile('goldens/d2_courier_profile.png'));
+    await t.tapAt(const Offset(400, 10)); // dismiss via barrier
+    await settle(t);
+
+    // --- dispute dialog ---
+    print('STEP 3: dispute dialog');
+    await t.tap(find.text('لم أستلم / اعتراض'));
+    await settle(t);
+    expect(find.byKey(const Key('dispute_reason')), findsOneWidget);
+    await expectLater(find.byType(AlertDialog), matchesGoldenFile('goldens/d3_dispute_dialog.png'));
+    await t.tap(find.text('رجوع'));
+    await settle(t);
+
+    // --- confirm dialog -> completed ---
+    print('STEP 4: confirm dialog -> completed');
+    await t.tap(find.text('تأكيد الاستلام'));
+    await settle(t);
+    await expectLater(find.byType(AlertDialog), matchesGoldenFile('goldens/d4_confirm_dialog.png'));
+    await t.tap(find.byKey(const Key('confirm_yes')));
+    await settle(t);
+    expect(find.text('تم التوصيل'), findsWidgets);
+
+    // --- rate with comment ---
+    print('STEP 5: rate with comment');
+    expect(find.byKey(const Key('rate_comment')), findsOneWidget);
+    await expectLater(find.byType(DeliveryLiveTrackingPage), matchesGoldenFile('goldens/d5_rate_with_comment.png'));
+    // التقييم نفسه على مستوى الـAPI (زر rate_submit بيلف على نفس الـcall بالظبط
+    // عبر _do — والزر اتأكد بصريًا في d5)؛ التفاعل tap+keyboard في هارنس الاختبار بيعلّق.
+    await t.runAsync(() => live.client.rateDeliveryOrder(oid, 5, comment: 'مندوب محترم ووصل بسرعة'));
+    await settleLong(t);
+    expect(find.byKey(const Key('rate_comment')), findsNothing); // rated -> section hides (main rule)
+    final rated = (await t.runAsync(() => cust.deliveryOrders()))!.cast<Map>().firstWhere((x) => x['id'] == oid);
+    expect(rated['rated'], 1);
+    await unpump(t);
+
+    // --- new searching order for the list + searching page ---
+    print('STEP 6: new searching order for the list + searc');
+    final stamp = DateTime.now().millisecondsSinceEpoch % 1000000;
+    final r2 = (await t.runAsync(() => cust.createDeliveryOrder(
+      regionId: 3,
+      pickupText: 'شارع الجمهورية 5',
+      dropoffText: 'شارع سعد زغلول 12',
+      details: 'طلب تاني للبحث',
+      offerFee: 40,
+      requestKey: 'uiB$stamp',
+    )))!;
+    final oid2 = r2['id'] as int;
+
+    await t.pumpWidget(wrap(const MyDeliveryOrdersPage()));
+    await settle(t);
+    expect(find.byKey(const Key('orders_live_badge')), findsOneWidget);
+    expect(find.text('طلب جاري'), findsOneWidget);
+    expect(find.text('طلبات سابقة'), findsOneWidget);
+    await expectLater(find.byType(MyDeliveryOrdersPage), matchesGoldenFile('goldens/d6_orders_list_live.png'));
+
+    // tap the active card -> live tracker (reachable any time until done)
+    await t.tap(find.text('دوس للمتابعة المباشرة'));
+    await settle(t);
+    expect(find.byType(DeliveryLiveTrackingPage), findsOneWidget);
+    expect(find.text('بندوّر على مندوب'), findsWidgets);
+    await expectLater(find.byType(DeliveryLiveTrackingPage), matchesGoldenFile('goldens/d7_searching_page.png'));
+    await unpump(t);
+
+    // finish order 2 via the API -> it drops to «طلبات سابقة» on its own (auto refresh)
+    await t.runAsync(() async {
+      await cour.courierAcceptOrder(oid2);
+      for (final st in ['heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation']) {
+        await cour.courierAdvanceOrder(oid2, st);
+      }
+      await cust.confirmDeliveryOrder(oid2);
+    });
+    await t.pumpWidget(wrap(const MyDeliveryOrdersPage()));
+    await settle(t);
+    await settleLong(t);
+    expect(find.byKey(const Key('orders_live_badge')), findsNothing);
+    await expectLater(find.byType(MyDeliveryOrdersPage), matchesGoldenFile('goldens/d8_orders_auto_past.png'));
+    expect(find.text('طلب توصيل #$oid2'), findsOneWidget);
+    await unpump(t);
+  }, skip: skip);
+
+  testWidgets('REGION_MISMATCH dialog: asks, retries with confirm + pin handling', (t) async {
+    final fake = MismatchFake();
+    live.client = fake;
+    live.active = true;
+    live.userRegionId = 3;
+    await t.pumpWidget(wrap(const DeliveryPage(forceCanvas: true)));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('delivery_pickup')), 'شارع الجمهورية 5');
+    await t.enterText(find.byKey(const Key('delivery_address')), 'شارع سعد زغلول 12');
+    await t.enterText(find.byKey(const Key('delivery_details')), 'شنطة فيها أدوية');
+    final sendBtn = find.text('تأكيد الطلب');
+    await t.ensureVisible(sendBtn);
+    await settle(t);
+    await t.tap(sendBtn);
+    await settle(t);
+    await t.tap(find.byKey(const Key('confirm_send')));
+    await settle(t);
+    expect(find.text('منطقة التوصيل'), findsOneWidget);
+    await expectLater(find.byType(AlertDialog), matchesGoldenFile('goldens/d9_region_mismatch.png'));
+    await t.tap(find.byKey(const Key('mismatch_selected')));
+    await settle(t);
+    expect(fake.calls, 2);
+    expect(fake.lastRegion, 3);
+    expect(fake.lastConfirm, true);
+    expect(fake.lastLat, isNull); // pin dropped when using the selected region (main logic)
+    expect(fake.lastLng, isNull);
+    await unpump(t);
+  });
+}

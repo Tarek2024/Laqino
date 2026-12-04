@@ -9,6 +9,7 @@ import '../page.dart';
 import '../theme.dart';
 import 'tracking.dart';
 import 'delivery_live.dart';
+import 'my_delivery_orders.dart';
 
 /// Screen a6-1 — «اطلب دليفري»: an independent courier errand
 /// (no restaurant). Demo in v1: nothing is sent to a server
@@ -224,17 +225,8 @@ class _DeliveryPageState extends State<DeliveryPage> {
     if (go != true || !mounted) return;
     setState(() => _sending = true);
     try {
-      final r = await live.client.createDeliveryOrder(
-        regionId: rid,
-        pickupText: _pickup.text.trim(),
-        dropoffText: _address.text.trim(),
-        details: _details.text.trim(),
-        offerFee: fare,
-        dropoffLat: _pin.latitude,
-        dropoffLng: _pin.longitude,
-        requestKey: _requestKey,
-      );
-      if (!mounted) return;
+      final r = await _createOrder(rid: rid, fare: fare);
+      if (!mounted || r == null) return;
       Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => DeliveryLiveTrackingPage(orderId: r['id'] as int)));
     } catch (e) {
@@ -243,6 +235,52 @@ class _DeliveryPageState extends State<DeliveryPage> {
       }
     }
     if (mounted) setState(() => _sending = false);
+  }
+
+  /// إنشاء الطلب بنفس منطق main لتعارض المنطقة: المحاولة الأولى بدون تأكيد،
+  /// ولو السيرفر رد REGION_MISMATCH بنسأل العميل ونعيد المحاولة بالمنطقة اللي اختارها
+  /// (اختيار المنطقة المحددة يشيل دبوس الـGPS المختلف، اختيار منطقة الـGPS يبقّي الدبوس).
+  Future<Map?> _createOrder({required int rid, required double? fare, bool confirmMismatch = false, bool dropPin = true}) async {
+    try {
+      return await live.client.createDeliveryOrder(
+        regionId: rid,
+        pickupText: _pickup.text.trim(),
+        dropoffText: _address.text.trim(),
+        details: _details.text.trim(),
+        offerFee: fare,
+        dropoffLat: dropPin ? _pin.latitude : null,
+        dropoffLng: dropPin ? _pin.longitude : null,
+        requestKey: _requestKey,
+        confirmMismatch: confirmMismatch,
+      );
+    } on api.ApiError catch (e) {
+      final parts = e.message.split('|');
+      if (parts.length < 5 || parts[0] != 'REGION_MISMATCH') rethrow;
+      final selectedId = int.tryParse(parts[1]) ?? rid;
+      final gpsId = int.tryParse(parts[2]) ?? rid;
+      final selectedName = parts[3];
+      final gpsName = parts[4];
+      if (!mounted) return null;
+      final useSelected = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('منطقة التوصيل'),
+          content: Text('الموقع الجغرافي يشير إلى «$gpsName» بينما منطقة التوصيل المختارة هي «$selectedName».\n\n'
+              'دوس «المنطقة المختارة» لاستخدامها (وهيتشال دبوس الـGPS المختلف)، أو «منطقة الـGPS» لاستخدامها.'),
+          actions: [
+            TextButton(key: const Key('mismatch_gps'), onPressed: () => Navigator.pop(c, false), child: const Text('منطقة الـGPS')),
+            TextButton(key: const Key('mismatch_selected'), onPressed: () => Navigator.pop(c, true), child: const Text('المنطقة المختارة')),
+          ],
+        ),
+      );
+      if (useSelected == null || !mounted) return null;
+      return _createOrder(
+        rid: useSelected ? selectedId : gpsId,
+        fare: fare,
+        confirmMismatch: true,
+        dropPin: !useSelected,
+      );
+    }
   }
 
   void _confirm() {
@@ -302,6 +340,27 @@ class _DeliveryPageState extends State<DeliveryPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // طلباتي: الطلب الجاري والسابق يفضلوا ظاهرين هنا دايمًا.
+                if (live.active) ...[
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage())),
+                    child: AppCard(
+                      child: Row(children: [
+                        const Icon(Icons.receipt_long_outlined, color: AppColors.orange),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('طلباتي', style: titleSm),
+                            Text('الطلب الجاري والطلبات السابقة', style: caption),
+                          ]),
+                        ),
+                        const Icon(Icons.chevron_left, color: AppColors.muted),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 const SectionHeader(title: 'عنوان الاستلام'),
                 const SizedBox(height: 12),
                 // Map block: flutter_map + OSM tiles, canvas fallback.
@@ -492,6 +551,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
                 const SectionHeader(title: 'تفاصيل المشوار'),
                 const SizedBox(height: 12),
                 TextField(
+                  key: const Key('delivery_details'),
                   controller: _details,
                   maxLines: 4,
                   style: t(14),

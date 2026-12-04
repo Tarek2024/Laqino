@@ -861,6 +861,50 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     );
   }
 
+  /// حوار «قبول بأجرة مختلفة»: المندوب يكتب أجرته قبل القبول، وبعد القبول
+  /// نبعتها فورًا كاقتراح للعميل (counter=true لو العميل كان عارض أجرة).
+  Future<void> _acceptWithFareDialog(int id, double? offerFee) async {
+    final ctl = TextEditingController(text: offerFee != null ? offerFee.round().toString() : '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('اقبل بأجرة مختلفة'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (offerFee != null)
+            Text('العميل عارض ${offerFee.round()} ج — اكتب الأجرة اللي تناسبك وهتوصله للموافقة.',
+                style: caption),
+          if (offerFee == null)
+            Text('اكتب الأجرة المقترحة — هتوصل للعميل فور القبول.', style: caption),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('counter_fare'),
+            controller: ctl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(labelText: 'الأجرة (ج)'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رجوع')),
+          TextButton(key: const Key('counter_fare_ok'), onPressed: () => Navigator.pop(c, true), child: const Text('اقبل وابعت الأجرة')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final fee = double.tryParse(ctl.text.trim()) ?? 0;
+    if (fee <= 0 || fee > 5000) {
+      showAppSnack(context, 'اكتب أجرة صحيحة أكبر من صفر');
+      return;
+    }
+    await _runLive(() async {
+      await live.client.courierAcceptOrder(id, counter: offerFee != null);
+      await live.client.courierProposeFare(id, fee);
+      if (mounted) showAppSnack(context, 'قبلت الطلب #$id وبعتّ الأجرة للعميل');
+      await _refreshLive();
+      if (mounted) setState(() => _tab = 1);
+    });
+  }
+
   /// تبويب «متاح» في الوضع الحي: عروض /courier/available الحقيقية.
   Widget _liveAvailableTab() {
     if (!_online) {
@@ -997,6 +1041,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  // قبول بأجرة مختلفة: المندوب يقبل الطلب ويقترح أجرته
+                  // في نفس اللحظة — العميل يوافق أو يرفض قبل بدء التوصيل.
+                  SizedBox(
+                    height: 40,
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: _actionBusy ? null : () => _acceptWithFareDialog(id, offerFee),
+                      icon: const Icon(Icons.price_change_outlined, size: 18, color: AppColors.orange),
+                      label: Text('قبول بأجرة مختلفة', style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
+                    ),
                   ),
                 ],
               ),
