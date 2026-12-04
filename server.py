@@ -752,8 +752,9 @@ def inquiry_push(uid):
 notif.push_hook = inquiry_push
 
 
-def medical_push(uid, kind="rx.update"):
-    """Wake the user's devices for an unread medical notification. Push payload is generic and contains no request details."""
+def medical_push(uid, kind="rx.update", rx_id=None):
+    """Wake the user's devices for an unread medical notification. The payload carries the notification kind and the prescription NUMBER only
+    (no medicine names, prices or customer details) so a tap opens that prescription instead of the notifications screen."""
     def run():
         try:
             time.sleep(0.25)  # allow the transaction that inserted the notification to commit before devices re-check counts
@@ -762,7 +763,9 @@ def medical_push(uid, kind="rx.update"):
                 if c.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone() or fcm.has_tokens(c, uid):
                     # نوع إشعار الروشتة يحدد صاحب الوجهة: عروض/اعتماد الصيدلية مقابل رد العميل.
                     target = "/pharmacy.html" if kind in ("rx.offer", "rx.approved", "rx.rejected") else "/"
-                    _push_to_users(c, [uid], 3600, kind="medical", target=target)
+                    # oid = رقم الروشتة + oid_kind='prescription': نفس شكل إشعارات الطلبات (oid/oid_kind) عشان التطبيق يفتح الروشتة نفسها.
+                    # إضافة فقط: العملاء القديمة بتتجاهل المفاتيح اللي مش بتعرفها.
+                    _push_to_users(c, [uid], 3600, kind="medical", target=target, oid=rx_id, oid_kind="prescription")
             finally: c.close()
         except Exception as e: print("medical push failed:", e, file=sys.stderr)
     threading.Thread(target=run, daemon=True).start()

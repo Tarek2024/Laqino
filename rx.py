@@ -79,10 +79,13 @@ def install(c):
     c.commit()
 
 
-def _push_notification(user_id, kind):
-    """Generic push only; the push payload never includes prescription IDs, names, prices, or customer details."""
+def _push_notification(user_id, kind, rx_id=None):
+    """Push only the notification kind + the prescription NUMBER (قرار المالك: التطبيق يفتح الروشتة نفسها من الإشعار).
+    لا أسماء أدوية ولا أسعار ولا بيانات عميل — الرقم وحده. الـhook القديم بمَعاملين يفضل شغّال (توافق خلفي)."""
     if not str(kind or '').startswith('rx.') or not callable(push_hook): return
-    try: push_hook(int(user_id), str(kind))
+    try:
+        try: push_hook(int(user_id), str(kind), int(rx_id))  # الشكل الجديد: (user, kind, prescription_id)
+        except TypeError: push_hook(int(user_id), str(kind))  # hook قديم بمَعاملين
     except Exception as e:
         import sys; sys.stderr.write("rx push hook failed: %r\n" % (e,))
 
@@ -91,7 +94,7 @@ def _notify(c, user_id, kind, title, body, link, rx_id):
     """أي خطأ هنا لا يُفشل العملية الأصلية."""
     try:
         cur = c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?,?,?)", (user_id, kind, title, body, link, "prescription", rx_id, int(time.time())))
-        if cur.rowcount: _push_notification(user_id, kind)
+        if cur.rowcount: _push_notification(user_id, kind, rx_id)
     except Exception as e:
         import sys; sys.stderr.write("rx notify failed: %r\n" % (e,))
 
