@@ -15,7 +15,10 @@ import '../theme.dart';
 /// GET /api/delivery/orders/<id>/courier-location and draws it on an OSM map.
 class DeliveryLiveTrackingPage extends StatefulWidget {
   final int orderId;
-  const DeliveryLiveTrackingPage({super.key, required this.orderId});
+  /// نص الإشعار اللي فتح الصفحة: بنعرضه فورًا لحد ما الطلب يوصل من السيرفر.
+  final String? seedTitle;
+  final String? seedBody;
+  const DeliveryLiveTrackingPage({super.key, required this.orderId, this.seedTitle, this.seedBody});
   @override
   State<DeliveryLiveTrackingPage> createState() => _DeliveryLiveTrackingPageState();
 }
@@ -57,6 +60,8 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     WidgetsBinding.instance.addObserver(this);
     _refresh();
     _startTimer();
+    // إشعار من السيرفر = تحديث فوري بدل ما نستنى الـ5 ثواني.
+    ordersTick.addListener(_refresh);
   }
 
   void _startTimer() {
@@ -78,6 +83,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    ordersTick.removeListener(_refresh);
     _timer?.cancel();
     _pulse.dispose();
     _rateComment.dispose();
@@ -388,7 +394,24 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (_err != null) Text(_err!, style: t(13, color: AppColors.muted)),
-            if (o == null && _err == null) const Center(child: CircularProgressIndicator()),
+            if (o == null && _err == null) ...[
+              if (widget.seedTitle != null || widget.seedBody != null)
+                AppCard(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (widget.seedTitle != null)
+                      Text(widget.seedTitle!, style: titleSm),
+                    if (widget.seedBody != null) ...[
+                      const SizedBox(height: 4),
+                      Text(widget.seedBody!, style: caption),
+                    ],
+                  ]),
+                ),
+              const Center(child: CircularProgressIndicator()),
+              const SizedBox(height: 10),
+              Center(
+                  child: Text(tr('بيتم تحميل تفاصيل الطلب...'),
+                      key: const Key('order_loading_note'), style: caption)),
+            ],
             if (o != null) ...[
               AppCard(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

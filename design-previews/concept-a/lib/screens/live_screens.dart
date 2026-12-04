@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../cart.dart';
@@ -427,7 +428,10 @@ class _LiveCartPageState extends State<LiveCartPage> {
 
 class LiveTrackingPage extends StatefulWidget {
   final int orderId;
-  const LiveTrackingPage({super.key, required this.orderId});
+  /// نص الإشعار اللي فتح الصفحة: بنعرضه فورًا لحد ما الطلب يوصل من السيرفر.
+  final String? seedTitle;
+  final String? seedBody;
+  const LiveTrackingPage({super.key, required this.orderId, this.seedTitle, this.seedBody});
   @override
   State<LiveTrackingPage> createState() => _LiveTrackingPageState();
 }
@@ -444,6 +448,9 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
   // تقييم طلب السلة بعد التسليم — نفس تقييم الطلب العادي.
   int _stars = 5;
   final _rateComment = TextEditingController();
+  // قاومة الأجرة: العميل بيعدّل الأجرة المقترحة ويبعتها للمندوب.
+  bool _editFare = false;
+  final _fareCtl = TextEditingController();
   // Server-side reply window (cart_stop_reply_minutes) is an admin-only
   // setting; the agreed default is 30 and the server auto-rejects on expiry.
   static const int _replyMin = api.LaqinoApi.cartReplyMinutesDefault;
@@ -456,6 +463,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
       ..repeat(reverse: true);
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    ordersTick.addListener(_refresh);
   }
 
   /// Seconds left for a shop to reply before its stop auto-rejects.
@@ -464,9 +472,11 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
 
   @override
   void dispose() {
+    ordersTick.removeListener(_refresh);
     _pulse.dispose();
     _timer?.cancel();
     _rateComment.dispose();
+    _fareCtl.dispose();
     super.dispose();
   }
 
@@ -494,6 +504,10 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
 
   Widget _fareCard(api.CartOrder o) {
     if (o.fareStatus == 'proposed' && o.fee != null) {
+      final counterAmount = o.counterAmount;
+      final counterLeft = o.counterExpiresAt == null
+          ? 0
+          : o.counterExpiresAt! - DateTime.now().millisecondsSinceEpoch ~/ 1000;
       return AppCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
@@ -515,22 +529,118 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                 name: o.courierName ?? ''),
             const SizedBox(height: 10),
           ],
-          Row(children: [
-            Expanded(
-                child: OrangeButton(
-                    label: 'قبول',
-                    icon: Icons.check_outlined,
-                    onTap: _busy
-                        ? null
-                        : () => _act(() => live.client.approveFare(o.id, seenFee: o.fee), 'تمت الموافقة على الأجرة'))),
-            const SizedBox(width: 8),
-            Expanded(
-                child: OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _act(() => live.client.rejectFare(o.id), 'رفضت الأجرة وهندوّر على مندوب تاني'),
-                    child: Text('رفض', style: t(14, weight: FontWeight.w800, color: AppColors.red)))),
-          ]),
+          if (counterAmount != null) ...[
+            // بعت قاومة: الأجرة الأصلية لسه قدامه، والمندوب بيرد قبل ما الوقت يخلص.
+            Container(
+              key: const Key('cart_counter_waiting'),
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.cream,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.orange),
+              ),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        trArgs('بعتت للمندوب أجرة {0} ج — مستني ردّه',
+                            [counterAmount.round()]),
+                        style: bodyBold),
+                    const SizedBox(height: 4),
+                    Text(
+                        counterLeft <= 0
+                            ? 'خلص وقت القاومة — الأجرة الأصلية لسه قدامك'
+                            : counterLeft < 60
+                                ? 'باقي أقل من دقيقة لرد المندوب'
+                                : trArgs('باقي {0} دقيقة لرد المندوب',
+                                    [(counterLeft + 59) ~/ 60]),
+                        style: t(12, color: AppColors.muted)),
+                  ]),
+            ),
+          ] else if (_editFare) ...[
+            TextField(
+              key: const Key('cart_fare_counter_field'),
+              controller: _fareCtl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: tr('الأجرة اللي عايزها (ج)'),
+                hintText: tr('مثال: 25'),
+                isDense: true,
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OrangeButton(
+              key: const Key('cart_fare_counter_send'),
+              label: 'ابعت للمندوب',
+              icon: Icons.send_outlined,
+              onTap: _busy
+                  ? null
+                  : () {
+                      final v = double.tryParse(_fareCtl.text.trim());
+                      if (v == null || v <= 0) {
+                        showAppSnack(context, 'اكتب أجرة صحيحة',
+                            icon: Icons.info_outline);
+                        return;
+                      }
+                      setState(() => _editFare = false);
+                      _act(() async => live.client.cartFareCounter(o.id, v),
+                          'بعتت الأجرة للمندوب — مستني ردّه');
+                    },
+            ),
+            Center(
+              child: TextButton(
+                key: const Key('cart_fare_counter_cancel'),
+                onPressed:
+                    _busy ? null : () => setState(() => _editFare = false),
+                child: Text('إلغاء',
+                    style: t(13,
+                        weight: FontWeight.w800, color: AppColors.muted)),
+              ),
+            ),
+          ] else ...[
+            Row(children: [
+              Expanded(
+                  child: OrangeButton(
+                      label: 'قبول',
+                      icon: Icons.check_outlined,
+                      onTap: _busy
+                          ? null
+                          : () => _act(
+                              () => live.client.approveFare(o.id, seenFee: o.fee),
+                              'تمت الموافقة على الأجرة'))),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: OutlinedButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _act(() => live.client.rejectFare(o.id),
+                              'رفضت الأجرة وهندوّر على مندوب تاني'),
+                      child: Text('رفض',
+                          style: t(14,
+                              weight: FontWeight.w800, color: AppColors.red)))),
+            ]),
+            const SizedBox(height: 6),
+            Center(
+              child: TextButton.icon(
+                key: const Key('cart_fare_edit'),
+                onPressed: _busy
+                    ? null
+                    : () {
+                        _fareCtl.text = o.fee!.round().toString();
+                        setState(() => _editFare = true);
+                      },
+                icon: const Icon(Icons.edit_outlined,
+                    size: 18, color: AppColors.orange),
+                label: Text('عدّل الأجرة وابعت للمندوب',
+                    style: t(13,
+                        weight: FontWeight.w800, color: AppColors.orange)),
+              ),
+            ),
+          ],
         ]),
       );
     }
@@ -719,10 +829,26 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
     final done = o != null && (o.status == 'completed' || o.status == 'cancelled' || o.status == 'canceled');
     return PageScaffold(
       child: Column(children: [
-        PageHeader(title: trArgs('طلب #{0}', [widget.orderId]), subtitle: o == null ? '...' : orderStatusLabel(o.status)),
+        PageHeader(
+            title: o == null && widget.seedTitle != null
+                ? widget.seedTitle!
+                : trArgs('طلب #{0}', [widget.orderId]),
+            subtitle: o == null ? (widget.seedBody ?? '...') : orderStatusLabel(o.status)),
         Expanded(
           child: o == null
-              ? Center(child: _err != null ? Text(_err!, style: t(14, color: AppColors.red)) : const CircularProgressIndicator())
+              ? Center(
+                  child: _err != null
+                      ? Text(_err!, style: t(14, color: AppColors.red))
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CircularProgressIndicator(),
+                            const SizedBox(height: 14),
+                            Text(tr('بيتم تحميل تفاصيل الطلب...'),
+                                key: const Key('order_loading_note'),
+                                style: caption),
+                          ],
+                        ))
               : ListView(padding: const EdgeInsets.all(16), children: [
                   if (_err != null) Text(_err!, style: t(12, color: AppColors.red)),
                   if (!done && o.deliveryCode != null)

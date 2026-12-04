@@ -1994,4 +1994,17 @@ const Map<String, String> enStrings = {
   '✔ قبلت هذا العرض': '✔ You accepted this offer',
   '✔ متوفر   ! يحتاج مراجعة   ✕ غير متوفر': '✔ Available   ! Needs review   ✕ Not available',
   '＋ إضافة صنف جديد': '＋ Add new item',
+  // قاومة الأجرة (العميل بيعدّل أجرة المندوب) — إضافة يدوية، المولّد مش موجود هنا.
+  'عدّل الأجرة وابعت للمندوب': 'Edit the fare and send it to the courier',
+  'ابعت للمندوب': 'Send to the courier',
+  'الأجرة اللي عايزها (ج)': 'The fare you want (EGP)',
+  'مثال: 25': 'Example: 25',
+  'بعتت للمندوب أجرة {0} ج — مستني ردّه': 'You sent the courier {0} EGP — waiting for his reply',
+  'بعتت الأجرة للمندوب — مستني ردّه': 'Fare sent to the courier — waiting for his reply',
+  'باقي {0} دقيقة لرد المندوب': '{0} min left for the courier to reply',
+  'باقي أقل من دقيقة لرد المندوب': 'Less than a minute left for the courier to reply',
+  'خلص وقت القاومة — الأجرة الأصلية لسه قدامك': 'The counter window ended — the original fare is still on offer',
+  'خلص وقت القاومة': 'The counter window ended',
+  'باقي أقل من دقيقة ترد': 'Less than a minute left to reply',
+  'عندك {0} دقيقة ترد على العميل': 'You have {0} min to answer the customer',
 };

@@ -514,3 +514,8 @@ class Live extends ChangeNotifier {
 }
 
 final live = Live();
+
+/// نبضة تحديث الطلبات: أي بوش بيخص طلب بيزوّد الرقم ده، وكل شاشة بتعرض طلبات
+/// بتسمعه وتعمل refresh فورًا بدل ما تستنى التايمر (10 ثواني/5 ثواني).
+final ValueNotifier<int> ordersTick = ValueNotifier<int>(0);
+void bumpOrders() => ordersTick.value++;

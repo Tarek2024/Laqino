@@ -119,8 +119,12 @@ class CartOrder {
   final int? courierId;
   final bool rated;
   final double? grandTotal;
+  /// قاومة العميل على أجرة المندوب — بتيجي في الطلب بس وهي معلّقة:
+  /// counter {amount, expires_at}. بعد ما المندوب يرد بتروح من الردّ.
+  final num? counterAmount;
+  final int? counterExpiresAt;
   CartOrder(this.id, this.status, this.fareStatus, this.fee, this.referenceFee, this.itemsTotal, this.dropoffText, this.deliveryCode, this.createdAt, this.courierName, this.courierPhone, this.stops,
-      {this.courierId, this.rated = false, this.grandTotal});
+      {this.courierId, this.rated = false, this.grandTotal, this.counterAmount, this.counterExpiresAt});
   factory CartOrder.fromJson(Map j) => CartOrder(j['id'], j['status'], j['fare_status'] ?? 'none', (j['fee'] as num?)?.toDouble(),
       (j['reference_fee'] as num?)?.toDouble(), (j['items_total'] as num? ?? 0).toDouble(), j['dropoff_text'], j['delivery_code'],
       j['created_at'] ?? 0, j['courier']?['name'], j['courier']?['phone'], [
@@ -131,6 +135,8 @@ class CartOrder {
               itemsTotal: (s['items_total'] as num? ?? 0).toDouble(),
               prescriptionId: (s['prescription_id'] as num?)?.toInt())
       ],
+      counterAmount: j['counter'] is Map ? (j['counter'] as Map)['amount'] as num? : null,
+      counterExpiresAt: j['counter'] is Map ? ((j['counter'] as Map)['expires_at'] as num?)?.toInt() : null,
       courierId: (j['courier_id'] as num?)?.toInt(),
       // السيرفر بيرجع rated كـ true/false أو 0/1 حسب المسار.
       rated: j['rated'] == true || j['rated'] == 1,
@@ -679,6 +685,10 @@ class LaqinoApi {
     await _call('POST', '/cart/orders/$orderId/fare/approve', {'fee': fee});
   }
   Future<void> rejectFare(int orderId) => _call('POST', '/cart/orders/$orderId/fare/reject', {});
+  /// العميل بيعدّل أجرة المندوب ويبعتها له (قاومة): 201 {"ok":true,"counter":{amount,expires_at}}،
+  /// 409 لو فيه قاومة معلّقة أصلًا. الأجرة الأصلية تفضل ظاهرة لحد ما المندوب يرد.
+  Future<Map> cartFareCounter(int orderId, num amount) =>
+      _call('POST', '/cart/orders/$orderId/fare/counter', {'amount': amount}).then((r) => r as Map);
   /// تقييم طلب السلة بعد التسليم (قرار المالك 6:18م): نفس تقييم الطلب العادي — مرة واحدة، 1..5.
   Future<void> rateCartOrder(int orderId, int stars, {String comment = ''}) => _call('POST', '/cart/orders/$orderId/rate', {'stars': stars, 'comment': comment});
   Future<void> cancelOrder(int orderId) => _call('POST', '/cart/orders/$orderId/cancel', {});

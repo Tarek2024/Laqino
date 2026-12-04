@@ -183,7 +183,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       case 'order':
       case 'cart_order':
         if (id != null) {
-          openOrderTracking(context, id, orderKindOf(refType: n.refType));
+          openOrderTracking(context, id, orderKindOf(refType: n.refType),
+              seedTitle: n.title, seedBody: n.body);
           return;
         }
       case 'prescription':

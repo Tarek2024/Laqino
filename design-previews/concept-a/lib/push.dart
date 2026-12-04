@@ -1,4 +1,5 @@
 import './ui.dart';
+import 'live.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -181,8 +182,15 @@ class Push {
   static void _setupOpenListeners() {
     if (_listenersSet) return;
     _listenersSet = true;
-    FirebaseMessaging.onMessage.listen(_showForeground);
-    FirebaseMessaging.onMessageOpenedApp.listen(_openMessage);
+    // أي إشعار واصل = الطلبات اتغيرت: الشاشات المفتوحة تتحدّث فورًا.
+    FirebaseMessaging.onMessage.listen((m) {
+      bumpOrders();
+      _showForeground(m);
+    });
+    FirebaseMessaging.onMessageOpenedApp.listen((m) {
+      bumpOrders();
+      _openMessage(m);
+    });
     // التطبيق كان مقفول تمامًا واتفتح بالضغط على إشعار:
     FirebaseMessaging.instance.getInitialMessage().then((m) {
       if (m != null) {

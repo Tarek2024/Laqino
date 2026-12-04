@@ -36,6 +36,14 @@ String cartItemsSummary(List items) => items
     .map((e) => '${e['qty']}× ${e['name'] ?? tr('صنف')}')
     .join(' + ');
 
+/// الوقت الباقي للمندوب عشان يرد على قاومة العميل (السيرفر بيسجّل expires_at).
+String _counterLeftLabel(int expiresAt) {
+  final left = expiresAt - DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  if (left <= 0) return 'خلص وقت القاومة';
+  if (left < 60) return 'باقي أقل من دقيقة ترد';
+  return trArgs('عندك {0} دقيقة ترد على العميل', [(left + 59) ~/ 60]);
+}
+
 Widget _badge(String label, Color color) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -323,6 +331,8 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
     _timer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!_busy) _load();
     });
+    // قبول الطلب/تغيير الحالة بيوصل بوش: نحدّث فورًا مش بعد التايمر.
+    ordersTick.addListener(_onTick);
   }
 
   @override
@@ -336,8 +346,13 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
     }
   }
 
+  void _onTick() {
+    if (!_busy && mounted) _load();
+  }
+
   @override
   void dispose() {
+    ordersTick.removeListener(_onTick);
     _timer?.cancel();
     for (final c in _fare.values) {
       c.dispose();
@@ -527,7 +542,15 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
             decoration: BoxDecoration(
                 color: AppColors.cream, borderRadius: BorderRadius.circular(10)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(trArgs('العميل قاوم على الأجرة: {0} ج', [counter['amount']]), style: bodyBold),
+              Text(trArgs('العميل قاوم على الأجرة: {0} ج', [counter['amount'] is num ? (counter['amount'] as num).round() : counter['amount']]), style: bodyBold),
+              if ((counter['expires_at'] as num?) != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                    _counterLeftLabel(
+                        (counter['expires_at'] as num).toInt()),
+                    key: const Key('cart_counter_left'),
+                    style: t(12, color: AppColors.muted)),
+              ],
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(

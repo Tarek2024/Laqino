@@ -64,6 +64,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   // مسار الأجرة: none → waiting → approved.
   final _fareController = TextEditingController();
   String _fareState = 'none';
+  // علامة على تبويب «طلبي الحالي» إن فيه طلب انتقل له، من غير ما ننقله غصب عنه.
+  bool _badgeCurrent = false;
   int _fareValue = 0;
 
   // كود التسليم (إجباري قبل «تم التسليم»).
@@ -474,9 +476,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       _fareController.clear();
       _codeController.clear();
       _codeError = null;
-      _tab = 1;
+      _badgeCurrent = true;
     });
-    showAppSnack(context, trArgs('قبلت الطلب {0} — تجريبي', [order.id]));
+    showAppSnack(context, trArgs('قبلت الطلب {0} — انتقل لـ«طلبي الحالي»', [order.id]),
+        icon: Icons.check_circle_outline);
   }
 
   void _rejectOrder(_AvailOrder order) {
@@ -888,7 +891,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       color: Colors.transparent,
       child: InkWell(
         onTap: () {
-          setState(() => _tab = index);
+          setState(() {
+            _tab = index;
+            if (index == 1) _badgeCurrent = false;
+          });
           // في الوضع الحي: تبديل التبويب بيعمل تحديث من السيرفر (مفيش polling).
           if (_liveMode) _refreshLive();
         },
@@ -910,6 +916,15 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   style: t(12,
                       weight: FontWeight.w800,
                       color: selected ? Colors.white : AppColors.ink)),
+              if (index == 1 && _badgeCurrent)
+                Container(
+                  key: const Key('courier_current_dot'),
+                  margin: const EdgeInsets.only(top: 3),
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                      color: AppColors.orange, shape: BoxShape.circle),
+                ),
             ],
           ),
         ),
@@ -1069,7 +1084,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       await live.client.courierProposeFare(id, fee);
       if (mounted) showAppSnack(context, trArgs('قبلت الطلب #{0} وبعتّ الأجرة للعميل', [id]));
       await _refreshLive();
-      if (mounted) setState(() => _tab = 1);
+      // مفيش تنقيل تلقائي: بنعلّم التبويب بس عشان يبان إن الطلب اتنقل.
+      if (mounted) setState(() => _badgeCurrent = true);
     });
   }
 
@@ -1198,7 +1214,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                                       }
                                       await _refreshLive();
                                       if (mounted) {
-                                        setState(() => _tab = 1);
+                                        setState(() => _badgeCurrent = true);
                                       }
                                     }),
                             style: FilledButton.styleFrom(
