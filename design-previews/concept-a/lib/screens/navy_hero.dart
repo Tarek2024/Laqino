@@ -66,18 +66,49 @@ class NavyHero extends StatelessWidget {
                   ],
                 ),
                 const Spacer(),
-                Material(
-                  color: Colors.white.withValues(alpha: .12),
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onBell,
-                    child: const SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: Icon(Icons.notifications_none_outlined,
-                          color: Colors.white, size: 19),
-                    ),
+                // الجرس + شارة عدد الإشعارات غير المقروءة (بتتحدث من live).
+                ValueListenableBuilder<int>(
+                  valueListenable: live.notifUnread,
+                  builder: (_, unread, __) => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Material(
+                        color: Colors.white.withValues(alpha: .12),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: onBell,
+                          child: const SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: Icon(Icons.notifications_none_outlined,
+                                color: Colors.white, size: 19),
+                          ),
+                        ),
+                      ),
+                      if (unread > 0)
+                        PositionedDirectional(
+                          top: -2,
+                          end: -2,
+                          child: Container(
+                            constraints: const BoxConstraints(
+                                minWidth: 18, minHeight: 18),
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.orange,
+                              borderRadius: BorderRadius.circular(99),
+                              border:
+                                  Border.all(color: AppColors.navy, width: 1.5),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(unread > 9 ? '9+' : '$unread',
+                                style: t(10,
+                                    weight: FontWeight.w800,
+                                    color: Colors.white)),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ]),

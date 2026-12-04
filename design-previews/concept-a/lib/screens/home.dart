@@ -43,6 +43,8 @@ const int _tabHealth = 3;
 class HomeTab extends StatefulWidget {
   final CartModel cart;
   final void Function(int tab) onGoToTab;
+  /// الجرس: يفتح شاشة الإشعارات (مش تبويب حسابي).
+  final VoidCallback? onBell;
   // a7 — region save returning 401 while changing the region from
   // the header pill routes back to login (via RootShell).
   final VoidCallback? onUnauthorized;
@@ -50,6 +52,7 @@ class HomeTab extends StatefulWidget {
       {super.key,
       required this.cart,
       required this.onGoToTab,
+      this.onBell,
       this.onUnauthorized});
 
   @override
@@ -591,7 +594,7 @@ class _HomeTabState extends State<HomeTab> {
                   // متصل: عدّاد حقيقي من السيرفر. ديمو: النقطة زي ما كانت.
                   dot: live.active ? false : true,
                   badge: live.active ? n : 0,
-                  onTap: () => onGoToTab(4),
+                  onTap: widget.onBell ?? () => onGoToTab(4),
                 ),
               ),
               const SizedBox(width: 8),

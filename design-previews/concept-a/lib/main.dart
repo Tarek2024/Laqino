@@ -23,6 +23,7 @@ import 'screens/drug_search.dart';
 import 'screens/home.dart';
 import 'screens/login.dart';
 import 'screens/market.dart';
+import 'screens/notifications.dart';
 import 'screens/pharmacy.dart';
 import 'screens/pharmacy_dashboard.dart';
 import 'screens/pharmacy_storefront.dart';
@@ -272,6 +273,13 @@ class _RootShellState extends State<RootShell> {
     super.dispose();
   }
 
+  /// الجرس بيفتح شاشة الإشعارات من أي شاشة، وبيرجع يحدّث عدّاد غير المقروء.
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+    live.refreshNotifCount();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_loggedIn) {
@@ -304,6 +312,7 @@ class _RootShellState extends State<RootShell> {
     final tabs = [
       HomeTab(
           cart: _cart,
+          onBell: _openNotifications,
           onGoToTab: (i) => setState(() => _tab = i),
           onUnauthorized: () => setState(() {
             live.signOut();
@@ -314,7 +323,7 @@ class _RootShellState extends State<RootShell> {
       MarketTab(cart: _cart),
       PharmacyTab(
           cart: _cart,
-          onBell: () => setState(() => _tab = 4),
+          onBell: _openNotifications,
           onUnauthorized: () => setState(() {
                 live.signOut();
                 _loggedIn = false;

@@ -474,13 +474,17 @@ class LaqinoApi {
   Future<List> chats() async => (await _call('GET', '/chats')) as List;
 
   // ---- notifications (notif.py): GET /notifications -> {items, unread, latest_id}
-  Future<Map> notifications({int limit = 50}) async =>
-      (await _call('GET', '/notifications?limit=$limit')) as Map;
+  Future<Map> notifications({int limit = 50, int? before}) async =>
+      (await _call('GET', '/notifications?limit=$limit${before != null ? '&before=$before' : ''}')) as Map;
   /// عدّاد خفيف للجرس (notif.py: GET /notifications/count -> {unread, latest_id}).
   Future<int> notificationsUnread() async =>
       (((await _call('GET', '/notifications/count')) as Map)['unread'] as num? ?? 0).toInt();
   Future<void> markNotificationsRead({List<int>? ids, bool all = false}) =>
       _call('POST', '/notifications/read', all ? {'all': true} : {'ids': ids ?? []});
+  /// تعليم إشعار واحد مقروء (notif.py: POST /notifications/<id>/read).
+  Future<void> notificationRead(int id) => _call('POST', '/notifications/$id/read', {});
+  /// تعليم الكل مقروء (notif.py: POST /notifications/read-all).
+  Future<void> notificationsReadAll() => _call('POST', '/notifications/read-all', {});
   Future<Map> chatThread(int id, {int after = 0}) async =>
       (await _call('GET', '/chats/$id?after=$after')) as Map;
   Future<void> sendChatMessage(int id, String text) => _call('POST', '/chats/$id/messages', {'text': text});

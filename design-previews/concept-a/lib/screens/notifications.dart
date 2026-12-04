@@ -6,6 +6,9 @@ import '../page.dart';
 import '../theme.dart';
 import 'my_delivery_orders.dart';
 import 'delivery_live.dart';
+import 'my_listings_live.dart';
+import 'inquiries_live.dart';
+import 'rx_customer.dart';
 
 /// شاشة الإشعارات — «عرض الكل» من البروفايل.
 /// الوضع المتصل: GET /api/notifications (الحقيقي) والفتح بيعلّم الإشعار مقروء.
@@ -28,14 +31,46 @@ class _Item {
   final bool tracking;
   final int? orderId; // وضع متصل: رقم الطلب (توصيل عادي أو سلة)
   final OrderKind orderKind;
+  // اللي الإشعار بيتكلم عنه: نفس ref_type/ref_id اللي السيرفر بيبعته.
+  final String refType;
+  final int? refId;
   const _Item(this.id, this.title, this.body, this.time, this.icon, this.color,
-      {this.unread = false, this.tracking = false, this.orderId, this.orderKind = OrderKind.delivery});
+      {this.unread = false,
+      this.tracking = false,
+      this.orderId,
+      this.orderKind = OrderKind.delivery,
+      this.refType = '',
+      this.refId});
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   bool _loading = true;
   bool _error = false;
   List<_Item> _items = [];
+  bool _moreLoading = false;
+  bool _hasMore = true;
+
+  /// الصفحة الأقدم: before=<أصغر id> (السيرفر بيرجّع الأحدث للأقدم).
+  Future<void> _more() async {
+    if (_moreLoading || !_hasMore || !live.active) return;
+    final ids = _items.map((i) => i.id).whereType<int>();
+    if (ids.isEmpty) return;
+    setState(() => _moreLoading = true);
+    try {
+      final r = await live.client
+          .notifications(limit: 30, before: ids.reduce((a, b) => a < b ? a : b));
+      final raw = (r['items'] as List?) ?? const [];
+      final add = [for (final m in raw.whereType<Map>()) _fromMap(m)];
+      if (!mounted) return;
+      setState(() {
+        _items = [..._items, ...add];
+        _hasMore = add.length >= 30;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _hasMore = false);
+    }
+    if (mounted) setState(() => _moreLoading = false);
+  }
 
   @override
   void initState() {
@@ -91,7 +126,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _ago(m['created_at']),
       icon,
       color,
-      unread: m['read_at'] == null,
+      unread: m['read'] is bool ? !(m['read'] as bool) : m['read_at'] == null,
       // نوع الطلب من ref_type بتاع الإشعار: cart_order = سلة، order = توصيل عادي
       orderId: m['ref_id'] is int &&
               (m['ref_type'] == 'order' || m['ref_type'] == 'cart_order') &&
@@ -99,6 +134,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ? m['ref_id'] as int
           : null,
       orderKind: orderKindOf(refType: '${m['ref_type'] ?? ''}'),
+      refType: '${m['ref_type'] ?? ''}',
+      refId: m['ref_id'] is int ? m['ref_id'] as int : null,
     );
   }
 
@@ -132,19 +169,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return '${d ~/ 86400} ي';
   }
 
+  /// بيفتح اللي الإشعار بيتكلم عنه، وبيعلّمه مقروء.
   Future<void> _open(_Item n) async {
-    if (live.active && n.orderId != null) {
-      Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => DeliveryLiveTrackingPage(orderId: n.orderId!)));
-    } else if (!live.active && n.tracking) {
-      Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage()));
-    }
-    if ((live.active && n.orderId != null) || (!live.active && n.tracking)) {
-      _markRead(n);
-      return;
-    }
+    final nav = Navigator.of(context);
     _markRead(n);
+    final id = n.refId;
+    switch (n.refType) {
+      case 'order':
+      case 'cart_order':
+        if (id != null) {
+          openOrderTracking(context, id, orderKindOf(refType: n.refType));
+          return;
+        }
+      case 'prescription':
+        if (id != null) {
+          nav.push(MaterialPageRoute(builder: (_) => RxDetailScreen(id: id)));
+          return;
+        }
+      case 'listing':
+        nav.push(MaterialPageRoute(builder: (_) => const MyListingsPage()));
+        return;
+      case 'inquiry':
+        nav.push(MaterialPageRoute(builder: (_) => const MedicineInquiriesPage()));
+        return;
+    }
+    // ديمو (مفيش سيرفر): الطلبات بس اللي ليها شاشة.
+    if (!live.active && n.tracking) {
+      nav.push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage()));
+    }
   }
 
   Future<void> _markRead(_Item n) async {
@@ -159,8 +211,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ];
       });
       try {
-        await live.client.markNotificationsRead(ids: [n.id!]);
-      } catch (_) {}
+        await live.client.notificationRead(n.id!);
+      } catch (_) {
+        try {
+          await live.client.markNotificationsRead(ids: [n.id!]);
+        } catch (_) {}
+      }
       live.refreshNotifCount();
     }
   }
@@ -174,7 +230,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ];
     });
     try {
-      await live.client.markNotificationsRead(all: true);
+      await live.client.notificationsReadAll();
     } catch (_) {}
     live.refreshNotifCount();
   }
@@ -320,6 +376,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                       ),
                     for (final n in _items) _row(n),
+                    if (_hasMore && live.active)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                        child: Center(
+                          child: _moreLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(strokeWidth: 2))
+                              : TextButton(
+                                  onPressed: _more,
+                                  child: Text('تحميل الأقدم',
+                                      style: t(13,
+                                          weight: FontWeight.w700,
+                                          color: AppColors.orange)),
+                                ),
+                        ),
+                      ),
                   ],
                 ),
               ),
