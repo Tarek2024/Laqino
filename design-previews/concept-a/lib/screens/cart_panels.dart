@@ -326,6 +326,17 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   }
 
   @override
+  void didUpdateWidget(covariant CourierCartPanel old) {
+    super.didUpdateWidget(old);
+    // نفس الـState بيتعاد استخدامه لما اللوحة تتنقل بين «متاح» و«طلبي الحالي»:
+    // من غير ده كروت الطلبات المتاحة بتظهر لحظيًا بشكل «طلبي» لحد التايمر الجاي.
+    if (old.mine != widget.mine) {
+      _orders = const [];
+      _load();
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
     for (final c in _fare.values) {

@@ -21,6 +21,7 @@ import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/my_delivery_orders.dart';
 import 'package:concept_a/screens/restaurants.dart';
 import 'package:concept_a/screens/shop_dashboard.dart';
+import 'package:concept_a/theme.dart';
 
 Widget wrapPage(Widget w) => MaterialApp(
     key: UniqueKey(),
@@ -312,7 +313,15 @@ void main() {
         if ((e.widget as Text).data != null) (e.widget as Text).data!
     ].toList();
     expect(found, isTrue, reason: 'لوحة طلبات السلة في تبويب «متاح» — اللي ظاهر: $visible');
-    await t.tap(find.text('قبول الطلب واقتراح أجرة', skipOffstage: false).first);
+    // اللوحة بترتّب الطلبات المتاحة من الأحدث، وفيه طلب المحل الواحد من
+    // الاختبار اللي فات لسه بحث — لازم نقبل كارت الطلب متعدد المحطات بالظبط.
+    final multiCard = find.ancestor(
+        of: find.text('طلب سلة $multiId', skipOffstage: false),
+        matching: find.byType(AppCard, skipOffstage: false));
+    expect(multiCard, findsOneWidget, reason: 'كارت طلب السلة $multiId في المتاح');
+    await t.tap(find.descendant(
+        of: multiCard,
+        matching: find.text('قبول الطلب واقتراح أجرة', skipOffstage: false)));
     await settle(t);
     // تبويب «طلبي الحالي» → كارت السلة: اقتراح الأجرة
     await t.tap(find.text('طلبي الحالي', skipOffstage: false));
