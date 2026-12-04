@@ -31,6 +31,8 @@ class Live extends ChangeNotifier {
   bool canCourier = false;
   // طلب مندوب لسه تحت المراجعة (من /api/courier/status بالتوكن).
   bool courierPending = false;
+  // طلب صيدلية لسه تحت المراجعة (من /my/applications).
+  bool pharmacyPending = false;
   bool canPharmacy = false;
   bool canShop = false;
   String baseUrl = api.kApiBase;
@@ -312,9 +314,11 @@ class Live extends ChangeNotifier {
       // مش شرط — صيدلية معتمدة ممكن يكون دور حسابها مش medical_provider.
       canPharmacy = false;
       canShop = false;
+      pharmacyPending = false;
       try {
         final apps = await client.myApplications();
         canPharmacy = (apps['pharmacy'] as Map?)?['status'] == 'approved';
+        pharmacyPending = (apps['pharmacy'] as Map?)?['status'] == 'pending';
       } catch (_) {}
       try {
         final shops = await client.ownerShops();
@@ -497,7 +501,9 @@ class Live extends ChangeNotifier {
     userRole = null;
     userRegionId = null;
     canCourier = false;
+    courierPending = false;
     canPharmacy = false;
+    pharmacyPending = false;
     canShop = false;
     communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.

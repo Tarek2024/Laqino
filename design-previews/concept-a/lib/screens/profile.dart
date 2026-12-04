@@ -259,6 +259,34 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
           const SizedBox(height: 16),
         ],
+        // طلب انضمام لسه تحت المراجعة: بدل ما «حسابي» تبان فاضية بلا أي لوحة،
+        // بنقول صريح إن الطلب وصل وأن اللوحة بتتفتح بعد الاعتماد.
+        if (live.active && (live.courierPending || live.pharmacyPending)) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AppCard(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.hourglass_top_outlined, color: AppColors.orange),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('طلبك تحت المراجعة', key: const Key('app_pending'), style: bodyBold),
+                    if (live.courierPending) ...[
+                      const SizedBox(height: 2),
+                      Text('طلب الانضمام كمندوب وصل للإدارة — لوحة الدليفري بتتفتح بعد الاعتماد.', style: caption),
+                    ],
+                    if (live.pharmacyPending) ...[
+                      const SizedBox(height: 2),
+                      Text('طلب الصيدلية وصل للإدارة — لوحة الصيدلية بتتفتح بعد الاعتماد.', style: caption),
+                    ],
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
         // اللغة والمظهر: التغيير فوري وبيتحفظ، والتطبيق كله بيعيد بناء نفسه
         // (اتجاه + لغة + ألوان) من AppSettings.
         Padding(
