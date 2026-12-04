@@ -17,6 +17,14 @@ import 'package:concept_a/screens/home.dart';
 import 'package:concept_a/screens/market_hub.dart';
 import 'package:concept_a/cart.dart';
 
+Widget wrapPage(Widget w) => MaterialApp(
+    key: UniqueKey(),
+    theme: ThemeData(fontFamily: 'Cairo'),
+    home: Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(backgroundColor: const Color(0xFFF7F3EC), body: w),
+    ));
+
 Widget wrap(Widget w) => MaterialApp(key: UniqueKey(), theme: ThemeData(fontFamily: 'Cairo'), home: Directionality(textDirection: TextDirection.rtl, child: w));
 
 Future<void> settle(WidgetTester t) async {
@@ -343,7 +351,7 @@ void main() {
   testWidgets('الرئيسية: تركيبة a19 المعتمدة (هيرو واحد + الوصول السريع، بلا بانرات ولا شريط طلبات)', (t) async {
     live.client = cust; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 2400));
-    await t.pumpWidget(wrap(HomeTab(cart: CartModel(), onGoToTab: (_) {})));
+    await t.pumpWidget(wrapPage(HomeTab(cart: CartModel(), onGoToTab: (_) {})));
     await t.pump(const Duration(milliseconds: 1000)); // مؤقّت التحميل في الرئيسية 900ms
     await settle(t);
     // المداخل الكبيرة (تصميم a19)
@@ -354,6 +362,8 @@ void main() {
     // الشكل القديم ممنوع: لا شريط طلبات في الرئيسية ولا كارت خطأ
     expect(find.textContaining('طلب توصيل #', skipOffstage: false), findsNothing);
     expect(find.text('تعذّر تحميل طلباتك — اسحب لتحت عشان تحاول تاني', skipOffstage: false), findsNothing);
+    expect(find.text('الأقرب إليك', skipOffstage: false), findsNothing,
+        reason: 'القايمة مكررة في الوضع الحي — القسم التاني ما يظهرش');
     await expectLater(find.byType(HomeTab), matchesGoldenFile('goldens/s3_home_a19.png'));
     await unpump(t);
     await t.binding.setSurfaceSize(null);
@@ -362,7 +372,7 @@ void main() {
   testWidgets('تاب السوق: hub الماركت المعتمد (مطاعم/متاجر) مش الشاشة القديمة', (t) async {
     live.client = cust; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 1200));
-    await t.pumpWidget(wrap(MarketHubTab(cart: CartModel())));
+    await t.pumpWidget(wrapPage(MarketHubTab(cart: CartModel())));
     await settle(t);
     expect(find.text('مطاعم', skipOffstage: false), findsWidgets);
     expect(find.text('متاجر', skipOffstage: false), findsWidgets);

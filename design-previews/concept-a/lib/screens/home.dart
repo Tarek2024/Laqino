@@ -106,6 +106,17 @@ class _HomeTabState extends State<HomeTab> {
     return list;
   }
 
+  /// true لو «الأقرب إليك» هي نفس قايمة «المطاعم» بالترتيب (مفيش بيانات مسافة) —
+  /// في الحالة دي القسم التاني مش بيتعرض عشان ما يتكررش بنفس الكروت.
+  bool get _sameAsMainList {
+    final a = restaurants, b = _nearest;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id) return false;
+    }
+    return true;
+  }
+
   void _openFilterSheet() {
     var picked = _sort;
     showModalBottomSheet(
@@ -509,25 +520,30 @@ class _HomeTabState extends State<HomeTab> {
               itemBuilder: (_, i) => _offerCard(context, restaurants[i], cart),
             ),
           ),
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SectionHeader(
-                title: 'الأقرب إليك',
-                action: 'عرض الكل',
-                onAction: () => onGoToTab(_tabRestaurants)),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 216,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
+          // «الأقرب إليك» تظهر فقط لو قايمتها مختلفة فعلًا عن قايمة «المطاعم»؛
+          // من غير مسافة من السيرفر القايمتين بيتطابقوا فكان القسم بيتكرر بنفس الكروت.
+          if (!_sameAsMainList) ...[
+            const SizedBox(height: 20),
+            Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _nearest.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => _restaurantCard(context, _nearest[i], cart),
+              child: SectionHeader(
+                  title: 'الأقرب إليك',
+                  action: 'عرض الكل',
+                  onAction: () => onGoToTab(_tabRestaurants)),
             ),
-          ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 216,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: _nearest.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) =>
+                    _restaurantCard(context, _nearest[i], cart),
+              ),
+            ),
+          ],
         ],
         const SizedBox(height: 110), // room for floating nav + cart bar
       ],
