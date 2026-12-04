@@ -218,6 +218,14 @@ class LaqinoApi {
   Future<List> services({String q = '', int? regionId}) async => (await _call('GET', '/services?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
   /// kind: doctors | labs | services -> {phone, whatsapp, name_ar}
   Future<Map> directoryContact(String kind, int id) async => (await _call('GET', '/$kind/$id/contact')) as Map;
+  /// تفاصيل طبيب/معمل/خدمة منشورة (main: GET /api/<kind>/<id>).
+  Future<Map> directoryDetail(String kind, int id) async => (await _call('GET', '/$kind/$id')) as Map;
+  /// صورة الطبيب/المعمل (public للكائن المنشور؛ v من السيرفر لكسر الكاش).
+  String directoryPhotoUrl(String kind, int id, String photoUrl) =>
+      photoUrl.startsWith('http') ? photoUrl : '$base$photoUrl';
+  /// تقييمات مقدم خدمة منشور (main: GET /api/services/<id>/ratings).
+  Future<Map> serviceRatings(int id, {int offset = 0}) async =>
+      (await _call('GET', '/services/$id/ratings?offset=$offset')) as Map;
   Future<void> changePassword(String oldPassword, String newPassword) => _call('POST', '/me/password', {'old_password': oldPassword, 'new_password': newPassword});
   Future<void> deleteAccount(String password) async { await _call('POST', '/me/delete', {'password': password}); token = null; }
   Future<void> rateDeliveryOrder(int id, int stars, {String comment = ''}) => _call('POST', '/delivery/orders/$id/rate', {'stars': stars, 'comment': comment});

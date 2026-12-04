@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'directory_detail_live.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
-import 'package:url_launcher/url_launcher.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -62,34 +62,6 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
         _loading = false;
         _error = e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
       });
-    }
-  }
-
-  String _sub(Map m) {
-    final parts = <String>[
-      if (m['specialty'] != null) '${m['specialty']}',
-      if (m['type'] != null) '${m['type']}',
-      if (m['clinic_name'] != null && '${m['clinic_name']}'.isNotEmpty) '${m['clinic_name']}',
-      if (m['region_name'] != null) '${m['region_name']}',
-    ];
-    return parts.join(' • ');
-  }
-
-  Future<void> _contact(Map m) async {
-    try {
-      final c = await live.client.directoryContact(_path, m['id'] as int);
-      final phone = '${c['phone'] ?? ''}';
-      if (!mounted) return;
-      if (phone.isEmpty) {
-        showAppSnack(context, 'مفيش رقم متاح', icon: Icons.phone_disabled_outlined);
-        return;
-      }
-      await launchUrl(Uri.parse('tel:$phone'));
-    } catch (e) {
-      if (mounted) {
-        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر جلب الرقم',
-            icon: Icons.error_outline);
-      }
     }
   }
 
@@ -182,7 +154,9 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => _contact(m),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => DirectoryDetailPage(
+                  kind: _path, id: m['id'] as int, name: name))),
           child: Ink(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
