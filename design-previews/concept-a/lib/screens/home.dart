@@ -12,6 +12,7 @@ import 'live_screens.dart';
 import 'region.dart';
 import 'restaurants.dart';
 import 'my_delivery_orders.dart';
+import 'delivery_live.dart';
 
 /// Screen 2 — Home tab, rebuilt to the owner's reference:
 /// light header (location "القاهرة - مدينة نصر" + bell/cart circles),
@@ -44,7 +45,8 @@ class _HomeTabState extends State<HomeTab> {
   // (cartOrders). Null = still loading, _ordersFailed = the call
   // failed (honest error card, not an empty state). Demo mode shows
   // the static demo order instead.
-  List<api.CartOrder>? _orders;
+  List<Map>? _orders; // طلبات main (delivery_orders)
+  List<api.CartOrder> _cartOrders = const []; // السلة: ميزة إضافية تظهر فوقها لو مفتاحها مفتوح
   bool _ordersFailed = false;
   // Server fields only — no rating, no delivery time, no fee to sort by.
   static const _sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
@@ -174,15 +176,45 @@ class _HomeTabState extends State<HomeTab> {
   Future<void> _loadOrders() async {
     if (!live.active) return;
     try {
-      final o = await live.client.cartOrders();
+      // المصدر الأساسي: مسار main نفسه زي شاشة «طلباتي»
+      final rows = (await live.client.deliveryOrders()).cast<Map>();
+      var cart = const <api.CartOrder>[];
+      try {
+        cart = await live.client.cartOrders(); // السلة مفتاح إضافي: فشلها ما يمنعش طلبات main
+      } catch (_) {}
       if (mounted) {
         setState(() {
-          _orders = o;
+          _orders = rows;
+          _cartOrders = cart;
           _ordersFailed = false;
         });
       }
     } catch (_) {
       if (mounted) setState(() => _ordersFailed = true);
+    }
+  }
+
+  /// تسمية حالة طلب main (نفس حالات delivery_orders).
+  static String deliveryStatusLabel(String st) {
+    switch (st) {
+      case 'searching':
+        return 'بندوّر على مندوب';
+      case 'assigned':
+      case 'heading_pickup':
+        return 'المندوب جاي يستلم';
+      case 'picked_up':
+      case 'heading_customer':
+        return 'في الطريق لك';
+      case 'arrived':
+        return 'المندوب وصل';
+      case 'awaiting_confirmation':
+        return 'بانتظار تأكيدك';
+      case 'completed':
+        return 'اتسلّم';
+      case 'cancelled':
+        return 'ملغي';
+      default:
+        return st;
     }
   }
 
@@ -913,7 +945,7 @@ class _HomeTabState extends State<HomeTab> {
         ),
       ];
     }
-    if (_orders!.isEmpty) {
+    if (_orders!.isEmpty && _cartOrders.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -945,50 +977,54 @@ class _HomeTabState extends State<HomeTab> {
         ),
       ];
     }
-    // Same row as the «طلباتي» list on the live cart screen:
-    // order number + shop count, status chip, tap opens tracking.
-    return _orders!
-        .map(
-          (o) => Padding(
-            padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
-            child: AppCard(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => LiveTrackingPage(orderId: o.id),
+    // صفوف main أولًا (نفس شاشة «طلباتي» والتتبع الحقيقي)، وبعدها طلبات السلة لو مفتاحها مفتوح.
+    Widget row(String title, String status, VoidCallback onTap) => Padding(
+          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
+          child: AppCard(
+            onTap: onTap,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(title, style: t(13, weight: FontWeight.w700)),
                 ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'طلب #${o.id} • ${o.stops.length} محل',
-                      style: t(13, weight: FontWeight.w700),
-                    ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.cream,
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.cream,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      orderStatusLabel(o.status),
-                      style: t(
-                        12,
-                        weight: FontWeight.w800,
-                        color: AppColors.orange,
-                      ),
-                    ),
+                  child: Text(
+                    status,
+                    style:
+                        t(12, weight: FontWeight.w800, color: AppColors.orange),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        )
-        .toList();
+        );
+    return <Widget>[
+      for (final o in _orders!)
+        row(
+          'طلب توصيل #${o['id']}',
+          deliveryStatusLabel('${o['status'] ?? ''}'),
+          () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => DeliveryLiveTrackingPage(
+                  orderId: (o['id'] as num).toInt()),
+            ),
+          ),
+        ),
+      for (final o in _cartOrders)
+        row(
+          'طلب #${o.id} • ${o.stops.length} محل',
+          orderStatusLabel(o.status),
+          () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => LiveTrackingPage(orderId: o.id)),
+          ),
+        ),
+    ];
   }
 
   Widget _headerCircle({

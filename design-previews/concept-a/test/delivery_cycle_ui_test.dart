@@ -13,6 +13,8 @@ import 'package:concept_a/screens/delivery.dart';
 import 'package:concept_a/screens/delivery_live.dart';
 import 'package:concept_a/screens/my_delivery_orders.dart';
 import 'package:concept_a/screens/shop_dashboard.dart';
+import 'package:concept_a/screens/home.dart';
+import 'package:concept_a/cart.dart';
 
 Widget wrap(Widget w) => MaterialApp(key: UniqueKey(), theme: ThemeData(fontFamily: 'Cairo'), home: Directionality(textDirection: TextDirection.rtl, child: w));
 
@@ -334,6 +336,36 @@ void main() {
     expect(find.text('طلب توصيل #$oidB'), findsOneWidget);
     await expectLater(find.byType(MyDeliveryOrdersPage), matchesGoldenFile('goldens/d13_orders_searching_after_reject.png'));
     await unpump(t);
+  }, skip: skip);
+
+
+  testWidgets('الرئيسية: شريط «طلباتي» بيقرأ من طلبات main ويفتح تتبع main', (t) async {
+    live.client = cust; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 2600)); // صفحة الرئيسية طويلة: الشريط تحتاج مساحة مبنية
+    await t.pumpWidget(wrap(HomeTab(cart: CartModel(), onGoToTab: (_) {})));
+    await t.pump(const Duration(milliseconds: 1000)); // مؤقّت التحميل في الرئيسية 900ms
+    await settle(t);
+    final strip = find.textContaining('طلب توصيل #', skipOffstage: false);
+    if (strip.evaluate().isEmpty) {
+      final texts = t.widgetList<Text>(find.byType(Text, skipOffstage: false)).map((w) => w.data ?? '').where((x) => x.isNotEmpty).take(25).toList();
+      // ignore: avoid_print
+      print('HOME_DEBUG_TEXTS: $texts');
+      // ignore: avoid_print
+      print('HOME_DEBUG_ORDERS: ${(await t.runAsync(() async { try { final r = await cust.deliveryOrders(); return '${r.length} ${r.isEmpty ? '' : r.first}'; } catch (e) { return 'ERR $e'; } }))}');
+      // لو الشريط لسه بره نطاق البناء نمرّر القائمة لحد ما يظهر
+      await t.scrollUntilVisible(find.textContaining('طلب توصيل #').first, 400,
+          scrollable: find.byType(Scrollable).first);
+      await settle(t);
+    }
+    expect(strip, findsWidgets); // طلبات main ظاهرة برقمها
+    expect(find.text('تعذّر تحميل طلباتك — اسحب لتحت عشان تحاول تاني', skipOffstage: false), findsNothing);
+    await expectLater(find.byType(HomeTab), matchesGoldenFile('goldens/s3_home_orders_strip.png'));
+    // الضغط يفتح شاشة تتبع main
+    await t.tap(find.textContaining('طلب توصيل #', skipOffstage: false).first);
+    await settle(t);
+    expect(find.byType(DeliveryLiveTrackingPage), findsOneWidget);
+    await unpump(t);
+    await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
   testWidgets('لوحة المحل: قبول الطلب ثم «تم التجهيز» من الواجهة الحقيقية', (t) async {
