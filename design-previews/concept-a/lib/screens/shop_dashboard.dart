@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'shop_item_options_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
@@ -1814,6 +1815,19 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> {
                             constraints: const BoxConstraints(),
                             onPressed: () => _showEditProduct(ci, pi),
                           ),
+                          if (_liveMode)
+                            IconButton(
+                              icon: const Icon(Icons.tune, size: 20),
+                              color: AppColors.navy,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              tooltip: 'خيارات الصنف',
+                              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                                  builder: (_) => ShopItemOptionsScreen(
+                                      shopId: _liveShopIds[_shopIndex],
+                                      itemId: int.parse(p.id),
+                                      itemName: p.name))),
+                            ),
                           const SizedBox(width: 4),
                           TextButton(
                             onPressed: () => _deleteProduct(ci, pi),

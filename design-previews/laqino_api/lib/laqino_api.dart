@@ -723,6 +723,13 @@ class LaqinoApi {
   }
   Future<Map> ownerShopAddCategory(int shopId, String nameAr) =>
       _call('POST', '/owner/shops/$shopId/categories', {'name_ar': nameAr}).then((r) => r as Map);
+  /// خيارات صنف (main: shop_item_options) — قراءة وحفظ كامل للمجموعات.
+  Future<List> ownerShopItemOptions(int shopId, int itemId) async {
+    final r = await _call('GET', '/owner/shops/$shopId/items/$itemId/options');
+    return (r is Map ? (r['groups'] as List? ?? const []) : const []);
+  }
+  Future<void> ownerShopSetItemOptions(int shopId, int itemId, List<Map<String, dynamic>> groups) =>
+      _call('POST', '/owner/shops/$shopId/items/$itemId/options', {'groups': groups});
   Future<List> ownerShopItems(int shopId) async {
     final r = await _call('GET', '/owner/shops/$shopId/items');
     return r is Map ? (r['items'] as List? ?? const []) : const [];
