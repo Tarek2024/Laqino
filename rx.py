@@ -976,10 +976,18 @@ def handle(h, c, u, method, path, q):
             r = c.execute("SELECT status,price,note,updated_at,review,review_reason FROM prescription_responses WHERE prescription_id=? AND provider_id=?", (rid, u["id"])).fetchone()
             scope = requested_items(c, rid, u["id"])
             c.execute("INSERT OR IGNORE INTO rx_seen VALUES(?,?,?)", (rid, u["id"], now)); c.commit()
-            h.send(200, {"items": its, "requested_items": scope, "response": dict(r) if r else None, "images": images_of(c, rid)}); return True
+            _resp = dict(r) if r else None
+            _complete = bool(_resp and _resp.get("status") == "available")
+            h.send(200, {"items": its, "requested_items": scope, "response": _resp, "images": images_of(c, rid),
+                         "complete": _complete, "missing_items": [i["name"] for i in its if i.get("item_status") != "available"],
+                         "can_search_missing": bool(_resp) and not _complete,
+                         "scope_label": "رد على الأصناف الناقصة فقط" if scope else "رد على الروشتة"}); return True
         if method == "POST":
             if rx["created_at"] < now - _setting(c, "rx_expire_days", EXPIRE_DAYS_DEFAULT) * 86400: return err(409, "انتهت صلاحية هذه الروشتة")
             d = h.body()
+            # الأصناف اللي الصيدلية قالت إنها مش متاحة (قبل ما وضع البحث التلقائي يشيلها من القايمة) — دي أساس «الناقص».
+            _declared_missing = [str(x.get("name") or "").strip() for x in (d.get("items") or []) if isinstance(x, dict)
+                                 and str(x.get("item_status", "")).strip().lower() in ("unavailable", "needs_confirmation") and str(x.get("name") or "").strip()]
             claim_mode = _claim_mode_for_request(c, rid)
             # المرحلة 56: اختيار الصيدلية الصريح — "full" (الروشتة كاملة ← إرسال) أو "partial" (تم إرسال المتاح وسيتم توفير الناقص).
             # الاسم القديم confirm_all=true يُعامَل كـ "full" للتوافق مع الواجهات القديمة (الوضع القديم: حالة لكل بند).
@@ -1032,7 +1040,21 @@ def handle(h, c, u, method, path, q):
                 if claim_mode: advance_claim_after_review(c, rid, u["id"], st, now, decision="approved")
                 cust = c.execute("SELECT customer_id FROM prescriptions WHERE id=?", (rid,)).fetchone()
                 if cust and (not claim_mode or st == "available"): _notify(c, cust["customer_id"], "rx.quote", "وصلك رد على روشتتك", "روشتة #%d — راجع الردود" % rid, "medical", rid)
-            c.commit(); h.send(200, {"ok": True, "status": st, "total": total, "review": review, "send_mode": send_mode or None}); return True
+            # بند 1: الرد لازم يقول صريح إنه كامل ولا ناقص، ومين الأصناف الناقصة — التطبيق بيبني عليه قرار
+            # «إرسال الأصناف الناقصة لصيدلية تانية»، فممنوع يفضل مجرد status='available' بلا flag.
+            complete = (st == "available")
+            missing_items = list(_declared_missing) + [i["name"] for i in items if i.get("item_status") != "available" or not i.get("available")]
+            if complete: missing_items = []  # الرد الكامل = كل حاجة متوفرة، مهما كانت الحالة القديمة
+            if not complete:  # في وضع البحث التلقائي الصيدلية بتكتب المتاح بس، فالناقص = المطلوب منها ناقص اللي كتبته
+                _exp = scope or (_expected_items(c, rid) or [])
+                _have = {_norm_item(i["name"]) for i in items if i["available"]}
+                for _x in _exp:
+                    if _norm_item(_x["name"]) not in _have and _x["name"] not in missing_items: missing_items.append(_x["name"])
+            c.commit(); h.send(200, {"ok": True, "status": st, "total": total, "review": review, "send_mode": send_mode or None,
+                                     "complete": complete, "partial": (not complete) and any(i["available"] for i in items),
+                                     "missing_items": missing_items, "items_count": len(items),
+                                     "can_search_missing": (not complete),  # الرد الكامل = مفيش أصناف ناقصة → مفيش خيار «ابعت الناقص لصيدلية تانية»
+                                     "scope_label": "رد على الأصناف الناقصة فقط" if scope else "رد على الروشتة"}); return True
         return err(404, "غير موجود")
 
     # ---------- عميل: بحث فرعي مستقل عن الأصناف الناقصة ----------
@@ -1136,7 +1158,9 @@ def handle(h, c, u, method, path, q):
                     for _q in customer_quotes(c, int(_ch[0]), now):
                         _q["delivery_source_id"] = int(_ch[0]); quotes.append(_q)
             bp = best_partial(c, rid); sstate = search_state(c, rid, now)
-            h.send(200, {"id": rid, "status": rx["status"], "stage": customer_stage(c, rid, rx["status"], now), "images": images_of(c, rid), "quotes": quotes, "partial_delivery_enabled": partial_delivery_enabled(c), "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": (lambda z: z[0] if z else None)(c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rid,)).fetchone()), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
+            h.send(200, {"id": rid, "status": rx["status"], "stage": customer_stage(c, rid, rx["status"], now), "images": images_of(c, rid), "quotes": quotes,
+                 "has_reply": bool(quotes) or bool(pend), "awaiting_reply": (not quotes) and not pend and not timed_out,  # بند 4: العميل يعرف إن الرد وصل بدل «بنستنى الرد»
+                "partial_delivery_enabled": partial_delivery_enabled(c), "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": (lambda z: z[0] if z else None)(c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rid,)).fetchone()), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
         if m[2] == "remaining" and method == "POST":
             if rx['status'] == 'closed': return err(409, 'الطلب مغلق بالفعل')
             if not _claim_mode_for_request(c, rid): return err(409, 'ميزة البحث عن باقي الأصناف غير مفعّلة بعد')

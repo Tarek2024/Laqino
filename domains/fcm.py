@@ -109,6 +109,8 @@ def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
     # الـkind نفسه بيفضل زي ما هو في data عشان التطبيق يوجّه الإشعار لشاشته الصح.
     txt = TEXTS[kind] if kind in TEXTS else TEXTS["generic"]
     data = {"kind": kind}
+    # "/provider" هو المسار اللي بيبعته server.py للصيدلية؛ التطبيق بيعرف "/pharmacy.html" — لازم يتحوّل مش يتشال.
+    if target == "/provider": target = "/pharmacy.html"
     if target in ("/", "/pharmacy.html", "/shop.html", "/shop.html#o", "/courier.html", "/market.html", "/market.html#/chats"):
         data["url"] = target
     # إضافة فقط: رقم الطلب/الروشتة (أرقام فقط) عشان التطبيق يفتح صفحة الطلب نفسها.
