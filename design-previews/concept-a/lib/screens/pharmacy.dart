@@ -4,8 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
-import 'directory_live.dart';
-import 'service_requests_live.dart';
 import '../theme.dart';
 import 'pharmacy_storefront.dart';
 import 'delivery_live.dart';
@@ -592,59 +590,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 ])
               : null,
         ),
-        // Live services kept (nothing removed): same compact cards under
-        // doctors / labs.
-        if (live.active) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: Row(children: [
-              Expanded(
-                child: MedTopSections.smallCard(
-                  key: const Key('dir_services'),
-                  icon: Icons.handyman_outlined,
-                  iconBg: AppColors.cream,
-                  iconColor: AppColors.orange,
-                  title: 'خدمات',
-                  line: 'خدمات صحية ومنزلية',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const DirectoryLivePage(kind: DirectoryKind.services))),
-                ),
-              ),
-              // «اسأل عن دوا» اتشال: الاستفسار بقى من «دوّر على دواك» لما مفيش نتيجة.
-            ]),
-          ),
-          // «منتجات الصيدليات» المشترك اتشال: منتجات كل صيدلية جوه صفحتها من «صيدليات قريبة منك».
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: Row(children: [
-              Expanded(
-                child: MedTopSections.smallCard(
-                  key: const Key('open_svc_requests'),
-                  icon: Icons.assignment_outlined,
-                  iconBg: const Color(0xFFEEF3FF),
-                  iconColor: AppColors.navy2,
-                  title: 'طلبات الخدمات',
-                  line: 'طلباتك الحالية',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const ServiceRequestsPage())),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: MedTopSections.smallCard(
-                  key: const Key('open_svc_jobs'),
-                  icon: Icons.work_outline,
-                  iconBg: AppColors.cream,
-                  iconColor: AppColors.orange,
-                  title: 'شغل الخدمات',
-                  line: 'للمقدّمين',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const ServiceJobsPage())),
-                ),
-              ),
-            ]),
-          ),
-        ],
+        // كروت الخدمات اتشالت من تاب الصحة: الخدمات ليها تايل «الخدمات» في الرئيسية (فيها طلبات الخدمات وشغل الخدمات).
         // WhatsApp support row (unchanged widget).
         const SizedBox(height: 12),
         Padding(

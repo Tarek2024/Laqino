@@ -216,7 +216,6 @@ class LaqinoApi {
   // ---- directory (server.py): public GET lists, contact needs login
   Future<List> doctors({String q = '', int? regionId}) async => (await _call('GET', '/doctors?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
   Future<List> labs({String q = '', int? regionId}) async => (await _call('GET', '/labs?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
-  Future<List> services({String q = '', int? regionId}) async => (await _call('GET', '/services?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
   /// kind: doctors | labs | services -> {phone, whatsapp, name_ar}
   Future<Map> directoryContact(String kind, int id) async => (await _call('GET', '/$kind/$id/contact')) as Map;
   /// تفاصيل طبيب/معمل/خدمة منشورة (main: GET /api/<kind>/<id>).
@@ -224,9 +223,6 @@ class LaqinoApi {
   /// صورة الطبيب/المعمل (public للكائن المنشور؛ v من السيرفر لكسر الكاش).
   String directoryPhotoUrl(String kind, int id, String photoUrl) =>
       photoUrl.startsWith('http') ? photoUrl : '$base$photoUrl';
-  /// تقييمات مقدم خدمة منشور (main: GET /api/services/<id>/ratings).
-  Future<Map> serviceRatings(int id, {int offset = 0}) async =>
-      (await _call('GET', '/services/$id/ratings?offset=$offset')) as Map;
   Future<void> changePassword(String oldPassword, String newPassword) => _call('POST', '/me/password', {'old_password': oldPassword, 'new_password': newPassword});
   Future<void> deleteAccount(String password) async { await _call('POST', '/me/delete', {'password': password}); token = null; }
   Future<void> rateDeliveryOrder(int id, int stars, {String comment = ''}) => _call('POST', '/delivery/orders/$id/rate', {'stars': stars, 'comment': comment});
@@ -237,35 +233,6 @@ class LaqinoApi {
   Future<void> listingReport(int id, String reason, {String details = ''}) => _call('POST', '/listings/$id/report', {'reason': reason, 'details': details});
   /// البحث الشامل: {medicines, pharmacies, listings, specialties, service_types, products, needs_region}
   Future<Map> globalSearch(String q, {int? regionId}) async => (await _call('GET', '/search?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as Map;
-  // ---- طلبات الخدمات (svc.py)
-  Future<List> serviceTypes() async => (await _call('GET', '/service-types')) as List;
-  Future<Map> createServiceRequest({required int typeId, required int regionId, required String description, String? address, num? budgetMin, num? budgetMax}) async =>
-      (await _call('POST', '/service-requests', {'type_id': typeId, 'region_id': regionId, 'description': description, if (address != null && address.isNotEmpty) 'address': address, if (budgetMin != null) 'budget_min': budgetMin, if (budgetMax != null) 'budget_max': budgetMax})) as Map;
-  Future<List> myServiceRequests() async => (await _call('GET', '/service-requests')) as List;
-  Future<Map> serviceRequest(int id) async => (await _call('GET', '/service-requests/$id')) as Map;
-  Future<void> cancelServiceRequest(int id) => _call('POST', '/service-requests/$id/cancel', {});
-  Future<void> requestServiceQuotes(int id, {List<int>? providerIds}) => _call('POST', '/service-requests/$id/request-quotes', {if (providerIds != null) 'provider_ids': providerIds});
-  /// {request_status, can_select, invited_count, quotes:[{id,provider_name,price,note,selected,rating_avg..}]}
-  Future<Map> serviceQuotes(int id) async => (await _call('GET', '/service-requests/$id/quotes')) as Map;
-  Future<void> selectServiceQuote(int id, int quoteId) => _call('POST', '/service-requests/$id/select', {'quote_id': quoteId});
-  Future<void> disputeServiceRequest(int id, String reason) => _call('POST', '/service-requests/$id/dispute', {'reason': reason});
-  Future<void> rateServiceRequest(int id, int stars, {String comment = ''}) =>
-      _call('POST', '/service-requests/$id/rate', {'stars': stars, if (comment.isNotEmpty) 'comment': comment});
-  /// main: POST /service-requests/<id>/rate/update (نجوم و/أو تعليق) و /rate/delete.
-  Future<void> updateServiceRating(int id, int stars, {String? comment}) =>
-      _call('POST', '/service-requests/$id/rate/update', {'stars': stars, if (comment != null) 'comment': comment});
-  Future<void> deleteServiceRating(int id) => _call('POST', '/service-requests/$id/rate/delete', {});
-  /// مالك مقدم الخدمة: تقييمات خدماته (main: GET /my/service-ratings) وبلاغ على تقييم.
-  Future<List> myServiceRatings() async => (await _call('GET', '/my/service-ratings')) as List;
-  Future<void> reportServiceRating(int ratingId, String reason) => _call('POST', '/my/service-ratings/$ratingId/report', {'reason': reason});
-  /// صور طلب الخدمة (حتى 3): رفع base64، رابط بيحتاج Authorization، حذف.
-  Future<Map> uploadServiceRequestImage(int id, String dataB64) async =>
-      (await _call('POST', '/service-requests/$id/images', {'data': dataB64})) as Map;
-  String serviceRequestImageUrl(int id, int fileId) => '$base/api/service-requests/$id/images/$fileId';
-  Future<void> deleteServiceRequestImage(int id, int fileId) => _call('POST', '/service-requests/$id/images/$fileId/delete', {});
-  /// مقدم الخدمة: {providers, jobs}
-  Future<Map> myServiceJobs() async => (await _call('GET', '/my/service-jobs')) as Map;
-  Future<void> serviceJobAction(int id, String action, [Map? body]) => _call('POST', '/my/service-jobs/$id/$action', body ?? {});
   // ---- استفسار عن دوا (العميل): كل صيدلية في منطقتك ترد بالسعر
   /// بحث توافر دوا (main: GET /api/medical/search): الصيدليات اللي أكدت التوافر حديثًا فقط.
   Future<List> medicalSearch(String q, {int? regionId}) async =>

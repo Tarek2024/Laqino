@@ -7,7 +7,7 @@ import '../theme.dart';
 
 /// دليل الدكاترة / المعامل / الخدمات (وضع متصل): قوائم عامة من السيرفر،
 /// ورقم التواصل بعد تسجيل الدخول فقط (السيرفر بيحدّ عدد الطلبات).
-enum DirectoryKind { doctors, labs, services }
+enum DirectoryKind { doctors, labs }
 
 class DirectoryLivePage extends StatefulWidget {
   final DirectoryKind kind;
@@ -25,12 +25,10 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   String get _path => const {
         DirectoryKind.doctors: 'doctors',
         DirectoryKind.labs: 'labs',
-        DirectoryKind.services: 'services',
       }[widget.kind]!;
   String get _title => const {
         DirectoryKind.doctors: 'الدكاترة',
         DirectoryKind.labs: 'المعامل',
-        DirectoryKind.services: 'الخدمات',
       }[widget.kind]!;
 
   @override
@@ -49,7 +47,6 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       final r = switch (widget.kind) {
         DirectoryKind.doctors => await live.client.doctors(q: q),
         DirectoryKind.labs => await live.client.labs(q: q),
-        DirectoryKind.services => await live.client.services(q: q),
       };
       if (!mounted) return;
       setState(() {
@@ -70,7 +67,6 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   String get _subtitle => const {
         DirectoryKind.doctors: 'أطباء معتمدون في منطقتك',
         DirectoryKind.labs: 'تحاليل وزيارات منزلية في منطقتك',
-        DirectoryKind.services: 'خدمات في منطقتك',
       }[widget.kind]!;
 
   /// Filter chips come from the server data only: doctor specialties,

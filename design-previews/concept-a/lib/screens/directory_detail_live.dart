@@ -34,12 +34,7 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
   Future<void> _load() async {
     try {
       final d = await live.client.directoryDetail(widget.kind, widget.id);
-      Map? r;
-      if (widget.kind == 'services') {
-        try {
-          r = await live.client.serviceRatings(widget.id);
-        } catch (_) {}
-      }
+      const Map? r = null;
       if (!mounted) return;
       setState(() { _d = d; _ratings = r; _loading = false; _error = null; });
     } catch (e) {

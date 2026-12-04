@@ -680,14 +680,6 @@ class _HomeTabState extends State<HomeTab> {
         'متاجر وإعلانات المنطقة',
         () => widget.onGoToTab(_tabMarket)
       ),
-      'svc': (
-        Icons.restaurant_outlined,
-        AppColors.orange,
-        AppColors.orangeDark,
-        'المطاعم',
-        'مطاعم ومنيو قريب منك',
-        () => widget.onGoToTab(_tabRestaurants)
-      ),
       'dlv': (
         Icons.delivery_dining_outlined,
         AppColors.navy,
