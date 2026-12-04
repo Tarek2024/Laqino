@@ -33,6 +33,7 @@ OPERATIONAL_DOCS = {
     "docs/audit/UNIFICATION-REPORT.md", "docs/audit/OWNER-DECISIONS.md", "docs/audit/INVENTORY-branches.txt",
     "docs/audit/DATA-SAFETY.md", "docs/audit/RESTRUCTURE-PLAN.md", "docs/audit/SCHEMA-REAL.txt", "docs/audit/FINAL-AUDIT-REPORT.md", "docs/audit/ORIGINALS-COMPARISON.md", "docs/audit/FOUNDATION-REPORT.md", "docs/NOTIFICATIONS.md", "docs/TESTING.md", "docs/DEPLOYMENT.md", "docs/ANDROID.md", "docs/SECURITY.md", "docs/MIGRATIONS.md", "docs/REFACTORING_PLAN.md", "docs/audit/STRUCTURE-CHANGELOG.md", "docs/audit/AUDIT-PROGRESS.md", "docs/audit/UNIFICATION-PLAN.md", "docs/audit/UNIFICATION-LOG.md", "docs/audit/BRANCH-MAPPING.md", "docs/audit/S2-VERIFICATION.md", "docs/audit/PROPOSAL-safe-preview-checks.md", "docs/audit/FEATURE-CATALOG.md",
     "docs/ARCHITECTURE.md", "docs/ENVIRONMENT.md", "docs/DATABASE.md", "docs/DEVELOPMENT.md", "docs/NEW_DEVELOPER.md", "docs/DELIVERY-NOTES.md",
+    "docs/DECISIONS.md",  # سجل قرارات الفرع (سطر لكل قرار): مرجع تشغيلي، مش مستند إصدار
 }
 
 def classify_doc(relative):

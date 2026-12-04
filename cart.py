@@ -51,7 +51,13 @@ def bind(db, audit, commission_for, region_fee, push_to_users, has_push, throttl
 
 
 def install(c):
-    c.executescript(SCHEMA); c.commit(); cart_rx.install(c)
+    c.executescript(SCHEMA); c.commit()
+    # ترقية قاعدة قديمة: CREATE TABLE IF NOT EXISTS ما بيضيفش أعمدة لجدول موجود، فلازم ALTER صريح (idempotent: بيتنفذ مرة واحدة).
+    # comm_type/comm_value = لقطة إعداد العمولة وقت إنشاء الطلب (لازمة لحساب العمولة على الأجرة المقترحة/القاومة).
+    have = {r[1] for r in c.execute("PRAGMA table_info(cart_orders)")}
+    for col, ddl in (("comm_type", "TEXT"), ("comm_value", "REAL")):
+        if col not in have: c.execute("ALTER TABLE cart_orders ADD COLUMN %s %s" % (col, ddl))
+    c.commit(); cart_rx.install(c)
 
 
 def _g(c, k, d=None):
