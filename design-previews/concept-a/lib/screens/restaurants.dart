@@ -141,7 +141,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('المطاعم',
+              Text('المحلات',
                   style: t(22, weight: FontWeight.w800, color: Colors.white)),
               const SizedBox(height: 4),
               Text('أكل بيتي ومطاعم من منطقتك',

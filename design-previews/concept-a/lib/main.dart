@@ -108,7 +108,7 @@ class _RootShellState extends State<RootShell> {
 
   static const _navItems = [
     ('الرئيسية', Icons.home_outlined),
-    ('المطاعم', Icons.restaurant_outlined),
+    ('المحلات', Icons.restaurant_outlined),
     ('السوق', Icons.storefront_outlined),
     ('الصحة', Icons.health_and_safety_outlined),
     ('حسابي', Icons.person_outlined),
