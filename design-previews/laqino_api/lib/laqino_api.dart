@@ -7,6 +7,16 @@ import 'package:http/http.dart' as http;
 
 const String kApiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:8000');
 
+/// الاسم المترجَم من السيرفر: `name` (محلول: name_en وإلا name_ar) ثم name_en الخام ثم name_ar.
+/// الكود بيستخدمه العميل عشان يترجم الاسم/الرسالة بنفسه بدل الاعتماد على نص واحد.
+String apiName(Map j) {
+  for (final k in const ['name', 'name_en', 'name_ar']) {
+    final v = j[k];
+    if (v is String && v.trim().isNotEmpty) return v;
+  }
+  return '';
+}
+
 class ApiError implements Exception {
   final int status;
   /// كود ثابت من السيرفر (bad_request, forbidden, ...) أو null لو مش موجود.

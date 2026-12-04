@@ -4,6 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
 import notif, account, client_extras
+from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 from urllib.request import urlopen
@@ -13,7 +14,7 @@ import community
 
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
 from core.helpers import (
-    E, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
+    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
@@ -172,6 +173,13 @@ CREATE INDEX IF NOT EXISTS ix_labs ON labs(is_published,region_id);
 CREATE TABLE IF NOT EXISTS courier_documents(courier_id INTEGER NOT NULL REFERENCES couriers(user_id), kind TEXT NOT NULL CHECK(kind IN('id_front','id_back','selfie')), file_id INTEGER NOT NULL REFERENCES files(id), created_at INTEGER NOT NULL, PRIMARY KEY(courier_id,kind));
 CREATE TABLE IF NOT EXISTS phone_verifications(phone TEXT NOT NULL, purpose TEXT NOT NULL CHECK(purpose IN('register','reset')), code TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, verified_at INTEGER, created_at INTEGER NOT NULL, PRIMARY KEY(phone,purpose));
 """
+def opt_en(v, hi=120):
+    """name_en اختياري: None/الفارغ => NULL (فيرجع العرض للعربية)، وإلا نص مقصوص. لا يمسّ name_ar أبدًا."""
+    if v in (None, ""): return None
+    t = str(v).strip()
+    return t[:hi] if t else None
+
+
 def db():
     c = sqlite3.connect(DB, timeout=10); c.row_factory = sqlite3.Row; c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA busy_timeout=10000")
     if not getattr(db, "wal", False):
@@ -201,7 +209,7 @@ def sweep(c):
 RESOLVE_RADIUS_KM = (("village", 10.0), ("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
 def resolve_region(c, lat, lng):
     """يرجع (المنطقة، المسافة، الحالة). لا يختار تلقائيًا عند تعادل مرشحين قريبين؛ حينها يطلب اختيارًا يدويًا."""
-    rows = c.execute("SELECT id,parent_id,level,name_ar,lat,lng FROM regions WHERE is_active=1 AND lat IS NOT NULL AND lng IS NOT NULL AND level IN ('village','zone','markaz')").fetchall()
+    rows = c.execute("SELECT id,parent_id,level,name_ar,name_en,lat,lng FROM regions WHERE is_active=1 AND lat IS NOT NULL AND lng IS NOT NULL AND level IN ('village','zone','markaz')").fetchall()
     for lv, rad in RESOLVE_RADIUS_KM:
         matches = []
         for r in rows:
@@ -441,6 +449,7 @@ def init(admin_phone=None, admin_pw=None):
     shop_delivery.bind(push_new_order, push_stop_order, audit, default_delivery_region, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push, wallet_free=wallet_free, courier_push=order_update_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
     cart.bind(db, audit, commission_for, region_fee, _push_to_users, lambda cc, uid: bool(cc.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone()) or fcm.has_tokens(cc, uid), throttled, note_fail, COVER, COVER_REV, is_online, wallet_free); cart.install(c)  # السلة متعددة المحلات (وحدة مستقلة، مطفية افتراضيًا) — wallet_free لفحص تغطية العمولة عند قبول القاومة
     products.install(c)  # Phase 2: product_offers + medical sub-categories (idempotent)
+    name_en.ensure(c)  # الأسماء الإنجليزية: عمود name_en اختياري (nullable) على كل جدول اسمه يظهر للمستخدم — إضافي فقط، idempotent، بلا مساس بأي عمود قائم
     product_orders.bind(push_new_order, push_stop_order, audit, region_fee, commission_for, COUNT_SQL["orders"], LIMITS["orders"]); product_orders.install(c)  # Phase 87: «اطلب من الصيدلية مباشرة» (بعد notif.install لأن triggers ntf_po_ تُنشأ هنا)
     rx.install(c)  # RX schema extensions (idempotent, additive migrations)
     try: c.execute("ALTER TABLE listings ADD COLUMN featured_until INTEGER")  # المرحلة 30: تمييز الإعلان حتى تاريخ (NULL = غير مميز). بعد market.migrate لأنه قد يعيد بناء الجدول
@@ -918,6 +927,9 @@ class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
     def send(self, code, obj, ctype="application/json", raw=None, extra=None):
+        if raw is None and isinstance(obj, (dict, list)): obj = name_en.localize(obj)  # الاسم المترجَم: name = name_en وإلا name_ar (name_en يظهر فقط إن حمله الصف)
+        if raw is None and isinstance(obj, dict) and code >= 400 and "code" not in obj and any(isinstance(obj.get(k), str) for k in ("error", "message", "msg")):
+            obj = {**obj, "code": err_code(code)}  # كل رد خطأ بيحمل كودًا ثابتًا (رسالة عربية كما هي)
         if raw is None and isinstance(obj, dict) and prefs.wants_en(self.headers):  # X-Lang: en -> رسائل النجاح/الخطأ بالإنجليزي
             for k in ("error", "message", "msg"):
                 if isinstance(obj.get(k), str): obj = {**obj, k: prefs.tr(obj[k], "en")}
@@ -1199,14 +1211,14 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and path == "/api/location/resolve":  # بلا تسجيل دخول (التطبيق يطلب الموقع عند الفتح)؛ لا يُخزَّن شيء ولا يُسجَّل في audit_log
                 d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"), required=True)
                 r, dist, state = resolve_region(c, la, ln)
-                return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "level": r["level"], "path": region_path(c, r["id"])} if r else None), "distance_km": dist, "state": state})
+                return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"])} if r else None), "distance_km": dist, "state": state})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/coords", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))  # null/null = مسح الإحداثيات
                 if not c.execute("SELECT 1 FROM regions WHERE id=?", (rid,)).fetchone(): raise E(404, "غير موجود")
                 c.execute("UPDATE regions SET lat=?,lng=? WHERE id=?", (la, ln, rid)); audit(c, u["id"], "region.coords", str(rid), {"lat": la, "lng": ln}); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/admin/regions":
                 self.need(u, "admin"); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))
-                try: cur = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(?,?,?,?,?,?,?)", (d.get("parent_id"), d.get("level"), d.get("slug"), d.get("name_ar"), int(bool(d.get("is_active"))), la, ln))
+                try: cur = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,name_en,is_active,lat,lng) VALUES(?,?,?,?,?,?,?,?)", (d.get("parent_id"), d.get("level"), d.get("slug"), d.get("name_ar"), opt_en(d.get("name_en")), int(bool(d.get("is_active"))), la, ln))
                 except sqlite3.Error: raise E(400, "بيانات المنطقة غير صالحة")
                 audit(c, u["id"], "region.create", str(cur.lastrowid), d); c.commit(); return self.send(201, {"id": cur.lastrowid})
             m = re.fullmatch(r"/api/admin/regions/(\d+)", path)
@@ -1215,6 +1227,7 @@ class H(BaseHTTPRequestHandler):
                 old = c.execute('SELECT * FROM regions WHERE id=?', (rid,)).fetchone()
                 if not old: raise E(404, "المنطقة غير موجودة")
                 name = str(d.get('name_ar', old['name_ar'])).strip()
+                nen = opt_en(d['name_en']) if 'name_en' in d else old['name_en']
                 slug = str(d.get('slug', old['slug'])).strip()
                 level = str(d.get('level', old['level']))
                 parent = d.get('parent_id', old['parent_id'])
@@ -1224,9 +1237,9 @@ class H(BaseHTTPRequestHandler):
                     if not pr or parent == rid: raise E(400, "المنطقة الأب غير صالحة")
                     if level == 'governorate' and pr['level'] != 'country' or level == 'markaz' and pr['level'] != 'governorate': raise E(400, "مستوى المنطقة لا يتوافق مع المنطقة الأب")
                     if c.execute('WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT r.id FROM regions r JOIN tree t ON r.parent_id=t.id) SELECT 1 FROM tree WHERE id=?', (rid, parent)).fetchone(): raise E(400, "لا يمكن نقل المنطقة إلى أحد فروعها")
-                try: c.execute('UPDATE regions SET name_ar=?,slug=?,level=?,parent_id=? WHERE id=?', (name, slug, level, parent, rid))
+                try: c.execute('UPDATE regions SET name_ar=?,name_en=?,slug=?,level=?,parent_id=? WHERE id=?', (name, nen, slug, level, parent, rid))
                 except sqlite3.IntegrityError: raise E(409, "المعرّف مستخدم بالفعل")
-                audit(c, u['id'], 'region.update', str(rid), {'name_ar':name,'slug':slug,'level':level,'parent_id':parent}); c.commit(); return self.send(200, {'ok':True})
+                audit(c, u['id'], 'region.update', str(rid), {'name_ar':name,'name_en':nen,'slug':slug,'level':level,'parent_id':parent}); c.commit(); return self.send(200, {'ok':True})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/active", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); a = int(bool(self.body().get("is_active")))
                 c.execute("UPDATE regions SET is_active=? WHERE id=?", (a, rid)); audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
@@ -1282,6 +1295,7 @@ class H(BaseHTTPRequestHandler):
                 if "name_ar" in ch:
                     ch["name_ar"] = str(ch["name_ar"] or "").strip()
                     if not 2 <= len(ch["name_ar"]) <= 60: raise E(400, "اسم التصنيف من 2 إلى 60 حرفًا")
+                if "name_en" in ch: ch["name_en"] = opt_en(ch["name_en"], 60)
                 if "sort" in ch:
                     if isinstance(ch["sort"], bool) or not isinstance(ch["sort"], int): raise E(400, "الترتيب رقم صحيح")
                 if "is_active" in ch: ch["is_active"] = int(bool(ch["is_active"]))
@@ -1582,7 +1596,7 @@ class H(BaseHTTPRequestHandler):
                     audit(c, u["id"], "courier.vehicle_type_update", str(uid), {"old": old["vehicle_type"], "new": vt}); c.commit()
                 return self.send(200, {"ok": True, "vehicle_type": vt})
             if method == "GET" and path == "/api/vehicle-types":
-                return self.send(200, [dict(r) for r in c.execute("SELECT key,name_ar FROM vehicle_types WHERE is_active=1 ORDER BY sort")])
+                return self.send(200, [dict(r) for r in c.execute("SELECT key,name_ar,name_en FROM vehicle_types WHERE is_active=1 ORDER BY sort")])
             if method == "GET" and path == "/api/admin/vehicle-types":
                 self.need(u, "admin"); return self.send(200, [dict(r) for r in c.execute("SELECT * FROM vehicle_types ORDER BY sort")])
             if method == "POST" and path == "/api/admin/vehicle-types":
@@ -1591,14 +1605,15 @@ class H(BaseHTTPRequestHandler):
                 if not vn: raise E(400, "اسم النوع مطلوب")
                 if c.execute("SELECT 1 FROM vehicle_types WHERE key=?", (vk,)).fetchone(): raise E(409, "النوع موجود بالفعل")
                 ns = c.execute("SELECT COALESCE(MAX(sort),0)+1 FROM vehicle_types").fetchone()[0]
-                c.execute("INSERT INTO vehicle_types(key,name_ar,sort) VALUES(?,?,?)", (vk, vn[:80], ns))
-                audit(c, u["id"], "vehicle_type.add", vk, {"name_ar": vn}); c.commit(); return self.send(201, {"ok": True})
+                c.execute("INSERT INTO vehicle_types(key,name_ar,name_en,sort) VALUES(?,?,?,?)", (vk, vn[:80], opt_en(d.get("name_en"), 80), ns))
+                audit(c, u["id"], "vehicle_type.add", vk, {"name_ar": vn, "name_en": opt_en(d.get("name_en"), 80)}); c.commit(); return self.send(201, {"ok": True})
             m = re.fullmatch(r"/api/admin/vehicle-types/([a-z0-9-]+)/rename", path)
             if method == "POST" and m:
-                self.need(u, "admin"); vn = str(self.body().get("name_ar") or "").strip()
+                self.need(u, "admin"); d = self.body(); vn = str(d.get("name_ar") or "").strip()
                 if not vn: raise E(400, "اسم النوع مطلوب")
-                if not c.execute("UPDATE vehicle_types SET name_ar=? WHERE key=?", (vn[:80], m[1])).rowcount: raise E(404, "النوع غير موجود")
-                audit(c, u["id"], "vehicle_type.rename", m[1], {"name_ar": vn}); c.commit(); return self.send(200, {"ok": True})
+                nen = opt_en(d.get("name_en"), 80) if "name_en" in d else c.execute("SELECT name_en FROM vehicle_types WHERE key=?", (m[1],)).fetchone()[0]
+                if not c.execute("UPDATE vehicle_types SET name_ar=?,name_en=? WHERE key=?", (vn[:80], nen, m[1])).rowcount: raise E(404, "النوع غير موجود")
+                audit(c, u["id"], "vehicle_type.rename", m[1], {"name_ar": vn, "name_en": nen}); c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/vehicle-types/([a-z0-9-]+)/toggle", path)
             if method == "POST" and m:
                 self.need(u, "admin")
@@ -2250,24 +2265,25 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, [dict(r) for r in c.execute("SELECT f.courier_id,cu.name,f.status,f.offered_at,f.responded_at,f.rounds FROM order_offers f JOIN users cu ON cu.id=f.courier_id WHERE f.order_id=? ORDER BY f.offered_at", (int(m[1]),))])
             # ---------- doctors & specialties ----------
             def doc_row(r, full=True):
-                d = {k: r[k] for k in ("id", "name_ar", "specialty_id", "specialty", "region_id", "region_name", "clinic_name", "address", "schedule", "bio") if k in r.keys()}
+                d = {k: r[k] for k in ("id", "name_ar", "name_en", "specialty_id", "specialty", "region_id", "region_name", "clinic_name", "address", "schedule", "bio") if k in r.keys()}
                 d["photo_url"] = "/api/doctors/%d/photo?v=%d" % (r["id"], r["photo_file_id"]) if r["photo_file_id"] else None  # public, published-only endpoint; ?v= busts the cache when the photo changes
                 if full:  # numbers only in the admin view; the public gets them from /api/doctors/<id>/contact (login + hourly cap)
                     d.update(phone=r["phone"], whatsapp=r["whatsapp"], photo_file_id=r["photo_file_id"])
                     if "is_published" in r.keys(): d["is_published"] = r["is_published"]
                 return d
-            DSEL = "SELECT d.*,s.name_ar specialty,rg.name_ar region_name FROM doctors d JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id"
+            DSEL = "SELECT d.*,COALESCE(NULLIF(s.name_en,''),s.name_ar) specialty,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM doctors d JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id"
             PUBW = " d.is_published=1 AND s.is_active=1 AND rg.is_active=1"
             def doc_clean(d, cur=None):
                 g = lambda k: str(d.get(k, cur[k] if cur is not None and k in cur.keys() and cur[k] is not None else "") if k in d or cur is not None else "").strip()
-                v = {k: g(k) for k in ("name_ar", "clinic_name", "address", "schedule", "phone", "whatsapp", "bio")}
+                v = {k: g(k) for k in ("name_ar", "name_en", "clinic_name", "address", "schedule", "phone", "whatsapp", "bio")}
                 v["specialty_id"] = d.get("specialty_id", cur["specialty_id"] if cur is not None else None); v["region_id"] = d.get("region_id", cur["region_id"] if cur is not None else None)
                 if len(v["name_ar"]) < 3: raise E(400, "اسم الطبيب مطلوب")
                 if not c.execute("SELECT 1 FROM specialties WHERE id=?", (v["specialty_id"],)).fetchone(): raise E(400, "التخصص غير موجود")
                 if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (v["region_id"],)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
                 for k in ("phone", "whatsapp"):
                     if v[k] and not re.fullmatch(r"\+?\d{7,15}", v[k]): raise E(400, "رقم غير صالح: " + k)
-                for k, n in (("name_ar", 120), ("clinic_name", 120), ("address", 300), ("schedule", 500), ("bio", 1000)): v[k] = v[k][:n]
+                for k, n in (("name_ar", 120), ("name_en", 120), ("clinic_name", 120), ("address", 300), ("schedule", 500), ("bio", 1000)): v[k] = v[k][:n]
+                v["name_en"] = opt_en(v["name_en"], 120)
                 return v
             def doc_complete(v):
                 if not (v["address"] or v["clinic_name"]): raise E(409, "أدخل عنوان العيادة أو اسمها قبل النشر")
@@ -2303,20 +2319,21 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/specialties":
                 adm = q.get("all", [""])[0] == "1"
                 if adm: self.need(u, "admin", "staff")
-                return self.send(200, [dict(r) for r in c.execute("SELECT s.id,s.name_ar,s.is_active,(SELECT COUNT(*) FROM doctors d JOIN regions rg ON rg.id=d.region_id WHERE d.specialty_id=s.id AND d.is_published=1 AND rg.is_active=1) published FROM specialties s WHERE ?1 OR (s.is_active=1 AND EXISTS(SELECT 1 FROM doctors d JOIN regions rg ON rg.id=d.region_id WHERE d.specialty_id=s.id AND d.is_published=1 AND rg.is_active=1)) ORDER BY s.name_ar", (1 if adm else 0,))])
+                return self.send(200, [dict(r) for r in c.execute("SELECT s.id,s.name_ar,s.name_en,s.is_active,(SELECT COUNT(*) FROM doctors d JOIN regions rg ON rg.id=d.region_id WHERE d.specialty_id=s.id AND d.is_published=1 AND rg.is_active=1) published FROM specialties s WHERE ?1 OR (s.is_active=1 AND EXISTS(SELECT 1 FROM doctors d JOIN regions rg ON rg.id=d.region_id WHERE d.specialty_id=s.id AND d.is_published=1 AND rg.is_active=1)) ORDER BY s.name_ar", (1 if adm else 0,))])
             if method == "POST" and path == "/api/admin/specialties":
-                self.need(u, "admin"); nm = str(self.body().get("name_ar", "")).strip()[:60]
+                self.need(u, "admin"); bd = self.body(); nm = str(bd.get("name_ar", "")).strip()[:60]
                 if len(nm) < 2: raise E(400, "اسم التخصص مطلوب")
-                try: cur = c.execute("INSERT INTO specialties(name_ar,name_norm) VALUES(?,?)", (nm, norm_ar(nm)))
+                try: cur = c.execute("INSERT INTO specialties(name_ar,name_norm,name_en) VALUES(?,?,?)", (nm, norm_ar(nm), opt_en(bd.get("name_en"), 60)))
                 except sqlite3.IntegrityError: raise E(409, "التخصص موجود")
-                audit(c, u["id"], "specialty.add", str(cur.lastrowid), {"name": nm}); c.commit(); return self.send(201, {"id": cur.lastrowid})
+                audit(c, u["id"], "specialty.add", str(cur.lastrowid), {"name": nm, "name_en": opt_en(bd.get("name_en"), 60)}); c.commit(); return self.send(201, {"id": cur.lastrowid})
             m = re.fullmatch(r"/api/admin/specialties/(\d+)", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body(); sp = c.execute("SELECT * FROM specialties WHERE id=?", (int(m[1]),)).fetchone()
                 if not sp: raise E(404, "غير موجود")
                 nm = str(d.get("name_ar", sp["name_ar"])).strip()[:60]; act = 1 if d.get("is_active", sp["is_active"]) in (1, True) else 0
                 if len(nm) < 2: raise E(400, "اسم التخصص مطلوب")
-                try: c.execute("UPDATE specialties SET name_ar=?,name_norm=?,is_active=? WHERE id=?", (nm, norm_ar(nm), act, sp["id"]))
+                nen = opt_en(d["name_en"], 60) if "name_en" in d else sp["name_en"]
+                try: c.execute("UPDATE specialties SET name_ar=?,name_norm=?,name_en=?,is_active=? WHERE id=?", (nm, norm_ar(nm), nen, act, sp["id"]))
                 except sqlite3.IntegrityError: raise E(409, "التخصص موجود")
                 audit(c, u["id"], "specialty.update", m[1], {"name": nm, "is_active": act}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/doctors":
@@ -2340,12 +2357,12 @@ class H(BaseHTTPRequestHandler):
                 if not r: raise E(404, "الطبيب غير موجود")
                 if not m[2]: return self.send(200, doc_row(r, False))
                 self.need(u); contact_guard(c, u, "doctor.contact", m[1])
-                return self.send(200, {"name_ar": r["name_ar"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
+                return self.send(200, {"name_ar": r["name_ar"], "name_en": r["name_en"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
             if method == "GET" and path == "/api/admin/doctors":
                 self.need(u, "admin", "staff"); return self.send(200, [doc_row(r) for r in c.execute(DSEL + " ORDER BY d.id DESC LIMIT 200")])
             if method == "POST" and path == "/api/admin/doctors":
                 self.need(u, "admin"); d = self.body(); v = doc_clean(d); now = int(time.time()); _, ph = photo_arg(d, None, "doctors")
-                cur = c.execute("INSERT INTO doctors(name_ar,name_norm,specialty_id,region_id,clinic_name,address,schedule,phone,whatsapp,bio,photo_file_id,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["specialty_id"], v["region_id"], v["clinic_name"], v["address"], v["schedule"], v["phone"], v["whatsapp"], v["bio"], ph, now, now))
+                cur = c.execute("INSERT INTO doctors(name_ar,name_norm,name_en,specialty_id,region_id,clinic_name,address,schedule,phone,whatsapp,bio,photo_file_id,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["specialty_id"], v["region_id"], v["clinic_name"], v["address"], v["schedule"], v["phone"], v["whatsapp"], v["bio"], ph, now, now))
                 audit(c, u["id"], "doctor.add", str(cur.lastrowid)); c.commit(); return self.send(201, {"id": cur.lastrowid, "is_published": 0})  # always created unpublished
             m = re.fullmatch(r"/api/admin/doctors/(\d+)(/publish)?", path)
             if method == "POST" and m:
@@ -2359,41 +2376,42 @@ class H(BaseHTTPRequestHandler):
                 v = doc_clean(d, cur)
                 if cur["is_published"]: doc_complete(v)  # a published profile can't be edited into an incomplete one
                 chg, ph = photo_arg(d, cur, "doctors"); ph = ph if chg else cur["photo_file_id"]
-                c.execute("UPDATE doctors SET name_ar=?,name_norm=?,specialty_id=?,region_id=?,clinic_name=?,address=?,schedule=?,phone=?,whatsapp=?,bio=?,photo_file_id=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["specialty_id"], v["region_id"], v["clinic_name"], v["address"], v["schedule"], v["phone"], v["whatsapp"], v["bio"], ph, int(time.time()), cur["id"]))
+                c.execute("UPDATE doctors SET name_ar=?,name_norm=?,name_en=?,specialty_id=?,region_id=?,clinic_name=?,address=?,schedule=?,phone=?,whatsapp=?,bio=?,photo_file_id=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["specialty_id"], v["region_id"], v["clinic_name"], v["address"], v["schedule"], v["phone"], v["whatsapp"], v["bio"], ph, int(time.time()), cur["id"]))
                 audit(c, u["id"], "doctor.update", m[1], {"photo": "changed" if chg else "kept"}); c.commit()
                 if chg and cur["photo_file_id"] != ph: drop_photo(cur["photo_file_id"])
                 return self.send(200, {"ok": True})
             # ---- الخدمات المحلية: الأنواع تُدار من لوحة الإدارة، والمقدّمون يُضافون يدويًا من الإدارة ويُنشرون بعد اكتمال بيانات التواصل؛ الأرقام لا تظهر إلا بعد تسجيل الدخول وبحد يومي
-            SSEL = "SELECT p.*,t.name_ar type,rg.name_ar region_name FROM service_providers p JOIN service_types t ON t.id=p.type_id JOIN regions rg ON rg.id=p.region_id"
+            SSEL = "SELECT p.*,COALESCE(NULLIF(t.name_en,''),t.name_ar) type,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM service_providers p JOIN service_types t ON t.id=p.type_id JOIN regions rg ON rg.id=p.region_id"
             SPUB = " p.is_published=1 AND t.is_active=1 AND rg.is_active=1"
             def svc_row(r, admin=False):
-                d = {k: r[k] for k in ("id", "name_ar", "type_id", "type", "region_id", "region_name", "description", "address")}
+                d = {k: r[k] for k in ("id", "name_ar", "name_en", "type_id", "type", "region_id", "region_name", "description", "address")}
                 if admin: d.update(phone=r["phone"], whatsapp=r["whatsapp"], is_published=r["is_published"])
                 d.update(svc.rating_of(c, r["id"]))  # Phase 6b
                 return d
             def svc_clean(d, cur=None):
                 g = lambda k: str(d.get(k, cur[k] if cur is not None and cur[k] is not None else "") if k in d or cur is not None else "").strip()
-                v = {k: g(k) for k in ("name_ar", "description", "address", "phone", "whatsapp")}
+                v = {k: g(k) for k in ("name_ar", "name_en", "description", "address", "phone", "whatsapp")}
                 v["type_id"] = d.get("type_id", cur["type_id"] if cur is not None else None); v["region_id"] = d.get("region_id", cur["region_id"] if cur is not None else None)
                 if len(v["name_ar"]) < 3: raise E(400, "اسم مقدّم الخدمة مطلوب")
                 if not c.execute("SELECT 1 FROM service_types WHERE id=?", (v["type_id"],)).fetchone(): raise E(400, "نوع الخدمة غير موجود")
                 if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (v["region_id"],)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
                 for k in ("phone", "whatsapp"):
                     if v[k] and not re.fullmatch(r"\+?\d{7,15}", v[k]): raise E(400, "رقم غير صالح: " + k)
-                for k, n in (("name_ar", 120), ("description", 500), ("address", 300)): v[k] = v[k][:n]
+                for k, n in (("name_ar", 120), ("name_en", 120), ("description", 500), ("address", 300)): v[k] = v[k][:n]
+                v["name_en"] = opt_en(v["name_en"], 120)
                 return v
             def svc_complete(v):
                 if not (v["phone"] or v["whatsapp"]): raise E(409, "أدخل رقم هاتف أو واتساب قبل النشر")
             if method == "GET" and path == "/api/service-types":
                 adm = q.get("all", [""])[0] == "1"
                 if adm: self.need(u, "admin", "staff")
-                return self.send(200, [dict(r) for r in c.execute("SELECT t.id,t.name_ar,t.is_active,(SELECT COUNT(*) FROM service_providers p JOIN regions rg ON rg.id=p.region_id WHERE p.type_id=t.id AND p.is_published=1 AND rg.is_active=1) published FROM service_types t WHERE ?1 OR (t.is_active=1 AND EXISTS(SELECT 1 FROM service_providers p JOIN regions rg ON rg.id=p.region_id WHERE p.type_id=t.id AND p.is_published=1 AND rg.is_active=1)) ORDER BY t.name_ar", (1 if adm else 0,))])
+                return self.send(200, [dict(r) for r in c.execute("SELECT t.id,t.name_ar,t.name_en,t.is_active,(SELECT COUNT(*) FROM service_providers p JOIN regions rg ON rg.id=p.region_id WHERE p.type_id=t.id AND p.is_published=1 AND rg.is_active=1) published FROM service_types t WHERE ?1 OR (t.is_active=1 AND EXISTS(SELECT 1 FROM service_providers p JOIN regions rg ON rg.id=p.region_id WHERE p.type_id=t.id AND p.is_published=1 AND rg.is_active=1)) ORDER BY t.name_ar", (1 if adm else 0,))])
             if method == "POST" and path == "/api/admin/service-types":
-                self.need(u, "admin"); nm = str(self.body().get("name_ar", "")).strip()[:60]
+                self.need(u, "admin"); bd = self.body(); nm = str(bd.get("name_ar", "")).strip()[:60]
                 if len(nm) < 2: raise E(400, "اسم نوع الخدمة مطلوب")
-                try: cur = c.execute("INSERT INTO service_types(name_ar,name_norm) VALUES(?,?)", (nm, norm_ar(nm)))
+                try: cur = c.execute("INSERT INTO service_types(name_ar,name_norm,name_en) VALUES(?,?,?)", (nm, norm_ar(nm), opt_en(bd.get("name_en"), 60)))
                 except sqlite3.IntegrityError: raise E(409, "النوع موجود")
-                audit(c, u["id"], "service_type.add", str(cur.lastrowid), {"name": nm}); c.commit(); return self.send(201, {"id": cur.lastrowid})
+                audit(c, u["id"], "service_type.add", str(cur.lastrowid), {"name": nm, "name_en": opt_en(bd.get("name_en"), 60)}); c.commit(); return self.send(201, {"id": cur.lastrowid})
             m = re.fullmatch(r"/api/admin/service-types/(\d+)", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body(); t = c.execute("SELECT * FROM service_types WHERE id=?", (int(m[1]),)).fetchone()
@@ -2401,7 +2419,8 @@ class H(BaseHTTPRequestHandler):
                 nm = str(d.get("name_ar", t["name_ar"])).strip()[:60]
                 if len(nm) < 2: raise E(400, "اسم نوع الخدمة مطلوب")
                 act = 1 if d.get("is_active", t["is_active"]) in (1, True) else 0
-                try: c.execute("UPDATE service_types SET name_ar=?,name_norm=?,is_active=? WHERE id=?", (nm, norm_ar(nm), act, t["id"]))
+                nen = opt_en(d["name_en"], 60) if "name_en" in d else t["name_en"]
+                try: c.execute("UPDATE service_types SET name_ar=?,name_norm=?,name_en=?,is_active=? WHERE id=?", (nm, norm_ar(nm), nen, act, t["id"]))
                 except sqlite3.IntegrityError: raise E(409, "النوع موجود")
                 audit(c, u["id"], "service_type.update", m[1], {"name": nm, "active": act}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/services":
@@ -2430,7 +2449,7 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin", "staff"); return self.send(200, [svc_row(r, True) for r in c.execute(SSEL + " ORDER BY p.id DESC LIMIT 200")])
             if method == "POST" and path == "/api/admin/services":
                 self.need(u, "admin"); v = svc_clean(self.body()); now = int(time.time())
-                cur = c.execute("INSERT INTO service_providers(name_ar,name_norm,type_id,region_id,description,address,phone,whatsapp,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["type_id"], v["region_id"], v["description"], v["address"], v["phone"], v["whatsapp"], now, now))
+                cur = c.execute("INSERT INTO service_providers(name_ar,name_norm,name_en,type_id,region_id,description,address,phone,whatsapp,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["type_id"], v["region_id"], v["description"], v["address"], v["phone"], v["whatsapp"], now, now))
                 audit(c, u["id"], "service.add", str(cur.lastrowid)); c.commit(); return self.send(201, {"id": cur.lastrowid, "is_published": 0})  # always created unpublished
             m = re.fullmatch(r"/api/admin/services/(\d+)(/publish)?", path)
             if method == "POST" and m:
@@ -2443,26 +2462,27 @@ class H(BaseHTTPRequestHandler):
                     c.execute("UPDATE service_providers SET is_published=?,updated_at=? WHERE id=?", (pub, int(time.time()), cur["id"])); audit(c, u["id"], "service.publish" if pub else "service.unpublish", m[1]); c.commit(); return self.send(200, {"is_published": pub})
                 v = svc_clean(d, cur)
                 if cur["is_published"]: svc_complete(v)  # a published profile can't be edited into an incomplete one
-                c.execute("UPDATE service_providers SET name_ar=?,name_norm=?,type_id=?,region_id=?,description=?,address=?,phone=?,whatsapp=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["type_id"], v["region_id"], v["description"], v["address"], v["phone"], v["whatsapp"], int(time.time()), cur["id"]))
+                c.execute("UPDATE service_providers SET name_ar=?,name_norm=?,name_en=?,type_id=?,region_id=?,description=?,address=?,phone=?,whatsapp=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["type_id"], v["region_id"], v["description"], v["address"], v["phone"], v["whatsapp"], int(time.time()), cur["id"]))
                 audit(c, u["id"], "service.update", m[1]); c.commit(); return self.send(200, {"ok": True})
             # ---- معامل التحاليل: تُضاف يدويًا من الإدارة وتُنشر بعد اكتمال العنوان ووسيلة التواصل؛ بيانات نشاط تجاري فتُعرض أرقامها كالعيادات
-            LSEL = "SELECT l.*,rg.name_ar region_name FROM labs l JOIN regions rg ON rg.id=l.region_id"
+            LSEL = "SELECT l.*,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM labs l JOIN regions rg ON rg.id=l.region_id"
             LPUB = " l.is_published=1 AND rg.is_active=1"
             def lab_row(r, admin=False):
-                d = {k: r[k] for k in ("id", "name_ar", "region_id", "region_name", "address", "hours", "tests", "home_visit")}
+                d = {k: r[k] for k in ("id", "name_ar", "name_en", "region_id", "region_name", "address", "hours", "tests", "home_visit")}
                 d["photo_url"] = "/api/labs/%d/photo?v=%d" % (r["id"], r["photo_file_id"]) if r["photo_file_id"] else None
                 if admin: d.update(phone=r["phone"], whatsapp=r["whatsapp"], is_published=r["is_published"], photo_file_id=r["photo_file_id"])  # public numbers: /api/labs/<id>/contact
                 return d
             def lab_clean(d, cur=None):
                 g = lambda k: str(d.get(k, cur[k] if cur is not None and cur[k] is not None else "") if k in d or cur is not None else "").strip()
-                v = {k: g(k) for k in ("name_ar", "address", "hours", "tests", "phone", "whatsapp")}
+                v = {k: g(k) for k in ("name_ar", "name_en", "address", "hours", "tests", "phone", "whatsapp")}
                 v["region_id"] = d.get("region_id", cur["region_id"] if cur is not None else None)
                 v["home_visit"] = 1 if d.get("home_visit", cur["home_visit"] if cur is not None else 0) in (1, True) else 0
                 if len(v["name_ar"]) < 3: raise E(400, "اسم المعمل مطلوب")
                 if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (v["region_id"],)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
                 for k in ("phone", "whatsapp"):
                     if v[k] and not re.fullmatch(r"\+?\d{7,15}", v[k]): raise E(400, "رقم غير صالح: " + k)
-                for k, n in (("name_ar", 120), ("address", 300), ("hours", 500), ("tests", 1000)): v[k] = v[k][:n]
+                for k, n in (("name_ar", 120), ("name_en", 120), ("address", 300), ("hours", 500), ("tests", 1000)): v[k] = v[k][:n]
+                v["name_en"] = opt_en(v["name_en"], 120)
                 return v
             def lab_complete(v):
                 if not v["address"]: raise E(409, "أدخل عنوان المعمل قبل النشر")
@@ -2492,7 +2512,7 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin", "staff"); return self.send(200, [lab_row(r, True) for r in c.execute(LSEL + " ORDER BY l.id DESC LIMIT 200")])
             if method == "POST" and path == "/api/admin/labs":
                 self.need(u, "admin"); d = self.body(); v = lab_clean(d); now = int(time.time()); _, ph = photo_arg(d, None, "labs")
-                cur = c.execute("INSERT INTO labs(name_ar,name_norm,region_id,address,hours,tests,home_visit,phone,whatsapp,photo_file_id,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["region_id"], v["address"], v["hours"], v["tests"], v["home_visit"], v["phone"], v["whatsapp"], ph, now, now))
+                cur = c.execute("INSERT INTO labs(name_ar,name_norm,name_en,region_id,address,hours,tests,home_visit,phone,whatsapp,photo_file_id,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["region_id"], v["address"], v["hours"], v["tests"], v["home_visit"], v["phone"], v["whatsapp"], ph, now, now))
                 audit(c, u["id"], "lab.add", str(cur.lastrowid)); c.commit(); return self.send(201, {"id": cur.lastrowid, "is_published": 0})  # always created unpublished
             m = re.fullmatch(r"/api/admin/labs/(\d+)(/publish)?", path)
             if method == "POST" and m:
@@ -2506,7 +2526,7 @@ class H(BaseHTTPRequestHandler):
                 v = lab_clean(d, cur)
                 if cur["is_published"]: lab_complete(v)  # a published profile can't be edited into an incomplete one
                 chg, ph = photo_arg(d, cur, "labs"); ph = ph if chg else cur["photo_file_id"]
-                c.execute("UPDATE labs SET name_ar=?,name_norm=?,region_id=?,address=?,hours=?,tests=?,home_visit=?,phone=?,whatsapp=?,photo_file_id=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["region_id"], v["address"], v["hours"], v["tests"], v["home_visit"], v["phone"], v["whatsapp"], ph, int(time.time()), cur["id"]))
+                c.execute("UPDATE labs SET name_ar=?,name_norm=?,name_en=?,region_id=?,address=?,hours=?,tests=?,home_visit=?,phone=?,whatsapp=?,photo_file_id=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["region_id"], v["address"], v["hours"], v["tests"], v["home_visit"], v["phone"], v["whatsapp"], ph, int(time.time()), cur["id"]))
                 audit(c, u["id"], "lab.update", m[1], {"photo": "changed" if chg else "kept"}); c.commit()
                 if chg and cur["photo_file_id"] != ph: drop_photo(cur["photo_file_id"])
                 return self.send(200, {"ok": True})
@@ -2917,13 +2937,28 @@ class H(BaseHTTPRequestHandler):
                 # TODO(مراجعة كريم، مسجّلة بلا تنفيذ الآن): التوصيل الجزئي يُرسل كطلب استلام عام — لا الكورير ولا العميل يرى أي الأصناف داخلة في الطلب؛ يحتاج قائمة الأصناف المؤكدة في تفاصيل الطلب وإشعار الكورير.
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), 0, round(comm, 2), now, now, now, code, dla, dln, vt))
                 c.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (cur.lastrowid, st, sid, pid_, now))
+                if st == "prescription":  # إضافة: إشعار الصيدلية أن العميل طلب توصيل من ردّها (على نمط cart.stop_new) + أثر في السجل
+                    try:
+                        c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                                  (pid_, "delivery.rx_order", "طلب توصيل جديد من عميل", "طلب رقم %d — روشتة #%d" % (cur.lastrowid, sid), "provider", "delivery_order", cur.lastrowid, now))
+                    except sqlite3.Error as e: print("provider notify failed:", e, file=sys.stderr)
+                    audit(c, u["id"], "order.rx_delivery", str(cur.lastrowid), {"source_type": st, "source_id": sid, "provider_id": pid_})
                 if st == "inquiry": c.execute("UPDATE medicine_inquiries SET status='closed' WHERE id=? AND status='open'", (sid,))  # قرار الـ user: اختيار العميل صيدلية يقفل السؤال لباقي الصيدليات؛ لا يمس إنشاء طلب التوصيل نفسه
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), cur.lastrowid))
-                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "reference": "%s%d" % (tag, sid)})
+                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid)
+                if st == "prescription": _user_event_push(pid_, "delivery", "/provider", oid=cur.lastrowid, oid_kind="delivery")  # إضافة: إيقاظ أجهزة الصيدلية بلا بيانات، نفس أسلوب مسار السلة
+                return self.send(201, {"id": cur.lastrowid, "status": "searching", "reference": "%s%d" % (tag, sid)})
             if method == "GET" and path == "/api/provider/deliveries":
-                prov(); return self.send(200, [dict(r) for r in c.execute("SELECT o.id order_id,l.source_type,l.source_id,o.status,CASE WHEN o.status IN " + ACTIVE + " THEN cu.name END courier_name,i.medicine_name FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN medicine_inquiries i ON l.source_type='inquiry' AND i.id=l.source_id WHERE l.provider_id=? ORDER BY l.order_id DESC LIMIT 50", (u["id"],))])
+                prov(); rows = [dict(r) for r in c.execute("SELECT o.id order_id,l.source_type,l.source_id,o.status,CASE WHEN o.status IN " + ACTIVE + " THEN cu.name END courier_name,i.medicine_name FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN medicine_inquiries i ON l.source_type='inquiry' AND i.id=l.source_id WHERE l.provider_id=? ORDER BY l.order_id DESC LIMIT 50", (u["id"],))]
+                for r in rows:  # إضافة: الصيدلية تشوف روشتتها والأصناف اللي عرضتها (حقول زائدة فقط؛ لا يمس عرض المندوب)
+                    if r.get("source_type") == "prescription":
+                        its = [dict(x) for x in c.execute("SELECT name,qty,unit_price,available FROM rx_quote_items WHERE prescription_id=? AND provider_id=? ORDER BY line_no", (r["source_id"], u["id"]))]
+                        r["prescription_ref"] = "روشتة #%d" % r["source_id"]
+                        r["items"] = [{"name": x["name"], "qty": x["qty"], "price": x["unit_price"]} for x in its if x["available"]]
+                        r["items_total"] = round(sum((x["unit_price"] or 0) * x["qty"] for x in its if x["available"]), 2)
+                return self.send(200, rows)
             raise E(404, "غير موجود")
-        except E as e: self.send(e.code, {"error": e.msg})
+        except E as e: self.send(e.code, {"error": e.msg, "code": e.err_code})
         except Exception as e: print("ERR", e, file=sys.stderr); self.send(500, {"error": "حدث خطأ غير متوقع"})
         finally: c.close()
     def do_GET(self): self.route("GET")

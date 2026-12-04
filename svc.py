@@ -190,7 +190,7 @@ def _provider_request_regions(c, provider_region_id):
 def _matching(c, type_id, region_id):
     """عدد/أسماء مقدمي الخدمة المنشورين المطابقين لنطاق مركز الرياض أو المنطقة المحددة. بلا أي رقم."""
     ids = _riyad_scope_ids(c, region_id)
-    return c.execute("SELECT p.id,p.name_ar FROM service_providers p JOIN regions rg ON rg.id=p.region_id "
+    return c.execute("SELECT p.id,p.name_ar,p.name_en FROM service_providers p JOIN regions rg ON rg.id=p.region_id "
                      "WHERE p.type_id=? AND p.region_id IN (%s) AND p.is_published=1 AND rg.is_active=1 ORDER BY p.name_ar LIMIT 20" % ",".join("?" * len(ids)), (type_id, *ids)).fetchall()
 
 
@@ -224,7 +224,7 @@ def _expire(c, now):
         cur = c.execute("UPDATE service_requests SET status='expired',updated_at=? WHERE id=? AND status=? AND provider_id IS NULL", (now, r["id"], r["status"]))
         if cur.rowcount != 1: continue
         _event(c, r["id"], r["status"], "expired", None, "system", now)
-        tn = c.execute("SELECT name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
+        tn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
         _notify(c, r["user_id"], "service_request.expired", "انتهى طلب الخدمة بدون استجابة", (tn[0] if tn else "")[:120], "svc", r["id"])
     if rows: c.commit()
     return len(rows)
@@ -263,7 +263,7 @@ def _comment(d):
 def _eligible(c, type_id, region_id, exclude_user=None):
     """مقدمون يصلحون لعروض الأسعار داخل النطاق الموحد، مع الحفاظ على مطابقة المناطق الأخرى."""
     ids = _riyad_scope_ids(c, region_id)
-    return c.execute("SELECT p.id,p.name_ar,p.owner_user_id FROM service_providers p JOIN regions rg ON rg.id=p.region_id WHERE p.type_id=? AND p.region_id IN (%s) AND p.is_published=1 AND rg.is_active=1 " % ",".join("?" * len(ids)) +
+    return c.execute("SELECT p.id,p.name_ar,p.name_en,p.owner_user_id FROM service_providers p JOIN regions rg ON rg.id=p.region_id WHERE p.type_id=? AND p.region_id IN (%s) AND p.is_published=1 AND rg.is_active=1 " % ",".join("?" * len(ids)) +
                      "AND p.owner_user_id IS NOT NULL AND p.owner_user_id<>? ORDER BY p.name_ar LIMIT 50", (type_id, *ids, exclude_user or 0)).fetchall()
 
 
@@ -300,7 +300,7 @@ def _lapse_selected(c, now):
     for r in rows:
         if _unselect(c, r["id"], now, None, "system", "انتهت مهلة تأكيد المقدم"):
             n += 1
-            tn = c.execute("SELECT name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
+            tn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
             _notify(c, r["user_id"], "service_request.select_lapsed", "المقدم لم يؤكد، اختار عرضًا آخر", (tn[0] if tn else "")[:120], "svc", r["id"])
     if n: c.commit()
     return n
@@ -337,7 +337,7 @@ def _raise_dispute(c, h, r, u, role, now, err):
     if cur.rowcount != 1: c.rollback(); return err(409, "تغيّرت حالة الطلب، حاول تاني")
     _event(c, r["id"], r["status"], "disputed", u["id"], role, now, reason)
     _audit(c, u["id"], "service_request.dispute", r["id"], {"by": role})
-    tn = c.execute("SELECT name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
+    tn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
     tname = (tn[0] if tn else "")[:120]
     for a in _admins(c): _notify(c, a, "service_request.disputed", "نزاع جديد على طلب خدمة", tname, "admin:svcreq", r["id"])
     if role == "customer":
@@ -350,7 +350,7 @@ def _raise_dispute(c, h, r, u, role, now, err):
 
 def _pname(c, pid):
     if not pid: return None
-    x = c.execute("SELECT name_ar FROM service_providers WHERE id=?", (pid,)).fetchone()
+    x = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) name_ar FROM service_providers WHERE id=?", (pid,)).fetchone()
     return x[0] if x else None
 
 
@@ -371,7 +371,7 @@ def _images(c, rid):
 def _mine(r, c):
     prov = _matching(c, r["type_id"], r["region_id"]) if r["status"] in LIVE else []
     now = int(time.time())
-    qp = [{"id": p["id"], "name_ar": p["name_ar"], **rating_of(c, p["id"])} for p in _eligible(c, r["type_id"], r["region_id"], r["user_id"])] if r["status"] == "open" else []
+    qp = [{"id": p["id"], "name_ar": p["name_ar"], "name_en": p["name_en"], **rating_of(c, p["id"])} for p in _eligible(c, r["type_id"], r["region_id"], r["user_id"])] if r["status"] == "open" else []
     return {"invited_count": c.execute("SELECT COUNT(*) FROM service_request_invites WHERE request_id=?", (r["id"],)).fetchone()[0],
             "quotes_count": c.execute("SELECT COUNT(*) FROM service_quotes WHERE request_id=? AND status IN('approved','selected')", (r["id"],)).fetchone()[0],
             "quote_providers": qp, "can_request_quotes": bool(qp), "can_dispute": _can_dispute(r, now), "disputed_by": r["disputed_by"],
@@ -381,10 +381,10 @@ def _mine(r, c):
             "updated_at": r["updated_at"], "address": r["address"], "preferred_at": r["preferred_at"], "budget_min": r["budget_min"], "budget_max": r["budget_max"],
             "cancelled_by": r["cancelled_by"], "images": _images(c, r["id"]),
             "accepted_by": _pname(c, r["provider_id"]) if r["status"] != "provider_selected" else None, "selected_provider": _pname(c, r["provider_id"]) if r["status"] == "provider_selected" else None, "rated": _rated(c, r["id"]), "rating": _my_rating(c, r["id"]), "can_rate": r["status"] == "done" and bool(r["provider_id"]) and _rated(c, r["id"]) is None,
-            "providers": [{"id": p["id"], "name_ar": p["name_ar"]} for p in prov]}}
+            "providers": [{"id": p["id"], "name_ar": p["name_ar"], "name_en": p["name_en"]} for p in prov]}}
 
 
-SEL = ("SELECT s.*,t.name_ar type,rg.name_ar region_name FROM service_requests s JOIN service_types t ON t.id=s.type_id "
+SEL = ("SELECT s.*,COALESCE(NULLIF(t.name_en,''),t.name_ar) type,rg.name_ar region_name FROM service_requests s JOIN service_types t ON t.id=s.type_id "
        "JOIN regions rg ON rg.id=s.region_id")
 
 
@@ -431,7 +431,7 @@ def handle(h, c, u, method, path, q):
 
     # ---------- الخطوة 5: تقييمات المقدم (للمالك) وبلاغات التقييمات (للإدارة) ----------
     if path == "/api/my/service-ratings" and method == "GET":
-        rows = c.execute("SELECT g.id,g.provider_id,p.name_ar provider_name,g.stars,g.comment,g.created_at,g.updated_at,g.hidden,t.name_ar type,"
+        rows = c.execute("SELECT g.id,g.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) provider_name,g.stars,g.comment,g.created_at,g.updated_at,g.hidden,COALESCE(NULLIF(t.name_en,''),t.name_ar) type,"
                          "(SELECT status FROM service_rating_reports x WHERE x.rating_id=g.id AND x.reporter_id=?) my_report "
                          "FROM service_ratings g JOIN service_providers p ON p.id=g.provider_id JOIN service_requests s ON s.id=g.request_id JOIN service_types t ON t.id=s.type_id "
                          "WHERE p.owner_user_id=? ORDER BY g.id DESC LIMIT 50", (u["id"], u["id"])).fetchall()
@@ -454,7 +454,7 @@ def handle(h, c, u, method, path, q):
         if u["role"] not in ("admin", "staff"): return err(403, "غير مسموح")
         st = (q.get("status", ["pending"])[0] or "pending").strip()
         if st not in ("pending", "upheld", "dismissed"): return err(400, "حالة غير صالحة")
-        rows = c.execute("SELECT x.*,p.name_ar provider_name,rp.name reporter_name,g.stars cur_stars,g.comment cur_comment,g.hidden cur_hidden,cu.name customer_name "
+        rows = c.execute("SELECT x.*,COALESCE(NULLIF(p.name_en,''),p.name_ar) provider_name,rp.name reporter_name,g.stars cur_stars,g.comment cur_comment,g.hidden cur_hidden,cu.name customer_name "
                          "FROM service_rating_reports x JOIN service_providers p ON p.id=x.provider_id JOIN users rp ON rp.id=x.reporter_id "
                          "LEFT JOIN service_ratings g ON g.id=x.rating_id LEFT JOIN users cu ON cu.id=g.user_id WHERE x.status=? ORDER BY x.id DESC LIMIT 100", (st,)).fetchall()
         h.send(200, [{"id": r["id"], "rating_id": r["rating_id"], "request_id": r["request_id"], "provider_name": r["provider_name"], "reporter_name": r["reporter_name"], "customer_name": r["customer_name"],
@@ -492,7 +492,7 @@ def handle(h, c, u, method, path, q):
     if path == "/api/admin/service-owners":
         if u["role"] not in ("admin", "staff"): return err(403, "غير مسموح")
         if method == "GET":
-            rows = c.execute("SELECT p.id,p.name_ar,p.is_published,p.owner_user_id,o.name owner_name,o.phone owner_phone FROM service_providers p "
+            rows = c.execute("SELECT p.id,p.name_ar,p.name_en,p.is_published,p.owner_user_id,o.name owner_name,o.phone owner_phone FROM service_providers p "
                              "LEFT JOIN users o ON o.id=p.owner_user_id ORDER BY p.id DESC LIMIT 200").fetchall()
             h.send(200, [{**dict(r), **rating_of(c, r["id"])} for r in rows]); return True
         if method == "POST":
@@ -500,7 +500,7 @@ def handle(h, c, u, method, path, q):
             d = h.body() or {}
             try: pid = int(d.get("provider_id"))
             except (TypeError, ValueError): return err(400, "مقدم الخدمة غير صالح")
-            p = c.execute("SELECT id,name_ar,owner_user_id FROM service_providers WHERE id=?", (pid,)).fetchone()
+            p = c.execute("SELECT id,name_ar,name_en,owner_user_id FROM service_providers WHERE id=?", (pid,)).fetchone()
             if not p: return err(404, "مقدم الخدمة غير موجود")
             ph = str(d.get("phone") or "").strip()
             if not ph:  # فكّ الربط: أي طلب عنده (قبِله ولم ينتهِ) يرجع مفتوحًا
@@ -522,7 +522,7 @@ def handle(h, c, u, method, path, q):
 
     # ---------- مقدم الخدمة ----------
     if path.startswith("/api/my/service-jobs"):
-        mine_p = c.execute("SELECT p.id,p.name_ar,p.type_id,p.region_id,p.is_published,t.name_ar type FROM service_providers p JOIN service_types t ON t.id=p.type_id WHERE p.owner_user_id=?", (u["id"],)).fetchall()
+        mine_p = c.execute("SELECT p.id,p.name_ar,p.name_en,p.type_id,p.region_id,p.is_published,COALESCE(NULLIF(t.name_en,''),t.name_ar) type FROM service_providers p JOIN service_types t ON t.id=p.type_id WHERE p.owner_user_id=?", (u["id"],)).fetchall()
         if not mine_p:
             if path == "/api/my/service-jobs" and method == "GET": h.send(200, {"providers": [], "jobs": []}); return True  # 200 لا 403: الواجهة تسأل كل حساب بلا ضوضاء أخطاء
             return err(403, "حسابك غير مربوط بمقدم خدمة")
@@ -665,7 +665,7 @@ def handle(h, c, u, method, path, q):
         if path == "/api/admin/service-quotes" and method == "GET":
             st = (q.get("status", ["pending"])[0] or "pending").strip()
             if st not in QUOTE_STATUSES: return err(400, "حالة غير صالحة")
-            rows = c.execute("SELECT q.*,p.name_ar provider_name,t.name_ar type,rg.name_ar region_name,s.description,s.status req_status,s.budget_min,s.budget_max FROM service_quotes q "
+            rows = c.execute("SELECT q.*,COALESCE(NULLIF(p.name_en,''),p.name_ar) provider_name,COALESCE(NULLIF(t.name_en,''),t.name_ar) type,rg.name_ar region_name,s.description,s.status req_status,s.budget_min,s.budget_max FROM service_quotes q "
                              "JOIN service_providers p ON p.id=q.provider_id JOIN service_requests s ON s.id=q.request_id JOIN service_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id "
                              "WHERE q.status=? AND (?<>'pending' OR s.status IN('awaiting_quotes','quotes_received')) ORDER BY q.id DESC LIMIT 200", (st, st)).fetchall()
             h.send(200, [{"id": r["id"], "request_id": r["request_id"], "provider_id": r["provider_id"], "provider_name": r["provider_name"], **rating_of(c, r["provider_id"]), "type": r["type"],
@@ -673,7 +673,7 @@ def handle(h, c, u, method, path, q):
                           "price": r["price"], "note": r["note"], "status": r["status"], "status_label": QLABELS[r["status"]], "admin_note": r["admin_note"], "created_at": r["created_at"]} for r in rows]); return True
         m = re.fullmatch(r"/api/admin/service-quotes/(\d+)", path)
         if m and method == "POST":
-            qr = c.execute("SELECT q.*,s.status req_status,s.user_id cust,t.name_ar type FROM service_quotes q JOIN service_requests s ON s.id=q.request_id JOIN service_types t ON t.id=s.type_id WHERE q.id=?", (int(m[1]),)).fetchone()
+            qr = c.execute("SELECT q.*,s.status req_status,s.user_id cust,COALESCE(NULLIF(t.name_en,''),t.name_ar) type FROM service_quotes q JOIN service_requests s ON s.id=q.request_id JOIN service_types t ON t.id=s.type_id WHERE q.id=?", (int(m[1]),)).fetchone()
             if not qr: return err(404, "غير موجود")
             d = h.body() or {}; act = d.get("action"); note = str(d.get("note") or "").strip()[:MAX_NOTE]
             if act not in ("approve", "reject"): return err(400, "إجراء غير صالح")
@@ -738,7 +738,7 @@ def handle(h, c, u, method, path, q):
         cur = c.execute("INSERT INTO service_requests(user_id,type_id,region_id,description,created_at,updated_at,address,preferred_at,budget_min,budget_max) VALUES(?,?,?,?,?,?,?,?,?,?)",
                         (u["id"], tid, rid, desc, now, now, addr, pa, bmin, bmax))
         _event(c, cur.lastrowid, None, "open", u["id"], "customer", now)
-        tname = c.execute("SELECT name_ar FROM service_types WHERE id=?", (tid,)).fetchone()[0]
+        tname = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) name_ar FROM service_types WHERE id=?", (tid,)).fetchone()[0]
         for a in c.execute("SELECT id FROM users WHERE role IN('admin','staff')").fetchall():
             _notify(c, a["id"], "service_request.new", "طلب خدمة جديد", tname, "admin:svcreq", cur.lastrowid)
         request_regions = _riyad_scope_ids(c, rid)
@@ -788,7 +788,7 @@ def handle(h, c, u, method, path, q):
             if cur.rowcount != 1: c.rollback(); return err(409, "تغيّرت حالة الطلب، حاول تاني")
             for p in pick: c.execute("INSERT OR IGNORE INTO service_request_invites(request_id,provider_id,created_at) VALUES(?,?,?)", (r["id"], p["id"], now))
             _event(c, r["id"], "open", "awaiting_quotes", u["id"], "customer", now)
-            tn = c.execute("SELECT name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
+            tn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
             for ow in {p["owner_user_id"] for p in pick}: _notify(c, ow, "service_request.invite", "مطلوب منك عرض سعر على طلب خدمة", (tn[0] if tn else "")[:120], "svcjob", r["id"])
             c.commit(); h.send(200, {"ok": True, "status": "awaiting_quotes", "invited": len(pick)}); return True
         if act == "select":
@@ -804,7 +804,7 @@ def handle(h, c, u, method, path, q):
             c.execute("UPDATE service_quotes SET status='selected',selected_at=?,updated_at=? WHERE id=? AND status='approved'", (now, now, qr["id"]))
             _event(c, r["id"], r["status"], "provider_selected", u["id"], "customer", now)
             _audit(c, u["id"], "service_quote.select", qr["id"], {"request_id": r["id"], "provider_id": qr["provider_id"]})
-            tn = c.execute("SELECT name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
+            tn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
             _notify(c, qr["owner_user_id"], "service_quote.selected", "العميل اختار عرضك، أكّد قبولك", (tn[0] if tn else "")[:120], "svcjob", r["id"])
             c.commit(); h.send(200, {"ok": True, "status": "provider_selected", "provider_name": qr["name_ar"]}); return True
 
@@ -885,7 +885,7 @@ def handle(h, c, u, method, path, q):
         _event(c, r["id"], r["status"], "cancelled", u["id"], "customer", now)
         if r["provider_id"]:  # لو كان عند مقدم: يُبلَّغ حساب المقدم
             ow = c.execute("SELECT owner_user_id FROM service_providers WHERE id=?", (r["provider_id"],)).fetchone()
-            tn = c.execute("SELECT name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
+            tn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) name_ar FROM service_types WHERE id=?", (r["type_id"],)).fetchone()
             if ow and ow[0]: _notify(c, ow[0], "service_request.cancelled", "ألغى العميل الطلب", (tn[0] if tn else "")[:120], "svcjob", r["id"])
         c.commit(); h.send(200, {"ok": True, "status": "cancelled"}); return True
     return err(404, "غير موجود")
