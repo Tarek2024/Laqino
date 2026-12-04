@@ -21,9 +21,10 @@ class Shop {
   final bool isOpen;
   final int itemCount;
   final int? logoFileId, coverFileId;
-  Shop(this.id, this.name, this.typeName, this.regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId);
+  final int typeId;
+  Shop(this.id, this.name, this.typeName, this.regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId, {this.typeId = 0});
   factory Shop.fromJson(Map j) => Shop(j['id'], j['name_ar'], j['type_name'] ?? '', j['region_name'] ?? '', j['address'] ?? '',
-      j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id']);
+      j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id'], typeId: (j['type_id'] as num?)?.toInt() ?? 0);
 }
 
 /// مجموعة اختيارات صنف (main: shop_item_options): kind = variant (إلزامي: مقاس...) أو addon (إضافات).

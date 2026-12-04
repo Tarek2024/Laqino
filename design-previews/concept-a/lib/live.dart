@@ -371,8 +371,20 @@ class Live extends ChangeNotifier {
     (Color(0xFF00B15E), Color(0xFF065F46)),
   ];
 
+  /// أنواع المحلات من GET /shop-types بترتيب main (id, slug, name_ar).
+  List<Map> shopTypeList = [];
+
   Future<void> loadShops() async {
     final shops = await client.shops();
+    // slug هو المفتاح الثابت للنوع (الإدارة ممكن تغيّر الاسم).
+    final slugById = <int, String>{};
+    try {
+      final ts = await client.shopTypes();
+      shopTypeList = [for (final t in ts) if (t is Map && t['id'] is num) t];
+      for (final t in shopTypeList) {
+        slugById[(t['id'] as num).toInt()] = '${t['slug'] ?? ''}';
+      }
+    } catch (_) {}
     var i = 0;
     restaurants = [
       for (final s in shops)
@@ -381,6 +393,8 @@ class Live extends ChangeNotifier {
           return Restaurant(s.name, s.typeName, s.regionName, s.address,
               s.itemCount, Icons.restaurant_outlined, c.$1, c.$2,
               id: s.id,
+              typeId: s.typeId,
+              typeSlug: slugById[s.typeId] ?? '',
               open: s.isOpen,
               coverImage: s.coverFileId == null
                   ? null

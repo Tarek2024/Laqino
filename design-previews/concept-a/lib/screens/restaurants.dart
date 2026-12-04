@@ -21,16 +21,31 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   String _sort = 'الكل';
   static const _demoChips = ['الكل', 'بيتزا', 'برجر', 'مشويات', 'فطير', 'حلويات'];
   // وضع متصل: أنواع المحلات الحقيقية من السيرفر بدل الأنواع الثابتة.
-  List<String> get chips => live.active
-      ? ['الكل', ...{for (final r in restaurants) if (r.type.isNotEmpty) r.type}]
-      : _demoChips;
+  // شريط فلتر: مطاعم (slug=restaurants) | محلات (كل الأنواع التانية) | نوع نوع بترتيب /shop-types.
+  // المفتاح الثابت = slug؛ الاسم بيتقرا من السيرفر فأي نوع جديد أو متغيّر اسمه بيظهر لوحده.
+  String _sel = 'restaurants'; // restaurants | shops | type:<id>
+  bool get _bar => live.active && restaurants.any((r) => r.typeSlug.isNotEmpty);
+  bool _inSel(Restaurant r) {
+    if (!_bar) return true;
+    if (_sel == 'restaurants') return r.typeSlug == 'restaurants';
+    if (_sel == 'shops') return r.typeSlug != 'restaurants';
+    return 'type:${r.typeId}' == _sel;
+  }
+  List<({String key, String label})> get _barChips => [
+        (key: 'restaurants', label: 'مطاعم'),
+        (key: 'shops', label: 'محلات'),
+        for (final ty in live.shopTypeList)
+          if ('${ty['slug']}' != 'restaurants') (key: 'type:${ty['id']}', label: '${ty['name_ar']}'),
+      ];
+  List<String> get chips => _demoChips;
   // Server fields only — no rating, no delivery time, no fee to sort by.
   static const sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
 
   List<Restaurant> get _list {
-    var list = _chip == 'الكل'
-        ? List<Restaurant>.from(restaurants)
-        : restaurants.where((r) => r.type.contains(_chip) || r.name.contains(_chip)).toList();
+    final base = live.active ? restaurants.where(_inSel).toList() : restaurants;
+    var list = (live.active || _chip == 'الكل')
+        ? List<Restaurant>.from(base)
+        : base.where((r) => r.type.contains(_chip) || r.name.contains(_chip)).toList();
     switch (_sort) {
       case 'المفتوح أولًا':
         list.sort((a, b) => (b.open ? 1 : 0).compareTo(a.open ? 1 : 0));
@@ -200,6 +215,31 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                   },
                 ),
               ),
+              if (live.active && _bar)
+                Expanded(
+                  child: ListView.separated(
+                    key: const Key('shop_type_bar'),
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: _barChips.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) {
+                      final c = _barChips[i];
+                      final selected = _sel == c.key;
+                      return ChoiceChip(
+                        key: Key('shop_chip_${c.key}'),
+                        label: Text(c.label, style: t(13, weight: FontWeight.w700, color: selected ? Colors.white : AppColors.ink)),
+                        selected: selected,
+                        showCheckmark: false,
+                        selectedColor: AppColors.orange,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(color: selected ? AppColors.orange : AppColors.line),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                        onSelected: (_) => setState(() => _sel = c.key),
+                      );
+                    },
+                  ),
+                ),
               const SizedBox(width: 4),
               FilledButton.tonalIcon(
                 onPressed: _openFilterSheet,
