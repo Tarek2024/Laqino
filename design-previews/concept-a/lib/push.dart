@@ -94,7 +94,6 @@ class Push {
           break;
         }
         // العميل: رقم الروشتة في data يفتح الروشتة نفسها (زي main).
-        // أسماء الحقول المرشحة لحد ما السيرفر يثبّت الاسم النهائي.
         final rxId = _medicalRxId(data);
         if (rxId != null && rxId > 0) {
           push(RxDetailScreen(id: rxId));
@@ -112,11 +111,17 @@ class Push {
     }
   }
 
-  /// رقم الروشتة/الطلب من بيانات إشعار طبي. السيرفر لسه بيضيف الرقم؛ بنقبل
-  /// الأسماء المرشحة، وبنستبعد oid لو جا معاه نوع طلب توصيل/منتجات/محل
-  /// (ده مش روشتة).
+  /// رقم الروشتة من بيانات إشعار طبي.
+  /// السيرفر (domains/fcm.py) بيبعت `oid` = رقم الروشتة كنص مع
+  /// `oid_kind='prescription'`، وبس في إشعارات الروشتة — لما مفيش رقم
+  /// الـpayload زي ما كان. وبنقبل أسماء تانية احتياطيًا، وبنستبعد oid لو
+  /// جا معاه نوع طلب توصيل/منتجات/محل/سلة (ده مش روشتة).
   static int? _medicalRxId(Map<String, dynamic> data) {
     final oidKind = '${data['oid_kind'] ?? ''}'.toLowerCase();
+    if (oidKind == 'prescription') {
+      final v = int.tryParse('${data['oid'] ?? ''}');
+      if (v != null && v > 0) return v;
+    }
     final notRx = const {'delivery', 'product', 'shop', 'cart'}.contains(oidKind);
     for (final key in const ['rx_id', 'prescription_id', 'rx']) {
       final v = int.tryParse('${data[key] ?? ''}');

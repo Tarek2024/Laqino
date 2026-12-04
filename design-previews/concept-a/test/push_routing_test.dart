@@ -69,7 +69,8 @@ void main() {
   });
 
   testWidgets('medical برقم الروشتة: يفتح الروشتة نفسها مش الإشعارات', (t) async {
-    // العميل بياخد رقم الروشتة في data → شاشة الروشتة (زي main)
+    // الشكل اللي السيرفر بيبعته فعلًا: oid كنص + oid_kind='prescription'
+    await expectOpens(t, {'kind': 'medical', 'url': '/', 'oid': '12', 'oid_kind': 'prescription'}, RxDetailScreen);
     await expectOpens(t, {'kind': 'medical', 'url': '/', 'rx_id': '12'}, RxDetailScreen);
     await expectOpens(t, {'kind': 'medical', 'url': '/', 'oid': '12'}, RxDetailScreen);
     // نوع طلب توصيل/منتجات مش روشتة → شاشة الإشعارات زي الأول
