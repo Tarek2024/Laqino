@@ -3,6 +3,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'inquiries_live.dart';
 
 /// البحث الشامل (وضع متصل): GET /api/search، أدوية وصيدليات وإعلانات وتخصصات وأنواع خدمات.
 class SearchLivePage extends StatefulWidget {
@@ -16,6 +17,24 @@ class _SearchLivePageState extends State<SearchLivePage> {
   Map? _r;
   bool _loading = false;
   String? _error;
+  bool _sending = false;
+
+  /// مفيش دوا بالاسم ده: ابعت استفسار للصيدليات (POST /medical/inquiries) بالاسم اللي اتكتب، بزرار مش تلقائي.
+  Future<void> _sendInquiry() async {
+    final q = _q.text.trim();
+    final rid = live.currentRegion?.id ?? live.userRegionId;
+    if (rid == null) { showAppSnack(context, 'اختار منطقتك الأول'); return; }
+    setState(() => _sending = true);
+    try {
+      await live.client.createMedicineInquiry(q, rid);
+      if (!mounted) return;
+      showAppSnack(context, 'الاستفسار اتبعت للصيدليات');
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Directionality(textDirection: TextDirection.rtl, child: MedicineInquiriesPage())));
+    } catch (e) {
+      if (mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر');
+    }
+    if (mounted) setState(() => _sending = false);
+  }
 
   Future<void> _go() async {
     final q = _q.text.trim();
@@ -61,10 +80,43 @@ class _SearchLivePageState extends State<SearchLivePage> {
             decoration: InputDecoration(hintText: 'دوا، صيدلية، إعلان، تخصص...', suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _go)),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const Key('search_my_inquiries'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Directionality(textDirection: TextDirection.rtl, child: MedicineInquiriesPage()))),
+              icon: const Icon(Icons.forum_outlined, size: 18),
+              label: const Text('استفساراتي وردود الصيدليات'),
+            ),
+          ),
+        ),
         if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
         if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!, style: t(13, color: AppColors.muted))),
         if (_r?['needs_region'] == true) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختار منطقتك عشان نتائج الأدوية والصيدليات تبقى دقيقة', style: t(12, color: AppColors.muted))),
         if (empty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text('مفيش نتايج', style: t(13, color: AppColors.muted)))),
+        if (_r != null && ((_r!['medicines'] as List?) ?? const []).isEmpty && _r!['needs_region'] != true)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: AppCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('مش لاقي دواك؟', style: titleSm),
+                const SizedBox(height: 4),
+                Text('ابعت استفسار للصيدليات في منطقتك وهيردوا عليك', style: caption),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    key: const Key('search_send_inquiry'),
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
+                    onPressed: _sending ? null : _sendInquiry,
+                    child: Text(_sending ? 'بنبعت...' : 'ابعت استفسار للصيدليات: ${_q.text.trim()}'),
+                  ),
+                ),
+              ]),
+            ),
+          ),
         ..._section('أدوية', 'medicines', (m) => '${m['medicine_name']} • ${m['price']} ج • ${m['pharmacy']}'),
         ..._section('صيدليات', 'pharmacies', (m) => '${m['name_ar']} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
         ..._section('إعلانات', 'listings', (m) => '${m['title']} • ${m['price'] ?? ''} ج • ${m['category'] ?? ''}'),

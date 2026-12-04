@@ -1,11 +1,11 @@
 import 'rx_customer.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
 import 'directory_live.dart';
 import 'service_requests_live.dart';
-import 'inquiries_live.dart';
 import '../theme.dart';
 import 'pharmacy_storefront.dart';
 import 'delivery_live.dart';
@@ -610,19 +610,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                       builder: (_) => const DirectoryLivePage(kind: DirectoryKind.services))),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: MedTopSections.smallCard(
-                  key: const Key('open_inquiries'),
-                  icon: Icons.medication_outlined,
-                  iconBg: AppColors.greenSoft,
-                  iconColor: AppColors.green,
-                  title: 'اسأل عن دوا',
-                  line: 'استفساراتك للصيدليات',
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const MedicineInquiriesPage())),
-                ),
-              ),
+              // «اسأل عن دوا» اتشال: الاستفسار بقى من «دوّر على دواك» لما مفيش نتيجة.
             ]),
           ),
           // «منتجات الصيدليات» المشترك اتشال: منتجات كل صيدلية جوه صفحتها من «صيدليات قريبة منك».
@@ -662,8 +650,8 @@ class _PharmacyTabState extends State<PharmacyTab> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: AppCard(
-            onTap: () => showAppSnack(context, 'بيتم تحويلك لدعم واتساب...',
-                icon: Icons.chat_outlined),
+            onTap: () => launchUrl(Uri.parse('https://wa.me/201017011170'),
+                mode: LaunchMode.externalApplication),
             child: Row(
               children: [
                 Container(
@@ -683,7 +671,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                     children: [
                       Text('دعم واتساب', style: titleSm),
                       const SizedBox(height: 2),
-                      Text('اسأل الصيدلي عن أي دواء', style: caption),
+                      Text('محتاج مساعدة؟ اسألنا', style: caption),
                     ],
                   ),
                 ),
