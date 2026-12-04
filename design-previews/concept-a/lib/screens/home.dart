@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
+import 'dart:async';
 import '../live.dart';
 import 'search_live.dart';
 import '../theme.dart';
@@ -65,8 +66,19 @@ class _HomeTabState extends State<HomeTab> {
   );
 
   @override
+  Timer? _notifTimer;
+
+  @override
+  void dispose() {
+    _notifTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   void initState() {
     super.initState();
+    live.refreshNotifCount();
+    _notifTimer = Timer.periodic(const Duration(seconds: 60), (_) => live.refreshNotifCount());
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
@@ -322,10 +334,15 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ),
               const Spacer(),
-              _headerCircle(
-                icon: Icons.notifications_outlined,
-                dot: true,
-                onTap: () => onGoToTab(4),
+              ValueListenableBuilder<int>(
+                valueListenable: live.notifUnread,
+                builder: (_, n, __) => _headerCircle(
+                  icon: Icons.notifications_outlined,
+                  // متصل: عدّاد حقيقي من السيرفر. ديمو: النقطة زي ما كانت.
+                  dot: live.active ? false : true,
+                  badge: live.active ? n : 0,
+                  onTap: () => onGoToTab(4),
+                ),
               ),
               const SizedBox(width: 8),
               ListenableBuilder(

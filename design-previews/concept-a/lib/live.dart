@@ -38,6 +38,18 @@ class Live extends ChangeNotifier {
   // a7 — region ------------------------------------------------------------
   Region? currentRegion;
 
+  /// عدد الإشعارات غير المقروءة (الجرس). 0 لو مش مسجّل أو حصل خطأ.
+  final ValueNotifier<int> notifUnread = ValueNotifier<int>(0);
+  Future<void> refreshNotifCount() async {
+    if (!active || userPhone == null) {
+      notifUnread.value = 0;
+      return;
+    }
+    try {
+      notifUnread.value = await client.notificationsUnread();
+    } catch (_) {}
+  }
+
   /// Last GPS fix we saw (set by the region screen on first open).
   double? gpsLat;
   double? gpsLng;

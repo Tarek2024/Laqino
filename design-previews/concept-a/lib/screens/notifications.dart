@@ -155,6 +155,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       try {
         await live.client.markNotificationsRead(ids: [n.id!]);
       } catch (_) {}
+      live.refreshNotifCount();
     }
   }
 
@@ -169,6 +170,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     try {
       await live.client.markNotificationsRead(all: true);
     } catch (_) {}
+    live.refreshNotifCount();
   }
 
   Widget _row(_Item n) {

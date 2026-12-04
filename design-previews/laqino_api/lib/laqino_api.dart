@@ -448,6 +448,9 @@ class LaqinoApi {
   // ---- notifications (notif.py): GET /notifications -> {items, unread, latest_id}
   Future<Map> notifications({int limit = 50}) async =>
       (await _call('GET', '/notifications?limit=$limit')) as Map;
+  /// عدّاد خفيف للجرس (notif.py: GET /notifications/count -> {unread, latest_id}).
+  Future<int> notificationsUnread() async =>
+      (((await _call('GET', '/notifications/count')) as Map)['unread'] as num? ?? 0).toInt();
   Future<void> markNotificationsRead({List<int>? ids, bool all = false}) =>
       _call('POST', '/notifications/read', all ? {'all': true} : {'ids': ids ?? []});
   Future<Map> chatThread(int id, {int after = 0}) async =>
