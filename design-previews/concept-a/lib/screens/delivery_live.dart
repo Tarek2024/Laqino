@@ -4,11 +4,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:convert' as convert;
-import 'package:laqino_api/laqino_api.dart' as api;
 import '../i18n.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'tracking.dart';
 
 /// Live tracking for an independent delivery order (POST /api/delivery/orders).
 /// Polls the order list every 5s; when a courier is on the way it also polls
@@ -47,6 +47,9 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   String? _err;
   Timer? _timer;
   bool _busy = false;
+  // كام مرة الطلب مش لاقي نفسه في لستة السيرفر: بعد الإشعار الطلب ممكن
+  // يتأخر ثواني في الظهور، فمنقولش «مش موجود» من أول محاولة.
+  int _misses = 0;
   int _stars = 5;
   final _rateComment = TextEditingController();
   // يتعمل في initState مش lazy: لو اتحذفت الصفحة قبل أول searching view،
@@ -102,7 +105,14 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
         } catch (_) {}
       }
       if (mounted) {
-        setState(() { _o = o; _loc = loc; _err = o == null ? 'الطلب مش موجود' : null; });
+        setState(() {
+          _o = o;
+          _loc = loc;
+          _err = null;
+          _misses = o == null ? _misses + 1 : 0;
+        });
+        // الطلب خلص أو اتلغى: مفيش جديد يتجاب كل 5 ثواني.
+        if (o != null && const {'completed', 'cancelled', 'canceled'}.contains(st)) _timer?.cancel();
         final la = (loc?['lat'] as num?)?.toDouble(), ln = (loc?['lng'] as num?)?.toDouble();
         if (la != null && ln != null && _mapReady) _map.move(LatLng(la, ln), _map.camera.zoom);  // الكاميرا تتبع المندوب
       }
@@ -394,24 +404,36 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (_err != null) Text(_err!, style: t(13, color: AppColors.muted)),
-            if (o == null && _err == null) ...[
-              if (widget.seedTitle != null || widget.seedBody != null)
-                AppCard(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if (widget.seedTitle != null)
-                      Text(widget.seedTitle!, style: titleSm),
-                    if (widget.seedBody != null) ...[
-                      const SizedBox(height: 4),
-                      Text(widget.seedBody!, style: caption),
-                    ],
-                  ]),
-                ),
-              const Center(child: CircularProgressIndicator()),
-              const SizedBox(height: 10),
-              Center(
-                  child: Text(tr('بيتم تحميل تفاصيل الطلب...'),
-                      key: const Key('order_loading_note'), style: caption)),
+            if (o != null && _err != null) Text(_err!, style: t(13, color: AppColors.muted)),
+            // مفيش بيانات: ممنوع صفحة فاضية. رسالة واضحة + زرار تحديث، أو
+            // انتظار صريح مع محاولة تلقائية كل 5 ثواني لحد ما الطلب يظهر.
+            if (o == null) ...[
+              if (_err != null)
+                TrackingEmptyState(message: _err!, onRefresh: _refresh)
+              else if (_misses >= 3)
+                TrackingEmptyState(
+                    message: 'الطلب مش ظاهر في حسابك',
+                    hint: 'لو لسه طالب دلوقتي، السيرفر بيسجّل الطلب في ثواني — دوس تحديث.',
+                    onRefresh: _refresh)
+              else ...[
+                if (widget.seedTitle != null || widget.seedBody != null)
+                  AppCard(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (widget.seedTitle != null)
+                        Text(widget.seedTitle!, style: titleSm),
+                      if (widget.seedBody != null) ...[
+                        const SizedBox(height: 4),
+                        Text(widget.seedBody!, style: caption),
+                      ],
+                    ]),
+                  ),
+                // بنحاول نجيب الطلب لحد ما يظهر: حالة انتظار واضحة + زرار تحديث.
+                TrackingEmptyState(
+                    loading: true,
+                    message: 'بيتم تحميل تفاصيل الطلب...',
+                    hint: 'الطلب بيتسجّل على السيرفر — الصفحة بتحدّث نفسها كل 5 ثواني.',
+                    onRefresh: _refresh),
+              ],
             ],
             if (o != null) ...[
               AppCard(

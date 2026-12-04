@@ -8,6 +8,7 @@ import 'package:concept_a/screens/chat_list.dart';
 import 'package:concept_a/screens/courier_dashboard.dart';
 import 'package:concept_a/screens/delivery_live.dart';
 import 'package:concept_a/screens/inquiries_live.dart';
+import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/my_delivery_orders.dart';
 import 'package:concept_a/screens/my_listings_live.dart';
 import 'package:concept_a/screens/notifications.dart';
@@ -71,6 +72,10 @@ void main() {
 
   testWidgets('order_update: يفتح تتبع نفس الطلب (توصيل عادي)', (t) async {
     await expectOpens(t, {'kind': 'order_update', 'oid': '77', 'oid_kind': 'delivery'}, DeliveryLiveTrackingPage);
+  });
+
+  testWidgets('order_update: يفتح تتبع نفس الطلب (سلة)', (t) async {
+    await expectOpens(t, {'kind': 'order_update', 'oid': '91', 'oid_kind': 'cart'}, LiveTrackingPage);
   });
 
   testWidgets('shop_update / product_update: يفتحوا طلباتي', (t) async {

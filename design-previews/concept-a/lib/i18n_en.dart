@@ -2069,4 +2069,11 @@ const Map<String, String> enStrings = {
   'سلة الروشتات مقفولة على السيرفر دلوقتي': 'The prescription cart is switched off on the server right now',
   'وصل الرد الكامل': 'The full reply arrived',
   'وصل رد على الروشتة — راجع الردود تحت': 'A reply arrived on the prescription. See the replies below.',
+  'حدّث': 'Refresh',
+  'الطلب مش ظاهر في حسابك': 'This order is not showing on your account yet',
+  'لو لسه طالب دلوقتي، السيرفر بيسجّل الطلب في ثواني — دوس تحديث.': 'If you just ordered, the server is still saving it — tap refresh.',
+  'الطلب بيتسجّل على السيرفر — الصفحة بتحدّث نفسها كل 5 ثواني.': 'The order is being saved on the server — this page refreshes itself every 5 seconds.',
+  'الصفحة بتحدّث نفسها كل 5 ثواني.': 'This page refreshes itself every 5 seconds.',
+  'الطلب مش موجود على حسابك — اتأكد إنك داخل بالحساب الصح، أو دوس تحديث.': 'This order is not on your account — check that you are signed in with the right account, or tap refresh.',
+  'بنجرب نجيب بيانات الطلب تاني كل 5 ثواني — أو دوس تحديث دلوقتي': 'We retry the order every 5 seconds — or tap refresh now',
 };

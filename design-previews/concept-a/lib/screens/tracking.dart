@@ -1,10 +1,9 @@
-import '../ui.dart';
-import '../data.dart';
-import '../page.dart';
 import '../theme.dart';
+import '../ui.dart';
 
-/// Navy pickup-code block — shared by the demo order tracking page
-/// and the a6 delivery-request confirmation (same card, different code).
+/// Navy pickup-code block — the delivery code on the cart tracking page
+/// ([LiveTrackingPage]) and on the a6 delivery-request confirmation: same
+/// card, different code.
 class PickupCodeCard extends StatelessWidget {
   final String code;
   final String title;
@@ -42,10 +41,9 @@ class PickupCodeCard extends StatelessWidget {
   }
 }
 
-/// 4-step order timeline — shared by the demo order tracking page and
-/// the a6 delivery-request confirmation (same dots/connectors/progress,
-/// different steps). One timeline component, two callers — never a
-/// second, divergent timeline.
+/// 4-step order timeline — shared by the courier dashboard's order cards
+/// (same dots/connectors/progress, different steps). One timeline
+/// component, never a second, divergent timeline.
 class OrderTimelineCard extends StatelessWidget {
   final String statusLabel;
   final Color badgeBg;
@@ -162,235 +160,62 @@ class OrderTimelineCard extends StatelessWidget {
   }
 }
 
-/// Screen 6 — Order tracking (v1, NO map): pickup code, 4-step timeline,
-/// courier card as text only, summary on the new cart rules (COD = the
-/// captain's fee only). Delivery address matches the cart.
-class TrackingPage extends StatelessWidget {
-  const TrackingPage({super.key});
-
-  static const steps = [
-    ('تم تأكيد الطلب', 'بيتزا كينج استلم طلبك', true, true),
-    ('قيد التحضير', 'بيتزا كينج بيجهّز طلبك دلوقتي', false, true),
-    ('الدليفري في الطريق', 'المندوب في الطريق ليك', false, false),
-    ('تم التوصيل', 'سلّم الكود للدليفري عند الاستلام', false, false),
-  ];
+/// حالة فاضية/خطأ واحدة للشاشتين اللي بيتفرّعوا من الملف ده (تتبع السلة
+/// وتتبع الدليفري). ممنوع صفحة فاضية: رسالة واضحة + زرار تحديث + توضيح إن
+/// في محاولة تلقائية جاية، لأن الشاشتين بتعملوا polling كل 5 ثواني.
+class TrackingEmptyState extends StatelessWidget {
+  final String message;
+  final String hint;
+  final VoidCallback? onRefresh;
+  final bool loading;
+  const TrackingEmptyState({
+    super.key,
+    required this.message,
+    this.hint = 'بنجرب نجيب بيانات الطلب تاني كل 5 ثواني — أو دوس تحديث دلوقتي',
+    this.onRefresh,
+    this.loading = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return PageScaffold(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          PageHeader(
-              title: 'تتبع الطلب',
-              subtitle:
-                  trArgs('طلب #{0} • رحلة من محلين', [DemoOrder.orderId])),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                // Delivery code
-                PickupCodeCard(code: DemoOrder.pickupCode),
-                const SizedBox(height: 16),
-                // Progress — shared timeline card (a6 reuses it for the
-                // delivery-request confirmation).
-                OrderTimelineCard(
-                  statusLabel: 'قيد التحضير',
-                  badgeBg: AppColors.cream,
-                  badgeColor: AppColors.orange,
-                  progress: 0.45,
-                  steps: steps,
-                ),
-                const SizedBox(height: 12),
-                // Delivery address only (no map in v1 — timeline + code +
-                // captain text only).
-                AppCard(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined,
-                          color: AppColors.orange),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('التوصيل إلى', style: caption),
-                            Text('مفيش عنوان محفوظ — هتحدده وقت الطلب', style: bodyBold),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Courier card
-                AppCard(
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: AppColors.cream,
-                              borderRadius: BorderRadius.circular(28),
-                            ),
-                            child: const Icon(Icons.delivery_dining_outlined,
-                                color: AppColors.orange, size: 28),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('المندوب', style: titleSm),
-                                Text('دليفري • موتوسيكل',
-                                    style: caption),
-                                const SizedBox(height: 2),
-                                Text('التوصيل بيتحدد بعد قبول المندوب',
-                                    style: t(12,
-                                        weight: FontWeight.w700,
-                                        color: AppColors.green)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              height: 46,
-                              child: FilledButton.icon(
-                                onPressed: () => showAppSnack(context,
-                                    tr('جاري فتح واتساب مع الكابتن...'),
-                                    icon: Icons.chat_outlined),
-                                icon: const Icon(Icons.chat_outlined, size: 18),
-                                label: Text('واتساب',
-                                    style: t(14,
-                                        weight: FontWeight.w800,
-                                        color: Colors.white)),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.green,
-                                  foregroundColor: AppColors.card,
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12)),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: SizedBox(
-                              height: 46,
-                              child: FilledButton.tonalIcon(
-                                onPressed: () => showAppSnack(
-                                    context, tr('جاري الاتصال بالكابتن...'),
-                                    icon: Icons.call_outlined),
-                                icon: const Icon(Icons.call_outlined, size: 18),
-                                label: Text('اتصال',
-                                    style: t(14,
-                                        weight: FontWeight.w800,
-                                        color: AppColors.heading)),
-                                style: FilledButton.styleFrom(
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12)),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Order summary — COD is the captain's fee only;
-                // products are paid to the shops directly. Per-shop
-                // statuses come from DemoOrder (OrderStatus enum).
-                AppCard(
-                  child: Column(
-                    children: [
-                      ...DemoOrder.demoShopStatuses.entries.map((e) {
-                        final rejected =
-                            e.value == OrderStatus.rejected;
-                        final total =
-                            DemoOrder.demoShopTotals[e.key] ?? 0;
-                        if (rejected) {
-                          return Padding(
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(
-                              children: [
-                                Text('${e.key} — ${e.value.label}',
-                                    style: t(13,
-                                        color: AppColors.muted,
-                                        decoration: TextDecoration
-                                            .lineThrough)),
-                                const Spacer(),
-                                Text('مستبعد',
-                                    style: t(13,
-                                        weight: FontWeight.w700,
-                                        color: AppColors.muted)),
-                              ],
-                            ),
-                          );
-                        }
-                        return _row('${e.key} — ${e.value.label}',
-                            trArgs('{0} ج', [total]));
-                      }),
-                      _row(
-                          tr('أجرة التوصيل (الكابتن)'),
-                          trArgs('{0} ج', [DemoOrder.captainSuggestedFee])),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                            'المنتجات تُدفع للمحل مباشرة، والكاش عند الاستلام لأجرة التوصيل فقط',
-                            style: t(11, color: AppColors.muted)),
-                      ),
-                      const Divider(height: 20),
-                      Row(
-                        children: [
-                          Text('الكاش عند الاستلام',
-                              style: t(14, weight: FontWeight.w800)),
-                          const Spacer(),
-                          priceText(DemoOrder.captainSuggestedFee,
-                              size: 16, color: AppColors.orange),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OrangeButton(
-                  label: 'اتصل بالدليفري',
-                  icon: Icons.call_outlined,
-                  onTap: () => showAppSnack(context, tr('جاري الاتصال بالكابتن...'),
-                      icon: Icons.call_outlined),
-                ),
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _row(String label, String value, {bool green = false}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Text(label, style: t(13, color: AppColors.muted)),
-          const Spacer(),
-          Text(value,
-              style: t(13,
-                  weight: FontWeight.w700,
-                  color: green ? AppColors.green : AppColors.ink)),
-        ],
+      padding: const EdgeInsets.all(16),
+      child: AppCard(
+        key: const Key('tracking_empty_state'),
+        child: Column(
+          children: [
+            if (loading)
+              const SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: CircularProgressIndicator(strokeWidth: 3))
+            else
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                    color: AppColors.cream, shape: BoxShape.circle),
+                child: const Icon(Icons.wifi_off_outlined,
+                    color: AppColors.orange, size: 28),
+              ),
+            const SizedBox(height: 12),
+            Text(message,
+                key: const Key('tracking_empty_message'),
+                textAlign: TextAlign.center,
+                style: titleSm),
+            const SizedBox(height: 6),
+            Text(hint,
+                textAlign: TextAlign.center,
+                style: t(12, color: AppColors.muted, height: 1.5)),
+            const SizedBox(height: 14),
+            OrangeButton(
+                key: const Key('tracking_refresh'),
+                label: 'حدّث',
+                icon: Icons.refresh,
+                height: 46,
+                onTap: onRefresh),
+          ],
+        ),
       ),
     );
   }

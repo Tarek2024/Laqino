@@ -7,6 +7,7 @@ import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
 import 'delivery_live.dart';
+import 'tracking.dart';
 import '../page.dart';
 import '../theme.dart';
 
@@ -466,7 +467,8 @@ class LiveTrackingPage extends StatefulWidget {
   State<LiveTrackingPage> createState() => _LiveTrackingPageState();
 }
 
-class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerProviderStateMixin {
+class _LiveTrackingPageState extends State<LiveTrackingPage>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   // أنيميشن «بندوّر على مندوب» (نقطة 2 من ملاحظاته): نبض واضح بدل نص ساكن.
   // بتتعمل في initState (مش late في مكانها) عشان لو الصفحة اتقفلت قبل ما
   // الأنيميشن يتقرأ، dispose ما يحاولش ينشئها على شجرة متهدّية.
@@ -475,6 +477,8 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
   String? _err;
   Timer? _timer;
   bool _busy = false;
+  /// خطأ نهائي (404/403): وقفنا التحديث الدوري، فالرسالة متوعدش بتحديث تلقائي.
+  bool _terminalError = false;
   // تقييم طلب السلة بعد التسليم — نفس تقييم الطلب العادي.
   int _stars = 5;
   final _rateComment = TextEditingController();
@@ -492,9 +496,35 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
     _pulse = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 1100))
       ..repeat(reverse: true);
+    WidgetsBinding.instance.addObserver(this);
     _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    _startTimer();
     ordersTick.addListener(_refresh);
+  }
+
+  /// تحديث دوري معقول: كل 5 ثواني (الويب بيسأل كل 8). المؤقت بيقف لما
+  /// الطلب يخلص أو يتلغي، ولما التطبيق يروح الخلفية، وبيرجع لما يرجع.
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  static bool _terminal(String? s) =>
+      s == 'completed' || s == 'cancelled' || s == 'canceled';
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+      _startTimer();
+    } else {
+      _stopTimer();
+    }
   }
 
   /// Seconds left for a shop to reply before its stop auto-rejects.
@@ -503,9 +533,10 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     ordersTick.removeListener(_refresh);
     _pulse.dispose();
-    _timer?.cancel();
+    _stopTimer();
     _rateComment.dispose();
     _fareCtl.dispose();
     super.dispose();
@@ -514,11 +545,19 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
   Future<void> _refresh() async {
     try {
       final o = await live.client.cartOrder(widget.orderId);
-      if (mounted) setState(() { _o = o; _err = null; });
+      if (!mounted) return;
+      setState(() { _o = o; _err = null; _terminalError = false; });
+      // الطلب خلص أو اتلغى: مفيش جديد يتجاب كل 5 ثواني.
+      if (_terminal(o.status)) _stopTimer();
     } catch (e) {
-      // 404/403 = الطلب مش بتاعك أو اتمسح: نوقف التحديث الدوري ونعرض رسالة واضحة من غير أزرار.
-      if (e is api.ApiError && (e.status == 404 || e.status == 403)) _timer?.cancel();
-      if (mounted) setState(() => _err = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'));
+      // 404/403 = الطلب مش بتاعك أو اتمسح: نوقف التحديث الدوري ونعرض رسالة
+      // واضحة مع زرار تحديث يدوي (مش وعد بتحديث تلقائي كل 5 ثواني).
+      if (e is api.ApiError && (e.status == 404 || e.status == 403)) {
+        _stopTimer();
+        _terminalError = true;
+      }
+      if (!mounted) return;
+      setState(() => _err = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'));
     }
   }
 
@@ -888,48 +927,29 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
             subtitle: o == null ? (widget.seedBody ?? '...') : orderStatusLabel(o.status)),
         Expanded(
           child: o == null
-              ? Center(
-                  child: _err != null
-                      ? Text(_err!, style: t(14, color: AppColors.red))
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const CircularProgressIndicator(),
-                            const SizedBox(height: 14),
-                            Text(tr('بيتم تحميل تفاصيل الطلب...'),
-                                key: const Key('order_loading_note'),
-                                style: caption),
-                          ],
-                        ))
+              ? (_err != null
+                  // مفيش بيانات ومفيش اتصال: رسالة واضحة + زرار تحديث،
+                  // والمحاولة التلقائية كل 5 ثواني شغالة في الخلفية.
+                  ? ListView(children: [
+                      TrackingEmptyState(
+                          message: _err!,
+                          hint: _terminalError
+                              ? 'الطلب مش موجود على حسابك — اتأكد إنك داخل بالحساب الصح، أو دوس تحديث.'
+                              : 'بنجرب نجيب بيانات الطلب تاني كل 5 ثواني — أو دوس تحديث دلوقتي',
+                          onRefresh: _refresh),
+                    ])
+                  : ListView(children: [
+                      TrackingEmptyState(
+                          loading: true,
+                          message: 'بيتم تحميل تفاصيل الطلب...',
+                          hint: 'الصفحة بتحدّث نفسها كل 5 ثواني.',
+                          onRefresh: _refresh),
+                    ]))
               : ListView(padding: const EdgeInsets.all(16), children: [
                   if (_err != null) Text(_err!, style: t(12, color: AppColors.red)),
+                  // كود الاستلام: نفس الكارت المشترك (PickupCodeCard).
                   if (!done && o.deliveryCode != null)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: AppColors.navy,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        children: [
-                          Text('كود الاستلام',
-                              style: t(13,
-                                  weight: FontWeight.w700,
-                                  color: Colors.white70)),
-                          const SizedBox(height: 6),
-                          Text(o.deliveryCode!,
-                              style: t(36,
-                                  weight: FontWeight.w900,
-                                  color: Colors.white)),
-                          const SizedBox(height: 4),
-                          Text('شارك الكود مع الدليفري عند الاستلام',
-                              style: t(12,
-                                  weight: FontWeight.w600,
-                                  color: Colors.white70)),
-                        ],
-                      ),
-                    ),
+                    PickupCodeCard(code: o.deliveryCode!),
                   const SizedBox(height: 12),
                   _timelineCard(o),
                   const SizedBox(height: 12),
@@ -963,6 +983,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: AppCard(
+                          key: const Key('cart_courier_card'),
                           child: Column(children: [
                         Row(children: [
                           const IconTile(
@@ -976,9 +997,11 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(o.courierName!,
+                                      key: const Key('cart_courier_name'),
                                       style: t(14, weight: FontWeight.w800)),
                                   if (o.courierPhone != null)
                                     Text(o.courierPhone!,
+                                        key: const Key('cart_courier_phone'),
                                         style: t(12, color: AppColors.muted)),
                                 ]),
                           ),
@@ -994,6 +1017,8 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                               child: SizedBox(
                                 height: 46,
                                 child: FilledButton.icon(
+                                  key: const Key('cart_courier_whatsapp'),
+                                  // واتساب حقيقي برقم المندوب (نفس اللي الويب بيعمله).
                                   onPressed: o.courierPhone == null ? null : () => _openCourier(Uri.parse('https://wa.me/${_waNumber(o.courierPhone!)}')),
                                   icon: const Icon(Icons.chat_outlined, size: 18),
                                   label: Text('واتساب',
@@ -1015,6 +1040,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                               child: SizedBox(
                                 height: 46,
                                 child: FilledButton.tonalIcon(
+                                  key: const Key('cart_courier_call'),
                                   onPressed: o.courierPhone == null ? null : () => _openCourier(Uri.parse('tel:${o.courierPhone}')),
                                   icon: const Icon(Icons.call_outlined, size: 18),
                                   label: Text('اتصال',
