@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS ratings(order_id INTEGER PRIMARY KEY REFERENCES deliv
  stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5), comment TEXT, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS providers(user_id INTEGER PRIMARY KEY REFERENCES users(id), name_ar TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'pharmacy' CHECK(kind IN('pharmacy')),
  region_id INTEGER NOT NULL REFERENCES regions(id), address TEXT, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','approved','suspended','rejected')), created_at INTEGER NOT NULL,
- lat REAL, lng REAL, distribution_enabled INTEGER NOT NULL DEFAULT 0 CHECK(distribution_enabled IN(0,1)));
+ lat REAL, lng REAL, distribution_enabled INTEGER NOT NULL DEFAULT 0 CHECK(distribution_enabled IN(0,1)), logo_file_id INTEGER, cover_file_id INTEGER);
 CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES users(id), path TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS provider_stock(provider_id INTEGER NOT NULL REFERENCES providers(user_id), name_norm TEXT NOT NULL, medicine_name TEXT NOT NULL, available INTEGER NOT NULL, price REAL, confirmed_at INTEGER NOT NULL, PRIMARY KEY(provider_id,name_norm));
 CREATE TABLE IF NOT EXISTS medicine_inquiries(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
@@ -343,6 +343,9 @@ def init(admin_phone=None, admin_pw=None):
         'ALTER TABLE providers ADD COLUMN lng REAL',
         'ALTER TABLE providers ADD COLUMN distribution_enabled INTEGER NOT NULL DEFAULT 0 CHECK(distribution_enabled IN(0,1))'
         ,'ALTER TABLE providers ADD COLUMN is_open INTEGER NOT NULL DEFAULT 1 CHECK(is_open IN(0,1))'
+        # صورة الصيدلية (نفس نمط هوية المحل في shops.py): لوجو وغلاف اختياريان، إضافة فقط وبلا تغيير على أي عمود قائم
+        ,'ALTER TABLE providers ADD COLUMN logo_file_id INTEGER'
+        ,'ALTER TABLE providers ADD COLUMN cover_file_id INTEGER'
     ):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
@@ -512,6 +515,8 @@ COUNT_SQL = {
         " AND id NOT IN (SELECT file_id FROM shop_item_images)"
         " AND id NOT IN (SELECT logo_file_id FROM shops WHERE logo_file_id IS NOT NULL)"
         " AND id NOT IN (SELECT cover_file_id FROM shops WHERE cover_file_id IS NOT NULL)"
+        " AND id NOT IN (SELECT logo_file_id FROM providers WHERE logo_file_id IS NOT NULL)"
+        " AND id NOT IN (SELECT cover_file_id FROM providers WHERE cover_file_id IS NOT NULL)"
 }
 def check_limit(c, what, uid, msg):
     if c.execute(COUNT_SQL[what], (uid,)).fetchone()[0] >= LIMITS[what]: raise E(429, msg)
@@ -2649,6 +2654,13 @@ class H(BaseHTTPRequestHandler):
                 if enabled and old['status'] != 'approved': raise E(400, "لا يمكن إشراك صيدلية غير معتمدة في التوزيع")
                 c.execute('UPDATE providers SET region_id=?,lat=?,lng=?,distribution_enabled=? WHERE user_id=?', (rid,lat,lng,enabled,pid))
                 audit(c,u['id'],'provider.settings',str(pid),{'region_id':rid,'distribution_enabled':enabled,'lat':lat,'lng':lng}); c.commit(); return self.send(200, {'ok':True})
+            m = re.fullmatch(r"/api/admin/providers/(\d+)/identity", path)  # صورة الصيدلية (لوجو/غلاف) — نفس عقد هوية المحل في shops.py
+            if method == "POST" and m:
+                self.need(u, "admin", "staff"); pid = int(m[1]); d = self.body()
+                if not c.execute("SELECT 1 FROM providers WHERE user_id=?", (pid,)).fetchone(): raise E(404, "الصيدلية غير موجودة")
+                try: res = products.set_pharmacy_identity(c, pid, d)
+                except ValueError as ex: raise E(400, str(ex))
+                audit(c, u["id"], "provider.identity", str(pid), res); c.commit(); return self.send(200, res)
             m = re.fullmatch(r"/api/admin/providers/(\d+)/review", path)
             if method == "POST" and m:
                 self.need(u, "admin"); st = self.body().get("status")
@@ -2676,10 +2688,11 @@ class H(BaseHTTPRequestHandler):
                     except Exception: pass
                 f = c.execute("SELECT * FROM files WHERE id=?", (int(m[1]),)).fetchone()
                 shop_pub = bool(f) and method == "GET" and not m[2] and shops.public_image(c, f["id"])  # م5: صور أصناف المحلات المعتمدة للعرض العام (قراءة فقط)
-                allowed = f and (shop_pub or f["owner_id"] == u["id"] or u["role"] in ("admin", "staff") or c.execute("SELECT 1 FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id JOIN providers v ON v.user_id=a.provider_id WHERE a.provider_id=? AND v.status='approved' AND (p.file_id=? OR ? IN (SELECT file_id FROM rx_images WHERE prescription_id=p.id))", (u["id"], f["id"], f["id"])).fetchone())
+                pharm_pub = bool(f) and method == "GET" and not m[2] and products.pharmacy_public_image(c, f["id"])  # صورة صيدلية معتمدة: لوجو/غلاف للعرض العام
+                allowed = f and (shop_pub or pharm_pub or f["owner_id"] == u["id"] or u["role"] in ("admin", "staff") or c.execute("SELECT 1 FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id JOIN providers v ON v.user_id=a.provider_id WHERE a.provider_id=? AND v.status='approved' AND (p.file_id=? OR ? IN (SELECT file_id FROM rx_images WHERE prescription_id=p.id))", (u["id"], f["id"], f["id"])).fetchone())
                 if not allowed: raise E(404, "غير موجود")
                 if method == "GET" and not m[2]:
-                    if f["owner_id"] != u["id"] and not shop_pub: rx.mark_seen_by_file(c, u["id"], f["id"]); audit(c, u["id"], "file.read", str(f["id"]), {"role": u["role"]}); c.commit()
+                    if f["owner_id"] != u["id"] and not shop_pub and not pharm_pub: rx.mark_seen_by_file(c, u["id"], f["id"]); audit(c, u["id"], "file.read", str(f["id"]), {"role": u["role"]}); c.commit()
                     return self.send(200, None, f["mime"], open(os.path.join(UP, f["path"]), "rb").read())
                 if method == "POST" and m[2]:
                     if f["owner_id"] != u["id"]: raise E(404, "غير موجود")
@@ -2691,6 +2704,7 @@ class H(BaseHTTPRequestHandler):
                     if c.execute("SELECT 1 FROM shop_item_images WHERE file_id=?", (f["id"],)).fetchone(): raise E(409, "هذه الصورة مرتبطة بصنف في محلك؛ عدّل الصنف لإزالتها")
                     if c.execute("SELECT 1 FROM home_campaigns WHERE image_file_id=?", (f["id"],)).fetchone(): raise E(409, "هذه الصورة مستخدمة في إعلان رئيسي؛ عدّل الإعلان أولًا")
                     if c.execute("SELECT 1 FROM shops WHERE logo_file_id=? OR cover_file_id=?", (f["id"], f["id"])).fetchone(): raise E(409, "هذه الصورة لوجو أو غلاف محلك؛ غيّرها من تبويب المحل")
+                    if c.execute("SELECT 1 FROM providers WHERE logo_file_id=? OR cover_file_id=?", (f["id"], f["id"])).fetchone(): raise E(409, "هذه الصورة لوجو أو غلاف صيدلية؛ غيّرها من تبويب الصيدليات")
                     if c.execute("SELECT 1 FROM chat_messages WHERE file_id=?", (f["id"],)).fetchone(): raise E(409, "هذه الصورة جزء من محادثة")
                     if c.execute("SELECT 1 FROM service_request_images WHERE file_id=?", (f["id"],)).fetchone(): raise E(409, "هذه الصورة مرفقة بطلب خدمة؛ احذفها من الطلب")
                     if not rx.remove_image(c, f["id"]): c.execute("UPDATE prescriptions SET file_id=NULL,status='closed' WHERE file_id=?", (f["id"],))  # الصورة الوحيدة: تُغلق الروشتة كما كان؛ ولو بقيت صور أخرى تبقى الروشتة مفتوحة

@@ -170,6 +170,50 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
 from core.helpers import clamp_int as _int  # restructure D2
 from core.helpers import geo_pair, haversine_km  # صيدليات قريبة منك
 
+# ---- صورة الصيدلية (لوجو/غلاف): نفس عقد ونفس أسماء حقول هوية المحل في shops.py — أعمدة جديدة اختيارية على providers، لا تعديل على عمود قائم.
+# الصور تُرفع عبر POST /api/files ثم تُربط هنا، وتُخدم عامة من GET /api/medical/pharmacies/<id>/images/<fid> مع fallback في الواجهة.
+_LINKED = ("SELECT file_id FROM listing_images UNION SELECT file_id FROM product_images UNION SELECT file_id FROM exchange_images "
+           "UNION SELECT file_id FROM service_request_images UNION SELECT file_id FROM rx_images UNION SELECT file_id FROM courier_documents "
+           "UNION SELECT file_id FROM market_files UNION SELECT file_id FROM chat_messages WHERE file_id IS NOT NULL UNION SELECT file_id FROM prescriptions WHERE file_id IS NOT NULL "
+           "UNION SELECT avatar_file_id FROM couriers WHERE avatar_file_id IS NOT NULL UNION SELECT photo_file_id FROM doctors WHERE photo_file_id IS NOT NULL "
+           "UNION SELECT photo_file_id FROM labs WHERE photo_file_id IS NOT NULL UNION SELECT logo_file_id FROM shops WHERE logo_file_id IS NOT NULL "
+           "UNION SELECT cover_file_id FROM shops WHERE cover_file_id IS NOT NULL UNION SELECT logo_file_id FROM providers WHERE logo_file_id IS NOT NULL "
+           "UNION SELECT cover_file_id FROM providers WHERE cover_file_id IS NOT NULL")
+
+
+def _identity_file(c, fid, current):
+    """ملف لوجو/غلاف الصيدلية: صورة موجودة ولم تُربط بأي شيء آخر (إلا نفس خانتها الحالية)."""
+    if isinstance(fid, bool) or not isinstance(fid, int): raise ValueError("صورة غير صالحة")
+    r = c.execute("SELECT mime,(SELECT 1 WHERE f.id IN (%s)) lk FROM files f WHERE f.id=?" % _LINKED, (fid,)).fetchone()
+    if not r or not str(r["mime"]).startswith("image/"): raise ValueError("صورة غير صالحة")
+    if r["lk"] and current != fid: raise ValueError("صورة غير صالحة")
+    return fid
+
+
+def set_pharmacy_identity(c, provider_id, d):
+    """لوجو/غلاف الصيدلية (اختياريان): المفتاح الغائب لا يتغير، وnull يمسح. تُستدعى من /api/admin/providers/<id>/identity."""
+    if not isinstance(d, dict) or not any(k in d for k in ("logo_file_id", "cover_file_id")): raise ValueError("حدّد اللوجو أو الغلاف")
+    row = c.execute("SELECT logo_file_id,cover_file_id FROM providers WHERE user_id=?", (provider_id,)).fetchone()
+    if not row: raise ValueError("الصيدلية غير موجودة")
+    new = {}
+    for k in ("logo_file_id", "cover_file_id"):
+        if k in d: new[k] = None if d[k] is None else _identity_file(c, d[k], row[k])
+    lg, cv = new.get("logo_file_id", row["logo_file_id"]), new.get("cover_file_id", row["cover_file_id"])
+    if lg is not None and lg == cv: raise ValueError("اللوجو والغلاف لازم يكونوا صورتين مختلفتين")
+    c.execute("UPDATE providers SET logo_file_id=?,cover_file_id=? WHERE user_id=?", (lg, cv, provider_id))
+    return {"id": provider_id, "logo_file_id": lg, "cover_file_id": cv}
+
+
+def pharmacy_image_file(c, provider_id, file_id):
+    """صورة (لوجو/غلاف) لصيدلية معتمدة بعينها → (path, mime) وإلا None. تخدم GET /api/medical/pharmacies/<id>/images/<fid>."""
+    r = c.execute("SELECT f.path,f.mime FROM providers p JOIN files f ON f.id IN (p.logo_file_id,p.cover_file_id) WHERE p.user_id=? AND p.status='approved' AND f.id=?", (provider_id, file_id)).fetchone()
+    return (r["path"], r["mime"]) if r else None
+
+
+def pharmacy_public_image(c, file_id):
+    """هل الملف لوجو/غلاف صيدلية معتمدة؟ (للعرض العام عبر /api/files/<id>، نفس نمط shops.public_image)."""
+    return bool(c.execute("SELECT 1 FROM providers WHERE status='approved' AND (logo_file_id=? OR cover_file_id=?)", (file_id, file_id)).fetchone())
+
 
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
@@ -184,14 +228,23 @@ def handle(h, c, u, method, path, q):
         h.send(200, [{"id": k["id"], "name": k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
     if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
         la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
-        rows = c.execute("SELECT p.user_id id,p.name_ar,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.status='approved'").fetchall()
+        rows = c.execute("SELECT p.user_id id,p.name_ar,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,p.logo_file_id,p.cover_file_id,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.status='approved'").fetchall()
         out = []
         for r in rows:
             dk = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if la is not None and r["lat"] is not None and r["lng"] is not None else None
             out.append({"id": r["id"], "name_ar": r["name_ar"], "address": r["address"], "region_id": r["region_id"], "region_name": r["region_name"],
-                        "lat": r["lat"], "lng": r["lng"], "distribution_enabled": bool(r["distribution_enabled"]), "is_open": bool(r["is_open"]), "distance_km": dk})
+                        "lat": r["lat"], "lng": r["lng"], "distribution_enabled": bool(r["distribution_enabled"]), "is_open": bool(r["is_open"]),
+                        "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"], "distance_km": dk})
         out.sort(key=(lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"])) if la is not None else (lambda x: x["name_ar"]))
         h.send(200, out); return True
+    m = re.fullmatch(r"/api/medical/pharmacies/(\d{1,9})/images/(\d{1,9})", path)
+    if method == "GET" and m:  # صورة صيدلية معتمدة (لوجو/غلاف): عامة ومخزَّنة في المتصفح، مثل /api/shops/<id>/images/<fid>
+        r = pharmacy_image_file(c, int(m[1]), int(m[2]))
+        if not r: return err(404, "غير موجود")
+        try:
+            with open(os.path.join(UP, r[0]), "rb") as fh: raw = fh.read()
+        except OSError: return err(404, "غير موجود")
+        h.send(200, None, r[1], raw, {"Cache-Control": "public, max-age=3600"}); return True
     if method == "POST" and path == "/api/provider/open":  # الصيدلية تفتح/تقفل نفسها (نفس نمط صاحب المحل في shops.py)
         if not u: return err(401, "سجّل الدخول أولًا")
         if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone(): return err(403, "حساب صيدلية معتمد مطلوب")
@@ -200,7 +253,7 @@ def handle(h, c, u, method, path, q):
         h.send(200, {"id": u["id"], "is_open": bool(v)}); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d+)", path)
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
-        p = c.execute("SELECT p.user_id id,p.name_ar,p.address,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
+        p = c.execute("SELECT p.user_id id,p.name_ar,p.address,p.logo_file_id,p.cover_file_id,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
         if not p: return err(404, "غير موجود")
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, "", 0, 0, lim, off, p["id"])
