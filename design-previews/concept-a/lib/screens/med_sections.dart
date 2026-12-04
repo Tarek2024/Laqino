@@ -343,8 +343,10 @@ class PharmacyChip extends StatelessWidget {
   final bool showStatus; // للدكاترة والمعامل: مفيش حالة مفتوح/مغلق من السيرفر
   // صورة الكارت (لوجو/غلاف/صورة إعلان). null أو فشل التحميل → نفس مربع الأيقونة.
   final String? imageUrl;
+  // تحت الاسم: نوع المحل (مطاعم/صيدليات...) وعلى اليمين عدد الأصناف أو السعر.
+  final String? category, meta;
   const PharmacyChip(
-      {required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl});
+      {required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta});
 
   Widget _thumb() {
     final fallback = Container(
@@ -367,9 +369,26 @@ class PharmacyChip extends StatelessWidget {
           errorBuilder: (_, __, ___) => fallback),
     );
   }
+  /// غلاف بعرض الكارت كله (زي كروت طلبات/أمازون): الصورة تملأ المساحة
+  /// بدل مربّع صغير في الركن وفراغ حواليه.
+  Widget _cover() {
+    final fallback = Container(
+      color: AppColors.greenSoft,
+      alignment: Alignment.center,
+      child: Icon(icon, color: AppColors.green, size: 30),
+    );
+    final u = imageUrl;
+    if (u == null || u.isEmpty) return fallback;
+    return Image.network(u,
+        key: const Key('chip_image'),
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => fallback);
+  }
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 124,
+        width: 150,
         child: Material(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
@@ -377,38 +396,86 @@ class PharmacyChip extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             onTap: onTap,
             child: Container(
-              padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: AppColors.line),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _thumb(),
-                  const SizedBox(height: 6),
-                  Text(name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t(12.5, weight: FontWeight.w800)),
-                  Expanded(
-                    child: Text(addr,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: t(10.5, color: AppColors.muted)),
-                  ),
-                  if (showStatus)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: open ? AppColors.greenSoft : AppColors.line,
-                      borderRadius: BorderRadius.circular(99),
+                  ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(15)),
+                    child: SizedBox(
+                      height: 92,
+                      child: Stack(fit: StackFit.expand, children: [
+                        _cover(),
+                        if (showStatus)
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: open
+                                    ? AppColors.green
+                                    : Colors.black.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(open ? 'مفتوح' : 'مغلق',
+                                  style: t(9.5,
+                                      weight: FontWeight.w800,
+                                      color: Colors.white)),
+                            ),
+                          ),
+                      ]),
                     ),
-                    child: Text(open ? 'مفتوح' : 'مغلق',
-                        style: t(9.5,
-                            weight: FontWeight.w800,
-                            color: open ? AppColors.green : AppColors.muted)),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: t(13, weight: FontWeight.w800)),
+                          if (category != null && category!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(category!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t(10.5, color: AppColors.muted)),
+                          ],
+                          const Spacer(),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Row(children: [
+                                  const Icon(Icons.place_outlined,
+                                      size: 12, color: AppColors.muted),
+                                  const SizedBox(width: 2),
+                                  Expanded(
+                                    child: Text(addr,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: t(9.5, color: AppColors.muted)),
+                                  ),
+                                ]),
+                              ),
+                              if (meta != null && meta!.isNotEmpty)
+                                Text(meta!,
+                                    style: t(9.5,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.navy)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -434,7 +501,7 @@ class AllPharmaciesPage extends StatelessWidget {
                 Wrap(spacing: 10, runSpacing: 10, children: [
                   for (final it in items)
                     SizedBox(
-                        height: 150,
+                        height: 168,
                         child: PharmacyChip(
                             name: it.name,
                             addr: it.addr,
@@ -501,7 +568,7 @@ class _DirStripState extends State<_DirStrip> {
         )
       else
         SizedBox(
-          height: 150,
+          height: 168,
           child: ListView.separated(
             key: Key('${widget.pathKey}_strip'),
             scrollDirection: Axis.horizontal,

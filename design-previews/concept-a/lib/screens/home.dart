@@ -195,7 +195,7 @@ class _HomeTabState extends State<HomeTab> {
           )
         else
           SizedBox(
-            height: 150,
+            height: 168,
             child: ListView.separated(
               key: Key(keyName),
               scrollDirection: Axis.horizontal,
@@ -237,6 +237,8 @@ class _HomeTabState extends State<HomeTab> {
                   open: r.open,
                   icon: Icons.restaurant_outlined,
                   imageUrl: r.coverImage,
+                  category: 'مطاعم',
+                  meta: r.itemCount > 0 ? '${r.itemCount} صنف' : null,
                   onTap: () => _push(RestaurantPage(cart: widget.cart, restaurant: r)),
                 )
             ],
@@ -252,11 +254,13 @@ class _HomeTabState extends State<HomeTab> {
                 for (final a in marketAds.take(12))
                   PharmacyChip(
                     name: a.title,
-                    addr: a.price > 0 ? '${a.price} ج · ${a.area}' : a.area,
+                    addr: a.area,
                     open: false,
                     showStatus: false,
                     icon: Icons.sell_outlined,
                     imageUrl: a.photo,
+                    category: 'السوق',
+                    meta: a.price > 0 ? '${a.price} ج' : null,
                     // الضغطة تفتح صفحة الإعلان نفسه (زي كروت السوق)، مش تبويب السوق.
                     onTap: () => _push(ProductPage(ad: a)),
                   )
