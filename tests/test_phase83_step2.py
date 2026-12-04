@@ -47,7 +47,7 @@ def mine(t, oid): return [o for o in call("GET", "/delivery/orders", None, t)[1]
 oo = ordr(**GOOD)[1]["id"]
 m = mine(cust, oo)
 ok("searching: no courier data", m["status"] == "searching" and m["courier_name"] is None and m["courier_phone"] is None and m["courier_id"] is None)
-ok("accept goes to fare draft (fare cycle untouched)", call("POST", f"/courier/orders/{oo}/accept", {}, c1) == (200, {"ok": True, "fee": 25, "fare_status": "draft"}))
+ok("accept goes to fare draft, no default fee from the region (the courier sets it)", call("POST", f"/courier/orders/{oo}/accept", {}, c1) == (200, {"ok": True, "fee": None, "fare_status": "draft"}))
 m = mine(cust, oo); ph1 = sql("SELECT phone FROM users WHERE id=?", u1)[0][0]
 # The customer list endpoint exposes courier name+phone at draft (phase 83 intent) but
 # never the courier's user id; the profile card endpoint is the id-based path.

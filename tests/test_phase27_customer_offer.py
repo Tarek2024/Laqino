@@ -89,7 +89,7 @@ ok("start allowed after approval", call("POST", f"/courier/orders/{oid3}/status"
 s, r = order(rid=Z1); oid4 = r["id"]
 ok("no offer: available shows offer_fee null", [o for o in avail(c2) if o["id"] == oid4][0]["offer_fee"] is None)
 s, r = call("POST", f"/courier/orders/{oid4}/accept", None, c2)
-ok("no offer: accept -> draft with region default 15", s == 200 and r["fare_status"] == "draft" and cord(c2, oid4)["fee"] == 15 and cord(c2, oid4)["offer_fee"] is None)
+ok("no offer: accept -> draft, no default fee from the region (the courier sets it)", s == 200 and r["fare_status"] == "draft" and r["fee"] is None and cord(c2, oid4)["fee"] is None and sql("SELECT fee FROM delivery_orders WHERE id=?", oid4)[0][0] == 0 and cord(c2, oid4)["offer_fee"] is None)
 ok("counter flag ignored when no offer", True)
 
 # ---- 7) العمولة النسبية تُحسب من سعر العميل

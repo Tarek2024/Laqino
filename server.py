@@ -373,28 +373,45 @@ def init(admin_phone=None, admin_pw=None):
     # قرار الـ user (a15): الاستفسار يُقفل عند اختيار العميل صيدلية وينتهي بحد زمني —
     # حالات medicine_inquiries تصبح open/closed/cancelled/expired. إعادة بناء idempotent
     # للـ CHECK على القواعد الموجودة (نفس نمط market.migrate)، لا تغيير على الصفوف.
+    # إعادة البناء مش بتتم غير لو الجدول فعلًا محتاجها (مش كل الحالات الأربعة مقبولة في الـCHECK)،
+    # والأعمدة بتتكتب بالاسم مش SELECT * — ترتيب أو عدد أعمدة مختلف في أي قاعدة قديمة ما يكسربش الإقلاع.
+    MI_COLS = ("id", "customer_id", "region_id", "medicine_name", "note", "status", "created_at")
     mi_sql = (c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='medicine_inquiries'").fetchone() or [None])[0]
-    if mi_sql and "'closed'" not in mi_sql:
-        c.commit()  # إنهاء أي معاملة مفتوحة قبل إيقاف المفاتيح الأجنبية (نفس نمط market.migrate)
-        c.execute("PRAGMA foreign_keys=OFF")
-        try:
-            c.execute("BEGIN IMMEDIATE")
-            # triggers الإشعارات على inquiry_responses بتشاور على medicine_inquiries؛
-            # تُسقط قبل إعادة البناء وnotif.install (لاحقًا في init) يعيد إنشاءها كل إقلاع.
-            c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_ins")
-            c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_upd")
-            c.execute("DROP TABLE IF EXISTS medicine_inquiries_new")
-            c.execute("""CREATE TABLE medicine_inquiries_new(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
+    mi_have = [r[1] for r in c.execute("PRAGMA table_info(medicine_inquiries)").fetchall()]
+    mi_missing = [k for k in MI_COLS if k not in mi_have]
+    mi_extra = [k for k in mi_have if k not in MI_COLS]
+    mi_check_ok = bool(mi_sql) and all(("'" + s + "'") in mi_sql for s in ("open", "closed", "cancelled", "expired"))
+    mi_core_missing = [k for k in mi_missing if k not in ("status", "note")]
+    if mi_sql and not mi_check_ok:
+        if mi_extra or mi_core_missing:
+            # مش بنعيد بناء جدول فيه أعمدة مش معروفة (هنضيّع بيانات) أو ناقص أعمدة أساسية: نسيب الجدول زي ما هو.
+            print("medicine_inquiries: rebuild skipped — extra columns %s, missing core columns %s; table left untouched" % (mi_extra, mi_core_missing), file=sys.stderr)
+        else:
+            c.commit()  # إنهاء أي معاملة مفتوحة قبل إيقاف المفاتيح الأجنبية (نفس نمط market.migrate)
+            c.execute("PRAGMA foreign_keys=OFF")
+            try:
+                c.execute("BEGIN IMMEDIATE")
+                # triggers الإشعارات على inquiry_responses بتشاور على medicine_inquiries؛
+                # تُسقط قبل إعادة البناء وnotif.install (لاحقًا في init) يعيد إنشاءها كل إقلاع.
+                c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_ins")
+                c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_upd")
+                c.execute("DROP TABLE IF EXISTS medicine_inquiries_new")
+                c.execute("""CREATE TABLE medicine_inquiries_new(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL)""")
-            c.execute("INSERT INTO medicine_inquiries_new SELECT * FROM medicine_inquiries")
-            c.execute("DROP TABLE medicine_inquiries")
-            c.execute("ALTER TABLE medicine_inquiries_new RENAME TO medicine_inquiries")
-            c.execute("COMMIT")
-        except BaseException:
-            if c.in_transaction: c.execute("ROLLBACK")
-            raise
-        finally:
-            c.execute("PRAGMA foreign_keys=ON")
+                mi_status_src = ("CASE status WHEN 'answered' THEN 'closed' WHEN 'closed' THEN 'closed' WHEN 'cancelled' THEN 'cancelled' WHEN 'expired' THEN 'expired' ELSE 'open' END"
+                                  if "status" in mi_have else "'open'")  # حالة قديمة زي answered تتحوّل closed؛ أي قيمة مش معروفة تفضل open — الصف ما يضيعش والبيان ما يفشلش
+                mi_src = ",".join(k if k in mi_have and k != "status" else (mi_status_src if k == "status" else "NULL") for k in MI_COLS)
+                mi_before = c.execute("SELECT COUNT(*) FROM medicine_inquiries").fetchone()[0]
+                c.execute("INSERT INTO medicine_inquiries_new(" + ",".join(MI_COLS) + ") SELECT " + mi_src + " FROM medicine_inquiries")
+                if c.execute("SELECT COUNT(*) FROM medicine_inquiries_new").fetchone()[0] != mi_before: raise RuntimeError("medicine_inquiries rebuild lost rows")
+                c.execute("DROP TABLE medicine_inquiries")
+                c.execute("ALTER TABLE medicine_inquiries_new RENAME TO medicine_inquiries")
+                c.execute("COMMIT")
+            except BaseException:
+                if c.in_transaction: c.execute("ROLLBACK")
+                raise
+            finally:
+                c.execute("PRAGMA foreign_keys=ON")
     c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('inquiry_ttl_hours','24')")  # الحد الزمني الافتراضي لاستفسار التوفر: 24 ساعة
     market.migrate(c, DB)
     community.migrate(c)  # «الدايرة»: جداول community_ إضافية وأعلام مقفولة افتراضيًا  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent
@@ -716,7 +733,10 @@ def _push_to_users(c, uids, ttl, native=True, kind="order", target=None, oid=Non
         print("web push failed:", e, file=sys.stderr)
     if native:
         try:
-            n += fcm.send(c, uids, ttl, kind, target=target, oid=oid, oid_kind=oid_kind) if target else fcm.send(c, uids, ttl, kind, oid=oid, oid_kind=oid_kind)
+            kw = {"kind": kind}  # oid/oid_kind إضافة فقط: لو مفيش رقم نبعته، منبعتش المفتاحين خالص — أي send قديم أو مُستبدَل في الاختبارات يفضل شغال
+            if target: kw["target"] = target
+            if oid is not None or oid_kind is not None: kw.update(oid=oid, oid_kind=oid_kind)
+            n += fcm.send(c, uids, ttl, **kw)
         except Exception as e:
             print("native FCM push failed:", e, file=sys.stderr)
     return n
