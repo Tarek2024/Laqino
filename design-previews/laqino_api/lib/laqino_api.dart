@@ -564,6 +564,31 @@ class LaqinoApi {
   Future<List> providerPrescriptions() => _call('GET', '/provider/prescriptions').then((r) => r as List);
   Future<void> providerPrescriptionRespond(int id, {required String status, double? price, String? note}) =>
       _call('POST', '/provider/prescriptions/$id/respond', {'status': status, if (price != null) 'price': price, if (note != null) 'note': note});
+  // متابعة طلبات «اطلب مندوب» بنفس مسار main: GET /provider/delivery-requests (بالجمع) + زر «تم التسليم» اليدوي.
+  Future<Map> providerDeliveryRequests() =>
+      _call('GET', '/provider/delivery-requests').then((r) => r as Map);
+  Future<Map> providerDeliveryDelivered(int id) =>
+      _call('POST', '/provider/delivery-requests/$id/delivered', {}).then((r) => r as Map);
+
+  // زر «اطلب مندوب» للصيدلية على مسار main نفسه (provider_delivery.py): POST /provider/delivery-request
+  // ضغطة واحدة: عنوان التسليم مطلوب، ورقم العميل/السعر/ملاحظة اختيارية.
+  Future<Map> providerDeliveryRequest({
+    required String dropoffText,
+    String? customerPhone,
+    num? price,
+    String? note,
+    String? requestKey,
+    String vehicleType = 'motorcycle',
+  }) =>
+      _call('POST', '/provider/delivery-request', {
+        'dropoff_text': dropoffText,
+        if (customerPhone != null && customerPhone.isNotEmpty)
+          'customer_phone': customerPhone,
+        if (price != null) 'price': price,
+        if (note != null && note.isNotEmpty) 'note': note,
+        if (requestKey != null) 'request_key': requestKey,
+        'vehicle_type': vehicleType,
+      }).then((r) => r as Map);
   Future<List> providerDeliveries() => _call('GET', '/provider/deliveries').then((r) => r as List);
 
   // ---- shop-owner dashboard (a13 phase 2). Mirrors the owner's لوحة المحل:

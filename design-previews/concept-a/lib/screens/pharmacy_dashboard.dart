@@ -47,6 +47,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   List<dynamic> _liveInquiries = [];
   List<dynamic> _liveRxs = [];
   List<dynamic> _liveDeliveries = [];
+  List<dynamic> _liveRequests = [];
+  bool _pdEnabled = false; // main: الزر يظهر فقط لو المفتاح العام ومفتاح الصيدلية مفعّلان معًا
   // مخزون الصيدلية من GET /api/provider/stock (إضافة جديدة).
   final List<Map<String, dynamic>> _liveStock = [];
   final Set<int> _reservedRx = {};
@@ -160,6 +162,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       c.providerPrescriptions(),
       c.providerDeliveries(),
       c.providerStockList().catchError((_) => <dynamic>[]),
+      c.providerDeliveryRequests()
+          .then((m) => [m['enabled'] == true, (m['items'] as List?) ?? const []])
+          .catchError((_) => <dynamic>[false, const []]),
     ]).then((r) {
       if (!mounted) return;
       setState(() {
@@ -170,6 +175,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             r[0].where((q) => (q as Map)['my_status'] == null).toList();
         _liveRxs = r[1];
         _liveDeliveries = r[2];
+        _pdEnabled = (r[4] as List)[0] == true;
+        _liveRequests = (r[4] as List)[1] as List;
         _loading = false;
         _firstLoad = false;
       });
@@ -214,10 +221,13 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     final c = live.client;
     try {
       final r = await Future.wait([
-        c.providerInquiries(),
-        c.providerPrescriptions(),
-        c.providerDeliveries(),
+        c.providerInquiries().catchError((_) => <dynamic>[]),
+        c.providerPrescriptions().catchError((_) => <dynamic>[]),
+        c.providerDeliveries().catchError((_) => <dynamic>[]),
         c.providerStockList().catchError((_) => <dynamic>[]),
+        c.providerDeliveryRequests()
+            .then((m) => [m['enabled'] == true, (m['items'] as List?) ?? const []])
+            .catchError((_) => <dynamic>[false, const []]),
       ]);
       if (!mounted) return;
       setState(() {
@@ -226,6 +236,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             r[0].where((q) => (q as Map)['my_status'] == null).toList();
         _liveRxs = r[1];
         _liveDeliveries = r[2];
+        _pdEnabled = (r[4] as List)[0] == true;
+        _liveRequests = (r[4] as List)[1] as List;
       });
     } catch (_) {}
   }
@@ -260,6 +272,27 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         'needs_confirmation' => 'محتاج تأكيد',
         _ => s,
       };
+
+  String _pdStatusLabel(String s) => switch (s) {
+        'searching' => 'بانتظار مندوب',
+        'assigned' => 'تم القبول',
+        'heading_pickup' => 'في الطريق للصيدلية',
+        'picked_up' => 'تم الاستلام',
+        'heading_customer' => 'في الطريق للعميل',
+        'completed' => 'تم التسليم',
+        'cancelled' => 'ملغي',
+        'disputed' => 'قيد المراجعة',
+        _ => s,
+      };
+
+  String _hhmm(dynamic secs) {
+    final n = (secs as num?)?.toInt() ?? 0;
+    if (n <= 0) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(n * 1000);
+    final h = d.hour.toString().padLeft(2, '0');
+    final m = d.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
 
   String _deliveryStatusLabel(String s) => switch (s) {
         'searching' => 'بيدور على مندوب',
@@ -1532,74 +1565,243 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   }
 
   /// تبويب التوصيلات الحي: /provider/deliveries.
-  Widget _liveDeliveriesTab() {
-    if (_liveDeliveries.isEmpty) {
-      return _emptyCard(
-        'مفيش توصيلات لسه',
-        'توصيلات الصيدلية هتظهر هنا.',
-        _refreshLive,
-      );
+  /// زر «اطلب مندوب» — نفس منطق provider_delivery في main: ضغطة واحدة، عنوان التسليم مطلوب.
+  Future<void> _requestCourier() async {
+    final addr = TextEditingController();
+    final phone = TextEditingController();
+    final price = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اطلب مندوب'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            controller: addr,
+            decoration: const InputDecoration(
+                hintText: 'عنوان التسليم (مطلوب)'),
+          ),
+          TextField(
+            controller: phone,
+            keyboardType: TextInputType.phone,
+            decoration:
+                const InputDecoration(hintText: 'رقم العميل (اختياري)'),
+          ),
+          TextField(
+            controller: price,
+            keyboardType: TextInputType.number,
+            decoration:
+                const InputDecoration(hintText: 'سعر الطلب (اختياري)'),
+          ),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('اطلب')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (addr.text.trim().length < 3) {
+      if (mounted) showAppSnack(context, 'اكتب عنوان التسليم');
+      return;
     }
+    await _runLive(() async {
+      await live.client.providerDeliveryRequest(
+        dropoffText: addr.text.trim(),
+        customerPhone: phone.text.trim().isEmpty ? null : phone.text.trim(),
+        price: int.tryParse(price.text.trim()),
+        requestKey: 'ph-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      if (mounted) showAppSnack(context, 'طلب المندوب اتبعت');
+    });
+    await _refreshLive();
+  }
+
+  Widget _liveDeliveriesTab() {
+    final requestButton = Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SizedBox(
+        height: 46,
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _actionBusy ? null : _requestCourier,
+          icon: const Icon(Icons.add_road_outlined, size: 20),
+          label: const Text('اطلب مندوب'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.navy,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'توصيلات الصيدلية'),
+        if (_pdEnabled) requestButton,
+        const SectionHeader(title: 'طلبات اطلب مندوب'),
         const SizedBox(height: 12),
-        ..._liveDeliveries.map((raw) {
-          final d = raw as Map;
-          final orderId = (d['order_id'] as num?)?.toInt() ?? 0;
-          final status = '${d['status'] ?? ''}';
-          final src = d['source_type'] == 'inquiry'
-              ? ('${d['medicine_name'] ?? 'استفسار دواء'}')
-              : 'طلب من روشتة #${d['source_id'] ?? ''}';
-          final courier = d['courier_name'];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: AppCard(
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.cream,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.local_shipping_outlined,
-                        color: AppColors.orange, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+        if (_liveRequests.isEmpty)
+          _emptyCard('مفيش طلبات مندوب لسه',
+              'لما تضغط «اطلب مندوب» الطلب هيظهر هنا مع المندوب والوقت.',
+              _refreshLive)
+        else
+          ..._liveRequests.map((raw) {
+            final d = raw as Map;
+            final id = (d['id'] as num?)?.toInt() ?? 0;
+            final status = '${d['status'] ?? ''}';
+            final courier = d['courier_name'];
+            final acc = _hhmm(d['accepted_at']);
+            final pick = _hhmm(d['picked_at']);
+            final del = _hhmm(d['delivered_at']);
+            final price = d['pd_price'];
+            final note = d['pd_note'];
+            final canConfirm = status == 'picked_up' || status == 'heading_customer';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Text('توصيلة #$orderId', style: titleSm),
-                        const SizedBox(height: 2),
-                        Text(src, style: caption),
-                        if (courier != null)
-                          Text('المندوب: $courier', style: caption),
+                        Expanded(
+                          child: Text('طلب مندوب #$id', style: titleSm),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.cream,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(_pdStatusLabel(status),
+                              key: Key('pd_status_$id'),
+                              style: t(12,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
                       ],
                     ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.cream,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(_deliveryStatusLabel(status),
-                        style: t(12,
-                            weight: FontWeight.w800,
-                            color: AppColors.orange)),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text('${d['dropoff_text'] ?? ''}', style: caption),
+                    if (courier != null)
+                      Text('المندوب: $courier',
+                          key: Key('pd_courier_$id'), style: caption),
+                    if (acc.isNotEmpty || del.isNotEmpty)
+                      Text([
+                        if (acc.isNotEmpty) 'قبول $acc',
+                        if (pick.isNotEmpty) 'استلام $pick',
+                        if (del.isNotEmpty) 'تسليم $del',
+                      ].join(' · '),
+                          key: Key('pd_times_$id'), style: caption),
+                    if (price != null)
+                      Text('سعر الطلب: ${(price as num).round()} ج',
+                          style: caption),
+                    if (note != null && '$note'.trim().isNotEmpty)
+                      Text('ملاحظة: $note', style: caption),
+                    if (canConfirm) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 40,
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          key: Key('pd_delivered_$id'),
+                          onPressed: _actionBusy
+                              ? null
+                              : () => _markDelivered(id),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppColors.orange),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: Text('تم التسليم',
+                              style: t(12,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          );
-        }),
+            );
+          }),
+        const SizedBox(height: 18),
+        const SectionHeader(title: 'توصيلات طلبات العملاء'),
+        const SizedBox(height: 12),
+        if (_liveDeliveries.isEmpty)
+          _emptyCard('مفيش توصيلات لسه', 'توصيلات طلبات العملاء هتظهر هنا.',
+              _refreshLive)
+        else
+          ..._liveDeliveries.map((raw) {
+            final d = raw as Map;
+            final orderId = (d['order_id'] as num?)?.toInt() ?? 0;
+            final status = '${d['status'] ?? ''}';
+            final src = d['source_type'] == 'inquiry'
+                ? ('${d['medicine_name'] ?? 'استفسار دواء'}')
+                : 'طلب من روشتة #${d['source_id'] ?? ''}';
+            final courier = d['courier_name'];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppColors.cream,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.local_shipping_outlined,
+                          color: AppColors.orange, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('توصيلة #$orderId', style: titleSm),
+                          const SizedBox(height: 2),
+                          Text(src, style: caption),
+                          if (courier != null)
+                            Text('المندوب: $courier', style: caption),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.cream,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(_deliveryStatusLabel(status),
+                          style: t(12,
+                              weight: FontWeight.w800,
+                              color: AppColors.orange)),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
       ],
     );
+  }
+
+  /// «تم التسليم» يدويًا من الصيدلية — نفس مسار main: POST /provider/delivery-requests/<id>/delivered
+  /// (متاح بعد الاستلام فقط، وبيشتغل حتى لو المفتاح العام مقفول).
+  Future<void> _markDelivered(int id) async {
+    await _runLive(() async {
+      await live.client.providerDeliveryDelivered(id);
+      if (mounted) showAppSnack(context, 'الطلب اتقفل مسلَّم');
+    });
+    await _refreshLive();
   }
 
   Widget _emptyCard(String title, String sub, VoidCallback onAction) {

@@ -579,6 +579,89 @@ void main() {
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
+  testWidgets('اطلب مندوب من لوحة الصيدلية: طلب ← قبول مباشر ← استلام (عمولة) ← تسليم ← «تم التسليم» من اللوحة', (t) async {
+    late Map before;
+    await t.runAsync(() async {
+      final adm = api.LaqinoApi(base: url!);
+      await adm.login('01000000001', 'adminpass1');
+      await _raw(url, 'POST', '/admin/provider-delivery',
+          token: adm.token, body: {'enabled': true, 'commission': 5});
+      // رصيد المندوب: main لا يعرض طلبًا عمولته أكبر من رصيده الحر، والقبول بيرفض 402
+      await cour.courierTopup(amount: 100, transferRef: 'PDTEST${DateTime.now().microsecondsSinceEpoch}');
+      for (final tp in ((await _raw(url, 'GET', '/admin/topups', token: adm.token)) as List).cast<Map>()) {
+        if (tp['status'] != 'approved') {
+          await _raw(url, 'POST', '/admin/topups/${tp['id']}/review',
+              token: adm.token, body: {'status': 'approved'});
+        }
+      }
+      await cour.courierSetOnline(true);
+      before = await cour.courierWallet();
+    });
+    live.client = pharmacy; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 2400));
+    await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيلات', skipOffstage: false));
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 1200));
+    await settle(t);
+    expect(find.text('اطلب مندوب', skipOffstage: false), findsWidgets,
+        reason: 'الزر يظهر لما المفتاح العام ومفتاح الصيدلية مفتوحين');
+    await t.tap(find.text('اطلب مندوب', skipOffstage: false).first);
+    await settle(t);
+    await t.enterText(find.byType(TextField, skipOffstage: false).first,
+        'شارع التحرير 7 — الدور التاني');
+    await t.pump();
+    await t.tap(find.text('اطلب', skipOffstage: false).last);
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    final reqs = (await t.runAsync(() async =>
+        await _raw(url!, 'GET', '/provider/delivery-requests', token: pharmacy.token))) as Map;
+    final items = (reqs['items'] as List).cast<Map>();
+    final row = items.firstWhere(
+        (x) => '${x['dropoff_text'] ?? ''}'.contains('شارع التحرير 7'),
+        orElse: () => {});
+    expect(row['id'], isNotNull, reason: 'طلب المندوب لازم يتسجل من الواجهة');
+    final oid = (row['id'] as num).toInt();
+    expect(row['status'], 'searching');
+    expect(find.byKey(Key('pd_status_$oid'), skipOffstage: false), findsOneWidget);
+    expect(find.text('بانتظار مندوب', skipOffstage: false), findsWidgets);
+    // المندوب: قبول مباشر (main: طلبات المؤسسات بلا أجرة وقبول فوري)
+    await t.runAsync(() async {
+      await cour.courierAcceptOrder(oid);
+      await cour.courierAdvanceOrder(oid, 'heading_pickup');
+      await cour.courierAdvanceOrder(oid, 'picked_up');
+    });
+    final after = (await t.runAsync(() => cour.courierWallet())) as Map;
+    final b0 = (before['balance'] as num?)?.toDouble();
+    final b1 = (after['balance'] as num?)?.toDouble();
+    expect(b0, isNotNull, reason: 'محفظة المندوب لازم ترجّع رصيد');
+    expect(b1! < b0!, isTrue, reason: 'العمولة تتحصّل عند الاستلام من الصيدلية');
+    await t.runAsync(() => cour.courierAdvanceOrder(oid, 'heading_customer'));
+    await unpump(t);
+    // الصيدلية تشوف المندوب والأوقات وتقفل الطلب «تم التسليم» يدويًا
+    live.client = pharmacy; live.active = true;
+    await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيلات', skipOffstage: false));
+    await settle(t);
+    expect(find.byKey(Key('pd_courier_$oid'), skipOffstage: false), findsOneWidget);
+    expect(find.byKey(Key('pd_times_$oid'), skipOffstage: false), findsOneWidget);
+    expect(find.byKey(Key('pd_delivered_$oid'), skipOffstage: false), findsOneWidget);
+    await t.tap(find.byKey(Key('pd_delivered_$oid'), skipOffstage: false));
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    final done = (await t.runAsync(() async =>
+        await _raw(url!, 'GET', '/provider/delivery-requests', token: pharmacy.token))) as Map;
+    final drow = (done['items'] as List).cast<Map>().firstWhere((x) => x['id'] == oid, orElse: () => {});
+    expect(drow['status'], 'completed', reason: '«تم التسليم» من اللوحة لازم يقفل الطلب');
+    expect(find.text('تم التسليم', skipOffstage: false), findsWidgets);
+    await unpump(t);
+    await t.binding.setSurfaceSize(null);
+  }, skip: skip);
+
   testWidgets('لوحة المحل: قبول الطلب ثم «تم التجهيز» من الواجهة الحقيقية', (t) async {
     live.client = shop; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 1600)); // صفحة طويلة: الأزرار تحتاج مساحة ظاهرة للتحقق
