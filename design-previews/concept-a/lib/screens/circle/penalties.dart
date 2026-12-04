@@ -3,7 +3,7 @@ import '../../live.dart';
 import '../../theme.dart';
 import 'circle_live.dart';
 
-/// شاشة العقوبات والاستئناف — دائرة الجيران (تجريبي).
+/// شاشة العقوبات والاستئناف — دائرة الجيران.
 /// قائمة العقوبات، ونموذج تقديم استئناف مع حالة الاستئناف بعد الإرسال.
 class PenaltiesScreen extends StatefulWidget {
   const PenaltiesScreen({super.key});
@@ -131,7 +131,6 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                     ],
                   ),
                 ),
-                if (!live.active) const DemoBadge(),
               ],
             ),
             const SizedBox(height: 16),
@@ -208,7 +207,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                     style: caption,
                   ),
                   const SizedBox(height: 6),
-                  // a11: نافذة اعتراض 48 ساعة مع الوقت المتبقي (تجريبي).
+                  // a11: نافذة اعتراض 48 ساعة مع الوقت المتبقي.
                   Text(
                     'نافذة الاعتراض 48 ساعة — متبقي 32 ساعة.',
                     style: t(13,
@@ -329,7 +328,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'الحالة: قيد المراجعة • أُرسل في 03/12/2026 — دي نسخة تجريبية، مفيش إرسال فعلي.',
+                            'الحالة: قيد المراجعة • أُرسل في 03/12/2026.',
                             style: t(14),
                           ),
                         ],

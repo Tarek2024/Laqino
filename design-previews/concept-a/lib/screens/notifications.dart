@@ -89,14 +89,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _error = false;
     });
     if (!live.active) {
-      await Future.delayed(const Duration(milliseconds: 500));
+      // مفيش سيرفر: مفيش إشعارات وهمية — بنقول إن مفيش إشعارات.
       if (!mounted) return;
       setState(() {
-        _items = [
-          for (final n in notifications)
-            _Item(null, n.$1, n.$2, n.$3, n.$4, n.$5,
-                tracking: n.$1 == 'دليفري في الطريق'),
-        ];
+        _items = const [];
         _loading = false;
       });
       return;
@@ -308,7 +304,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           PageHeader(
             title: 'الإشعارات',
             subtitle: 'كل تنبيهاتك في مكان واحد',
-            action: live.active ? null : const DemoBadge(),
+            action: null,
           ),
           if (_loading) ...[
             const SizedBox(height: 120),

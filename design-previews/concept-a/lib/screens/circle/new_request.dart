@@ -49,7 +49,7 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
           const PageHeader(
             title: 'طلب جديد',
             subtitle: 'اطلب من جيرانك في الدايرة',
-            action: DemoBadge(),
+            action: null,
           ),
           Padding(
             padding: const EdgeInsets.all(16),

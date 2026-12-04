@@ -394,7 +394,7 @@ class RestaurantPage extends StatefulWidget {
   final CartModel cart;
   final Restaurant restaurant;
   const RestaurantPage(
-      {super.key, required this.cart, this.restaurant = pizzaKing});
+      {super.key, required this.cart, required this.restaurant});
 
   @override
   State<RestaurantPage> createState() => _RestaurantPageState();
@@ -427,27 +427,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
     }
   }
 
-  List<MenuItem> get _menu {
-    if (_liveMenu != null) return _liveMenu!;
-    if (live.active && widget.restaurant.id > 0) return const [];
-    final isKing = widget.restaurant.name == 'بيتزا كينج';
-    final all = isKing ? pizzaMenu : pizzaMenu.sublist(0, 4);
-    // Live mode: the real server has no menu categories, so the
-    // tabs hide and the full menu lists unfiltered.
-    if (live.active) return all;
-    if (_tab == 'فطير') {
-      return all.where((m) => m.name.contains('فطير')).toList();
-    }
-    if (_tab == 'فراخ') {
-      return all
-          .where((m) =>
-              m.name.contains('زنجر') ||
-              m.name.contains('كريسبي') ||
-              m.name.contains('تشيكن'))
-          .toList();
-    }
-    return all.where((m) => !m.name.contains('فطير')).toList();
-  }
+  /// المنيو من السيرفر بس — مفيش منيو تجريبي في التطبيق.
+  List<MenuItem> get _menu => _liveMenu ?? const <MenuItem>[];
 
   Widget _circleBtn(IconData icon, VoidCallback onTap) {
     return IconButton(
@@ -1011,6 +992,17 @@ class _RestaurantPageState extends State<RestaurantPage> {
               childCount: _menu.length,
             ),
           ),
+          if (_menu.isEmpty)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: EmptyState(
+                  icon: Icons.restaurant_menu_outlined,
+                  title: 'المنيو لسه مش متاح',
+                  note: 'المحل لسه ما ضافش أصناف.',
+                ),
+              ),
+            ),
           const SliverToBoxAdapter(child: SizedBox(height: 180)),
         ],
       ),

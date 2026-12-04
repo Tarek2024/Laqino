@@ -312,7 +312,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            Text('اختار صورة من صور الديمو', style: titleLg),
+            Text('اختار صورة', style: titleLg),
             const SizedBox(height: 4),
             Text(trArgs('لحد {0} صور — الأولى هي الصورة الرئيسية', [_maxPhotos]),
                 style: caption),
@@ -417,7 +417,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
           desc: _descCtl.text.trim().isEmpty
               ? null
               : _descCtl.text.trim(),
-          badge: 'تجريبي',
+          badge: null,
           contactMethod: _method,
         ),
       );
@@ -615,7 +615,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
           const PageHeader(
             title: 'إضافة إعلان',
             subtitle: 'انشر إعلانك في السوق',
-            action: DemoBadge(),
+            action: null,
           ),
           Expanded(
             child: ListView(
@@ -821,7 +821,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                         const SizedBox(height: 12),
                         Text('حصل خطأ في نشر الإعلان', style: titleSm),
                         const SizedBox(height: 4),
-                        Text('حاول تاني — تجريبي', style: caption),
+                        Text('حاول تاني', style: caption),
                         const SizedBox(height: 16),
                         SizedBox(
                           height: 48,
@@ -854,7 +854,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                   child: Text(
                       live.active
                           ? 'الإعلان بيعدي مراجعة قبل ما يظهر في السوق'
-                          : 'الإعلان تجريبي — بيظهر في السوق فورًا',
+                          : 'الإعلان بيظهر في السوق فورًا',
                       style: caption),
                 ),
               ],

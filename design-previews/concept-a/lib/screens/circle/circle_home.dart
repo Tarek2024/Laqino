@@ -166,7 +166,6 @@ class _CircleHomePageState extends State<CircleHomePage> {
                     value: live.active ? '${_me?['trust'] ?? 0}' : '120',
                     color: AppColors.green),
                 const SizedBox(width: 8),
-                if (!live.active) const DemoBadge(),
               ],
             ),
           ),

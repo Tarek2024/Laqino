@@ -3,7 +3,7 @@ import '../../live.dart';
 import '../../theme.dart';
 import 'circle_live.dart';
 
-/// شاشة نقاط الثقة — دائرة الجيران (تجريبي).
+/// شاشة نقاط الثقة — دائرة الجيران.
 /// إجمالي النقاط مع سجل بالسبب والتاريخ والزيادة أو الخصم.
 class TrustPointsScreen extends StatefulWidget {
   const TrustPointsScreen({super.key});
@@ -107,7 +107,6 @@ class _TrustPointsScreenState extends State<TrustPointsScreen> {
                     ],
                   ),
                 ),
-                if (!live.active) const DemoBadge(),
               ],
             ),
             const SizedBox(height: 16),

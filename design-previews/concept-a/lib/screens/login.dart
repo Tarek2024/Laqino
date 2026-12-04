@@ -308,7 +308,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 width: double.infinity,
                 child: OutlinedButton(
                   onPressed: () {
-                    showAppSnack(context, 'المتابعة مع Google — تجريبي',
+                    showAppSnack(context, 'المتابعة مع Google',
                         icon: Icons.login_outlined);
                     widget.onLogin();
                   },

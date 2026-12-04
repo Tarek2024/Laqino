@@ -4,7 +4,7 @@ import '../../live.dart';
 import '../../theme.dart';
 import 'circle_live.dart';
 
-/// شاشة الأعضاء والدعوات — دائرة الجيران (تجريبي).
+/// شاشة الأعضاء والدعوات — دائرة الجيران.
 /// قائمة أعضاء الدائرة، عدد الدعوات المتاحة، وزر "ادعُ جار" مع كود الدعوة.
 class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key});
@@ -93,7 +93,6 @@ class _MembersScreenState extends State<MembersScreen> {
                     ],
                   ),
                 ),
-                if (!live.active) const DemoBadge(),
               ],
             ),
             const SizedBox(height: 16),
@@ -217,7 +216,7 @@ class _MembersScreenState extends State<MembersScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'شارك الكود مع جارك — الدعوة تجريبية، ومفيش إرسال فعلي.',
+                      'شارك الكود مع جارك.',
                       style: caption,
                     ),
                   ],

@@ -71,7 +71,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
   List<Set<String>> _featuredByShop = [];
 
   // محلات صاحب المحل (ديمو): بيتزا كينج + كبابجي الحاتي.
-  static final _demoShops = <Restaurant>[pizzaKing, restaurants[1]];
+  static const _demoShops = <Restaurant>[];
 
   List<Restaurant> get _shops => _liveMode ? _liveShops : _demoShops;
   Restaurant get _shop => _shops[_shopIndex];
@@ -80,144 +80,9 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
   bool get _isOpen => _openStates[_shopIndex];
   bool get _deliveryOpen => _deliveryStates[_shopIndex];
 
-  static const _demoMenus = <List<_ShopCategory>>[
-    [
-      (
-        name: 'بيتزا',
-        liveId: null,
-        products: [
-          (
-            id: 'pk1',
-            name: 'مارجريتا',
-            price: 105,
-            image: 'assets/img/pizza.jpg'
-          ),
-          (
-            id: 'pk2',
-            name: 'سوبر سوبريم',
-            price: 140,
-            image: 'assets/img/pizza2.jpg'
-          ),
-          (
-            id: 'pk3',
-            name: 'تشيكن باربكيو',
-            price: 120,
-            image: 'assets/img/bbq.jpg'
-          ),
-        ],
-      ),
-      (
-        name: 'فطير وسندوتشات',
-        liveId: null,
-        products: [
-          (
-            id: 'pk4',
-            name: 'فطير مشكل',
-            price: 40,
-            image: 'assets/img/pizza3.jpg'
-          ),
-          (
-            id: 'pk5',
-            name: 'زنجر',
-            price: 115,
-            image: 'assets/img/burger.jpg'
-          ),
-          (
-            id: 'pk6',
-            name: 'كريسبي',
-            price: 115,
-            image: 'assets/img/crispy.jpg'
-          ),
-        ],
-      ),
-    ],
-    [
-      (
-        name: 'مشويات',
-        liveId: null,
-        products: [
-          (
-            id: 'kh1',
-            name: 'كباب مشكل',
-            price: 160,
-            image: 'assets/img/bbq.jpg'
-          ),
-          (
-            id: 'kh2',
-            name: 'كفتة مشوية',
-            price: 140,
-            image: 'assets/img/bbq.jpg'
-          ),
-          (
-            id: 'kh3',
-            name: 'شيش طاووق',
-            price: 130,
-            image: 'assets/img/bbq.jpg'
-          ),
-        ],
-      ),
-      (
-        name: 'أرز وسلطات',
-        liveId: null,
-        products: [
-          (
-            id: 'kh4',
-            name: 'أرز بسمتي',
-            price: 40,
-            image: 'assets/img/bbq.jpg'
-          ),
-          (
-            id: 'kh5',
-            name: 'سلطة طحينة',
-            price: 15,
-            image: 'assets/img/bbq.jpg'
-          ),
-        ],
-      ),
-    ],
-  ];
+  static const _demoMenus = <List<_ShopCategory>>[];
 
-  static const _demoOrders = <List<_ShopOrder>>[
-    [
-      (
-        id: '#4821',
-        customer: 'أم أحمد',
-        items: 'مارجريتا + فطير مشكل',
-        total: 190,
-        status: OrderStatus.accepted
-      ),
-      (
-        id: '#4822',
-        customer: 'محمد علي',
-        items: 'تشيكن باربكيو ×2',
-        total: 240,
-        status: OrderStatus.newOrder
-      ),
-      (
-        id: '#4823',
-        customer: 'سارة',
-        items: 'سوبر سوبريم',
-        total: 140,
-        status: OrderStatus.ready
-      ),
-    ],
-    [
-      (
-        id: '#4830',
-        customer: 'خالد',
-        items: 'كباب مشكل',
-        total: 160,
-        status: OrderStatus.accepted
-      ),
-      (
-        id: '#4831',
-        customer: 'منى',
-        items: 'كفتة مشوية + أرز بسمتي',
-        total: 180,
-        status: OrderStatus.newOrder
-      ),
-    ],
-  ];
+  static const _demoOrders = <List<_ShopOrder>>[];
 
   @override
   void initState() {
@@ -283,7 +148,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
           _loading = false;
           _liveMode = false;
           _liveNote =
-              'الحساب ده مش مالك محل معتمد — اللوحة بتعرض بيانات تجريبية.';
+              'الحساب ده مش مالك محل معتمد — مفيش محل معتمد على الحساب ده.';
           _restoreDemoLists(silent: true);
           _firstLoad = false;
         });
@@ -464,7 +329,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       _deliveryStates = [false, false];
       _confirmDeleteId = null;
     });
-    if (!silent && !_liveMode) showAppSnack(context, 'تم تحديث البيانات — تجريبي');
+    if (!silent && !_liveMode) showAppSnack(context, 'تم تحديث البيانات');
   }
 
   void _refreshCurrent() {
@@ -489,7 +354,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     if (!_liveMode) {
       setState(() => _openStates[_shopIndex] = v);
       showAppSnack(
-          context, v ? 'المحل اتفتح — تجريبي' : 'المحل اتقفل — تجريبي');
+          context, v ? 'المحل اتفتح' : 'المحل اتقفل');
       return;
     }
     if (_busy) return;
@@ -522,8 +387,8 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     showAppSnack(
         context,
         v
-            ? 'التوصيل اتفتح لمحلك — تجريبي'
-            : 'التوصيل اتقفل لمحلك — تجريبي');
+            ? 'التوصيل اتفتح لمحلك'
+            : 'التوصيل اتقفل لمحلك');
   }
 
   /// تغيير اللوجو/الغلاف: في الوضع الحقيقي رفع فعلي عبر POST /api/files
@@ -561,7 +426,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         title: Text(kind == 'logo' ? 'تغيير اللوجو' : 'تغيير الغلاف',
             style: titleSm),
         content: Text(
-          'رفع الصور بيتم عبر POST /api/files — JPG أو PNG لحد 4MB، والسيرفر بيرجع id للصورة. في النسخة التجريبية الصورة الحالية ديمو ومش بتتغير.',
+          'رفع الصور بيتم عبر POST /api/files — JPG أو PNG لحد 4MB، والسيرفر بيرجع id للصورة.',
           style: body,
         ),
         actions: [
@@ -626,7 +491,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     if (!_liveMode) {
       setState(() =>
           _menu.add((name: name, liveId: null, products: <_ShopProduct>[])));
-      showAppSnack(context, 'تم إضافة القسم — تجريبي');
+      showAppSnack(context, 'تم إضافة القسم');
       return;
     }
     if (_busy) return;
@@ -988,7 +853,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
           image: null
         ));
       });
-      showAppSnack(context, 'تم إضافة المنتج — تجريبي');
+      showAppSnack(context, 'تم إضافة المنتج');
       return;
     }
     if (_busy) return;
@@ -1135,7 +1000,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         _menu[catIndex].products[prodIndex] =
             (id: p.id, name: name, price: price, image: p.image);
       });
-      showAppSnack(context, 'تم تعديل المنتج — تجريبي');
+      showAppSnack(context, 'تم تعديل المنتج');
       return;
     }
     if (_busy) return;
@@ -1176,7 +1041,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         _menu[catIndex].products.removeAt(prodIndex);
         _confirmDeleteId = null;
       });
-      showAppSnack(context, 'تم حذف المنتج — تجريبي');
+      showAppSnack(context, 'تم حذف المنتج');
       return;
     }
     if (_busy) return;
@@ -1290,10 +1155,10 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     showAppSnack(
         context,
         next == OrderStatus.accepted
-            ? 'تم قبول الطلب — تجريبي'
+            ? 'تم قبول الطلب'
             : next == OrderStatus.ready
-                ? 'الطلب جاهز للاستلام — تجريبي'
-                : 'تم تسليم الطلب — تجريبي');
+                ? 'الطلب جاهز للاستلام'
+                : 'تم تسليم الطلب');
   }
 
   void _clearPickedOrders() {
@@ -1305,11 +1170,32 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         context,
         _liveMode
             ? 'تم مسح الطلبات المسلَّمة من العرض'
-            : 'تم مسح الطلبات المسلَّمة — تجريبي');
+            : 'تم مسح الطلبات المسلَّمة');
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_shops.isEmpty) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: PageScaffold(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: const [
+              PageHeader(title: 'لوحة المحل', subtitle: 'مفيش محل مرتبط بحسابك'),
+              Padding(
+                padding: EdgeInsets.all(16),
+                child: EmptyState(
+                  icon: Icons.storefront_outlined,
+                  title: 'مفيش محل مرتبط بحسابك',
+                  note: 'لوحة المحل بتظهر لما يكون فيه محل معتمد على حسابك.',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Directionality(
       textDirection: TextDirection.rtl,
       child: PageScaffold(
@@ -1319,7 +1205,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
             PageHeader(
               title: 'لوحة المحل',
               subtitle: '${_shop.name} • ${_shop.region}',
-              action: _liveMode ? null : const DemoBadge(),
+              action: null,
             ),
             if (_loading) ...[
               const SizedBox(height: 120),
@@ -1341,7 +1227,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                       Text(
                           _liveNote != null && live.active
                               ? _liveNote!
-                              : trArgs('اتأكد من الاتصال وحاول تاني{0}', [_liveMode ? '' : ' — تجريبي']),
+                              : trArgs('اتأكد من الاتصال وحاول تاني{0}', [_liveMode ? '' : '']),
                           style: caption,
                           textAlign: TextAlign.center),
                       const SizedBox(height: 16),
@@ -2329,7 +2215,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                       child: Text(
                           _liveMode
                               ? 'المندوب استلم الطلب من المحل'
-                              : 'تم تسليم الطلب للعميل — تجريبي',
+                              : 'تم تسليم الطلب للعميل',
                           style: bodyBold),
                     ),
                 ],

@@ -171,7 +171,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
           PageHeader(
             title: 'اسأل عن دواء',
             subtitle: 'ابحث عن دواء وشوف الصيدليات اللي متوفر فيها',
-            action: live.active ? null : const DemoBadge(),
+            action: null,
           ),
           Padding(
             padding: const EdgeInsets.all(16),
@@ -239,7 +239,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                              live.active ? 'اكتب اسم الدوا ونعرضلك الصيدليات اللي أكدت توافره حديثًا' : 'النتائج من قائمة تجريبية لحد ما يتوصل البحث الحقيقي',
+                              'اكتب اسم الدوا ونعرضلك الصيدليات اللي أكدت توافره حديثًا',
                               style: caption),
                         ),
                       ],
@@ -277,7 +277,6 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                           style: t(13,
                               weight: FontWeight.w800, color: AppColors.heading)),
                       const SizedBox(width: 8),
-                      const DemoBadge(),
                     ],
                   ),
                   const SizedBox(height: 12),

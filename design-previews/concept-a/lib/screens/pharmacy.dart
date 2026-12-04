@@ -710,7 +710,6 @@ class _PharmacyTabState extends State<PharmacyTab> {
               children: [
                 Text('المعامل', style: titleMd),
                 const Spacer(),
-                const DemoBadge(),
               ],
             ),
           ),
@@ -834,7 +833,6 @@ class _PharmacyTabState extends State<PharmacyTab> {
               children: [
                 Text('المنتجات', style: titleMd),
                 const Spacer(),
-                const DemoBadge(),
               ],
             ),
           ),

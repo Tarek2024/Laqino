@@ -344,7 +344,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
           PageHeader(
             title: 'اطلب دليفري',
             subtitle: 'مشوار مندوب مستقل — من غير مطعم',
-            action: const DemoBadge(),
+            action: null,
           ),
           Padding(
             padding: const EdgeInsets.all(16),
@@ -542,7 +542,6 @@ class _DeliveryPageState extends State<DeliveryPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const DemoBadge(),
                   ],
                 ),
                 if (_manualAddress) ...[
@@ -732,7 +731,7 @@ class _CanvasMapState extends State<_CanvasMap> {
                   color: AppColors.card.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text(live.active ? 'خريطة توضيحية' : 'خريطة توضيحية — تجريبي',
+                child: Text(live.active ? 'خريطة توضيحية' : 'خريطة توضيحية',
                     style: t(11,
                         weight: FontWeight.w800, color: AppColors.muted)),
               ),

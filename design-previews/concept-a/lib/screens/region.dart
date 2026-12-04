@@ -410,19 +410,8 @@ class _RegionScreenState extends State<RegionScreen> {
     );
   }
 
-  /// DemoBadge on the GPS block — shown ONLY when the GPS outcome
-  /// came from the demo resolver (demo/preview mode). Real resolve
-  /// shows no badge.
-  Widget _demoBadgeRow() {
-    if (!_gpsDemoUsed) return const SizedBox.shrink();
-    return const Padding(
-      padding: EdgeInsets.only(bottom: 12),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: DemoBadge(),
-      ),
-    );
-  }
+  /// شارة «تجريبي» اتشالت من التطبيق: مفيش محتوى تجريبي يتعرض.
+  Widget _demoBadgeRow() => const SizedBox.shrink();
 
   Widget _gpsResult() {
     // GPS failure: short message + manual selection, no dead end.

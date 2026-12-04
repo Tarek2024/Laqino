@@ -365,6 +365,18 @@ class _MarketTabState extends State<MarketTab> {
                 open: r.open, coverImage: r.coverImage))
             .toList()
         : marketShops;
+    if (shops.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
+        children: const [
+          EmptyState(
+            icon: Icons.store_outlined,
+            title: 'مفيش محلات معروضة دلوقتي',
+            note: 'المحلات المعتمدة بس اللي بتظهر هنا.',
+          ),
+        ],
+      );
+    }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
       itemCount: shops.length,
@@ -472,9 +484,7 @@ class _MarketTabState extends State<MarketTab> {
                                 weight: FontWeight.w800, color: Colors.white)),
                         const SizedBox(height: 4),
                         Text(
-                            live.active
-                                ? trArgs('{0} إعلان', [marketAds.length])
-                                : '128 إعلان في منطقتك',
+                            trArgs('{0} إعلان', [marketAds.length]),
                             style: t(13,
                                 weight: FontWeight.w600,
                                 color: Colors.white70)),
@@ -657,6 +667,17 @@ class _MarketTabState extends State<MarketTab> {
                       SkeletonBox(height: 14, width: 70),
                     ],
                   ),
+                )
+              : list.isEmpty
+              ? ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
+                  children: const [
+                    EmptyState(
+                      icon: Icons.storefront_outlined,
+                      title: 'مفيش إعلانات في السوق دلوقتي',
+                      note: 'أول ما حد ينشر إعلان هيظهر هنا.',
+                    ),
+                  ],
                 )
               : RefreshIndicator(
                   onRefresh: _refresh,

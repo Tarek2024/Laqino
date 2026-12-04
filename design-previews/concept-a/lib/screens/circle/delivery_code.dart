@@ -87,7 +87,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
           const PageHeader(
             title: 'كود التسليم',
             subtitle: 'تأكيد استلام الطلب',
-            action: DemoBadge(),
+            action: null,
           ),
           Padding(
             padding: const EdgeInsets.all(16),

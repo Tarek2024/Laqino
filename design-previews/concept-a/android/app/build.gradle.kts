@@ -51,7 +51,7 @@ android {
         create("preview") {
             dimension = "env"
             applicationId = "com.tarekmarket.preview"
-            resValue("string", "app_label", "لاقينو تجريبي")
+            resValue("string", "app_label", "لاقينو")
         }
         // Official release identity (Play). Needs src/app/google-services.json of the production
         // Firebase and a release keystore (key.properties) supplied by the owner.

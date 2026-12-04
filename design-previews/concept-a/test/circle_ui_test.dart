@@ -30,13 +30,13 @@ void main() {
   final url = Platform.environment['API_URL'];
   final db = Platform.environment['CIRCLE_DB'];
 
-  testWidgets('demo mode: circle home shows demo requests and new-request button', (t) async {
+  testWidgets('circle home: requests and the new-request button, no demo badge', (t) async {
     live.active = false;
     await t.pumpWidget(wrap(const CircleHomePage()));
     await t.pump();
     expect(find.text('طلب جديد'), findsOneWidget);
     expect(find.text('محتاج شنيور ليوم واحد'), findsOneWidget);
-    expect(find.text('تجريبي'), findsWidgets); // demo badge only when signed out
+    expect(find.text('تجريبي'), findsNothing); // شارة «تجريبي» اتشالت من التطبيق خالص
   });
 
   testWidgets('demo mode: trust points shows demo balance', (t) async {

@@ -545,16 +545,6 @@ class _CartPageState extends State<CartPage> {
             const SizedBox(height: 4),
             Text('ضيف أكل من المطاعم أو منتجات من السوق',
                 style: caption, textAlign: TextAlign.center),
-            if (!live.active) ...[
-              const SizedBox(height: 20),
-              OrangeButton(
-                label: 'جرّب طلب تجريبي',
-                onTap: () => widget.cart.fillDemoOrder(),
-              ),
-              const SizedBox(height: 8),
-              Text('طلب تجريبي من محلين: بيتزا كينج + كبابجي الحاتي',
-                  style: t(12, color: AppColors.muted)),
-            ],
           ],
         ),
       ),

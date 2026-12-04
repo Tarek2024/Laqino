@@ -184,7 +184,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
           PageHeader(
             title: 'محادثاتي',
             subtitle: 'رسايلك مع البائعين',
-            action: live.active ? null : const DemoBadge(),
+            action: null,
           ),
           if (_loading) ...[
             const SizedBox(height: 120),
@@ -205,7 +205,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     Text(
                         live.active
                             ? 'اتأكد من الاتصال وحاول تاني'
-                            : 'اتأكد من الاتصال وحاول تاني — تجريبي',
+                            : 'اتأكد من الاتصال وحاول تاني',
                         style: caption),
                     const SizedBox(height: 16),
                     SizedBox(

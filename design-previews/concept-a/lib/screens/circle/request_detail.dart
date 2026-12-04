@@ -32,7 +32,7 @@ const _demoReplies = [
   ),
 ];
 
-/// a11: 7 أسباب للبلاغ — سبب واحد بس في كل بلاغ (تجريبي).
+/// a11: 7 أسباب للبلاغ — سبب واحد بس في كل بلاغ.
 const _reportReasons = [
   'محتوى غير لائق',
   'طلب مخالف للقواعد',
@@ -96,7 +96,6 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
                         Expanded(
                           child: Text('بلّغ عن الطلب', style: titleMd),
                         ),
-                        const DemoBadge(),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -155,7 +154,7 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
           const PageHeader(
             title: 'تفاصيل الطلب',
             subtitle: 'إنت صاحب الطلب ده',
-            action: DemoBadge(),
+            action: null,
           ),
           Padding(
             padding: const EdgeInsets.all(16),

@@ -5,7 +5,7 @@ import '../../live.dart';
 import '../../theme.dart';
 import 'circle_live.dart';
 
-/// شاشة التحقق بالهوية — دائرة الجيران (تجريبي).
+/// شاشة التحقق بالهوية — دائرة الجيران.
 /// توضح ليه التحقق مطلوب، وتعرض واجهة كل حالة من حالات التحقق،
 /// مع زر رفع مستند تجريبي (لا يوجد رفع فعلي).
 class VerificationScreen extends StatefulWidget {
@@ -27,7 +27,7 @@ enum _VerificationState {
 class _VerificationScreenState extends State<VerificationScreen> {
   _VerificationState _state = _VerificationState.pending;
 
-  /// a11: 3 مرفوعات بدل مستند واحد — وش + ضهر + سيلفي (تجريبي).
+  /// a11: 3 مرفوعات بدل مستند واحد — وش + ضهر + سيلفي.
   final _picked = <String>{};
   final _tokens = <String, String>{};
   bool _busy = false;
@@ -120,7 +120,6 @@ class _VerificationScreenState extends State<VerificationScreen> {
                     ],
                   ),
                 ),
-                if (!live.active) const DemoBadge(),
               ],
             ),
             const SizedBox(height: 16),
@@ -184,7 +183,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   Text('بطاقة الرقم القومي + سيلفي', style: titleSm),
                   const SizedBox(height: 4),
                   Text(
-                    live.active ? '3 صور واضحة: وش وضهر البطاقة وسيلفي.' : '3 صور واضحة — دي نسخة تجريبية، مفيش رفع فعلي.',
+                    '3 صور واضحة: وش وضهر البطاقة وسيلفي.',
                     style: caption,
                   ),
                   const SizedBox(height: 12),
@@ -208,7 +207,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'تم اختيار التلات صور (تجريبي) — لم يتم الرفع فعليًا',
+                            'تم اختيار التلات صور — لم يتم الرفع فعليًا',
                             style: t(
                               12,
                               weight: FontWeight.w700,
@@ -297,7 +296,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
     }
   }
 
-  /// a11: خانة رفع واحدة من التلاتة (وش / ضهر / سيلفي) — تجريبي.
+  /// a11: خانة رفع واحدة من التلاتة (وش / ضهر / سيلفي).
   Widget _uploadSlot(String key, String title, String hint) {
     final picked = _picked.contains(key);
     return Column(
@@ -333,7 +332,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               ),
             ),
             child: Text(
-              picked ? (live.active ? 'تم الرفع' : 'تم الاختيار (تجريبي)') : (live.active ? 'ارفع صورة' : 'ارفع صورة (تجريبي)'),
+              picked ? (live.active ? 'تم الرفع' : 'تم الاختيار') : (live.active ? 'ارفع صورة' : 'ارفع صورة'),
               style: t(14, weight: FontWeight.w800, color: Colors.white),
             ),
           ),

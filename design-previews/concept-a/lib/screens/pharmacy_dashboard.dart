@@ -92,50 +92,13 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   final List<int> _xImageIds = [];
   bool _xUploading = false;
 
-  static const _demoStock = <_StockItem>[
-    (name: 'بانادول 500 مجم', unit: 'علبة', count: 24),
-    (name: 'أوجمنتين 625 مجم', unit: 'علبة', count: 12),
-    (name: 'فيتامين سي 1000', unit: 'علبة', count: 30),
-    (name: 'محلول ملح 0.9%', unit: 'زجاجة', count: 45),
-    (name: 'كريم مرطب', unit: 'عبوة', count: 8),
-  ];
+  static const _demoStock = <_StockItem>[];
 
-  static const _demoInquiries = <_Inquiry>[
-    (
-      name: 'أم أحمد',
-      question: 'هل بانادول 500 متوفر عندكم؟',
-      time: 'منذ 10 دقائق',
-    ),
-    (
-      name: 'محمد علي',
-      question: 'عندكم أملوديبين 5 مجم للضغط؟',
-      time: 'منذ ساعة',
-    ),
-    (
-      name: 'سارة',
-      question: 'فيتامين سي 1000 متوفر؟',
-      time: 'منذ ساعتين',
-    ),
-  ];
+  static const _demoInquiries = <_Inquiry>[];
 
-  static const _demoRxs = <_Rx>[
-    (
-      id: 'R-101',
-      area: 'مدينة نصر',
-      meds: ['بانادول 500 ×2', 'أوجمنتين 625 ×1'],
-    ),
-    (
-      id: 'R-102',
-      area: 'المعادي',
-      meds: ['فيتامين سي 1000 ×1', 'محلول ملح ×2'],
-    ),
-  ];
+  static const _demoRxs = <_Rx>[];
 
-  static const _demoDeliveries = <_Delivery>[
-    (id: 'D-301', area: 'المعادي', status: OrderStatus.accepted, fee: 25),
-    (id: 'D-302', area: 'الدقي', status: OrderStatus.ready, fee: 20),
-    (id: 'D-303', area: 'مدينة نصر', status: OrderStatus.picked, fee: 25),
-  ];
+  static const _demoDeliveries = <_Delivery>[];
 
   @override
   void initState() {
@@ -195,7 +158,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         setState(() {
           _liveMode = false;
           _liveNote =
-              'الحساب ده مش مسجل كصيدلية معتمدة — اللوحة بتعرض بيانات تجريبية.';
+              'الحساب ده مش مسجل كصيدلية معتمدة — مفيش بيانات للعرض.';
           _loading = false;
           _firstLoad = false;
         });
@@ -348,7 +311,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       _rxs = List.of(_demoRxs);
       _deliveries = List.of(_demoDeliveries);
     });
-    if (!silent) showAppSnack(context, 'تم تحديث البيانات — تجريبي');
+    if (!silent) showAppSnack(context, 'تم تحديث البيانات');
   }
 
   void _changeStock(int index, int delta) {
@@ -370,7 +333,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       _replyingIndex = null;
       _replyController.clear();
     });
-    showAppSnack(context, 'تم إرسال الرد — تجريبي');
+    showAppSnack(context, 'تم إرسال الرد');
   }
 
   void _sendOffer(String rxId) {
@@ -384,7 +347,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       _offeringRxId = null;
       _offerController.clear();
     });
-    showAppSnack(context, 'تم إرسال العرض — تجريبي');
+    showAppSnack(context, 'تم إرسال العرض');
   }
 
   @override
@@ -397,10 +360,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           children: [
             PageHeader(
               title: 'لوحة الصيدلية',
-              subtitle: _liveMode
-                  ? (live.userName ?? 'صيدليتك')
-                  : 'صيدلية النور • مدينة نصر',
-              action: _liveMode ? null : const DemoBadge(),
+              subtitle: live.userName ?? 'صيدليتك',
+              action: null,
             ),
             if (_loading) ...[
               const SizedBox(height: 120),
@@ -550,8 +511,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         showAppSnack(
                             context,
                             v
-                                ? 'التوصيل اتفتح لمحلك — تجريبي'
-                                : 'التوصيل اتقفل لمحلك — تجريبي');
+                                ? 'التوصيل اتفتح لمحلك'
+                                : 'التوصيل اتقفل لمحلك');
                       },
               ),
             ],
@@ -633,7 +594,6 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       children: [
         const SectionHeader(title: 'المخزون'),
         const SizedBox(height: 4),
-        Text('الكمية تجريبية — التحديث مش بيتبعت للسيرفر.', style: caption),
         const SizedBox(height: 12),
         ..._stock.asMap().entries.map((e) {
           final i = e.key;

@@ -527,28 +527,6 @@ class IconTile extends StatelessWidget {
   }
 }
 
-/// Amber «تجريبي» chip — the app's single demo marker. Used on the drug
-/// search (a5), the pharmacy products + labs sections (a6) and the
-/// delivery GPS button (a6). Same colours everywhere: amber 15% fill,
-/// dark-amber bold text.
-class DemoBadge extends StatelessWidget {
-  const DemoBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    if (live.active) return const SizedBox.shrink(); // مفيش شارة في الوضع المتصل
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.amber.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text('تجريبي',
-          style: t(11,
-              weight: FontWeight.w800, color: const Color(0xFFB45309))),
-    );
-  }
-}
 
 /// Fee-explanation card (a5, reused in a6): delivery icon + title +
 /// explanatory text + optional footer inside the same card.
@@ -869,4 +847,33 @@ class AppTheme {
   // كان بيتكرر مع كل rebuild للشجرة، يعني ~3ms × 2 مع كل تبديل لغة أو وضع.
   static final ThemeData light = build(lightPalette);
   static final ThemeData dark = build(darkPalette);
+}
+
+/// حالة فاضية موحّدة: مفيش بيانات حقيقية من السيرفر، فبنقولها بوضوح —
+/// مفيش محتوى تجريبي بيتعرض مكانها.
+class EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? note;
+  final Widget? action;
+  const EmptyState(
+      {super.key, required this.icon, required this.title, this.note, this.action});
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 40, color: AppColors.muted),
+          const SizedBox(height: 10),
+          Text(title, style: titleSm, textAlign: TextAlign.center),
+          if (note != null) ...[
+            const SizedBox(height: 4),
+            Text(note!, style: caption, textAlign: TextAlign.center),
+          ],
+          if (action != null) ...[const SizedBox(height: 12), action!],
+        ],
+      ),
+    );
+  }
 }

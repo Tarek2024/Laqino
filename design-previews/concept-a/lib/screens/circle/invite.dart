@@ -130,7 +130,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
           const PageHeader(
             title: 'الدايرة',
             subtitle: 'دعوة للانضمام لدايرة منطقتك',
-            action: DemoBadge(),
+            action: null,
           ),
           Padding(
             padding: const EdgeInsets.all(16),
@@ -275,7 +275,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                     color: AppColors.red,
                     title: 'المنطقة مقفولة',
                     text:
-                        'الدايرة في المنطقة دي مقفولة دلوقتي ومش بتقبل أعضاء جدد. (خطأ 403 — تجريبي)',
+                        'الدايرة في المنطقة دي مقفولة دلوقتي ومش بتقبل أعضاء جدد. (خطأ 403)',
                   ),
                 if (_state == _InviteState.nickTaken)
                   _stateCard(
@@ -283,7 +283,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                     color: AppColors.red,
                     title: 'النِك محجوز',
                     text:
-                        'النِك ده محجوز لجار تاني. جرّب نِك مختلف. (خطأ 409 — تجريبي)',
+                        'النِك ده محجوز لجار تاني. جرّب نِك مختلف. (خطأ 409)',
                   ),
                 if (_state == _InviteState.nickMember)
                   _stateCard(
@@ -291,7 +291,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                     color: AppColors.green,
                     title: 'إنت عضو بالفعل',
                     text:
-                        'النِك ده مسجّل كعضو في الدايرة دي بالفعل، ومش محتاج كود تاني. (خطأ 409 — تجريبي)',
+                        'النِك ده مسجّل كعضو في الدايرة دي بالفعل، ومش محتاج كود تاني. (خطأ 409)',
                   ),
                 if (_state == _InviteState.member) ...[
                   _stateCard(

@@ -89,7 +89,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   bool _actionBusy = false;
   int? _liveCurrentId; // active order id in live mode
 
-  // المحفظة (تجريبي).
+  // المحفظة.
   int _balance = 1250;
   final _topupController = TextEditingController();
   final _topupRefController = TextEditingController();
@@ -100,29 +100,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     ('أجرة توصيل طلب #4815', 20, true),
   ];
 
-  static const _demoAvailable = <_AvailOrder>[
-    (
-      id: '#4822',
-      shop: 'بيتزا كينج',
-      items: 'مارجريتا + فطير مشكل',
-      value: 150,
-      address: 'مدينة نصر – شارع عباس العقاد',
-    ),
-    (
-      id: '#4823',
-      shop: 'كبابجي الحاتي',
-      items: 'كباب مشكل + رز',
-      value: 210,
-      address: 'مدينة نصر – شارع مكرم عبيد',
-    ),
-    (
-      id: '#4824',
-      shop: 'برجر هاوس',
-      items: 'برجر دبل + بطاطس',
-      value: 130,
-      address: 'مصر الجديدة – شارع روكسي',
-    ),
-  ];
+  static const _demoAvailable = <_AvailOrder>[];
 
   @override
   void initState() {
@@ -147,8 +125,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           _status = st;
           _liveMode = false;
           _liveNote = role == 'pending'
-              ? 'حساب المندوب قيد المراجعة — اللوحة بتعرض بيانات تجريبية لحد الاعتماد.'
-              : trArgs('حساب المندوب {0} — اللوحة بتعرض بيانات تجريبية.', [role]);
+              ? 'حساب المندوب قيد المراجعة — اللوحة بتتفتح بعد الاعتماد.'
+              : trArgs('حساب المندوب {0} — مفيش بيانات للعرض.', [role]);
         } else {
           // كل نداء لوحده: فشل المحفظة أو الإحصائيات ما يشيلش لوحة الطلبات
           // (كان Future.wait بيرجّع اللوحة كلها لديمو لو أي نداء واحد فشل).
@@ -198,7 +176,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         if (!mounted) return;
         if (e.status == 404 || e.status == 403) {
           _liveMode = false;
-          _liveNote = 'الحساب ده مش مسجل كمندوب — اللوحة بتعرض بيانات تجريبية.';
+          _liveNote = 'الحساب ده مش مسجل كمندوب — مفيش بيانات للعرض.';
           setState(() {
             _loading = false;
             _firstLoad = false;
@@ -411,12 +389,12 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       return;
     }
     setState(() => _available = List.of(_demoAvailable));
-    showAppSnack(context, 'تم تحديث البيانات — تجريبي');
+    showAppSnack(context, 'تم تحديث البيانات');
   }
 
   Future<void> _changeAvatar() async {
     if (!_liveMode) {
-      showAppSnack(context, 'تغيير الصورة — تجريبي');
+      showAppSnack(context, 'تغيير الصورة');
       return;
     }
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1200);
@@ -484,7 +462,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
 
   void _rejectOrder(_AvailOrder order) {
     setState(() => _available.remove(order));
-    showAppSnack(context, trArgs('رفضت الطلب {0} — تجريبي', [order.id]));
+    showAppSnack(context, trArgs('رفضت الطلب {0}', [order.id]));
   }
 
   void _advanceStatus() {
@@ -533,7 +511,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       _txns.insert(0, ('شحن رصيد', v, true));
       _topupController.clear();
     });
-    showAppSnack(context, 'تم الشحن — تجريبي');
+    showAppSnack(context, 'تم الشحن');
   }
 
   List<(String, String, bool, bool)> _stepsFor(int idx) {
@@ -559,8 +537,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             PageHeader(
               title: 'لوحة الدليفري',
               subtitle:
-                  trArgs('{0} • مندوب', [_liveMode ? (live.userName ?? 'مندوب') : DemoOrder.captainName]),
-              action: _liveMode ? null : const DemoBadge(),
+                  trArgs('{0} • مندوب', [live.userName ?? 'مندوب']),
+              action: null,
             ),
             if (_sharing)
               Container(
@@ -825,8 +803,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                     showAppSnack(
                         context,
                         v
-                            ? 'أنت متاح دلوقتي — تجريبي'
-                            : 'أنت مش متاح — تجريبي');
+                            ? 'أنت متاح دلوقتي'
+                            : 'أنت مش متاح');
                     return;
                   }
                   setState(() => _online = v); // optimistic
@@ -1777,7 +1755,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
-                child: Text('محاكاة موافقة المستخدم (تجريبي)',
+                child: Text('محاكاة موافقة المستخدم',
                     style: t(13,
                         weight: FontWeight.w800, color: AppColors.green)),
               ),
@@ -1879,11 +1857,6 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   style: t(15, weight: FontWeight.w800, color: Colors.white)),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            trArgs('للتجربة: كود التسليم الديمو {0}.', [DemoOrder.pickupCode]),
-            style: caption,
-          ),
         ],
       ),
     );
@@ -1902,7 +1875,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               const SizedBox(height: 4),
               priceText(_balance, size: 24, color: AppColors.heading),
               const SizedBox(height: 2),
-              Text('الرصيد تجريبي — مفيش شحن حقيقي.', style: caption),
+              Text('الرصيد مفيش شحن حقيقي.', style: caption),
             ],
           ),
         ),

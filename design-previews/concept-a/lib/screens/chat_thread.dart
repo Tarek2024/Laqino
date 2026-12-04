@@ -173,7 +173,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     // Demo image: the listing's own photo (an existing asset).
     chatStore.sendMessage(_thread, '',
         image: _thread.listingPhoto ?? 'assets/img/ad-honda-city.jpg');
-    showAppSnack(context, 'تم إرسال صورة — تجريبي',
+    showAppSnack(context, 'تم إرسال صورة',
         icon: Icons.image_outlined);
     setState(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
@@ -200,8 +200,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         showAppSnack(
             context,
             target
-                ? 'تم حظر المحادثة — تجريبي'
-                : 'تم إلغاء حظر المحادثة — تجريبي',
+                ? 'تم حظر المحادثة'
+                : 'تم إلغاء حظر المحادثة',
             icon: target
                 ? Icons.block_outlined
                 : Icons.lock_open_outlined);
@@ -565,7 +565,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (!live.active) ...[
-                  const DemoBadge(),
                   const SizedBox(width: 2),
                 ],
                 PopupMenuButton<String>(
@@ -607,7 +606,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                     Text(
                         live.active
                             ? 'اتأكد من الاتصال وحاول تاني'
-                            : 'اتأكد من الاتصال وحاول تاني — تجريبي',
+                            : 'اتأكد من الاتصال وحاول تاني',
                         style: caption),
                     const SizedBox(height: 16),
                     SizedBox(
@@ -656,7 +655,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         icon: Icons.lock_open_outlined);
                   } else {
                     chatStore.setBlocked(_thread, false);
-                    showAppSnack(context, 'تم إلغاء حظر المحادثة — تجريبي',
+                    showAppSnack(context, 'تم إلغاء حظر المحادثة',
                         icon: Icons.lock_open_outlined);
                   }
                   setState(() {});

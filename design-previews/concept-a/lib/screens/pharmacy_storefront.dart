@@ -126,7 +126,6 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                     ],
                   ),
                 ),
-                const DemoBadge(),
               ],
             ),
           ),
@@ -236,7 +235,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                              live.active ? 'مفيش منتجات معروضة هنا لسه' : 'مفيش منتجات معروضة هنا لسه — تجريبي',
+                              live.active ? 'مفيش منتجات معروضة هنا لسه' : 'مفيش منتجات معروضة هنا لسه',
                               style: caption),
                         ),
                       ],
