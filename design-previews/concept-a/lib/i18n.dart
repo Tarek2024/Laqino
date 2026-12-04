@@ -127,18 +127,31 @@ void installApiErrorLocalizer() {
   };
 }
 
-/// اسم كيان من رد السيرفر: name ثم name_en ثم name_ar في الإنجليزي،
+/// اسم كيان من رد السيرفر: name_en الأول في الإنجليزي (السيرفر بيبعته لما يكون مسجَّل)،
+/// وبعده name ثم name_ar — فلو مفيش اسم إنجليزي بنقع على العربي ومش بنعرض فراغ.
 /// وفي العربي name_ar الأول لو موجود عشان مانعرضش إنجليزي في واجهة عربية.
 String entityName(dynamic m) {
   if (m is! Map) return '';
   final order = AppSettings.instance.isArabic
       ? const ['name_ar', 'name', 'name_en']
-      : const ['name', 'name_en', 'name_ar'];
+      : const ['name_en', 'name', 'name_ar'];
   for (final k in order) {
     final v = m[k];
     if (v is String && v.trim().isNotEmpty) return v;
   }
   return '';
+}
+
+/// عنوان كيان (منتج أو إعلان) من رد السيرفر: title_en في الإنجليزي لو السيرفر بعته،
+/// وإلا title زي ما هو. مفيش عنوان فاضي.
+String entityTitle(dynamic m) {
+  if (m is! Map) return '';
+  if (!AppSettings.instance.isArabic) {
+    final en = m['title_en'];
+    if (en is String && en.trim().isNotEmpty) return en;
+  }
+  final t = m['title'];
+  return t is String ? t : '';
 }
 
 /// نسخة للاستخدام مع نصوص فيها متغيرات: `trArgs('مرحبا {0}', ['محمد'])`.

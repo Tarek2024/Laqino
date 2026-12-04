@@ -256,7 +256,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
           AppCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text('${p['title'] ?? ''}', style: bodyBold)),
+                Expanded(child: Text(entityTitle(p), style: bodyBold)),
                 Text(trArgs('{0} ج', [((p['price'] as num?) ?? 0).round()]), style: caption),
               ]),
               const SizedBox(height: 2),

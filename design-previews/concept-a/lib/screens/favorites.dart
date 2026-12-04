@@ -92,7 +92,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   void _open(Map m) {
     final id = (m['id'] as num).toInt();
     final imgs = (m['images'] as List?) ?? const [];
-    final ad = MarketAd('${m['title']}', '', ((m['price'] as num?) ?? 0).round(), '', Icons.sell_outlined, AppColors.navy, AppColors.navy,
+    final ad = MarketAd(entityTitle(m), '', ((m['price'] as num?) ?? 0).round(), '', Icons.sell_outlined, AppColors.navy, AppColors.navy,
         listingId: id, photo: imgs.isEmpty ? null : live.client.listingImageUrl(id, (imgs.first as num).toInt()));
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProductPage(ad: ad)));
   }
@@ -109,7 +109,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         PharmacyChip(
           key: Key('fav_row_$id'),
           width: width,
-          name: '${x['title']}',
+          name: entityTitle(x),
           addr: '',
           open: false,
           showStatus: false,

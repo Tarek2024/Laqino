@@ -40,9 +40,11 @@ void main() {
     expect(notifKindText('nonsense'), '');
   });
 
-  test('entity name reads name, then name_en, then name_ar', () {
+  test('entity name reads name_en, then name, then name_ar in English', () {
     AppSettings.instance.resetForTest(lang: AppLang.en);
-    expect(entityName({'name': 'A', 'name_en': 'B', 'name_ar': 'ج'}), 'A');
+    // الاسم الإنجليزي المسجَّل بيفوز على الاسم العربي اللي جاي في name
+    expect(entityName({'name': 'A', 'name_en': 'B', 'name_ar': 'ج'}), 'B');
+    expect(entityName({'name': 'A', 'name_ar': 'ج'}), 'A');
     expect(entityName({'name_en': 'B', 'name_ar': 'ج'}), 'B');
     expect(entityName({'name_ar': 'ج'}), 'ج');
     expect(entityName(null), '');

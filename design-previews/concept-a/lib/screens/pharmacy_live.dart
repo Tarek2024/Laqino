@@ -156,7 +156,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     ].toSet().toList();
     final items = _items
         .whereType<Map>()
-        .where((x) => (q.isEmpty || '${x['title'] ?? ''}'.contains(q)) && (_cat == null || '${x['category']}' == _cat))
+        .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || '${x['category']}' == _cat))
         .toList();
     return PageScaffold(
       child: Column(children: [
@@ -203,7 +203,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                             child: Row(children: [
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text('${x['title'] ?? ''}', style: bodyBold),
+                                  Text(entityTitle(x), style: bodyBold),
                                   if ('${x['brand'] ?? ''}'.isNotEmpty) Text('${x['brand']}', style: caption),
                                   priceText(((x['price'] as num?) ?? 0).round(), size: 15, color: AppColors.orange),
                                 ]),

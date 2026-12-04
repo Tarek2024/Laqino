@@ -58,7 +58,7 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
       child: PharmacyChip(
         key: Key('prod_$id'),
         width: width,
-        name: '${x['title']}',
+        name: entityTitle(x),
         addr: ph,
         open: false,
         showStatus: false,

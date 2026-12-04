@@ -116,7 +116,7 @@ class _MyListingsPageState extends State<MyListingsPage> {
                 key: Key('ml_row_${(x as Map)['id']}'),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Expanded(child: Text('${x['title']}', style: titleSm)),
+                    Expanded(child: Text(entityTitle(x), style: titleSm)),
                     Text(_st['${x['status']}'] ?? '${x['status']}', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
                   ]),
                   if (x['price'] != null) Text(trArgs('{0} ج', [x['price']]), style: caption),
