@@ -38,6 +38,10 @@ String rxMoney(dynamic v) {
   return d == d.roundToDouble() ? d.round().toString() : d.toString();
 }
 
+const rxPartialNote =
+    'هذا رد جزئي: الصيدلية عندها بعض الأصناف فقط. تقدر تبحث بنفسك عن الأصناف الناقصة بكتابة اسم الصنف أو تصويره، وده يبدأ بحثًا جديدًا. '
+    'ممكن صيدلية ترد بـ٤ أصناف وأخرى بـ٥ ويظهر الأكبر فقط، فتبحث عن الباقي على حدة.';
+
 int _rk(Map x) => x['complete'] == true ? 0 : x['partial'] == true ? 1 : 2;
 List<Map> rxSortedQuotes(List l) =>
     [for (final x in l) x as Map]..sort((a, b) => _rk(a).compareTo(_rk(b)));
@@ -413,8 +417,11 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
       final routing = q?['routing_state'];
       final exhausted = routing == 'exhausted' || routing == 'unavailable';
       final best = rxBestProvider(quotes);
+      // قرار المالك: البحث عن الناقص متاح دايمًا لما يكون فيه رد جزئي، مش بس بعد
+      // ما البحث يقفل — الرد الجزئي نفسه معناه إن فيه أصناف ناقصة.
+      final hasPartialQuote = quotes.any((x) => (x as Map)['partial'] == true && x['complete'] != true);
       final canMissing = q != null &&
-          (exhausted || const ['ended_partial', 'partial_accepted', 'ended_none'].contains(q['search_state']));
+          (exhausted || hasPartialQuote || const ['ended_partial', 'partial_accepted', 'ended_none'].contains(q['search_state']));
       final children = (q?['child_searches'] as List?) ?? const [];
       content = RefreshIndicator(
         onRefresh: _load,
@@ -463,6 +470,10 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
                       Text('${rxMoney(x['price'])}${x['price'] != null ? ' ج' : ''}', style: titleSm),
                       Text('${x['scope_label'] ?? 'رد على الروشتة'}', style: caption),
                       if (x['delivery_order_id'] != null) Text('تم طلب التوصيل (طلب #${x['delivery_order_id']})', style: caption),
+                      if (x['partial'] == true && x['complete'] != true) ...[
+                        const SizedBox(height: 4),
+                        Text(rxPartialNote, key: Key('rx_partial_note_${x['provider_id']}'), style: caption),
+                      ],
                     ])),
               if (q?['aggregate_status'] == 'complete')
                 Text('تأكد توافر جميع الأصناف عبر الردود المعتمدة. طلب التوصيل متاح من صيدلية أكدت الأصناف المطلوبة في رد واحد.', style: caption),
@@ -699,6 +710,18 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
         if (x['delivery_order_id'] != null)
           Text('تم طلب التوصيل (طلب #${x['delivery_order_id']}) — تابعه من «حسابي ← طلباتي».', style: bodyBold)
         else if ((complete || partial) && fresh) ...[
+          // رد جزئي: بنقوله يبحث عن الناقص، ومفيش زرار توصيل منفصل للرد الجزئي —
+          // التوصيل بيمشي على السلة زي أي طلب.
+          if (partial && !complete) ...[
+            Container(
+                key: const Key('rx_partial_banner'),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                    color: AppColors.orange.withValues(alpha: .1),
+                    borderRadius: BorderRadius.circular(10)),
+                child: Text(rxPartialNote, style: caption)),
+            const SizedBox(height: 10),
+          ],
           // السلة هي مكان الطلب: الرد يتحول لمحطة صيدلية جوه الطلب.
           SizedBox(
               height: 50,
@@ -714,15 +737,17 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
                 key: const Key('rx_quote_remove_cart'),
                 onPressed: _busy ? null : () => _run(() => live.client.cartRxReplyRemove(widget.rxId, pid), 'اتشال من السلة'),
                 child: const Text('احذفه من السلة')),
-          const SizedBox(height: 8),
-          SizedBox(
-              height: 50,
-              child: OutlinedButton(
-                  key: const Key('rx_quote_delivery'),
-                  onPressed: () => rxDeliveryTap(context, sourceId: widget.rxId, providerId: pid, pharmacy: '${x['pharmacy']}'),
-                  child: Text(complete && x['requested_items_only'] != true
-                      ? 'اطلب توصيل من هذه الصيدلية'
-                      : 'اطلب توصيل المتاح من هذه الصيدلية (اختياري)'))),
+          if (complete) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+                height: 50,
+                child: OutlinedButton(
+                    key: const Key('rx_quote_delivery'),
+                    onPressed: () => rxDeliveryTap(context, sourceId: widget.rxId, providerId: pid, pharmacy: '${x['pharmacy']}'),
+                    child: Text(x['requested_items_only'] != true
+                        ? 'اطلب توصيل من هذه الصيدلية'
+                        : 'اطلب توصيل المتاح من هذه الصيدلية (اختياري)'))),
+          ],
         ],
       ]),
     );
