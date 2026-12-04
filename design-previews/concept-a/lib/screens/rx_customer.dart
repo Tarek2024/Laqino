@@ -308,7 +308,9 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
       live.prescriptions = all;
       final rx = all.where((r) => r.id == widget.id).cast<api.Prescription?>().firstWhere((_) => true, orElse: () => null);
       Map? q;
-      if (rx != null && rx.status != 'closed') {
+      // الردود بنجيبها حتى لو الروشتة اتقفلت: الإشعار بيفتح الشاشة دي
+      // مباشرةً، وكانت بتطلع فاضية من غير الرد لو الحالة closed.
+      if (rx != null) {
         try {
           q = await live.client.prescriptionQuotes(widget.id);
         } catch (_) {}
@@ -349,6 +351,28 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
   Future<void> _remaining() async {
     if (!await _confirm(context, 'إرسال الطلب لصيدلية أخرى للبحث عن باقي الأصناف؟')) return;
     await _run(() async => (await live.client.prescriptionRemaining(widget.id))['message']?.toString() ?? 'تم تحديث الطلب');
+  }
+
+  /// «أضف للسلة» من رد كامل في شاشة تفاصيل الروشتة (نفس اللي في شاشة
+  /// الرد). السيرفر بيحط الرد كمحطة صيدلية جوه سلة الطلب.
+  bool _cartBusy = false;
+  Future<void> _addToCart(int rxId, int providerId) async {
+    if (_cartBusy) return;
+    setState(() => _cartBusy = true);
+    try {
+      await live.client.cartRxReply(rxId, providerId);
+      if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
+    } on api.ApiError catch (e) {
+      if (mounted) {
+        showAppSnack(context,
+            e.status == 404 ? 'سلة الروشتات مقفولة على السيرفر دلوقتي' : e.message,
+            icon: Icons.error_outline);
+      }
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
+    } finally {
+      if (mounted) setState(() => _cartBusy = false);
+    }
   }
 
   Future<void> _close() async {
@@ -394,6 +418,35 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
           : 'تم إنشاء البحث، لكن لا توجد صيدلية متاحة حاليًا؛ يمكنك مراجعة سجل الطلب.';
     });
   }
+
+  Widget _offerCard(int rxId, api.RxOffer o) => _card([
+        Text(o.pharmacy, style: bodyBold),
+        Text(
+            '${tr(o.status == 'available' ? 'متوفر' : o.status == 'needs_confirmation' ? 'يحتاج تأكيد' : 'غير متوفر')}${o.price != null ? ' — ${rxMoney(o.price)}${moneySuffix()}' : ''}',
+            style: caption),
+        if (o.status == 'available') ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+                child: SizedBox(
+                    height: 40,
+                    child: FilledButton(
+                        key: Key('rx_offer_cart_${o.providerId}'),
+                        onPressed: _cartBusy ? null : () => _addToCart(rxId, o.providerId),
+                        style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
+                        child: const Text('أضف للسلة')))),
+            const SizedBox(width: 8),
+            Expanded(
+                child: SizedBox(
+                    height: 40,
+                    child: OutlinedButton(
+                        key: Key('rx_offer_deliver_${o.providerId}'),
+                        onPressed: () => rxDeliveryTap(context,
+                            sourceId: rxId, providerId: o.providerId, pharmacy: o.pharmacy),
+                        child: const Text('اطلب دليفري')))),
+          ]),
+        ],
+      ]);
 
   Widget _card(List<Widget> c, {Color? color, Key? key}) => Container(
       key: key,
@@ -465,8 +518,17 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
       // قرار المالك: البحث عن الناقص متاح دايمًا لما يكون فيه رد جزئي، مش بس بعد
       // ما البحث يقفل — الرد الجزئي نفسه معناه إن فيه أصناف ناقصة.
       final hasPartialQuote = quotes.any((x) => (x as Map)['partial'] == true && x['complete'] != true);
+      // رد كامل = مفيش أصناف ناقصة، فمفيش «ابحث عن الناقص» ولا «إرسال
+      // الأصناف الناقصة لصيدلية تانية». الحالة من السيرفر (complete على الرد
+      // أو completed/aggregate_status) — مش من نص الرد.
+      final hasCompleteQuote = quotes.any((x) => (x as Map)['complete'] == true) ||
+          q?['completed'] == true ||
+          q?['aggregate_status'] == 'complete';
+      final awaitingReply = q?['awaiting_reply'] == true;
+      final hasReply = q?['has_reply'] == true;
       final canMissing = q != null &&
-          (exhausted || hasPartialQuote || const ['ended_partial', 'partial_accepted', 'ended_none'].contains(q['search_state']));
+          (exhausted || hasPartialQuote || const ['ended_partial', 'partial_accepted', 'ended_none'].contains(q['search_state'])) &&
+          !hasCompleteQuote;
       final children = (q?['child_searches'] as List?) ?? const [];
       content = RefreshIndicator(
         onRefresh: _load,
@@ -482,25 +544,35 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
                   style: caption),
           ]),
           if (closed)
-            for (final o in rx.offers)
-              _card([
-                Text(o.pharmacy, style: bodyBold),
-                Text('${tr(o.status == 'available' ? 'متوفر' : o.status == 'needs_confirmation' ? 'يحتاج تأكيد' : 'غير متوفر')}${o.price != null ? ' — ${rxMoney(o.price)}${moneySuffix()}' : ''}', style: caption),
-              ])
+            // الروشتة المقفولة: الردود المعتمدة بتظهر بنفس كارت الرد
+            // (بالزراير) — الإشعار بيفتح الشاشة دي، فلازم تلاقي الرد هنا.
+            for (final o in rx.offers) _offerCard(rx.id, o)
           else ...[
-            if (quotes.isEmpty)
+            if (quotes.isEmpty) ...[
               _card([
                 Text(
-                    exhausted
-                        ? 'تعذّر العثور على صيدلية مشاركة مناسبة لاستكمال الطلب.'
-                        : q?['no_reply'] == true
-                            ? 'لم يصل رد خلال المهلة المحددة. يمكنك إغلاق الطلب أو المحاولة لاحقًا.'
-                            : q?['pending_review'] == true
-                                ? 'وصلت ردود وتُراجعها الإدارة قبل أن تظهر لك'
-                                : 'في انتظار تسعيرات الصيدليات',
+                    hasReply
+                        ? (rx.stage == 'completed'
+                            ? 'وصل الرد الكامل'
+                            : 'وصل رد على الروشتة — راجع الردود تحت')
+                        : awaitingReply
+                            ? 'بنستنى الرد'
+                            : exhausted
+                                ? 'تعذّر العثور على صيدلية مشاركة مناسبة لاستكمال الطلب.'
+                                : q?['no_reply'] == true
+                                    ? 'لم يصل رد خلال المهلة المحددة. يمكنك إغلاق الطلب أو المحاولة لاحقًا.'
+                                    : q?['pending_review'] == true
+                                        ? 'وصلت ردود وتُراجعها الإدارة قبل أن تظهر لك'
+                                        : 'في انتظار تسعيرات الصيدليات',
+                    key: const Key('rx_reply_state'),
                     style: body)
-              ])
-            else ...[
+              ]),
+              // الردود المعتمدة من قايمة السيرفر (rx.offers) بتتعرض هنا كمان:
+              // لو quotes مرجعتش (بعد إغلاق الوصول) الشاشة ما تفضلش فاضية
+              // والإشعار يفتح صفحة من غير رد.
+              if (rx.offers.isNotEmpty)
+                for (final o in rx.offers) _offerCard(rx.id, o),
+            ] else ...[
               for (final x in rxSortedQuotes(quotes))
                 InkWell(
                     key: Key('rx_quote_${x['provider_id']}'),
@@ -517,6 +589,34 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
                       if (x['partial'] == true && x['complete'] != true) ...[
                         const SizedBox(height: 4),
                         Text(rxPartialNote, key: Key('rx_partial_note_${x['provider_id']}'), style: caption),
+                      ],
+                      // رد كامل (complete=true من السيرفر): الطلب متاح من غير
+                      // بحث عن ناقص — الزرارين دول بس.
+                      if (x['complete'] == true) ...[
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Expanded(
+                              child: SizedBox(
+                                  height: 40,
+                                  child: FilledButton(
+                                      key: Key('rx_add_cart_${x['provider_id']}'),
+                                      onPressed: _cartBusy
+                                          ? null
+                                          : () => _addToCart(rx.id, (x['provider_id'] as num).toInt()),
+                                      style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
+                                      child: const Text('أضف للسلة')))),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton(
+                                      key: Key('rx_deliver_${x['provider_id']}'),
+                                      onPressed: () => rxDeliveryTap(context,
+                                          sourceId: rx.id,
+                                          providerId: (x['provider_id'] as num).toInt(),
+                                          pharmacy: '${x['pharmacy']}'),
+                                      child: const Text('اطلب دليفري')))),
+                        ]),
                       ],
                     ])),
               if (q?['aggregate_status'] == 'complete')
@@ -539,7 +639,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
                 key: Key('rx_missing'),
                 onPressed: _missing,
                 child: Text('ابحث عن الأصناف الناقصة (علّم من القائمة أو اكتب اسمه أو ارفع صورته)')),
-          if (!closed && q?['remaining_enabled'] == true)
+          if (!closed && q?['remaining_enabled'] == true && !hasCompleteQuote)
             OutlinedButton(
                 key: Key('rx_remaining'),
                 onPressed: _remaining,
@@ -871,7 +971,9 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
         const SizedBox(height: 12),
         if (x['delivery_order_id'] != null)
           Text(trArgs('تم طلب التوصيل (طلب #{0}) — تابعه من «حسابي ← طلباتي».', [x['delivery_order_id']]), style: bodyBold)
-        else if ((complete || partial) && fresh) ...[
+        // الرد الكامل بيعرض الطلب حتى لو عدّى وقت «حديث»: الرد الكامل معناه
+        // الأصناف متوفرة، والمستخدم ليه يطلب أو يضيف للسلة في أي وقت.
+        else if ((complete || partial) && (fresh || complete)) ...[
           // رد جزئي: بنقوله يبحث عن الناقص، ومفيش زرار توصيل منفصل للرد الجزئي —
           // التوصيل بيمشي على السلة زي أي طلب.
           if (partial && !complete) ...[
@@ -926,7 +1028,7 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
                     key: const Key('rx_quote_delivery'),
                     onPressed: () => rxDeliveryTap(context, sourceId: widget.rxId, providerId: pid, pharmacy: '${x['pharmacy']}'),
                     child: Text(x['requested_items_only'] != true && complete
-                        ? 'اطلب توصيل من هذه الصيدلية'
+                        ? 'اطلب دليفري'
                         : 'اطلب توصيل المتاح من هذه الصيدلية (اختياري)'))),
           ],
         ],
