@@ -26,8 +26,7 @@ class ChatThreadScreen extends StatefulWidget {
   final ChatThread thread;
 
   /// '': عادي | 'error': حالة الخطأ | 'empty': محادثة جديدة فاضية.
-  final String demoState;
-  const ChatThreadScreen({super.key, required this.thread, this.demoState = ''});
+  const ChatThreadScreen({super.key, required this.thread});
 
   @override
   State<ChatThreadScreen> createState() => _ChatThreadScreenState();
@@ -36,7 +35,6 @@ class ChatThreadScreen extends StatefulWidget {
 class _ChatThreadScreenState extends State<ChatThreadScreen> {
   bool _loading = true;
   bool _loadError = false;
-  bool _firstLoad = true;
   final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
   Timer? _pollTimer;
@@ -95,7 +93,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _firstLoad = false;
       });
     } catch (_) {
       if (!mounted) return;
@@ -107,24 +104,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     _scrollToBottom();
   }
 
-  /// تحميل الديمو: تحميل قصير، ثم محتوى — أو خطأ في أول تحميل لو
-  /// demoState == 'error' (زرار إعادة المحاولة بيحمل المحتوى عادي).
+  /// من غير سيرفر: مفيش رسائل حقيقية — المحادثة فاضية، ومفيش خطأ مزيف.
   void _loadDemo() {
     setState(() {
-      _loading = true;
+      _loading = false;
       _loadError = false;
     });
-    Future.delayed(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        if (widget.demoState == 'error' && _firstLoad) {
-          _loadError = true;
-        }
-        _firstLoad = false;
-      });
-      _scrollToBottom();
-    });
+    _scrollToBottom();
   }
 
   void _scrollToBottom() {

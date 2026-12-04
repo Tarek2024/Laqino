@@ -46,11 +46,6 @@ Future<void> main() async {
   runApp(const LaqinoConceptA());
 }
 
-/// a8-merged — dashboard demo-state param: only 'error' / 'empty' pass
-/// through ('1' is the cart demo flag and means "normal" here).
-String _dashboardDemo(String? v) =>
-    (v == 'error' || v == 'empty') ? v! : '';
-
 class LaqinoConceptA extends StatelessWidget {
   const LaqinoConceptA({super.key});
 
@@ -252,9 +247,7 @@ class _RootShellState extends State<RootShell> {
               Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => thread == null
                       ? const ChatListScreen()
-                      : ChatThreadScreen(
-                          thread: thread,
-                          demoState: _dashboardDemo(qp['demo']))));
+                      : ChatThreadScreen(thread: thread)));
             }
         }
       });
