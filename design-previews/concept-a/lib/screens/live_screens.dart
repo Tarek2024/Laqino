@@ -7,6 +7,7 @@ import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
 import 'delivery_live.dart';
+import 'login.dart';
 import 'tracking.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -15,6 +16,18 @@ import '../theme.dart';
 /// Rules (user decisions): the courier proposes the fare and the customer
 /// approves it; shops are paid outside the app, the customer pays the courier
 /// the fare in cash; a rejecting shop does not change the fare.
+
+/// رقم واتساب دولي (مصر +20) لأي شكل الرقم اللي السيرفر بيبعته: 01xxxxxxxxx،
+/// 1xxxxxxxxx، 0020…، 20…، أو فيه مسافات/شرطات. قبل كده الرقم من غير الصفر
+/// كان بيطلع wa.me/10xxxxxxxx ومش بيفتح.
+String waNumber(String p) {
+  var d = p.replaceAll(RegExp(r'[^0-9]'), '');
+  if (d.startsWith('00')) d = d.substring(2);
+  if (d.startsWith('20')) return d;
+  if (d.startsWith('0')) return '20${d.substring(1)}';
+  if (d.startsWith('1') && d.length == 10) return '20$d';
+  return d;
+}
 
 String orderStatusLabel(String s) => switch (s) {
       'searching' => 'بندوّر على مندوب',
@@ -437,6 +450,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       const CodNoticeCard(),
                       const SizedBox(height: 10),
                       TextField(
+                        key: const Key('cart_delivery_address'),
                         controller: _addr,
                         decoration: InputDecoration(
                           labelText: tr('عنوان التسليم'),
@@ -462,8 +476,31 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       const SizedBox(height: 14),
                       if (!live.active)
                         AppCard(
-                            child: Text('سجّل دخولك عشان تبعت الطلب. السلة محفوظة لحد ما تدخل.',
-                                key: const Key('cart_login_needed'), style: caption))
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('سجّل دخولك عشان تبعت الطلب. السلة محفوظة لحد ما تدخل.',
+                                    key: const Key('cart_login_needed'), style: caption),
+                                const SizedBox(height: 10),
+                                // الزائر كان بيشوف النص من غير أي طريق للدخول.
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OrangeButton(
+                                    key: const Key('cart_login_btn'),
+                                    label: 'سجّل دخول',
+                                    icon: Icons.login,
+                                    onTap: _busy
+                                        ? null
+                                        : () async {
+                                            await Navigator.of(context).push(MaterialPageRoute(
+                                                builder: (_) => LoginScreen(
+                                                    onLogin: () => Navigator.of(context).pop())));
+                                            if (mounted) setState(() {});
+                                          },
+                                  ),
+                                ),
+                              ]),
+                        )
                       else
                         OrangeButton(
                           label: _busy ? 'جاري الإرسال...' : 'اطلب توصيل',
@@ -597,17 +634,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
   }
 
   /// رقم واتساب دولي: الرقم المحلي المصري 01xxxxxxxxx يتحوّل لـ 201xxxxxxxxx.
-  /// رقم واتساب دولي (مصر +20). بيقبل 01xxxxxxxxx و 1xxxxxxxxx و
-  /// 00201xxxxxxxxx و 201xxxxxxxxx — قبل كده الرقم من غير الصفر كان بيطلع
-  /// wa.me/10xxxxxxxx ومش بيفتح.
-  String _waNumber(String p) {
-    var d = p.replaceAll(RegExp(r'[^0-9]'), '');
-    if (d.startsWith('00')) d = d.substring(2);
-    if (d.startsWith('20')) return d;
-    if (d.startsWith('0')) return '20${d.substring(1)}';
-    if (d.startsWith('1') && d.length == 10) return '20$d';
-    return d;
-  }
+  String _waNumber(String p) => waNumber(p);
 
   Future<void> _openCourier(Uri u) async {
     try {
