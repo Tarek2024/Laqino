@@ -39,6 +39,81 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     }
   }
 
+  /// صورة المنتج المصغّرة في كارت «منتجاتي»: نفس نمط كارت العميل —
+  /// productImageUrl(offerId, fileId) وأيقونة بديلة لما مفيش صور.
+  Widget _thumb(Map p) {
+    final id = (p['id'] as num?)?.toInt() ?? 0;
+    final imgs = (p['images'] as List?) ?? const [];
+    final fileId = imgs.isEmpty ? null : (imgs.first as num?)?.toInt();
+    final fallback = Container(
+      key: Key('pp_thumb_empty_$id'),
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(color: AppColors.greenSoft, borderRadius: BorderRadius.circular(11)),
+      child: Icon(Icons.medication_outlined, color: AppColors.green, size: 22),
+    );
+    if (id <= 0 || fileId == null) return fallback;
+    // البديل عند فشل تحميل الصورة له مفتاح مختلف، عشان الاختبار يفرّق بين
+    // «مفيش صور» و«فيه صورة بس مش اتحمّلت».
+    final loadFailed = Container(
+      key: Key('pp_thumb_fallback_$id'),
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(color: AppColors.greenSoft, borderRadius: BorderRadius.circular(11)),
+      child: Icon(Icons.medication_outlined, color: AppColors.green, size: 22),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(11),
+      child: Image.network(
+        live.client.productImageUrl(id, fileId),
+        key: Key('pp_thumb_$id'),
+        width: 48,
+        height: 48,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => loadFailed,
+      ),
+    );
+  }
+
+  /// صورة محفوظة في شيت التعديل: ضغطة على العلامة تشيلها من اللي هيتبعت
+  /// (أو ترجّعها)، من غير ما تمسحها من السيرفر قبل الحفظ.
+  Widget _existingImage(void Function(void Function()) setSheet, List<int> keep, int productId, int fileId) {
+    final on = keep.contains(fileId);
+    return Stack(children: [
+      Opacity(
+        opacity: on ? 1 : .35,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.network(
+            live.client.productImageUrl(productId, fileId),
+            key: Key('pp_img_$fileId'),
+            width: 72,
+            height: 72,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Container(
+                width: 72,
+                height: 72,
+                color: AppColors.greenSoft,
+                child: Icon(Icons.image_outlined, color: AppColors.green)),
+          ),
+        ),
+      ),
+      Positioned(
+        top: 0,
+        right: 0,
+        child: InkWell(
+          key: Key('pp_img_remove_$fileId'),
+          onTap: () => setSheet(() => on ? keep.remove(fileId) : keep.add(fileId)),
+          child: Container(
+            decoration: BoxDecoration(color: on ? AppColors.red : AppColors.green, shape: BoxShape.circle),
+            padding: const EdgeInsets.all(3),
+            child: Icon(on ? Icons.close : Icons.undo, size: 14, color: Colors.white),
+          ),
+        ),
+      ),
+    ]);
+  }
+
   static const _st = {
     'pending': 'بانتظار مراجعة الإدارة',
     'approved': 'منشور',
@@ -81,6 +156,14 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     }
     if (cat != null && !cats.whereType<Map>().any((c) => (c['id'] as num).toInt() == cat)) cat = null;
     final picked = <XFile>[];
+    // الصور المحفوظة في وضع التعديل. السيرفر بيستبدل كل صور المنتج في كل
+    // edit، فلازم نبعت اللي فضل منها — وإلا صورة موجودة تتمسح من غير ما
+    // المستخدم يطلب.
+    final keep = <int>[
+      if (editing)
+        for (final i in ((existing['images'] as List?) ?? const []))
+          if (i is num) i.toInt()
+    ];
     String? err;
     if (!mounted) return;
     final ok = await showModalBottomSheet<bool>(
@@ -111,6 +194,15 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                 TextField(key: const Key('pp_old_price'), controller: oldPrice, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('السعر قبل الخصم (اختياري)'))),
                 TextField(key: const Key('pp_desc'), controller: desc, maxLength: 1000, maxLines: 3, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('وصف (اختياري)'), counterText: '')),
                 const SizedBox(height: 6),
+                if (editing && keep.isNotEmpty) ...[
+                  Text('صور المنتج الحالية', style: caption),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final i in ((existing['images'] as List?) ?? const []))
+                      if (i is num) _existingImage(setSheet, keep, (existing['id'] as num).toInt(), i.toInt()),
+                  ]),
+                  const SizedBox(height: 8),
+                ],
                 Row(children: [
                   OutlinedButton.icon(
                     key: const Key('pp_pick_images'),
@@ -127,7 +219,14 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                     label: const Text('صور المنتج (حتى 3)'),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(picked.isNotEmpty ? trArgs('{0} صورة جاهزة', [picked.length]) : (editing ? 'الصور الحالية زي ما هي' : 'من غير صور'), style: caption)),
+                  Expanded(
+                      child: Text(
+                          picked.isNotEmpty
+                              ? trArgs('{0} صورة جاهزة', [picked.length])
+                              : (editing
+                                  ? (keep.isEmpty ? 'مفيش صور هتتبعت' : trArgs('{0} صورة محفوظة', [keep.length]))
+                                  : 'من غير صور'),
+                          style: caption)),
                 ]),
                 if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, key: const Key('pp_err'), style: t(12, weight: FontWeight.w700, color: AppColors.red))),
                 const SizedBox(height: 12),
@@ -164,13 +263,12 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     if (ok != true || !mounted) return;
     await _act(() async {
       // نفس مسار main: الصور تترفع على /listings/images الأول وبعدين المنتج بـ image_file_ids.
-      List<int>? ids;
-      if (picked.isNotEmpty) {
-        ids = [];
-        for (final f in picked) {
-          ids.add(await live.client.uploadMarketImageBase64(base64Encode(await f.readAsBytes())));
-        }
+      final uploaded = <int>[];
+      for (final f in picked) {
+        uploaded.add(await live.client.uploadMarketImageBase64(base64Encode(await f.readAsBytes())));
       }
+      // التعديل بيبعت الصور المحفوظة اللي فضلت + الجديدة (السيرفر بيستبدل).
+      final List<int>? ids = editing ? [...keep, ...uploaded] : (uploaded.isEmpty ? null : uploaded);
       final op = oldPrice.text.trim().isEmpty ? null : double.tryParse(oldPrice.text.trim());
       if (editing) {
         await live.client.providerEditProduct((existing['id'] as num).toInt(),
@@ -250,6 +348,8 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
           AppCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
+                _thumb(p),
+                const SizedBox(width: 10),
                 Expanded(child: Text(entityTitle(p), style: bodyBold)),
                 Text(trArgs('{0} ج', [((p['price'] as num?) ?? 0).round()]), style: caption),
               ]),

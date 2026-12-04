@@ -2076,4 +2076,7 @@ const Map<String, String> enStrings = {
   'الصفحة بتحدّث نفسها كل 5 ثواني.': 'This page refreshes itself every 5 seconds.',
   'الطلب مش موجود على حسابك — اتأكد إنك داخل بالحساب الصح، أو دوس تحديث.': 'This order is not on your account — check that you are signed in with the right account, or tap refresh.',
   'بنجرب نجيب بيانات الطلب تاني كل 5 ثواني — أو دوس تحديث دلوقتي': 'We retry the order every 5 seconds — or tap refresh now',
+  'صور المنتج الحالية': 'Current product photos',
+  'مفيش صور هتتبعت': 'No photos will be sent',
+  '{0} صورة محفوظة': '{0} saved photos',
 };
