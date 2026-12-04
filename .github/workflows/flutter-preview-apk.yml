@@ -18,6 +18,13 @@ on:
         description: "إصدار Flutter (3.35.7 هو المتوافق مع Gradle 8.12 المثبّت في المستودع)"
         required: false
         default: "3.35.7"
+  # بناء تلقائي عند وصول شغل جديد للتطبيق على الفرع (لا يعمل على أي فرع آخر، ولا على main).
+  push:
+    branches: [feature/flutter-integrated]
+    paths:
+      - 'design-previews/concept-a/**'
+      - 'design-previews/laqino_api/**'
+      - '.github/workflows/flutter-preview-apk.yml'
 
 permissions:
   contents: read
@@ -44,7 +51,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ inputs.flutter_version }}
+          flutter-version: ${{ inputs.flutter_version || '3.35.7' }}
           channel: stable
           cache: true
 
@@ -86,7 +93,7 @@ jobs:
         run: |
           flutter --version
           flutter build apk --debug --flavor preview --target-platform android-arm64 --split-per-abi \
-            --dart-define=API_BASE="${{ inputs.api_base }}"
+            --dart-define=API_BASE="${{ inputs.api_base || 'https://laqino-test-production.up.railway.app' }}"
 
       - name: Show the built APKs
         working-directory: design-previews/concept-a
