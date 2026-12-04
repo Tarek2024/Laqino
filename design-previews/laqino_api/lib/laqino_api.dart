@@ -7,12 +7,23 @@ import 'package:http/http.dart' as http;
 
 const String kApiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:8000');
 
+/// الاسم المترجَم من السيرفر: `name` (محلول: name_en وإلا name_ar) ثم name_en الخام ثم name_ar.
+/// الكود بيستخدمه العميل عشان يترجم الاسم/الرسالة بنفسه بدل الاعتماد على نص واحد.
+String apiName(Map j) {
+  for (final k in const ['name', 'name_en', 'name_ar']) {
+    final v = j[k];
+    if (v is String && v.trim().isNotEmpty) return v;
+  }
+  return '';
+}
+
 class ApiError implements Exception {
   final int status;
   final String message; // Arabic message straight from the server, safe to show
-  ApiError(this.status, this.message);
+  final String? code;   // stable machine-readable code (bad_request, unauthorized, insufficient_balance, ...)
+  ApiError(this.status, this.message, [this.code]);
   @override
-  String toString() => 'ApiError($status): $message';
+  String toString() => 'ApiError($status${code == null ? '' : ' $code'}): $message';
 }
 
 class Shop {
@@ -23,7 +34,7 @@ class Shop {
   final int? logoFileId, coverFileId;
   final int typeId;
   Shop(this.id, this.name, this.typeName, this.regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId, {this.typeId = 0});
-  factory Shop.fromJson(Map j) => Shop(j['id'], j['name_ar'], j['type_name'] ?? '', j['region_name'] ?? '', j['address'] ?? '',
+  factory Shop.fromJson(Map j) => Shop(j['id'], apiName(j), j['type_name'] ?? '', j['region_name'] ?? '', j['address'] ?? '',
       j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id'], typeId: (j['type_id'] as num?)?.toInt() ?? 0);
 }
 
@@ -33,8 +44,8 @@ class OptGroup {
   final bool required;
   final List<OptValue> values;
   OptGroup(this.name, this.kind, this.required, this.values);
-  factory OptGroup.fromJson(Map j) => OptGroup(j['name_ar'] ?? '', j['kind'] ?? 'variant', j['required'] == true,
-      [for (final v in (j['values'] ?? [])) OptValue(v['id'], v['name_ar'] ?? '', ((v['price_delta'] ?? 0) as num).toDouble())]);
+  factory OptGroup.fromJson(Map j) => OptGroup(apiName(j), j['kind'] ?? 'variant', j['required'] == true,
+      [for (final v in (j['values'] ?? [])) OptValue(v['id'], apiName(v as Map), ((v['price_delta'] ?? 0) as num).toDouble())]);
 }
 
 class OptValue {
@@ -51,7 +62,7 @@ class MenuItem {
   final List<int> imageIds;
   final List<OptGroup> groups;
   MenuItem(this.id, this.name, this.description, this.price, this.imageIds, [this.groups = const []]);
-  factory MenuItem.fromJson(Map j) => MenuItem(j['id'], j['name_ar'], j['description'] ?? '', (j['price'] as num).toDouble(),
+  factory MenuItem.fromJson(Map j) => MenuItem(j['id'], apiName(j), j['description'] ?? '', (j['price'] as num).toDouble(),
       [for (final x in (j['image_ids'] ?? [])) x as int],
       [for (final g in (j['options'] ?? [])) OptGroup.fromJson(g as Map)]);
 }
@@ -142,7 +153,7 @@ class Category {
   final int? parentId;
   final String section, name;
   Category(this.id, this.parentId, this.section, this.name);
-  factory Category.fromJson(Map j) => Category(j['id'], j['parent_id'], j['section'] ?? '', j['name_ar'] ?? '');
+  factory Category.fromJson(Map j) => Category(j['id'], j['parent_id'], j['section'] ?? '', apiName(j));
 }
 
 class Listing {
@@ -200,7 +211,10 @@ class LaqinoApi {
     final res = await http.Response.fromStream(await _c.send(req).timeout(const Duration(seconds: 20)));
     final text = utf8.decode(res.bodyBytes);
     final data = text.isEmpty ? null : jsonDecode(text);
-    if (res.statusCode >= 300) throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}');
+    if (res.statusCode >= 300) {
+      final code = data is Map && data['code'] is String ? data['code'] as String : null; // كود ثابت للترجمة
+      throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}', code);
+    }
     return data;
   }
 
