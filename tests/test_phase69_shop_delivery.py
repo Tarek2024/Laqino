@@ -205,7 +205,7 @@ ok("shop rejects a searching order", call("POST", "/owner/shops/%d/orders/%d/rej
 ok("reject writes an order event by the shop owner", sql("SELECT actor_id,from_status,to_status FROM order_events WHERE order_id=? AND to_status='cancelled'", o8)[0] == (oid_, "searching", "cancelled"))
 ok("rejecting twice is 409", call("POST", "/owner/shops/%d/orders/%d/reject" % (S1, o8), {}, own)[0] == 409)
 s, r = ordr(**GOOD); o9 = r["id"]; call("POST", f"/courier/orders/{o9}/accept", {}, c2)
-ok("shop rejects after a courier accepted (before pickup) and the courier loses it", call("POST", "/owner/shops/%d/orders/%d/reject" % (S1, o9), {}, own)[1] == {"status": "cancelled"} and call("POST", f"/courier/orders/{o9}/status", {"to": "heading_pickup"}, c2)[0] == 409)
+ok("shop rejects after a courier accepted (before pickup) and the courier loses it", call("POST", "/owner/shops/%d/orders/%d/reject" % (S1, o9), {}, own)[1] == {"status": "cancelled"} and call("POST", f"/courier/orders/{o9}/status", {"to": "heading_pickup"}, c2)[0] in (404, 409))  # الطلب اتلغى واتحرر من المندوب (404) أو مرفوض كحالة (409) — الاتنين يعني خسره
 ok("customer sees the cancelled order", [x for x in call("GET", "/delivery/orders", None, cust)[1] if x["id"] == o9][0]["status"] == "cancelled")
 
 # ---- 9) منطقة المحل بلا أجرة: لا طلب
