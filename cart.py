@@ -489,7 +489,7 @@ def handle(h, c, u, method, path, q):
         oid = int((m or m2 or m3)[1]); d = h.body(); c.commit(); _expire_counters(c, now); c.commit(); c.execute("BEGIN IMMEDIATE")
         try:
             if m and m[2] == "accept":
-                if not _H["is_online"](c, cr): c.rollback(); return err(403, "أنت غير متصل حاليًا")
+                if not _H["is_online"](c, cr): c.rollback(); return err(403, "استقبال الطلبات متوقف، فعّله الأول" if not cr["is_available"] else "الاتصال انقطع، افتح اللوحة")
                 o = c.execute("SELECT * FROM cart_orders WHERE id=?", (oid,)).fetchone()
                 if not o: c.rollback(); return err(404, "غير موجود")
                 if o["customer_id"] == u["id"]: c.rollback(); return err(403, "لا يمكنك قبول طلب أنشأته بنفسك")

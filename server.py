@@ -551,6 +551,12 @@ def cfg(c, key, default):
 def is_online(c, cr):
     if not cr["is_available"]: return False
     return (not PRESENCE_ENFORCED) or cr["last_seen"] >= int(time.time()) - int(cfg(c, "heartbeat_ttl", 45))
+OFFLINE_RECEIVING_OFF = "استقبال الطلبات متوقف، فعّله الأول"  # is_available=0: the courier's own standing switch is off
+OFFLINE_CONNECTION = "الاتصال انقطع، افتح اللوحة"  # receiving is on but the heartbeat is stale
+def offline_reason(c, cr):
+    """None when the courier is online; otherwise (code, Arabic message) separating the two causes behind is_online() == False."""
+    if is_online(c, cr): return None
+    return ("receiving_off", OFFLINE_RECEIVING_OFF) if not cr["is_available"] else ("connection_lost", OFFLINE_CONNECTION)
 def default_delivery_region(c):
     """المنطقة الداخلية لطلب التوصيل (المرحلة 28): مركز الرياض إن وُجد وكان مفعّلًا، وإلا أول مركز مفعّل، وإلا None."""
     r = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad' AND is_active=1").fetchone() or c.execute("SELECT id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY id LIMIT 1").fetchone()
@@ -1746,7 +1752,10 @@ class H(BaseHTTPRequestHandler):
                     "has_documents": c.execute("SELECT COUNT(*) FROM courier_documents WHERE courier_id=? AND kind IN('id_front','id_back')", (u["id"],)).fetchone()[0] >= 2})
             if method == "GET" and path == "/api/courier/available":
                 cr = courier(); now = int(time.time())
-                if not is_online(c, cr): c.commit(); return self.send(200, [])
+                if not is_online(c, cr):
+                    c.commit(); rs_ = offline_reason(c, cr)
+                    if q.get("why", [""])[0] == "1": return self.send(200, {"items": [], "reason": rs_[0], "message": rs_[1]})  # opt-in (?why=1): old clients keep getting a bare []
+                    return self.send(200, [])
                 ttl, win = int(cfg(c, "offer_timeout", 30)), int(cfg(c, "search_timeout", 300)); fresh = "(CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>?"
                 c.execute("UPDATE order_offers SET status='expired',responded_at=? WHERE status='offered' AND offered_at<=?", (now, now - ttl))
                 c.execute("UPDATE order_offers SET status='offered',offered_at=?,responded_at=NULL,rounds=rounds+1 WHERE courier_id=? AND status='expired' AND order_id IN (SELECT o.id FROM delivery_orders o WHERE o.status='searching' AND " + fresh + " AND o.vehicle_type=?)", (now, u["id"], now - win, cr["vehicle_type"]))  # re-search: unanswered offers are re-offered until the search window ends
@@ -1767,7 +1776,8 @@ class H(BaseHTTPRequestHandler):
                 try:
                     cr = c.execute("SELECT * FROM couriers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone()  # re-checked inside the lock
                     if not cr: raise E(403, "حساب المندوب غير معتمد")
-                    if not is_online(c, cr): raise E(403, "أنت غير متصل حاليًا")
+                    rs_ = offline_reason(c, cr)
+                    if rs_: raise E(403, rs_[1])  # still 403, but the message now says which of the two causes it is
                     bal, free = wallet_free(c, u["id"])
                     need_ = c.execute("SELECT fee,commission,customer_id,region_id,comm_type,comm_value,offer_fee,origin_type,search_started_at,created_at,vehicle_type,fare_status FROM delivery_orders WHERE id=?", (oid,)).fetchone()
                     if not need_: raise E(404, "غير موجود")
