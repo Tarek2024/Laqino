@@ -112,10 +112,23 @@ class _LiveCartPageState extends State<LiveCartPage> {
       // احتياطيًا لما ميزة السلة تكون مقفولة (404) والطلب من محل واحد بس.
       final shopIds = cart.lines.map((l) => l.shopId).toSet();
       final requestKey = 'app-${DateTime.now().microsecondsSinceEpoch}';
+      // /cart/clear بيمسح cart_items وcart_rx_items مع بعض، فلو نضّفنا السلة
+      // قبل الطلب لازم نرجّع ردود الصيدليات بعدها، وإلا محطة الصيدلية تضيع
+      // والطلب يطلع من غير الدوا خالص.
+      var rxKeep = _rxReplies;
+      try {
+        rxKeep = (await live.client.cart()).rxReplies;
+      } catch (_) {/* السلة على السيرفر مش متاحة: بنكمل باللي في الحالة */}
       try {
         await live.client.clearCart();
         for (final l in cart.lines) {
           await live.client.addToCart(l.shopId, l.itemId, qty: l.qty, optionIds: l.optionIds);
+        }
+        for (final rx in rxKeep) {
+          final rid = (rx['prescription_id'] as num?)?.toInt();
+          final pid = (rx['provider_id'] as num?)?.toInt();
+          if (rid == null || pid == null) continue;
+          await live.client.cartRxReply(rid, pid);
         }
         final r = await live.client.checkout(_addr.text.trim(), requestKey);
         cart.clear();
