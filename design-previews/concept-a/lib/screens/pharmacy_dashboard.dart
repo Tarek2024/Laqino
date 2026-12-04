@@ -1,3 +1,4 @@
+import 'rx_pharmacy.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1325,7 +1326,6 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           final id = (rx['id'] as num?)?.toInt() ?? 0;
           final key = '$id';
           final myStatus = rx['my_status'];
-          final offering = _offeringRxId == key;
           final items = (rx['requested_items'] as List?) ?? const [];
           final images = (rx['images'] as List?) ?? const [];
           return Padding(
@@ -1361,198 +1361,39 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     Text(
                         'الروشتة صورة (${images.length}) — افتحها من التطبيق الرئيسي.',
                         style: caption),
-                  if (rx['claim_expires_at'] != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                        'الروشتة محجوزة ليك لفترة محدودة — رد قبل انتهاء المهلة.',
-                        style: t(12,
-                            weight: FontWeight.w700,
-                            color: AppColors.orange)),
-                  ],
-                  if (myStatus != null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.greenSoft,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        'ردك: ${_respStatusLabel('$myStatus')}'
-                        '${rx['my_price'] != null ? ' — ${(rx['my_price'] as num).round()} ج' : ''}'
-                        '${rx['my_review'] != null && rx['my_review'] != 'approved' ? ' (قيد مراجعة الإدارة)' : ''}',
-                        style: bodyBold,
-                      ),
-                    ),
-                    if ('$myStatus' == 'available') ...[
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 44,
-                        width: double.infinity,
-                        child: _reservedRx.contains(id)
-                            ? OutlinedButton(
-                                key: Key('rx_release_$id'),
-                                onPressed: _actionBusy
-                                    ? null
-                                    : () => _runLive(() async {
-                                          await live.client.providerPrescriptionRelease(id);
-                                          if (mounted) setState(() => _reservedRx.remove(id));
-                                          if (mounted) showAppSnack(context, 'اتلغى الحجز');
-                                        }),
-                                child: Text('إلغاء الحجز للعميل',
-                                    style: t(13, weight: FontWeight.w800, color: AppColors.red)),
-                              )
-                            : FilledButton(
-                                key: Key('rx_reserve_$id'),
-                                onPressed: _actionBusy
-                                    ? null
-                                    : () => _runLive(() async {
-                                          await live.client.providerPrescriptionReserve(id);
-                                          if (mounted) setState(() => _reservedRx.add(id));
-                                          if (mounted) showAppSnack(context, 'اتحجز الصنف للعميل ${api.LaqinoApi.kRxReserveHours} ساعة');
-                                        }),
-                                style: FilledButton.styleFrom(backgroundColor: AppColors.green),
-                                child: Text('احجز الصنف للعميل (${api.LaqinoApi.kRxReserveHours} ساعة)',
-                                    style: t(13, weight: FontWeight.w800, color: Colors.white)),
-                              ),
-                      ),
-                    ],
-                  ] else if (offering) ...[
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _offerController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly
-                      ],
-                      decoration: InputDecoration(
-                        hintText: 'اكتب سعر العرض (ج)',
-                        hintStyle: caption,
-                        filled: true,
-                        fillColor: AppColors.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide:
-                              const BorderSide(color: AppColors.line),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _replyController,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        hintText: 'ملاحظة للعميل (اختياري)',
-                        hintStyle: caption,
-                        filled: true,
-                        fillColor: AppColors.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide:
-                              const BorderSide(color: AppColors.line),
-                        ),
-                      ),
-                    ),
+                  const SizedBox(height: 10),
+                  RxProviderBody(key: ValueKey('rxbody_$id'), rx: rx, onChanged: _refreshLive),
+                  if ('$myStatus' == 'available') ...[
                     const SizedBox(height: 8),
                     SizedBox(
                       height: 44,
                       width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _actionBusy
-                            ? null
-                            : () {
-                                final v = int.tryParse(
-                                        _offerController.text.trim()) ??
-                                    0;
-                                if (v <= 0) {
-                                  showAppSnack(context,
-                                      'اكتب سعر عرض صحيح أكبر من صفر');
-                                  return;
-                                }
-                                final note = _replyController.text.trim();
-                                _runLive(() async {
-                                  await live.client
-                                      .providerPrescriptionRespond(
-                                    id,
-                                    status: 'available',
-                                    price: v.toDouble(),
-                                    note: note.isEmpty ? null : note,
-                                  );
-                                  if (mounted) {
-                                    setState(() {
-                                      _offeringRxId = null;
-                                      _offerController.clear();
-                                      _replyController.clear();
-                                    });
-                                    showAppSnack(context, 'اتبعت العرض');
-                                  }
-                                  await _refreshLive();
-                                });
-                              },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.navy,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: Text('ابعت العرض',
-                            style: t(13,
-                                weight: FontWeight.w800,
-                                color: Colors.white)),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 44,
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: _actionBusy
-                            ? null
-                            : () => _runLive(() async {
-                                  await live.client
-                                      .providerPrescriptionRespond(
-                                    id,
-                                    status: 'unavailable',
-                                  );
-                                  if (mounted) {
-                                    setState(() => _offeringRxId = null);
-                                    showAppSnack(
-                                        context, 'اتسجل إنها غير متوفرة');
-                                  }
-                                  await _refreshLive();
-                                }),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.red),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: Text('غير متوفر عندي',
-                            style: t(13,
-                                weight: FontWeight.w800,
-                                color: AppColors.red)),
-                      ),
-                    ),
-                  ] else ...[
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 44,
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: () => setState(() {
-                          _offeringRxId = key;
-                          _offerController.clear();
-                          _replyController.clear();
-                        }),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.orange),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: Text('رد بعرض سعر',
-                            style: t(13,
-                                weight: FontWeight.w800,
-                                color: AppColors.orange)),
-                      ),
+                      child: _reservedRx.contains(id)
+                          ? OutlinedButton(
+                              key: Key('rx_release_$id'),
+                              onPressed: _actionBusy
+                                  ? null
+                                  : () => _runLive(() async {
+                                        await live.client.providerPrescriptionRelease(id);
+                                        if (mounted) setState(() => _reservedRx.remove(id));
+                                        if (mounted) showAppSnack(context, 'اتلغى الحجز');
+                                      }),
+                              child: Text('إلغاء الحجز للعميل',
+                                  style: t(13, weight: FontWeight.w800, color: AppColors.red)),
+                            )
+                          : FilledButton(
+                              key: Key('rx_reserve_$id'),
+                              onPressed: _actionBusy
+                                  ? null
+                                  : () => _runLive(() async {
+                                        await live.client.providerPrescriptionReserve(id);
+                                        if (mounted) setState(() => _reservedRx.add(id));
+                                        if (mounted) showAppSnack(context, 'اتحجز الصنف للعميل ${api.LaqinoApi.kRxReserveHours} ساعة');
+                                      }),
+                              style: FilledButton.styleFrom(backgroundColor: AppColors.green),
+                              child: Text('احجز الصنف للعميل (${api.LaqinoApi.kRxReserveHours} ساعة)',
+                                  style: t(13, weight: FontWeight.w800, color: Colors.white)),
+                            ),
                     ),
                   ],
                 ],

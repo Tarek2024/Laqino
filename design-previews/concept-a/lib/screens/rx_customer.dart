@@ -1,0 +1,675 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../theme.dart';
+import '../live.dart';
+import 'pharmacy.dart' show rxDeliveryTap;
+
+// Customer side of the prescription cycle, ported 1:1 from main's web
+// (static/js/index.js: rx upload, quotes, accept-partial, remaining,
+// missing-search, close, delete image, delivery from a reply).
+// Every state and number comes from the server (GET /quotes); nothing is assumed.
+
+const rxStageLabels = {
+  'review': 'قيد مراجعة الإدارة',
+  'at_pharmacies': 'عند الصيدليات',
+  'quoted': 'وصلت ردود',
+  'closed': 'مغلقة',
+  'completed': 'اكتمل — وصلك الرد الكامل',
+};
+const rxSearchStateLabels = {
+  'searching': 'جارٍ البحث لدى الصيدليات',
+  'awaiting_partial_approval': 'بانتظار مراجعة الإدارة للردود قبل عرضها',
+  'ended_partial': 'انتهى البحث دون عرض كامل',
+  'partial_accepted': 'قبلت العرض الجزئي',
+  'ended_none': 'انتهى البحث ولم يصل عرض صالح',
+};
+const rxItemIcons = {
+  'available': ('✔', 'متوفر'),
+  'needs_confirmation': ('!', 'يحتاج مراجعة'),
+  'unavailable': ('✕', 'غير متوفر'),
+};
+
+String rxMoney(dynamic v) {
+  if (v == null || v == '' || v is! num) return '—';
+  final d = double.parse(v.toStringAsFixed(2));
+  return d == d.roundToDouble() ? d.round().toString() : d.toString();
+}
+
+int _rk(Map x) => x['complete'] == true ? 0 : x['partial'] == true ? 1 : 2;
+List<Map> rxSortedQuotes(List l) =>
+    [for (final x in l) x as Map]..sort((a, b) => _rk(a).compareTo(_rk(b)));
+int? rxBestProvider(List l) {
+  final s = rxSortedQuotes(l);
+  return s.length > 1 && _rk(s[0]) < 2 ? (s[0]['provider_id'] as num).toInt() : null;
+}
+
+Widget rxAuthImage(int fileId, {double? height, BoxFit fit = BoxFit.contain}) => Image.network(
+      live.client.prescriptionImageUrl(fileId),
+      height: height,
+      fit: fit,
+      headers: {'Authorization': 'Bearer ${live.client.token}'},
+      errorBuilder: (_, __, ___) => Container(
+          height: height ?? 80,
+          width: height ?? 80,
+          color: AppColors.bg,
+          child: const Icon(Icons.image_outlined, color: AppColors.muted)),
+    );
+
+String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+
+Future<bool> _confirm(BuildContext c, String msg) async =>
+    (await showDialog<bool>(
+        context: c,
+        builder: (ctx) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(content: Text(msg), actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+              FilledButton(
+                  key: const Key('rx_confirm_ok'),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('موافق')),
+            ])))) ==
+    true;
+
+/// Picks images (compressed by the picker to stay under the 4MB server limit) and uploads them.
+Future<String> _b64(XFile x) async => base64Encode(await x.readAsBytes());
+
+// ───────────────────────── upload ─────────────────────────
+
+class RxUploadScreen extends StatefulWidget {
+  final String initialKind; // 'rx' | 'item'
+  final List<XFile> initialFiles; // e.g. from the camera flow / tests
+  const RxUploadScreen({super.key, this.initialKind = 'rx', this.initialFiles = const []});
+  @override
+  State<RxUploadScreen> createState() => _RxUploadScreenState();
+}
+
+class _RxUploadScreenState extends State<RxUploadScreen> {
+  late String _kind = widget.initialKind;
+  final List<XFile> _files = [];
+  final _note = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _files.addAll(widget.initialFiles.take(5));
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick() async {
+    if (_files.length >= 5) {
+      showAppSnack(context, 'الحد الأقصى 5 صور للطلب الواحد');
+      return;
+    }
+    final picked = await ImagePicker().pickMultiImage(maxWidth: 1600, imageQuality: 80);
+    if (!mounted) return;
+    setState(() {
+      for (final x in picked) {
+        if (_files.length >= 5) {
+          showAppSnack(context, 'الحد الأقصى 5 صور للطلب الواحد');
+          break;
+        }
+        _files.add(x);
+      }
+    });
+  }
+
+  /// Test hook / camera: add an already-picked file.
+  void addFile(XFile x) => setState(() => _files.add(x));
+
+  Future<void> _send() async {
+    if (_busy) return;
+    if (_files.isEmpty) {
+      showAppSnack(context, 'اختر صورة أولًا', icon: Icons.info_outline);
+      return;
+    }
+    final region = live.currentRegion?.id;
+    if (region == null) {
+      showAppSnack(context, 'اختر منطقتك من الصفحة الرئيسية أولًا', icon: Icons.info_outline);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final ids = <int>[];
+      for (final f in _files) {
+        ids.add(await live.client.uploadFileBase64(await _b64(f)));
+      }
+      await live.client.createPrescription(
+          fileIds: ids, regionId: region, note: _note.text.trim(), kind: _kind);
+      await live.loadPharmacy();
+      if (!mounted) return;
+      showAppSnack(context, 'تم إرسال الطلب.', icon: Icons.check_circle_outline);
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) showAppSnack(context, _err(e), icon: Icons.error_outline);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _files.length;
+    final isItem = _kind == 'item';
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      appBar: AppBar(
+          backgroundColor: AppColors.cream,
+          elevation: 0,
+          foregroundColor: AppColors.navy,
+          title: Text('ارفع روشتة', style: t(17, weight: FontWeight.w800, color: AppColors.navy))),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        Row(children: [
+          for (final k in const [('rx', 'روشتة'), ('item', 'صورة صنف')])
+            Expanded(
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ChoiceChip(
+                      key: Key('rx_kind_${k.$1}'),
+                      label: Center(child: Text(k.$2)),
+                      selected: _kind == k.$1,
+                      onSelected: (_) => setState(() => _kind = k.$1),
+                    ))),
+        ]),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (var i = 0; i < _files.length; i++)
+            Stack(children: [
+              ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: FutureBuilder(
+                      future: _files[i].readAsBytes(),
+                      builder: (_, s) => s.hasData
+                          ? Image.memory(s.data!, width: 90, height: 90, fit: BoxFit.cover)
+                          : const SizedBox(width: 90, height: 90))),
+              Positioned(
+                  top: 0,
+                  left: 0,
+                  child: GestureDetector(
+                      key: Key('rx_remove_$i'),
+                      onTap: () => setState(() => _files.removeAt(i)),
+                      child: const CircleAvatar(
+                          radius: 11, backgroundColor: Colors.black54, child: Icon(Icons.close, size: 14, color: Colors.white)))),
+            ]),
+          OutlinedButton.icon(
+              key: const Key('rx_add_image'),
+              onPressed: n >= 5 ? null : _pick,
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: Text(n == 0 ? 'اختر صورة' : '+ صورة أخرى')),
+        ]),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('rx_note'),
+          controller: _note,
+          maxLength: 300,
+          maxLines: 3,
+          decoration: InputDecoration(
+              hintText: 'ملاحظة اختيارية للصيدلية',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 52,
+          child: FilledButton(
+              key: const Key('rx_submit'),
+              onPressed: _busy ? null : _send,
+              style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
+              child: Text(_busy
+                  ? '...'
+                  : 'ابعت ${isItem ? 'صورة الصنف' : 'الروشتة'} ($n ${n == 1 ? 'صورة' : 'صور'})')),
+        ),
+      ]),
+    );
+  }
+}
+
+// ───────────────────────── detail (quotes, search, actions) ─────────────────────────
+
+class RxDetailScreen extends StatefulWidget {
+  final int id;
+  const RxDetailScreen({super.key, required this.id});
+  @override
+  State<RxDetailScreen> createState() => _RxDetailScreenState();
+}
+
+class _RxDetailScreenState extends State<RxDetailScreen> {
+  api.Prescription? _rx;
+  Map? _q;
+  String? _loadErr;
+  String _msg = '';
+  bool _loading = true;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    // web refreshes every 15s while open
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load(silent: true));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    try {
+      final all = await live.client.prescriptions();
+      live.prescriptions = all;
+      final rx = all.where((r) => r.id == widget.id).cast<api.Prescription?>().firstWhere((_) => true, orElse: () => null);
+      Map? q;
+      if (rx != null && rx.status != 'closed') {
+        try {
+          q = await live.client.prescriptionQuotes(widget.id);
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() {
+        _rx = rx;
+        _q = q;
+        _loadErr = rx == null ? 'غير موجود' : null;
+        _loading = false;
+      });
+    } catch (e) {
+      if (mounted && !silent) setState(() {
+        _loadErr = _err(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _run(Future<String?> Function() f) async {
+    try {
+      final m = await f();
+      if (!mounted) return;
+      setState(() => _msg = m ?? '');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _msg = _err(e));
+      showAppSnack(context, _err(e), icon: Icons.error_outline);
+    }
+    await _load(silent: true);
+  }
+
+  Future<void> _acceptPartial(int pid) async {
+    if (!await _confirm(context, 'قبول هذا العرض الجزئي؟ هذا لا يعني شراء الأدوية تلقائيًا، ولن يُغلق الطلب.')) return;
+    await _run(() async => (await live.client.prescriptionAcceptPartial(widget.id, pid))['message']?.toString() ?? 'تم قبول العرض');
+  }
+
+  Future<void> _remaining() async {
+    if (!await _confirm(context, 'إرسال الطلب لصيدلية أخرى للبحث عن باقي الأصناف؟')) return;
+    await _run(() async => (await live.client.prescriptionRemaining(widget.id))['message']?.toString() ?? 'تم تحديث الطلب');
+  }
+
+  Future<void> _close() async {
+    if (!await _confirm(context, 'إغلاق الروشتة؟ لن تصلك تسعيرات جديدة وستُسحب من الصيدليات (عدا من طلبت منها توصيلًا).')) return;
+    await _run(() async {
+      await live.client.prescriptionClose(widget.id);
+      return null;
+    });
+  }
+
+  Future<void> _deleteImage(int fileId) async {
+    if (!await _confirm(context, 'حذف صورة الروشتة نهائيًا؟')) return;
+    await _run(() async {
+      await live.client.deleteFile(fileId);
+      return null;
+    });
+  }
+
+  Future<void> _missing() async {
+    final r = await showDialog<_MissingInput>(context: context, builder: (_) => const _MissingDialog());
+    if (r == null || !mounted) return;
+    await _run(() async {
+      List<int>? fids;
+      if (r.photo != null) fids = [await live.client.uploadFileBase64(await _b64(r.photo!))];
+      final res = await live.client.prescriptionMissingSearch(widget.id,
+          items: r.name.isNotEmpty ? [{'name': r.name, 'qty': r.qty, 'item_status': 'unavailable'}] : null,
+          note: r.extra,
+          fileIds: fids);
+      return res['provider_assigned'] == true
+          ? 'بدأ البحث عن الصنف الناقص — نفس نظام التوزيع والحجز والمهلة.'
+          : 'تم إنشاء البحث، لكن لا توجد صيدلية متاحة حاليًا؛ يمكنك مراجعة سجل الطلب.';
+    });
+  }
+
+  Widget _card(List<Widget> c, {Color? color, Key? key}) => Container(
+      key: key,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+          color: color ?? Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: c));
+
+  Widget _badge(Map x) {
+    final complete = x['complete'] == true, partial = x['partial'] == true;
+    final txt = complete ? 'كامل' : partial ? 'جزئي' : ({'available': 'كامل', 'needs_confirmation': 'يحتاج تأكيد', 'unavailable': 'غير متوفر'}['${x['status']}'] ?? 'غير متوفر');
+    final col = complete ? AppColors.green : partial ? AppColors.orange : AppColors.red;
+    return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        decoration: BoxDecoration(color: col.withValues(alpha: .12), borderRadius: BorderRadius.circular(999)),
+        child: Text(txt, style: t(12, weight: FontWeight.w800, color: col)));
+  }
+
+  String _partialLine(List l) => [
+        for (final i in l)
+          '${(i as Map)['name']} ×${i['qty']}${i['unit_price'] != null ? ' = ${rxMoney((i['qty'] as num) * (i['unit_price'] as num))} ج' : ''}'
+      ].join('، ');
+
+  Widget _searchBox(Map q, int id) {
+    final st = q['search_state'];
+    if (st == null || st == 'not_enabled' || st == 'complete') return const SizedBox.shrink();
+    final b = q['best_partial'] as Map?;
+    return _card([
+      Text('حالة البحث: ${rxSearchStateLabels[st] ?? ''}', style: bodyBold),
+      if (b != null) ...[
+        const SizedBox(height: 6),
+        Text('أفضل عرض جزئي: ${b['pharmacy']}${b['price'] != null ? ' — إجمالي المؤكد ${b['price']} ج' : ''}', style: bodyBold),
+        Text('مؤكد التوافر: ${(b['confirmed'] as List).isNotEmpty ? _partialLine(b['confirmed']) : '—'}', style: caption),
+        if ((b['unavailable'] as List).isNotEmpty) Text('غير متوفر: ${_partialLine(b['unavailable'])}', style: caption),
+        if ((b['undecided'] as List).isNotEmpty) Text('لم تُحسم حالته (يحتاج مراجعة): ${_partialLine(b['undecided'])}', style: caption),
+        Text('قبول العرض لا يعني شراء الأدوية تلقائيًا، ويمكنك متابعة البحث عن الأصناف الناقصة بعده.', style: caption),
+        const SizedBox(height: 6),
+        if (st == 'partial_accepted')
+          Text('✔ قبلت هذا العرض', style: t(13, weight: FontWeight.w800, color: AppColors.green))
+        else
+          SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                  key: const Key('rx_accept_partial'),
+                  onPressed: () => _acceptPartial((b['provider_id'] as num).toInt()),
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
+                  child: const Text('قبول هذا العرض الجزئي'))),
+      ],
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rx = _rx;
+    final q = _q;
+    final closed = rx?.status == 'closed';
+    Widget content;
+    if (_loading) {
+      content = const Center(child: CircularProgressIndicator());
+    } else if (rx == null) {
+      content = Center(child: Text(_loadErr ?? 'غير موجود', style: bodyBold));
+    } else {
+      final quotes = (q?['quotes'] as List?) ?? const [];
+      final pharmacies = (q?['pharmacies'] as List?) ?? const [];
+      final routing = q?['routing_state'];
+      final exhausted = routing == 'exhausted' || routing == 'unavailable';
+      final best = rxBestProvider(quotes);
+      final canMissing = q != null &&
+          (exhausted || const ['ended_partial', 'partial_accepted', 'ended_none'].contains(q['search_state']));
+      final children = (q?['child_searches'] as List?) ?? const [];
+      content = RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          if (_msg.isNotEmpty) _card([Text(_msg, key: const Key('rx_msg'), style: bodyBold)], color: AppColors.greenSoft),
+          _card([
+            Text('${rx.kind == 'item' ? 'صورة صنف #' : 'روشتة #'}${rx.id}', style: titleSm),
+            Text(rxStageLabels[rx.stage] ?? 'قيد مراجعة الإدارة', key: const Key('rx_stage'), style: bodyBold),
+            if (rx.imageIds.length > 1) Text('(${rx.imageIds.length} صور)', style: caption),
+            if (pharmacies.isNotEmpty)
+              Text(
+                  'أُرسلت إلى ${pharmacies.length} صيدلية — اطّلعت ${pharmacies.where((p) => (p as Map)['seen'] == true).length} — ردّت ${pharmacies.where((p) => (p as Map)['quoted'] == true).length}',
+                  style: caption),
+          ]),
+          if (closed)
+            for (final o in rx.offers)
+              _card([
+                Text(o.pharmacy, style: bodyBold),
+                Text('${o.status == 'available' ? 'متوفر' : o.status == 'needs_confirmation' ? 'يحتاج تأكيد' : 'غير متوفر'}${o.price != null ? ' — ${rxMoney(o.price)} ج' : ''}', style: caption),
+              ])
+          else ...[
+            if (quotes.isEmpty)
+              _card([
+                Text(
+                    exhausted
+                        ? 'تعذّر العثور على صيدلية مشاركة مناسبة لاستكمال الطلب.'
+                        : q?['no_reply'] == true
+                            ? 'لم يصل رد خلال المهلة المحددة. يمكنك إغلاق الطلب أو المحاولة لاحقًا.'
+                            : q?['pending_review'] == true
+                                ? 'وصلت ردود وتُراجعها الإدارة قبل أن تظهر لك'
+                                : 'في انتظار تسعيرات الصيدليات',
+                    style: body)
+              ])
+            else ...[
+              for (final x in rxSortedQuotes(quotes))
+                InkWell(
+                    key: Key('rx_quote_${x['provider_id']}'),
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => Directionality(
+                                textDirection: TextDirection.rtl, child: RxQuoteDetailScreen(rxId: rx.id, quote: x)))).then((_) => _load(silent: true)),
+                    child: _card([
+                      if (best != null && x['provider_id'] == best) Text('★ الأكمل', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+                      Row(children: [Expanded(child: Text('${x['pharmacy']}', style: bodyBold)), _badge(x)]),
+                      Text('${rxMoney(x['price'])}${x['price'] != null ? ' ج' : ''}', style: titleSm),
+                      Text('${x['scope_label'] ?? 'رد على الروشتة'}', style: caption),
+                      if (x['delivery_order_id'] != null) Text('تم طلب التوصيل (طلب #${x['delivery_order_id']})', style: caption),
+                    ])),
+              if (q?['aggregate_status'] == 'complete')
+                Text('تأكد توافر جميع الأصناف عبر الردود المعتمدة. طلب التوصيل متاح من صيدلية أكدت الأصناف المطلوبة في رد واحد.', style: caption),
+              if (exhausted)
+                Text('تعذّر استكمال الأصناف الناقصة من الصيدليات المشاركة. الردود السابقة محفوظة.', style: t(13, color: AppColors.red)),
+            ],
+            if (q != null) _searchBox(q, rx.id),
+          ],
+          if (children.isNotEmpty)
+            _card([
+              Text('عمليات البحث السابقة عن النواقص', style: bodyBold),
+              for (final c in children)
+                Text(
+                    'بحث #${(c as Map)['id']} — ${c['status'] == 'closed' ? 'مغلق' : c['status'] == 'forwarded' ? 'تم إرساله للصيدليات' : 'قيد المعالجة'}${c['search_kind'] == 'item_photo' ? ' — بصورة صنف' : ' — بأسماء مكتوبة'}',
+                    style: caption),
+            ]),
+          if (!closed && canMissing)
+            OutlinedButton(
+                key: const Key('rx_missing'),
+                onPressed: _missing,
+                child: const Text('ابحث عن صنف ناقص (اكتب اسمه أو ارفع صورته)')),
+          if (!closed && q?['remaining_enabled'] == true)
+            OutlinedButton(
+                key: const Key('rx_remaining'),
+                onPressed: _remaining,
+                child: const Text('إرسال الأصناف الناقصة لصيدلية أخرى')),
+          if (!closed)
+            OutlinedButton(key: const Key('rx_close'), onPressed: _close, child: const Text('إغلاق الروشتة')),
+          const SizedBox(height: 8),
+          for (var n = 0; n < rx.imageIds.length; n++) ...[
+            SizedBox(height: 120, child: rxAuthImage(rx.imageIds[n])),
+            TextButton(
+                key: Key('rx_delimg_${rx.imageIds[n]}'),
+                onPressed: () => _deleteImage(rx.imageIds[n]),
+                child: Text('حذف الصورة ${rx.imageIds.length > 1 ? n + 1 : ''}', style: t(13, weight: FontWeight.w700, color: AppColors.red))),
+          ],
+        ]),
+      );
+    }
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      appBar: AppBar(
+          backgroundColor: AppColors.cream,
+          elevation: 0,
+          foregroundColor: AppColors.navy,
+          title: Text('تفاصيل الطلب', style: t(17, weight: FontWeight.w800, color: AppColors.navy))),
+      body: content,
+    );
+  }
+}
+
+class _MissingInput {
+  final String name, extra;
+  final int qty;
+  final XFile? photo;
+  _MissingInput(this.name, this.qty, this.extra, this.photo);
+}
+
+class _MissingDialog extends StatefulWidget {
+  const _MissingDialog();
+  @override
+  State<_MissingDialog> createState() => _MissingDialogState();
+}
+
+class _MissingDialogState extends State<_MissingDialog> {
+  final _name = TextEditingController(), _qty = TextEditingController(text: '1'), _extra = TextEditingController();
+  XFile? _photo;
+  String? _err;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _qty.dispose();
+    _extra.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('صنف ناقص'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                  key: const Key('rx_missing_name'),
+                  controller: _name,
+                  maxLength: 80,
+                  decoration: const InputDecoration(labelText: 'اسم الصنف الناقص (أو اتركه فارغًا لو هترفع صورته فقط)')),
+              TextField(
+                  key: const Key('rx_missing_qty'),
+                  controller: _qty,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'الكمية')),
+              TextField(
+                  key: const Key('rx_missing_extra'),
+                  controller: _extra,
+                  maxLength: 200,
+                  decoration: const InputDecoration(labelText: 'تفاصيل إضافية مثل التركيز أو الشركة (اختياري)')),
+              OutlinedButton.icon(
+                  key: const Key('rx_missing_photo'),
+                  onPressed: () async {
+                    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
+                    if (x != null) setState(() => _photo = x);
+                  },
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: Text(_photo == null ? 'إرفاق صورة واضحة للصنف' : 'تم اختيار صورة')),
+              if (_err != null) Text(_err!, style: t(12, color: AppColors.red)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+            FilledButton(
+                key: const Key('rx_missing_send'),
+                onPressed: () {
+                  final name = _name.text.trim();
+                  if (name.isEmpty && _photo == null) {
+                    setState(() => _err = 'اكتب اسم الصنف أو ارفع صورته');
+                    return;
+                  }
+                  final qty = (int.tryParse(_qty.text.trim()) ?? 1).clamp(1, 99);
+                  Navigator.pop(context, _MissingInput(name, qty, _extra.text.trim(), _photo));
+                },
+                child: const Text('ابدأ البحث')),
+          ],
+        ),
+      );
+}
+
+// ───────────────────────── one pharmacy's quote ─────────────────────────
+
+class RxQuoteDetailScreen extends StatelessWidget {
+  final int rxId;
+  final Map quote;
+  const RxQuoteDetailScreen({super.key, required this.rxId, required this.quote});
+
+  @override
+  Widget build(BuildContext context) {
+    final x = quote;
+    final items = [...((x['items'] as List?) ?? const [])];
+    int ik(Map i) => i['item_status'] == 'available' ? 0 : i['item_status'] == 'needs_confirmation' ? 1 : 2;
+    items.sort((a, b) => ik(a as Map).compareTo(ik(b as Map)));
+    final complete = x['complete'] == true, partial = x['partial'] == true, fresh = x['fresh'] == true;
+    final pid = (x['provider_id'] as num).toInt();
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      appBar: AppBar(
+          backgroundColor: AppColors.cream,
+          elevation: 0,
+          foregroundColor: AppColors.navy,
+          title: Text('${x['pharmacy']}', style: t(17, weight: FontWeight.w800, color: AppColors.navy))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('${x['scope_label'] ?? 'رد على الروشتة'}', style: caption),
+        const SizedBox(height: 8),
+        if (items.isEmpty)
+          Text('لا توجد أصناف مسجلة في هذا الرد.', style: body)
+        else
+          Table(columnWidths: const {0: FlexColumnWidth(2.2), 1: FlexColumnWidth(1.6), 2: FlexColumnWidth(1.2), 3: FixedColumnWidth(36)}, children: [
+            TableRow(children: [for (final h in const ['الصنف', 'الكمية × السعر', 'الإجمالي', 'الحالة']) Padding(padding: const EdgeInsets.all(4), child: Text(h, style: caption))]),
+            for (final i in items)
+              () {
+                final m = i as Map;
+                final k = rxItemIcons[m['item_status']] ?? rxItemIcons['unavailable']!;
+                final ok = m['item_status'] == 'available' && m['unit_price'] != null;
+                return TableRow(children: [
+                  Padding(padding: const EdgeInsets.all(4), child: Text('${m['name']}', style: body)),
+                  Padding(padding: const EdgeInsets.all(4), child: Text(ok ? '${m['qty']} × ${rxMoney(m['unit_price'])}' : k.$2, style: body)),
+                  Padding(padding: const EdgeInsets.all(4), child: Text(ok ? rxMoney((m['qty'] as num) * (m['unit_price'] as num)) : '—', style: body)),
+                  Padding(padding: const EdgeInsets.all(4), child: Text(k.$1, style: bodyBold)),
+                ]);
+              }(),
+          ]),
+        const SizedBox(height: 6),
+        Text('✔ متوفر   ! يحتاج مراجعة   ✕ غير متوفر', style: caption),
+        const Divider(),
+        Row(children: [
+          Expanded(child: Text('الإجمالي', style: bodyBold)),
+          Text('${rxMoney(x['price'])}${x['price'] != null ? ' ج' : ''}', key: const Key('rx_quote_total'), style: titleSm),
+        ]),
+        if ('${x['note'] ?? ''}'.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('ملاحظة الصيدلية', style: bodyBold),
+          Text('${x['note']}', style: body),
+        ],
+        const SizedBox(height: 8),
+        Text('آخر تحديث: ${_tm(x['updated_at'])}${complete && !fresh ? ' — قديم، اطلب تأكيدًا من الصيدلية' : ''}', style: caption),
+        const SizedBox(height: 12),
+        if (x['delivery_order_id'] != null)
+          Text('تم طلب التوصيل (طلب #${x['delivery_order_id']}) — تابعه من «حسابي ← طلباتي».', style: bodyBold)
+        else if ((complete || partial) && fresh)
+          SizedBox(
+              height: 50,
+              child: FilledButton(
+                  key: const Key('rx_quote_delivery'),
+                  onPressed: () => rxDeliveryTap(context, sourceId: rxId, providerId: pid, pharmacy: '${x['pharmacy']}'),
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
+                  child: Text(complete && x['requested_items_only'] != true
+                      ? 'اطلب توصيل من هذه الصيدلية'
+                      : 'اطلب توصيل المتاح من هذه الصيدلية (اختياري)'))),
+      ]),
+    );
+  }
+
+  static String _tm(dynamic ts) {
+    if (ts is! num) return '—';
+    final d = DateTime.fromMillisecondsSinceEpoch(ts.toInt() * 1000);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+  }
+}

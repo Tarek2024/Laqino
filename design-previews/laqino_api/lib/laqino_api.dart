@@ -486,6 +486,33 @@ class LaqinoApi {
     return [for (final j in (await _call('GET', '/listings?${Uri(queryParameters: qs).query}') as List)) Listing.fromJson(j)];
   }
 
+  // ---- prescriptions: full cycle (rx.py + server.py on main). Maps are returned as the server sends them.
+  /// POST /files {data: base64} -> id (use uploadFileBase64). Delete: POST /files/<id>/delete (last image closes the prescription).
+  Future<void> deleteFile(int id) => _call('POST', '/files/$id/delete', {});
+  /// kind: 'rx' | 'item'. 1..5 images.
+  Future<Map> createPrescription({required List<int> fileIds, required int regionId, String note = '', String kind = 'rx'}) async =>
+      (await _call('POST', '/medical/prescriptions', {'file_ids': fileIds, 'region_id': regionId, 'note': note, 'kind': kind})) as Map;
+  Future<Map> prescriptionQuotes(int id) async => (await _call('GET', '/medical/prescriptions/$id/quotes')) as Map;
+  Future<Map> prescriptionAcceptPartial(int id, int providerId) async =>
+      (await _call('POST', '/medical/prescriptions/$id/accept-partial', {'provider_id': providerId})) as Map;
+  Future<Map> prescriptionRemaining(int id) async => (await _call('POST', '/medical/prescriptions/$id/remaining', {})) as Map;
+  /// items: [{name, qty, item_status:'unavailable'}] and/or fileIds (one image).
+  Future<Map> prescriptionMissingSearch(int id, {List<Map>? items, String? note, List<int>? fileIds}) async =>
+      (await _call('POST', '/medical/prescriptions/$id/missing-search', {
+        if (items != null && items.isNotEmpty) 'items': items,
+        if (note != null && note.isNotEmpty) 'note': note,
+        if (fileIds != null && fileIds.isNotEmpty) 'file_ids': fileIds,
+      })) as Map;
+  Future<dynamic> prescriptionChildren(int id) => _call('GET', '/medical/prescriptions/$id/children');
+  Future<Map> prescriptionClose(int id) async => (await _call('POST', '/medical/prescriptions/$id/close', {})) as Map;
+  // pharmacy side
+  Future<Map> providerRxAccept(int id) async => (await _call('POST', '/provider/prescriptions/$id/accept', {})) as Map;
+  Future<Map> providerRxDecline(int id) async => (await _call('POST', '/provider/prescriptions/$id/decline', {})) as Map;
+  Future<Map> providerRxQuote(int id) async => (await _call('GET', '/provider/prescriptions/$id/quote')) as Map;
+  /// sendMode: 'full' | 'partial'. items: [{name, qty, unit_price, item_status?}]. Web also sends confirm_all for full.
+  Future<Map> providerRxQuoteSend(int id, {required List<Map> items, required String sendMode, String note = ''}) async =>
+      (await _call('POST', '/provider/prescriptions/$id/quote', {'items': items, 'send_mode': sendMode, 'confirm_all': sendMode == 'full', 'note': note})) as Map;
+
   // ---- pharmacy (prescriptions): the customer's own prescriptions + approved offers
   String prescriptionImageUrl(int fileId) => '$base/api/files/$fileId';
   Future<List<Prescription>> prescriptions() async => [for (final j in (await _call('GET', '/medical/prescriptions') as List)) Prescription.fromJson(j)];

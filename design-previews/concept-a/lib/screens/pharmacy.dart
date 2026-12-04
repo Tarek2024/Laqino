@@ -1,3 +1,4 @@
+import 'rx_customer.dart';
 import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -48,7 +49,10 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
         controller: ctl,
         autofocus: true,
         maxLines: 2,
-        decoration: const InputDecoration(hintText: 'عنوان التسليم بالتفصيل'),
+        decoration: const InputDecoration(
+            hintText: 'عنوان التسليم بالتفصيل',
+            helperText: 'لاقينو لا تحصّل ثمن الدواء، اتفق مع الصيدلية على طريقة الدفع.',
+            helperMaxLines: 2),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
@@ -74,6 +78,11 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
     if (context.mounted) showAppSnack(context, e.message, icon: Icons.error_outline);
   }
 }
+
+/// Public entry for the prescription screens (delivery request from a pharmacy reply).
+Future<void> rxDeliveryTap(BuildContext context,
+        {required int sourceId, required int providerId, required String pharmacy, int? existingOrderId}) =>
+    _pharmacyDeliveryTap(context, sourceId: sourceId, providerId: providerId, pharmacy: pharmacy, existingOrderId: existingOrderId);
 
 class PharmacyTab extends StatefulWidget {
   final CartModel cart;
@@ -163,7 +172,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                      'مفيش روشتات لسه — ارفع روشتتك من موقع لقينو وهتظهر عروض الصيدليات هنا',
+                      'مفيش روشتات لسه — ارفع روشتتك من هنا وهتظهر عروض الصيدليات هنا',
                       style: caption),
                 ),
               ],
@@ -194,6 +203,13 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 child: Text(_stageLabels[rx.stage] ?? rx.stage,
                     style: t(12,
                         weight: FontWeight.w800, color: AppColors.navy)),
+              ),
+              TextButton(
+                key: Key('rx_details_${rx.id}'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => Directionality(
+                        textDirection: TextDirection.rtl, child: RxDetailScreen(id: rx.id)))),
+                child: const Text('التفاصيل والبحث'),
               ),
             ],
           ),
@@ -554,10 +570,21 @@ class _PharmacyTabState extends State<PharmacyTab> {
               ? Column(children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text('ردود على روشتتك',
-                            style: t(16, weight: FontWeight.w800, color: AppColors.navy))),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text('ردود على روشتتك',
+                              style: t(16, weight: FontWeight.w800, color: AppColors.navy))),
+                      TextButton.icon(
+                          key: const Key('rx_upload_open'),
+                          onPressed: () async {
+                            final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
+                                builder: (_) => const Directionality(
+                                    textDirection: TextDirection.rtl, child: RxUploadScreen())));
+                            if (ok == true && mounted) setState(() {});
+                          },
+                          icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                          label: const Text('ارفع روشتة')),
+                    ]),
                   ),
                   _repliesSection(),
                   const SizedBox(height: 12),
