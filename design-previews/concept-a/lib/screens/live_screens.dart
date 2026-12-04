@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../cart.dart';
@@ -56,6 +57,11 @@ class _LiveCartPageState extends State<LiveCartPage> {
   }
 
   Future<void> _loadOrders() async {
+    if (!live.active) {
+      // مفيش حساب مسجّل: مفيش طلبات على السيرفر نعرضها ولا نداءات.
+      if (mounted) setState(() => _orders = []);
+      return;
+    }
     try {
       final o = await live.client.cartOrders();
       if (mounted) setState(() => _orders = o);
@@ -95,6 +101,10 @@ class _LiveCartPageState extends State<LiveCartPage> {
   Future<void> _checkout() async {
     final cart = widget.cart;
     if (_busy) return;
+    if (!live.active) {
+      showAppSnack(context, 'سجّل دخولك الأول عشان تبعت الطلب', icon: Icons.info_outline);
+      return;
+    }
     if (_addr.text.trim().length < 5) {
       showAppSnack(context, 'اكتب عنوان التسليم بالتفصيل', icon: Icons.info_outline);
       return;
@@ -345,6 +355,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                           child: Text('ضيف أكل من المطاعم — الطلب بيتبعت للسيرفر',
                               style: t(12, color: AppColors.muted))),
                       const SizedBox(height: 18),
+                      if (live.active) ...[
                       Text('طلباتي', style: t(14, weight: FontWeight.w800, color: AppColors.heading)),
                       const SizedBox(height: 8),
                       if (_orders == null)
@@ -376,6 +387,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 ]),
                               ),
                             )),
+                      ],
                     ])
                   : ListView(padding: const EdgeInsets.all(16), children: [
                       ...cart.shops.map((s) => _group(cart, s)),
@@ -425,11 +437,16 @@ class _LiveCartPageState extends State<LiveCartPage> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      OrangeButton(
-                        label: _busy ? 'جاري الإرسال...' : 'اطلب توصيل',
-                        icon: Icons.check_circle_outline,
-                        onTap: _busy ? null : _checkout,
-                      ),
+                      if (!live.active)
+                        AppCard(
+                            child: Text('سجّل دخولك عشان تبعت الطلب. السلة محفوظة لحد ما تدخل.',
+                                key: const Key('cart_login_needed'), style: caption))
+                      else
+                        OrangeButton(
+                          label: _busy ? 'جاري الإرسال...' : 'اطلب توصيل',
+                          icon: Icons.check_circle_outline,
+                          onTap: _busy ? null : _checkout,
+                        ),
                     ]),
             ),
           ]);
@@ -499,6 +516,8 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
       final o = await live.client.cartOrder(widget.orderId);
       if (mounted) setState(() { _o = o; _err = null; });
     } catch (e) {
+      // 404/403 = الطلب مش بتاعك أو اتمسح: نوقف التحديث الدوري ونعرض رسالة واضحة من غير أزرار.
+      if (e is api.ApiError && (e.status == 404 || e.status == 403)) _timer?.cancel();
       if (mounted) setState(() => _err = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'));
     }
   }
@@ -514,6 +533,19 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
     }
     await _refresh();
     if (mounted) setState(() => _busy = false);
+  }
+
+  /// رقم واتساب دولي: الرقم المحلي المصري 01xxxxxxxxx يتحوّل لـ 201xxxxxxxxx.
+  String _waNumber(String p) {
+    final d = p.replaceAll(RegExp(r'[^0-9]'), '');
+    return d.startsWith('0') ? '20${d.substring(1)}' : d;
+  }
+
+  Future<void> _openCourier(Uri u) async {
+    try {
+      if (await launchUrl(u, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+    if (mounted) showAppSnack(context, 'مش قادر أفتح التطبيق على الجهاز ده', icon: Icons.error_outline);
   }
 
   Widget _fareCard(api.CartOrder o) {
@@ -962,10 +994,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                               child: SizedBox(
                                 height: 46,
                                 child: FilledButton.icon(
-                                  onPressed: () => showAppSnack(
-                                      context,
-                                      'جاري فتح واتساب مع الكابتن...',
-                                      icon: Icons.chat_outlined),
+                                  onPressed: o.courierPhone == null ? null : () => _openCourier(Uri.parse('https://wa.me/${_waNumber(o.courierPhone!)}')),
                                   icon: const Icon(Icons.chat_outlined, size: 18),
                                   label: Text('واتساب',
                                       style: t(14,
@@ -986,9 +1015,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                               child: SizedBox(
                                 height: 46,
                                 child: FilledButton.tonalIcon(
-                                  onPressed: () => showAppSnack(
-                                      context, 'جاري الاتصال بالكابتن...',
-                                      icon: Icons.call_outlined),
+                                  onPressed: o.courierPhone == null ? null : () => _openCourier(Uri.parse('tel:${o.courierPhone}')),
                                   icon: const Icon(Icons.call_outlined, size: 18),
                                   label: Text('اتصال',
                                       style: t(14,
