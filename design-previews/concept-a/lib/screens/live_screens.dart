@@ -158,7 +158,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(shop, style: t(15, weight: FontWeight.w800, color: AppColors.navy)),
+            Text(shop, style: t(15, weight: FontWeight.w800, color: AppColors.heading)),
             const SizedBox(height: 10),
             ...lines.map((l) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -243,7 +243,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
           Row(children: [
             Expanded(
                 child: Text(trArgs('صيدلية {0}', [name]),
-                    style: t(15, weight: FontWeight.w800, color: AppColors.navy))),
+                    style: t(15, weight: FontWeight.w800, color: AppColors.heading))),
             IconButton(
                 key: Key('cart_rx_remove_${r['prescription_id']}_${r['provider_id']}'),
                 tooltip: 'احذف من السلة',
@@ -331,7 +331,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                           child: Text('ضيف أكل من المطاعم — الطلب بيتبعت للسيرفر',
                               style: t(12, color: AppColors.muted))),
                       const SizedBox(height: 18),
-                      Text('طلباتي', style: t(14, weight: FontWeight.w800, color: AppColors.navy)),
+                      Text('طلباتي', style: t(14, weight: FontWeight.w800, color: AppColors.heading)),
                       const SizedBox(height: 8),
                       if (_orders == null)
                         const Center(child: CircularProgressIndicator())
@@ -730,7 +730,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                       width: double.infinity,
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
-                        color: AppColors.navy,
+                        color: AppColors.heading,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
@@ -847,7 +847,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                                   label: Text('اتصال',
                                       style: t(14,
                                           weight: FontWeight.w800,
-                                          color: AppColors.navy)),
+                                          color: AppColors.heading)),
                                   style: FilledButton.styleFrom(
                                     shape: RoundedRectangleBorder(
                                         borderRadius:
@@ -879,7 +879,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('بندوّر على مندوب', style: t(15, weight: FontWeight.w800, color: AppColors.navy)),
+                              Text('بندوّر على مندوب', style: t(15, weight: FontWeight.w800, color: AppColors.heading)),
                               Text('طلبك وصل للمناديب اللي حواليك — أول مندوب يقبل هيظهر هنا باسمه ورقمه.',
                                   style: caption),
                             ]),
@@ -889,7 +889,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                     ),
                   _fareCard(o),
                   const SizedBox(height: 10),
-                  Text('المحطات', style: t(14, weight: FontWeight.w800, color: AppColors.navy)),
+                  Text('المحطات', style: t(14, weight: FontWeight.w800, color: AppColors.heading)),
                   const SizedBox(height: 6),
                   ...o.stops.map((s) {
                     final st = _stopStatus(s.stopStatus);

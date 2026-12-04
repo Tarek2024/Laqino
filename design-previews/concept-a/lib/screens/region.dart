@@ -382,7 +382,7 @@ class _RegionScreenState extends State<RegionScreen> {
         const SizedBox(height: 16),
         Center(
           child: Text('حدد موقعي',
-              style: t(20, weight: FontWeight.w800, color: AppColors.navy)),
+              style: t(20, weight: FontWeight.w800, color: AppColors.heading)),
         ),
         const SizedBox(height: 6),
         Center(
@@ -600,7 +600,7 @@ class _RegionScreenState extends State<RegionScreen> {
                 const SizedBox(height: 4),
                 Text(r.name,
                     style: t(20,
-                        weight: FontWeight.w900, color: AppColors.navy)),
+                        weight: FontWeight.w900, color: AppColors.heading)),
                 Text(r.path, style: caption),
               ],
             ),
@@ -645,7 +645,7 @@ class _RegionScreenState extends State<RegionScreen> {
           children: [
             IconButton(
               icon: const Icon(Icons.arrow_back_outlined, size: 20),
-              color: AppColors.navy,
+              color: AppColors.heading,
               style: IconButton.styleFrom(
                 backgroundColor: AppColors.card,
                 shape: RoundedRectangleBorder(

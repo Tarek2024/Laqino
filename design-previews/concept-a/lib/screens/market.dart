@@ -451,8 +451,8 @@ class _MarketTabState extends State<MarketTab> {
         Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 52, 16, 20),
-          decoration: const BoxDecoration(
-            color: AppColors.navy,
+          decoration: BoxDecoration(
+            color: AppColors.heading,
             borderRadius: BorderRadius.only(
               bottomLeft: Radius.circular(24),
               bottomRight: Radius.circular(24),
@@ -1086,7 +1086,7 @@ class ProductPage extends StatelessWidget {
                             width: 52,
                             height: 52,
                             decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.line)),
-                            child: const Icon(Icons.share_outlined, color: AppColors.navy),
+                            child: Icon(Icons.share_outlined, color: AppColors.heading),
                           ),
                         ),
                       ),

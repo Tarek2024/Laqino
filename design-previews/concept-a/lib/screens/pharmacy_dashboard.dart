@@ -660,7 +660,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   ),
                   Text('${item.count}',
                       style: t(16,
-                          weight: FontWeight.w900, color: AppColors.navy)),
+                          weight: FontWeight.w900, color: AppColors.heading)),
                   IconButton(
                     icon: const Icon(Icons.add_circle_outline,
                         color: AppColors.green),

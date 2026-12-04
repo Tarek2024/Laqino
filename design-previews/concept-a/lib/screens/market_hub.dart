@@ -22,7 +22,7 @@ class MarketHubTab extends StatelessWidget {
           backgroundColor: AppColors.bg,
           elevation: 0,
           title: Text(title,
-              style: t(16, weight: FontWeight.w800, color: AppColors.navy)),
+              style: t(16, weight: FontWeight.w800, color: AppColors.heading)),
         ),
         body: body,
       ),
@@ -54,7 +54,7 @@ class MarketHubTab extends StatelessWidget {
               border: Border.all(color: AppColors.line),
               boxShadow: [
                 BoxShadow(
-                    color: AppColors.navy.withValues(alpha: .06),
+                    color: AppColors.heading.withValues(alpha: .06),
                     blurRadius: 16,
                     offset: const Offset(0, 6)),
               ],

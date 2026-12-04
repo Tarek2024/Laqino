@@ -80,8 +80,8 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(16, 48, 16, 18),
-            decoration: const BoxDecoration(
-              color: AppColors.navy,
+            decoration: BoxDecoration(
+              color: AppColors.heading,
               borderRadius: BorderRadius.only(
                 bottomLeft: Radius.circular(24),
                 bottomRight: Radius.circular(24),
@@ -107,8 +107,8 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                     color: AppColors.cream,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(Icons.local_pharmacy_outlined,
-                      color: AppColors.navy, size: 28),
+                  child: Icon(Icons.local_pharmacy_outlined,
+                      color: AppColors.heading, size: 28),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

@@ -159,7 +159,7 @@ class _HomeTabState extends State<HomeTab> {
         (key: 'market', icon: Icons.storefront_outlined, color: AppColors.navy2, name: 'السوق',
          go: () => widget.onGoToTab(_tabMarket)),
       if (_sectionVisible('dlv'))
-        (key: 'dlv', icon: Icons.delivery_dining_outlined, color: AppColors.navy, name: 'اطلب دليفري',
+        (key: 'dlv', icon: Icons.delivery_dining_outlined, color: AppColors.heading, name: 'اطلب دليفري',
          go: () => _push(DeliveryPage(regionName: live.regionCenterName))),
       if (live.communityEnabled)
         (key: 'circle', icon: Icons.groups_outlined, color: AppColors.navy3, name: 'الدايرة',
@@ -579,7 +579,7 @@ class _HomeTabState extends State<HomeTab> {
                           Text(live.regionDisplay,
                               style: t(13,
                                   weight: FontWeight.w700,
-                                  color: AppColors.navy)),
+                                  color: AppColors.heading)),
                         ],
                       ),
                     ),
@@ -624,7 +624,7 @@ class _HomeTabState extends State<HomeTab> {
                   Text(
                       trArgs('أهلاً بك، {0}', [live.active ? (live.userName ?? '') : 'محمد']),
                       style: t(20,
-                          weight: FontWeight.w800, color: AppColors.navy)),
+                          weight: FontWeight.w800, color: AppColors.heading)),
                   Text('اطلب اللي نفسك فيه من مكان واحد',
                       style: t(13, color: AppColors.muted)),
                 ],
@@ -654,7 +654,7 @@ class _HomeTabState extends State<HomeTab> {
                   border: Border.all(color: AppColors.line),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.navy.withValues(alpha: 0.06),
+                      color: AppColors.heading.withValues(alpha: 0.06),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -670,8 +670,8 @@ class _HomeTabState extends State<HomeTab> {
                           style: t(14, color: AppColors.muted)),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.tune_outlined,
-                          color: AppColors.navy, size: 22),
+                      icon: Icon(Icons.tune_outlined,
+                          color: AppColors.heading, size: 22),
                       onPressed: _openFilterSheet,
                       tooltip: 'فلترة',
                     ),
@@ -797,7 +797,7 @@ class _HomeTabState extends State<HomeTab> {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              Center(child: Icon(icon, color: AppColors.navy, size: 20)),
+              Center(child: Icon(icon, color: AppColors.heading, size: 20)),
               if (dot)
                 Positioned(
                   top: 9,

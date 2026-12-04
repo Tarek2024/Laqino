@@ -51,8 +51,8 @@ class PageHeader extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 48, 16, 18),
-      decoration: const BoxDecoration(
-        color: AppColors.navy,
+      decoration: BoxDecoration(
+        color: AppColors.heading,
         borderRadius: BorderRadius.only(
           bottomLeft: Radius.circular(24),
           bottomRight: Radius.circular(24),

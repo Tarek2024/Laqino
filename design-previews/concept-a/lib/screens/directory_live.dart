@@ -185,7 +185,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                      color: AppColors.navy.withValues(alpha: 0.10),
+                      color: AppColors.heading.withValues(alpha: 0.10),
                       blurRadius: 16,
                       offset: const Offset(0, 6)),
                 ],

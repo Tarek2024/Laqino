@@ -183,7 +183,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
         children: [
           Row(
             children: [
-              Icon(icon, color: AppColors.navy, size: 26),
+              Icon(icon, color: AppColors.heading, size: 26),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -425,8 +425,8 @@ class _RegionSheetState extends State<_RegionSheet> {
               children: [
                 if (_trail.isNotEmpty)
                   IconButton(
-                    icon: const Icon(Icons.arrow_forward_ios,
-                        size: 18, color: AppColors.navy),
+                    icon: Icon(Icons.arrow_forward_ios,
+                        size: 18, color: AppColors.heading),
                     onPressed: () {
                       setState(() =>
                           _trail = _trail.sublist(0, _trail.length - 1));
@@ -571,7 +571,7 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
           hintText: hint,
           counterText: '',
           prefixIcon:
-              icon != null ? Icon(icon, color: AppColors.navy) : null,
+              icon != null ? Icon(icon, color: AppColors.heading) : null,
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(
@@ -583,7 +583,7 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
           focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide:
-                  const BorderSide(color: AppColors.navy, width: 1.5)),
+                  BorderSide(color: AppColors.heading, width: 1.5)),
         ),
       ),
     );
@@ -645,14 +645,14 @@ class _CourierApplyPageState extends State<CourierApplyPage>
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined,
-                  color: AppColors.navy),
+              leading: Icon(Icons.photo_library_outlined,
+                  color: AppColors.heading),
               title: Text('من المعرض', style: t(14, weight: FontWeight.w700)),
               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_camera_outlined,
-                  color: AppColors.navy),
+              leading: Icon(Icons.photo_camera_outlined,
+                  color: AppColors.heading),
               title:
                   Text('بالكاميرا', style: t(14, weight: FontWeight.w700)),
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
@@ -797,8 +797,8 @@ class _CourierApplyPageState extends State<CourierApplyPage>
                     setState(() => _vehicleType = v ?? 'motorcycle'),
                 decoration: InputDecoration(
                   labelText: 'نوع المركبة',
-                  prefixIcon: const Icon(Icons.two_wheeler_outlined,
-                      color: AppColors.navy),
+                  prefixIcon: Icon(Icons.two_wheeler_outlined,
+                      color: AppColors.heading),
                   filled: true,
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
@@ -984,8 +984,8 @@ class _ShopApplyPageState extends State<ShopApplyPage> with _ApplyFormState {
                 onChanged: (v) => setState(() => _typeId = v),
                 decoration: InputDecoration(
                   labelText: 'نوع المحل',
-                  prefixIcon: const Icon(Icons.category_outlined,
-                      color: AppColors.navy),
+                  prefixIcon: Icon(Icons.category_outlined,
+                      color: AppColors.heading),
                   filled: true,
                   fillColor: Colors.white,
                   border: OutlineInputBorder(

@@ -107,8 +107,8 @@ class _ProfileTabState extends State<ProfileTab> {
         Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 56, 16, 24),
-          decoration: const BoxDecoration(
-            color: AppColors.navy,
+          decoration: BoxDecoration(
+            color: AppColors.heading,
             borderRadius: BorderRadius.only(
               bottomLeft: Radius.circular(24),
               bottomRight: Radius.circular(24),

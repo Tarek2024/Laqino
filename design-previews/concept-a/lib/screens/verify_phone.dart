@@ -90,7 +90,7 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
           elevation: 0,
           foregroundColor: AppColors.navy,
           title: Text('تأكيد رقم الهاتف',
-              style: t(17, weight: FontWeight.w800, color: AppColors.navy))),
+              style: t(17, weight: FontWeight.w800, color: AppColors.heading))),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: r == null
@@ -126,14 +126,14 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
                           color: AppColors.card,
                           borderRadius: BorderRadius.circular(12),
                           border:
-                              Border.all(color: AppColors.navy, width: 1.5)),
+                              Border.all(color: AppColors.heading, width: 1.5)),
                       child: Center(
                         child: Text('${r['code']}',
                             textDirection: TextDirection.ltr,
                             key: const Key('verify-code'),
                             style: t(34,
                                 weight: FontWeight.w900,
-                                color: AppColors.navy)),
+                                color: AppColors.heading)),
                       ),
                     ),
                   ),

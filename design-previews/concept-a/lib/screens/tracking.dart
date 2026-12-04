@@ -21,7 +21,7 @@ class PickupCodeCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.navy,
+        color: AppColors.heading,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -293,7 +293,7 @@ class TrackingPage extends StatelessWidget {
                                 label: Text('اتصال',
                                     style: t(14,
                                         weight: FontWeight.w800,
-                                        color: AppColors.navy)),
+                                        color: AppColors.heading)),
                                 style: FilledButton.styleFrom(
                                   shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(12)),

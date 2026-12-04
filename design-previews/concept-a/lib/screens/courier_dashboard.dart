@@ -874,7 +874,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           children: [
             Text(value,
                 style:
-                    t(20, weight: FontWeight.w900, color: AppColors.navy)),
+                    t(20, weight: FontWeight.w900, color: AppColors.heading)),
             Text(label, style: caption),
           ],
         ),
@@ -1884,7 +1884,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             children: [
               Text('رصيدك', style: titleSm),
               const SizedBox(height: 4),
-              priceText(_balance, size: 24, color: AppColors.navy),
+              priceText(_balance, size: 24, color: AppColors.heading),
               const SizedBox(height: 2),
               Text('الرصيد تجريبي — مفيش شحن حقيقي.', style: caption),
             ],
@@ -2014,7 +2014,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             children: [
               Text('رصيدك', style: titleSm),
               const SizedBox(height: 4),
-              priceText(bal, size: 24, color: AppColors.navy),
+              priceText(bal, size: 24, color: AppColors.heading),
               const SizedBox(height: 2),
               Text(trArgs('متاح: {0} ج{1}', [avail, held > 0 ? trArgs(' • محجوز لطلبات جارية: {0} ج', [held]) : '']),
                   style: caption),

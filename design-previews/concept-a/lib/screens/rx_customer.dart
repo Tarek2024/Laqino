@@ -172,7 +172,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
           backgroundColor: AppColors.cream,
           elevation: 0,
           foregroundColor: AppColors.navy,
-          title: Text('ارفع روشتة', style: t(17, weight: FontWeight.w800, color: AppColors.navy))),
+          title: Text('ارفع روشتة', style: t(17, weight: FontWeight.w800, color: AppColors.heading))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         Row(children: [
           for (final k in const [('rx', 'روشتة'), ('item', 'صورة صنف')])
@@ -521,7 +521,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
           backgroundColor: AppColors.cream,
           elevation: 0,
           foregroundColor: AppColors.navy,
-          title: Text('تفاصيل الطلب', style: t(17, weight: FontWeight.w800, color: AppColors.navy))),
+          title: Text('تفاصيل الطلب', style: t(17, weight: FontWeight.w800, color: AppColors.heading))),
       body: content,
     );
   }
@@ -705,7 +705,7 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
           backgroundColor: AppColors.cream,
           elevation: 0,
           foregroundColor: AppColors.navy,
-          title: Text('${x['pharmacy']}', style: t(17, weight: FontWeight.w800, color: AppColors.navy))),
+          title: Text('${x['pharmacy']}', style: t(17, weight: FontWeight.w800, color: AppColors.heading))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text('${x['scope_label'] ?? 'رد على الروشتة'}', style: caption),
         const SizedBox(height: 8),

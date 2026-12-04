@@ -138,7 +138,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
       ];
     }
     return [
-      Text(trArgs('{0} نتيجة', [r.length]), style: t(13, weight: FontWeight.w800, color: AppColors.navy)),
+      Text(trArgs('{0} نتيجة', [r.length]), style: t(13, weight: FontWeight.w800, color: AppColors.heading)),
       const SizedBox(height: 12),
       for (final x in r) ...[
         AppCard(
@@ -275,7 +275,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                     children: [
                       Text(trArgs('{0} نتيجة', [results.length]),
                           style: t(13,
-                              weight: FontWeight.w800, color: AppColors.navy)),
+                              weight: FontWeight.w800, color: AppColors.heading)),
                       const SizedBox(width: 8),
                       const DemoBadge(),
                     ],

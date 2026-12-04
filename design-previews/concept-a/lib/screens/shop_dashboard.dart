@@ -2116,7 +2116,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                           if (_liveMode)
                             IconButton(
                               icon: const Icon(Icons.tune, size: 20),
-                              color: AppColors.navy,
+                              color: AppColors.heading,
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
                               tooltip: 'خيارات الصنف',

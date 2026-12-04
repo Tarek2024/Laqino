@@ -267,7 +267,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                 TextButton(
                   key: Key('pp_edit_${p['id']}'),
                   onPressed: _busy ? null : () => _productSheet(existing: p),
-                  child: Text('تعديل', style: t(12, weight: FontWeight.w800, color: AppColors.navy)),
+                  child: Text('تعديل', style: t(12, weight: FontWeight.w800, color: AppColors.heading)),
                 ),
                 if ('${p['status']}' == 'approved') ...[
                   TextButton(
@@ -320,7 +320,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                 if (o['can_ready'] == true)
                   TextButton(
                     onPressed: _busy ? null : () => _act(() => live.client.providerProductOrderAct((o['id'] as num).toInt(), 'ready'), 'اتعلم جاهز'),
-                    child: Text('جاهز', style: t(12, weight: FontWeight.w800, color: AppColors.navy)),
+                    child: Text('جاهز', style: t(12, weight: FontWeight.w800, color: AppColors.heading)),
                   ),
                 if (o['can_reject'] == true)
                   TextButton(

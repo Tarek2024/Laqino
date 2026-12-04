@@ -426,7 +426,7 @@ class _RootShellState extends State<RootShell> {
         children: [
           Container(
             constraints: const BoxConstraints(maxWidth: 480),
-            color: AppColors.navy,
+            color: AppColors.heading,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(33),

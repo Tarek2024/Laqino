@@ -182,7 +182,7 @@ class _MembersScreenState extends State<MembersScreen> {
                             style: t(
                               18,
                               weight: FontWeight.w900,
-                              color: AppColors.navy,
+                              color: AppColors.heading,
                             ),
                           ),
                         ),

@@ -620,7 +620,7 @@ class _FareCourierCardState extends State<FareCourierCard> {
               Flexible(
                 child: Text(ratingText,
                     key: const Key('fare_courier_rating'),
-                    style: t(12, weight: FontWeight.w800, color: AppColors.navy)),
+                    style: t(12, weight: FontWeight.w800, color: AppColors.heading)),
               ),
               if (done > 0) ...[
                 const SizedBox(width: 8),

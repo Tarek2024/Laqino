@@ -119,7 +119,7 @@ class _CartPageState extends State<CartPage> {
               },
               child: Text('متابعة التصفح',
                   style:
-                      t(14, weight: FontWeight.w800, color: AppColors.navy)),
+                      t(14, weight: FontWeight.w800, color: AppColors.heading)),
             ),
           ],
         ),

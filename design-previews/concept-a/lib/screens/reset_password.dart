@@ -98,7 +98,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           elevation: 0,
           foregroundColor: AppColors.navy,
           title: Text('استعادة كلمة المرور',
-              style: t(17, weight: FontWeight.w800, color: AppColors.navy))),
+              style: t(17, weight: FontWeight.w800, color: AppColors.heading))),
       body: ListView(padding: const EdgeInsets.all(24), children: [
         Text(
             'الأسهل: اكتب رقمك وكلمة المرور الجديدة واضغط «استعادة عبر واتساب»، وابعت الكود من نفس الرقم. أو تواصل مع الإدارة وستعطيك كودًا من 8 أرقام صالحًا 30 دقيقة.',

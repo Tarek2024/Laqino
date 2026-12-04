@@ -121,13 +121,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   InputDecoration _field(String label,
       {Widget? prefixIcon, Widget? prefix, Widget? suffixIcon}) {
-    const navyBorder = BorderSide(color: AppColors.navy, width: 1.5);
+    final navyBorder = BorderSide(color: AppColors.heading, width: 1.5);
     return InputDecoration(
       labelText: label,
       labelStyle: t(14, weight: FontWeight.w600, color: AppColors.muted),
       floatingLabelBehavior: FloatingLabelBehavior.always,
       floatingLabelStyle:
-          t(14, weight: FontWeight.w700, color: AppColors.navy),
+          t(14, weight: FontWeight.w700, color: AppColors.heading),
       prefixIcon: prefixIcon,
       prefix: prefix,
       suffixIcon: suffixIcon,
@@ -153,15 +153,15 @@ class _LoginScreenState extends State<LoginScreen> {
       textAlign: TextAlign.right,
       style: t(16, weight: FontWeight.w700),
       decoration: _field('رقم الموبايل',
-          prefixIcon: const Icon(Icons.phone_android_outlined,
-              color: AppColors.navy),
+          prefixIcon: Icon(Icons.phone_android_outlined,
+              color: AppColors.heading),
           prefix: Directionality(
             textDirection: TextDirection.ltr,
             child: Padding(
               padding: const EdgeInsets.only(left: 4),
               child: Text('+20',
                   style: t(15,
-                      weight: FontWeight.w700, color: AppColors.navy)),
+                      weight: FontWeight.w700, color: AppColors.heading)),
             ),
           )),
     );
@@ -174,7 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
       style: t(16, weight: FontWeight.w700),
       decoration: _field('كلمة المرور',
           prefixIcon:
-              const Icon(Icons.lock_outlined, color: AppColors.navy),
+              Icon(Icons.lock_outlined, color: AppColors.heading),
           suffixIcon: IconButton(
             icon: Icon(
                 show
@@ -230,7 +230,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 4)),
                     child: Text('نسيت كلمة المرور؟',
                         style: t(13,
-                            weight: FontWeight.w700, color: AppColors.navy)),
+                            weight: FontWeight.w700, color: AppColors.heading)),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -240,8 +240,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   controller: _name,
                   style: t(16, weight: FontWeight.w700),
                   decoration: _field('الاسم الكامل',
-                      prefixIcon: const Icon(Icons.person_outlined,
-                          color: AppColors.navy)),
+                      prefixIcon: Icon(Icons.person_outlined,
+                          color: AppColors.heading)),
                 ),
                 const SizedBox(height: 16),
                 _phoneField(),
@@ -298,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   onPressed: widget.onLogin,
                   child: Text('تصفح كضيف',
                       style: t(14,
-                          weight: FontWeight.w800, color: AppColors.navy)),
+                          weight: FontWeight.w800, color: AppColors.heading)),
                 ),
               ),
               const SizedBox(height: 8),
@@ -314,7 +314,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   },
                   style: OutlinedButton.styleFrom(
                     backgroundColor: AppColors.card,
-                    side: const BorderSide(color: AppColors.navy, width: 1.5),
+                    side: BorderSide(color: AppColors.heading, width: 1.5),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
@@ -355,7 +355,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return Container(
         height: 48,
         decoration: BoxDecoration(
-          color: AppColors.navy,
+          color: AppColors.heading,
           borderRadius: BorderRadius.circular(999),
         ),
         child: child,

@@ -189,7 +189,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppColors.navy,
+                  color: AppColors.heading,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(trArgs('روشتة #{0}', [rx.id]),
@@ -200,7 +200,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
               Expanded(
                 child: Text(_stageLabels[rx.stage] ?? rx.stage,
                     style: t(12,
-                        weight: FontWeight.w800, color: AppColors.navy)),
+                        weight: FontWeight.w800, color: AppColors.heading)),
               ),
               TextButton(
                 key: Key('rx_details_${rx.id}'),
@@ -474,7 +474,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                     side: BorderSide(color: AppColors.line, width: 1.5),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
-                  child: Text('شوف الرد', style: t(11.5, weight: FontWeight.w800, color: AppColors.navy)),
+                  child: Text('شوف الرد', style: t(11.5, weight: FontWeight.w800, color: AppColors.heading)),
                 ),
               ),
             ),
@@ -572,7 +572,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                     child: Row(children: [
                       Expanded(
                           child: Text('ردود على روشتتك',
-                              style: t(16, weight: FontWeight.w800, color: AppColors.navy))),
+                              style: t(16, weight: FontWeight.w800, color: AppColors.heading))),
                       TextButton.icon(
                           key: Key('rx_upload_open'),
                           onPressed: () async {

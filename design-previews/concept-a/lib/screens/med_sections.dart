@@ -87,7 +87,7 @@ class MedTopSections extends StatelessWidget {
               border: Border.all(color: AppColors.line),
               boxShadow: [
                 BoxShadow(
-                    color: AppColors.navy.withValues(alpha: .07),
+                    color: AppColors.heading.withValues(alpha: .07),
                     blurRadius: 20,
                     offset: const Offset(0, 8)),
               ],
@@ -484,7 +484,7 @@ class PharmacyChip extends StatelessWidget {
                                 Text(meta!,
                                     style: t(9.5,
                                         weight: FontWeight.w700,
-                                        color: AppColors.navy)),
+                                        color: AppColors.heading)),
                             ],
                           ),
                         ],
@@ -506,7 +506,7 @@ class AllPharmaciesPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
             title: Text('كل الصيدليات',
-                style: t(16, weight: FontWeight.w800, color: AppColors.navy)),
+                style: t(16, weight: FontWeight.w800, color: AppColors.heading)),
             backgroundColor: AppColors.bg,
             elevation: 0),
         body: items.isEmpty
