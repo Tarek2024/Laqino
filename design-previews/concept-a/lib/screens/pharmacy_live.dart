@@ -3,6 +3,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'my_delivery_orders.dart';
 
 String _errText(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
 
@@ -304,6 +305,24 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
                   : _items.isEmpty
                       ? Center(child: Text('مفيش طلبات من صيدليات لسه', style: caption))
                       : ListView(padding: const EdgeInsets.all(16), children: [
+                          // الصيدلية لما تقبل الطلب بيتحول لطلب توصيل (main) فبيخرج من
+                          // القائمة دي ويظهر في «طلباتي» — اللينك ده يمنع الطلب يضيع
+                          // من قدام العميل بعد القبول.
+                          AppCard(
+                            key: const Key('product_orders_track_hint'),
+                            child: Row(children: [
+                              const Icon(Icons.local_shipping_outlined, size: 20, color: AppColors.orange),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text('الطلب المقبول بيتحول لطلب توصيل — تابعه من «طلباتي».', style: caption)),
+                              TextButton(
+                                key: const Key('product_orders_track_btn'),
+                                onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage())),
+                                child: Text('طلباتي', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+                              ),
+                            ]),
+                          ),
+                          const SizedBox(height: 8),
                           for (final o in _items.whereType<Map>()) ...[
                             AppCard(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
