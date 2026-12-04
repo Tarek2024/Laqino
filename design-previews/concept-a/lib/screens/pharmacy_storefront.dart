@@ -262,8 +262,9 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                                 meta: '${p.price} ج',
                                 onTap: () => _add(p),
                               ),
+                              // زر الإضافة فوق الغلاف (مش فوق السعر) عشان السعر يفضل ظاهر.
                               Positioned(
-                                bottom: 6,
+                                top: 6,
                                 left: 6,
                                 child: Material(
                                   color: AppColors.orange,
