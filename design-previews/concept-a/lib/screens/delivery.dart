@@ -274,9 +274,10 @@ class _DeliveryPageState extends State<DeliveryPage> {
       final useSelected = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text('منطقة التوصيل'),
-          content: Text('الموقع الجغرافي يشير إلى «$gpsName» بينما منطقة التوصيل المختارة هي «$selectedName».\n\n'
-              'دوس «المنطقة المختارة» لاستخدامها (وهيتشال دبوس الـGPS المختلف)، أو «منطقة الـGPS» لاستخدامها.'),
+          title: Text(tr('منطقة التوصيل')),
+          content: Text(
+              '${trArgs('الموقع الجغرافي يشير إلى «{0}» بينما منطقة التوصيل المختارة هي «{1}».', [gpsName, selectedName])}\n\n'
+              '${tr('دوس «المنطقة المختارة» لاستخدامها (وهيتشال دبوس الـGPS المختلف)، أو «منطقة الـGPS» لاستخدامها.')}'),
           actions: [
             TextButton(key: Key('mismatch_gps'), onPressed: () => Navigator.pop(c, false), child: Text('منطقة الـGPS')),
             TextButton(key: Key('mismatch_selected'), onPressed: () => Navigator.pop(c, true), child: const Text('المنطقة المختارة')),
@@ -650,7 +651,7 @@ class _ZoomButtons extends StatelessWidget {
         child: SizedBox(
           width: 36,
           height: 36,
-          child: Icon(icon, size: 20, color: AppColors.navy),
+          child: Icon(icon, size: 20, color: AppColors.heading),
         ),
       ),
     );

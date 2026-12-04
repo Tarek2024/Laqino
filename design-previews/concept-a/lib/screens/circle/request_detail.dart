@@ -277,7 +277,7 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'تم إرسال البلاغ — السبب: $_reportReason.',
+                            trArgs('تم إرسال البلاغ — السبب: {0}.', [_reportReason]),
                             style: titleSm,
                           ),
                         ),

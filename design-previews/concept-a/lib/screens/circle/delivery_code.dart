@@ -100,7 +100,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: AppColors.navy,
+                    color: AppColors.heading,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(
@@ -181,7 +181,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text('للتجربة: الكود الصح $_currentCode.', style: caption),
+                Text(trArgs('للتجربة: الكود الصح {0}.', [_currentCode]), style: caption),
                 const SizedBox(height: 16),
                 OrangeButton(
                   label: 'تأكيد الاستلام',
@@ -195,7 +195,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                     color: AppColors.red,
                     title: 'الكود غلط',
                     text:
-                        'اتأكد من الكود وحاول تاني. محاولات متبقية: $_attemptsLeft.',
+                        trArgs('اتأكد من الكود وحاول تاني. محاولات متبقية: {0}.', [_attemptsLeft]),
                   ),
                 if (_locked)
                   _stateCard(

@@ -262,7 +262,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
               if (d != null && !_search) ...[
                 _summary(d['summary'] as Map),
                 if (d['truncated'] == true) Text(trArgs('تم عرض أحدث {0} أوردر فقط', [(d['summary'] as Map)['total']]), style: caption),
-                Text(trArgs('حد التأخير: {0}', [(d['late_minutes'] ?? 0) != 0 ? '${d['late_minutes']} د (من الاستلام للتسليم)' : 'غير مفعّل']), key: const Key('dd_late'), style: caption),
+                Text(trArgs('حد التأخير: {0}', [(d['late_minutes'] ?? 0) != 0 ? '${d['late_minutes']}${tr(' د (من الاستلام للتسليم)')}' : 'غير مفعّل']), key: const Key('dd_late'), style: caption),
                 _repeat('عملاء متكررون اليوم', d['repeat_today'] as List?),
                 _repeat('عملاء دائمون هذا الشهر', d['regular_month'] as List?),
               ],

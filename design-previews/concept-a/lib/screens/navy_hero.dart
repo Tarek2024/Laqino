@@ -1,3 +1,4 @@
+import '../i18n.dart';
 import '../ui.dart';
 import '../live.dart';
 import '../theme.dart';
@@ -41,7 +42,7 @@ class NavyHero extends StatelessWidget {
         listenable: live,
         builder: (_, __) {
           final name = live.active ? (live.userName ?? '') : 'محمد';
-          final initial = name.isEmpty ? 'ل' : name.characters.first;
+          final initial = name.isEmpty ? (AppSettings.en ? 'M' : 'ل') : name.characters.first;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -99,7 +100,7 @@ class NavyHero extends StatelessWidget {
                               color: AppColors.orange,
                               borderRadius: BorderRadius.circular(99),
                               border:
-                                  Border.all(color: AppColors.navy, width: 1.5),
+                                  Border.all(color: AppColors.heading, width: 1.5),
                             ),
                             alignment: Alignment.center,
                             child: Text(unread > 9 ? '9+' : '$unread',

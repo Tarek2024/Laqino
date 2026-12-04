@@ -47,7 +47,7 @@ String shareMoney(num? v) {
 
 /// نص ورابط المشاركة بالظبط زي main (market.js).
 String shareText(String title, num? price, int id) =>
-    'شوف الإعلان ده على سوق لاقينو:\n$title\n${shareMoney(price)}\nhttps://laqino.tech/share/listing/$id';
+    '${tr('شوف الإعلان ده على سوق لاقينو:')}\n$title\n${shareMoney(price)}\nhttps://laqino.tech/share/listing/$id';
 
 Uri shareUri(String title, num? price, int id) => Uri.parse('https://wa.me/?text=${Uri.encodeComponent(shareText(title, price, id))}');
 

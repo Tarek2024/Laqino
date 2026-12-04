@@ -160,7 +160,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     return _note1(key: const Key('rx_done_box'), [
       Text(rx['offer_state'] == 'open' ? '' : (st != null ? 'تم إرسال ردك لهذا الطلب.' : 'انتهى حجز هذا الطلب.'), style: caption),
       if (st != null) ...[
-        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']} ج' : '']), style: caption),
+        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']} ${tr('ج')}' : '']), style: caption),
         if (rx['my_review'] == 'approved')
           Text('✔ ظهر للعميل', style: caption)
         else if (rx['my_review'] == 'rejected')
@@ -216,7 +216,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
           child: OutlinedButton(key: Key('rx_q_partial_$id'), onPressed: _busy ? null : () => _send('partial'), child: const Text('تم إرسال المتاح وسيتم توفير الناقص'))),
       if (st != null) ...[
         const SizedBox(height: 6),
-        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']} ج' : '']), style: caption),
+        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']} ${tr('ج')}' : '']), style: caption),
         Text(
             rx['my_review'] == 'approved'
                 ? '✔ اعتمدته الإدارة وظهر للعميل'
