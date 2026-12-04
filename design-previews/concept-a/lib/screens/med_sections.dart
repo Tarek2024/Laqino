@@ -242,7 +242,7 @@ class MedTopSections extends StatelessWidget {
               );
             }
             return SizedBox(
-              height: 150,
+              height: 168,
               child: ListView.separated(
                 key: const Key('nearby_strip'),
                 scrollDirection: Axis.horizontal,
@@ -451,12 +451,16 @@ class PharmacyChip extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          // اسم الصيدلية لازم يبان كامل: سطرين بخط 12 بدل سطر
+                          // واحد مقصوص بـ«...» (كان بيفضل نص الاسم في شريط
+                          // «صيدليات قريبة» جوه قسم الصحة).
                           Flexible(
+                            flex: 2,
                             child: Text(name,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
-                                style: t(13, weight: FontWeight.w800)),
+                                style: t(12, weight: FontWeight.w800)),
                           ),
                           if (category != null && category!.isNotEmpty)
                             Flexible(
