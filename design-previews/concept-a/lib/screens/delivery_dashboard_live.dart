@@ -194,7 +194,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
         child: InkWell(
           onTap: () => _toggle(id),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('#$id  ${_st['${x['status']}'] ?? x['status']}${late ? '  ⚠ متأخر' : ''}${fast ? '  سريع جدًا' : ''}${ab > 0 ? '  تخلّى $ab×' : ''}', style: titleSm),
+            Text('#$id  ${tr(_st['${x['status']}'] ?? '${x['status']}')}${late ? '  ${tr('⚠ متأخر')}' : ''}${fast ? '  ${tr('سريع جدًا')}' : ''}${ab > 0 ? '  ${trArgs('تخلّى {0}×', [ab])}' : ''}', style: titleSm),
             Text([
               _tm(x['created_at'] as num),
               if (x['pd_cust_phone'] != null) '${x['pd_cust_phone']}',
@@ -271,7 +271,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
                   Wrap(spacing: 8, children: [_stat('${d['today']}', 'اليوم'), _stat('${d['month']}', 'هذا الشهر'), _stat('${d['total']}', 'الإجمالي')]),
                   Text(trArgs('العميل {0} — بدون الملغي', [d['phone']]), key: const Key('dd_phone_res'), style: caption),
                 ] else if (((d['couriers'] as List?) ?? const []).isNotEmpty) ...[
-                  Text((d['couriers'] as List).join('، '), style: caption),
+                  Text(joinList(d['couriers'] as List), style: caption),
                   _summary(d['summary'] as Map),
                 ] else
                   Text('لا مندوب بهذا الاسم/الرقم تعامل معك', key: Key('dd_no_courier'), style: caption),

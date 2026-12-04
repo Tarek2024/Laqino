@@ -107,13 +107,13 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
       final initial = widget.name.isEmpty ? '' : widget.name.characters.first;
       return CircleAvatar(
         radius: 34,
-        backgroundColor: AppColors.cream,
+        backgroundColor: AppColors.bg,
         child: Text(initial, style: t(24, weight: FontWeight.w900, color: AppColors.orange)),
       );
     }
     return CircleAvatar(
       radius: 34,
-      backgroundColor: AppColors.cream,
+      backgroundColor: AppColors.bg,
       backgroundImage: NetworkImage(live.client.directoryPhotoUrl(widget.kind, widget.id, url)),
     );
   }

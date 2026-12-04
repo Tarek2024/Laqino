@@ -102,6 +102,9 @@ class _RootShellState extends State<RootShell> {
   bool _loggedIn = false;
   bool _regionGate = false; // a7 — location-first gate after a real login
   int _tab = 0;
+  // التابات اللي اتفتحت مرة: الباقي مبنتبنيهوش، فالتبديل بين اللغة/الوضع
+  // مش بيعيد بناء الخمس تابات مرة واحدة (IndexedStack بيبني كل الأبناء).
+  final Set<int> _visited = {0};
   final CartModel _cart = CartModel.shared;
 
   static const _navItems = [
@@ -127,7 +130,10 @@ class _RootShellState extends State<RootShell> {
       _regionGate = !live.hasRegion;
     }
     final tab = int.tryParse(qp['tab'] ?? '');
-    if (tab != null && tab >= 0 && tab <= 4) _tab = tab;
+    if (tab != null && tab >= 0 && tab <= 4) {
+      _tab = tab;
+      _visited.add(tab);
+    }
     final page = qp['page'];
     if (page != null) {
       if (qp['demo'] == '1') _cart.fillDemoOrder();
@@ -313,7 +319,10 @@ class _RootShellState extends State<RootShell> {
       HomeTab(
           cart: _cart,
           onBell: _openNotifications,
-          onGoToTab: (i) => setState(() => _tab = i),
+          onGoToTab: (i) => setState(() {
+                _tab = i;
+                _visited.add(i);
+              }),
           onUnauthorized: () => setState(() {
             live.signOut();
             _loggedIn = false;
@@ -348,7 +357,10 @@ class _RootShellState extends State<RootShell> {
           color: AppColors.bg,
           child: Stack(
             children: [
-              IndexedStack(index: _tab, children: tabs),
+              IndexedStack(index: _tab, children: [
+                for (var i = 0; i < tabs.length; i++)
+                  _visited.contains(i) ? tabs[i] : const SizedBox.shrink(),
+              ]),
               // Floating cart bar with live count badge (tabs 0-2 only)
               if (_tab <= 3)
                 Positioned(
@@ -426,13 +438,16 @@ class _RootShellState extends State<RootShell> {
         children: [
           Container(
             constraints: const BoxConstraints(maxWidth: 480),
-            color: AppColors.heading,
+            color: AppColors.navy,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(33),
               child: NavigationBar(
                 selectedIndex: _tab,
-                onDestinationSelected: (i) => setState(() => _tab = i),
+                onDestinationSelected: (i) => setState(() {
+                      _tab = i;
+                      _visited.add(i);
+                    }),
                 labelBehavior:
                     NavigationDestinationLabelBehavior.alwaysShow,
                 destinations: _nav

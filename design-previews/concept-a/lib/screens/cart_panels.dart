@@ -33,7 +33,7 @@ String cartOrderLabel(String s) => switch (s) {
 
 String cartItemsSummary(List items) => items
     .whereType<Map>()
-    .map((e) => '${e['qty']}× ${e['name'] ?? 'صنف'}')
+    .map((e) => '${e['qty']}× ${e['name'] ?? tr('صنف')}')
     .join(' + ');
 
 Widget _badge(String label, Color color) => Container(

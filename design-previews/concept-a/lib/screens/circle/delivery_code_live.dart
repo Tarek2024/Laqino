@@ -65,7 +65,7 @@ class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(color: AppColors.heading, borderRadius: BorderRadius.circular(16)),
+                    decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(16)),
                     child: Column(children: [
                       Text('قول الكود ده للجار لما يسلمك الطلب', style: t(13, color: Colors.white70)),
                       const SizedBox(height: 10),

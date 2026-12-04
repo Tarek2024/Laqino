@@ -381,7 +381,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
             ],
           ),
           const SizedBox(height: 6),
-          Text('${r.neighbour} • ${r.category} • ${r.time}',
+          Text('${r.neighbour} • ${tr(r.category)} • ${tr(r.time)}',
               style: t(12, color: AppColors.muted)),
           const SizedBox(height: 8),
           priceText(r.price),

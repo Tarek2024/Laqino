@@ -136,7 +136,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
                   ]),
                   const SizedBox(height: 8),
                   for (final e in ((r['data'] as Map?) ?? const {}).entries)
-                    Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${circleFieldAr[e.key] ?? _labels[e.key] ?? e.key}: ${e.value is Map ? '[صورة]' : e.value}', style: body)),
+                    Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${tr(circleFieldAr[e.key] ?? _labels[e.key] ?? '${e.key}')}: ${e.value is Map ? tr('[صورة]') : e.value}', style: body)),
                   const SizedBox(height: 8),
                   Text('${r['nickname']} • ${r['category']} • ${circleAgo(r['created_at'])}', style: t(12, color: AppColors.muted)),
                   if (r['budget'] != null) ...[const SizedBox(height: 8), priceText((num.tryParse('${r['budget']}') ?? 0).toInt())],

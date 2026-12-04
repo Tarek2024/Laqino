@@ -61,7 +61,7 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
         }
       }
     }
-    return ItemPick(ids, _extra, names.join('، '));
+    return ItemPick(ids, _extra, names.join(sep()));
   }
 
   String _delta(double d) => d == 0 ? '' : (d > 0 ? trArgs('+{0} ج', [d.round()]) : trArgs('{0} ج', [d.round()]));

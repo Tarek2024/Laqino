@@ -132,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
       prefix: prefix,
       suffixIcon: suffixIcon,
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppColors.card,
       contentPadding:
           const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
@@ -189,7 +189,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: AppColors.bg,
       body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 64, 24, 32),
@@ -355,7 +355,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return Container(
         height: 48,
         decoration: BoxDecoration(
-          color: AppColors.heading,
+          color: AppColors.navy,
           borderRadius: BorderRadius.circular(999),
         ),
         child: child,

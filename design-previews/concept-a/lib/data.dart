@@ -853,7 +853,7 @@ class ChatStore extends ChangeNotifier {
     var h = d.hour % 12;
     if (h == 0) h = 12;
     final m = d.minute.toString().padLeft(2, '0');
-    final t = '$h:$m ${d.hour < 12 ? 'ص' : 'م'}';
+    final t = '$h:$m ${tr(d.hour < 12 ? 'ص' : 'م')}';
     if (d.year == n.year && d.month == n.month && d.day == n.day) return t;
     return '${d.day}/${d.month} $t';
   }

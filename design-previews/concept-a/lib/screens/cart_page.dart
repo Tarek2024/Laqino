@@ -191,7 +191,7 @@ class _CartPageState extends State<CartPage> {
   /// Amber alert: a shop apologized mid-journey — its items are out of
   /// the bill, but the agreed delivery fee does not change.
   Widget _rejectionAlert(CartModel cart) {
-    final names = cart.rejectedShops.join('، ');
+    final names = cart.rejectedShops.join(sep());
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Container(

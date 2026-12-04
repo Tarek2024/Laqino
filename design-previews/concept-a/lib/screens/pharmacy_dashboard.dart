@@ -1183,7 +1183,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                       ),
                       child: Text(
                         '${trArgs('ردك: {0}', [_respStatusLabel('$myStatus')])}'
-                        '${q['my_price'] != null ? ' — ${(q['my_price'] as num).round()} ج' : ''}',
+                        '${q['my_price'] != null ? ' — ${(q['my_price'] as num).round()}${moneySuffix()}' : ''}',
                         style: bodyBold,
                       ),
                     ),
@@ -1512,7 +1512,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             Text(trArgs('العميل {0}: اليوم {1} · الشهر {2} · الإجمالي {3} (بدون الملغي)', [f['phone'], f['today'], f['month'], f['total']]),
                 key: const Key('pd_search_summary'), style: caption),
           if (f != null && !_pdFoundByPhone)
-            Text(((f['couriers'] as List?) ?? const []).isEmpty ? 'مفيش مندوب بالاسم/الرقم ده اتعامل معاك' : trArgs('المندوب: {0} — {1} طلب', [(f['couriers'] as List).join('، '), items.length]),
+            Text(((f['couriers'] as List?) ?? const []).isEmpty ? 'مفيش مندوب بالاسم/الرقم ده اتعامل معاك' : trArgs('المندوب: {0} — {1} طلب', [joinList(f['couriers'] as List), items.length]),
                 key: const Key('pd_search_summary'), style: caption),
           for (final x in items.take(20))
             Text('#${(x as Map)['id']} — ${_pdStatusLabel('${x['status']}')} — ${x['dropoff_text'] ?? ''}', style: caption),
@@ -2157,7 +2157,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   hintText: tr('ابحث في السوق'),
                   hintStyle: caption,
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: AppColors.card,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide(color: AppColors.line),

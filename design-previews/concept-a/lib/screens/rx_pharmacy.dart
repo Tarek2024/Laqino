@@ -160,7 +160,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     return _note1(key: const Key('rx_done_box'), [
       Text(rx['offer_state'] == 'open' ? '' : (st != null ? 'تم إرسال ردك لهذا الطلب.' : 'انتهى حجز هذا الطلب.'), style: caption),
       if (st != null) ...[
-        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']} ${tr('ج')}' : '']), style: caption),
+        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']}${moneySuffix()}' : '']), style: caption),
         if (rx['my_review'] == 'approved')
           Text('✔ ظهر للعميل', style: caption)
         else if (rx['my_review'] == 'rejected')
@@ -177,7 +177,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
           req.isNotEmpty
-              ? trArgs('مطلوب استكمال الأصناف الناقصة فقط: {0}', [req.map((i) => '${(i as Map)['name']} ×${i['qty']}').join('، ')])
+              ? trArgs('مطلوب استكمال الأصناف الناقصة فقط: {0}', [req.map((i) => '${(i as Map)['name']} ×${i['qty']}').join(sep())])
               : 'اكتب الأصناف المتوفرة عندك فقط مع سعر كل صنف. عدد الأصناف هو مقياس أفضل رد لو الروشتة لم تكتمل.',
           style: caption),
       for (var i = 0; i < _rows.length; i++)

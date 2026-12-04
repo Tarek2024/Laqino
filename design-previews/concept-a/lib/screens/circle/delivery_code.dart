@@ -100,7 +100,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: AppColors.heading,
+                    color: AppColors.navy,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(
@@ -165,7 +165,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                     hintStyle: t(14, color: AppColors.muted),
                     counterText: '',
                     filled: true,
-                    fillColor: Colors.white,
+                    fillColor: AppColors.card,
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:

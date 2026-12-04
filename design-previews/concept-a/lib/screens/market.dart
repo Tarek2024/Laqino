@@ -452,7 +452,7 @@ class _MarketTabState extends State<MarketTab> {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 52, 16, 20),
           decoration: BoxDecoration(
-            color: AppColors.heading,
+            color: AppColors.navy,
             borderRadius: BorderRadius.only(
               bottomLeft: Radius.circular(24),
               bottomRight: Radius.circular(24),

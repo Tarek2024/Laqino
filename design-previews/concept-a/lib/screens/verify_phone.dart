@@ -84,9 +84,9 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
   Widget build(BuildContext context) {
     final r = _r;
     return Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-          backgroundColor: AppColors.cream,
+          backgroundColor: AppColors.bg,
           elevation: 0,
           foregroundColor: AppColors.navy,
           title: Text('تأكيد رقم الهاتف',

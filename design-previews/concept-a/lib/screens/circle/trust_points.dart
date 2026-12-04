@@ -212,7 +212,7 @@ class _TrustPointsScreenState extends State<TrustPointsScreen> {
                             children: [
                               Text(
                                 row.$1 +
-                                    (isCurrent ? ' • لقبك الحالي' : ''),
+                                    (isCurrent ? ' • ${tr('لقبك الحالي')}' : ''),
                                 style: titleSm,
                               ),
                               const SizedBox(height: 2),

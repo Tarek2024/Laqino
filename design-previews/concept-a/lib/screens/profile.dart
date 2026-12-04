@@ -108,7 +108,7 @@ class _ProfileTabState extends State<ProfileTab> {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 56, 16, 24),
           decoration: BoxDecoration(
-            color: AppColors.heading,
+            color: AppColors.navy,
             borderRadius: BorderRadius.only(
               bottomLeft: Radius.circular(24),
               bottomRight: Radius.circular(24),
@@ -158,8 +158,8 @@ class _ProfileTabState extends State<ProfileTab> {
                         ),
                         Text(
                             live.active
-                                ? '${live.userPhone ?? ''} • ${_roleLabels[live.userRole] ?? 'مستخدم'}'
-                                : '01012345678 • عميل موثّق',
+                                ? '${live.userPhone ?? ''} • ${tr(_roleLabels[live.userRole] ?? 'مستخدم')}'
+                                : '01012345678 • ${tr('عميل موثّق')}',
                             style: t(12,
                                 weight: FontWeight.w600,
                                 color: Colors.white70)),

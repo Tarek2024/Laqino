@@ -84,17 +84,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   InputDecoration _d(String l) => InputDecoration(
-      labelText: l,
+      labelText: tr(l),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppColors.card,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-          backgroundColor: AppColors.cream,
+          backgroundColor: AppColors.bg,
           elevation: 0,
           foregroundColor: AppColors.navy,
           title: Text('استعادة كلمة المرور',

@@ -167,9 +167,9 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
     final n = _files.length;
     final isItem = _kind == 'item';
     return Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-          backgroundColor: AppColors.cream,
+          backgroundColor: AppColors.bg,
           elevation: 0,
           foregroundColor: AppColors.navy,
           title: Text('ارفع روشتة', style: t(17, weight: FontWeight.w800, color: AppColors.heading))),
@@ -221,7 +221,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
           decoration: InputDecoration(
               hintText: tr('ملاحظة اختيارية للصيدلية'),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: AppColors.card,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
         ),
         const SizedBox(height: 12),
@@ -373,7 +373,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
   String _partialLine(List l) => [
         for (final i in l)
           '${(i as Map)['name']} ×${i['qty']}${i['unit_price'] != null ? ' = ${rxMoney((i['qty'] as num) * (i['unit_price'] as num))} ج' : ''}'
-      ].join('، ');
+      ].join(sep());
 
   Widget _searchBox(Map q, int id) {
     final st = q['search_state'];
@@ -430,7 +430,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
         child: ListView(padding: const EdgeInsets.all(16), children: [
           if (_msg.isNotEmpty) _card([Text(_msg, key: const Key('rx_msg'), style: bodyBold)], color: AppColors.greenSoft),
           _card([
-            Text('${rx.kind == 'item' ? 'صورة صنف #' : 'روشتة #'}${rx.id}', style: titleSm),
+            Text('${tr(rx.kind == 'item' ? 'صورة صنف #' : 'روشتة #')}${rx.id}', style: titleSm),
             Text(rxStageLabels[rx.stage] ?? 'قيد مراجعة الإدارة', key: const Key('rx_stage'), style: bodyBold),
             if (rx.imageIds.length > 1) Text(trArgs('({0} صور)', [rx.imageIds.length]), style: caption),
             if (pharmacies.isNotEmpty)
@@ -442,7 +442,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
             for (final o in rx.offers)
               _card([
                 Text(o.pharmacy, style: bodyBold),
-                Text('${o.status == 'available' ? 'متوفر' : o.status == 'needs_confirmation' ? 'يحتاج تأكيد' : 'غير متوفر'}${o.price != null ? ' — ${rxMoney(o.price)} ج' : ''}', style: caption),
+                Text('${tr(o.status == 'available' ? 'متوفر' : o.status == 'needs_confirmation' ? 'يحتاج تأكيد' : 'غير متوفر')}${o.price != null ? ' — ${rxMoney(o.price)}${moneySuffix()}' : ''}', style: caption),
               ])
           else ...[
             if (quotes.isEmpty)
@@ -469,7 +469,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
                     child: _card([
                       if (best != null && x['provider_id'] == best) Text('★ الأكمل', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
                       Row(children: [Expanded(child: Text('${x['pharmacy']}', style: bodyBold)), _badge(x)]),
-                      Text('${rxMoney(x['price'])}${x['price'] != null ? ' ج' : ''}', style: titleSm),
+                      Text('${rxMoney(x['price'])}${x['price'] != null ? moneySuffix() : ''}', style: titleSm),
                       Text('${x['scope_label'] ?? 'رد على الروشتة'}', style: caption),
                       if (x['delivery_order_id'] != null) Text(trArgs('تم طلب التوصيل (طلب #{0})', [x['delivery_order_id']]), style: caption),
                       if (x['partial'] == true && x['complete'] != true) ...[
@@ -516,9 +516,9 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
       );
     }
     return Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-          backgroundColor: AppColors.cream,
+          backgroundColor: AppColors.bg,
           elevation: 0,
           foregroundColor: AppColors.navy,
           title: Text('تفاصيل الطلب', style: t(17, weight: FontWeight.w800, color: AppColors.heading))),
@@ -700,9 +700,9 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
     final complete = x['complete'] == true, partial = x['partial'] == true, fresh = x['fresh'] == true;
     final pid = _pid;
     return Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-          backgroundColor: AppColors.cream,
+          backgroundColor: AppColors.bg,
           elevation: 0,
           foregroundColor: AppColors.navy,
           title: Text('${x['pharmacy']}', style: t(17, weight: FontWeight.w800, color: AppColors.heading))),
@@ -732,7 +732,7 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
         const Divider(),
         Row(children: [
           Expanded(child: Text('الإجمالي', style: bodyBold)),
-          Text('${rxMoney(x['price'])}${x['price'] != null ? ' ج' : ''}', key: const Key('rx_quote_total'), style: titleSm),
+          Text('${rxMoney(x['price'])}${x['price'] != null ? moneySuffix() : ''}', key: const Key('rx_quote_total'), style: titleSm),
         ]),
         if ('${x['note'] ?? ''}'.isNotEmpty) ...[
           const SizedBox(height: 8),

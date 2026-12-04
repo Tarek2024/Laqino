@@ -52,7 +52,7 @@ class PageHeader extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 48, 16, 18),
       decoration: BoxDecoration(
-        color: AppColors.heading,
+        color: AppColors.navy,
         borderRadius: BorderRadius.only(
           bottomLeft: Radius.circular(24),
           bottomRight: Radius.circular(24),

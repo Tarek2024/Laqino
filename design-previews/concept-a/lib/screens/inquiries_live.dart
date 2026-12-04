@@ -84,11 +84,11 @@ class _MedicineInquiriesPageState extends State<MedicineInquiriesPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: Text('${m['medicine_name']}', style: titleSm)),
-                  Text('${const {'open': 'مفتوح', 'cancelled': 'اتلغى', 'expired': 'انتهى', 'closed': 'اتقفل'}[m['status']] ?? m['status']}', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+                  Text(tr('${const {'open': 'مفتوح', 'cancelled': 'اتلغى', 'expired': 'انتهى', 'closed': 'اتقفل'}[m['status']] ?? m['status']}'), style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
                 ]),
                 if (((m['responses'] as List?) ?? []).isEmpty && m['status'] == 'open') Text('مستني ردود الصيدليات', style: caption),
                 for (final r in ((m['responses'] as List?) ?? []).whereType<Map>())
-                  Text('${r['pharmacy']}: ${r['status'] == 'available' ? 'متاح' : (r['status'] == 'unavailable' ? 'مش متاح' : r['status'])}${r['price'] != null ? ' • ${r['price']} ج' : ''}', style: body),
+                  Text('${r['pharmacy']}: ${tr(r['status'] == 'available' ? 'متاح' : (r['status'] == 'unavailable' ? 'مش متاح' : '${r['status']}'))}${r['price'] != null ? ' • ${r['price']}${moneySuffix()}' : ''}', style: body),
                 if (m['status'] == 'open') TextButton(onPressed: () => _cancel(m['id'] as int), child: const Text('إلغاء')),
               ]),
             ),

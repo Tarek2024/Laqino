@@ -207,7 +207,7 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
         hintText: tr(hint),
         hintStyle: t(14, color: AppColors.muted),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AppColors.card,
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide(color: AppColors.line)),

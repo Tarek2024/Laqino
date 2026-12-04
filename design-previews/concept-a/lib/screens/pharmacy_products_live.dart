@@ -260,7 +260,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                 Text(trArgs('{0} ج', [((p['price'] as num?) ?? 0).round()]), style: caption),
               ]),
               const SizedBox(height: 2),
-              Text('${_st['${p['status']}'] ?? p['status']} • ${p['category'] ?? ''}${(p['available'] == 0 || p['available'] == false) ? ' • غير متوفر' : ''}', style: caption),
+              Text('${tr(_st['${p['status']}'] ?? '${p['status']}')} • ${p['category'] ?? ''}${(p['available'] == 0 || p['available'] == false) ? ' • ${tr('غير متوفر')}' : ''}', style: caption),
               if ('${p['reject_reason'] ?? ''}'.isNotEmpty) Text(trArgs('سبب الرفض: {0}', [p['reject_reason']]), style: caption),
               const SizedBox(height: 6),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [

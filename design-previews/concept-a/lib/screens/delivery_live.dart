@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart' hide Path;
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:convert' as convert;
 import 'package:laqino_api/laqino_api.dart' as api;
+import '../i18n.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -176,7 +177,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 1),
               child: Row(children: [
-                Expanded(child: Text('${it['qty']}× ${it['name']}${it['price'] != null ? ' (${money((it['price'] as num))} ج للواحد)' : ''}', style: body)),
+                Expanded(child: Text('${it['qty']}× ${it['name']}${it['price'] != null ? trArgs(' ({0}{1} للواحد)', [money((it['price'] as num)), moneySuffix()]) : ''}', style: body)),
                 if (it['line_total'] != null) Text(trArgs('{0} ج', [money((it['line_total'] as num))]), style: body),
               ]),
             ),
@@ -253,7 +254,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
             }
             return ListView(controller: sc, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
               Row(children: [
-                CircleAvatar(radius: 26, backgroundColor: AppColors.cream, child: Text('${p['name'] ?? ''}'.isEmpty ? '؟' : '${p['name']}'.trim()[0], style: t(20, weight: FontWeight.w800, color: AppColors.orange))),
+                CircleAvatar(radius: 26, backgroundColor: AppColors.cream, child: Text('${p['name'] ?? ''}'.isEmpty ? (AppSettings.instance.isArabic ? '؟' : '?') : '${p['name']}'.trim()[0], style: t(20, weight: FontWeight.w800, color: AppColors.orange))),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${p['name'] ?? 'المندوب'}', key: const Key('courier_profile_name'), style: titleMd),

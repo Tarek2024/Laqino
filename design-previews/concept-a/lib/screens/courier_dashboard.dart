@@ -637,7 +637,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                           const Icon(Icons.warning_amber_rounded, color: AppColors.orange, size: 22),
                           const SizedBox(width: 10),
                           Expanded(
-                              child: Text(trArgs('مش واصل دلوقتي: {0} — اسحب لتحديث البيانات.', [_dataWarnings.join('، ')]),
+                              child: Text(trArgs('مش واصل دلوقتي: {0} — اسحب لتحديث البيانات.', [joinList(_dataWarnings)]),
                                   style: caption)),
                         ]),
                       ),
@@ -672,7 +672,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                     // kind: delivery | cart — عشان المندوب يعرف التقييم من أنهي نوع طلب.
-                                    '${'★' * (((r as Map)['stars'] as num?)?.toInt() ?? 0)} ${r['comment'] ?? ''}${(r as Map)['kind'] == 'cart' ? ' · سلة' : ''}'.trim(),
+                                    '${'★' * (((r as Map)['stars'] as num?)?.toInt() ?? 0)} ${r['comment'] ?? ''}${(r as Map)['kind'] == 'cart' ? tr(' · سلة') : ''}'.trim(),
                                     style: caption),
                               ),
                           ],

@@ -179,7 +179,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                     hintStyle: t(14, color: AppColors.muted),
                     counterText: '',
                     filled: true,
-                    fillColor: Colors.white,
+                    fillColor: AppColors.card,
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
@@ -211,7 +211,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                     hintText: tr('اختار نِك نيم من حرفين لـ 20 حرف'),
                     hintStyle: t(14, color: AppColors.muted),
                     filled: true,
-                    fillColor: Colors.white,
+                    fillColor: AppColors.card,
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:

@@ -66,6 +66,26 @@ String tr(String ar) {
   return enStrings[ar] ?? ar;
 }
 
+/// فاصل القوائم: «، » في العربي و", " في الإنجليزي.
+String sep() => AppSettings.instance.isArabic ? '، ' : ', ';
+
+/// ضم عناصر قائمة بالفاصل الصح للغة الحالية.
+String joinList(Iterable<Object?> items) => items.join(sep());
+
+/// رسالة خطأ عامة للسيرفر: في الإنجليزي منعرضش نص السيرفر العربي، بنقول رسالة
+/// عامة مترجمة بدل ما العربي يتسرّب لواجهة إنجليزية.
+String apiErrorText(Object e, {String fallback = 'حصل خطأ، جرّب تاني'}) {
+  if (AppSettings.instance.isArabic) {
+    return e is String ? e : '$e';
+  }
+  var code = '';
+  try {
+    final c = (e as dynamic).status;
+    if (c is int && c > 0) code = ' ($c)';
+  } catch (_) {}
+  return '${tr(fallback)}$code';
+}
+
 /// نسخة للاستخدام مع نصوص فيها متغيرات: `trArgs('مرحبا {0}', ['محمد'])`.
 String trArgs(String ar, List<Object?> args) {
   var out = tr(ar);

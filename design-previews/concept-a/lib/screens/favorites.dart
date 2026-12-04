@@ -35,14 +35,9 @@ Future<bool> toggleFavorite(BuildContext context, int listingId) async {
 
 /// السعر زي main (fmtPrice): أرقام عربية بفاصل آلاف + « ج»، أو «بدون سعر».
 String shareMoney(num? v) {
-  if (v == null || v <= 0) return 'بدون سعر';
-  final s = v.round().toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) buf.write('٬');
-    buf.write(String.fromCharCode(0x0660 + int.parse(s[i])));
-  }
-  return trArgs('{0} ج', [buf]);
+  if (v == null || v <= 0) return tr('بدون سعر');
+  // أرقام لاتينية بفواصل آلاف زي باقي التطبيق، والوحدة حسب اللغة.
+  return '${fmtNum(v)}${moneySuffix()}';
 }
 
 /// نص ورابط المشاركة بالظبط زي main (market.js).

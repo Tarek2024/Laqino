@@ -151,7 +151,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 52, 16, 20),
           decoration: BoxDecoration(
-            color: AppColors.heading,
+            color: AppColors.navy,
             borderRadius: BorderRadius.only(
               bottomLeft: Radius.circular(24),
               bottomRight: Radius.circular(24),
@@ -614,11 +614,11 @@ class _RestaurantPageState extends State<RestaurantPage> {
     return Container(
       height: 60,
       decoration: BoxDecoration(
-        color: AppColors.heading,
+        color: AppColors.navy,
         borderRadius: BorderRadius.circular(33),
         boxShadow: [
           BoxShadow(
-            color: AppColors.heading.withValues(alpha: 0.35),
+            color: (AppColors.isDark ? Colors.black : AppColors.navy).withValues(alpha: 0.35),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -676,7 +676,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                       color: AppColors.orange,
                       shape: BoxShape.circle,
                       border:
-                          Border.all(color: AppColors.heading, width: 1.5),
+                          Border.all(color: AppColors.navy, width: 1.5),
                     ),
                     child: Text('$badge',
                         style: t(9,
@@ -824,7 +824,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                         border: Border.all(color: AppColors.line),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.heading.withValues(alpha: 0.25),
+                            color: (AppColors.isDark ? Colors.black : AppColors.navy).withValues(alpha: 0.25),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),

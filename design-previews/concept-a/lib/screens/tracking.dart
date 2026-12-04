@@ -21,7 +21,7 @@ class PickupCodeCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.heading,
+        color: AppColors.navy,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(

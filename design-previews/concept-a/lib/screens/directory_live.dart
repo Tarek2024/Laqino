@@ -144,7 +144,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     final line2 = [
       if ((m['address'] ?? '').toString().isNotEmpty) '${m['address']}',
       if (m['region_name'] != null) '${m['region_name']}',
-    ].join('، ');
+    ].join(sep());
     final pu = '${m['photo_url'] ?? ''}';
     return SizedBox(
         height: gridCardHeight(),

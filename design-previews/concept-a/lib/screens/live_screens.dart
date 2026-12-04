@@ -395,7 +395,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                               Icons.location_on_outlined,
                               color: AppColors.orange),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.card,
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide:
@@ -730,7 +730,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                       width: double.infinity,
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
-                        color: AppColors.heading,
+                        color: AppColors.navy,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(

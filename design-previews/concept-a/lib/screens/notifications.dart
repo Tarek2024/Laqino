@@ -49,13 +49,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   List<_Item> _items = [];
   bool _moreLoading = false;
   bool _hasMore = true;
+  bool _moreError = false;
 
   /// الصفحة الأقدم: before=<أصغر id> (السيرفر بيرجّع الأحدث للأقدم).
   Future<void> _more() async {
     if (_moreLoading || !_hasMore || !live.active) return;
     final ids = _items.map((i) => i.id).whereType<int>();
     if (ids.isEmpty) return;
-    setState(() => _moreLoading = true);
+    setState(() {
+      _moreLoading = true;
+      _moreError = false;
+    });
     try {
       final r = await live.client
           .notifications(limit: 30, before: ids.reduce((a, b) => a < b ? a : b));
@@ -67,7 +71,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         _hasMore = add.length >= 30;
       });
     } catch (_) {
-      if (mounted) setState(() => _hasMore = false);
+      // ما نقفلش الزر من غير ما نقول للمستخدم: نعلّم المحاولة كفاشلة ونخلي الزر يعيد.
+      if (mounted) setState(() => _moreError = true);
     }
     if (mounted) setState(() => _moreLoading = false);
   }
@@ -206,7 +211,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           for (final i in _items)
             i.id == n.id
                 ? _Item(i.id, i.title, i.body, i.time, i.icon, i.color,
-                    tracking: i.tracking, orderId: i.orderId)
+                    tracking: i.tracking,
+                    orderId: i.orderId,
+                    orderKind: i.orderKind,
+                    refType: i.refType,
+                    refId: i.refId)
                 : i
         ];
       });
@@ -226,7 +235,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _items = [
         for (final i in _items)
           _Item(i.id, i.title, i.body, i.time, i.icon, i.color,
-              tracking: i.tracking, orderId: i.orderId)
+              tracking: i.tracking,
+              orderId: i.orderId,
+              orderKind: i.orderKind,
+              refType: i.refType,
+              refId: i.refId)
       ];
     });
     try {
@@ -379,7 +392,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     if (_hasMore && live.active)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                        child: Center(
+                        child: Column(children: [
+                          if (_moreError)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(tr('تعذر تحميل الأقدم — جرّب تاني'),
+                                  key: const Key('notif_more_error'),
+                                  style: t(12, color: AppColors.red)),
+                            ),
+                          Center(
                           child: _moreLoading
                               ? const SizedBox(
                                   width: 22,
@@ -393,6 +414,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           color: AppColors.orange)),
                                 ),
                         ),
+                        ]),
                       ),
                   ],
                 ),

@@ -862,6 +862,8 @@ class AppTheme {
     );
   }
 
-  static ThemeData get light => build(lightPalette);
-  static ThemeData get dark => build(darkPalette);
+  // الثيمات بتتبني مرة واحدة وبتتخزن: بناء ThemeData (ColorScheme.fromSeed)
+  // كان بيتكرر مع كل rebuild للشجرة، يعني ~3ms × 2 مع كل تبديل لغة أو وضع.
+  static final ThemeData light = build(lightPalette);
+  static final ThemeData dark = build(darkPalette);
 }

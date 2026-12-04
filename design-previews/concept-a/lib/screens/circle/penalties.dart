@@ -148,7 +148,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: AppCard(
                     child: Text(
-                      '${const {'open': 'قيد النظر', 'pending': 'قيد النظر', 'accepted': 'اتقبل', 'rejected': 'اترفض'}['${a['status']}'] ?? a['status']}'
+                      '${tr(const {'open': 'قيد النظر', 'pending': 'قيد النظر', 'accepted': 'اتقبل', 'rejected': 'اترفض'}['${a['status']}'] ?? '${a['status']}')}'
                       '${'${a['decision_reason'] ?? ''}'.isNotEmpty ? ' — ${a['decision_reason']}' : ''}'
                       ' — ${circleAgo(a['created_at'])}',
                       style: caption,
@@ -188,7 +188,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text('${p.$2} • ${p.$4}', style: caption),
+                      Text('${p.$2} • ${tr(p.$4)}', style: caption),
                     ],
                   ),
                 ),

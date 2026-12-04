@@ -573,7 +573,7 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
           prefixIcon:
               icon != null ? Icon(icon, color: AppColors.heading) : null,
           filled: true,
-          fillColor: Colors.white,
+          fillColor: AppColors.card,
           border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(color: AppColors.line)),
@@ -800,7 +800,7 @@ class _CourierApplyPageState extends State<CourierApplyPage>
                   prefixIcon: Icon(Icons.two_wheeler_outlined,
                       color: AppColors.heading),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: AppColors.card,
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide(color: AppColors.line)),
@@ -987,7 +987,7 @@ class _ShopApplyPageState extends State<ShopApplyPage> with _ApplyFormState {
                   prefixIcon: Icon(Icons.category_outlined,
                       color: AppColors.heading),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: AppColors.card,
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide(color: AppColors.line)),

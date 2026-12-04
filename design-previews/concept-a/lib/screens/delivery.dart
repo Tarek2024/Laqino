@@ -320,7 +320,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
       hintStyle: t(13, color: AppColors.muted),
       prefixIcon: prefixIcon,
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppColors.card,
       contentPadding:
           const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
