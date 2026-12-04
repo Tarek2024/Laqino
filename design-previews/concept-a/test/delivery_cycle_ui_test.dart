@@ -235,6 +235,15 @@ void main() {
     await unpump(t);
   }, skip: skip);
 
+  testWidgets('طلباتي signed out: asks for login, no demo tracking', (t) async {
+    live.active = false;
+    await t.pumpWidget(wrap(const MyDeliveryOrdersPage()));
+    await t.pump();
+    expect(find.text('سجّل دخولك الأول'), findsOneWidget);
+    expect(find.byKey(const Key('orders_live_badge')), findsNothing);
+    live.active = true;
+  });
+
   testWidgets('REGION_MISMATCH dialog: asks, retries with confirm + pin handling', (t) async {
     final fake = MismatchFake();
     live.client = fake;

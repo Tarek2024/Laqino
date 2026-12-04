@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'my_delivery_orders.dart';
 import '../data.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -12,7 +13,6 @@ import 'join.dart';
 import 'notifications.dart';
 import 'region.dart';
 import 'shop_dashboard.dart';
-import 'tracking.dart';
 
 /// Screen 7 — Profile + notifications.
 class ProfileTab extends StatefulWidget {
@@ -87,6 +87,9 @@ class _ProfileTabState extends State<ProfileTab> {
   void initState() {
     super.initState();
     if (live.active) {
+      // حدّث صلاحيات الحساب (مندوب/صيدلية/محل) كل مرة تفتح «حسابي» —
+      // موافقة الأدمن تظهر فورًا من غير تسجيل خروج ودخول.
+      live.refreshAccount();
       live.loadProfile().then((_) {
         if (mounted) setState(() {});
       }).catchError((_) {});
@@ -183,6 +186,32 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
         ),
         const SizedBox(height: 16),
+        // «طلباتي» — زي main: طلبات الدليفري بتفضل ظاهرة في «حسابي» دايمًا
+        // (الجاري منها يوصّل لشاشة المتابعة الحية في أي وقت).
+        if (live.active) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AppCard(
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const MyDeliveryOrdersPage())),
+              child: Row(children: [
+                Container(
+                  width: 44, height: 44,
+                  decoration: BoxDecoration(color: AppColors.orange.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.local_shipping_outlined, color: AppColors.orange, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('طلباتي', style: titleSm),
+                  const SizedBox(height: 2),
+                  Text('تابع طلبات الدليفري الجارية والسابقة', style: t(12, color: AppColors.muted)),
+                ])),
+                const Icon(Icons.chevron_left, color: AppColors.muted),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         // Notifications: demo cards only in demo mode; live mode shows the
         // header only and «عرض الكل» opens the real list.
         Padding(
@@ -218,7 +247,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   }
                   if (n.$1 == 'دليفري في الطريق') {
                     Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const TrackingPage()));
+                        builder: (_) => const MyDeliveryOrdersPage()));
                   }
                 },
                 child: Row(

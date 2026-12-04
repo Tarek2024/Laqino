@@ -3,7 +3,7 @@ import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
-import 'tracking.dart';
+import 'my_delivery_orders.dart';
 import 'delivery_live.dart';
 
 /// شاشة الإشعارات — «عرض الكل» من البروفايل.
@@ -132,7 +132,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           builder: (_) => DeliveryLiveTrackingPage(orderId: n.orderId!)));
     } else if (!live.active && n.tracking) {
       Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => const TrackingPage()));
+          .push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage()));
     }
     if ((live.active && n.orderId != null) || (!live.active && n.tracking)) {
       _markRead(n);

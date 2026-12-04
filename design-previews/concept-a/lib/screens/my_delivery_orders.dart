@@ -33,6 +33,10 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
   @override
   void initState() {
     super.initState();
+    if (!live.active) {
+      _loading = false;
+      return;
+    }
     _load();
     // زي main: القايمة بتتحدث تلقائيًا كل 4 ثواني طالما الصفحة مفتوحة.
     _timer = Timer.periodic(const Duration(seconds: 4), (_) => _load(silent: true));
@@ -95,7 +99,17 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
                 const SizedBox(height: 8),
                 TonalButton(label: 'حاول تاني', icon: Icons.refresh, onTap: () { setState(() { _loading = true; _err = null; }); _load(); }),
               ],
-              if (!_loading && _err == null && _orders.isEmpty)
+              if (!live.active)
+                AppCard(
+                  child: Column(children: [
+                    const Icon(Icons.lock_outline, size: 40, color: AppColors.muted),
+                    const SizedBox(height: 8),
+                    Text('سجّل دخولك الأول', style: titleSm),
+                    const SizedBox(height: 4),
+                    Text('طلباتك بتظهر هنا بعد تسجيل الدخول.', style: caption, textAlign: TextAlign.center),
+                  ]),
+                ),
+              if (live.active && !_loading && _err == null && _orders.isEmpty)
                 AppCard(
                   child: Column(children: [
                     const Icon(Icons.delivery_dining_outlined, size: 40, color: AppColors.muted),

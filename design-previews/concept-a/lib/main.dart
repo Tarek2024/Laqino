@@ -28,7 +28,7 @@ import 'screens/profile.dart';
 import 'screens/region.dart';
 import 'screens/restaurants.dart';
 import 'screens/shop_dashboard.dart';
-import 'screens/tracking.dart';
+import 'push.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -48,6 +48,7 @@ class LaqinoConceptA extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: Push.navigatorKey,
       title: 'لاقينو',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -109,7 +110,7 @@ class _RootShellState extends State<RootShell> {
     ('الرئيسية', Icons.home_outlined),
     ('المطاعم', Icons.restaurant_outlined),
     ('السوق', Icons.storefront_outlined),
-    ('صحة', Icons.local_pharmacy_outlined),
+    ('الصحة', Icons.health_and_safety_outlined),
     ('حسابي', Icons.person_outlined),
   ];
 
@@ -141,9 +142,6 @@ class _RootShellState extends State<RootShell> {
           case 'product':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => ProductPage(ad: marketAds[0])));
-          case 'tracking':
-            Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const TrackingPage()));
           // a6 deep links (dev only): delivery request screen
           // (?page=delivery&map=canvas forces the canvas map), the
           // drug-availability search (?page=drugsearch&q=بانادول)
@@ -313,7 +311,13 @@ class _RootShellState extends State<RootShell> {
           })),
       RestaurantsTab(cart: _cart),
       MarketTab(cart: _cart),
-      PharmacyTab(cart: _cart),
+      PharmacyTab(
+          cart: _cart,
+          onBell: () => setState(() => _tab = 4),
+          onUnauthorized: () => setState(() {
+                live.signOut();
+                _loggedIn = false;
+              })),
       ProfileTab(onLogout: () => setState(() => _loggedIn = false)),
     ];
 
@@ -336,7 +340,7 @@ class _RootShellState extends State<RootShell> {
             children: [
               IndexedStack(index: _tab, children: tabs),
               // Floating cart bar with live count badge (tabs 0-2 only)
-              if (_tab <= 2)
+              if (_tab <= 3)
                 Positioned(
                   left: 16,
                   right: 16,
@@ -351,14 +355,14 @@ class _RootShellState extends State<RootShell> {
                           onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(
                                   builder: (_) => CartPage(cart: _cart))),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(16),
                           child: Ink(
                             height: 56,
                             padding:
                                 const EdgeInsets.symmetric(horizontal: 16),
                             decoration: BoxDecoration(
                               color: AppColors.orange,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(16),
                               boxShadow: [
                                 BoxShadow(
                                   color: AppColors.orange
