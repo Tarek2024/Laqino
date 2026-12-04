@@ -21,6 +21,7 @@ import 'screens/drug_search.dart';
 import 'screens/home.dart';
 import 'screens/login.dart';
 import 'screens/market.dart';
+import 'screens/market_hub.dart';
 import 'screens/pharmacy.dart';
 import 'screens/pharmacy_dashboard.dart';
 import 'screens/pharmacy_storefront.dart';
@@ -310,7 +311,13 @@ class _RootShellState extends State<RootShell> {
             _loggedIn = false;
           })),
       RestaurantsTab(cart: _cart),
-      MarketTab(cart: _cart),
+      MarketHubTab(
+          cart: _cart,
+          onBell: () => setState(() => _tab = 4),
+          onUnauthorized: () => setState(() {
+                live.signOut();
+                _loggedIn = false;
+              })), // a19: تاب السوق = hub الماركت (مطاعم/متاجر) زي التصميم المعتمد
       PharmacyTab(
           cart: _cart,
           onBell: () => setState(() => _tab = 4),

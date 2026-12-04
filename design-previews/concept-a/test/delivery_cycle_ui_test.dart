@@ -14,6 +14,7 @@ import 'package:concept_a/screens/delivery_live.dart';
 import 'package:concept_a/screens/my_delivery_orders.dart';
 import 'package:concept_a/screens/shop_dashboard.dart';
 import 'package:concept_a/screens/home.dart';
+import 'package:concept_a/screens/market_hub.dart';
 import 'package:concept_a/cart.dart';
 
 Widget wrap(Widget w) => MaterialApp(key: UniqueKey(), theme: ThemeData(fontFamily: 'Cairo'), home: Directionality(textDirection: TextDirection.rtl, child: w));
@@ -339,31 +340,33 @@ void main() {
   }, skip: skip);
 
 
-  testWidgets('الرئيسية: شريط «طلباتي» بيقرأ من طلبات main ويفتح تتبع main', (t) async {
+  testWidgets('الرئيسية: تركيبة a19 المعتمدة (هيرو واحد + الوصول السريع، بلا بانرات ولا شريط طلبات)', (t) async {
     live.client = cust; live.active = true;
-    await t.binding.setSurfaceSize(const Size(430, 2600)); // صفحة الرئيسية طويلة: الشريط تحتاج مساحة مبنية
+    await t.binding.setSurfaceSize(const Size(430, 2400));
     await t.pumpWidget(wrap(HomeTab(cart: CartModel(), onGoToTab: (_) {})));
     await t.pump(const Duration(milliseconds: 1000)); // مؤقّت التحميل في الرئيسية 900ms
     await settle(t);
-    final strip = find.textContaining('طلب توصيل #', skipOffstage: false);
-    if (strip.evaluate().isEmpty) {
-      final texts = t.widgetList<Text>(find.byType(Text, skipOffstage: false)).map((w) => w.data ?? '').where((x) => x.isNotEmpty).take(25).toList();
-      // ignore: avoid_print
-      print('HOME_DEBUG_TEXTS: $texts');
-      // ignore: avoid_print
-      print('HOME_DEBUG_ORDERS: ${(await t.runAsync(() async { try { final r = await cust.deliveryOrders(); return '${r.length} ${r.isEmpty ? '' : r.first}'; } catch (e) { return 'ERR $e'; } }))}');
-      // لو الشريط لسه بره نطاق البناء نمرّر القائمة لحد ما يظهر
-      await t.scrollUntilVisible(find.textContaining('طلب توصيل #').first, 400,
-          scrollable: find.byType(Scrollable).first);
-      await settle(t);
+    // المداخل الكبيرة (تصميم a19)
+    expect(find.text('الوصول السريع', skipOffstage: false), findsOneWidget);
+    for (final label in ['صحة', 'المطاعم', 'السوق', 'التوصيل']) {
+      expect(find.text(label, skipOffstage: false), findsWidgets, reason: 'مدخل $label');
     }
-    expect(strip, findsWidgets); // طلبات main ظاهرة برقمها
+    // الشكل القديم ممنوع: لا شريط طلبات في الرئيسية ولا كارت خطأ
+    expect(find.textContaining('طلب توصيل #', skipOffstage: false), findsNothing);
     expect(find.text('تعذّر تحميل طلباتك — اسحب لتحت عشان تحاول تاني', skipOffstage: false), findsNothing);
-    await expectLater(find.byType(HomeTab), matchesGoldenFile('goldens/s3_home_orders_strip.png'));
-    // الضغط يفتح شاشة تتبع main
-    await t.tap(find.textContaining('طلب توصيل #', skipOffstage: false).first);
+    await expectLater(find.byType(HomeTab), matchesGoldenFile('goldens/s3_home_a19.png'));
+    await unpump(t);
+    await t.binding.setSurfaceSize(null);
+  }, skip: skip);
+
+  testWidgets('تاب السوق: hub الماركت المعتمد (مطاعم/متاجر) مش الشاشة القديمة', (t) async {
+    live.client = cust; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 1200));
+    await t.pumpWidget(wrap(MarketHubTab(cart: CartModel())));
     await settle(t);
-    expect(find.byType(DeliveryLiveTrackingPage), findsOneWidget);
+    expect(find.text('مطاعم', skipOffstage: false), findsWidgets);
+    expect(find.text('متاجر', skipOffstage: false), findsWidgets);
+    await expectLater(find.byType(MarketHubTab), matchesGoldenFile('goldens/s4_market_hub.png'));
     await unpump(t);
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
