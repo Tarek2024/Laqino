@@ -24,6 +24,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
   ];
 
   List<Map> _liveRows = [];
+  List<Map> _appeals = [];
   String? _error;
 
   @override
@@ -35,7 +36,9 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
   Future<void> _load() async {
     try {
       final r = await live.client.circlePenalties();
-      if (mounted) setState(() { _liveRows = r.cast<Map>(); _error = null; });
+      List<Map> ap = const [];
+      try { ap = (await live.client.circleAppeals()).cast<Map>(); } catch (_) {}
+      if (mounted) setState(() { _liveRows = r.cast<Map>(); _appeals = ap; _error = null; });
     } catch (e) {
       if (mounted) setState(() => _error = circleErr(e));
     }
@@ -136,6 +139,24 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
             const SizedBox(height: 12),
             if (live.active && _error != null) Text(_error!, style: t(13, color: AppColors.muted)),
             if (live.active && _rows.isEmpty && _error == null) Text('مفيش عقوبات عليك', key: const Key('circle_no_pen'), style: t(13, color: AppColors.muted)),
+            if (live.active && _appeals.isNotEmpty) ...[
+              Text('تظلماتي', style: titleSm),
+              const SizedBox(height: 6),
+              for (final a in _appeals)
+                Padding(
+                  key: const Key('circle_appeal_row'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AppCard(
+                    child: Text(
+                      '${const {'open': 'قيد النظر', 'pending': 'قيد النظر', 'accepted': 'اتقبل', 'rejected': 'اترفض'}['${a['status']}'] ?? a['status']}'
+                      '${'${a['decision_reason'] ?? ''}'.isNotEmpty ? ' — ${a['decision_reason']}' : ''}'
+                      ' — ${circleAgo(a['created_at'])}',
+                      style: caption,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+            ],
             ..._rows.map(
               (p) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
