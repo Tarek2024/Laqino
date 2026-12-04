@@ -728,6 +728,12 @@ class LaqinoApi {
       _call('POST', '/courier/topups', {'amount': amount, 'transfer_ref': transferRef, if (note != null) 'note': note}).then((r) => r as Map);
   Future<Map> courierStats() => _call('GET', '/courier/stats').then((r) => r as Map);
   Future<List> courierRatings() => _call('GET', '/courier/ratings').then((r) => r as List);
+  /// صورة المندوب الشخصية: file_id من uploadFileBase64 (main: POST /courier/avatar).
+  Future<void> courierSetAvatar(int fileId) => _call('POST', '/courier/avatar', {'file_id': fileId});
+  /// بروفايل المندوب العلني للعميل صاحب الأجرة (main: GET /couriers/<id>/profile) — 404 لغير صاحب الطلب.
+  Future<Map> courierProfile(int userId) => _call('GET', '/couriers/$userId/profile').then((r) => r as Map);
+  /// رابط صورة المندوب (محتاج هيدر Authorization زي Image.network headers).
+  String courierPhotoUrl(int userId) => '$base/api/couriers/$userId/photo';
 
   // ---- provider (pharmacy) dashboard (a8 phase 2). NOTE: the server has
   // NO list endpoint for a provider's own stock rows (only the upsert

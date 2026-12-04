@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter/services.dart';
@@ -75,6 +77,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   List _liveOrders = const [];
   Map? _wallet;
   Map? _stats;
+  List _ratings = const [];
+  int _avatarV = 0; // يكسر كاش الصورة بعد التغيير
   String? _liveNote;
   bool _actionBusy = false;
   int? _liveCurrentId; // active order id in live mode
@@ -157,6 +161,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           final ords = await safe(() => live.client.courierOrders(), const [], 'طلباتك');
           final wal = await safe(() => live.client.courierWallet(), const {}, 'المحفظة');
           final stt = await safe(() => live.client.courierStats(), const {}, 'الإحصائيات');
+          final rts = await safe(() => live.client.courierRatings(), const [], 'التقييمات');
+          _ratings = (rts as List?) ?? const [];
           _status = st;
           _liveAvailable = (av as List?) ?? const [];
           _liveOrders = (ords as List?) ?? const [];
@@ -264,6 +270,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         live.client.courierOrders(),
         live.client.courierWallet(),
         live.client.courierStats(),
+        live.client.courierRatings(),
+        live.client.courierStatus(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -271,6 +279,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         _liveOrders = res[1] as List;
         _wallet = res[2] as Map;
         _stats = res[3] as Map;
+        _ratings = res[4] as List;
+        _status = res[5] as Map;
         _balance = ((_wallet?['balance'] ?? 0) as num).round();
         _liveCurrentId = _pickActiveOrderId();
       });
@@ -350,6 +360,50 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     }
     setState(() => _available = List.of(_demoAvailable));
     showAppSnack(context, 'تم تحديث البيانات — تجريبي');
+  }
+
+  Future<void> _changeAvatar() async {
+    if (!_liveMode) {
+      showAppSnack(context, 'تغيير الصورة — تجريبي');
+      return;
+    }
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1200);
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 4000000) {
+      showAppSnack(context, 'الصورة كبيرة (الحد 4 ميجابايت)');
+      return;
+    }
+    await _runLive(() async {
+      final fid = await live.client.uploadFileBase64(base64Encode(bytes));
+      await live.client.courierSetAvatar(fid);
+      _avatarV++;
+      await _refreshLive();
+      if (mounted) showAppSnack(context, 'تم تغيير صورتك');
+    });
+  }
+
+  Future<void> _releaseOrder(int id) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('التخلي عن الطلب؟'),
+          content: const Text('الطلب هيرجع للبحث عن مندوب تاني، وده بيأثر على نسبة التخلي عندك.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('اتخلى')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _runLive(() async {
+      await live.client.courierReleaseOrder(id);
+      await _refreshLive();
+      if (mounted) showAppSnack(context, 'اتخليت عن الطلب #$id');
+    });
   }
 
   String _ratingLine() {
@@ -554,6 +608,26 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                             _liveMode ? 'الرصيد' : 'أرباح اليوم'),
                       ],
                     ),
+                    if (_liveMode && _ratings.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      AppCard(
+                        key: const Key('courier_ratings_card'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('آخر التقييمات', style: titleSm),
+                            const SizedBox(height: 6),
+                            for (final r in _ratings.take(5))
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                    '${'★' * (((r as Map)['stars'] as num?)?.toInt() ?? 0)} ${r['comment'] ?? ''}'.trim(),
+                                    style: caption),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (!_liveMode) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -603,16 +677,25 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               color: AppColors.orange,
               borderRadius: BorderRadius.circular(28),
             ),
-            child: Center(
-              child: Text(
-                  (_liveMode
-                          ? (live.userName ?? 'م')
-                          : DemoOrder.captainFirstName)
-                      .characters
-                      .first,
-                  style:
-                      t(26, weight: FontWeight.w900, color: Colors.white)),
-            ),
+            clipBehavior: Clip.antiAlias,
+            child: (_liveMode && _status?['has_avatar'] == true && _status?['user_id'] != null)
+                ? Image.network(
+                    '${live.client.courierPhotoUrl((_status!['user_id'] as num).toInt())}?v=$_avatarV',
+                    key: ValueKey('courier_avatar_$_avatarV'),
+                    fit: BoxFit.cover,
+                    headers: {'Authorization': 'Bearer ${live.client.token}'},
+                    errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
+                  )
+                : Center(
+                    child: Text(
+                        (_liveMode
+                                ? (live.userName ?? 'م')
+                                : DemoOrder.captainFirstName)
+                            .characters
+                            .first,
+                        style:
+                            t(26, weight: FontWeight.w900, color: Colors.white)),
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -641,8 +724,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           SizedBox(
             height: 38,
             child: OutlinedButton(
-              onPressed: () =>
-                  showAppSnack(context, 'تغيير الصورة من إعدادات الحساب'),
+              key: const Key('courier_change_avatar'),
+              onPressed: _changeAvatar,
               style: OutlinedButton.styleFrom(
                 side: const BorderSide(color: AppColors.orange),
                 shape: RoundedRectangleBorder(
@@ -1343,6 +1426,15 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         else if (nextTo.containsKey(status))
           Text('هتقدر تحرك الطلب بعد ما العميل يوافق على الأجرة.',
               style: caption),
+        if (status == 'assigned' || status == 'heading_pickup') ...[
+          const SizedBox(height: 10),
+          TextButton.icon(
+            key: const Key('courier_release_btn'),
+            onPressed: () => _releaseOrder(id),
+            icon: const Icon(Icons.undo, size: 18, color: AppColors.muted),
+            label: Text('التخلي عن الطلب', style: t(13, weight: FontWeight.w700, color: AppColors.muted)),
+          ),
+        ],
       ],
     );
   }
