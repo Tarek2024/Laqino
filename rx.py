@@ -494,8 +494,9 @@ def _offer_all(c, rx_id, now, requested_items=None):
         try: c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(NULL,'rx.offer',?,?,?)", (str(rx_id), json.dumps({'provider_ids': fresh, 'requested_items_only': requested_items is not None}), now))
         except Exception: pass
         for pid in fresh:
-            # phase-59 (بند 3): إشعار واحد للصيدلية لكل روشتة؛ إعادة العرض في جولة تانية ما بتكررش الإشعار
-            if c.execute("SELECT 1 FROM notifications WHERE user_id=? AND ref_type='prescription' AND ref_id=? AND kind IN ('provider.prescription','rx.offer')", (pid, rx_id)).fetchone(): continue
+            # phase-59 (بند 3): إشعار واحد للصيدلية في الجولة الواحدة؛ إعادة العرض في جولة جديدة لازم تنبّهها تاني —
+            # المقارنة القديمة على (المستخدم، الروشتة) بلا وقت كانت بتكتم العرض الجديد نهائيًا (لا إشعار ولا push).
+            if c.execute("SELECT 1 FROM notifications WHERE user_id=? AND ref_type='prescription' AND ref_id=? AND kind IN ('provider.prescription','rx.offer') AND created_at>=?", (pid, rx_id, now - 5)).fetchone(): continue
             _notify(c, pid, "rx.offer", "طلب روشتة جديد في منطقتك", "أول صيدلية تقبل الطلب تحصل على حجز مؤقت — روشتة #%d" % rx_id, "pharmacy", rx_id)
     return True
 
