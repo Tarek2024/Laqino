@@ -376,7 +376,7 @@ void main() {
     await settle(t);
     // المداخل الكبيرة (تصميم a19)
     expect(find.text('الوصول السريع', skipOffstage: false), findsOneWidget);
-    for (final label in ['صحة', 'المطاعم', 'السوق', 'التوصيل']) {
+    for (final label in ['صحة', 'المحلات', 'السوق', 'التوصيل']) {
       expect(find.text(label, skipOffstage: false), findsWidgets, reason: 'مدخل $label');
     }
     // الشكل القديم ممنوع: لا شريط طلبات في الرئيسية ولا كارت خطأ
