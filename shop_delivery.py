@@ -86,7 +86,7 @@ def settings(c):
 
 RC_TYPE, RC_VALUE = "restaurant_delivery_commission_type", "restaurant_delivery_commission_value"
 def restaurant_commission(c):
-    """(type, value) of the courier commission for customer orders from restaurant-type shops, or None when not set (then the general commission applies, nothing changes)."""
+    """(type, value) of the courier commission for customer orders from restaurant-type shops, or None when not set (restaurant orders then carry 0 commission)."""
     g = lambda k: (c.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchone() or [None])[0]
     t, v = g(RC_TYPE), g(RC_VALUE)
     if t not in ("fixed", "percent") or v is None: return None
@@ -317,8 +317,7 @@ def handle(h, c, u, method, path, q):
         if c.execute(_H["count_sql"], (u["id"],)).fetchone()[0] >= _H["cust_limit"]: return err(429, "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
         if is_restaurant(c, s["type_id"]):  # restaurant orders: own commission (type+value) when the owner set one; snapshotted on the order below as comm_type/comm_value
-            rc = restaurant_commission(c)
-            if rc: ct, cv = rc
+            ct, cv = restaurant_commission(c) or ("fixed", 0.0)  # owner decision: unset = no commission for restaurants (not the general commission)
         comm = _H["commission_for"](c, 0, ct, cv); now = int(time.time()); code = "%06d" % secrets.randbelow(10 ** 6)  # قرار 6:02: بلا أجرة افتراضية — الثابتة تُحتسب من الآن والنسبية عند اقتراح الأجرة
         vt = str(d.get("vehicle_type") or "motorcycle").strip()
         if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")

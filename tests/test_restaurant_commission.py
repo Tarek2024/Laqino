@@ -49,10 +49,11 @@ def cancel(oid): q("UPDATE delivery_orders SET status='cancelled' WHERE id=?", o
 bad = lambda b: call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0, **b}, at)[0]
 ok("0. unset by default: GET shows None/None", call("GET", "/admin/shop-delivery", None, at)[1].get("restaurant_commission_type") is None)
 ok("0b. validation: bad type 400, percent>100 400, negative 400, non-numeric 400", bad({"restaurant_commission_type": "x", "restaurant_commission_value": 1}) == 400 and bad({"restaurant_commission_type": "percent", "restaurant_commission_value": 101}) == 400 and bad({"restaurant_commission_type": "fixed", "restaurant_commission_value": -1}) == 400 and bad({"restaurant_commission_type": "fixed", "restaurant_commission_value": "abc"}) == 400)
-# 1) unset -> general commission, zero-balance courier can still accept zero-commission orders
+# 1) unset -> restaurants carry 0 (owner decision); zero-balance courier can still accept zero-commission orders
 Z0, z0 = mk(0); o = order(RS, RI)
 ok("1. unset + general 0: order commission 0, zero-balance courier gets it and accepts (nothing changed)", row(o)[3] == 0 and z0 in tg(o) and call("POST", f"/courier/orders/{o}/accept", {}, Z0)[0] == 200); cancel(o)
-gen("fixed", 4); o = order(RS, RI); ok("1b. unset + general fixed 4: restaurant order snapshot = general (4, fixed)", row(o)[3:6] == (4.0, "fixed", 4.0)); cancel(o); gen("fixed", 0)
+gen("fixed", 4); o = order(RS, RI); ok("1b. unset + general fixed 4: restaurant order carries 0 (fixed, 0), NOT the general commission; zero-balance courier can accept", row(o)[3:6] == (0.0, "fixed", 0.0) and call("POST", f"/courier/orders/{o}/accept", {}, mk(0)[0])[0] == 200)
+o_ns = order(OS, OI); ok("1c. non-restaurant shop still gets the general commission (4, fixed)", row(o_ns)[3:6] == (4.0, "fixed", 4.0)); cancel(o_ns); cancel(o); gen("fixed", 0)
 # 2) fixed 5 restaurant
 ok("2. save fixed 5", call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0, "restaurant_commission_type": "fixed", "restaurant_commission_value": 5}, at)[0] == 200)
 C2, c2 = mk(2); C10, c10 = mk(10); o = order(RS, RI)
@@ -64,7 +65,7 @@ ok("2c. snapshot survives later settings change: still commission 5 / fixed 5", 
 ok("2d. courier with 10 accepts (200), hold = 5 (free 5), order commission still 5", call("POST", f"/courier/orders/{o}/accept", {}, C10)[0] == 200 and row(o)[3] == 5.0 and server.wallet_free(server.db(), c10)[1] == 5.0)
 cancel(o); gen("fixed", 0)
 # non-restaurant shop is untouched by the restaurant setting
-o = order(OS, OI); ok("2e. non-restaurant shop order ignores the restaurant commission (general 0)", row(o)[3] == 0 and row(o)[4] == "fixed" and row(o)[5] == 0); cancel(o)
+o = order(OS, OI); gen("fixed", 4); o_g = order(OS, OI); ok("2e. non-restaurant shop ignores the restaurant setting (9 fixed) and uses the general (4)", row(o_g)[3:6] == (4.0, "fixed", 4.0)); cancel(o_g); cancel(o); gen("fixed", 0)
 # 3) percent 10 restaurant: accept not blocked (fare unknown), fare proposal is
 call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0, "restaurant_commission_type": "percent", "restaurant_commission_value": 10}, at)
 C2b, c2b = mk(2); C10b, c10b = mk(10); o = order(RS, RI)
@@ -84,5 +85,5 @@ ok("4b. lowering is accepted (30 -> 20: commission 2)", call("POST", f"/courier/
 ao = [x for x in call("GET", "/admin/orders", None, at)[1] if x["id"] == o][0]
 ok("5. admin orders view carries commission + comm_type/comm_value + origin_type", ao["commission"] == 2.0 and ao["comm_type"] == "percent" and ao["comm_value"] == 10.0 and ao["origin_type"] == "shop_order")
 call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0, "restaurant_commission_type": "", "restaurant_commission_value": ""}, at)
-ok("5b. clearing the setting falls back to the general commission", call("GET", "/admin/shop-delivery", None, at)[1].get("restaurant_commission_type") is None)
+ok("5b. clearing the setting returns to unset (restaurants then carry 0)", call("GET", "/admin/shop-delivery", None, at)[1].get("restaurant_commission_type") is None)
 print("ALL OK")
