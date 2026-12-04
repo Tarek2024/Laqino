@@ -387,18 +387,13 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     super.dispose();
   }
 
-  /// من غير سيرفر: تحميل قصير ثم قوائم فاضية — مفيش داتا تجريبية.
+  /// مفيش سيرفر: الحالة الفاضية بتظهر على طول — مفيش تحميل وهمي ولا داتا مخترعة.
   void _loadDemo() {
+    if (!mounted) return;
     setState(() {
-      _loading = true;
+      _loading = false;
       _loadError = false;
-    });
-    Future.delayed(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _available = <_AvailOrder>[];
-      });
+      _available = <_AvailOrder>[];
     });
   }
 
@@ -737,11 +732,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   )
                 : Center(
                     child: Text(
-                        (_liveMode
-                                ? (live.userName ?? 'م')
-                                : DemoOrder.captainFirstName)
-                            .characters
-                            .first,
+                        (live.userName ?? 'م').characters.first,
                         style:
                             t(26, weight: FontWeight.w900, color: Colors.white)),
                   ),
@@ -751,20 +742,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                    _liveMode
-                        ? (live.userName ?? 'مندوب')
-                        : DemoOrder.captainName,
-                    style: titleSm),
+                Text(live.userName ?? 'مندوب', style: titleSm),
                 const SizedBox(height: 2),
                 // التقييم بالنجوم مسموح للمندوب بس (تقييمه هو).
                 Row(
                   children: [
                     const Icon(Icons.star, color: AppColors.amber, size: 16),
                     const SizedBox(width: 4),
-                    Text(_ratingLine(),
-                        style: t(12,
-                            weight: FontWeight.w700, color: AppColors.ink)),
+                    Expanded(
+                      child: Text(_ratingLine(),
+                          style: t(12,
+                              weight: FontWeight.w700, color: AppColors.ink)),
+                    ),
                   ],
                 ),
               ],
