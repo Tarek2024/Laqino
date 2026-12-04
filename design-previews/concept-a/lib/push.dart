@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'screens/courier_dashboard.dart';
 import 'screens/my_delivery_orders.dart';
+import 'screens/live_screens.dart';
 
 /// إشعارات FCM. آمنة: لو الـ build من غير google-services.json (أو السيرفر
 /// مش مفعّل FCM) التطبيق يكمل عادي من غير إشعارات.
@@ -18,11 +19,20 @@ class Push {
     final kind = '${m.data['kind'] ?? ''}';
     final nav = navigatorKey.currentState;
     if (nav == null) return;
+    // نقطة 4: الإشعار يفتح صفحة الطلب نفسها، مش الرئيسية.
+    // السيرفر بيبعت رقم الطلب في data.oid (إضافة جديدة)؛ لو مش موجود نرجع للقائمة.
+    final oid = int.tryParse('${m.data['oid'] ?? ''}');
     if (kind == 'order') {
       // طلب جديد للمندوب → لوحة المندوب مباشرة
       nav.push(MaterialPageRoute(builder: (_) => const CourierDashboardScreen()));
-    } else if (kind == 'order_update' || kind == 'shop_update' || kind == 'product_update') {
-      // تحديث طلب للعميل (قبول مندوب/تحرك/إلخ) → طلباتي
+    } else if (kind == 'order_update') {
+      if (oid != null && oid > 0) {
+        nav.push(MaterialPageRoute(builder: (_) => LiveTrackingPage(orderId: oid)));
+      } else {
+        nav.push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage()));
+      }
+    } else if (kind == 'shop_update' || kind == 'product_update') {
+      // تحديث طلب منتجات/محل → طلباتي
       nav.push(MaterialPageRoute(builder: (_) => const MyDeliveryOrdersPage()));
     }
   }

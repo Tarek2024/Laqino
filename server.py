@@ -673,7 +673,7 @@ def push_pending(c, uid):
     for o in c.execute("SELECT o.id,o.commission,o.region_id,o.search_started_at,o.created_at FROM delivery_orders o WHERE o.status='searching' AND o.courier_id IS NULL AND o.customer_id!=? AND o.vehicle_type=? AND (CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END)>? AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=o.id AND f.courier_id=? AND f.status IN('rejected','lost'))", (uid, cr["vehicle_type"], now - win, uid)).fetchall():  # المرحلة 64: التوسّع للمجاورة
         if free >= o["commission"] and can_extend(c, cr["region_id"], o, now): n += 1
     return n
-def _push_to_users(c, uids, ttl, native=True, kind="order", target=None):
+def _push_to_users(c, uids, ttl, native=True, kind="order", target=None, oid=None):
     """Web Push and Android FCM are independent best-effort channels; failure in either must not suppress the other."""
     n = 0
     try:
@@ -688,19 +688,22 @@ def _push_to_users(c, uids, ttl, native=True, kind="order", target=None):
         print("web push failed:", e, file=sys.stderr)
     if native:
         try:
-            n += fcm.send(c, uids, ttl, kind, target=target) if target else fcm.send(c, uids, ttl, kind)
+            n += fcm.send(c, uids, ttl, kind, target=target, oid=oid) if target else fcm.send(c, uids, ttl, kind, oid=oid)
         except Exception as e:
             print("native FCM push failed:", e, file=sys.stderr)
     return n
-def _user_event_push(uid, kind, target="/"):
-    """إشعار عام آمن للمستخدم بعد حفظ الحدث؛ لا يحمل بيانات الطلب."""
+def _user_event_push(uid, kind, target="/", oid=None):
+    """إشعار عام آمن للمستخدم بعد حفظ الحدث؛ لا يحمل بيانات الطلب.
+
+    oid اختياري (إضافة فقط): رقم الطلب يروح في data عشان التطبيق يفتح صفحة
+    الطلب نفسها بدل الرئيسية. العنوان/النص ما بيتغيروش."""
     def run():
         try:
             time.sleep(0.25)
             c = db()
             try:
                 if c.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone() or fcm.has_tokens(c, uid):
-                    _push_to_users(c, [uid], 3600, kind=kind, target=target)
+                    _push_to_users(c, [uid], 3600, kind=kind, target=target, oid=oid)
             finally:
                 c.close()
         except Exception as e:
@@ -709,8 +712,8 @@ def _user_event_push(uid, kind, target="/"):
     except Exception: pass
 
 
-def order_update_push(uid):
-    _user_event_push(uid, "order_update", "/")
+def order_update_push(uid, oid=None):
+    _user_event_push(uid, "order_update", "/", oid=oid)
 
 
 def product_customer_push(uid):
@@ -1782,7 +1785,7 @@ class H(BaseHTTPRequestHandler):
                     direct = need_["fare_status"] == "approved" or pk_ or (need_["offer_fee"] is not None and not counter)  # الأجرة محسومة سلفًا (العميل حددها أو طلب استلام) ← قبول مباشر؛ غير كده: المندوب يقترح والعميل يوافق
                     c.execute("UPDATE delivery_orders SET fare_status=? WHERE id=?", ("approved" if direct else "draft", oid))  # draft: المندوب يرى الأجرة المرجعية ويعدّلها ثم يرسلها للعميل
                     if direct: audit(c, u["id"], "order.fare_accepted_offer", str(oid), {"fee": need_["offer_fee"]})
-                    ev(oid, "searching", "assigned"); c.commit(); push_stop_order(oid); order_update_push(need_["customer_id"]); return self.send(200, {"ok": True, "fee": dflt["fee"] if dflt else None, "fare_status": "approved" if direct else "draft"})
+                    ev(oid, "searching", "assigned"); c.commit(); push_stop_order(oid); order_update_push(need_["customer_id"], oid); return self.send(200, {"ok": True, "fee": dflt["fee"] if dflt else None, "fare_status": "approved" if direct else "draft"})
                 except E: c.rollback() if c.in_transaction else None; raise
             m = re.fullmatch(r"/api/courier/orders/(\d+)/reject", path)
             if method == "POST" and m:
@@ -1799,7 +1802,7 @@ class H(BaseHTTPRequestHandler):
                 if throttled(c, key, 5, 900): raise E(429, "محاولات كثيرة، اطلب من العميل التأكيد من تطبيقه")
                 if not o["delivery_code"] or not secrets.compare_digest(str(self.body().get("code", "")).strip(), o["delivery_code"]): note_fail(c, key); raise E(403, "رمز التسليم غير صحيح")
                 if not c.execute("UPDATE delivery_orders SET status='completed',updated_at=? WHERE id=? AND status='awaiting_confirmation'", (int(time.time()), oid)).rowcount: raise E(409, "تم إغلاق الطلب")
-                ev(oid, "awaiting_confirmation", "completed"); charge_commission(c, oid); audit(c, u["id"], "order.otp_complete", str(oid)); c.commit(); order_update_push(o["customer_id"]); return self.send(200, {"status": "completed"})
+                ev(oid, "awaiting_confirmation", "completed"); charge_commission(c, oid); audit(c, u["id"], "order.otp_complete", str(oid)); c.commit(); order_update_push(o["customer_id"], oid); return self.send(200, {"status": "completed"})
             m = re.fullmatch(r"/api/delivery/orders/(\d+)/retry", path)
             if method == "POST" and m:
                 self.need(u); oid = int(m[1]); now = int(time.time())
@@ -1831,7 +1834,7 @@ class H(BaseHTTPRequestHandler):
                     comm = commission_for(c, fee, o["comm_type"], o["comm_value"]); free = wallet_free(c, u["id"])[1]  # free يخصم عمولة هذا الطلب القديمة المحجوزة، فنضيفها قبل المقارنة
                     if free + o["commission"] < comm: raise E(402, "رصيدك غير كافٍ لعمولة هذه الأجرة")
                     if not c.execute("UPDATE delivery_orders SET fee=?,commission=?,fare_status='proposed',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status IN('draft','proposed')", (fee, comm, int(time.time()), oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
-                    audit(c, u["id"], "order.fare_propose", str(oid), {"fee": fee}); c.commit(); order_update_push(o["customer_id"]); return self.send(200, {"fee": fee, "fare_status": "proposed"})
+                    audit(c, u["id"], "order.fare_propose", str(oid), {"fee": fee}); c.commit(); order_update_push(o["customer_id"], oid); return self.send(200, {"fee": fee, "fare_status": "proposed"})
                 except E: c.rollback() if c.in_transaction else None; raise
             m = re.fullmatch(r"/api/courier/orders/(\d+)/(status|release)", path)
             if method == "POST" and m:
@@ -1848,7 +1851,7 @@ class H(BaseHTTPRequestHandler):
                 if not c.execute("UPDATE delivery_orders SET status=?,updated_at=? WHERE id=? AND courier_id=? AND status=?", (to, int(time.time()), oid, u["id"], o["status"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")  # لا نكتب فوق إلغاء/اعتراض حدث بالتوازي
                 ev(oid, o["status"], to)
                 if to in ("awaiting_confirmation", "completed") or (to == "picked_up" and o["origin_type"] in PICKUP_KINDS): charge_commission(c, oid)  # الطلبات العادية تُحصّل عند التأكيد؛ طلب الصيدلية عند الاستلام من الصيدلية (picked_up) — م2: التسليم للعميل بعدها لا يعيد التحصيل (charge_commission idempotent)
-                c.commit(); order_update_push(o["customer_id"]); return self.send(200, {"status": to})
+                c.commit(); order_update_push(o["customer_id"], oid); return self.send(200, {"status": to})
             if method == "POST" and path == "/api/admin/features":
                 self.need(u, "admin"); d = self.body()
                 if "products" in d and not isinstance(d.get("products"), bool): raise E(400, "قيمة غير صالحة")
