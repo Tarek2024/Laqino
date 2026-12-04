@@ -703,7 +703,7 @@ class _MarketTabState extends State<MarketTab> {
                           children: [
                             Expanded(
                               child: Hero(
-                                tag: 'ad-${ad.title}',
+                                tag: 'ad-${ad.listingId ?? ad.title}',
                                 child: FoodPhoto(
                                   asset: ad.photo,
                                   seed: ad.title,
@@ -891,7 +891,7 @@ class ProductPage extends StatelessWidget {
           SizedBox(
             height: 260,
             child: Hero(
-              tag: 'ad-${ad.title}',
+              tag: 'ad-${ad.listingId ?? ad.title}',
               child: FoodPhoto(
                 asset: ad.photo,
                 seed: ad.title,
