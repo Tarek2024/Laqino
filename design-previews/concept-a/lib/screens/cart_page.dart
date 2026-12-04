@@ -380,7 +380,7 @@ class _CartPageState extends State<CartPage> {
           ),
           const SizedBox(height: 6),
           Text(
-              trArgs('الكابتن {0} اقترح أجرة {1} ج للرحلة دي — الأجرة بتتقبل مرة واحدة ومبتتغيرش حتى لو محل اعتذر.', [DemoOrder.captainFirstName, CartModel.suggestedFee]),
+              trArgs('الكابتن اقترح أجرة {0} ج للرحلة دي — الأجرة بتتقبل مرة واحدة ومبتتغيرش حتى لو محل اعتذر.', [CartModel.suggestedFee]),
               style: t(12, color: AppColors.muted)),
           const SizedBox(height: 12),
           Row(
@@ -507,7 +507,7 @@ class _CartPageState extends State<CartPage> {
                 struck: rejected);
           }),
           _sumRowText(
-              trArgs('أجرة التوصيل — الكابتن {0}', [DemoOrder.captainFirstName]),
+              tr('أجرة التوصيل — الكابتن'),
               cart.feeAccepted
                   ? trArgs('{0} ج', [CartModel.suggestedFee])
                   : CartModel.feePendingLabel,
