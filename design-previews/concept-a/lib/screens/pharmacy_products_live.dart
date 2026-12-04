@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../theme.dart';
@@ -59,15 +61,27 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     _load();
   }
 
-  Future<void> _addProduct() async {
-    final title = TextEditingController(), brand = TextEditingController(), price = TextEditingController();
-    int? cat;
+  /// إضافة أو تعديل منتج (main: /provider/products و/provider/products/<id>/edit).
+  /// الحقول: الاسم، الماركة، التصنيف (إجباري، من غير اختيار مسبق)، السعر، السعر قبل الخصم، الوصف، وحتى 3 صور (4 ميجا للصورة).
+  Future<void> _productSheet({Map? existing}) async {
+    final editing = existing != null;
+    final title = TextEditingController(text: editing ? '${existing['title'] ?? ''}' : '');
+    final brand = TextEditingController(text: editing ? '${existing['brand'] ?? ''}' : '');
+    final price = TextEditingController(text: editing ? '${existing['price'] ?? ''}' : '');
+    final oldPrice = TextEditingController(text: editing && existing['old_price'] != null ? '${existing['old_price']}' : '');
+    final desc = TextEditingController(text: editing ? '${existing['description'] ?? ''}' : '');
+    int? cat = editing ? (existing['category_id'] as num?)?.toInt() : null;
     List cats = [];
     try {
       cats = await live.client.productCategories(regionId: live.userRegionId);
     } catch (_) {}
-    // أول تصنيف افتراضيًا (الإدارة بتحدد الأقسام الطبية؛ المنتج لازم تصنيف)
-    if (cats.isNotEmpty) cat = ((cats.first as Map)['id'] as num).toInt();
+    if (cats.isEmpty) {
+      if (mounted) showAppSnack(context, 'لا توجد تصنيفات منتجات متاحة — اطلب من الإدارة تفعيل تصنيفات القسم الطبي');
+      return;
+    }
+    if (cat != null && !cats.whereType<Map>().any((c) => (c['id'] as num).toInt() == cat)) cat = null;
+    final picked = <XFile>[];
+    String? err;
     if (!mounted) return;
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -79,29 +93,68 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
           textDirection: TextDirection.rtl,
           child: Padding(
             padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('أضف منتج', style: titleSm),
+                Text(editing ? 'تعديل المنتج' : 'أضف منتج', style: titleSm),
+                if (editing) Text('تغيير الاسم أو الوصف أو التصنيف أو الصور بيرجّع المنتج لمراجعة الإدارة. تغيير السعر بس مش بيرجّعه.', style: caption),
                 const SizedBox(height: 8),
-                TextField(controller: title, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'اسم المنتج')),
-                TextField(controller: brand, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'الماركة (اختياري)')),
-                TextField(controller: price, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'السعر')),
-                const SizedBox(height: 8),
+                TextField(key: const Key('pp_title'), controller: title, maxLength: 120, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'اسم المنتج', counterText: '')),
+                TextField(key: const Key('pp_brand'), controller: brand, maxLength: 60, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'الماركة (اختياري)', counterText: '')),
                 DropdownButtonFormField<int>(
+                  key: const Key('pp_cat'),
                   initialValue: cat,
-                  decoration: const InputDecoration(labelText: 'التصنيف'),
+                  decoration: const InputDecoration(labelText: 'التصنيف (إجباري)'),
+                  hint: const Text('اختار التصنيف'),
                   items: [for (final c in cats.whereType<Map>()) DropdownMenuItem(value: (c['id'] as num).toInt(), child: Text('${c['name']}'))],
                   onChanged: (v) => setSheet(() => cat = v),
                 ),
+                TextField(key: const Key('pp_price'), controller: price, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'السعر')),
+                TextField(key: const Key('pp_old_price'), controller: oldPrice, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'السعر قبل الخصم (اختياري)')),
+                TextField(key: const Key('pp_desc'), controller: desc, maxLength: 1000, maxLines: 3, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'وصف (اختياري)', counterText: '')),
+                const SizedBox(height: 6),
+                Row(children: [
+                  OutlinedButton.icon(
+                    key: const Key('pp_pick_images'),
+                    onPressed: () async {
+                      final r = await ImagePicker().pickMultiImage(maxWidth: 1600, imageQuality: 85);
+                      if (r.isEmpty) return;
+                      if (r.length > 3) { setSheet(() => err = 'الحد الأقصى 3 صور'); return; }
+                      for (final f in r) {
+                        if (await f.length() > 4000000) { setSheet(() => err = 'الصورة كبيرة (الحد 4 ميجابايت)'); return; }
+                      }
+                      setSheet(() { picked..clear()..addAll(r); err = null; });
+                    },
+                    icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                    label: const Text('صور المنتج (حتى 3)'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(picked.isNotEmpty ? '${picked.length} صورة جاهزة' : (editing ? 'الصور الحالية زي ما هي' : 'من غير صور'), style: caption)),
+                ]),
+                if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, key: const Key('pp_err'), style: t(12, weight: FontWeight.w700, color: AppColors.red))),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
                     key: const Key('provider_add_product'),
                     style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
-                    onPressed: () => Navigator.of(ctx).pop(true),
-                    child: Text('أضف (بيتبعت لمراجعة الإدارة)', style: t(13, weight: FontWeight.w800, color: Colors.white)),
+                    onPressed: () {
+                      final pr = double.tryParse(price.text.trim());
+                      final op = oldPrice.text.trim().isEmpty ? null : double.tryParse(oldPrice.text.trim());
+                      String? e;
+                      if (title.text.trim().length < 3) {
+                        e = 'اسم المنتج من 3 حروف على الأقل';
+                      } else if (cat == null) {
+                        e = 'اختار التصنيف';
+                      } else if (pr == null || pr <= 0) {
+                        e = 'اكتب السعر';
+                      } else if (oldPrice.text.trim().isNotEmpty && (op == null || op <= pr)) {
+                        e = 'السعر قبل الخصم لازم يكون أكبر من السعر الحالي';
+                      }
+                      if (e != null) { setSheet(() => err = e); return; }
+                      Navigator.of(ctx).pop(true);
+                    },
+                    child: Text(editing ? 'احفظ التعديل' : 'أضف (بيتبعت لمراجعة الإدارة)', style: t(13, weight: FontWeight.w800, color: Colors.white)),
                   ),
                 ),
               ]),
@@ -111,14 +164,51 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
       ),
     );
     if (ok != true || !mounted) return;
-    await _act(
-      () => live.client.providerAddProduct(
-          title: title.text.trim(),
-          price: double.tryParse(price.text.trim()) ?? 0,
-          brand: brand.text.trim(),
-          categoryId: cat),
-      'المنتج اتبعت لمراجعة الإدارة',
+    await _act(() async {
+      // نفس مسار main: الصور تترفع على /listings/images الأول وبعدين المنتج بـ image_file_ids.
+      List<int>? ids;
+      if (picked.isNotEmpty) {
+        ids = [];
+        for (final f in picked) {
+          ids.add(await live.client.uploadMarketImageBase64(base64Encode(await f.readAsBytes())));
+        }
+      }
+      final op = oldPrice.text.trim().isEmpty ? null : double.tryParse(oldPrice.text.trim());
+      if (editing) {
+        await live.client.providerEditProduct((existing['id'] as num).toInt(),
+            title: title.text.trim(), price: double.parse(price.text.trim()), brand: brand.text.trim(), categoryId: cat!,
+            oldPrice: op, description: desc.text.trim(), imageFileIds: ids);
+      } else {
+        await live.client.providerAddProduct(
+            title: title.text.trim(), price: double.parse(price.text.trim()), brand: brand.text.trim(), categoryId: cat,
+            oldPrice: op, description: desc.text.trim(), imageFileIds: ids);
+      }
+    }, editing ? 'اتحفظ التعديل' : 'المنتج اتبعت لمراجعة الإدارة');
+  }
+
+  Future<void> _addProduct() => _productSheet();
+
+  /// تغيير السعر من القايمة (main: pu → /confirm بالسعر الجديد).
+  Future<void> _changePrice(Map p) async {
+    final c = TextEditingController(text: '${p['price'] ?? ''}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('السعر الحالي'),
+          content: TextField(key: const Key('pp_new_price'), controller: c, keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: 'السعر الحالي (أو سيبه زي ما هو لتأكيده بس)')),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
+            FilledButton(key: const Key('pp_new_price_ok'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('تأكيد')),
+          ],
+        ),
+      ),
     );
+    if (ok != true) return;
+    final v = double.tryParse(c.text.trim());
+    if (v == null || v <= 0) { if (mounted) showAppSnack(context, 'اكتب سعر صحيح'); return; }
+    await _act(() => live.client.providerConfirmProduct((p['id'] as num).toInt(), price: v, available: p['available'] != 0 && p['available'] != false), 'السعر اتأكد');
   }
 
   Future<void> _reject(int id) async {
@@ -170,15 +260,30 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                 Text('${((p['price'] as num?) ?? 0).round()} ج', style: caption),
               ]),
               const SizedBox(height: 2),
-              Text('${_st['${p['status']}'] ?? p['status']} • ${p['category'] ?? ''}', style: caption),
+              Text('${_st['${p['status']}'] ?? p['status']} • ${p['category'] ?? ''}${(p['available'] == 0 || p['available'] == false) ? ' • غير متوفر' : ''}', style: caption),
               if ('${p['reject_reason'] ?? ''}'.isNotEmpty) Text('سبب الرفض: ${p['reject_reason']}', style: caption),
               const SizedBox(height: 6),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                if ('${p['status']}' == 'approved')
+                TextButton(
+                  key: Key('pp_edit_${p['id']}'),
+                  onPressed: _busy ? null : () => _productSheet(existing: p),
+                  child: Text('تعديل', style: t(12, weight: FontWeight.w800, color: AppColors.navy)),
+                ),
+                if ('${p['status']}' == 'approved') ...[
                   TextButton(
-                    onPressed: _busy ? null : () => _act(() => live.client.providerConfirmProduct((p['id'] as num).toInt(), price: ((p['price'] as num?) ?? 0).toDouble()), 'اتأكد التوفر والسعر'),
-                    child: Text('تأكيد التوفر', style: t(12, weight: FontWeight.w800, color: AppColors.green)),
+                    key: Key('pp_price_${p['id']}'),
+                    onPressed: _busy ? null : () => _changePrice(p),
+                    child: Text('تغيير السعر', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
                   ),
+                  TextButton(
+                    key: Key('pp_avail_${p['id']}'),
+                    onPressed: _busy
+                        ? null
+                        : () => _act(() => live.client.providerConfirmProduct((p['id'] as num).toInt(), available: !(p['available'] != 0 && p['available'] != false)),
+                            (p['available'] != 0 && p['available'] != false) ? 'اتقفل التوفر' : 'اتفتح التوفر'),
+                    child: Text((p['available'] != 0 && p['available'] != false) ? 'غير متوفر' : 'متوفر', style: t(12, weight: FontWeight.w800, color: AppColors.green)),
+                  ),
+                ],
                 TextButton(
                   onPressed: _busy ? null : () => _act(() => live.client.providerDeleteProduct((p['id'] as num).toInt()), 'اتحذف المنتج'),
                   child: Text('حذف', style: t(12, weight: FontWeight.w800, color: AppColors.red)),

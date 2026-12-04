@@ -490,13 +490,27 @@ class LaqinoApi {
 
   // ---- الصيدلية صاحبة الحساب (main: products.py / product_orders.py)
   Future<List> providerProducts() async => (await _call('GET', '/provider/products')) as List;
-  Future<Map> providerAddProduct({required String title, required double price, String brand = '', int? categoryId, List<int>? imageFileIds}) =>
+  Future<Map> providerAddProduct({required String title, required double price, String brand = '', int? categoryId, double? oldPrice, String description = '', List<int>? imageFileIds}) =>
       _call('POST', '/provider/products', {
         'title': title,
         'price': price,
         if (brand.isNotEmpty) 'brand': brand,
         if (categoryId != null) 'category_id': categoryId,
+        if (oldPrice != null) 'old_price': oldPrice,
+        if (description.isNotEmpty) 'description': description,
         if (imageFileIds != null && imageFileIds.isNotEmpty) 'image_file_ids': imageFileIds,
+      }).then((r) => r as Map);
+  /// main: POST /api/provider/products/<id>/edit. تغيير المحتوى (الاسم/الماركة/الوصف/التصنيف/الصور) يرجّعه للمراجعة،
+  /// وتغيير السعر بس يفضل على حالته. image_file_ids لو اتبعتت بتستبدل الصور، ولو null الصور زي ما هي.
+  Future<Map> providerEditProduct(int id, {required String title, required double price, String brand = '', required int categoryId, double? oldPrice, String description = '', List<int>? imageFileIds}) =>
+      _call('POST', '/provider/products/$id/edit', {
+        'title': title,
+        'price': price,
+        'brand': brand,
+        'category_id': categoryId,
+        'old_price': oldPrice,
+        'description': description,
+        if (imageFileIds != null) 'image_file_ids': imageFileIds,
       }).then((r) => r as Map);
   Future<void> providerConfirmProduct(int id, {double? price, bool available = true}) =>
       _call('POST', '/provider/products/$id/confirm', {if (price != null) 'price': price, 'available': available});

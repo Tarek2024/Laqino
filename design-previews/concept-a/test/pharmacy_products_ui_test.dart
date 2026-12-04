@@ -68,7 +68,12 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).at(0), 'فيتامين سي اختبار');
     await t.enterText(find.byType(TextField).at(1), 'اختبار');
-    await t.enterText(find.byType(TextField).at(2), '70');
+    await t.enterText(find.byKey(const Key('pp_price')), '70');
+    await t.tap(find.byKey(const Key('pp_cat')));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(DropdownMenuItem<int>).last);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('provider_add_product')));
     await t.pump();
     await t.tap(find.byKey(const Key('provider_add_product')));
     for (var i = 0; i < 12; i++) {
@@ -88,9 +93,10 @@ void main() {
       final p = await cust.pharmacyPage(pid);
       final items = (p['items'] as List).whereType<Map>().toList();
       expect(items.any((x) => (x['id'] as num).toInt() == newId), isTrue);
-      await cust.orderFromPharmacy(pid,
+      final ord = await cust.orderFromPharmacy(pid,
           items: [{'offer_id': newId, 'qty': 1}], dropoffText: 'شارع اختبار المنتجات 5',
           requestKey: 'po-${DateTime.now().microsecondsSinceEpoch}');
+      print('ORDER RESP $ord');
     });
     // الشاشة تعيد التحميل وتقبل الطلب
     await t.tap(find.text('منتجاتي'));

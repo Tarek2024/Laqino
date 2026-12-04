@@ -5,6 +5,7 @@ import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
 import 'directory_live.dart';
+import 'directory_detail_live.dart';
 import 'drug_search.dart';
 import 'pharmacy_storefront.dart';
 import 'search_live.dart';
@@ -263,7 +264,11 @@ class MedTopSections extends StatelessWidget {
               ),
             ),
           ),
-        // Doctors / labs: two compact cards side by side.
+        // متصل: دكاترة ومعامل كشريط أفقي بنفس كارت «صيدليات قريبة» (PharmacyChip).
+        if (live.active) ...[
+          const _DirStrip(kind: DirectoryKind.doctors, title: 'دكاترة', all: 'كل الدكاترة', pathKey: 'doctors'),
+          const _DirStrip(kind: DirectoryKind.labs, title: 'معامل', all: 'كل المعامل', pathKey: 'labs'),
+        ] else
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Row(children: [
@@ -324,8 +329,10 @@ class PharmacyChip extends StatelessWidget {
   final String name, addr;
   final bool open;
   final VoidCallback? onTap;
+  final IconData icon;
+  final bool showStatus; // للدكاترة والمعامل: مفيش حالة مفتوح/مغلق من السيرفر
   const PharmacyChip(
-      {required this.name, required this.addr, required this.open, this.onTap});
+      {required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true});
   @override
   Widget build(BuildContext context) => SizedBox(
         width: 124,
@@ -350,8 +357,7 @@ class PharmacyChip extends StatelessWidget {
                     decoration: BoxDecoration(
                         color: AppColors.greenSoft,
                         borderRadius: BorderRadius.circular(11)),
-                    child: const Icon(Icons.add_box_outlined,
-                        color: AppColors.green, size: 20),
+                    child: Icon(icon, color: AppColors.green, size: 20),
                   ),
                   const SizedBox(height: 6),
                   Text(name,
@@ -364,6 +370,7 @@ class PharmacyChip extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: t(10.5, color: AppColors.muted)),
                   ),
+                  if (showStatus)
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -412,4 +419,85 @@ class AllPharmaciesPage extends StatelessWidget {
                 ]),
               ]),
       );
+}
+
+
+/// شريط أفقي للدكاترة أو المعامل (وضع متصل) بنفس شكل شريط «صيدليات قريبة»:
+/// رأس + «كل ...» على الشمال بيفتح القايمة الكاملة، وكروت PharmacyChip.
+class _DirStrip extends StatefulWidget {
+  final DirectoryKind kind;
+  final String title, all, pathKey;
+  const _DirStrip({required this.kind, required this.title, required this.all, required this.pathKey});
+  @override
+  State<_DirStrip> createState() => _DirStripState();
+}
+
+class _DirStripState extends State<_DirStrip> {
+  List _items = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = widget.kind == DirectoryKind.doctors ? await live.client.doctors() : await live.client.labs();
+      if (!mounted) return;
+      setState(() { _items = r; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDoc = widget.kind == DirectoryKind.doctors;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+        child: SectionHeader(
+          title: widget.title,
+          action: widget.all,
+          onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DirectoryLivePage(kind: widget.kind))),
+        ),
+      ),
+      if (_loading)
+        const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+      else if (_items.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppCard(child: Text(isDoc ? 'مفيش دكاترة في منطقتك لسه' : 'مفيش معامل في منطقتك لسه', style: caption, textAlign: TextAlign.center)),
+        )
+      else
+        SizedBox(
+          height: 150,
+          child: ListView.separated(
+            key: Key('${widget.pathKey}_strip'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: _items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (_, i) {
+              final m = _items[i] as Map;
+              final name = '${m['name_ar'] ?? ''}';
+              final sub = isDoc
+                  ? [if (m['specialty'] != null) '${m['specialty']}', if ((m['clinic_name'] ?? '').toString().isNotEmpty) '${m['clinic_name']}'].join(' — ')
+                  : [if ((m['address'] ?? '').toString().isNotEmpty) '${m['address']}', if (m['region_name'] != null) '${m['region_name']}'].join('، ');
+              return PharmacyChip(
+                name: name,
+                addr: sub,
+                open: true,
+                showStatus: false,
+                icon: isDoc ? Icons.medical_services_outlined : Icons.science_outlined,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => DirectoryDetailPage(kind: widget.pathKey, id: (m['id'] as num).toInt(), name: name))),
+              );
+            },
+          ),
+        ),
+    ]);
+  }
 }
