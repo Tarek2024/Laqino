@@ -4,6 +4,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
+import 'delivery_live.dart';
 import '../page.dart';
 import '../theme.dart';
 
@@ -68,11 +69,33 @@ class _LiveCartPageState extends State<LiveCartPage> {
     }
     setState(() => _busy = true);
     try {
-      await live.client.clearCart();
       for (final l in cart.lines) {
         if (l.shopId == 0 || l.itemId == 0) {
           throw api.ApiError(400, 'الصنف ${l.name} مش من السيرفر. امسح السلة وضيف من المطاعم');
         }
+      }
+      // محل واحد = مسار main نفسه (POST /shops/<id>/order) — التتبع شاشة تتبع التوصيل الحقيقية.
+      // أكتر من محل = ميزة السلة المتعددة (زي ما هي).
+      final shopIds = cart.lines.map((l) => l.shopId).toSet();
+      if (shopIds.length == 1) {
+        final r = await live.client.orderFromShop(
+          shopIds.first,
+          items: [
+            for (final l in cart.lines)
+              {'item_id': l.itemId, 'qty': l.qty, 'option_ids': <int>[]}
+          ],
+          dropoffText: _addr.text.trim(),
+          requestKey: 'app-${DateTime.now().microsecondsSinceEpoch}',
+        );
+        cart.clear();
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(MaterialPageRoute(
+            builder: (_) =>
+                DeliveryLiveTrackingPage(orderId: (r['id'] as num).toInt())));
+        return;
+      }
+      await live.client.clearCart();
+      for (final l in cart.lines) {
         await live.client.addToCart(l.shopId, l.itemId, qty: l.qty);
       }
       final r = await live.client.checkout(

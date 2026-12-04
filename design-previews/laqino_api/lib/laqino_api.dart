@@ -486,6 +486,26 @@ class LaqinoApi {
   Future<Cart> cart() async => Cart.fromJson(await _call('GET', '/cart'));
   Future<void> addToCart(int shopId, int itemId, {int qty = 1}) => _call('POST', '/cart/items', {'shop_id': shopId, 'item_id': itemId, 'qty': qty});
   Future<void> clearCart() => _call('POST', '/cart/clear', {});
+  // طلب من محل واحد على مسار main نفسه (shop_delivery.py): POST /shops/<id>/order
+  // items = [{'item_id': id, 'qty': n, 'option_ids': [...]}] — بيرجع {id, status, delivery_code, items_total}
+  Future<Map> orderFromShop(int shopId,
+          {required List<Map> items,
+          required String dropoffText,
+          String? note,
+          String? requestKey,
+          double? dropoffLat,
+          double? dropoffLng,
+          String vehicleType = 'motorcycle'}) =>
+      _call('POST', '/shops/$shopId/order', {
+        'items': items,
+        'dropoff_text': dropoffText,
+        if (note != null && note.isNotEmpty) 'note': note,
+        if (requestKey != null) 'request_key': requestKey,
+        if (dropoffLat != null) 'dropoff_lat': dropoffLat,
+        if (dropoffLng != null) 'dropoff_lng': dropoffLng,
+        'vehicle_type': vehicleType,
+      }).then((r) => r as Map);
+
   Future<Map> checkout(String dropoffText, String requestKey, {String? note}) =>
       _call('POST', '/cart/checkout', {'dropoff_text': dropoffText, 'request_key': requestKey, if (note != null) 'note': note}).then((r) => r as Map);
   /// Minutes a shop has to reply before its stop auto-rejects. The server

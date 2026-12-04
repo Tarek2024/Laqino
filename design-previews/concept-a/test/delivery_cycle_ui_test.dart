@@ -15,7 +15,9 @@ import 'package:concept_a/screens/my_delivery_orders.dart';
 import 'package:concept_a/screens/shop_dashboard.dart';
 import 'package:concept_a/screens/home.dart';
 import 'package:concept_a/screens/market_hub.dart';
+import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/cart.dart';
+import 'package:concept_a/data.dart';
 
 Widget wrapPage(Widget w) => MaterialApp(
     key: UniqueKey(),
@@ -102,7 +104,7 @@ void main() {
   final url = Platform.environment['API_URL'];
   final skip = url == null;
   late api.LaqinoApi cust, cour, shop, shopCust;
-  late int shopSid, shopOrderId;
+  late int shopSid, shopOrderId, shopItemId;
   int oid = 0;
 
   setUpAll(() async {
@@ -144,6 +146,7 @@ void main() {
     await _raw(url, 'POST', '/admin/shops/$shopSid/review', token: admin.token, body: {'status': 'approved'});
     await shop.ownerShopSetOpen(shopSid, true);
     final itemId = (await shop.ownerShopAddItem(shopSid, nameAr: 'بيتزا', price: 90))['id'] as int;
+    shopItemId = itemId;
     // عميل منفصل لطلب المحل: طلب المحل بيظهر في «طلباتي» كطلب توصيل، فلو استخدمنا نفس عميل الاختبار هيبوّظ عدّاد الطلبات النشطة
     final scPhone = '0114${stamp.toString().padLeft(7, '0')}';
     shopCust = api.LaqinoApi(base: url);
@@ -378,6 +381,66 @@ void main() {
     expect(find.text('متاجر', skipOffstage: false), findsWidgets);
     await expectLater(find.byType(MarketHubTab), matchesGoldenFile('goldens/s4_market_hub.png'));
     await unpump(t);
+    await t.binding.setSurfaceSize(null);
+  }, skip: skip);
+
+
+  testWidgets('دورة المحل كاملة من التطبيق: عميل يطلب بيتزا ← المحل يقبل ← جاهز ← مندوب ← تسليم', (t) async {
+    live.client = cust; live.active = true;
+    // 1) العميل يجهّز سلة فيها صنف واحد من المحل (بيتزا 90) ويكمل من شاشة السلة الحقيقية
+    final cart = CartModel();
+    cart.add(
+        MenuItem('بيتزا', '', 90, Icons.local_pizza_outlined,
+            const Color(0xFFFF6B00), const Color(0xFFC2410C),
+            id: shopItemId),
+        shop: 'مطعم الواجهة', shopId: shopSid);
+    await t.binding.setSurfaceSize(const Size(430, 1600));
+    await t.pumpWidget(wrapPage(LiveCartPage(cart: cart)));
+    await settle(t);
+    await t.enterText(find.byType(TextField).first, 'شارع سعد 5 — الدور التاني');
+    await t.pump();
+    await t.tap(find.text('تأكيد الطلب'));
+    await settle(t);
+    // الشاشة اللي بعد الطلب = تتبع التوصيل الحقيقي بتاع main
+    expect(find.byType(DeliveryLiveTrackingPage), findsOneWidget);
+    // 2) الطلب اتعمل فعلًا على مسار main: باين في طلبات العميل وفي طلبات المحل
+    final myOrders = await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
+    final shopOrders = await t.runAsync(() async =>
+        ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
+    final cycleOid = (myOrders!.first as Map)['id'] as int;
+    expect(shopOrders!.any((x) => x['id'] == cycleOid && x['shop_status'] == 'new'), isTrue,
+        reason: 'الطلب لازم يوصل للمحل على مسار main');
+    await unpump(t);
+    // 3) المحل يقبل ويجهّز من لوحته الحقيقية
+    live.client = shop; live.active = true;
+    await t.pumpWidget(wrapPage(const ShopDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('الطلبات', skipOffstage: false));
+    await settle(t);
+    await t.tap(find.text('قبول الطلب', skipOffstage: false).first);
+    await settle(t);
+    await t.tap(find.text('تم التجهيز للاستلام', skipOffstage: false).first);
+    await settle(t);
+    final afterShop = await t.runAsync(() async =>
+        ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
+    expect(afterShop!.any((x) => x['id'] == cycleOid && x['shop_status'] == 'ready'), isTrue);
+    await unpump(t);
+    // 4) المندوب يستلم ويمشي بالطلب لحد تأكيد العميل
+    await t.runAsync(() async {
+      await cour.courierSetOnline(true);
+      await cour.courierAcceptOrder(cycleOid);
+      await cour.courierProposeFare(cycleOid, 40); // طلب المحل بلا أجرة افتراضية: المندوب يقترح والعميل يوافق
+      await cust.approveDeliveryFare(cycleOid, 40);
+      for (final st in ['heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation']) {
+        await cour.courierAdvanceOrder(cycleOid, st);
+      }
+      await cust.confirmDeliveryOrder(cycleOid);
+    });
+    final done = await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
+    expect(done!.any((x) => (x as Map)['id'] == cycleOid && x['status'] == 'completed'), isTrue,
+        reason: 'الطلب لازم يقفل مسلَّم');
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
