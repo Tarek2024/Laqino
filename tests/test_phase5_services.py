@@ -35,7 +35,7 @@ ok("unknown type rejected", call("POST", "/service-requests", {**body, "type_id"
 ok("unknown region rejected", call("POST", "/service-requests", {**body, "region_id": 9999}, U1)[0] == 400)
 ok("missing fields rejected", call("POST", "/service-requests", {"description": body["description"]}, U1)[0] == 400)
 mine = call("GET", "/service-requests", None, U1)[1]
-ok("my list has the request with type, region and matching provider name", len(mine) == 1 and mine[0]["type"] == "سباكة" and mine[0]["providers"] == [{"id": pid, "name_ar": "المعلم سمير"}])
+ok("my list has the request with type, region and matching provider name", len(mine) == 1 and mine[0]["type"] == "سباكة" and mine[0]["providers"] == [{"id": pid, "name_ar": "المعلم سمير", "name_en": None, "name": "المعلم سمير"}])
 ok("customer responses never contain a phone number", "01099990000" not in json.dumps(mine, ensure_ascii=False) and "phone" not in json.dumps(mine))
 ok("other user sees none of it", call("GET", "/service-requests", None, U2)[1] == [])
 ok("other user cannot cancel it (404)", call("POST", f"/service-requests/{r1}/cancel", {}, U2)[0] == 404)

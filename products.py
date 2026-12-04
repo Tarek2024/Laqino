@@ -157,7 +157,7 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
     if pharmacy_id: w.append("o.provider_id=?"); a.append(pharmacy_id)
     if cid:
         sub = market.subtree_ids(c, cid); w.append("o.category_id IN (%s)" % ",".join("?" * len(sub))); a += sub
-    rows = c.execute("SELECT o.id,o.title,o.brand,o.description,o.price,o.old_price,o.category_id,k.name_ar category,o.confirmed_at,p.user_id pharmacy_id,p.name_ar pharmacy,p.address,g.name_ar region_name "
+    rows = c.execute("SELECT o.id,o.title,o.brand,o.description,o.price,o.old_price,o.category_id,COALESCE(NULLIF(k.name_en,''),k.name_ar) category,o.confirmed_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
                      "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id "
                      "WHERE " + " AND ".join(w) + " ORDER BY o.confirmed_at DESC,o.id DESC LIMIT ?", (*a, SCAN)).fetchall()
     toks = gsearch.norm(qtext).split()
@@ -224,15 +224,15 @@ def handle(h, c, u, method, path, q):
         autoseed(c)
         rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62)
         if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
-        cats = c.execute("SELECT k.id,k.name_ar FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
-        h.send(200, [{"id": k["id"], "name": k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
+        cats = c.execute("SELECT k.id,k.name_ar,k.name_en FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
+        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
     if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
         la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
-        rows = c.execute("SELECT p.user_id id,p.name_ar,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,p.logo_file_id,p.cover_file_id,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.status='approved'").fetchall()
+        rows = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,p.logo_file_id,p.cover_file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.status='approved'").fetchall()
         out = []
         for r in rows:
             dk = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if la is not None and r["lat"] is not None and r["lng"] is not None else None
-            out.append({"id": r["id"], "name_ar": r["name_ar"], "address": r["address"], "region_id": r["region_id"], "region_name": r["region_name"],
+            out.append({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "name": r["name_en"] or r["name_ar"], "address": r["address"], "region_id": r["region_id"], "region_name": r["region_name"],
                         "lat": r["lat"], "lng": r["lng"], "distribution_enabled": bool(r["distribution_enabled"]), "is_open": bool(r["is_open"]),
                         "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"], "distance_km": dk})
         out.sort(key=(lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"])) if la is not None else (lambda x: x["name_ar"]))
@@ -253,7 +253,7 @@ def handle(h, c, u, method, path, q):
         h.send(200, {"id": u["id"], "is_open": bool(v)}); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d+)", path)
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
-        p = c.execute("SELECT p.user_id id,p.name_ar,p.address,p.logo_file_id,p.cover_file_id,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
+        p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
         if not p: return err(404, "غير موجود")
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, "", 0, 0, lim, off, p["id"])

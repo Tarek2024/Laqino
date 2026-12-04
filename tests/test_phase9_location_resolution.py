@@ -5,7 +5,7 @@ import server
 
 def db_with(rows):
     c = sqlite3.connect(':memory:'); c.row_factory = sqlite3.Row
-    c.execute('CREATE TABLE regions(id INTEGER PRIMARY KEY,parent_id INTEGER,level TEXT,name_ar TEXT,lat REAL,lng REAL,is_active INTEGER)')
+    c.execute('CREATE TABLE regions(id INTEGER PRIMARY KEY,parent_id INTEGER,level TEXT,name_ar TEXT,name_en TEXT,lat REAL,lng REAL,is_active INTEGER)')  # name_en: عمود اختياري يضيفه الترحيل على القواعد الحقيقية
     c.executemany('INSERT INTO regions(id,parent_id,level,name_ar,lat,lng,is_active) VALUES(?,?,?,?,?,?,?)', rows)
     return c
 # Equidistant nearby villages: never guess.

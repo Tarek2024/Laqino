@@ -130,13 +130,13 @@ def _courier_targets(c, oid):
 def _price_lines(c, sid, raw, strict):
     """raw: [{item_id, qty, option_ids}]. strict=True: أي مشكلة ترجع (None, رسالة). strict=False: السطر غير الصالح يُعلَّم unavailable بدل الخطأ."""
     ids = sorted({x["item_id"] for x in raw})
-    rows = {r["id"]: r for r in c.execute("SELECT id,name_ar,price,is_available FROM shop_items WHERE shop_id=? AND status='active' AND id IN (%s)" % ",".join("?" * len(ids)), (sid, *ids))} if ids else {}
+    rows = {r["id"]: r for r in c.execute("SELECT id,name_ar,name_en,price,is_available FROM shop_items WHERE shop_id=? AND status='active' AND id IN (%s)" % ",".join("?" * len(ids)), (sid, *ids))} if ids else {}
     lines, total = [], 0.0
     for x in raw:
         it = rows.get(x["item_id"])
         problem = None
         if not it: problem = "صنف غير موجود في هذا المحل"
-        elif not it["is_available"]: problem = "الصنف «%s» غير متاح حاليًا" % it["name_ar"]
+        elif not it["is_available"]: problem = "الصنف «%s» غير متاح حاليًا" % (it["name_en"] or it["name_ar"])
         selected = []
         if not problem and x["option_ids"]:
             selected = c.execute("SELECT id,group_name,group_kind,option_name,price_delta FROM shop_item_options WHERE shop_id=? AND item_id=? AND is_active=1 AND id IN (%s)" % ",".join("?" * len(x["option_ids"])), (sid, x["item_id"], *x["option_ids"])).fetchall()
@@ -148,15 +148,15 @@ def _price_lines(c, sid, raw, strict):
                     groups[o["group_name"]] = groups.get(o["group_name"], 0) + 1
                     if groups[o["group_name"]] > 1: problem = "اختر قيمة واحدة فقط من كل مجموعة أحجام"
             for r in c.execute("SELECT group_name FROM shop_item_options WHERE shop_id=? AND item_id=? AND is_active=1 AND group_kind='variant' AND is_required=1 GROUP BY group_name", (sid, x["item_id"])):
-                if not groups.get(r["group_name"]): problem = "اختر الحجم أو النوع المطلوب للصنف «%s»" % it["name_ar"]
+                if not groups.get(r["group_name"]): problem = "اختر الحجم أو النوع المطلوب للصنف «%s»" % (it["name_en"] or it["name_ar"])
         if problem:
             if strict: return None, problem
-            lines.append({"id": x["item_id"], "name": it["name_ar"] if it else None, "qty": x["qty"], "option_ids": x["option_ids"], "unavailable": True, "problem": problem}); continue
+            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]) if it else None, "qty": x["qty"], "option_ids": x["option_ids"], "unavailable": True, "problem": problem}); continue
         unit = round(float(it["price"]) + sum(float(o["price_delta"]) for o in selected), 2)
         if not 0 < unit <= 1000000:
             if strict: return None, "سعر الصنف بعد الاختيارات غير صالح"
-            lines.append({"id": x["item_id"], "name": it["name_ar"], "qty": x["qty"], "unavailable": True, "problem": "سعر غير صالح"}); continue
-        line = {"id": x["item_id"], "name": it["name_ar"], "price": unit, "qty": x["qty"]}
+            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "qty": x["qty"], "unavailable": True, "problem": "سعر غير صالح"}); continue
+        line = {"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "price": unit, "qty": x["qty"]}
         if selected: line["base_price"] = it["price"]; line["options"] = [{"id": o["id"], "group_name": o["group_name"], "kind": o["group_kind"], "name": o["option_name"], "price_delta": o["price_delta"]} for o in selected]
         lines.append(line); total += unit * x["qty"]
     return (lines, round(total, 2)) if strict else (lines, round(total, 2))
@@ -284,10 +284,10 @@ def handle(h, c, u, method, path, q):
     if path == "/api/cart" and method == "GET":
         cart, by = _cart_rows(c, u["id"]); groups, grand = [], 0.0
         for sid, raw in by.items():
-            s = c.execute("SELECT id,name_ar,region_id,is_open,status FROM shops WHERE id=?", (sid,)).fetchone()
+            s = c.execute("SELECT id,name_ar,name_en,region_id,is_open,status FROM shops WHERE id=?", (sid,)).fetchone()
             lines, total = _price_lines(c, sid, raw, False)
             ok_shop = bool(s and s["status"] == "approved" and s["is_open"])
-            groups.append({"shop_id": sid, "shop_name": s["name_ar"] if s else None, "is_open": bool(s and s["is_open"]), "orderable": ok_shop, "lines": lines, "subtotal": total}); grand += total
+            groups.append({"shop_id": sid, "shop_name": ((s["name_en"] or s["name_ar"]) if s else None), "is_open": bool(s and s["is_open"]), "orderable": ok_shop, "lines": lines, "subtotal": total}); grand += total
         rid = cart["region_id"] if cart else None; f = _H["region_fee"](c, rid) if rid else None
         out = {"enabled": True, "max_stops": max_stops(c), "shops": groups, "items_total": round(grand, 2), "reference_fee": f["fee"] if f else None}
         if cart_rx.enabled(c):
@@ -352,7 +352,7 @@ def handle(h, c, u, method, path, q):
                 s = c.execute("SELECT * FROM shops WHERE id=? AND status='approved'", (sid,)).fetchone()
                 if not s or not shops.region_ok(c, s["region_id"]): c.rollback(); return err(409, "محل في السلة لم يعد متاحًا")
                 if s["owner_id"] == u["id"]: c.rollback(); return err(403, "لا يمكنك الطلب من محلك")
-                if not s["is_open"]: c.rollback(); return err(409, "المحل «%s» مقفول حاليًا" % s["name_ar"])
+                if not s["is_open"]: c.rollback(); return err(409, "المحل «%s» مقفول حاليًا" % (s["name_en"] or s["name_ar"]))
                 if region is not None and s["region_id"] != region: c.rollback(); return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
                 region = s["region_id"]
                 lines, total = _price_lines(c, sid, raw, True)

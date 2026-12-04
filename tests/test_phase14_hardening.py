@@ -33,7 +33,7 @@ ok("public doctor list/detail carry no phone or whatsapp", all(k not in x for x 
 ok("public lab list/detail carry no phone or whatsapp", all(k not in x for x in call("GET", "/labs")[1] for k in ("phone", "whatsapp")) and all(k not in call("GET", f"/labs/{l1}")[1] for k in ("phone", "whatsapp")))
 ok("numbers appear nowhere in public responses (list, detail, global search)", "0473000001" not in body(call("GET", "/doctors")[1]) + body(call("GET", "/labs")[1]) + body(call("GET", "/doctors?q=تجربة")[1]))
 ok("doctor/lab contact needs login (anonymous 401)", call("GET", f"/doctors/{d1}/contact")[0] == 401 and call("GET", f"/labs/{l1}/contact")[0] == 401)
-ok("logged-in user gets the numbers", call("GET", f"/doctors/{d1}/contact", None, cu)[1] == {"name_ar": "د. تجربة 1", "phone": "0473000001", "whatsapp": "01055000001"} and call("GET", f"/labs/{l1}/contact", None, cu)[1]["phone"] == "0473000001")
+ok("logged-in user gets the numbers", call("GET", f"/doctors/{d1}/contact", None, cu)[1] == {"name_ar": "د. تجربة 1", "name_en": None, "name": "د. تجربة 1", "phone": "0473000001", "whatsapp": "01055000001"} and call("GET", f"/labs/{l1}/contact", None, cu)[1]["phone"] == "0473000001")
 nd = call("POST", "/admin/doctors", {"name_ar": "د. غير منشور", "specialty_id": sp, "region_id": 3, "address": "x", "phone": "0473999999"}, at)[1]["id"]
 ok("unpublished doctor/lab: contact is 404", call("GET", f"/doctors/{nd}/contact", None, cu)[0] == 404 and call("GET", "/labs/9999/contact", None, cu)[0] == 404)
 ok("admin lists still show numbers (admin needs them to edit)", next(x for x in call("GET", "/admin/doctors", None, at)[1] if x["id"] == d1)["phone"] == "0473000001" and next(x for x in call("GET", "/admin/labs", None, at)[1] if x["id"] == l1)["phone"] == "0473000001")

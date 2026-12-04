@@ -51,3 +51,16 @@ def fields(row, ar_key="name_ar", en_key="name_en"):
     """حقول الاسم الثلاثة لأي صف/قاموس: name_ar كما هو، name_en الخام (قد يكون NULL)،
     و name المترجَم مع fallback للعربية."""
     return {"name_ar": _get(row, ar_key), "name_en": _get(row, en_key), "name": name_of(row, ar_key, en_key)}
+
+
+def localize(obj):
+    """يمرّ على رد JSON ويضيف name = name_en وإلا name_ar لكل قاموس فيه name_ar.
+    name_en لا يُضاف إن لم يكن الصف قد حمله، حتى لا يُوهم العميل بأن القيمة NULL."""
+    if isinstance(obj, dict):
+        out = {k: localize(v) for k, v in obj.items()}
+        if "name_ar" in out:
+            out["name"] = name_of(out)
+        return out
+    if isinstance(obj, list):
+        return [localize(x) for x in obj]
+    return obj

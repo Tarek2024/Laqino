@@ -9,6 +9,6 @@ def handle(h, c, u, method, path, q):
     if method != "GET" or path != "/api/regions":
         return False
     pid = q.get("parent_id", [None])[0]; act = q.get("all", ["0"])[0] == "1" and u and u["role"] in ("admin", "staff")
-    sql = "SELECT id,parent_id,level,slug,name_ar,is_active,lat,lng FROM regions WHERE " + ("parent_id IS ?" if pid is None else "parent_id=?") + ("" if act else " AND is_active=1") + " ORDER BY sort,name_ar"
+    sql = "SELECT id,parent_id,level,slug,name_ar,name_en,is_active,lat,lng FROM regions WHERE " + ("parent_id IS ?" if pid is None else "parent_id=?") + ("" if act else " AND is_active=1") + " ORDER BY sort,name_ar"
     h.send(200, [dict(r) for r in c.execute(sql, (pid,))])
     return True
