@@ -296,12 +296,22 @@ void main() {
     var found = false;
     for (var i = 0; i < 6 && !found; i++) {
       await settle(t);
-      found = find.text('طلبات سلة متاحة').evaluate().isNotEmpty;
+      found = find.text('طلبات سلة متاحة', skipOffstage: false).evaluate().isNotEmpty;
+      if (!found) {
+        // المحتوى تحت الهيدر والكارت: بننزل لحد ما اللوحة تدخل الشاشة
+        try {
+          await t.scrollUntilVisible(find.text('طلبات سلة متاحة', skipOffstage: false), 300,
+              scrollable: find.byType(Scrollable).first, maxScrolls: 12);
+          found = true;
+        } catch (_) {
+          await t.pump(const Duration(milliseconds: 60));
+        }
+      }
     }
     final visible = [
-      for (final e in find.byType(Text).evaluate())
+      for (final e in find.byType(Text, skipOffstage: false).evaluate())
         if ((e.widget as Text).data != null) (e.widget as Text).data!
-    ].where((x) => x.contains('سلة') || x.contains('متاح') || x.contains('بيحمّل')).toList();
+    ].toList();
     expect(found, isTrue, reason: 'لوحة طلبات السلة في تبويب «متاح» — اللي ظاهر: $visible');
     await t.tap(find.text('قبول الطلب واقتراح أجرة', skipOffstage: false).first);
     await settle(t);

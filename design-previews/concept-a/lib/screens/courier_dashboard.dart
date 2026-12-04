@@ -188,7 +188,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           _firstLoad = false;
         });
         return;
-      } catch (_) {
+      } catch (e, st2) {
+        debugPrint('courier _load failed: $e\n$st2');
         if (!mounted) return;
         setState(() {
           _loading = false;
