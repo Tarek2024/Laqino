@@ -5,6 +5,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'add_listing.dart';
+import 'my_listings_live.dart';
 import 'chat_thread.dart';
 import '../cart.dart';
 import 'restaurants.dart';
@@ -52,6 +53,7 @@ class MarketTab extends StatefulWidget {
 
 class _MarketTabState extends State<MarketTab> {
   String _chip = 'الكل';
+  String _query = '';
   String _sort = 'الأحدث';
   bool _loading = true;
   int _tab = 0; // 0 = السوق (ads grid), 1 = المحلات (shops list)
@@ -96,6 +98,7 @@ class _MarketTabState extends State<MarketTab> {
     var list = _chip == 'الكل'
         ? List<MarketAd>.from(marketAds)
         : marketAds.where((a) => a.cat == _chip).toList();
+    if (_query.isNotEmpty) list = list.where((a) => a.title.contains(_query)).toList();
     if (_sort == 'السعر: من الأقل') {
       list.sort((a, b) => a.price.compareTo(b.price));
     } else if (_sort == 'السعر: من الأعلى') {
@@ -292,27 +295,6 @@ class _MarketTabState extends State<MarketTab> {
     );
   }
 
-  Widget _marketTabButton(String label, int index) {
-    final selected = _tab == index;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _tab = index),
-        borderRadius: BorderRadius.circular(9),
-        child: Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.orange : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Text(label,
-              style: t(14,
-                  weight: FontWeight.w800,
-                  color: selected ? Colors.white : AppColors.muted)),
-        ),
-      ),
-    );
-  }
-
   /// Gold-framed mini card for the مميز strip (featured listings).
   Widget _featuredCard(MarketAd ad) {
     return Container(
@@ -489,6 +471,13 @@ class _MarketTabState extends State<MarketTab> {
                       ],
                     ),
                   ),
+                  if (live.active)
+                    IconButton(
+                      key: const Key('market_my_listings'),
+                      tooltip: 'إعلاناتي',
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyListingsPage())),
+                      icon: const Icon(Icons.list_alt_outlined, color: Colors.white),
+                    ),
                   FilledButton.icon(
                     // a15b — demo mode opens the in-app add-listing
                     // screen (the contact-method choice lives there).
@@ -524,55 +513,30 @@ class _MarketTabState extends State<MarketTab> {
                 ],
               ),
               const SizedBox(height: 14),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => showAppSnack(
-                      context, 'دوّر على عربية، لبس، موبايل...',
-                      icon: Icons.search_outlined),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Ink(
-                    height: 46,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.search_outlined,
-                            color: AppColors.orange),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: Text('دوّر على عربية، لبس، موبايل...',
-                                style: t(13, color: AppColors.muted))),
-                      ],
+              Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  const Icon(Icons.search_outlined, color: AppColors.orange),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('market_search'),
+                      onChanged: (v) => setState(() => _query = v.trim()),
+                      decoration: InputDecoration(
+                          border: InputBorder.none,
+                          isDense: true,
+                          hintText: 'دوّر على عربية، لبس، موبايل...',
+                          hintStyle: t(13, color: AppColors.muted)),
                     ),
                   ),
-                ),
+                ]),
               ),
             ],
           ),
         ),
         const SizedBox(height: 14),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Container(
-            height: 44,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Row(
-              children: [
-                _marketTabButton('السوق', 0),
-                _marketTabButton('المحلات', 1),
-              ],
-            ),
-          ),
-        ),
         const SizedBox(height: 12),
         if (_tab == 0)
           SizedBox(

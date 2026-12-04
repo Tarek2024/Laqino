@@ -8,6 +8,7 @@ import 'directory_live.dart';
 import 'drug_search.dart';
 import 'pharmacy_storefront.dart';
 import 'search_live.dart';
+import 'rx_customer.dart';
 
 /// a19 medical top sections shared by the home tab and the health tab
 /// (home_final): two cards overlapping the hero edge, an optional
@@ -20,8 +21,10 @@ class MedTopSections extends StatelessWidget {
   final CartModel cart;
   final Widget? middle;
   final String? uploadLine;
+  /// بعد رفع روشتة من الكارت الكبير (نفس مسار زرار «ارفع روشتة» الصغير).
+  final VoidCallback? onUploaded;
   const MedTopSections(
-      {super.key, required this.cart, this.middle, this.uploadLine});
+      {super.key, required this.cart, this.middle, this.uploadLine, this.onUploaded});
 
   void _openStorefront(BuildContext context, Pharmacy ph) =>
       Navigator.of(context).push(MaterialPageRoute(
@@ -168,12 +171,16 @@ class MedTopSections extends StatelessWidget {
                   iconColor: AppColors.orange,
                   title: 'ارفع روشتتك',
                   line: uploadLine ?? uploadCardLine,
-                  onTap: () => showAppSnack(
-                      context,
-                      live.active
-                          ? 'رفع الروشتة بالكاميرا لسه مش متوصل — ارفعها من موقع لقينو وهتظهر عروضها هنا'
-                          : 'تم اختيار الروشتة',
-                      icon: Icons.check_circle_outlined),
+                  onTap: () async {
+                    if (!live.active) {
+                      showAppSnack(context, 'تم اختيار الروشتة', icon: Icons.check_circle_outlined);
+                      return;
+                    }
+                    // نفس مسار «ارفع روشتة» الصغير (RxUploadScreen على main).
+                    final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
+                        builder: (_) => const Directionality(textDirection: TextDirection.rtl, child: RxUploadScreen())));
+                    if (ok == true) onUploaded?.call();
+                  },
                 ),
               ),
               const SizedBox(width: 10),

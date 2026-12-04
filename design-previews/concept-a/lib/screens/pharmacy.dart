@@ -567,6 +567,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         ),
         MedTopSections(
           cart: widget.cart,
+          onUploaded: () { if (mounted) setState(() {}); },
           middle: live.active
               ? Column(children: [
                   Padding(
