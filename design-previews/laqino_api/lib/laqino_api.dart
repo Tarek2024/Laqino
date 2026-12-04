@@ -226,6 +226,9 @@ class LaqinoApi {
   Future<Map> myServiceJobs() async => (await _call('GET', '/my/service-jobs')) as Map;
   Future<void> serviceJobAction(int id, String action, [Map? body]) => _call('POST', '/my/service-jobs/$id/$action', body ?? {});
   // ---- استفسار عن دوا (العميل): كل صيدلية في منطقتك ترد بالسعر
+  /// بحث توافر دوا (main: GET /api/medical/search): الصيدليات اللي أكدت التوافر حديثًا فقط.
+  Future<List> medicalSearch(String q, {int? regionId}) async =>
+      (await _call('GET', '/medical/search?q=${Uri.encodeQueryComponent(q)}&region_id=${regionId ?? 0}')) as List;
   Future<Map> createMedicineInquiry(String medicineName, int regionId, {String note = ''}) async => (await _call('POST', '/medical/inquiries', {'medicine_name': medicineName, 'region_id': regionId, 'note': note})) as Map;
   Future<List> myMedicineInquiries() async => (await _call('GET', '/medical/inquiries')) as List;
   Future<void> cancelMedicineInquiry(int id) => _call('POST', '/medical/inquiries/$id/cancel', {});
