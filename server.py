@@ -2916,11 +2916,26 @@ class H(BaseHTTPRequestHandler):
                 # TODO(مراجعة كريم، مسجّلة بلا تنفيذ الآن): التوصيل الجزئي يُرسل كطلب استلام عام — لا الكورير ولا العميل يرى أي الأصناف داخلة في الطلب؛ يحتاج قائمة الأصناف المؤكدة في تفاصيل الطلب وإشعار الكورير.
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), 0, round(comm, 2), now, now, now, code, dla, dln, vt))
                 c.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (cur.lastrowid, st, sid, pid_, now))
+                if st == "prescription":  # إضافة: إشعار الصيدلية أن العميل طلب توصيل من ردّها (على نمط cart.stop_new) + أثر في السجل
+                    try:
+                        c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                                  (pid_, "delivery.rx_order", "طلب توصيل جديد من عميل", "طلب رقم %d — روشتة #%d" % (cur.lastrowid, sid), "provider", "delivery_order", cur.lastrowid, now))
+                    except sqlite3.Error as e: print("provider notify failed:", e, file=sys.stderr)
+                    audit(c, u["id"], "order.rx_delivery", str(cur.lastrowid), {"source_type": st, "source_id": sid, "provider_id": pid_})
                 if st == "inquiry": c.execute("UPDATE medicine_inquiries SET status='closed' WHERE id=? AND status='open'", (sid,))  # قرار الـ user: اختيار العميل صيدلية يقفل السؤال لباقي الصيدليات؛ لا يمس إنشاء طلب التوصيل نفسه
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), cur.lastrowid))
-                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "reference": "%s%d" % (tag, sid)})
+                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid)
+                if st == "prescription": _user_event_push(pid_, "delivery", "/provider", oid=cur.lastrowid, oid_kind="delivery")  # إضافة: إيقاظ أجهزة الصيدلية بلا بيانات، نفس أسلوب مسار السلة
+                return self.send(201, {"id": cur.lastrowid, "status": "searching", "reference": "%s%d" % (tag, sid)})
             if method == "GET" and path == "/api/provider/deliveries":
-                prov(); return self.send(200, [dict(r) for r in c.execute("SELECT o.id order_id,l.source_type,l.source_id,o.status,CASE WHEN o.status IN " + ACTIVE + " THEN cu.name END courier_name,i.medicine_name FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN medicine_inquiries i ON l.source_type='inquiry' AND i.id=l.source_id WHERE l.provider_id=? ORDER BY l.order_id DESC LIMIT 50", (u["id"],))])
+                prov(); rows = [dict(r) for r in c.execute("SELECT o.id order_id,l.source_type,l.source_id,o.status,CASE WHEN o.status IN " + ACTIVE + " THEN cu.name END courier_name,i.medicine_name FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN medicine_inquiries i ON l.source_type='inquiry' AND i.id=l.source_id WHERE l.provider_id=? ORDER BY l.order_id DESC LIMIT 50", (u["id"],))]
+                for r in rows:  # إضافة: الصيدلية تشوف روشتتها والأصناف اللي عرضتها (حقول زائدة فقط؛ لا يمس عرض المندوب)
+                    if r.get("source_type") == "prescription":
+                        its = [dict(x) for x in c.execute("SELECT name,qty,unit_price,available FROM rx_quote_items WHERE prescription_id=? AND provider_id=? ORDER BY line_no", (r["source_id"], u["id"]))]
+                        r["prescription_ref"] = "روشتة #%d" % r["source_id"]
+                        r["items"] = [{"name": x["name"], "qty": x["qty"], "price": x["unit_price"]} for x in its if x["available"]]
+                        r["items_total"] = round(sum((x["unit_price"] or 0) * x["qty"] for x in its if x["available"]), 2)
+                return self.send(200, rows)
             raise E(404, "غير موجود")
         except E as e: self.send(e.code, {"error": e.msg, "code": e.err_code})
         except Exception as e: print("ERR", e, file=sys.stderr); self.send(500, {"error": "حدث خطأ غير متوقع"})
