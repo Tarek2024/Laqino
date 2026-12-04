@@ -4,6 +4,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import 'med_sections.dart';
 
 /// دليل الدكاترة / المعامل / الخدمات (وضع متصل): قوائم عامة من السيرفر،
 /// ورقم التواصل بعد تسجيل الدخول فقط (السيرفر بيحدّ عدد الطلبات).
@@ -128,6 +129,8 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     );
   }
 
+  /// كارت الدكتور/المعمل بنفس كارت الرئيسية بالحرف: غلاف مالي للكارت من فوق،
+  /// الاسم، النوع تحته، وفي الآخر سطر العنوان (+ «زيارة منزلية» للمعامل).
   Widget _card(Map m) {
     final name = '${m['name_ar'] ?? ''}';
     final isLab = widget.kind == DirectoryKind.labs;
@@ -142,79 +145,28 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       if ((m['address'] ?? '').toString().isNotEmpty) '${m['address']}',
       if (m['region_name'] != null) '${m['region_name']}',
     ].join('، ');
-    final tint = isLab ? const Color(0xFFFFF1E6) : const Color(0xFFEEF2FF);
+    final pu = '${m['photo_url'] ?? ''}';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SizedBox(
+        height: 168,
+        child: PharmacyChip(
+          key: Key('directory_card_${m['id']}'),
+          name: name,
+          addr: line2,
+          open: true,
+          showStatus: false,
+          icon: isLab ? Icons.science_outlined : Icons.medical_services_outlined,
+          imageUrl: pu.isEmpty
+              ? null
+              : live.client.directoryPhotoUrl(_path, m['id'] as int, pu),
+          category: line1.isEmpty
+              ? (isLab ? 'معامل' : 'دكاترة')
+              : (isLab ? 'معامل' : line1),
+          meta: isLab && _home(m) ? 'زيارة منزلية' : null,
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => DirectoryDetailPage(
                   kind: _path, id: m['id'] as int, name: name))),
-          child: Ink(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Row(children: [
-              // صورة الدكتور/المعمل من السيرفر لو موجودة؛ غير كده حرف أول الاسم.
-              () {
-                final letter = Container(
-                  width: 48,
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-                  child: Text(name.isEmpty ? '' : name.characters.first,
-                      style: t(20,
-                          weight: FontWeight.w800,
-                          color: isLab ? AppColors.orange : AppColors.navy)),
-                );
-                final pu = '${m['photo_url'] ?? ''}';
-                if (pu.isEmpty) return letter;
-                return ClipOval(
-                  child: Image.network(
-                    live.client.directoryPhotoUrl(_path, m['id'] as int, pu),
-                    key: const Key('directory_card_photo'),
-                    width: 48,
-                    height: 48,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => letter,
-                  ),
-                );
-              }(),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name, style: t(15, weight: FontWeight.w800)),
-                      if (line1.isNotEmpty)
-                        Text(line1, style: t(12, color: AppColors.muted)),
-                      if (line2.isNotEmpty)
-                        Text(line2, style: t(12, color: AppColors.muted)),
-                      if (isLab && _home(m))
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                                color: const Color(0xFFEEF2FF),
-                                borderRadius: BorderRadius.circular(20)),
-                            child: Text('زيارة منزلية',
-                                style: t(11,
-                                    weight: FontWeight.w800,
-                                    color: AppColors.navy)),
-                          ),
-                        ),
-                    ]),
-              ),
-              const Icon(Icons.chevron_left, color: AppColors.muted),
-            ]),
-          ),
         ),
       ),
     );
@@ -280,7 +232,14 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
                 child: Center(
                     child: Text('مفيش نتايج',
                         style: t(13, color: AppColors.muted)))),
-          for (final m in _shown) _card(m),
+          // نفس مقاس كارت الرئيسية بالظبط (150×168) — عمودين.
+          if (_shown.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(spacing: 10, runSpacing: 10, children: [
+                for (final m in _shown) _card(m),
+              ]),
+            ),
           const SizedBox(height: 24),
         ],
       ),

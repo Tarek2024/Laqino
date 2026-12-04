@@ -322,6 +322,7 @@ class MedTopSections extends StatelessWidget {
           addr: it.addr,
           open: it.open,
           imageUrl: it.img,
+          category: 'صيدليات',
           // متصل: صفحة الصيدلية الحقيقية من السيرفر (عروضها + الطلب منها).
           onTap: it.id > 0
               ? () => Navigator.of(context).push(MaterialPageRoute(
@@ -346,7 +347,7 @@ class PharmacyChip extends StatelessWidget {
   // تحت الاسم: نوع المحل (مطاعم/صيدليات...) وعلى اليمين عدد الأصناف أو السعر.
   final String? category, meta;
   const PharmacyChip(
-      {required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta});
+      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta});
 
   Widget _thumb() {
     final fallback = Container(
@@ -507,6 +508,7 @@ class AllPharmaciesPage extends StatelessWidget {
                             addr: it.addr,
                             open: it.open,
                             imageUrl: it.img,
+                            category: 'صيدليات',
                             onTap: it.id > 0
                                 ? () => Navigator.of(context).push(MaterialPageRoute(
                                     builder: (_) => LivePharmacyPage(pharmacyId: it.id, name: it.name)))
@@ -581,12 +583,20 @@ class _DirStripState extends State<_DirStrip> {
               final sub = isDoc
                   ? [if (m['specialty'] != null) '${m['specialty']}', if ((m['clinic_name'] ?? '').toString().isNotEmpty) '${m['clinic_name']}'].join(' — ')
                   : [if ((m['address'] ?? '').toString().isNotEmpty) '${m['address']}', if (m['region_name'] != null) '${m['region_name']}'].join('، ');
+              final pu = '${m['photo_url'] ?? ''}';
               return PharmacyChip(
                 name: name,
                 addr: sub,
                 open: true,
                 showStatus: false,
                 icon: isDoc ? Icons.medical_services_outlined : Icons.science_outlined,
+                imageUrl: pu.isEmpty
+                    ? null
+                    : live.client.directoryPhotoUrl(
+                        widget.pathKey, (m['id'] as num).toInt(), pu),
+                category: isDoc
+                    ? ('${m['specialty'] ?? ''}'.isEmpty ? 'دكاترة' : '${m['specialty']}')
+                    : 'معامل',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => DirectoryDetailPage(kind: widget.pathKey, id: (m['id'] as num).toInt(), name: name))),
               );
