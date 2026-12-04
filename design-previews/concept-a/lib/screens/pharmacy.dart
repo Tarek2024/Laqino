@@ -1,4 +1,5 @@
 import 'rx_customer.dart';
+import 'rx_router.dart';
 import '../ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../cart.dart';
@@ -204,8 +205,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
               ),
               TextButton(
                 key: Key('rx_details_${rx.id}'),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => AppDirectionality(child: RxDetailScreen(id: rx.id)))),
+                onPressed: () => openRxReplies(context, rx.id),
                 child: const Text('التفاصيل والبحث'),
               ),
             ],
@@ -327,11 +327,19 @@ class _PharmacyTabState extends State<PharmacyTab> {
     ];
   }
 
-  int _rxFilter = 0; // 0 الكل، 1 فيها رد جديد، 2 انتهى البحث
+  // 0 = الجارية (الافتراضي)، 1 = خلصت، 2 = الكل. الروشتات الخلصة بتتنقل
+  // لتاب لوحدها فالتاب الافتراضي بيفضل فاضي لما مفيش شغل جاري.
+  int _rxFilter = 0;
+  bool _rxAll = false;
+  static const int _rxPage = 4; // أقصى عدد روشتات في القسم قبل «شوف الكل»
 
   bool _rxFinished(api.Prescription r) =>
       r.stage == 'completed' || r.stage == 'closed';
   bool _rxHasReply(api.Prescription r) => r.offers.isNotEmpty && !_rxFinished(r);
+  /// بنستنى الرد بس لما مفيش رد فعلًا ولا الطلب خلص: الحالة من السيرفر
+  /// (stage) + الردود اللي وصلت، مش من نص مكتوب في الواجهة.
+  bool _rxAwaiting(api.Prescription r) =>
+      r.offers.isEmpty && const ['review', 'at_pharmacies'].contains(r.stage);
 
   void _showRx(api.Prescription rx) => showModalBottomSheet(
         context: context,
@@ -353,8 +361,8 @@ class _PharmacyTabState extends State<PharmacyTab> {
     final all = live.prescriptions;
     if (all.isEmpty) return Column(children: _liveRxBlocks());
     final list = all.where((r) => switch (_rxFilter) {
-          1 => _rxHasReply(r),
-          2 => _rxFinished(r),
+          0 => !_rxFinished(r),
+          1 => _rxFinished(r),
           _ => true,
         }).toList();
     Widget chip(int i, String label) {
@@ -364,7 +372,10 @@ class _PharmacyTabState extends State<PharmacyTab> {
         child: InkWell(
           key: Key('rx_filter_$i'),
           borderRadius: BorderRadius.circular(99),
-          onTap: () => setState(() => _rxFilter = i),
+          onTap: () => setState(() {
+            _rxFilter = i;
+            _rxAll = false; // كل فلتر يبدأ مطوي
+          }),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
@@ -384,13 +395,14 @@ class _PharmacyTabState extends State<PharmacyTab> {
     Widget tag(api.Prescription r) {
       final fin = _rxFinished(r);
       final rep = _rxHasReply(r);
+      final wait = _rxAwaiting(r);
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
           color: rep ? AppColors.greenSoft : const Color(0xFFF1F4F9),
           borderRadius: BorderRadius.circular(99),
         ),
-        child: Text(rep ? 'رد جديد' : (fin ? 'انتهى البحث' : 'بنستنى ردود'),
+        child: Text(rep ? 'رد جديد' : (fin ? 'خلصت' : (wait ? 'بنستنى الرد' : 'قيد المراجعة')),
             style: t(9.5,
                 weight: FontWeight.w800,
                 color: rep ? AppColors.green : AppColors.muted)),
@@ -408,6 +420,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
     Widget openCard(api.Prescription r) {
       final o = best(r);
       return Container(
+        key: Key('rx_open_${r.id}'),
         margin: const EdgeInsets.symmetric(horizontal: 16),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -487,6 +500,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
         child: InkWell(
+          key: Key('rx_row_${r.id}'),
           borderRadius: BorderRadius.circular(14),
           onTap: () => _showRx(r),
           child: Container(
@@ -507,7 +521,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(o?.pharmacy ?? 'بنستنى ردود',
+                child: Text(o?.pharmacy ?? (_rxAwaiting(r) ? 'بنستنى الرد' : 'وصل الرد — افتح التفاصيل'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: t(10.5, weight: FontWeight.w800)),
@@ -530,17 +544,30 @@ class _PharmacyTabState extends State<PharmacyTab> {
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: Row(children: [chip(0, 'الكل'), chip(1, 'فيها رد جديد'), chip(2, 'انتهى البحث')]),
+          child: Row(children: [chip(0, 'الجارية'), chip(1, 'خلصت'), chip(2, 'الكل')]),
         ),
       ),
       if (list.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: AppCard(child: Text('مفيش روشتات في الفلتر ده', style: caption)),
+          child: AppCard(
+              child: Text(
+                  _rxFilter == 0
+                      ? 'مفيش روشتات شغالة دلوقتي — اللي خلصت في تاب «خلصت»'
+                      : 'مفيش روشتات في الفلتر ده',
+                  style: caption)),
         )
       else ...[
         openCard(list.first),
-        for (final r in list.skip(1)) row(r),
+        for (final r in (_rxAll ? list.skip(1) : list.skip(1).take(_rxPage - 1))) row(r),
+        if (!_rxAll && list.length > _rxPage)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TextButton(
+                key: const Key('rx_show_all'),
+                onPressed: () => setState(() => _rxAll = true),
+                child: Text(trArgs('شوف كل الروشتات ({0})', [list.length]))),
+          ),
       ],
     ]);
   }
