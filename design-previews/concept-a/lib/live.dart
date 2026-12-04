@@ -29,7 +29,7 @@ class Live extends ChangeNotifier {
   // لوحاتك (وضع متصل): تظهر اللوحة فقط لو الحساب مؤهل لها فعلًا
   // (قرار الـ user: مرايا للنسخة الحقيقية — عميل عادي يشوف شاشات العميل بس).
   bool canCourier = false;
-  // طلب مندوب لسه تحت المراجعة (من نفس /api/push/state).
+  // طلب مندوب لسه تحت المراجعة (من /api/courier/status بالتوكن).
   bool courierPending = false;
   bool canPharmacy = false;
   bool canShop = false;
@@ -294,29 +294,28 @@ class Live extends ChangeNotifier {
       } catch (_) {
         communityEnabled = false;
       }
-      // شاشات المندوب بتتفتح على «مندوب معتمد» من السيرفر (push/state)،
-      // مش على الدور: حساب عميل أو دور لسه تحت المراجعة مايشوفهاش.
+      // شاشات المندوب بتتفتح على «مندوب معتمد» من /courier/status (بالتوكن)،
+      // مش على الدور. /push/state بيقرا endpoint الجهاز من البودي وبيرجّع
+      // courier:false لأي طلب من غيره، فمايصحّش نبني عليه صلاحية.
       canCourier = false;
-    courierPending = false;
       courierPending = false;
       try {
-        final ps = await client.pushState();
-        canCourier = ps['courier'] == true;
-        courierPending = ps['pending'] == true;
-      } on api.ApiError catch (e) {
-        if (e.status != 403) rethrow;
+        final cs = await client.courierStatus();
+        canCourier = cs['status'] == 'approved';
+        courierPending = cs['status'] == 'pending';
+      } on api.ApiError {
+        // 404 = مفيش طلب انضمام خالص، وأي خطأ تاني: الحساب مش مندوب معتمد.
       } catch (_) {
         // فشل الشبكة: نسيبها مقفولة — الأمان أهم من ظهور اللوحة.
       }
+      // الصيدلية: /my/applications بيرجّع صف providers نفسه وحالته، فالدور
+      // مش شرط — صيدلية معتمدة ممكن يكون دور حسابها مش medical_provider.
       canPharmacy = false;
       canShop = false;
-      if (userRole == 'medical_provider') {
-        try {
-          final apps = await client.myApplications();
-          canPharmacy =
-              (apps['pharmacy'] as Map?)?['status'] == 'approved';
-        } catch (_) {}
-      }
+      try {
+        final apps = await client.myApplications();
+        canPharmacy = (apps['pharmacy'] as Map?)?['status'] == 'approved';
+      } catch (_) {}
       try {
         final shops = await client.ownerShops();
         canShop = shops.any((s) => s is Map && s['status'] == 'approved');
