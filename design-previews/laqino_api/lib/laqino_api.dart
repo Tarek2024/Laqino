@@ -730,6 +730,19 @@ class LaqinoApi {
   }
   Future<void> ownerShopSetItemOptions(int shopId, int itemId, List<Map<String, dynamic>> groups) =>
       _call('POST', '/owner/shops/$shopId/items/$itemId/options', {'groups': groups});
+  // ---- الرئيسية اللي الإدارة بتديرها (main: server.py /api/home-campaigns و /api/home-sections)
+  /// بنرات/حملات الرئيسية الفعّالة اليوم (حتى 8). فاضية = مفيش حاجة معروضة.
+  Future<List> homeCampaigns() async => (await _call('GET', '/home-campaigns')) as List;
+  String campaignImageUrl(int id) => '$base/api/home-campaigns/$id/image';
+  /// أقسام الرئيسية اللي الإدارة ظبطتها. null = الإدارة ما ظبطتش (السيرفر بيرجع 503)
+  /// فالتطبيق يفضل على تصميمه المعتمد.
+  Future<List?> homeSections() async {
+    try {
+      return (await _call('GET', '/home-sections')) as List;
+    } catch (_) {
+      return null;
+    }
+  }
   Future<List> ownerShopItems(int shopId) async {
     final r = await _call('GET', '/owner/shops/$shopId/items');
     return r is Map ? (r['items'] as List? ?? const []) : const [];

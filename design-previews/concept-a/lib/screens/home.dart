@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../cart.dart';
 import '../data.dart';
 import 'dart:async';
+import 'package:url_launcher/url_launcher.dart';
 import '../live.dart';
 import 'search_live.dart';
 import '../theme.dart';
@@ -66,6 +67,22 @@ class _HomeTabState extends State<HomeTab> {
   );
 
   Timer? _notifTimer;
+  // حملات/أقسام الرئيسية اللي الإدارة بتديرها (main). فاضية = تصميم a19 زي ما هو.
+  List<Map> _campaigns = [];
+  List<Map>? _sections;
+
+  Future<void> _loadHomeAdmin() async {
+    if (!live.active) return;
+    try {
+      final c = await live.client.homeCampaigns();
+      final s = await live.client.homeSections();
+      if (!mounted) return;
+      setState(() {
+        _campaigns = [for (final x in c) if (x is Map) x];
+        _sections = s == null ? null : [for (final x in s) if (x is Map) x];
+      });
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -77,6 +94,7 @@ class _HomeTabState extends State<HomeTab> {
   void initState() {
     super.initState();
     live.refreshNotifCount();
+    _loadHomeAdmin();
     _notifTimer = Timer.periodic(const Duration(seconds: 60), (_) => live.refreshNotifCount());
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
@@ -88,6 +106,7 @@ class _HomeTabState extends State<HomeTab> {
     if (live.active) {
       try {
         await live.loadShops();
+        await _loadHomeAdmin();
       } catch (_) {
         if (mounted) {
           setState(() => _loading = false);
@@ -430,6 +449,26 @@ class _HomeTabState extends State<HomeTab> {
         const SizedBox(height: 16),
         // a19 hero — one wide offer card (was a three-slide carousel).
         _heroCard(),
+        // حملات الرئيسية من الإدارة (main: /api/home-campaigns) — تظهر بس لو
+        // الإدارة ضابطة حملات فعلًا؛ غير كده الرئيسية تفضل a19 بالظبط.
+        if (_campaigns.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: SectionHeader(title: 'عروض'),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 168,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: _campaigns.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (_, i) => _campaignCard(_campaigns[i]),
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         // a19 — الوصول السريع: the three sections as big hub entries.
         const Padding(
@@ -441,43 +480,14 @@ class _HomeTabState extends State<HomeTab> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             children: [
-              _hubCard(
-                icon: Icons.local_pharmacy_outlined,
-                from: const Color(0xFF00B8A9),
-                to: const Color(0xFF0B6B61),
-                title: 'صحة',
-                subtitle: 'روشتتك، صيدليات منطقتك، الدكاترة والمعامل',
-                onTap: () => onGoToTab(_tabHealth),
-              ),
-              _hubCard(
-                icon: Icons.restaurant_outlined,
-                from: AppColors.orange,
-                to: AppColors.orangeDark,
-                title: 'المطاعم',
-                subtitle: 'مطاعم ومنيو قريب منك',
-                onTap: () => onGoToTab(_tabRestaurants),
-              ),
-              _hubCard(
-                icon: Icons.storefront_outlined,
-                from: AppColors.navy2,
-                to: AppColors.navy,
-                title: 'السوق',
-                subtitle: 'متاجر وإعلانات المنطقة',
-                onTap: () => onGoToTab(_tabMarket),
-              ),
-              // التوصيل مش في الشريط السفلي في a19، فمكانه هنا كمدخل —
-              // نفس الشاشة اللي كان بيفتحها تايل «التوصيل» القديم.
-              _hubCard(
-                icon: Icons.delivery_dining_outlined,
-                from: AppColors.navy,
-                to: AppColors.navy2,
-                title: 'التوصيل',
-                subtitle: 'اطلب مندوب يوصّل حاجتك',
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) =>
-                        DeliveryPage(regionName: live.regionCenterName))),
-                showDemo: true,
-              ),
+              ..._hubEntries().map((e) => _hubCard(
+                    icon: e.$1,
+                    from: e.$2,
+                    to: e.$3,
+                    title: e.$4,
+                    subtitle: e.$5,
+                    onTap: e.$6,
+                  )),
               // a19 — الدايرة: a card in the home, only while the flag is on
               // (owner, 4:03 PM: مش مكانها في الشريط اللي تحت).
               if (live.communityEnabled)
@@ -648,6 +658,118 @@ class _HomeTabState extends State<HomeTab> {
         ),
       ),
     );
+  }
+
+  /// مدخلات الوصول السريع: a19 الافتراضية، أو اللي الإدارة ظبطته
+  /// (main: /api/home-sections: name/description/visible/order) لو موجود.
+  List<(IconData, Color, Color, String, String, VoidCallback)> _hubEntries() {
+    final defs = <String, (IconData, Color, Color, String, String, VoidCallback)>{
+      'med': (
+        Icons.local_pharmacy_outlined,
+        const Color(0xFF00B8A9),
+        const Color(0xFF0B6B61),
+        'صحة',
+        'روشتتك، صيدليات منطقتك، الدكاترة والمعامل',
+        () => widget.onGoToTab(_tabHealth)
+      ),
+      'souq': (
+        Icons.storefront_outlined,
+        AppColors.navy2,
+        AppColors.navy,
+        'السوق',
+        'متاجر وإعلانات المنطقة',
+        () => widget.onGoToTab(_tabMarket)
+      ),
+      'svc': (
+        Icons.restaurant_outlined,
+        AppColors.orange,
+        AppColors.orangeDark,
+        'المطاعم',
+        'مطاعم ومنيو قريب منك',
+        () => widget.onGoToTab(_tabRestaurants)
+      ),
+      'dlv': (
+        Icons.delivery_dining_outlined,
+        AppColors.navy,
+        AppColors.navy2,
+        'التوصيل',
+        'اطلب مندوب يوصّل حاجتك',
+        () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => DeliveryPage(regionName: live.regionCenterName)))
+      ),
+    };
+    final saved = _sections;
+    if (saved == null) return defs.values.toList();
+    final out = <(IconData, Color, Color, String, String, VoidCallback)>[];
+    for (final s in [...saved]..sort((a, b) => ((a['order'] as num?) ?? 0).compareTo((b['order'] as num?) ?? 0))) {
+      final d = defs['${s['key']}'];
+      if (d == null) continue;
+      if (s['visible'] == false) continue;
+      final name = '${s['name'] ?? ''}'.trim();
+      final desc = '${s['description'] ?? ''}'.trim();
+      out.add((d.$1, d.$2, d.$3, name.isEmpty ? d.$4 : name, desc.isEmpty ? d.$5 : desc, d.$6));
+    }
+    return out.isEmpty ? defs.values.toList() : out;
+  }
+
+  /// كارت حملة من الإدارة: صورة + عنوان + وصف، والضغط بيفتح الوجهة.
+  Widget _campaignCard(Map c) {
+    final id = (c['id'] as num?)?.toInt() ?? 0;
+    final href = '${c['href'] ?? ''}';
+    return SizedBox(
+      width: 280,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _openCampaign(href, c['external'] == true),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (c['image_url'] != null && id > 0)
+                Image.network(live.client.campaignImageUrl(id),
+                    height: 92, width: double.infinity, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(height: 92, color: AppColors.cream))
+              else
+                Container(height: 92, color: AppColors.cream),
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${c['title'] ?? ''}', style: bodyBold, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if ('${c['description'] ?? ''}'.isNotEmpty)
+                    Text('${c['description']}', style: caption, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// وجهة الحملة: مسارات main بترجع روابط الويب؛ بنحوّلها لتابات التطبيق،
+  /// والروابط الخارجية/واتساب بتتفتح بره التطبيق.
+  void _openCampaign(String href, bool external) {
+    if (external || href.startsWith('http')) {
+      launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
+      return;
+    }
+    if (href.startsWith('/market')) return widget.onGoToTab(_tabMarket);
+    if (href.startsWith('/shops')) return widget.onGoToTab(_tabRestaurants);
+    if (href.startsWith('/pharmacy') || href.contains('section=medical')) {
+      return widget.onGoToTab(_tabHealth);
+    }
+    if (href.contains('section=delivery')) {
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => DeliveryPage(regionName: live.regionCenterName)));
+      return;
+    }
+    if (href.contains('section=services')) return widget.onGoToTab(_tabHealth);
   }
 
   /// a19 hub entry — the same shape as the صحة and ماركت hubs: a big
