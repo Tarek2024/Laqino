@@ -465,6 +465,12 @@ def handle(h, c, u, method, path, q):
     if path.startswith("/api/cart/courier"):
         if not cr: return err(403, "حساب المندوب غير معتمد")
         if path == "/api/cart/courier/available" and method == "GET":
+            # نفس حاجز الطلب العادي: is_online = مستلم الطلبات + إشارة اتصال حديثة. مقفول الاستقبال أو الاتصال منقطع = مفيش طلبات سلة تظهر له.
+            # (الشرط في مكان واحد هنا؛ القبول نفسه عنده نفس الحاجز تحت، فطلب ظهر قبل الإقفال ما يتقبلش بعدين.)
+            if not _H["is_online"](c, cr):
+                if q.get("why", [""])[0] == "1":  # اختياري زي الطلب العادي: العملاء القديمة تفضل تاخد []
+                    return ok({"items": [], "reason": "receiving_off" if not cr["is_available"] else "connection_lost", "message": "استقبال الطلبات متوقف، فعّله الأول" if not cr["is_available"] else "لا توجد إشارة اتصال حديثة من التطبيق"})
+                return ok([])
             rows = c.execute("SELECT o.* FROM cart_orders o WHERE o.status='searching' AND o.customer_id!=? AND (o.region_id IN " + _H["cover"] + " OR o.region_id IN " + _H["cover_rev"] + ") AND NOT EXISTS(SELECT 1 FROM cart_offers f WHERE f.cart_order_id=o.id AND f.courier_id=? AND f.status='rejected') ORDER BY o.id DESC LIMIT 30",
                             (u["id"], cr["region_id"], cr["region_id"], u["id"])).fetchall()
             out = []
@@ -489,7 +495,7 @@ def handle(h, c, u, method, path, q):
         oid = int((m or m2 or m3)[1]); d = h.body(); c.commit(); _expire_counters(c, now); c.commit(); c.execute("BEGIN IMMEDIATE")
         try:
             if m and m[2] == "accept":
-                if not _H["is_online"](c, cr): c.rollback(); return err(403, "أنت غير متصل حاليًا")
+                if not _H["is_online"](c, cr): c.rollback(); return err(403, "استقبال الطلبات متوقف، فعّله الأول" if not cr["is_available"] else "الاتصال انقطع، افتح اللوحة")
                 o = c.execute("SELECT * FROM cart_orders WHERE id=?", (oid,)).fetchone()
                 if not o: c.rollback(); return err(404, "غير موجود")
                 if o["customer_id"] == u["id"]: c.rollback(); return err(403, "لا يمكنك قبول طلب أنشأته بنفسك")
@@ -558,9 +564,23 @@ def handle(h, c, u, method, path, q):
             if _H["throttled"](c, key, 5, 900): c.rollback(); return err(429, "محاولات كثيرة، اطلب من العميل مراجعة الكود")
             if not secrets.compare_digest(str(d.get("code", "")).strip(), o["delivery_code"]): _H["note_fail"](c, key); return err(403, "رمز التسليم غير صحيح")
             if not c.execute("UPDATE cart_orders SET status='completed',updated_at=? WHERE id=? AND courier_id=? AND status='arrived'", (now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تم إغلاق الطلب")
-            if o["commission"] > 0: c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (u["id"], "commission", -o["commission"], "cart_order", oid, now))
+            # عمولة السلة: قرار المالك إن مفيش حاجز رصيد عند القبول، فالرصيد ممكن ما يغطيش العمولة عند التسليم.
+            # القرار: نسجّل الدين صراحةً (خصم العمولة كاملة زي العادي + حدث + تدقيق + إشعار للمندوب + debt في الرد) بدل ما الرصيد ينزل بالسالب في صمت.
+            # ليه مش بنرفض التسليم: العميل استلم الطلب فعلًا والكود صح، فالرفض بيحبس الطلب للأبد ويعاقب العميل على قرار المالك بإلغاء الحاجز.
+            debt = 0.0
+            if o["commission"] > 0:
+                wf = _H.get("wallet_free")
+                if wf:
+                    bal, free = wf(c, u["id"])
+                    if free < o["commission"]: debt = round(o["commission"] - free, 2)
+                c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (u["id"], "commission", -o["commission"], "cart_order", oid, now))
+                if debt > 0:
+                    _f = lambda v: ("%.2f" % v).rstrip("0").rstrip(".")
+                    _ev(c, oid, u["id"], "commission_debt", {"commission": o["commission"], "shortfall": debt})
+                    audit("cart.commission_debt", str(oid), {"commission": o["commission"], "shortfall": debt})
+                    _note(c, u["id"], "cart.commission_debt", "عمولة الطلب مش مغطاة برصيدك", "تم خصم %s ج عمولة وناقص %s ج. اشحن المحفظة قبل طلبات جديدة." % (_f(o["commission"]), _f(debt)), "orders", oid)
             _ev(c, oid, u["id"], "completed"); audit("cart.complete", str(oid), {"commission": o["commission"]}); _note(c, o["customer_id"], "cart.completed", "اكتمل طلبك", None, "orders", oid); c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid)
-            return ok({"status": "completed"})
+            return ok({"status": "completed", "debt": debt})
         except BaseException:
             if c.in_transaction: c.rollback()
             raise

@@ -28,7 +28,7 @@ for t, u in ((c1, u1), (c2, u2)):
 for tp in call("GET", "/admin/topups", None, at)[1]: call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
 for t in (c1, c2): call("POST", "/courier/online", {"online": True}, t)
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
-st, uid1 = user("01091000001"); sid = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": Z2}, st)[1]["id"]
+st, uid1 = user("01091000001"); sid = call("POST", "/shops/apply", {"type_id": 2, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": Z2}, st)[1]["id"]
 call("POST", "/admin/shops/%d/review" % sid, {"status": "approved"}, at); call("POST", "/owner/shops/%d/open" % sid, {}, st)
 item = call("POST", "/owner/shops/%d/items" % sid, {"name_ar": "وجبة", "price": 100}, st)[1]["id"]
 call("POST", "/admin/shop-delivery", {"enabled": True}, at)
