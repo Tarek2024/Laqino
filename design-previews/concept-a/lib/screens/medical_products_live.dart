@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
-import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridGap, gridPad;
+import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridCardHeight, gridGap, gridPad;
 
 String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
 
@@ -54,7 +54,7 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
     final brand = '${x['brand'] ?? ''}';
     final ph = '${x['pharmacy'] ?? ''}';
     return SizedBox(
-      height: 168,
+      height: gridCardHeight(),
       child: PharmacyChip(
         key: Key('prod_$id'),
         width: width,
@@ -79,14 +79,14 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(children: [
-            Expanded(child: TextField(key: const Key('prod_search'), controller: _q, textInputAction: TextInputAction.search, onSubmitted: (_) { _limit = 20; _load(); }, decoration: const InputDecoration(hintText: 'اسم المنتج أو الماركة'))),
-            IconButton(key: const Key('prod_search_btn'), icon: const Icon(Icons.search), onPressed: () { _limit = 20; _load(); }),
+            Expanded(child: TextField(key: const Key('prod_search'), controller: _q, textInputAction: TextInputAction.search, onSubmitted: (_) { _limit = 20; _load(); }, decoration: InputDecoration(hintText: 'اسم المنتج أو الماركة'))),
+            IconButton(key: Key('prod_search_btn'), icon: Icon(Icons.search), onPressed: () { _limit = 20; _load(); }),
           ]),
         ),
         SizedBox(
           height: 44,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ChoiceChip(key: const Key('prod_cat_all'), label: const Text('الكل'), selected: _cat == null, onSelected: (_) { _cat = null; _limit = 20; _load(); })),
+          child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.symmetric(horizontal: 12), children: [
+            Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: ChoiceChip(key: Key('prod_cat_all'), label: const Text('الكل'), selected: _cat == null, onSelected: (_) { _cat = null; _limit = 20; _load(); })),
             for (final c in _cats.whereType<Map>())
               Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ChoiceChip(key: Key('prod_cat_${c['id']}'), label: Text('${c['name']}'), selected: _cat == (c['id'] as num).toInt(), onSelected: (_) { _cat = (c['id'] as num).toInt(); _limit = 20; _load(); })),
           ]),
@@ -103,14 +103,14 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
             LayoutBuilder(builder: (ctx, cs) {
               final w = gridCardWidth(cs.maxWidth);
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: gridPad),
+                padding: EdgeInsets.symmetric(horizontal: gridPad),
                 child: Wrap(spacing: gridGap, runSpacing: gridGap, children: [
                   for (final x in _items.whereType<Map>()) _productCard(x, w),
                 ]),
               );
             }),
           if (_items.length < _total)
-            Padding(padding: const EdgeInsets.all(16), child: OutlinedButton(key: const Key('prod_more'), onPressed: () { _limit += 20; _load(); }, child: const Text('عرض المزيد'))),
+            Padding(padding: EdgeInsets.all(16), child: OutlinedButton(key: Key('prod_more'), onPressed: () { _limit += 20; _load(); }, child: const Text('عرض المزيد'))),
         ],
       ]),
     );

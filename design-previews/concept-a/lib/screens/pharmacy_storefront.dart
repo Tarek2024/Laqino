@@ -1,10 +1,10 @@
 import '../live.dart';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import '../cart.dart';
 import '../data.dart';
 import '../page.dart';
 import '../theme.dart';
-import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridGap, gridPad;
+import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridCardHeight, gridGap, gridPad;
 
 /// Screen a6 — Pharmacy storefront («صيدلية»): a pharmacy's own page
 /// in Concept A. Demo until the server exposes a per-pharmacy
@@ -249,7 +249,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                       return Wrap(spacing: gridGap, runSpacing: gridGap, children: [
                         for (final p in products)
                           SizedBox(
-                            height: 168,
+                            height: gridCardHeight(),
                             child: Stack(children: [
                               PharmacyChip(
                                 width: w,

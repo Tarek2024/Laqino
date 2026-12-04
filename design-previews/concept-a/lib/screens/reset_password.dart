@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import '../theme.dart';
 import '../live.dart';
 import 'verify_phone.dart';
@@ -118,24 +118,24 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             maxLength: 8,
             decoration: _d('كود الاستعادة (8 أرقام) — لطريقة الإدارة فقط')),
         TextField(
-            key: const Key('reset-pass'),
+            key: Key('reset-pass'),
             controller: _pass,
             obscureText: true,
             decoration: _d('كلمة المرور الجديدة (8 أحرف على الأقل)')),
-        const SizedBox(height: 20),
+        SizedBox(height: 20),
         SizedBox(
           height: 52,
           child: FilledButton(
-              key: const Key('reset-wa'),
+              key: Key('reset-wa'),
               onPressed: _busy ? null : _viaWhatsApp,
               style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
-              child: const Text('استعادة عبر واتساب')),
+              child: Text('استعادة عبر واتساب')),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         SizedBox(
           height: 48,
           child: OutlinedButton(
-              key: const Key('reset-admin'),
+              key: Key('reset-admin'),
               onPressed: _busy ? null : _viaCode,
               child: const Text('تغيير بكود الإدارة')),
         ),

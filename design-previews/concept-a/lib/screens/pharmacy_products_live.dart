@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -99,12 +99,12 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                 Text(editing ? 'تعديل المنتج' : 'أضف منتج', style: titleSm),
                 if (editing) Text('تغيير الاسم أو الوصف أو التصنيف أو الصور بيرجّع المنتج لمراجعة الإدارة. تغيير السعر بس مش بيرجّعه.', style: caption),
                 const SizedBox(height: 8),
-                TextField(key: const Key('pp_title'), controller: title, maxLength: 120, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'اسم المنتج', counterText: '')),
-                TextField(key: const Key('pp_brand'), controller: brand, maxLength: 60, style: t(14, weight: FontWeight.w700), decoration: const InputDecoration(labelText: 'الماركة (اختياري)', counterText: '')),
+                TextField(key: Key('pp_title'), controller: title, maxLength: 120, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: 'اسم المنتج', counterText: '')),
+                TextField(key: Key('pp_brand'), controller: brand, maxLength: 60, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: 'الماركة (اختياري)', counterText: '')),
                 DropdownButtonFormField<int>(
-                  key: const Key('pp_cat'),
+                  key: Key('pp_cat'),
                   initialValue: cat,
-                  decoration: const InputDecoration(labelText: 'التصنيف (إجباري)'),
+                  decoration: InputDecoration(labelText: 'التصنيف (إجباري)'),
                   hint: const Text('اختار التصنيف'),
                   items: [for (final c in cats.whereType<Map>()) DropdownMenuItem(value: (c['id'] as num).toInt(), child: Text('${c['name']}'))],
                   onChanged: (v) => setSheet(() => cat = v),
@@ -125,7 +125,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                       }
                       setSheet(() { picked..clear()..addAll(r); err = null; });
                     },
-                    icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                    icon: Icon(Icons.add_photo_alternate_outlined, size: 18),
                     label: const Text('صور المنتج (حتى 3)'),
                   ),
                   const SizedBox(width: 8),
@@ -196,11 +196,11 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('السعر الحالي'),
-          content: TextField(key: const Key('pp_new_price'), controller: c, keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: 'السعر الحالي (أو سيبه زي ما هو لتأكيده بس)')),
+          title: Text('السعر الحالي'),
+          content: TextField(key: Key('pp_new_price'), controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: 'السعر الحالي (أو سيبه زي ما هو لتأكيده بس)')),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
-            FilledButton(key: const Key('pp_new_price_ok'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('تأكيد')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text('إلغاء')),
+            FilledButton(key: Key('pp_new_price_ok'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('تأكيد')),
           ],
         ),
       ),
@@ -218,10 +218,10 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('سبب الرفض'),
-          content: TextField(controller: reason, decoration: const InputDecoration(hintText: 'اكتب السبب للعميل')),
+          title: Text('سبب الرفض'),
+          content: TextField(controller: reason, decoration: InputDecoration(hintText: 'اكتب السبب للعميل')),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('ارفض')),
           ],
         ),
@@ -233,17 +233,17 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: AppColors.orange)));
+    if (_loading) return Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: AppColors.orange)));
     if (_error != null) return AppCard(child: Text(_error!, style: caption));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionHeader(title: 'منتجاتي'),
-      const SizedBox(height: 8),
+      SectionHeader(title: 'منتجاتي'),
+      SizedBox(height: 8),
       SizedBox(
         width: double.infinity,
         child: OutlinedButton.icon(
-          key: const Key('provider_products_add_btn'),
+          key: Key('provider_products_add_btn'),
           onPressed: _busy ? null : _addProduct,
-          icon: const Icon(Icons.add_outlined, size: 18),
+          icon: Icon(Icons.add_outlined, size: 18),
           label: const Text('أضف منتج'),
           style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.orange)),
         ),

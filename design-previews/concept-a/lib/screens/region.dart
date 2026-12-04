@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:geolocator/geolocator.dart';
 import '../data.dart';
 import '../live.dart';
@@ -588,7 +588,7 @@ class _RegionScreenState extends State<RegionScreen> {
                 Container(
                   width: 64,
                   height: 64,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.greenSoft,
                     shape: BoxShape.circle,
                   ),
@@ -650,7 +650,7 @@ class _RegionScreenState extends State<RegionScreen> {
                 backgroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: AppColors.line)),
+                    side: BorderSide(color: AppColors.line)),
               ),
               onPressed: _manualBack,
               tooltip: 'رجوع',
@@ -692,7 +692,7 @@ class _RegionScreenState extends State<RegionScreen> {
           AppCard(
             child: Row(
               children: [
-                const Icon(Icons.info_outlined, color: AppColors.muted),
+                Icon(Icons.info_outlined, color: AppColors.muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('مفيش مناطق أدق تحتها — تقدر تختارها زي ما هي',
@@ -762,7 +762,7 @@ class _RegionScreenState extends State<RegionScreen> {
                       const Icon(Icons.check_circle_outlined,
                           color: AppColors.orange, size: 20)
                     else if (r.hasChildren)
-                      const Icon(Icons.chevron_left_outlined,
+                      Icon(Icons.chevron_left_outlined,
                           color: AppColors.muted),
                   ],
                 ),

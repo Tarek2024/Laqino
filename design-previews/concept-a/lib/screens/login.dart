@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import '../theme.dart';
 import '../live.dart';
 import 'verify_phone.dart';
@@ -89,11 +89,11 @@ class _LoginScreenState extends State<LoginScreen> {
           content: TextField(
               controller: c,
               keyboardType: TextInputType.url,
-              decoration: const InputDecoration(hintText: 'https://...')),
+              decoration: InputDecoration(hintText: 'https://...')),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel')),
+                child: Text('Cancel')),
             TextButton(
                 onPressed: () async {
                   await live.setBase(c.text);

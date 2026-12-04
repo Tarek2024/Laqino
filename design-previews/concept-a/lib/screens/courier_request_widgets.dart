@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 
@@ -127,7 +127,7 @@ Widget courierPhoneLink(String phone, {Key? key}) => InkWell(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.call_outlined, size: 16, color: AppColors.orange),
-          const SizedBox(width: 4),
+          SizedBox(width: 4),
           Directionality(textDirection: TextDirection.ltr, child: Text(phone, style: t(13, weight: FontWeight.w700, color: AppColors.orange))),
         ]),
       ),
@@ -140,10 +140,10 @@ Future<bool> confirmCancelCourier(BuildContext context) async {
     builder: (c) => Directionality(
       textDirection: TextDirection.rtl,
       child: AlertDialog(
-        title: const Text('إلغاء طلب المندوب؟'),
+        title: Text('إلغاء طلب المندوب؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')),
-          TextButton(key: const Key('courier_cancel_confirm'), onPressed: () => Navigator.pop(c, true), child: const Text('إلغاء الطلب')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
+          TextButton(key: Key('courier_cancel_confirm'), onPressed: () => Navigator.pop(c, true), child: const Text('إلغاء الطلب')),
         ],
       ),
     ),

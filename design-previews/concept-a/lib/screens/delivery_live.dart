@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:url_launcher/url_launcher.dart';
@@ -108,8 +108,8 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     final r = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(content: Text(msg), actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')),
-        TextButton(key: const Key('confirm_yes'), onPressed: () => Navigator.pop(c, true), child: const Text('أيوه')),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
+        TextButton(key: Key('confirm_yes'), onPressed: () => Navigator.pop(c, true), child: const Text('أيوه')),
       ]),
     );
     return r == true;
@@ -185,11 +185,11 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
           const SizedBox(height: 6),
           Row(children: [
             Expanded(child: Text('ثمن الأصناف', style: titleSm)),
-            Text('${money((o['items_total'] as num))} ج', key: const Key('shop_items_total'), style: titleSm),
+            Text('${money((o['items_total'] as num))} ج', key: Key('shop_items_total'), style: titleSm),
           ]),
         ],
         if (o['shop_note'] != null && '${o['shop_note']}'.isNotEmpty) ...[
-          const SizedBox(height: 4),
+          SizedBox(height: 4),
           Text('ملاحظة: ${o['shop_note']}', style: caption),
         ],
       ]),
@@ -202,18 +202,18 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     final reason = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('اعتراض على التسليم'),
+        title: Text('اعتراض على التسليم'),
         content: TextField(
-          key: const Key('dispute_reason'),
+          key: Key('dispute_reason'),
           controller: ctrl,
           maxLength: 500,
           maxLines: 3,
-          decoration: const InputDecoration(hintText: 'ما سبب الاعتراض؟'),
+          decoration: InputDecoration(hintText: 'ما سبب الاعتراض؟'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('رجوع')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text('رجوع')),
           TextButton(
-            key: const Key('dispute_send'),
+            key: Key('dispute_send'),
             onPressed: () { final r = ctrl.text.trim(); if (r.length >= 3) Navigator.pop(c, r); },
             child: const Text('ابعت الاعتراض'),
           ),
@@ -335,7 +335,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                   }(),
                 Container(
                   width: 84, height: 84,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.cream),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.cream),
                   child: const Icon(Icons.two_wheeler, color: AppColors.orange, size: 44),
                 ),
               ]);
@@ -477,7 +477,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                       options: MapOptions(initialCenter: LatLng(lat, lng), initialZoom: 15, onMapReady: () => _mapReady = true),
                       children: [
                         TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.tarekmarket.app'),
-                        const SimpleAttributionWidget(source: Text('© OpenStreetMap contributors')),
+                        SimpleAttributionWidget(source: plainText('© OpenStreetMap contributors')),
                         MarkerLayer(markers: [
                           Marker(point: LatLng(lat, lng), width: 40, height: 40, child: const Icon(Icons.two_wheeler, color: AppColors.orange, size: 32)),
                           if ((_loc?['dropoff_lat'] as num?) != null)

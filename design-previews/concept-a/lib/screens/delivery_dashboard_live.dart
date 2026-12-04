@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -237,19 +237,19 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
                 ChoiceChip(key: Key('dd_range_${r[0]}'), label: Text(r[1]), selected: _range == r[0] && !custom, onSelected: (_) { _range = r[0]; _from = _to = null; _load(); }),
             ]),
             Row(children: [
-              TextButton(key: const Key('dd_from'), onPressed: () => _pickDate(true), child: Text(_from == null ? 'من' : _ymd(_from!))),
-              TextButton(key: const Key('dd_to'), onPressed: () => _pickDate(false), child: Text(_to == null ? 'إلى' : _ymd(_to!))),
-              TextButton(key: const Key('dd_apply'), onPressed: custom ? _load : null, child: const Text('تطبيق')),
+              TextButton(key: Key('dd_from'), onPressed: () => _pickDate(true), child: Text(_from == null ? 'من' : _ymd(_from!))),
+              TextButton(key: Key('dd_to'), onPressed: () => _pickDate(false), child: Text(_to == null ? 'إلى' : _ymd(_to!))),
+              TextButton(key: Key('dd_apply'), onPressed: custom ? _load : null, child: const Text('تطبيق')),
               const Spacer(),
-              TextButton.icon(key: const Key('dd_export'), onPressed: _export, icon: const Icon(Icons.download, size: 18), label: const Text('CSV')),
+              TextButton.icon(key: Key('dd_export'), onPressed: _export, icon: Icon(Icons.download, size: 18), label: Text('CSV')),
             ]),
             Row(children: [
-              DropdownButton<String>(key: const Key('dd_kind'), value: _kind, items: const [DropdownMenuItem(value: 'phone', child: Text('رقم عميل')), DropdownMenuItem(value: 'courier', child: Text('مندوب'))], onChanged: (v) => setState(() => _kind = v ?? 'phone')),
-              const SizedBox(width: 8),
-              Expanded(child: TextField(key: const Key('dd_q'), controller: _q, maxLength: 40, decoration: const InputDecoration(hintText: 'ابحث…', counterText: ''), onSubmitted: (_) => _doSearch())),
-              IconButton(key: const Key('dd_search'), icon: const Icon(Icons.search), onPressed: () => _doSearch()),
+              DropdownButton<String>(key: Key('dd_kind'), value: _kind, items: [DropdownMenuItem(value: 'phone', child: Text('رقم عميل')), DropdownMenuItem(value: 'courier', child: Text('مندوب'))], onChanged: (v) => setState(() => _kind = v ?? 'phone')),
+              SizedBox(width: 8),
+              Expanded(child: TextField(key: Key('dd_q'), controller: _q, maxLength: 40, decoration: InputDecoration(hintText: 'ابحث…', counterText: ''), onSubmitted: (_) => _doSearch())),
+              IconButton(key: Key('dd_search'), icon: Icon(Icons.search), onPressed: () => _doSearch()),
             ]),
-            if (_search) TextButton(key: const Key('dd_back'), onPressed: _load, child: const Text('رجوع للوحة')),
+            if (_search) TextButton(key: Key('dd_back'), onPressed: _load, child: const Text('رجوع للوحة')),
           ]),
         ),
         if (_loading && d == null)
@@ -274,13 +274,13 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
                   Text((d['couriers'] as List).join('، '), style: caption),
                   _summary(d['summary'] as Map),
                 ] else
-                  Text('لا مندوب بهذا الاسم/الرقم تعامل معك', key: const Key('dd_no_courier'), style: caption),
+                  Text('لا مندوب بهذا الاسم/الرقم تعامل معك', key: Key('dd_no_courier'), style: caption),
               ],
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               for (final x in _items.whereType<Map>()) _row(x),
-              if (_items.isEmpty && !_loading && _error == null && !_search) Text('لا أوردرات في هذه الفترة', key: const Key('dd_empty'), style: caption),
+              if (_items.isEmpty && !_loading && _error == null && !_search) Text('لا أوردرات في هذه الفترة', key: Key('dd_empty'), style: caption),
               if (!_search && d != null && d['has_more'] == true)
-                OutlinedButton(key: const Key('dd_more'), onPressed: _loading ? null : () => _load(more: true), child: const Text('المزيد')),
+                OutlinedButton(key: Key('dd_more'), onPressed: _loading ? null : () => _load(more: true), child: const Text('المزيد')),
             ]),
           ),
       ]),

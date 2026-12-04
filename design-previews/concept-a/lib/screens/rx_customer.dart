@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../theme.dart';
@@ -61,7 +61,7 @@ Widget rxAuthImage(int fileId, {double? height, BoxFit fit = BoxFit.contain}) =>
           height: height ?? 80,
           width: height ?? 80,
           color: AppColors.bg,
-          child: const Icon(Icons.image_outlined, color: AppColors.muted)),
+          child: Icon(Icons.image_outlined, color: AppColors.muted)),
     );
 
 String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
@@ -72,9 +72,9 @@ Future<bool> _confirm(BuildContext c, String msg) async =>
         builder: (ctx) => Directionality(
             textDirection: TextDirection.rtl,
             child: AlertDialog(content: Text(msg), actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('إلغاء')),
               FilledButton(
-                  key: const Key('rx_confirm_ok'),
+                  key: Key('rx_confirm_ok'),
                   onPressed: () => Navigator.pop(ctx, true),
                   child: const Text('موافق')),
             ])))) ==
@@ -337,7 +337,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
   }
 
   Future<void> _missing() async {
-    final r = await showDialog<_MissingInput>(context: context, builder: (_) => const _MissingDialog());
+    final r = await showDialog<_MissingInput>(context: context, builder: (_) => _MissingDialog());
     if (r == null || !mounted) return;
     await _run(() async {
       List<int>? fids;
@@ -388,14 +388,14 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
         if ((b['unavailable'] as List).isNotEmpty) Text('غير متوفر: ${_partialLine(b['unavailable'])}', style: caption),
         if ((b['undecided'] as List).isNotEmpty) Text('لم تُحسم حالته (يحتاج مراجعة): ${_partialLine(b['undecided'])}', style: caption),
         Text('قبول العرض لا يعني شراء الأدوية تلقائيًا، ويمكنك متابعة البحث عن الأصناف الناقصة بعده.', style: caption),
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         if (st == 'partial_accepted')
           Text('✔ قبلت هذا العرض', style: t(13, weight: FontWeight.w800, color: AppColors.green))
         else
           SizedBox(
               width: double.infinity,
               child: FilledButton(
-                  key: const Key('rx_accept_partial'),
+                  key: Key('rx_accept_partial'),
                   onPressed: () => _acceptPartial((b['provider_id'] as num).toInt()),
                   style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
                   child: const Text('قبول هذا العرض الجزئي'))),
@@ -494,16 +494,16 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
             ]),
           if (!closed && canMissing)
             OutlinedButton(
-                key: const Key('rx_missing'),
+                key: Key('rx_missing'),
                 onPressed: _missing,
-                child: const Text('ابحث عن صنف ناقص (اكتب اسمه أو ارفع صورته)')),
+                child: Text('ابحث عن صنف ناقص (اكتب اسمه أو ارفع صورته)')),
           if (!closed && q?['remaining_enabled'] == true)
             OutlinedButton(
-                key: const Key('rx_remaining'),
+                key: Key('rx_remaining'),
                 onPressed: _remaining,
-                child: const Text('إرسال الأصناف الناقصة لصيدلية أخرى')),
+                child: Text('إرسال الأصناف الناقصة لصيدلية أخرى')),
           if (!closed)
-            OutlinedButton(key: const Key('rx_close'), onPressed: _close, child: const Text('إغلاق الروشتة')),
+            OutlinedButton(key: Key('rx_close'), onPressed: _close, child: const Text('إغلاق الروشتة')),
           const SizedBox(height: 8),
           for (var n = 0; n < rx.imageIds.length; n++) ...[
             SizedBox(height: 120, child: rxAuthImage(rx.imageIds[n])),
@@ -535,7 +535,7 @@ class _MissingInput {
 }
 
 class _MissingDialog extends StatefulWidget {
-  const _MissingDialog();
+  _MissingDialog();
   @override
   State<_MissingDialog> createState() => _MissingDialogState();
 }
@@ -581,15 +581,15 @@ class _MissingDialogState extends State<_MissingDialog> {
                     final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
                     if (x != null) setState(() => _photo = x);
                   },
-                  icon: const Icon(Icons.add_a_photo_outlined),
+                  icon: Icon(Icons.add_a_photo_outlined),
                   label: Text(_photo == null ? 'إرفاق صورة واضحة للصنف' : 'تم اختيار صورة')),
               if (_err != null) Text(_err!, style: t(12, color: AppColors.red)),
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text('إلغاء')),
             FilledButton(
-                key: const Key('rx_missing_send'),
+                key: Key('rx_missing_send'),
                 onPressed: () {
                   final name = _name.text.trim();
                   if (name.isEmpty && _photo == null) {
@@ -766,16 +766,16 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
                   style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
                   child: Text(_inCart ? 'في السلة ✓' : 'أضف للسلة'))),
           if (_inCart) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             SizedBox(
                 height: 50,
                 child: FilledButton(
-                    key: const Key('rx_quote_open_cart'),
+                    key: Key('rx_quote_open_cart'),
                     onPressed: _busy ? null : _openCart,
                     style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-                    child: const Text('اطلب توصيل'))),
+                    child: Text('اطلب توصيل'))),
             TextButton(
-                key: const Key('rx_quote_remove_cart'),
+                key: Key('rx_quote_remove_cart'),
                 onPressed: _busy ? null : () => _run(() => live.client.cartRxReplyRemove(widget.rxId, pid), 'اتشال من السلة'),
                 child: const Text('احذفه من السلة')),
           ],

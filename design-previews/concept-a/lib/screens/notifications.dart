@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import '../data.dart';
 import '../live.dart';
 import 'order_router.dart';
@@ -286,7 +286,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   width: double.infinity,
                   child: Column(
                     children: [
-                      const Icon(Icons.notifications_none_outlined,
+                      Icon(Icons.notifications_none_outlined,
                           color: AppColors.muted, size: 40),
                       const SizedBox(height: 12),
                       Text('مفيش إشعارات لسه', style: titleSm),

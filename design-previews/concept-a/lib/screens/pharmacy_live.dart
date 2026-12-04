@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
@@ -178,9 +178,9 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                           height: 48,
                           child: ListView(scrollDirection: Axis.horizontal, children: [
                             Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                                 child: ChoiceChip(
-                                    key: const Key('ph_cat_all'),
+                                    key: Key('ph_cat_all'),
                                     label: const Text('الكل'),
                                     selected: _cat == null,
                                     onSelected: (_) => setState(() => _cat = null))),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../../ui.dart';
 import 'package:flutter/services.dart';
 import '../../live.dart';
 import '../../page.dart';
@@ -169,11 +169,11 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.line)),
+                            BorderSide(color: AppColors.line)),
                     enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.line)),
+                            BorderSide(color: AppColors.line)),
                     focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:

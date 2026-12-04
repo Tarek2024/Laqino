@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'item_options_sheet.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -281,7 +281,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.restaurant_menu_outlined,
+                      Icon(Icons.restaurant_menu_outlined,
                           size: 48, color: AppColors.muted),
                       const SizedBox(height: 8),
                       Text('مفيش مطاعم في القسم ده دلوقتي', style: bodyBold),

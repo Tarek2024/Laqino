@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/delivery_live.dart';
+import 'package:concept_a/ui.dart' as ui;
 
 class FakeDeliveryApi extends api.LaqinoApi {
   FakeDeliveryApi() : super(base: 'http://127.0.0.1:9');
@@ -75,8 +76,8 @@ void main() {
 
     expect(find.byKey(const Key('fare_courier_card')), findsOneWidget);
     expect(find.byKey(const Key('fare_courier_photo')), findsOneWidget);
-    expect((t.widget<Text>(find.byKey(const Key('fare_courier_name')))).data, 'أحمد مندوب');
-    expect((t.widget<Text>(find.byKey(const Key('fare_courier_rating')))).data, '4.6 (20 تقييم)');
+    expect((t.widget<ui.Text>(find.byKey(const Key('fare_courier_name')))).data, 'أحمد مندوب');
+    expect((t.widget<ui.Text>(find.byKey(const Key('fare_courier_rating')))).data, '4.6 (20 تقييم)');
 
     // الكارت فوق زرار الموافقة (قرار على معلومات قبل الضغط)
     final cardY = t.getTopLeft(find.byKey(const Key('fare_courier_card'))).dy;
@@ -99,8 +100,8 @@ void main() {
 
     expect(find.byKey(const Key('fare_courier_card')), findsOneWidget);
     expect(find.byKey(const Key('fare_courier_photo')), findsNothing);
-    expect((t.widget<Text>(find.byKey(const Key('fare_courier_name')))).data, 'أحمد مندوب');
-    expect((t.widget<Text>(find.byKey(const Key('fare_courier_rating')))).data, '4.6 (20 تقييم)');
+    expect((t.widget<ui.Text>(find.byKey(const Key('fare_courier_name')))).data, 'أحمد مندوب');
+    expect((t.widget<ui.Text>(find.byKey(const Key('fare_courier_rating')))).data, '4.6 (20 تقييم)');
 
     await closePage(t);
   });
@@ -117,8 +118,8 @@ void main() {
     await flush(t);
 
     expect(find.byKey(const Key('fare_courier_card')), findsOneWidget);
-    expect((t.widget<Text>(find.byKey(const Key('fare_courier_name')))).data, 'أحمد');
-    expect((t.widget<Text>(find.byKey(const Key('fare_courier_rating')))).data, 'التقييم مش متاح دلوقتي');
+    expect((t.widget<ui.Text>(find.byKey(const Key('fare_courier_name')))).data, 'أحمد');
+    expect((t.widget<ui.Text>(find.byKey(const Key('fare_courier_rating')))).data, 'التقييم مش متاح دلوقتي');
 
     await closePage(t);
   });

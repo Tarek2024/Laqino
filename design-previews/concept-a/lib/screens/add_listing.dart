@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
@@ -514,10 +514,10 @@ class _AddListingScreenState extends State<AddListingScreen> {
             fillColor: Colors.white,
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.line)),
+                borderSide: BorderSide(color: AppColors.line)),
             enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.line)),
+                borderSide: BorderSide(color: AppColors.line)),
             focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: AppColors.orange)),
@@ -721,7 +721,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                                 color: AppColors.line,
                                 style: BorderStyle.solid),
                           ),
-                          child: const Column(
+                          child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(Icons.add_photo_alternate_outlined,

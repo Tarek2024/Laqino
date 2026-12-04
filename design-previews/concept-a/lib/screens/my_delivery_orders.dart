@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
@@ -113,7 +113,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
               if (!live.active)
                 AppCard(
                   child: Column(children: [
-                    const Icon(Icons.lock_outline, size: 40, color: AppColors.muted),
+                    Icon(Icons.lock_outline, size: 40, color: AppColors.muted),
                     const SizedBox(height: 8),
                     Text('سجّل دخولك الأول', style: titleSm),
                     const SizedBox(height: 4),
@@ -123,7 +123,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
               if (live.active && !_loading && _err == null && _orders.isEmpty && _cartOrders.isEmpty)
                 AppCard(
                   child: Column(children: [
-                    const Icon(Icons.delivery_dining_outlined, size: 40, color: AppColors.muted),
+                    Icon(Icons.delivery_dining_outlined, size: 40, color: AppColors.muted),
                     const SizedBox(height: 8),
                     Text('لسه مفيش طلبات', style: titleSm),
                     const SizedBox(height: 4),

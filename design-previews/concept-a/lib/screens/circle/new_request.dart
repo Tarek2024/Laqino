@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../../ui.dart';
 import '../../live.dart';
 import '../../page.dart';
 import 'new_request_live.dart';
@@ -210,10 +210,10 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
         fillColor: Colors.white,
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.line)),
+            borderSide: BorderSide(color: AppColors.line)),
         enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.line)),
+            borderSide: BorderSide(color: AppColors.line)),
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: AppColors.orange)),

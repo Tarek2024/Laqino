@@ -3,7 +3,7 @@ import 'delivery_dashboard_live.dart';
 import 'cart_panels.dart';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'pharmacy_products_live.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -732,7 +732,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide:
-                              const BorderSide(color: AppColors.line),
+                              BorderSide(color: AppColors.line),
                         ),
                       ),
                     ),
@@ -860,7 +860,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide:
-                              const BorderSide(color: AppColors.line),
+                              BorderSide(color: AppColors.line),
                         ),
                       ),
                     ),
@@ -1005,7 +1005,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -1021,7 +1021,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -1222,7 +1222,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide:
-                                const BorderSide(color: AppColors.line),
+                                BorderSide(color: AppColors.line),
                           ),
                         ),
                       ),
@@ -1239,7 +1239,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide:
-                              const BorderSide(color: AppColors.line),
+                              BorderSide(color: AppColors.line),
                         ),
                       ),
                     ),
@@ -1443,19 +1443,19 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             controller: phone,
             keyboardType: TextInputType.phone,
             decoration:
-                const InputDecoration(hintText: 'رقم العميل (اختياري)'),
+                InputDecoration(hintText: 'رقم العميل (اختياري)'),
           ),
           TextField(
             controller: price,
             keyboardType: TextInputType.number,
             decoration:
-                const InputDecoration(hintText: 'سعر الطلب (اختياري)'),
+                InputDecoration(hintText: 'سعر الطلب (اختياري)'),
           ),
         ]),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('إلغاء')),
+              child: Text('إلغاء')),
           FilledButton(
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('اطلب')),
@@ -1500,13 +1500,13 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('بحث في طلباتك', style: titleSm),
           TextField(
-            key: const Key('pd_search_q'),
+            key: Key('pd_search_q'),
             controller: _pdQ,
-            decoration: const InputDecoration(hintText: 'رقم عميل أو اسم/رقم مندوب'),
+            decoration: InputDecoration(hintText: 'رقم عميل أو اسم/رقم مندوب'),
           ),
           Row(children: [
-            TextButton(key: const Key('pd_search_phone'), onPressed: () => _pdSearch(true), child: const Text('بحث برقم عميل')),
-            TextButton(key: const Key('pd_search_courier'), onPressed: () => _pdSearch(false), child: const Text('بحث بمندوب')),
+            TextButton(key: Key('pd_search_phone'), onPressed: () => _pdSearch(true), child: Text('بحث برقم عميل')),
+            TextButton(key: Key('pd_search_courier'), onPressed: () => _pdSearch(false), child: const Text('بحث بمندوب')),
           ]),
           if (f != null && _pdFoundByPhone)
             Text('العميل ${f['phone']}: اليوم ${f['today']} · الشهر ${f['month']} · الإجمالي ${f['total']} (بدون الملغي)',
@@ -1518,19 +1518,19 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             Text('#${(x as Map)['id']} — ${_pdStatusLabel('${x['status']}')} — ${x['dropoff_text'] ?? ''}', style: caption),
         ]),
       ),
-      const SizedBox(height: 12),
+      SizedBox(height: 12),
     ]);
   }
 
   Widget _liveDeliveriesTab() {
     final requestButton = Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(bottom: 12),
       child: SizedBox(
         height: 46,
         width: double.infinity,
         child: FilledButton.icon(
           onPressed: _actionBusy ? null : _requestCourier,
-          icon: const Icon(Icons.add_road_outlined, size: 20),
+          icon: Icon(Icons.add_road_outlined, size: 20),
           label: const Text('اطلب مندوب'),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.navy,
@@ -1545,11 +1545,11 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       children: [
         if (_pdEnabled) requestButton,
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: EdgeInsets.only(bottom: 12),
           child: OutlinedButton.icon(
-            key: const Key('open_delivery_dash'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DeliveryDashboardPage(base: '/provider'))),
-            icon: const Icon(Icons.insights_outlined, size: 20),
+            key: Key('open_delivery_dash'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeliveryDashboardPage(base: '/provider'))),
+            icon: Icon(Icons.insights_outlined, size: 20),
             label: const Text('لوحة الدليفري'),
           ),
         ),
@@ -1720,7 +1720,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     return AppCard(
       child: Column(
         children: [
-          const Icon(Icons.inbox_outlined, color: AppColors.muted, size: 40),
+          Icon(Icons.inbox_outlined, color: AppColors.muted, size: 40),
           const SizedBox(height: 8),
           Text(title, style: titleSm),
           const SizedBox(height: 4),
@@ -1853,12 +1853,12 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         content: TextField(
           controller: ctrl,
           maxLines: 3,
-          decoration: const InputDecoration(hintText: 'سبب البلاغ؟'),
+          decoration: InputDecoration(hintText: 'سبب البلاغ؟'),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+              child: Text('إلغاء')),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('إرسال')),
@@ -1886,7 +1886,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           width: 52,
           height: 52,
           color: AppColors.bg,
-          child: const Icon(Icons.image_outlined, color: AppColors.muted),
+          child: Icon(Icons.image_outlined, color: AppColors.muted),
         ),
       ),
     );
@@ -1990,11 +1990,11 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     child: const Text('حجز'),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _actionBusy ? null : () => _xReport(d),
-                    child: const Text('بلاغ'),
+                    child: Text('بلاغ'),
                   ),
                 ),
               ],
@@ -2022,7 +2022,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                               }
                               await _loadExchange();
                             }),
-                    child: const Text('تأكيد البيع'),
+                    child: Text('تأكيد البيع'),
                   ),
                 ),
               if (kind == 'res' && status == 'reserved')
@@ -2049,7 +2049,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       return AppCard(
         child: Column(
           children: [
-            const Icon(Icons.swap_horiz, color: AppColors.muted, size: 40),
+            Icon(Icons.swap_horiz, color: AppColors.muted, size: 40),
             const SizedBox(height: 8),
             Text('سوق الصيدليات', style: titleSm),
             const SizedBox(height: 4),
@@ -2124,7 +2124,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _xUploading ? null : _xPickImages,
-                      icon: const Icon(Icons.add_photo_alternate_outlined,
+                      icon: Icon(Icons.add_photo_alternate_outlined,
                           size: 18),
                       label: Text(_xUploading
                           ? 'بيترفع...'
@@ -2133,7 +2133,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               SizedBox(
                 height: 46,
                 width: double.infinity,
@@ -2160,7 +2160,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -2172,7 +2172,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             ),
             IconButton(
               onPressed: () => _loadExchange(),
-              icon: const Icon(Icons.refresh, color: AppColors.muted),
+              icon: Icon(Icons.refresh, color: AppColors.muted),
             ),
           ],
         ),
@@ -2218,7 +2218,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         fillColor: AppColors.bg,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.line),
+          borderSide: BorderSide(color: AppColors.line),
         ),
       ),
     );

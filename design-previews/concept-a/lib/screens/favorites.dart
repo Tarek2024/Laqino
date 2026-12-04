@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:url_launcher/url_launcher.dart';
 import '../data.dart';
@@ -6,7 +6,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'market.dart' show ProductPage;
-import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridGap, gridPad;
+import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridCardHeight, gridGap, gridPad;
 
 /// مفضلة السوق: مفتاحها رقم الإعلان (مش العنوان — عناوين الإعلانات ممكن تتكرر).
 final ValueNotifier<Set<int>> favoriteIds = ValueNotifier<Set<int>>(<int>{});
@@ -109,7 +109,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         ? null
         : live.client.listingImageUrl(id, (imgs.first as num).toInt());
     return SizedBox(
-      height: 168,
+      height: gridCardHeight(),
       child: Stack(children: [
         PharmacyChip(
           key: Key('fav_row_$id'),

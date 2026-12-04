@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
@@ -348,7 +348,7 @@ class _RegionPickerFieldState extends State<RegionPickerField> {
                     color: v == null ? AppColors.muted : AppColors.ink),
               ),
             ),
-            const Icon(Icons.keyboard_arrow_down,
+            Icon(Icons.keyboard_arrow_down,
                 color: AppColors.muted),
           ],
         ),
@@ -478,7 +478,7 @@ class _RegionSheetState extends State<_RegionSheet> {
                             title: Text(r.name,
                                 style: t(14, weight: FontWeight.w700)),
                             trailing: r.hasChildren
-                                ? const Icon(Icons.chevron_left,
+                                ? Icon(Icons.chevron_left,
                                     color: AppColors.muted)
                                 : const Icon(Icons.check_circle_outline,
                                     color: AppColors.green),
@@ -576,10 +576,10 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
           fillColor: Colors.white,
           border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.line)),
+              borderSide: BorderSide(color: AppColors.line)),
           enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.line)),
+              borderSide: BorderSide(color: AppColors.line)),
           focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide:
@@ -803,10 +803,10 @@ class _CourierApplyPageState extends State<CourierApplyPage>
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.line)),
+                      borderSide: BorderSide(color: AppColors.line)),
                   enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.line)),
+                      borderSide: BorderSide(color: AppColors.line)),
                 ),
               ),
             ),
@@ -990,10 +990,10 @@ class _ShopApplyPageState extends State<ShopApplyPage> with _ApplyFormState {
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.line)),
+                      borderSide: BorderSide(color: AppColors.line)),
                   enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.line)),
+                      borderSide: BorderSide(color: AppColors.line)),
                 ),
               ),
             ),

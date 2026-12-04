@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'pharmacy_live.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -257,17 +257,17 @@ class MedTopSections extends StatelessWidget {
         // متصل: طلبات المنتجات من الصيدليات (main: /api/my/product-orders)
         if (live.active)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                key: const Key('my_product_orders_btn'),
+                key: Key('my_product_orders_btn'),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const MyProductOrdersPage())),
-                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                    builder: (_) => MyProductOrdersPage())),
+                icon: Icon(Icons.receipt_long_outlined, size: 18),
                 label: const Text('طلباتي من الصيدليات'),
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.line),
+                  side: BorderSide(color: AppColors.line),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
@@ -340,6 +340,10 @@ class MedTopSections extends StatelessWidget {
 // وعرض الكارت محسوب عشان عمودين يملوا السطر بالظبط.
 const double gridPad = 16, gridGap = 10;
 double gridCardWidth(double maxWidth) => (maxWidth - gridPad * 2 - gridGap) / 2;
+
+/// ارتفاع كارت الشبكة: 184 بيكفي الاسم + النوع + سطر الصيدلية/السعر بخط Cairo،
+/// وبيكبر مع تكبير خط النظام عشان مفيش overflow ولا قص لأي نص.
+double gridCardHeight() => 184 + (gTextScale - 1) * 84;
 
 class PharmacyChip extends StatelessWidget {
   final String name, addr;
@@ -445,25 +449,27 @@ class PharmacyChip extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: t(13, weight: FontWeight.w800)),
-                          if (category != null && category!.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(category!,
+                          Flexible(
+                            child: Text(name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: t(10.5, color: AppColors.muted)),
-                          ],
-                          const Spacer(),
+                                textAlign: TextAlign.center,
+                                style: t(13, weight: FontWeight.w800)),
+                          ),
+                          if (category != null && category!.isNotEmpty)
+                            Flexible(
+                              child: Text(category!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: t(10.5, color: AppColors.muted)),
+                            ),
                           Row(
                             children: [
                               Expanded(
                                 child: Row(children: [
-                                  const Icon(Icons.place_outlined,
+                                  Icon(Icons.place_outlined,
                                       size: 12, color: AppColors.muted),
                                   const SizedBox(width: 2),
                                   Expanded(

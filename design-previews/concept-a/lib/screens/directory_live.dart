@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'directory_detail_live.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -147,7 +147,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     ].join('، ');
     final pu = '${m['photo_url'] ?? ''}';
     return SizedBox(
-        height: 168,
+        height: gridCardHeight(),
         child: PharmacyChip(
           key: Key('directory_card_${m['id']}'),
           width: width,

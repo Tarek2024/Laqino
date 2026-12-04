@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'shop_item_options_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -591,7 +591,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
             fillColor: AppColors.bg,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.line),
+              borderSide: BorderSide(color: AppColors.line),
             ),
           ),
         ),
@@ -699,7 +699,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
           fillColor: AppColors.bg,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.line),
+            borderSide: BorderSide(color: AppColors.line),
           ),
         );
     final ok = await showDialog<bool>(
@@ -734,7 +734,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                     value: catId,
                     decoration: dec('القسم'),
                     items: [
-                      const DropdownMenuItem<int?>(value: null, child: Text('من غير قسم')),
+                      DropdownMenuItem<int?>(value: null, child: Text('من غير قسم')),
                       for (final c in _menu.where((c) => c.liveId != null))
                         DropdownMenuItem<int?>(value: c.liveId, child: Text(c.name)),
                     ],
@@ -851,7 +851,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
           context: context,
           builder: (c) => AlertDialog(
             title: Text('وصلت للحد الأقصى', style: titleSm),
-            content: Text(e.message, key: const Key('item_limit_msg')),
+            content: Text(e.message, key: Key('item_limit_msg')),
             actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('تمام'))],
           ),
         );
@@ -886,7 +886,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -902,7 +902,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -1041,7 +1041,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -1057,7 +1057,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -1580,17 +1580,17 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
               controller: phone,
               keyboardType: TextInputType.phone,
               decoration:
-                  const InputDecoration(hintText: 'رقم العميل (اختياري)')),
+                  InputDecoration(hintText: 'رقم العميل (اختياري)')),
           TextField(
               controller: price,
               keyboardType: TextInputType.number,
               decoration:
-                  const InputDecoration(hintText: 'سعر الطلب (اختياري)')),
+                  InputDecoration(hintText: 'سعر الطلب (اختياري)')),
         ]),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('إلغاء')),
+              child: Text('إلغاء')),
           FilledButton(
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('اطلب')),
@@ -2215,12 +2215,12 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     final cartSection = _liveMode && _liveShopIds.isNotEmpty
         ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: EdgeInsets.only(bottom: 12),
               child: OutlinedButton.icon(
-                key: const Key('open_shop_delivery_dash'),
+                key: Key('open_shop_delivery_dash'),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => DeliveryDashboardPage(base: '/owner/shops/${_liveShopIds[_shopIndex]}', shop: true))),
-                icon: const Icon(Icons.insights_outlined, size: 20),
+                icon: Icon(Icons.insights_outlined, size: 20),
                 label: const Text('لوحة الدليفري'),
               ),
             ),
@@ -2364,7 +2364,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     return AppCard(
       child: Column(
         children: [
-          const Icon(Icons.inbox_outlined, color: AppColors.muted, size: 40),
+          Icon(Icons.inbox_outlined, color: AppColors.muted, size: 40),
           const SizedBox(height: 8),
           Text(title, style: titleSm),
           const SizedBox(height: 4),

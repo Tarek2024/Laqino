@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../../ui.dart';
 import '../../page.dart';
 import '../../theme.dart';
 import '../../live.dart';
@@ -200,7 +200,7 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
                   AppCard(
                     child: Row(
                       children: [
-                        const Icon(Icons.cancel_outlined,
+                        Icon(Icons.cancel_outlined,
                             color: AppColors.muted),
                         const SizedBox(width: 10),
                         Expanded(
@@ -213,7 +213,7 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
                   AppCard(
                     child: Row(
                       children: [
-                        const Icon(Icons.lock_outlined,
+                        Icon(Icons.lock_outlined,
                             color: AppColors.muted),
                         const SizedBox(width: 10),
                         Expanded(

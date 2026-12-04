@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../theme.dart';
 import '../live.dart';
@@ -121,9 +121,9 @@ class _RxProviderBodyState extends State<RxProviderBody> {
         context: context,
         builder: (ctx) => Directionality(
             textDirection: TextDirection.rtl,
-            child: AlertDialog(content: const Text('الاعتذار عن هذا الطلب؟ لن يظهر لصيدليتك مرة أخرى.'), actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-              FilledButton(key: const Key('rx_decline_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('موافق')),
+            child: AlertDialog(content: Text('الاعتذار عن هذا الطلب؟ لن يظهر لصيدليتك مرة أخرى.'), actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('إلغاء')),
+              FilledButton(key: Key('rx_decline_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('موافق')),
             ])));
     if (ok != true) return;
     await _act(() async {
@@ -186,9 +186,9 @@ class _RxProviderBodyState extends State<RxProviderBody> {
             child: Row(children: [
               Expanded(flex: 5, child: TextField(key: Key('rx_q_name_$id\_$i'), controller: _rows[i].name, decoration: const InputDecoration(hintText: 'اسم الدواء المتوفر', isDense: true))),
               const SizedBox(width: 6),
-              Expanded(flex: 2, child: TextField(key: Key('rx_q_qty_$id\_$i'), controller: _rows[i].qty, keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: 'الكمية', isDense: true))),
-              const SizedBox(width: 6),
-              Expanded(flex: 3, child: TextField(key: Key('rx_q_price_$id\_$i'), controller: _rows[i].price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(hintText: 'سعر الوحدة', isDense: true))),
+              Expanded(flex: 2, child: TextField(key: Key('rx_q_qty_$id\_$i'), controller: _rows[i].qty, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: 'الكمية', isDense: true))),
+              SizedBox(width: 6),
+              Expanded(flex: 3, child: TextField(key: Key('rx_q_price_$id\_$i'), controller: _rows[i].price, keyboardType: TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: 'سعر الوحدة', isDense: true))),
             ])),
       Align(alignment: AlignmentDirectional.centerStart, child: TextButton(key: Key('rx_q_add_$id'), onPressed: () => setState(() => _rows.add(_Row())), child: const Text('+ بند'))),
       ExpansionTile(
@@ -199,8 +199,8 @@ class _RxProviderBodyState extends State<RxProviderBody> {
                 '«الروشتة كاملة» تعني إنك وفّرت كل أصناف الروشتة دون استبدال أي صنف ببديل إلا بعد موافقة العميل، وبعدها يتقفل البحث. لو في صنف ناقص اختر «تم إرسال المتاح وسيتم توفير الناقص» وهيتعرض الباقي على صيدليات تانية.',
                 style: caption)
           ]),
-      TextField(key: Key('rx_q_note_$id'), controller: _note, decoration: const InputDecoration(hintText: 'ملاحظة (اختياري)', isDense: true)),
-      const SizedBox(height: 8),
+      TextField(key: Key('rx_q_note_$id'), controller: _note, decoration: InputDecoration(hintText: 'ملاحظة (اختياري)', isDense: true)),
+      SizedBox(height: 8),
       SizedBox(
           height: 44,
           width: double.infinity,
@@ -208,8 +208,8 @@ class _RxProviderBodyState extends State<RxProviderBody> {
               key: Key('rx_q_full_$id'),
               onPressed: _busy ? null : () => _send('full'),
               style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-              child: const Text('الروشتة كاملة ← إرسال'))),
-      const SizedBox(height: 6),
+              child: Text('الروشتة كاملة ← إرسال'))),
+      SizedBox(height: 6),
       SizedBox(
           height: 44,
           width: double.infinity,
@@ -242,13 +242,13 @@ class _RxProviderBodyState extends State<RxProviderBody> {
                 child: SizedBox(height: _replied ? 90 : 220, child: rxAuthImage(f)))),
     ];
     if (rx['offer_state'] == 'open' && rx['claim_expires_at'] == null) {
-      children.add(_note1(key: const Key('rx_offer_box'), [
+      children.add(_note1(key: Key('rx_offer_box'), [
         Text('طلب مفتوح لكل صيدليات المنطقة', style: bodyBold),
         Text('أول صيدلية تقبل تحصل على حجز مؤقت للرد، ويختفي الطلب عن الباقين. اقبل فقط إن كنت ستجهّز التسعيرة.', style: caption),
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         Row(children: [
-          Expanded(child: FilledButton(key: Key('rx_accept_$id'), onPressed: _busy ? null : _accept, child: const Text('قبول الطلب والحجز'))),
-          const SizedBox(width: 8),
+          Expanded(child: FilledButton(key: Key('rx_accept_$id'), onPressed: _busy ? null : _accept, child: Text('قبول الطلب والحجز'))),
+          SizedBox(width: 8),
           Expanded(child: OutlinedButton(key: Key('rx_decline_$id'), onPressed: _busy ? null : _decline, child: const Text('اعتذار'))),
         ]),
       ]));

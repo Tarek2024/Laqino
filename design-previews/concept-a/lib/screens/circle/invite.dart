@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../../ui.dart';
 import 'package:flutter/services.dart';
 import '../../live.dart';
 import '../../page.dart';
@@ -183,11 +183,11 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.line)),
+                            BorderSide(color: AppColors.line)),
                     enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.line)),
+                            BorderSide(color: AppColors.line)),
                     focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
@@ -215,11 +215,11 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.line)),
+                            BorderSide(color: AppColors.line)),
                     enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:
-                            const BorderSide(color: AppColors.line)),
+                            BorderSide(color: AppColors.line)),
                     focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide:

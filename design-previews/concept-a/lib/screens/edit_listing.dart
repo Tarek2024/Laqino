@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
@@ -331,7 +331,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
           ],
           _label('حالة المنتج'),
           Wrap(spacing: 8, children: [
-            for (final o in const [(null, 'غير محدد'), ('new', 'جديد'), ('used', 'مستعمل')])
+            for (final o in [(null, 'غير محدد'), ('new', 'جديد'), ('used', 'مستعمل')])
               ChoiceChip(
                 key: Key('edl_cond_${o.$1 ?? 'none'}'),
                 label: Text(o.$2),
@@ -339,8 +339,8 @@ class _EditListingScreenState extends State<EditListingScreen> {
                 onSelected: (_) => setState(() => _cond = o.$1),
               ),
           ]),
-          SwitchListTile(key: const Key('edl_neg'), contentPadding: EdgeInsets.zero, title: const Text('قابل للتفاوض'), value: _neg, onChanged: (v) => setState(() => _neg = v)),
-          SwitchListTile(key: const Key('edl_anon'), contentPadding: EdgeInsets.zero, title: const Text('انشر باسم مجهول'), value: _anon, onChanged: (v) => setState(() => _anon = v)),
+          SwitchListTile(key: Key('edl_neg'), contentPadding: EdgeInsets.zero, title: Text('قابل للتفاوض'), value: _neg, onChanged: (v) => setState(() => _neg = v)),
+          SwitchListTile(key: Key('edl_anon'), contentPadding: EdgeInsets.zero, title: const Text('انشر باسم مجهول'), value: _anon, onChanged: (v) => setState(() => _anon = v)),
           _label('الصور (${_imgs.length}/$maxImages)'),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.start, children: [
             for (var i = 0; i < _imgs.length; i++) _imageTile(i),

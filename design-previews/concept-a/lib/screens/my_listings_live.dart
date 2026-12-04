@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
@@ -37,7 +37,7 @@ class _MyListingsPageState extends State<MyListingsPage> {
       final r = await live.client.myListings();
       if (mounted) setState(() { _rows = r; _error = null; });
     } catch (e) {
-      if (mounted) setState(() { _error = _err(e); _rows ??= const []; });
+      if (mounted) setState(() { _error = _err(e); _rows ??= []; });
     }
   }
 
@@ -57,11 +57,11 @@ class _MyListingsPageState extends State<MyListingsPage> {
       builder: (c) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('حذف الإعلان؟'),
+          title: Text('حذف الإعلان؟'),
           content: Text('«${r['title']}» هيتشال من السوق.'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')),
-            TextButton(key: const Key('ml_confirm_delete'), onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
+            TextButton(key: Key('ml_confirm_delete'), onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
           ],
         ),
       ),
@@ -124,8 +124,8 @@ class _MyListingsPageState extends State<MyListingsPage> {
                     Text('سبب الرفض: ${x['reject_reason']}', style: t(12, color: AppColors.red)),
                   Text('التواصل: ${_modes['${x['contact_mode']}'] ?? x['contact_mode']}', style: caption),
                   Wrap(spacing: 4, children: [
-                    TextButton(key: Key('ml_edit_${x['id']}'), onPressed: '${x['status']}' == 'hidden' ? null : () => _edit(x), child: const Text('تعديل')),
-                    TextButton(key: Key('ml_modebtn_${x['id']}'), onPressed: () => _mode(x), child: const Text('طريقة التواصل')),
+                    TextButton(key: Key('ml_edit_${x['id']}'), onPressed: '${x['status']}' == 'hidden' ? null : () => _edit(x), child: Text('تعديل')),
+                    TextButton(key: Key('ml_modebtn_${x['id']}'), onPressed: () => _mode(x), child: Text('طريقة التواصل')),
                     TextButton(key: Key('ml_del_${x['id']}'), onPressed: () => _delete(x), child: const Text('حذف')),
                   ]),
                 ]),

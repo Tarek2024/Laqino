@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../../ui.dart';
 import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
 import '../../live.dart';
@@ -167,7 +167,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   selected: selected,
                   selectedColor: AppColors.orange,
                   backgroundColor: Colors.white,
-                  side: const BorderSide(color: AppColors.line),
+                  side: BorderSide(color: AppColors.line),
                   onSelected: (_) => setState(() => _state = s),
                 );
               }).toList(),

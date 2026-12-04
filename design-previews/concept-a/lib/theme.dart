@@ -1,64 +1,131 @@
-import 'package:flutter/material.dart';
+import './ui.dart';
+import 'i18n.dart';
 import 'live.dart';
 
 /// Laqino Concept A — "سوق جريء" (Bold Market) design tokens.
-class AppColors {
+///
+/// الألوان نوعين:
+///  - [BrandColors]: ألوان الهوية اللي مبتتغيرش مع الوضع (نيفي/برتقالي/أخضر...).
+///  - [AppColors]: ألوان الواجهة اللي بتتغير بين الوضع الفاتح والغامق.
+///    كلها getters بترجع من [AppColors.palette] الحالية، فمفيش لون ثابت
+///    بيخلّي نص أو كارت مش مقروء في الدارك.
+class BrandColors {
   static const navy = Color(0xFF0C1A30);
   static const navy2 = Color(0xFF12285A);
   static const navy3 = Color(0xFF1D3A6E);
   static const orange = Color(0xFFFF6B00);
   static const orangeDark = Color(0xFFE85D00);
-  static const cream = Color(0xFFFFF2E6);
-  static const bg = Color(0xFFF7F9FC);
   static const green = Color(0xFF00B15E);
-  static const greenSoft = Color(0xFFE6F7EE);
-  static const ink = Color(0xFF1B2433);
-  static const muted = Color(0xFF7A8699);
-  static const line = Color(0xFFE6EBF2);
   static const red = Color(0xFFE5484D);
   static const amber = Color(0xFFFFB020);
+}
+
+/// ألوان الواجهة لوضع واحد (فاتح أو غامق).
+class Palette {
+  final Color bg; // خلفية الشاشات
+  final Color card; // خلفية الكروت والصفوف
+  final Color ink; // النص الأساسي
+  final Color heading; // العناوين (نيفي في الفاتح، أبيض مائل في الغامق)
+  final Color muted; // النص الثانوي
+  final Color line; // الحدود والفواصل
+  final Color cream; // خلفية دافئة للشرائح/الشارات
+  final Color greenSoft; // خلفية خضراء فاتحة (بديل الصور/الشارات)
+  const Palette({
+    required this.bg,
+    required this.card,
+    required this.ink,
+    required this.heading,
+    required this.muted,
+    required this.line,
+    required this.cream,
+    required this.greenSoft,
+  });
+}
+
+const lightPalette = Palette(
+  bg: Color(0xFFF7F9FC),
+  card: Color(0xFFFFFFFF),
+  ink: Color(0xFF1B2433),
+  heading: Color(0xFF0C1A30),
+  muted: Color(0xFF7A8699),
+  line: Color(0xFFE6EBF2),
+  cream: Color(0xFFFFF2E6),
+  greenSoft: Color(0xFFE6F7EE),
+);
+
+/// الدارك بنفس هوية النيفي/البرتقالي: خلفية نيفي غامقة، كروت أفتح شوية،
+/// ونصوص فاتحة — التباين كله فوق 4.5:1 على الكروت والخلفية.
+const darkPalette = Palette(
+  bg: Color(0xFF0A1526),
+  card: Color(0xFF14233A),
+  ink: Color(0xFFE9F0F8),
+  heading: Color(0xFFF3F7FC),
+  muted: Color(0xFF9AA9BF),
+  line: Color(0xFF243650),
+  cream: Color(0xFF2C1D0E),
+  greenSoft: Color(0xFF123024),
+);
+
+class AppColors {
+  AppColors._();
+  static Palette palette = lightPalette;
+  static bool get isDark => palette.bg == darkPalette.bg;
+  static void use(Palette p) => palette = p;
+
+  static Color get bg => palette.bg;
+  static Color get card => palette.card;
+  static Color get ink => palette.ink;
+  static Color get heading => palette.heading;
+  static Color get muted => palette.muted;
+  static Color get line => palette.line;
+  static Color get cream => palette.cream;
+  static Color get greenSoft => palette.greenSoft;
+
+  // ألوان الهوية — ثابتة في الوضعين.
+  static const navy = BrandColors.navy;
+  static const navy2 = BrandColors.navy2;
+  static const navy3 = BrandColors.navy3;
+  static const orange = BrandColors.orange;
+  static const orangeDark = BrandColors.orangeDark;
+  static const green = BrandColors.green;
+  static const red = BrandColors.red;
+  static const amber = BrandColors.amber;
 }
 
 /// Cairo text style helper. All numerals in the app are Latin digits.
 TextStyle t(double size,
         {FontWeight weight = FontWeight.w400,
-        Color color = AppColors.ink,
+        Color? color,
         double? height,
         TextDecoration? decoration}) =>
     TextStyle(
         fontFamily: 'Cairo',
         fontSize: size,
         fontWeight: weight,
-        color: color,
+        color: color ?? AppColors.ink,
         height: height,
         decoration: decoration);
 
-TextStyle get titleXl => t(22, weight: FontWeight.w800);
-TextStyle get titleLg => t(18, weight: FontWeight.w800);
-TextStyle get titleMd => t(16, weight: FontWeight.w800);
-TextStyle get titleSm => t(14, weight: FontWeight.w800);
+TextStyle get titleXl => t(22, weight: FontWeight.w800, color: AppColors.heading);
+TextStyle get titleLg => t(18, weight: FontWeight.w800, color: AppColors.heading);
+TextStyle get titleMd => t(16, weight: FontWeight.w800, color: AppColors.heading);
+TextStyle get titleSm => t(14, weight: FontWeight.w800, color: AppColors.heading);
 TextStyle get body => t(14, weight: FontWeight.w400);
 TextStyle get bodyBold => t(14, weight: FontWeight.w700);
 TextStyle get caption => t(12, weight: FontWeight.w400, color: AppColors.muted);
 TextStyle get captionBold => t(12, weight: FontWeight.w700, color: AppColors.muted);
 
-/// Price text, Latin numerals + "ج".
+/// Price text, Latin numerals + "ج" (أو "$" في الإنجليزي حسب اللغة).
 Widget priceText(num value,
     {double size = 15,
     FontWeight weight = FontWeight.w800,
-    Color color = AppColors.ink,
-    String suffix = ' ج'}) {
-  return Text('${_fmt(value)}$suffix',
+    Color? color,
+    String? suffix}) {
+  return Text('${_fmt(value)}${suffix ?? moneySuffix()}',
       style: t(size, weight: weight, color: color));
 }
 
-String _fmt(num v) {
-  final s = v.toStringAsFixed(v is int || v == v.roundToDouble() ? 0 : 2);
-  final parts = s.split('.');
-  final intPart = parts[0].replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
-  return parts.length > 1 ? '$intPart.${parts[1]}' : intPart;
-}
+String _fmt(num v) => fmtNum(v);
 
 /// Warm gradient palettes (blurhash-style placeholders, deterministic per key).
 class _WarmPalette {
@@ -610,7 +677,7 @@ class AppCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.line),
+        side: BorderSide(color: AppColors.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: onTap == null
@@ -739,4 +806,62 @@ Widget netOrAsset(String path, {BoxFit fit = BoxFit.cover}) {
             Container(color: AppColors.line, child: const Icon(Icons.image_not_supported_outlined, color: Colors.white)));
   }
   return Image.asset(path, fit: fit);
+}
+
+/// مقياس خط النظام الحالي (بيتظبط في main قبل بناء الشجرة) — الكروت
+/// بتستخدمه عشان الارتفاع يكبر مع تكبير الخط بدل ما يحصل overflow.
+double gTextScale = 1.0;
+
+/// ثيمات التطبيق: نفس هوية النيفي/البرتقالي في الوضعين.
+class AppTheme {
+  AppTheme._();
+
+  static ThemeData build(Palette p) {
+    final dark = p == darkPalette;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: BrandColors.orange,
+      brightness: dark ? Brightness.dark : Brightness.light,
+      primary: BrandColors.orange,
+      secondary: BrandColors.navy,
+      surface: p.card,
+    );
+    return ThemeData(
+      fontFamily: 'Cairo',
+      brightness: dark ? Brightness.dark : Brightness.light,
+      scaffoldBackgroundColor: p.bg,
+      canvasColor: p.bg,
+      cardColor: p.card,
+      dividerColor: p.line,
+      colorScheme: scheme,
+      iconTheme: IconThemeData(color: p.ink),
+      dialogTheme: DialogThemeData(backgroundColor: p.card),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: p.card),
+      dividerTheme: DividerThemeData(color: p.line),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: BrandColors.navy,
+        indicatorColor: BrandColors.orange,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: states.contains(WidgetState.selected)
+                ? Colors.white
+                : Colors.white60)),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? Colors.white
+                : Colors.white60,
+            size: 22)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: BrandColors.navy,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      useMaterial3: true,
+    );
+  }
+
+  static ThemeData get light => build(lightPalette);
+  static ThemeData get dark => build(darkPalette);
 }

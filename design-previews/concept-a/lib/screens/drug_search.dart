@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import '../data.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -105,7 +105,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
     if (_searchErr != null) {
       return [
         AppCard(child: Column(children: [
-          const Icon(Icons.cloud_off_outlined, size: 40, color: AppColors.muted),
+          Icon(Icons.cloud_off_outlined, size: 40, color: AppColors.muted),
           const SizedBox(height: 8),
           Text(_searchErr!, style: titleSm, textAlign: TextAlign.center),
         ])),
@@ -118,7 +118,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
     if (r.isEmpty) {
       return [
         AppCard(child: Column(children: [
-          const Icon(Icons.search_off_outlined, size: 44, color: AppColors.muted),
+          Icon(Icons.search_off_outlined, size: 44, color: AppColors.muted),
           const SizedBox(height: 8),
           Text('لا يوجد تأكيد حديث لتوافر «$_searchedQ»', style: titleSm, textAlign: TextAlign.center),
           const SizedBox(height: 4),
@@ -196,7 +196,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                       suffixIcon: query.isEmpty
                           ? null
                           : IconButton(
-                              icon: const Icon(Icons.clear_outlined,
+                              icon: Icon(Icons.clear_outlined,
                                   color: AppColors.muted, size: 20),
                               onPressed: () => _setQuery(''),
                             ),
@@ -222,7 +222,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                               selected: false,
                               showCheckmark: false,
                               backgroundColor: Colors.white,
-                              side: const BorderSide(color: AppColors.line),
+                              side: BorderSide(color: AppColors.line),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                               onSelected: (_) => _setQuery(d.drug),
@@ -251,7 +251,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                   AppCard(
                     child: Column(
                       children: [
-                        const Icon(Icons.search_off_outlined,
+                        Icon(Icons.search_off_outlined,
                             size: 44, color: AppColors.muted),
                         const SizedBox(height: 8),
                         Text('مفيش نتيجة مطابقة لـ «$query»',

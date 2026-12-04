@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
@@ -77,17 +77,17 @@ class _SearchLivePageState extends State<SearchLivePage> {
             controller: _q,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _go(),
-            decoration: InputDecoration(hintText: 'دوا، صيدلية، إعلان، تخصص...', suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _go)),
+            decoration: InputDecoration(hintText: 'دوا، صيدلية، إعلان، تخصص...', suffixIcon: IconButton(icon: Icon(Icons.search), onPressed: _go)),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
-              key: const Key('search_my_inquiries'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Directionality(textDirection: TextDirection.rtl, child: MedicineInquiriesPage()))),
-              icon: const Icon(Icons.forum_outlined, size: 18),
+              key: Key('search_my_inquiries'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Directionality(textDirection: TextDirection.rtl, child: MedicineInquiriesPage()))),
+              icon: Icon(Icons.forum_outlined, size: 18),
               label: const Text('استفساراتي وردود الصيدليات'),
             ),
           ),

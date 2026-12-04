@@ -1,5 +1,5 @@
 import 'rx_customer.dart';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -43,19 +43,19 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
       key: const Key('rx_delivery_dialog'),
       title: Text('التوصيل من $pharmacy'),
       content: TextField(
-        key: const Key('rx_delivery_address'),
+        key: Key('rx_delivery_address'),
         controller: ctl,
         autofocus: true,
         maxLines: 2,
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
             hintText: 'عنوان التسليم بالتفصيل',
             helperText: 'لاقينو لا تحصّل ثمن الدواء، اتفق مع الصيدلية على طريقة الدفع.',
             helperMaxLines: 2),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('إلغاء')),
         FilledButton(
-          key: const Key('rx_delivery_send'),
+          key: Key('rx_delivery_send'),
           onPressed: () => Navigator.of(ctx).pop(ctl.text.trim()),
           child: const Text('اطلب التوصيل'),
         ),
@@ -165,7 +165,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
           child: AppCard(
             child: Row(
               children: [
-                const Icon(Icons.receipt_long_outlined,
+                Icon(Icons.receipt_long_outlined,
                     color: AppColors.muted, size: 26),
                 const SizedBox(width: 12),
                 Expanded(
@@ -196,7 +196,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                     style: t(12,
                         weight: FontWeight.w800, color: Colors.white)),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               Expanded(
                 child: Text(_stageLabels[rx.stage] ?? rx.stage,
                     style: t(12,
@@ -471,7 +471,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                   key: Key('rx_view_${r.id}'),
                   onPressed: () => _showRx(r),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.line, width: 1.5),
+                    side: BorderSide(color: AppColors.line, width: 1.5),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   child: Text('شوف الرد', style: t(11.5, weight: FontWeight.w800, color: AppColors.navy)),
@@ -519,7 +519,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
               ],
               tag(r),
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_left, size: 18, color: AppColors.muted),
+              Icon(Icons.chevron_left, size: 18, color: AppColors.muted),
             ]),
           ),
         ),
@@ -574,14 +574,14 @@ class _PharmacyTabState extends State<PharmacyTab> {
                           child: Text('ردود على روشتتك',
                               style: t(16, weight: FontWeight.w800, color: AppColors.navy))),
                       TextButton.icon(
-                          key: const Key('rx_upload_open'),
+                          key: Key('rx_upload_open'),
                           onPressed: () async {
                             final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                                builder: (_) => const Directionality(
+                                builder: (_) => Directionality(
                                     textDirection: TextDirection.rtl, child: RxUploadScreen())));
                             if (ok == true && mounted) setState(() {});
                           },
-                          icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                          icon: Icon(Icons.add_a_photo_outlined, size: 18),
                           label: const Text('ارفع روشتة')),
                     ]),
                   ),
@@ -621,7 +621,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_outlined,
+                Icon(Icons.chevron_right_outlined,
                     color: AppColors.muted, size: 22),
               ],
             ),
@@ -816,7 +816,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right_outlined,
+                    Icon(Icons.chevron_right_outlined,
                         color: AppColors.muted, size: 22),
                   ],
                 ),
@@ -878,7 +878,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
               return Wrap(spacing: gridGap, runSpacing: gridGap, children: [
                 for (final p in _filteredProducts)
                   SizedBox(
-                    height: 168,
+                    height: gridCardHeight(),
                     child: PharmacyChip(
                       width: w,
                       name: p.name,

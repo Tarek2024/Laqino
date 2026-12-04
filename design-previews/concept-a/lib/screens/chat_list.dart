@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import '../data.dart';
 import '../live.dart';
 import '../page.dart';
@@ -242,7 +242,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                         AppCard(
                           child: Column(
                             children: [
-                              const Icon(Icons.chat_bubble_outline,
+                              Icon(Icons.chat_bubble_outline,
                                   color: AppColors.muted, size: 40),
                               const SizedBox(height: 12),
                               Text('مفيش محادثات لسه', style: titleSm),

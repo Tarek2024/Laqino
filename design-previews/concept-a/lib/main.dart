@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import './ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cart.dart';
+import 'i18n.dart';
 import 'data.dart';
 import 'live.dart';
 import 'screens/add_listing.dart';
@@ -36,6 +38,8 @@ Future<void> main() async {
   // قناة الإشعارات لازم تكون موجودة قبل أول إشعار من السيرفر
   // (laqino_alerts بأهمية عالية وصوت) — بتتنشأ من كود أندرويد في MainActivity.
   await Push.createChannels();
+  // اللغة والوضع بيتحمّلوا قبل أول فريم: مفيش وميض ولا قلب اتجاه بعد الفتح.
+  await AppSettings.instance.load();
   await live.init();
   runApp(const LaqinoConceptA());
 }
@@ -50,49 +54,38 @@ class LaqinoConceptA extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: Push.navigatorKey,
-      scaffoldMessengerKey: Push.messengerKey,
-      title: 'لاقينو',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        fontFamily: 'Cairo',
-        scaffoldBackgroundColor: AppColors.bg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.orange,
-          primary: AppColors.orange,
-          secondary: AppColors.navy,
-          surface: Colors.white,
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: AppColors.navy,
-          indicatorColor: AppColors.orange,
-          labelTextStyle: WidgetStateProperty.resolveWith((states) => t(
-              11,
-              weight: FontWeight.w700,
-              color: states.contains(WidgetState.selected)
-                  ? Colors.white
-                  : Colors.white60)),
-          iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-              color: states.contains(WidgetState.selected)
-                  ? Colors.white
-                  : Colors.white60,
-              size: 22)),
-        ),
-        snackBarTheme: SnackBarThemeData(
-          backgroundColor: AppColors.navy,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-        useMaterial3: true,
-      ),
-      // RTL for the whole app, including pushed routes.
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: child!,
-      ),
-      home: const RootShell(),
+    final s = AppSettings.instance;
+    return AnimatedBuilder(
+      animation: s,
+      builder: (context, _) {
+        // الألوان بتتظبط قبل بناء الشجرة، فكل الشاشات بتقرأ الوضع الحالي.
+        AppColors.use(s.dark ? darkPalette : lightPalette);
+        return MaterialApp(
+          navigatorKey: Push.navigatorKey,
+          scaffoldMessengerKey: Push.messengerKey,
+          title: tr('لاقينو'),
+          debugShowCheckedModeBanner: false,
+          locale: s.locale,
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: s.dark ? ThemeMode.dark : ThemeMode.light,
+          // الاتجاه بيتبع اللغة: عربي RTL وإنجليزي LTR، لكل الراوتس.
+          builder: (context, child) {
+            gTextScale = MediaQuery.textScalerOf(context).scale(1);
+            return Directionality(
+              textDirection: s.direction,
+              child: child!,
+            );
+          },
+          home: const RootShell(),
+        );
+      },
     );
   }
 }
@@ -117,6 +110,9 @@ class _RootShellState extends State<RootShell> {
     ('الصحة', Icons.health_and_safety_outlined),
     ('حسابي', Icons.person_outlined),
   ];
+  List<({String label, IconData icon})> get _nav => [
+        for (final n in _navItems) (label: tr(n.$1), icon: n.$2),
+      ];
 
   @override
   void initState() {
@@ -430,11 +426,11 @@ class _RootShellState extends State<RootShell> {
                 onDestinationSelected: (i) => setState(() => _tab = i),
                 labelBehavior:
                     NavigationDestinationLabelBehavior.alwaysShow,
-                destinations: _navItems
+                destinations: _nav
                     .map((item) => NavigationDestination(
-                          icon: Icon(item.$2),
-                          selectedIcon: Icon(item.$2),
-                          label: item.$1,
+                          icon: Icon(item.icon),
+                          selectedIcon: Icon(item.icon),
+                          label: item.label,
                         ))
                     .toList(),
               ),

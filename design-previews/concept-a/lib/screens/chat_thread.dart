@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
 import '../data.dart';
 import '../live.dart';
@@ -260,7 +260,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                   errorText: error,
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.line)),
+                      borderSide: BorderSide(color: AppColors.line)),
                   contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12, vertical: 10),
                 ),
@@ -434,7 +434,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         height: h,
         color: AppColors.line,
         child:
-            const Icon(Icons.broken_image_outlined, color: AppColors.muted));
+            Icon(Icons.broken_image_outlined, color: AppColors.muted));
     if (m.remoteImage &&
         _thread.serverId != null &&
         m.serverId != null &&
@@ -501,7 +501,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     final canSend = _thread.canSend;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: AppColors.line)),
       ),
@@ -526,7 +526,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                 counterText: '',
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line)),
+                    borderSide: BorderSide(color: AppColors.line)),
                 contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12, vertical: 10),
               ),
@@ -579,7 +579,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                           ? 'إلغاء الحظر'
                           : 'حظر المحادثة'),
                     ),
-                    const PopupMenuItem<String>(
+                    PopupMenuItem<String>(
                       value: 'report',
                       child: Text('إبلاغ عن المحادثة'),
                     ),
@@ -676,7 +676,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.chat_bubble_outline,
+                            Icon(Icons.chat_bubble_outline,
                                 color: AppColors.muted, size: 40),
                             const SizedBox(height: 12),
                             Text('لسه مفيش رسائل', style: titleSm),

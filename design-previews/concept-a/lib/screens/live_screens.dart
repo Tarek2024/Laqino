@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../cart.dart';
 import '../data.dart';
@@ -248,7 +248,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                 key: Key('cart_rx_remove_${r['prescription_id']}_${r['provider_id']}'),
                 tooltip: 'احذف من السلة',
                 onPressed: _rxBusy ? null : () => _removeRx(r),
-                icon: const Icon(Icons.close, size: 18, color: AppColors.muted)),
+                icon: Icon(Icons.close, size: 18, color: AppColors.muted)),
           ]),
           if (!orderable)
             Text('${r['problem'] ?? 'الرد مش متاح دلوقتي'}', style: t(12, color: AppColors.red))
@@ -321,7 +321,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
               child: cart.lines.isEmpty && _rxReplies.isEmpty
                   ? ListView(padding: const EdgeInsets.all(16), children: [
                       const SizedBox(height: 24),
-                      const Center(
+                      Center(
                           child: Icon(Icons.shopping_cart_outlined,
                               size: 64, color: AppColors.muted)),
                       const SizedBox(height: 12),
@@ -399,11 +399,11 @@ class _LiveCartPageState extends State<LiveCartPage> {
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide:
-                                  const BorderSide(color: AppColors.line)),
+                                  BorderSide(color: AppColors.line)),
                           enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide:
-                                  const BorderSide(color: AppColors.line)),
+                                  BorderSide(color: AppColors.line)),
                           focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide: const BorderSide(

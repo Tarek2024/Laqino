@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter/services.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
@@ -439,10 +439,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       builder: (c) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('التخلي عن الطلب؟'),
-          content: const Text('الطلب هيرجع للبحث عن مندوب تاني، وده بيأثر على نسبة التخلي عندك.'),
+          title: Text('التخلي عن الطلب؟'),
+          content: Text('الطلب هيرجع للبحث عن مندوب تاني، وده بيأثر على نسبة التخلي عندك.'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لأ')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
             TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('اتخلى')),
           ],
         ),
@@ -923,7 +923,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       return AppCard(
         child: Column(
           children: [
-            const Icon(Icons.pause_circle_outlined,
+            Icon(Icons.pause_circle_outlined,
                 color: AppColors.muted, size: 40),
             const SizedBox(height: 8),
             Text('أنت مش متاح دلوقتي', style: titleSm),
@@ -966,7 +966,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        const Icon(Icons.location_on_outlined,
+                        Icon(Icons.location_on_outlined,
                             size: 14, color: AppColors.muted),
                         const SizedBox(width: 4),
                         Expanded(child: Text(o.address, style: caption)),
@@ -1043,18 +1043,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                 style: caption),
           if (offerFee == null)
             Text('اكتب الأجرة المقترحة — هتوصل للعميل فور القبول.', style: caption),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           TextField(
-            key: const Key('counter_fare'),
+            key: Key('counter_fare'),
             controller: ctl,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(labelText: 'الأجرة (ج)'),
+            decoration: InputDecoration(labelText: 'الأجرة (ج)'),
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رجوع')),
-          TextButton(key: const Key('counter_fare_ok'), onPressed: () => Navigator.pop(c, true), child: const Text('اقبل وابعت الأجرة')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('رجوع')),
+          TextButton(key: Key('counter_fare_ok'), onPressed: () => Navigator.pop(c, true), child: const Text('اقبل وابعت الأجرة')),
         ],
       ),
     );
@@ -1167,7 +1167,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined,
+                      Icon(Icons.location_on_outlined,
                           size: 14, color: AppColors.muted),
                       const SizedBox(width: 4),
                       Expanded(child: Text(region, style: caption)),
@@ -1307,7 +1307,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               const SizedBox(height: 2),
               Row(
                 children: [
-                  const Icon(Icons.location_on_outlined,
+                  Icon(Icons.location_on_outlined,
                       size: 14, color: AppColors.muted),
                   const SizedBox(width: 4),
                   Expanded(child: Text(order.address, style: caption)),
@@ -1482,7 +1482,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           TextButton.icon(
             key: const Key('courier_release_btn'),
             onPressed: () => _releaseOrder(id),
-            icon: const Icon(Icons.undo, size: 18, color: AppColors.muted),
+            icon: Icon(Icons.undo, size: 18, color: AppColors.muted),
             label: Text('التخلي عن الطلب', style: t(13, weight: FontWeight.w700, color: AppColors.muted)),
           ),
         ],
@@ -1525,7 +1525,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                 fillColor: AppColors.bg,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.line),
+                  borderSide: BorderSide(color: AppColors.line),
                 ),
               ),
             ),
@@ -1638,7 +1638,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               fillColor: AppColors.bg,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.line),
+                borderSide: BorderSide(color: AppColors.line),
               ),
             ),
           ),
@@ -1716,7 +1716,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                 fillColor: AppColors.bg,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.line),
+                  borderSide: BorderSide(color: AppColors.line),
                 ),
               ),
             ),
@@ -1838,7 +1838,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               fillColor: AppColors.bg,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.line),
+                borderSide: BorderSide(color: AppColors.line),
               ),
             ),
           ),
@@ -1908,7 +1908,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -2043,7 +2043,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -2057,7 +2057,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   fillColor: AppColors.bg,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.line),
+                    borderSide: BorderSide(color: AppColors.line),
                   ),
                 ),
               ),
@@ -2197,7 +2197,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     return AppCard(
       child: Column(
         children: [
-          const Icon(Icons.inbox_outlined, color: AppColors.muted, size: 40),
+          Icon(Icons.inbox_outlined, color: AppColors.muted, size: 40),
           const SizedBox(height: 8),
           Text(title, style: titleSm),
           const SizedBox(height: 4),

@@ -1,6 +1,6 @@
 import '../live.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' hide Path;
@@ -213,12 +213,12 @@ class _DeliveryPageState extends State<DeliveryPage> {
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('تأكيد الطلب'),
+        title: Text('تأكيد الطلب'),
         content: Text('من: ${_pickup.text.trim()}\nإلى: ${_address.text.trim()}\n'
             '${fare == null ? 'من غير أجرة معروضة: المندوب هيقترح أجرة وإنت توافق أو ترفض.' : 'الأجرة اللي عرضتها: ${fare.toStringAsFixed(fare == fare.roundToDouble() ? 0 : 2)} ج (المندوب ممكن يقترح غيرها وإنت اللي توافق).'}'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رجوع')),
-          TextButton(key: const Key('confirm_send'), onPressed: () => Navigator.pop(c, true), child: const Text('ابعت الطلب')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('رجوع')),
+          TextButton(key: Key('confirm_send'), onPressed: () => Navigator.pop(c, true), child: const Text('ابعت الطلب')),
         ],
       ),
     );
@@ -264,12 +264,12 @@ class _DeliveryPageState extends State<DeliveryPage> {
       final useSelected = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('منطقة التوصيل'),
+          title: Text('منطقة التوصيل'),
           content: Text('الموقع الجغرافي يشير إلى «$gpsName» بينما منطقة التوصيل المختارة هي «$selectedName».\n\n'
               'دوس «المنطقة المختارة» لاستخدامها (وهيتشال دبوس الـGPS المختلف)، أو «منطقة الـGPS» لاستخدامها.'),
           actions: [
-            TextButton(key: const Key('mismatch_gps'), onPressed: () => Navigator.pop(c, false), child: const Text('منطقة الـGPS')),
-            TextButton(key: const Key('mismatch_selected'), onPressed: () => Navigator.pop(c, true), child: const Text('المنطقة المختارة')),
+            TextButton(key: Key('mismatch_gps'), onPressed: () => Navigator.pop(c, false), child: Text('منطقة الـGPS')),
+            TextButton(key: Key('mismatch_selected'), onPressed: () => Navigator.pop(c, true), child: const Text('المنطقة المختارة')),
           ],
         ),
       );
@@ -314,10 +314,10 @@ class _DeliveryPageState extends State<DeliveryPage> {
           const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.line)),
+          borderSide: BorderSide(color: AppColors.line)),
       enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.line)),
+          borderSide: BorderSide(color: AppColors.line)),
       focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.orange)),
@@ -355,7 +355,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
                             Text('الطلب الجاري والطلبات السابقة', style: caption),
                           ]),
                         ),
-                        const Icon(Icons.chevron_left, color: AppColors.muted),
+                        Icon(Icons.chevron_left, color: AppColors.muted),
                       ]),
                     ),
                   ),
@@ -452,7 +452,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Icon(Icons.info_outlined,
+                    Icon(Icons.info_outlined,
                         size: 16, color: AppColors.muted),
                     const SizedBox(width: 6),
                     Expanded(
@@ -467,7 +467,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.location_city_outlined,
+                      Icon(Icons.location_city_outlined,
                           size: 16, color: AppColors.muted),
                       const SizedBox(width: 6),
                       Expanded(
@@ -838,7 +838,7 @@ class DeliveryTrackingPage extends StatelessWidget {
                       Container(
                         width: 48,
                         height: 48,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: AppColors.greenSoft,
                           shape: BoxShape.circle,
                         ),
@@ -864,7 +864,7 @@ class DeliveryTrackingPage extends StatelessWidget {
                 const PickupCodeCard(
                     code: '7391', hint: 'شارك الكود مع المندوب عند الاستلام'),
                 const SizedBox(height: 16),
-                const OrderTimelineCard(
+                OrderTimelineCard(
                   statusLabel: 'بندوّر على مندوب',
                   badgeBg: AppColors.cream,
                   badgeColor: AppColors.orange,

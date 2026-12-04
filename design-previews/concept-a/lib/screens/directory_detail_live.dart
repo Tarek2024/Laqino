@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:url_launcher/url_launcher.dart';
 import '../live.dart';
@@ -79,13 +79,13 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
                   ),
                 ],
                 if (wa.isNotEmpty) ...[
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       onPressed: () => launchUrl(Uri.parse('https://wa.me/${wa.replaceAll(RegExp(r'\D'), '')}'),
                           mode: LaunchMode.externalApplication),
-                      icon: const Icon(Icons.chat_outlined, size: 18),
+                      icon: Icon(Icons.chat_outlined, size: 18),
                       label: const Text('واتساب'),
                     ),
                   ),

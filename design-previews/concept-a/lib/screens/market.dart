@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
 import '../live.dart';
@@ -810,7 +810,7 @@ class _MarketTabState extends State<MarketTab> {
                                                 width: 30,
                                                 height: 30,
                                                 decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                                                child: const Icon(Icons.share_outlined, size: 16, color: AppColors.muted),
+                                                child: Icon(Icons.share_outlined, size: 16, color: AppColors.muted),
                                               ),
                                             ),
                                           ),
@@ -1127,7 +1127,7 @@ class ProductPage extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 110),
+                SizedBox(height: 110),
               ],
             ),
           ),

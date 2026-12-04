@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import './ui.dart';
 import '../theme.dart';
 
 /// A page whose content is constrained to a phone-width column (max 480)
@@ -6,12 +6,12 @@ import '../theme.dart';
 class PageScaffold extends StatelessWidget {
   final Widget child;
   final Widget? floatingBottom;
-  final Color background;
-  const PageScaffold(
+  final Color? background;
+  PageScaffold(
       {super.key,
       required this.child,
       this.floatingBottom,
-      this.background = AppColors.bg});
+      this.background});
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +20,7 @@ class PageScaffold extends StatelessWidget {
       body: Center(
         child: Container(
           constraints: const BoxConstraints(maxWidth: 480),
-          color: background,
+          color: background ?? AppColors.bg,
           child: Stack(
             children: [
               child,

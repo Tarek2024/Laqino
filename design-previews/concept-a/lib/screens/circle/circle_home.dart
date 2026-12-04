@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../../live.dart';
 import '../../page.dart';
@@ -356,7 +356,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
               ],
             ),
           ),
-          const Icon(Icons.chevron_left_outlined, color: AppColors.muted),
+          Icon(Icons.chevron_left_outlined, color: AppColors.muted),
         ],
       ),
     );

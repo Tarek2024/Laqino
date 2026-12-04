@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
@@ -96,12 +96,12 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
         child: r == null
             ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 if (_err == null)
-                  const Center(child: CircularProgressIndicator())
+                  Center(child: CircularProgressIndicator())
                 else ...[
                   Text(_err!,
                       textAlign: TextAlign.center,
                       style: t(15, weight: FontWeight.w700)),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                   FilledButton(
                       onPressed: _start,
                       style: FilledButton.styleFrom(
@@ -153,11 +153,11 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
                               borderRadius: BorderRadius.circular(999))),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                   Text('بعد ما تبعت الرسالة هنكمل تلقائيًا. الكود صالح 10 دقائق.',
                       textAlign: TextAlign.center,
                       style: t(13, color: AppColors.muted)),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   TextButton(
                       onPressed: () => Navigator.pop(context, false),
                       child: const Text('إلغاء')),

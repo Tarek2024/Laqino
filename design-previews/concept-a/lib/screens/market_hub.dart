@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import '../cart.dart';
 import '../theme.dart';
 import 'market.dart';
@@ -78,7 +78,7 @@ class MarketHubTab extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.muted),
+              Icon(Icons.chevron_left, color: AppColors.muted),
             ]),
           ),
         ),

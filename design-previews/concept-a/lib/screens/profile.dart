@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'my_delivery_orders.dart';
 import 'my_listings_live.dart';
 import 'favorites.dart';
@@ -19,7 +19,7 @@ import 'shop_dashboard.dart';
 /// Screen 7 — Profile + notifications.
 class ProfileTab extends StatefulWidget {
   final VoidCallback onLogout;
-  const ProfileTab({super.key, required this.onLogout});
+  ProfileTab({super.key, required this.onLogout});
 
   @override
   State<ProfileTab> createState() => _ProfileTabState();
@@ -31,13 +31,13 @@ class _ProfileTabState extends State<ProfileTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('تغيير كلمة السر'),
+        title: Text('تغيير كلمة السر'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(key: const Key('old_pw'), controller: o, obscureText: true, decoration: const InputDecoration(labelText: 'الحالية')),
-          TextField(key: const Key('new_pw'), controller: n, obscureText: true, decoration: const InputDecoration(labelText: 'الجديدة (8 أحرف على الأقل)')),
+          TextField(key: Key('old_pw'), controller: o, obscureText: true, decoration: InputDecoration(labelText: 'الحالية')),
+          TextField(key: Key('new_pw'), controller: n, obscureText: true, decoration: InputDecoration(labelText: 'الجديدة (8 أحرف على الأقل)')),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('تغيير')),
         ],
       ),
@@ -56,10 +56,10 @@ class _ProfileTabState extends State<ProfileTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('حذف الحساب نهائيًا؟'),
-        content: TextField(key: const Key('del_pw'), controller: p, obscureText: true, decoration: const InputDecoration(labelText: 'اكتب كلمة السر للتأكيد')),
+        title: Text('حذف الحساب نهائيًا؟'),
+        content: TextField(key: Key('del_pw'), controller: p, obscureText: true, decoration: InputDecoration(labelText: 'اكتب كلمة السر للتأكيد')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
         ],
       ),
@@ -208,7 +208,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   const SizedBox(height: 2),
                   Text('تابع طلبات الدليفري الجارية والسابقة', style: t(12, color: AppColors.muted)),
                 ])),
-                const Icon(Icons.chevron_left, color: AppColors.muted),
+                Icon(Icons.chevron_left, color: AppColors.muted),
               ]),
             ),
           ),
@@ -230,7 +230,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   const SizedBox(height: 2),
                   Text('عدّل أو احذف إعلاناتك في السوق', style: t(12, color: AppColors.muted)),
                 ])),
-                const Icon(Icons.chevron_left, color: AppColors.muted),
+                Icon(Icons.chevron_left, color: AppColors.muted),
               ]),
             ),
           ),
@@ -252,7 +252,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   const SizedBox(height: 2),
                   Text('الإعلانات اللي حفظتها من السوق', style: t(12, color: AppColors.muted)),
                 ])),
-                const Icon(Icons.chevron_left, color: AppColors.muted),
+                Icon(Icons.chevron_left, color: AppColors.muted),
               ]),
             ),
           ),
@@ -483,7 +483,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                       color: Colors.white)),
                             ),
                           if (unread > 0) const SizedBox(width: 6),
-                          const Icon(Icons.chevron_right_outlined,
+                          Icon(Icons.chevron_right_outlined,
                               color: AppColors.muted),
                         ],
                       ),
@@ -617,7 +617,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
               ),
               trailing ??
-                  const Icon(Icons.chevron_right_outlined,
+                  Icon(Icons.chevron_right_outlined,
                       color: AppColors.muted),
             ],
           ),
@@ -626,5 +626,5 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Widget _divider() => const Divider(height: 1, indent: 48, color: AppColors.line);
+  Widget _divider() => Divider(height: 1, indent: 48, color: AppColors.line);
 }

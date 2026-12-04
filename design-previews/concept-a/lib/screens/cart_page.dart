@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import '../cart.dart';
 import '../live.dart';
 import 'live_screens.dart';
@@ -51,7 +51,7 @@ class _CartPageState extends State<CartPage> {
             Container(
               width: 76,
               height: 76,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.greenSoft,
                 shape: BoxShape.circle,
               ),
@@ -538,7 +538,7 @@ class _CartPageState extends State<CartPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.shopping_cart_outlined,
+            Icon(Icons.shopping_cart_outlined,
                 size: 64, color: AppColors.muted),
             const SizedBox(height: 12),
             Text('سلتك فاضية', style: titleLg),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
@@ -130,16 +130,16 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
                           TextField(
                             controller: _groups[gi].name,
                             style: t(15, weight: FontWeight.w800),
-                            decoration: const InputDecoration(labelText: 'اسم المجموعة (مثال: المقاس)'),
+                            decoration: InputDecoration(labelText: 'اسم المجموعة (مثال: المقاس)'),
                           ),
-                          const SizedBox(height: 6),
+                          SizedBox(height: 6),
                           Row(children: [
                             ChoiceChip(
-                              label: const Text('اختيار واحد'),
+                              label: Text('اختيار واحد'),
                               selected: _groups[gi].kind == 'variant',
                               onSelected: (_) => setState(() => _groups[gi].kind = 'variant'),
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8),
                             ChoiceChip(
                               label: const Text('إضافات'),
                               selected: _groups[gi].kind == 'addon',
@@ -174,14 +174,14 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
                                 ),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.close, size: 18, color: AppColors.red),
+                                icon: Icon(Icons.close, size: 18, color: AppColors.red),
                                 onPressed: () => setState(() => _groups[gi].values.removeAt(vi)),
                               ),
                             ]),
                           TextButton.icon(
                             onPressed: () => setState(() =>
                                 _groups[gi].values.add(_Value(TextEditingController(), TextEditingController(text: '0')))),
-                            icon: const Icon(Icons.add, size: 18),
+                            icon: Icon(Icons.add, size: 18),
                             label: const Text('اختيار تاني'),
                           ),
                           Align(
@@ -193,12 +193,12 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
                           ),
                         ]),
                       ),
-                      const SizedBox(height: 10),
+                      SizedBox(height: 10),
                     ],
                     OutlinedButton.icon(
                       onPressed: () => setState(() => _groups.add(_Group(TextEditingController(), 'variant', true,
                           [_Value(TextEditingController(), TextEditingController(text: '0'))]))),
-                      icon: const Icon(Icons.add_outlined, size: 18),
+                      icon: Icon(Icons.add_outlined, size: 18),
                       label: const Text('أضف مجموعة اختيارات'),
                     ),
                     const SizedBox(height: 16),

@@ -32,6 +32,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.2
   laqino_api:
     path: ../laqino_api
   http: ^1.2.0

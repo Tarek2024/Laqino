@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import '../../ui.dart';
 import '../../live.dart';
 import '../../theme.dart';
 import 'circle_live.dart';
@@ -227,11 +227,11 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                       fillColor: AppColors.bg,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.line),
+                        borderSide: BorderSide(color: AppColors.line),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.line),
+                        borderSide: BorderSide(color: AppColors.line),
                       ),
                     ),
                   ),
