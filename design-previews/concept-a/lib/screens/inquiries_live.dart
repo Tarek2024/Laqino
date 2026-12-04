@@ -4,7 +4,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 
-String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 /// استفسار عن دوا (عميل): تسأل، الصيدليات القريبة ترد بالسعر، وتقدر تلغي.
 class MedicineInquiriesPage extends StatefulWidget {

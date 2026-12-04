@@ -74,7 +74,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
       if (mounted && !silent) {
         setState(() {
           _loading = false;
-          _err = e is api.ApiError ? e.message : 'اتأكد من الاتصال';
+          _err = apiErrorText(e, fallback: 'اتأكد من الاتصال');
         });
       }
     }

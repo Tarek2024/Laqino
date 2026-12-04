@@ -84,7 +84,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
       if (mounted) showAppSnack(context, 'اتشال من السلة', icon: Icons.check_circle_outline);
     } catch (e) {
       if (mounted) {
-        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+        showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'),
             icon: Icons.error_outline);
       }
     } finally {
@@ -143,7 +143,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
               DeliveryLiveTrackingPage(orderId: (r['id'] as num).toInt())));
     } catch (e) {
       if (mounted) {
-        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+        showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'),
             icon: Icons.error_outline);
       }
     } finally {
@@ -486,7 +486,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
       final o = await live.client.cartOrder(widget.orderId);
       if (mounted) setState(() { _o = o; _err = null; });
     } catch (e) {
-      if (mounted) setState(() => _err = e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر');
+      if (mounted) setState(() => _err = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'));
     }
   }
 
@@ -497,7 +497,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
       await f();
       if (mounted) showAppSnack(context, ok, icon: Icons.check_circle_outline);
     } catch (e) {
-      if (mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال', icon: Icons.error_outline);
+      if (mounted) showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال'), icon: Icons.error_outline);
     }
     await _refresh();
     if (mounted) setState(() => _busy = false);

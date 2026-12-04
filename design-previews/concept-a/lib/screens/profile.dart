@@ -48,7 +48,7 @@ class _ProfileTabState extends State<ProfileTab> {
       await live.client.changePassword(o.text, n.text);
       if (mounted) showAppSnack(this.context, 'تم تغيير كلمة السر', icon: Icons.check_circle_outline);
     } catch (e) {
-      if (mounted) showAppSnack(this.context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
+      if (mounted) showAppSnack(this.context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'), icon: Icons.error_outline);
     }
   }
 
@@ -71,7 +71,7 @@ class _ProfileTabState extends State<ProfileTab> {
       await live.signOut();
       widget.onLogout();
     } catch (e) {
-      if (mounted) showAppSnack(this.context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
+      if (mounted) showAppSnack(this.context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'), icon: Icons.error_outline);
     }
   }
 

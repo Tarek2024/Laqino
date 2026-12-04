@@ -31,7 +31,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
       showAppSnack(context, 'الاستفسار اتبعت للصيدليات');
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Directionality(textDirection: TextDirection.rtl, child: MedicineInquiriesPage())));
     } catch (e) {
-      if (mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر');
+      if (mounted) showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'));
     }
     if (mounted) setState(() => _sending = false);
   }
@@ -47,7 +47,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
       final r = await live.client.globalSearch(q, regionId: live.currentRegion?.id ?? live.userRegionId);
       if (mounted) setState(() { _r = r; _loading = false; });
     } catch (e) {
-      if (mounted) setState(() { _loading = false; _error = e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر'; });
+      if (mounted) setState(() { _loading = false; _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'); });
     }
   }
 
@@ -118,9 +118,9 @@ class _SearchLivePageState extends State<SearchLivePage> {
             ),
           ),
         ..._section('أدوية', 'medicines', (m) => trArgs('{0} • {1} ج • {2}', [m['medicine_name'], m['price'], m['pharmacy']])),
-        ..._section('صيدليات', 'pharmacies', (m) => '${m['name_ar']} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
+        ..._section('صيدليات', 'pharmacies', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
         ..._section('إعلانات', 'listings', (m) => trArgs('{0} • {1} ج • {2}', [m['title'], m['price'] ?? '', m['category'] ?? ''])),
-        ..._section('تخصصات', 'specialties', (m) => '${m['name_ar'] ?? m}'),
+        ..._section('تخصصات', 'specialties', (m) => entityName(m).isEmpty ? '$m' : entityName(m)),
         ..._section('أنواع خدمات', 'service_types', (m) => '${m['name_ar'] ?? m}'),
       ]),
     );

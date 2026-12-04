@@ -2007,4 +2007,8 @@ const Map<String, String> enStrings = {
   'المحل لسه ما ضافش أصناف.': 'The shop has not added any items yet.',
   'المندوب قبل أجرتك': 'The courier accepted your fare',
   'الحساب ده مش مندوب معتمد على السيرفر — مفيش بيانات للعرض.': 'This account is not an approved courier on the server — nothing to show.',
+  'بيتم تحميل تفاصيل الطلب...': 'Loading order details...',
+  'قبلت الطلب {0} — انتقل لـ«طلبي الحالي»': 'You accepted order {0}. Open My current order.',
+  'مفيش محل مرتبط بحسابك': 'No shop is linked to your account',
+  'لوحة المحل بتظهر لما يكون فيه محل معتمد على حسابك.': 'The shop dashboard appears once your account has an approved shop.',
 };

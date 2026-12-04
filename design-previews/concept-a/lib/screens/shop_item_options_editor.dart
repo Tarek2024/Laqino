@@ -61,12 +61,12 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
       for (final g in r) {
         final m = g as Map;
         groups.add(_Group(
-          TextEditingController(text: '${m['name_ar'] ?? ''}'),
+          TextEditingController(text: entityName(m)),
           '${m['kind'] ?? 'variant'}',
           m['required'] == true,
           [
             for (final v in ((m['values'] as List?) ?? const []))
-              _Value(TextEditingController(text: '${(v as Map)['name_ar'] ?? ''}'),
+              _Value(TextEditingController(text: entityName(v)),
                   TextEditingController(text: '${(v['price_delta'] as num?)?.round() ?? 0}'))
           ],
         ));
@@ -77,7 +77,7 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+        _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
       });
     }
   }
@@ -103,7 +103,7 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
       showAppSnack(context, 'اتحفظت الخيارات');
       Navigator.of(context).maybePop();
     } catch (e) {
-      if (mounted) setState(() => _error = e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر');
+      if (mounted) setState(() => _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'));
     }
     if (mounted) setState(() => _busy = false);
   }

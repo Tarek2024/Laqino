@@ -13,7 +13,8 @@ import 'i18n.dart';
 export 'package:flutter/material.dart' hide Text;
 
 // الترجمة متاحة لأي شاشة بتستورد ui.dart
-export 'i18n.dart' show tr, trArgs, moneySuffix, fmtNum, sep, joinList, apiErrorText;
+export 'i18n.dart'
+    show tr, trArgs, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, notifKindText, installApiErrorLocalizer;
 
 class Text extends m.StatelessWidget {
   final String data;

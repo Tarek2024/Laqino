@@ -109,7 +109,7 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
       }
     } catch (e) {
       if (mounted) {
-        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+        showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'),
             icon: Icons.error_outline);
       }
     }
@@ -230,7 +230,7 @@ class _ShopCartStopsSectionState extends State<ShopCartStopsSection> {
       }
     } catch (e) {
       if (mounted) {
-        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+        showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'),
             icon: Icons.error_outline);
       }
     }
@@ -383,7 +383,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
       if (mounted) showAppSnack(context, ok, icon: Icons.check_circle_outline);
     } catch (e) {
       if (mounted) {
-        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+        showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'),
             icon: Icons.error_outline);
       }
     }

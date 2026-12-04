@@ -125,7 +125,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
                             status: _apps?['pharmacy']?['status'] as String?,
                             reason: null,
                             subtitle:
-                                _apps?['pharmacy']?['name_ar'] as String?,
+                                entityName(_apps?['pharmacy']).isEmpty ? null : entityName(_apps?['pharmacy']),
                             onApply: () => _open(const ProviderApplyPage()),
                           ),
                           const SizedBox(height: 12),
@@ -134,7 +134,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
                             title: 'محل',
                             status: _shop?['status'] as String?,
                             reason: _shop?['review_reason'] as String?,
-                            subtitle: _shop?['name_ar'] as String?,
+                            subtitle: entityName(_shop).isEmpty ? null : entityName(_shop),
                             onApply: () => _open(const ShopApplyPage()),
                           ),
                         ],
@@ -595,7 +595,7 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
   }
 
   void fail(Object e) {
-    final msg = e is api.ApiError ? e.message : 'حصل خطأ، حاول تاني';
+    final msg = apiErrorText(e, fallback: 'حصل خطأ، حاول تاني');
     showAppSnack(context, msg, icon: Icons.error_outline);
   }
 }
@@ -789,7 +789,7 @@ class _CourierApplyPageState extends State<CourierApplyPage>
                   for (final vt in (_vtypes ?? const []))
                     DropdownMenuItem<String>(
                       value: vt['key'] as String,
-                      child: Text('${vt['name_ar']}',
+                      child: Text(entityName(vt),
                           style: t(14, weight: FontWeight.w700)),
                     ),
                 ],
@@ -977,7 +977,7 @@ class _ShopApplyPageState extends State<ShopApplyPage> with _ApplyFormState {
                   for (final ty in (_types ?? const []))
                     DropdownMenuItem<int>(
                       value: ty['id'] as int,
-                      child: Text('${ty['name_ar']}',
+                      child: Text(entityName(ty),
                           style: t(14, weight: FontWeight.w700)),
                     ),
                 ],

@@ -127,7 +127,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     try {
       await fn();
     } catch (e) {
-      if (mounted) showAppSnack(context, e is api.ApiError ? e.message : 'حصل خطأ');
+      if (mounted) showAppSnack(context, apiErrorText(e, fallback: 'حصل خطأ'));
     }
     if (mounted) setState(() => _busy = false);
     _refresh();

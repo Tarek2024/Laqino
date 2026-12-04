@@ -54,7 +54,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
         (key: 'restaurants', label: 'مطاعم'),
         (key: 'shops', label: 'محلات'),
         for (final ty in live.shopTypeList)
-          if ('${ty['slug']}' != 'restaurants') (key: 'type:${ty['id']}', label: '${ty['name_ar']}'),
+          if ('${ty['slug']}' != 'restaurants') (key: 'type:${ty['id']}', label: entityName(ty)),
       ];
   List<String> get chips => _demoChips;
   // Server fields only — no rating, no delivery time, no fee to sort by.
@@ -729,7 +729,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     final pf = _prof;
     final r = pf == null
         ? r0
-        : Restaurant('${pf['name_ar'] ?? r0.name}', '${pf['type_name'] ?? r0.type}', '${pf['region_name'] ?? r0.region}',
+        : Restaurant((entityName(pf).isEmpty ? r0.name : entityName(pf)), '${pf['type_name'] ?? r0.type}', '${pf['region_name'] ?? r0.region}',
             '${pf['address'] ?? r0.address}', r0.itemCount, r0.icon, r0.from, r0.to,
             open: pf['is_open'] == true, coverImage: r0.coverImage, id: r0.id);
     return PageScaffold(

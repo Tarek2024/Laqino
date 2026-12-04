@@ -1,0 +1,52 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/i18n.dart';
+
+/// عقد السيرفر: كل خطأ جاي بكود ثابت. الإنجليزي بيتترجم بالكود، والعربي
+/// بيفضل شايف نص السيرفر، والكود المجهول بيرجع الرسالة العامة.
+void main() {
+  setUp(() {
+    AppSettings.instance.resetForTest(lang: AppLang.ar);
+    installApiErrorLocalizer();
+  });
+
+  test('English maps every stable error code to a real sentence', () {
+    AppSettings.instance.resetForTest(lang: AppLang.en);
+    for (final code in enErrorCodes.keys) {
+      final e = api.ApiError(400, 'نص السيرفر', code);
+      expect(e.message, enErrorCodes[code], reason: code);
+      expect(e.message, isNot('نص السيرفر'));
+      expect(e.message, isNot(contains('400')));
+    }
+    expect(enErrorCodes.length, 13);
+  });
+
+  test('Arabic keeps the server text, unknown code falls back', () {
+    final ar = api.ApiError(400, 'نص السيرفر', 'bad_request');
+    expect(ar.message, 'نص السيرفر');
+    AppSettings.instance.resetForTest(lang: AppLang.en);
+    final unknown = api.ApiError(500, 'نص السيرفر', 'something_new');
+    expect(unknown.message, isNot('نص السيرفر'));
+    expect(unknown.message, isNot(contains('something_new')));
+    final noCode = api.ApiError(500, 'نص السيرفر');
+    expect(noCode.message, isNot('نص السيرفر'));
+  });
+
+  test('notification kinds have English titles and Arabic keeps the server text', () {
+    expect(enNotifKinds.length, 10);
+    expect(notifKindText('order'), '');
+    AppSettings.instance.resetForTest(lang: AppLang.en);
+    expect(notifKindText('order'), 'New delivery order');
+    expect(notifKindText('nonsense'), '');
+  });
+
+  test('entity name reads name, then name_en, then name_ar', () {
+    AppSettings.instance.resetForTest(lang: AppLang.en);
+    expect(entityName({'name': 'A', 'name_en': 'B', 'name_ar': 'ج'}), 'A');
+    expect(entityName({'name_en': 'B', 'name_ar': 'ج'}), 'B');
+    expect(entityName({'name_ar': 'ج'}), 'ج');
+    expect(entityName(null), '');
+    AppSettings.instance.resetForTest(lang: AppLang.ar);
+    expect(entityName({'name': 'A', 'name_en': 'B', 'name_ar': 'ج'}), 'ج');
+  });
+}

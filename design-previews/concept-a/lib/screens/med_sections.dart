@@ -43,7 +43,7 @@ class MedTopSections extends StatelessWidget {
             final fid = (p['logo_file_id'] as num?)?.toInt() ??
                 (p['cover_file_id'] as num?)?.toInt();
             return (
-              name: '${p['name_ar'] ?? ''}',
+              name: entityName(p),
               addr: '${p['region_name'] ?? ''}',
               open: p['is_open'] == true,
               ph: null,
@@ -600,7 +600,7 @@ class _DirStripState extends State<_DirStrip> {
             separatorBuilder: (_, __) => const SizedBox(width: 10),
             itemBuilder: (_, i) {
               final m = _items[i] as Map;
-              final name = '${m['name_ar'] ?? ''}';
+              final name = entityName(m);
               final sub = isDoc
                   ? [if (m['specialty'] != null) '${m['specialty']}', if ((m['clinic_name'] ?? '').toString().isNotEmpty) '${m['clinic_name']}'].join(' — ')
                   : [if ((m['address'] ?? '').toString().isNotEmpty) '${m['address']}', if (m['region_name'] != null) '${m['region_name']}'].join(sep());

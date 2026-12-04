@@ -6,7 +6,7 @@ import '../../theme.dart';
 /// Shared helpers for the live (connected) circle screens.
 
 String circleErr(Object e) =>
-    e is api.ApiError ? e.message : 'اتأكد من الاتصال وحاول تاني';
+    apiErrorText(e, fallback: 'اتأكد من الاتصال وحاول تاني');
 
 /// Runs [fn]; on failure shows the server's Arabic message and returns null.
 Future<T?> circleRun<T>(BuildContext context, Future<T> Function() fn) async {

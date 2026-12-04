@@ -12,7 +12,7 @@ import 'rx_customer.dart' show rxAuthImage;
 
 const _myStatus = {'available': 'متوفر', 'unavailable': 'غير متوفر', 'needs_confirmation': 'يحتاج تأكيد'};
 
-String _e(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _e(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 class RxProviderBody extends StatefulWidget {
   final Map rx; // one element of GET /provider/prescriptions

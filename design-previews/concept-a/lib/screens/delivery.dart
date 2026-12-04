@@ -241,7 +241,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
           builder: (_) => DeliveryLiveTrackingPage(orderId: r['id'] as int)));
     } catch (e) {
       if (mounted) {
-        showAppSnack(context, e is api.ApiError ? e.message : 'اتأكد من الاتصال وحاول تاني');
+        showAppSnack(context, apiErrorText(e, fallback: 'اتأكد من الاتصال وحاول تاني'));
       }
     }
     if (mounted) setState(() => _sending = false);

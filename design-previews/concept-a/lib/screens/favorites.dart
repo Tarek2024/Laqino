@@ -27,7 +27,7 @@ Future<bool> toggleFavorite(BuildContext context, int listingId) async {
     await live.client.listingFavorite(listingId, !was);
   } catch (e) {
     favoriteIds.value = was ? {...favoriteIds.value, listingId} : ({...favoriteIds.value}..remove(listingId));
-    if (context.mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر حفظ المفضلة');
+    if (context.mounted) showAppSnack(context, apiErrorText(e, fallback: 'تعذّر حفظ المفضلة'));
     return was;
   }
   return !was;
@@ -79,7 +79,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       favoriteIds.value = {for (final m in r.whereType<Map>()) (m['id'] as num).toInt()};
       if (mounted) setState(() { _rows = r; _error = null; });
     } catch (e) {
-      if (mounted) setState(() { _error = e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر'; _rows ??= const []; });
+      if (mounted) setState(() { _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'); _rows ??= const []; });
     }
   }
 

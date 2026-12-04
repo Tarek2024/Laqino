@@ -27,7 +27,7 @@ DateTime cairoTime(num t) {
 /// بيستبدل نافذة المشاركة في الاختبار فقط.
 Future<void> Function(String path, String csv)? deliveryExportSink;
 
-String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 /// لوحة الدليفري (نسخة من static/pdelivery-dash.js و shop-dash.js في main).
 /// للصيدلية: base='/provider'. للمحل: base='/owner/shops/<id>'. قراءة فقط.

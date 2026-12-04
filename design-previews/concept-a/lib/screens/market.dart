@@ -1184,6 +1184,6 @@ Future<void> _reportListing(BuildContext context, MarketAd ad) async {
     await live.client.listingReport(ad.listingId!, reason);
     if (context.mounted) showAppSnack(context, 'وصلنا بلاغك، شكرًا');
   } catch (e) {
-    if (context.mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر إرسال البلاغ');
+    if (context.mounted) showAppSnack(context, apiErrorText(e, fallback: 'تعذّر إرسال البلاغ'));
   }
 }

@@ -5,7 +5,7 @@ import '../page.dart';
 import '../theme.dart';
 import 'my_delivery_orders.dart';
 
-String _errText(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 /// صفحة صيدلية حقيقية (main: GET /api/medical/pharmacies/<id>) — عروضها المنشورة،
 /// والطلب منها (POST /medical/pharmacies/<id>/order) مع عنوان التسليم.
@@ -160,7 +160,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         .toList();
     return PageScaffold(
       child: Column(children: [
-        PageHeader(title: '${_ph?['name_ar'] ?? widget.name}', subtitle: '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}', action: _logoAction),
+        PageHeader(title: entityName(_ph).isEmpty ? widget.name : entityName(_ph), subtitle: '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}', action: _logoAction),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator(color: AppColors.orange))

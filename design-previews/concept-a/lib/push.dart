@@ -152,13 +152,17 @@ class Push {
   }) {
     final messenger = messengerKey.currentState;
     if (messenger == null) return;
+    // إنجليزي: نص الإشعار بيتترجم من kind، والعربي بيفضل نص السيرفر.
+    final kindTitle = notifKindText('${data['kind'] ?? ''}');
+    final showTitle = kindTitle.isNotEmpty ? kindTitle : title;
+    final showBody = kindTitle.isNotEmpty ? '' : body;
     messenger.hideCurrentMaterialBanner();
     messenger.showMaterialBanner(MaterialBanner(
       key: const Key('push_banner'),
       backgroundColor: AppColors.navy,
       leading: const Icon(Icons.notifications_active_outlined, color: AppColors.orange),
       content: Text(
-        body.isEmpty ? title : '$title\n$body',
+        showBody.isEmpty ? showTitle : '$showTitle\n$showBody',
         style: t(13, weight: FontWeight.w700, color: Colors.white),
       ),
       actions: [

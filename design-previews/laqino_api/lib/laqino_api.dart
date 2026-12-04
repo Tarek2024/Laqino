@@ -9,10 +9,26 @@ const String kApiBase = String.fromEnvironment('API_BASE', defaultValue: 'http:/
 
 class ApiError implements Exception {
   final int status;
-  final String message; // Arabic message straight from the server, safe to show
-  ApiError(this.status, this.message);
+  /// كود ثابت من السيرفر (bad_request, forbidden, ...) أو null لو مش موجود.
+  final String? code;
+  /// نص السيرفر العربي زي ما هو.
+  final String serverMessage;
+  ApiError(this.status, this.serverMessage, [this.code]);
+  /// التطبيق بيحط هنا مترجم الأكواد: في الإنجليزي بنترجم بالـ code، وفي
+  /// العربي (أو لو الكود مش معروف) بنرجّع نص السيرفر زي ما هو.
+  static String Function(int status, String? code, String ar)? localizer;
+  String get message => localizer?.call(status, code, serverMessage) ?? serverMessage;
   @override
-  String toString() => 'ApiError($status): $message';
+  String toString() => 'ApiError($status${code == null ? '' : '/$code'}): $serverMessage';
+}
+
+/// اسم الكيان: السيرفر بيرجّع name (متحلّل)، name_en و name_ar.
+String _nm(Map j) {
+  for (final k in const ['name', 'name_en', 'name_ar']) {
+    final v = j[k];
+    if (v is String && v.trim().isNotEmpty) return v;
+  }
+  return '';
 }
 
 class Shop {
@@ -23,7 +39,7 @@ class Shop {
   final int? logoFileId, coverFileId;
   final int typeId;
   Shop(this.id, this.name, this.typeName, this.regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId, {this.typeId = 0});
-  factory Shop.fromJson(Map j) => Shop(j['id'], j['name_ar'], j['type_name'] ?? '', j['region_name'] ?? '', j['address'] ?? '',
+  factory Shop.fromJson(Map j) => Shop(j['id'], _nm(j), j['type_name'] ?? '', j['region_name'] ?? '', j['address'] ?? '',
       j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id'], typeId: (j['type_id'] as num?)?.toInt() ?? 0);
 }
 
@@ -33,8 +49,8 @@ class OptGroup {
   final bool required;
   final List<OptValue> values;
   OptGroup(this.name, this.kind, this.required, this.values);
-  factory OptGroup.fromJson(Map j) => OptGroup(j['name_ar'] ?? '', j['kind'] ?? 'variant', j['required'] == true,
-      [for (final v in (j['values'] ?? [])) OptValue(v['id'], v['name_ar'] ?? '', ((v['price_delta'] ?? 0) as num).toDouble())]);
+  factory OptGroup.fromJson(Map j) => OptGroup(_nm(j), j['kind'] ?? 'variant', j['required'] == true,
+      [for (final v in (j['values'] ?? [])) OptValue(v['id'], _nm(v as Map), ((v['price_delta'] ?? 0) as num).toDouble())]);
 }
 
 class OptValue {
@@ -51,7 +67,7 @@ class MenuItem {
   final List<int> imageIds;
   final List<OptGroup> groups;
   MenuItem(this.id, this.name, this.description, this.price, this.imageIds, [this.groups = const []]);
-  factory MenuItem.fromJson(Map j) => MenuItem(j['id'], j['name_ar'], j['description'] ?? '', (j['price'] as num).toDouble(),
+  factory MenuItem.fromJson(Map j) => MenuItem(j['id'], _nm(j), j['description'] ?? '', (j['price'] as num).toDouble(),
       [for (final x in (j['image_ids'] ?? [])) x as int],
       [for (final g in (j['options'] ?? [])) OptGroup.fromJson(g as Map)]);
 }
@@ -148,7 +164,7 @@ class Category {
   final int? parentId;
   final String section, name;
   Category(this.id, this.parentId, this.section, this.name);
-  factory Category.fromJson(Map j) => Category(j['id'], j['parent_id'], j['section'] ?? '', j['name_ar'] ?? '');
+  factory Category.fromJson(Map j) => Category(j['id'], j['parent_id'], j['section'] ?? '', _nm(j));
 }
 
 class Listing {
@@ -206,7 +222,10 @@ class LaqinoApi {
     final res = await http.Response.fromStream(await _c.send(req).timeout(const Duration(seconds: 20)));
     final text = utf8.decode(res.bodyBytes);
     final data = text.isEmpty ? null : jsonDecode(text);
-    if (res.statusCode >= 300) throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}');
+    if (res.statusCode >= 300) {
+      final code = data is Map && data['code'] is String ? data['code'] as String : null;
+      throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}', code);
+    }
     return data;
   }
 

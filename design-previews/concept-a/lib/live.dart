@@ -236,7 +236,7 @@ class Live extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+  String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
   /// Returns null on success, else an Arabic message to show.
   Future<String?> login(String phone, String password) async {

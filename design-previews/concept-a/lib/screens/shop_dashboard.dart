@@ -160,7 +160,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       _liveShops = [
         for (final s in approved)
           Restaurant(
-            '${s['name_ar'] ?? 'محل'}',
+            (entityName(s).isEmpty ? 'محل' : entityName(s)),
             '${s['type_name'] ?? ''}',
             '${s['region_name'] ?? ''}',
             '${s['address'] ?? ''}',
@@ -233,7 +233,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     final catList = <_ShopCategory>[
       for (final c in cats.whereType<Map>())
         (
-          name: '${c['name_ar']}',
+          name: entityName(c),
           liveId: (c['id'] as num).toInt(),
           products: <_ShopProduct>[]
         )
@@ -246,7 +246,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       final imgs = (it['image_ids'] as List?) ?? const [];
       final p = (
         id: '${it['id']}',
-        name: '${it['name_ar']}',
+        name: entityName(it),
         price: ((it['price'] as num?) ?? 0).round(),
         image: imgs.isEmpty
             ? null
@@ -500,7 +500,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       final r = await live.client
           .ownerShopAddCategory(_liveShopIds[_shopIndex], name);
       setState(() => _menu.add((
-            name: '${r['name_ar'] ?? name}',
+            name: entityName(r).isEmpty ? name : entityName(r),
             liveId: (r['id'] as num).toInt(),
             products: <_ShopProduct>[]
           )));

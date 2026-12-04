@@ -5,7 +5,7 @@ import '../page.dart';
 import '../theme.dart';
 import 'edit_listing.dart';
 
-String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 /// إعلاناتي (main: GET /my/listings): الحالة، تعديل، حذف، وطريقة التواصل.
 class MyListingsPage extends StatefulWidget {

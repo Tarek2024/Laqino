@@ -120,10 +120,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   _Item _fromMap(Map m) {
     final kind = '${m['kind'] ?? ''}';
     final (icon, color) = _style(kind);
+    // إنجليزي: العنوان بيتترجم من النوع (kind) — مش من نص السيرفر العربي.
+    final kindTitle = notifKindText(kind);
+    final enBody = m['ref_id'] is int ? '#${m['ref_id']}' : '';
     return _Item(
       m['id'] is int ? m['id'] as int : null,
-      '${m['title'] ?? ''}',
-      '${m['body'] ?? ''}'.trim(),
+      kindTitle.isNotEmpty ? kindTitle : '${m['title'] ?? ''}',
+      kindTitle.isNotEmpty ? enBody : '${m['body'] ?? ''}'.trim(),
       _ago(m['created_at']),
       icon,
       color,

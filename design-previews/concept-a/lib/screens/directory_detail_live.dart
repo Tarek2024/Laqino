@@ -5,7 +5,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 
-String _errText(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 /// صفحة تفاصيل طبيب/معمل/مقدم خدمة (main: GET /api/<kind>/<id>) —
 /// البيانات المنشورة + الصورة + التقييمات (للخدمات: GET /services/<id>/ratings)
@@ -64,7 +64,7 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${c['name_ar'] ?? widget.name}', style: titleSm),
+                Text(entityName(c).isEmpty ? widget.name : entityName(c), style: titleSm),
                 if (phone.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   SizedBox(

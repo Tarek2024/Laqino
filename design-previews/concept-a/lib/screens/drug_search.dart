@@ -67,7 +67,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
       setState(() {
         _searching = false;
         _found = null;
-        _searchErr = e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+        _searchErr = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
       });
     }
   }
@@ -80,7 +80,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
       await live.client.createMedicineInquiry(q, rid);
       if (mounted) setState(() => _inqSent = true);
     } catch (e) {
-      if (mounted) showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر');
+      if (mounted) showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'));
     }
     if (mounted) setState(() => _inqBusy = false);
   }

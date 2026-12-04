@@ -199,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
               // Real brand lockup: pin mark + wordmark + tagline.
               GestureDetector(
                   onLongPress: _serverDialog,
-                  child: const LaqinoLockup(markSize: 112, wordSize: 34)),
+                  child: LaqinoLockup(markSize: 112, wordSize: 34)),
               const SizedBox(height: 28),
               // Tabs: active = filled navy pill, inactive = grey text.
               Row(

@@ -117,7 +117,7 @@ class _HomeTabState extends State<HomeTab> {
             final fid = (p['logo_file_id'] as num?)?.toInt() ??
                 (p['cover_file_id'] as num?)?.toInt();
             return (
-              name: '${p['name_ar'] ?? ''}',
+              name: entityName(p),
               addr: '${p['region_name'] ?? ''}',
               open: p['is_open'] == true,
               ph: null,

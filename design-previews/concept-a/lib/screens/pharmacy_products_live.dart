@@ -5,7 +5,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../theme.dart';
 
-String _e(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _e(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 /// «منتجاتي» و«طلبات المنتجات» للصيدلية — نفس مسارات main:
 /// GET/POST /api/provider/products، POST /api/provider/products/<id>/(confirm|delete)

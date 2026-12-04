@@ -400,8 +400,8 @@ class Region {
       for (final e in v)
         if (e is String && e.isNotEmpty)
           e
-        else if (e is Map && (e['name_ar'] ?? e['name']) is String)
-          (e['name_ar'] ?? e['name']) as String,
+        else if (e is Map && entityName(e).isNotEmpty)
+          entityName(e),
     ];
     if (parts.isEmpty) return null;
     return parts.join(' — ');
@@ -409,7 +409,7 @@ class Region {
 
   factory Region.fromJson(Map j) => Region(
         j['id'] as int,
-        (j['name_ar'] ?? j['name'] ?? '') as String,
+        entityName(j),
         parentId: j['parent_id'] as int?,
         level: _levelInt(j['level']),
         levelName: j['level'] is String ? j['level'] as String : null,

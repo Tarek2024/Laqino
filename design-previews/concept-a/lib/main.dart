@@ -41,6 +41,7 @@ Future<void> main() async {
   await Push.createChannels();
   // اللغة والوضع بيتحمّلوا قبل أول فريم: مفيش وميض ولا قلب اتجاه بعد الفتح.
   await AppSettings.instance.load();
+  installApiErrorLocalizer();
   await live.init();
   runApp(const LaqinoConceptA());
 }
@@ -118,9 +119,19 @@ class _RootShellState extends State<RootShell> {
         for (final n in _navItems) (label: tr(n.$1), icon: n.$2),
       ];
 
+  // الوضع/اللغة اتغيروا: الشجرة تحت RootShell لازم تتبني تاني، وإلا الشاشة
+  // اللي انت واقف عليها تفضل بألوان الوضع القديم (const RootShell مش بيتبني).
+  void _onSettings() {
+    // البالِت لازم يتظبط قبل إعادة البناء: لو استنينا AnimatedBuilder اللي
+    // فوق، الشجرة دي ممكن تتبني الأول بالألوان القديمة وتفضل كده.
+    AppColors.use(AppSettings.instance.dark ? darkPalette : lightPalette);
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    AppSettings.instance.addListener(_onSettings);
     // Preview deep links (dev only): ?skipLogin=1&tab=2&page=cart&demo=1
     final qp = Uri.base.queryParameters;
     if (qp['skipLogin'] == '1') _loggedIn = true;
@@ -264,6 +275,7 @@ class _RootShellState extends State<RootShell> {
 
   @override
   void dispose() {
+    AppSettings.instance.removeListener(_onSettings);
     _cart.dispose();
     super.dispose();
   }

@@ -9,7 +9,7 @@ import '../page.dart';
 import '../region_api.dart';
 import '../theme.dart';
 
-String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 /// تعديل إعلان كامل (main: POST /listings/<id>/edit، وواجهة «تعديل الإعلان» في index.js):
 /// العنوان 3-120، الوصف ≤2000، التصنيف، المنطقة (شجرة)، حقول التصنيف الديناميكية

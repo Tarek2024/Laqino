@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'i18n_en.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 
 /// لغة التطبيق.
 enum AppLang { ar, en }
@@ -75,15 +76,69 @@ String joinList(Iterable<Object?> items) => items.join(sep());
 /// رسالة خطأ عامة للسيرفر: في الإنجليزي منعرضش نص السيرفر العربي، بنقول رسالة
 /// عامة مترجمة بدل ما العربي يتسرّب لواجهة إنجليزية.
 String apiErrorText(Object e, {String fallback = 'حصل خطأ، جرّب تاني'}) {
-  if (AppSettings.instance.isArabic) {
-    return e is String ? e : '$e';
+  if (e is api.ApiError) return e.message; // متترجم بالكود جوّه ApiError
+  if (AppSettings.instance.isArabic) return e is String ? e : '$e';
+  return tr(fallback);
+}
+
+/// أكواد الأخطاء الثابتة من السيرفر → نص إنجليزي حقيقي.
+/// العربي بيفضل شايف نص السيرفر، والكود المجهول بيرجع الرسالة العامة.
+const Map<String, String> enErrorCodes = {
+  'bad_request': 'Some of the details are not valid. Check them and try again.',
+  'unauthorized': 'Your session expired. Please sign in again.',
+  'insufficient_balance': 'Your balance is not enough for this.',
+  'forbidden': 'You do not have permission to do this.',
+  'not_found': 'We could not find that. It may have been removed.',
+  'method_not_allowed': 'This action is not supported here.',
+  'conflict': 'That conflicts with the current state. Refresh and try again.',
+  'payload_too_large': 'That file or request is too large.',
+  'unsupported_media': 'That file type is not supported.',
+  'invalid': 'Some of the values are not valid. Check them and try again.',
+  'rate_limited': 'Too many attempts. Wait a moment and try again.',
+  'server_error': 'Something went wrong on our side. Try again.',
+  'unavailable': 'The service is unavailable right now. Try again shortly.',
+};
+
+/// أنواع إشعارات البوش (kind) → عنوان إنجليزي. العربي بياخد نص السيرفر.
+const Map<String, String> enNotifKinds = {
+  'order': 'New delivery order',
+  'order_update': 'Your order was updated',
+  'shop': 'New order for your shop',
+  'shop_update': 'Your shop order was updated',
+  'product': 'New product order',
+  'product_update': 'Your product order was updated',
+  'medical': 'Medical update',
+  'inquiry': 'New medicine inquiry',
+  'market': 'Listing update',
+  'chat': 'New message',
+};
+
+/// عنوان الإشعار بالإنجليزي حسب النوع. فاضي = سيب نص السيرفر (عربي).
+String notifKindText(String kind) {
+  if (AppSettings.instance.isArabic) return '';
+  return enNotifKinds[kind] ?? '';
+}
+
+/// تركيب مترجم الأخطاء على ApiError: بيتنده مرة واحدة في main.
+void installApiErrorLocalizer() {
+  api.ApiError.localizer = (status, code, ar) {
+    if (AppSettings.instance.isArabic) return ar;
+    return enErrorCodes[code ?? ''] ?? tr('حصل خطأ، جرّب تاني');
+  };
+}
+
+/// اسم كيان من رد السيرفر: name ثم name_en ثم name_ar في الإنجليزي،
+/// وفي العربي name_ar الأول لو موجود عشان مانعرضش إنجليزي في واجهة عربية.
+String entityName(dynamic m) {
+  if (m is! Map) return '';
+  final order = AppSettings.instance.isArabic
+      ? const ['name_ar', 'name', 'name_en']
+      : const ['name', 'name_en', 'name_ar'];
+  for (final k in order) {
+    final v = m[k];
+    if (v is String && v.trim().isNotEmpty) return v;
   }
-  var code = '';
-  try {
-    final c = (e as dynamic).status;
-    if (c is int && c > 0) code = ' ($c)';
-  } catch (_) {}
-  return '${tr(fallback)}$code';
+  return '';
 }
 
 /// نسخة للاستخدام مع نصوص فيها متغيرات: `trArgs('مرحبا {0}', ['محمد'])`.

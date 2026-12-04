@@ -58,7 +58,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+        _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
       });
     }
   }
@@ -132,7 +132,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   /// كارت الدكتور/المعمل بنفس كارت الرئيسية بالحرف: غلاف مالي للكارت من فوق،
   /// الاسم، النوع تحته، وفي الآخر سطر العنوان (+ «زيارة منزلية» للمعامل).
   Widget _card(Map m, double width) {
-    final name = '${m['name_ar'] ?? ''}';
+    final name = entityName(m);
     final isLab = widget.kind == DirectoryKind.labs;
     final line1 = isLab
         ? '${m['tests'] ?? ''}'

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:concept_a/i18n.dart';
+import 'package:concept_a/main.dart';
 import 'package:concept_a/theme.dart';
 import 'package:concept_a/page.dart';
 import 'package:concept_a/ui.dart';
@@ -70,4 +71,53 @@ void main() {
     expect(AppColors.ink.computeLuminance(), greaterThan(0.5));
     expect(AppColors.navy.computeLuminance(), lessThan(0.2));
   });
+
+  testWidgets('dark: switching the setting repaints the screen you are on',
+      (t) async {
+    SharedPreferences.setMockInitialValues({'app_lang': 'ar', 'app_dark': false});
+    await AppSettings.instance.load();
+    await t.pumpWidget(const LaqinoConceptA());
+    await t.pump();
+    await t.pump();
+    final light = paintedColors(t);
+    expect(light, contains(lightPalette.bg),
+        reason: 'الشاشة الفاتحة بترسم خلفية الوضع الفاتح');
+    await AppSettings.instance.setDark(true);
+    await t.pump();
+    await t.pump();
+    final dark = paintedColors(t);
+    expect(dark, contains(darkPalette.bg),
+        reason: 'بعد التبديل الشاشة اللي واقف عليها لازم تترسم بغامق');
+    expect(dark, isNot(contains(lightPalette.bg)),
+        reason: 'مفيش حاجة باقية مرسومة بخلفية الوضع الفاتح');
+    await AppSettings.instance.setDark(false);
+  });
+}
+
+/// كل الألوان اللي بتترسم بيها ويدجتس الشجرة الحالية (الخلفيات).
+List<Color> paintedColors(WidgetTester t) {
+  final out = <Color>[];
+  void take(Widget w) {
+    if (w is Container) {
+      final d = w.decoration;
+      final c = d is BoxDecoration ? d.color : w.color;
+      if (c != null) out.add(c);
+    } else if (w is ColoredBox) {
+      out.add(w.color);
+    } else if (w is Material && w.color != null) {
+      out.add(w.color!);
+    } else if (w is Scaffold && w.backgroundColor != null) {
+      out.add(w.backgroundColor!);
+    } else if (w is DecoratedBox) {
+      final d = w.decoration;
+      if (d is BoxDecoration && d.color != null) out.add(d.color!);
+    }
+  }
+
+  for (final type in [Container, ColoredBox, Material, Scaffold, DecoratedBox]) {
+    for (final e in t.allElements) {
+      if (e.widget.runtimeType == type) take(e.widget);
+    }
+  }
+  return out;
 }

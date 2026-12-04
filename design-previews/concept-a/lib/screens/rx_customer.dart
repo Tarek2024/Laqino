@@ -64,7 +64,7 @@ Widget rxAuthImage(int fileId, {double? height, BoxFit fit = BoxFit.contain}) =>
           child: Icon(Icons.image_outlined, color: AppColors.muted)),
     );
 
-String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 Future<bool> _confirm(BuildContext c, String msg) async =>
     (await showDialog<bool>(
@@ -683,7 +683,7 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
       if (mounted) showAppSnack(context, ok, icon: Icons.check_circle_outline);
     } catch (e) {
       if (mounted) {
-        showAppSnack(context, e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر',
+        showAppSnack(context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'),
             icon: Icons.error_outline);
       }
     } finally {

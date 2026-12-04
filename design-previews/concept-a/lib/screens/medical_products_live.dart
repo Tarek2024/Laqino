@@ -5,7 +5,7 @@ import '../page.dart';
 import '../theme.dart';
 import 'med_sections.dart' show PharmacyChip, gridCardWidth, gridCardHeight, gridGap, gridPad;
 
-String _err(Object e) => e is api.ApiError ? e.message : 'تعذّر الاتصال بالسيرفر';
+String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
 /// منتجات الصيدليات (main: GET /medical/products + /medical/product-categories):
 /// بحث + تصنيفات + عدّاد + عرض المزيد، زي تبويب المنتجات في الويب.
