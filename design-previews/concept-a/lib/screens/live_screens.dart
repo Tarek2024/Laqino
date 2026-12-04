@@ -450,6 +450,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
   final _rateComment = TextEditingController();
   // تعديل الأجرة: العميل بيعدّل الأجرة المقترحة ويبعتها للمندوب من تاني.
   bool _editFare = false;
+  bool _sentCounter = false;
   final _fareCtl = TextEditingController();
   // Server-side reply window (cart_stop_reply_minutes) is an admin-only
   // setting; the agreed default is 30 and the server auto-rejects on expiry.
@@ -586,7 +587,10 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                             icon: Icons.info_outline);
                         return;
                       }
-                      setState(() => _editFare = false);
+                      setState(() {
+                        _editFare = false;
+                        _sentCounter = true;
+                      });
                       _act(() async => live.client.cartFareCounter(o.id, v),
                           'بعتت الأجرة للمندوب — مستني ردّه');
                     },
@@ -647,7 +651,10 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
     if (o.fareStatus == 'approved' && o.fee != null) {
       return AppCard(
           child: Row(children: [
-        Expanded(child: Text('أجرة التوصيل (اتفقنا عليها)', style: t(13, weight: FontWeight.w700))),
+        Expanded(
+            child: Text(
+                _sentCounter ? 'المندوب قبل أجرتك' : 'أجرة التوصيل (اتفقنا عليها)',
+                style: t(13, weight: FontWeight.w700))),
         priceText(o.fee!, color: AppColors.green),
       ]));
     }

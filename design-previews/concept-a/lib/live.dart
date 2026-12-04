@@ -29,6 +29,8 @@ class Live extends ChangeNotifier {
   // لوحاتك (وضع متصل): تظهر اللوحة فقط لو الحساب مؤهل لها فعلًا
   // (قرار الـ user: مرايا للنسخة الحقيقية — عميل عادي يشوف شاشات العميل بس).
   bool canCourier = false;
+  // طلب مندوب لسه تحت المراجعة (من نفس /api/push/state).
+  bool courierPending = false;
   bool canPharmacy = false;
   bool canShop = false;
   String baseUrl = api.kApiBase;
@@ -292,7 +294,20 @@ class Live extends ChangeNotifier {
       } catch (_) {
         communityEnabled = false;
       }
-      canCourier = userRole == 'courier';
+      // شاشات المندوب بتتفتح على «مندوب معتمد» من السيرفر (push/state)،
+      // مش على الدور: حساب عميل أو دور لسه تحت المراجعة مايشوفهاش.
+      canCourier = false;
+    courierPending = false;
+      courierPending = false;
+      try {
+        final ps = await client.pushState();
+        canCourier = ps['courier'] == true;
+        courierPending = ps['pending'] == true;
+      } on api.ApiError catch (e) {
+        if (e.status != 403) rethrow;
+      } catch (_) {
+        // فشل الشبكة: نسيبها مقفولة — الأمان أهم من ظهور اللوحة.
+      }
       canPharmacy = false;
       canShop = false;
       if (userRole == 'medical_provider') {

@@ -646,7 +646,7 @@ class _MarketTabState extends State<MarketTab> {
         Expanded(
           child: _tab == 1
               ? _shopsList()
-              : _loading
+              : (_loading && live.active)
               ? GridView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
                   gridDelegate:

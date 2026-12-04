@@ -742,6 +742,10 @@ class LaqinoApi {
   // ---- courier dashboard (a8 phase 2: the courier panel's real endpoints).
   // These CALL the existing server endpoints only — no server change, and
   // no change to the delivery/fare/wallet logic itself.
+  /// حالة البوش + هل الحساب ده مندوب **معتمد** فعلًا (POST /api/push/state):
+  /// {courier: true/false, pending: true/false, ...}. ده البوابة الصح لشاشات
+  /// المندوب — الدور لوحده مش كفاية (customer/courier/medical_provider/admin/staff).
+  Future<Map> pushState() => _call('POST', '/push/state', {}).then((r) => r as Map);
   Future<Map> courierStatus() => _call('GET', '/courier/status').then((r) => r as Map);
   Future<Map> courierSetOnline(bool online) => _call('POST', '/courier/online', {'online': online}).then((r) => r as Map);
   Future<Map> courierHeartbeat() => _call('POST', '/courier/heartbeat', {}).then((r) => r as Map);

@@ -472,7 +472,8 @@ class _HomeTabState extends State<HomeTab> {
       onRefresh: _refresh,
       color: AppColors.orange,
       backgroundColor: AppColors.card,
-      child: _loading ? _skeletonList() : _contentList(),
+      // مفيش سيرفر = مفيش هيكل تحميل بيفضل على الشاشة: بنعرض المحتوى/الحالة الفاضية.
+      child: (_loading && live.active) ? _skeletonList() : _contentList(),
     );
   }
 

@@ -2005,4 +2005,6 @@ const Map<String, String> enStrings = {
   'المحلات المعتمدة بس اللي بتظهر هنا.': 'Only approved shops appear here.',
   'المنيو لسه مش متاح': 'The menu is not available yet',
   'المحل لسه ما ضافش أصناف.': 'The shop has not added any items yet.',
+  'المندوب قبل أجرتك': 'The courier accepted your fare',
+  'الحساب ده مش مندوب معتمد على السيرفر — مفيش بيانات للعرض.': 'This account is not an approved courier on the server — nothing to show.',
 };

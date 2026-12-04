@@ -193,6 +193,16 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       } catch (e, st2) {
         debugPrint('courier _load failed: $e\n$st2');
         if (!mounted) return;
+        if (e is api.ApiError && e.status == 403) {
+          live.canCourier = false;
+          setState(() {
+            _loading = false;
+            _loadError = true;
+            _firstLoad = false;
+            _liveNote = 'الحساب ده مش مندوب معتمد على السيرفر — مفيش بيانات للعرض.';
+          });
+          return;
+        }
         setState(() {
           _loading = false;
           _loadError = true;
