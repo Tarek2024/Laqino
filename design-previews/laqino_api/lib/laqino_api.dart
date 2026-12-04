@@ -427,8 +427,16 @@ class LaqinoApi {
   Future<Map> circleMe() async => (await _call('GET', '/community/me')) as Map;
   Future<List> circleAreas() async => (await _call('GET', '/community/areas')) as List;
   Future<List> circleTemplates() async => (await _call('GET', '/community/templates')) as List;
-  Future<List> circleRequests({bool mine = false, String? category, int? page}) async {
-    final q = <String>[if (mine) 'mine=1', if (category != null) 'category=${Uri.encodeQueryComponent(category)}', if (page != null) 'page=$page'];
+  /// الصفحات في community.py بـlimit + before_id (id<before_id) — مفيش
+  /// باراميتر page على السيرفر، فبعته كان بيرجّع نفس الصفحة الأولى كل مرة.
+  /// [beforeId] = آخر id في الصفحة اللي قبلها.
+  Future<List> circleRequests({bool mine = false, String? category, int? limit, int? beforeId}) async {
+    final q = <String>[
+      if (mine) 'mine=1',
+      if (category != null) 'category=${Uri.encodeQueryComponent(category)}',
+      if (limit != null) 'limit=$limit',
+      if (beforeId != null) 'before_id=$beforeId',
+    ];
     final r = await _call('GET', '/community/requests${q.isEmpty ? '' : '?${q.join('&')}'}');
     return r is List ? r : ((r as Map)['items'] as List? ?? const []);
   }

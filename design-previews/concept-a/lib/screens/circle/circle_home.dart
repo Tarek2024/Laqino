@@ -112,6 +112,13 @@ class _CircleHomePageState extends State<CircleHomePage> {
   Map? _me;
   List<_DemoRequest> _live = [];
 
+  // صفحات طلبات الجيران: السيرفر بيعمل paging بـlimit + before_id بس
+  // (community.py)، فبنطلب الأقدم من آخر id وصلنا — مفيش باراميتر page.
+  static const int _pageSize = 20;
+  int? _before;
+  bool _hasMore = true;
+  bool _moreBusy = false;
+
   @override
   void initState() {
     super.initState();
@@ -126,19 +133,11 @@ class _CircleHomePageState extends State<CircleHomePage> {
     });
     try {
       _me = await live.client.circleMe();
-      final items = await live.client.circleRequests();
-      _live = [
-        for (final r in items.cast<Map>())
-          _DemoRequest(
-            id: r['id'] as int?,
-            title: '${r['title'] ?? ''}',
-            neighbour: '${r['nickname'] ?? ''}',
-            category: '${r['category'] ?? ''}',
-            price: (num.tryParse('${r['budget'] ?? 0}') ?? 0).toInt(),
-            time: circleAgo(r['created_at']),
-            status: circleStatusAr('${r['status']}'),
-          )
-      ];
+      final items = await live.client.circleRequests(limit: _pageSize);
+      final rows = items.whereType<Map>().toList();
+      _before = rows.isEmpty ? null : (rows.last['id'] as int?);
+      _hasMore = rows.length >= _pageSize;
+      _live = _rowsToRequests(rows);
     } catch (e) {
       if (e is api.ApiError && e.status == 403 && _me == null) {
         _needJoin = true;
@@ -149,10 +148,53 @@ class _CircleHomePageState extends State<CircleHomePage> {
     if (mounted) setState(() => _loading = false);
   }
 
+  /// الصفحة اللي بعدها: قبلها آخر id عندنا (before_id)، مش رقم صفحة.
+  Future<void> _more() async {
+    if (!live.active || _moreBusy || !_hasMore || _loading) return;
+    final before = _before;
+    if (before == null) return;
+    setState(() => _moreBusy = true);
+    try {
+      final items = await live.client.circleRequests(limit: _pageSize, beforeId: before);
+      final rows = items.whereType<Map>().toList();
+      if (mounted) {
+        setState(() {
+          _live = [..._live, ..._rowsToRequests(rows)];
+          _before = rows.isEmpty ? _before : (rows.last['id'] as int? ?? _before);
+          _hasMore = rows.length >= _pageSize;
+        });
+      }
+    } catch (_) {
+      // فشل الصفحة التانية ما يضيّعش اللي عندنا؛ التمرير بيعيد المحاولة.
+    }
+    if (mounted) setState(() => _moreBusy = false);
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    if (n.metrics.pixels >= n.metrics.maxScrollExtent - 240) _more();
+    return false;
+  }
+
+  List<_DemoRequest> _rowsToRequests(List<Map> rows) => [
+        for (final r in rows)
+          _DemoRequest(
+            id: r['id'] as int?,
+            title: '${r['title'] ?? ''}',
+            neighbour: '${r['nickname'] ?? ''}',
+            category: '${r['category'] ?? ''}',
+            price: (num.tryParse('${r['budget'] ?? 0}') ?? 0).toInt(),
+            time: circleAgo(r['created_at']),
+            status: circleStatusAr('${r['status']}'),
+          )
+      ];
+
   @override
   Widget build(BuildContext context) {
     return PageScaffold(
-      child: ListView(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: ListView(
         padding: EdgeInsets.zero,
         children: [
           PageHeader(
@@ -280,6 +322,15 @@ class _CircleHomePageState extends State<CircleHomePage> {
                     _requestCard(r),
                     const SizedBox(height: 10),
                   ],
+                  if (live.active && _live.isNotEmpty) ...[
+                    if (_moreBusy)
+                      const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Center(child: CircularProgressIndicator())),
+                    if (!_hasMore)
+                      Text('مفيش طلبات أقدم',
+                          style: t(12, color: AppColors.muted)),
+                  ],
                 ] else ...[
                   const SectionHeader(title: 'أخبار المنطقة'),
                   const SizedBox(height: 12),
@@ -294,6 +345,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
