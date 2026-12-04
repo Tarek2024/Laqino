@@ -14,7 +14,7 @@ import community
 
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, svc, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
 from core.helpers import (
-    E, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
+    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
@@ -913,6 +913,8 @@ class H(BaseHTTPRequestHandler):
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
     def send(self, code, obj, ctype="application/json", raw=None, extra=None):
         if raw is None and isinstance(obj, (dict, list)): obj = name_en.localize(obj)  # الاسم المترجَم: name = name_en وإلا name_ar (name_en يظهر فقط إن حمله الصف)
+        if raw is None and isinstance(obj, dict) and code >= 400 and "code" not in obj and any(isinstance(obj.get(k), str) for k in ("error", "message", "msg")):
+            obj = {**obj, "code": err_code(code)}  # كل رد خطأ بيحمل كودًا ثابتًا (رسالة عربية كما هي)
         if raw is None and isinstance(obj, dict) and prefs.wants_en(self.headers):  # X-Lang: en -> رسائل النجاح/الخطأ بالإنجليزي
             for k in ("error", "message", "msg"):
                 if isinstance(obj.get(k), str): obj = {**obj, k: prefs.tr(obj[k], "en")}
@@ -2920,7 +2922,7 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/provider/deliveries":
                 prov(); return self.send(200, [dict(r) for r in c.execute("SELECT o.id order_id,l.source_type,l.source_id,o.status,CASE WHEN o.status IN " + ACTIVE + " THEN cu.name END courier_name,i.medicine_name FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN medicine_inquiries i ON l.source_type='inquiry' AND i.id=l.source_id WHERE l.provider_id=? ORDER BY l.order_id DESC LIMIT 50", (u["id"],))])
             raise E(404, "غير موجود")
-        except E as e: self.send(e.code, {"error": e.msg})
+        except E as e: self.send(e.code, {"error": e.msg, "code": e.err_code})
         except Exception as e: print("ERR", e, file=sys.stderr); self.send(500, {"error": "حدث خطأ غير متوقع"})
         finally: c.close()
     def do_GET(self): self.route("GET")
