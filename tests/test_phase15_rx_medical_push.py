@@ -20,7 +20,8 @@ srv=ThreadingHTTPServer(('127.0.0.1',0),server.H); threading.Thread(target=srv.s
 req=urllib.request.Request('http://127.0.0.1:%d/api/push/state'%srv.server_address[1],json.dumps({'endpoint':endpoint}).encode(),{'Content-Type':'application/json'},method='POST')
 with urllib.request.urlopen(req,timeout=5) as resp: state=json.loads(resp.read())
 assert state.get('medical')==1 and 'title' not in state and 'body' not in state, state
-# Android push text is generic; no prescription id, medicine, price, or customer data.
+# Android push text is generic; no prescription id, medicine, price, or customer data when no id is passed.
+# (قرار المالك لاحقًا: إشعارات الروشتات بقت تمرر رقم الروشتة صراحةً عشان الضغط يفتحها — انظر tests/test_medical_push_oid.py)
 msg=fcm.build_message('testtokenabcdefghijklmnopqrstuvwxyz','medical',3600)['message']
 assert msg['notification']['body']=='عندك تحديث بخصوص طلبك الطبي' and msg['data']['kind']=='medical', msg
 assert '123' not in json.dumps(msg) and 'روشتة' not in json.dumps(msg), msg
