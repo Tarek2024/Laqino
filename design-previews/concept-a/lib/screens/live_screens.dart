@@ -432,7 +432,10 @@ class LiveTrackingPage extends StatefulWidget {
   State<LiveTrackingPage> createState() => _LiveTrackingPageState();
 }
 
-class _LiveTrackingPageState extends State<LiveTrackingPage> {
+class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerProviderStateMixin {
+  // أنيميشن «بندوّر على مندوب» (نقطة 2 من ملاحظاته): نبض واضح بدل نص ساكن.
+  late final AnimationController _pulse =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
   api.CartOrder? _o;
   String? _err;
   Timer? _timer;
@@ -454,6 +457,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
 
   @override
   void dispose() {
+    _pulse.dispose();
     _timer?.cancel();
     super.dispose();
   }
@@ -802,6 +806,33 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                           ],
                         ),
                       ])),
+                    ),
+                  if (o.status == 'searching')
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: AppCard(
+                        child: Row(children: [
+                          FadeTransition(
+                            opacity: Tween<double>(begin: .25, end: 1).animate(_pulse),
+                            child: Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                  color: AppColors.orange.withValues(alpha: .15),
+                                  shape: BoxShape.circle),
+                              child: const Icon(Icons.delivery_dining, color: AppColors.orange),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('بندوّر على مندوب', style: t(15, weight: FontWeight.w800, color: AppColors.navy)),
+                              Text('طلبك وصل للمناديب اللي حواليك — أول مندوب يقبل هيظهر هنا باسمه ورقمه.',
+                                  style: caption),
+                            ]),
+                          ),
+                        ]),
+                      ),
                     ),
                   _fareCard(o),
                   const SizedBox(height: 10),

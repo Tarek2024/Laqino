@@ -442,6 +442,9 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
         .toList();
     final counter = o['counter'] as Map?;
     final fareCtl = _fare.putIfAbsent(id, () => TextEditingController());
+    if (fareStatus == 'proposed' && fareCtl.text.isEmpty && o['fee'] != null) {
+      fareCtl.text = '${(o['fee'] as num).round()}';
+    }
     final codeCtl = _code.putIfAbsent(id, () => TextEditingController());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,6 +461,13 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
           Text('الأجرة المتفق عليها: ${o['fee']} ج', style: bodyBold)
         else if (fareStatus == 'draft' || fareStatus == 'proposed') ...[
           const SizedBox(height: 8),
+          // نقطة 6 من ملاحظاته: المندوب يقدر يعدّل الأجرة اللي اقترحها قبل ما
+          // العميل يوافق. السيرفر بيسمح بده أصلًا (fare_status IN draft/proposed).
+          if (fareStatus == 'proposed')
+            Text(
+                'أجرتك الحالية: ${o['fee']} ج — العميل لسه ما وافقش، تقدر تعدّلها من تحت.',
+                style: caption),
+          if (fareStatus == 'proposed') const SizedBox(height: 6),
           Row(children: [
             Expanded(
               child: TextField(
@@ -493,7 +503,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
-                child: Text('اقترح',
+                child: Text(fareStatus == 'proposed' ? 'عدّل' : 'اقترح',
                     style: t(13, weight: FontWeight.w800, color: Colors.white)),
               ),
             ),

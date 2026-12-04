@@ -192,7 +192,7 @@ void main() {
     await settle(t);
     await t.enterText(find.byType(TextField).first, 'شارع الاختبار 9 — الدور التاني');
     await t.pump();
-    await t.tap(find.text('تأكيد الطلب'));
+    await t.tap(find.text('اطلب توصيل'));
     await settle(t);
     // 6) شاشة التتبع = تتبع السلة (أوردر واحد بمحطات)
     expect(find.byType(LiveTrackingPage, skipOffstage: false), findsOneWidget,
@@ -241,7 +241,7 @@ void main() {
     await settle(t);
     await t.enterText(find.byType(TextField).first, 'شارع الاختبار 11');
     await t.pump();
-    await t.tap(find.text('تأكيد الطلب'));
+    await t.tap(find.text('اطلب توصيل'));
     await settle(t);
     expect(find.byType(LiveTrackingPage, skipOffstage: false), findsOneWidget);
     final orders = await t.runAsync(() async =>
@@ -293,19 +293,18 @@ void main() {
     });
     await t.pumpWidget(wrapPage(const CourierDashboardScreen()));
     // اللوحة بتحمّل 4 نداءات، وبعدها لوحة السلة بتحمّل لوحدها — بنستنى لحد 60 ثانية
+    final avCount = await t.runAsync(() async => (await cour.cartCourierAvailable()).length);
+    // ignore: avoid_print
+    print('DBG cart available for courier = $avCount');
     var found = false;
     for (var i = 0; i < 6 && !found; i++) {
       await settle(t);
       found = find.text('طلبات سلة متاحة', skipOffstage: false).evaluate().isNotEmpty;
       if (!found) {
-        // المحتوى تحت الهيدر والكارت: بننزل لحد ما اللوحة تدخل الشاشة
-        try {
-          await t.scrollUntilVisible(find.text('طلبات سلة متاحة', skipOffstage: false), 300,
-              scrollable: find.byType(Scrollable).first, maxScrolls: 12);
-          found = true;
-        } catch (_) {
-          await t.pump(const Duration(milliseconds: 60));
-        }
+        // لوحة السلة بتحدّث نفسها كل 10 ثواني — بنقدّم الساعة الوهمية عشان التايمر يضرب
+        await t.pump(const Duration(seconds: 11));
+        await settle(t);
+        found = find.text('طلبات سلة متاحة', skipOffstage: false).evaluate().isNotEmpty;
       }
     }
     final visible = [

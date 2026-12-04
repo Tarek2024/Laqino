@@ -42,6 +42,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   bool _sharing = false; // بنشارك الموقع دلوقتي (طلب نشط + التطبيق مفتوح)
   bool _foreground = true;
   bool _loading = true;
+  Timer? _hbTimer;
+  /// أجزاء البيانات اللي نداؤها فشل — بتظهر للمندوب بدل ما تفضل صامتة.
+  final List<String> _dataWarnings = [];
   bool _loadError = false;
   bool _firstLoad = true;
   bool _online = true;
@@ -139,18 +142,21 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         } else {
           // كل نداء لوحده: فشل المحفظة أو الإحصائيات ما يشيلش لوحة الطلبات
           // (كان Future.wait بيرجّع اللوحة كلها لديمو لو أي نداء واحد فشل).
-          Future<Object?> safe(Future<Object?> Function() f, Object? fallback) async {
+          Future<Object?> safe(Future<Object?> Function() f, Object? fallback, String label) async {
             try {
               return await f();
             } catch (_) {
+              // مش بنسكت: المندوب لازم يشوف إن جزء من بياناته مش واصل
+              _dataWarnings.add(label);
               return fallback;
             }
           }
 
-          final av = await safe(() => live.client.courierAvailable(), const []);
-          final ords = await safe(() => live.client.courierOrders(), const []);
-          final wal = await safe(() => live.client.courierWallet(), const {});
-          final stt = await safe(() => live.client.courierStats(), const {});
+          _dataWarnings.clear();
+          final av = await safe(() => live.client.courierAvailable(), const [], 'الطلبات المتاحة');
+          final ords = await safe(() => live.client.courierOrders(), const [], 'طلباتك');
+          final wal = await safe(() => live.client.courierWallet(), const {}, 'المحفظة');
+          final stt = await safe(() => live.client.courierStats(), const {}, 'الإحصائيات');
           _status = st;
           _liveAvailable = (av as List?) ?? const [];
           _liveOrders = (ords as List?) ?? const [];
@@ -162,6 +168,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           _balance = ((_wallet?['balance'] ?? 0) as num).round();
           _liveCurrentId = _pickActiveOrderId();
           live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
+          // main بيبعت heartbeat متجدد طول ما الصفحة مفتوحة (courier.js: resume +
+          // refresh دوري). من غيره السيرفر بيشوف المندوب offline بعد شوية.
+          _hbTimer ??= Timer.periodic(const Duration(seconds: 60), (_) {
+            if (mounted) live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
+          });
         }
         if (!mounted) return;
         setState(() {
@@ -304,6 +315,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     _codeController.dispose();
     _topupController.dispose();
     _topupRefController.dispose();
+    _hbTimer?.cancel();
     super.dispose();
   }
 
@@ -515,6 +527,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                     ],
                     _identityCard(),
                     const SizedBox(height: 12),
+                    if (_dataWarnings.isNotEmpty) ...[
+                      AppCard(
+                        child: Row(children: [
+                          const Icon(Icons.warning_amber_rounded, color: AppColors.orange, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                              child: Text('مش واصل دلوقتي: ${_dataWarnings.join('، ')} — اسحب لتحديث البيانات.',
+                                  style: caption)),
+                        ]),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     _onlineCard(),
                     const SizedBox(height: 12),
                     Row(
@@ -916,22 +940,46 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   /// تبويب «متاح» في الوضع الحي: عروض /courier/available الحقيقية.
+
+  /// آخر الطلبات المنتهية (id + الحالة + الأجرة) زي main (courier.js: c_old).
+  Widget _finishedSection() {
+    final done = [
+      for (final o in _liveOrders)
+        if (o is Map && (o['status'] == 'completed' || o['status'] == 'cancelled' || o['status'] == 'canceled')) o
+    ].take(5).toList();
+    if (done.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 16),
+      const SectionHeader(title: 'آخر طلباتي المنتهية'),
+      const SizedBox(height: 8),
+      ...done.map((o) => Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: AppCard(
+              child: Row(children: [
+                Expanded(child: Text('طلب #${o['id']}', style: bodyBold)),
+                Text('${cartOrderLabel('${o['status']}')}', style: caption),
+                const SizedBox(width: 10),
+                Text('${o['fee'] ?? '—'} ج', style: bodyBold),
+              ]),
+            ),
+          )),
+    ]);
+  }
+
   Widget _liveAvailableTab() {
-    if (!_online) {
-      return AppCard(
-        child: Column(
-          children: [
-            const Icon(Icons.pause_circle_outlined,
-                color: AppColors.muted, size: 40),
-            const SizedBox(height: 8),
-            Text('أنت مش متاح دلوقتي', style: titleSm),
-            const SizedBox(height: 4),
-            Text('شغّل سويتش «متاح للتوصيل» عشان تظهر لك الطلبات.',
-                style: caption, textAlign: TextAlign.center),
-          ],
-        ),
-      );
-    }
+    // main (static/js/courier.js) بيعرض التابات والطلبات حتى لو استقبال الطلبات
+    // متوقف، وبيحطّ ملاحظة بس. نفس السلوك هنا بدل ما نحجب كل حاجة.
+    final offlineNote = !_online
+        ? AppCard(
+            child: Row(children: [
+              const Icon(Icons.pause_circle_outlined, color: AppColors.orange, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: Text('استقبال الطلبات متوقف — شغّل سويتش «متاح للتوصيل» عشان تظهر لك الطلبات.',
+                      style: caption)),
+            ]),
+          )
+        : null;
     final offers = [
       for (final o in _liveAvailable)
         if (o is Map && (o['taken'] ?? 0) != 1) o
@@ -940,6 +988,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (offlineNote != null) ...[offlineNote, const SizedBox(height: 10)],
           // طلبات السلة (قرار المالك 10:45): توصيلة واحدة بمحطات متعددة.
           const CourierCartPanel(),
           _emptyCard(
@@ -947,13 +996,16 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             'لما ييجي طلب جديد هيظهر هنا.',
             _refreshLive,
           ),
+          _finishedSection(),
         ],
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (offlineNote != null) ...[offlineNote, const SizedBox(height: 10)],
         const CourierCartPanel(),
+        _finishedSection(),
         const SectionHeader(title: 'طلبات متاحة'),
         const SizedBox(height: 12),
         ...offers.map((o) {
