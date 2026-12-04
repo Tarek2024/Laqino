@@ -237,7 +237,11 @@ void main() {
     // التقييم نفسه على مستوى الـAPI (زر rate_submit بيلف على نفس الـcall بالظبط
     // عبر _do — والزر اتأكد بصريًا في d5)؛ التفاعل tap+keyboard في هارنس الاختبار بيعلّق.
     await t.runAsync(() => live.client.rateDeliveryOrder(oid, 5, comment: 'مندوب محترم ووصل بسرعة'));
-    await settleLong(t);
+    // نعيد فتح الصفحة بدل انتظار التايمر: في هارنس الاختبار الـHTTP اللي بيبدأ
+    // من الـfake zone بيستنى runAsync فالتحديث الدوري مش مضمون زمنيًا.
+    await unpump(t);
+    await t.pumpWidget(wrap(DeliveryLiveTrackingPage(orderId: oid)));
+    await settle(t);
     expect(find.byKey(const Key('rate_comment')), findsNothing); // rated -> section hides (main rule)
     final rated = (await t.runAsync(() => cust.deliveryOrders()))!.cast<Map>().firstWhere((x) => x['id'] == oid);
     expect(rated['rated'], 1);
@@ -419,7 +423,7 @@ void main() {
     await settle(t);
     await t.enterText(find.byType(TextField).first, 'شارع سعد 5 — الدور التاني');
     await t.pump();
-    await t.tap(find.text('تأكيد الطلب'));
+    await t.tap(find.text('اطلب توصيل'));
     await settle(t);
     // الشاشة اللي بعد الطلب = تتبع التوصيل الحقيقي بتاع main
     expect(find.byType(DeliveryLiveTrackingPage), findsOneWidget);
