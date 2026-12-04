@@ -65,7 +65,7 @@ class _MembersScreenState extends State<MembersScreen> {
         backgroundColor: AppColors.bg,
         appBar: AppBar(
           backgroundColor: AppColors.navy,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.card,
           title: Text(
             'الأعضاء والدعوات',
             style: t(18, weight: FontWeight.w800, color: Colors.white),
@@ -158,7 +158,7 @@ class _MembersScreenState extends State<MembersScreen> {
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.orange,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppColors.card,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -198,7 +198,7 @@ class _MembersScreenState extends State<MembersScreen> {
                             },
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.navy,
-                              foregroundColor: Colors.white,
+                              foregroundColor: AppColors.card,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
@@ -235,7 +235,7 @@ class _MembersScreenState extends State<MembersScreen> {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: AppCard(child: Row(children: [
                     Expanded(child: Text('${i['code']}', style: titleSm)),
-                    Text(i['status'] == 'used' ? 'اتستخدمت${i['used_by_nickname'] != null ? ' (${i['used_by_nickname']})' : ''}' : 'متاحة', style: caption),
+                    Text(i['status'] == 'used' ? trArgs('اتستخدمت{0}', [i['used_by_nickname'] != null ? ' (${i['used_by_nickname']})' : '']) : 'متاحة', style: caption),
                   ])),
                 ),
             if (live.active)

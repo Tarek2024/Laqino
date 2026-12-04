@@ -117,7 +117,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
                 selected: _chip == c,
                 showCheckmark: false,
                 selectedColor: AppColors.orange,
-                backgroundColor: Colors.white,
+                backgroundColor: AppColors.card,
                 side: BorderSide(
                     color: _chip == c ? AppColors.orange : AppColors.line),
                 shape: const StadiumBorder(),
@@ -181,7 +181,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(

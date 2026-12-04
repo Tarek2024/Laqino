@@ -121,7 +121,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
       } else {
         await Share.shareXFiles([XFile(f.path, mimeType: 'text/csv')], subject: name);
       }
-      if (mounted) showAppSnack(context, 'اتجهّز الملف $name (${d['count']} أوردر)');
+      if (mounted) showAppSnack(context, trArgs('اتجهّز الملف {0} ({1} أوردر)', [name, d['count']]));
     } catch (e) {
       if (mounted) showAppSnack(context, _err(e));
     }
@@ -144,7 +144,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
     }
   }
 
-  String _mn(dynamic s) => s == null ? '—' : (s as num) < 60 ? 'أقل من دقيقة' : '${(s / 60).round()} د';
+  String _mn(dynamic s) => s == null ? '—' : (s as num) < 60 ? 'أقل من دقيقة' : trArgs('{0} د', [(s / 60).round()]);
   String _tm(num t) {
     final d = cairoTime(t);
     return '${d.day}/${d.month} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -198,7 +198,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
             Text([
               _tm(x['created_at'] as num),
               if (x['pd_cust_phone'] != null) '${x['pd_cust_phone']}',
-              if (x['pd_price'] != null) '${x['pd_price']} ج',
+              if (x['pd_price'] != null) trArgs('{0} ج', [x['pd_price']]),
               if (x['courier_name'] != null) '${x['courier_name']}',
             ].join(' · '), style: caption),
             if (_open.containsKey(id) && det == null) const Padding(padding: EdgeInsets.all(6), child: LinearProgressIndicator()),
@@ -206,12 +206,12 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Column(key: Key('dd_detail_$id'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (det['pd_cust_phone'] != null) Text('العميل: ${det['pd_cust_phone']}', style: caption),
-                  if (det['pd_price'] != null) Text('السعر: ${det['pd_price']} ج', style: caption),
-                  if ('${det['pd_note'] ?? ''}'.isNotEmpty) Text('التفاصيل: ${det['pd_note']}', style: caption),
-                  if ('${det['dropoff_text'] ?? ''}'.isNotEmpty) Text('العنوان: ${det['dropoff_text']}', style: caption),
-                  if (det['courier_name'] != null) Text('المندوب: ${det['courier_name']}${det['courier_phone'] != null ? ' — ${det['courier_phone']}' : ''}', style: caption),
-                  Text('قبول ${_mn(det['accept_secs'])} · استلام ${_mn(det['pickup_secs'])} · توصيل ${_mn(det['leg_secs'])} · إجمالي ${_mn(det['total_secs'])}', style: caption),
+                  if (det['pd_cust_phone'] != null) Text(trArgs('العميل: {0}', [det['pd_cust_phone']]), style: caption),
+                  if (det['pd_price'] != null) Text(trArgs('السعر: {0} ج', [det['pd_price']]), style: caption),
+                  if ('${det['pd_note'] ?? ''}'.isNotEmpty) Text(trArgs('التفاصيل: {0}', [det['pd_note']]), style: caption),
+                  if ('${det['dropoff_text'] ?? ''}'.isNotEmpty) Text(trArgs('العنوان: {0}', [det['dropoff_text']]), style: caption),
+                  if (det['courier_name'] != null) Text(trArgs('المندوب: {0}{1}', [det['courier_name'], det['courier_phone'] != null ? ' — ${det['courier_phone']}' : '']), style: caption),
+                  Text(trArgs('قبول {0} · استلام {1} · توصيل {2} · إجمالي {3}', [_mn(det['accept_secs']), _mn(det['pickup_secs']), _mn(det['leg_secs']), _mn(det['total_secs'])]), style: caption),
                   for (final v in ((det['events'] as List?) ?? const []).whereType<Map>())
                     Text('${_tm(v['at'] as num)} — ${_st['${v['to']}'] ?? v['to']} (${_ev['${v['by']}'] ?? v['by']})', style: caption),
                 ]),
@@ -261,15 +261,15 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
               if (_error != null) Text(_error!, key: const Key('dd_error'), style: caption),
               if (d != null && !_search) ...[
                 _summary(d['summary'] as Map),
-                if (d['truncated'] == true) Text('تم عرض أحدث ${(d['summary'] as Map)['total']} أوردر فقط', style: caption),
-                Text('حد التأخير: ${(d['late_minutes'] ?? 0) != 0 ? '${d['late_minutes']} د (من الاستلام للتسليم)' : 'غير مفعّل'}', key: const Key('dd_late'), style: caption),
+                if (d['truncated'] == true) Text(trArgs('تم عرض أحدث {0} أوردر فقط', [(d['summary'] as Map)['total']]), style: caption),
+                Text(trArgs('حد التأخير: {0}', [(d['late_minutes'] ?? 0) != 0 ? '${d['late_minutes']} د (من الاستلام للتسليم)' : 'غير مفعّل']), key: const Key('dd_late'), style: caption),
                 _repeat('عملاء متكررون اليوم', d['repeat_today'] as List?),
                 _repeat('عملاء دائمون هذا الشهر', d['regular_month'] as List?),
               ],
               if (d != null && _search) ...[
                 if (d.containsKey('phone')) ...[
                   Wrap(spacing: 8, children: [_stat('${d['today']}', 'اليوم'), _stat('${d['month']}', 'هذا الشهر'), _stat('${d['total']}', 'الإجمالي')]),
-                  Text('العميل ${d['phone']} — بدون الملغي', key: const Key('dd_phone_res'), style: caption),
+                  Text(trArgs('العميل {0} — بدون الملغي', [d['phone']]), key: const Key('dd_phone_res'), style: caption),
                 ] else if (((d['couriers'] as List?) ?? const []).isNotEmpty) ...[
                   Text((d['couriers'] as List).join('، '), style: caption),
                   _summary(d['summary'] as Map),

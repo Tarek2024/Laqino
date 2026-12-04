@@ -350,7 +350,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? AppColors.navy : Colors.white,
+            color: selected ? AppColors.navy : AppColors.card,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
                 color: selected ? AppColors.navy : AppColors.line),

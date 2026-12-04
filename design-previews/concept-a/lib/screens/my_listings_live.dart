@@ -58,7 +58,7 @@ class _MyListingsPageState extends State<MyListingsPage> {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           title: Text('حذف الإعلان؟'),
-          content: Text('«${r['title']}» هيتشال من السوق.'),
+          content: Text(trArgs('«{0}» هيتشال من السوق.', [r['title']])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
             TextButton(key: Key('ml_confirm_delete'), onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
@@ -119,10 +119,10 @@ class _MyListingsPageState extends State<MyListingsPage> {
                     Expanded(child: Text('${x['title']}', style: titleSm)),
                     Text(_st['${x['status']}'] ?? '${x['status']}', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
                   ]),
-                  if (x['price'] != null) Text('${x['price']} ج', style: caption),
+                  if (x['price'] != null) Text(trArgs('{0} ج', [x['price']]), style: caption),
                   if ('${x['status']}' == 'rejected' && '${x['reject_reason'] ?? ''}'.isNotEmpty)
-                    Text('سبب الرفض: ${x['reject_reason']}', style: t(12, color: AppColors.red)),
-                  Text('التواصل: ${_modes['${x['contact_mode']}'] ?? x['contact_mode']}', style: caption),
+                    Text(trArgs('سبب الرفض: {0}', [x['reject_reason']]), style: t(12, color: AppColors.red)),
+                  Text(trArgs('التواصل: {0}', [_modes['${x['contact_mode']}'] ?? x['contact_mode']]), style: caption),
                   Wrap(spacing: 4, children: [
                     TextButton(key: Key('ml_edit_${x['id']}'), onPressed: '${x['status']}' == 'hidden' ? null : () => _edit(x), child: Text('تعديل')),
                     TextButton(key: Key('ml_modebtn_${x['id']}'), onPressed: () => _mode(x), child: Text('طريقة التواصل')),

@@ -65,7 +65,7 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
         icon: Icons.medication_outlined,
         imageUrl: url,
         category: brand.isEmpty ? 'منتجات' : brand,
-        meta: x['price'] == null ? null : '${x['price']} ج',
+        meta: x['price'] == null ? null : trArgs('{0} ج', [x['price']]),
         onTap: null,
       ),
     );
@@ -97,7 +97,7 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
           if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!, key: const Key('prod_error'), style: caption)),
           if (_error == null && _items.isEmpty)
             Padding(padding: const EdgeInsets.all(16), child: Text('مفيش منتجات دلوقتي. جرّب كلمة تانية.', key: const Key('prod_empty'), style: caption)),
-          if (_items.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 6), child: Text('$_total منتج', key: const Key('prod_count'), style: caption)),
+          if (_items.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 6), child: Text(trArgs('{0} منتج', [_total]), key: const Key('prod_count'), style: caption)),
           // نفس كارت/شبكة الرئيسية: غلاف مالي بصورة المنتج، والاسم والسعر والشركة تحته.
           if (_items.isNotEmpty)
             LayoutBuilder(builder: (ctx, cs) {

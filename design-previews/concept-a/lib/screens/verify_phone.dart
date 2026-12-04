@@ -113,7 +113,7 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                      'ابعت رسالة واتساب لرقم لاقينو (${r['wa_number']}) فيها الكود ده، ولازم تبعتها من نفس الرقم ${widget.phone}:',
+                      trArgs('ابعت رسالة واتساب لرقم لاقينو ({0}) فيها الكود ده، ولازم تبعتها من نفس الرقم {1}:', [r['wa_number'], widget.phone]),
                       style: t(15, weight: FontWeight.w600)),
                   const SizedBox(height: 20),
                   GestureDetector(
@@ -123,7 +123,7 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.card,
                           borderRadius: BorderRadius.circular(12),
                           border:
                               Border.all(color: AppColors.navy, width: 1.5)),

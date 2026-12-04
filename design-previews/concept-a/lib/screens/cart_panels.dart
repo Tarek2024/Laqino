@@ -132,14 +132,14 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
                 Row(children: [
                   Expanded(
                       child: Text(
-                          'طلب ${s['order_id']} • روشتة ${s['prescription_id']}${s['multi'] == true ? ' (مع محلات تانية)' : ''}',
+                          trArgs('طلب {0} • روشتة {1}{2}', [s['order_id'], s['prescription_id'], s['multi'] == true ? ' (مع محلات تانية)' : '']),
                           style: titleSm)),
                   _badge(cartStopLabel(status), AppColors.orange),
                 ]),
                 const SizedBox(height: 4),
                 Text(cartItemsSummary(items), style: body),
                 const SizedBox(height: 2),
-                Text('الإجمالي: ${s['items_total']} ج', style: caption),
+                Text(trArgs('الإجمالي: {0} ج', [s['items_total']]), style: caption),
                 if (status == 'new') ...[
                   const SizedBox(height: 10),
                   _action('قبول المحطة', AppColors.navy, _busy ? null : () => _act(stopId, 'accept')),
@@ -257,14 +257,14 @@ class _ShopCartStopsSectionState extends State<ShopCartStopsSection> {
                   Row(children: [
                     Expanded(
                         child: Text(
-                            'طلب ${s['order_id']} • محطة ${s['stop_id']}${(s['multi'] == true) ? ' (متعدد المحلات)' : ''}',
+                            trArgs('طلب {0} • محطة {1}{2}', [s['order_id'], s['stop_id'], (s['multi'] == true) ? ' (متعدد المحلات)' : '']),
                             style: titleSm)),
                     _badge(cartStopLabel(status), AppColors.orange),
                   ]),
                   const SizedBox(height: 4),
                   Text(cartItemsSummary(items), style: body),
                   const SizedBox(height: 2),
-                  Text('الإجمالي: ${s['items_total']} ج', style: caption),
+                  Text(trArgs('الإجمالي: {0} ج', [s['items_total']]), style: caption),
                   if (status == 'new') ...[
                     const SizedBox(height: 10),
                     _action('قبول المحطة', AppColors.navy,
@@ -399,7 +399,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(children: [
               Expanded(
-                  child: Text('محطة ${s['seq'] ?? ''} — ${s['shop_name'] ?? ''}',
+                  child: Text(trArgs('محطة {0} — {1}', [s['seq'] ?? '', s['shop_name'] ?? '']),
                       style: body)),
               _badge(cartStopLabel('${s['stop_status'] ?? 'new'}'), AppColors.navy),
             ]),
@@ -415,13 +415,13 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(children: [
-          Expanded(child: Text('طلب سلة ${o['id']}', style: titleSm)),
-          _badge('${stops.length} محطة', AppColors.orange),
+          Expanded(child: Text(trArgs('طلب سلة {0}', [o['id']]), style: titleSm)),
+          _badge(trArgs('{0} محطة', [stops.length]), AppColors.orange),
         ]),
         const SizedBox(height: 4),
         Text(stops.map((s) => '${s['shop_name']}').join(' ← '), style: body),
         const SizedBox(height: 2),
-        Text('الأصناف: ${o['items_total']} ج • أجرة مرجعية: ${o['reference_fee'] ?? '—'} ج',
+        Text(trArgs('الأصناف: {0} ج • أجرة مرجعية: {1} ج', [o['items_total'], o['reference_fee'] ?? '—']),
             style: caption),
         const SizedBox(height: 10),
         _action('قبول الطلب واقتراح أجرة', AppColors.orange,
@@ -450,22 +450,22 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(children: [
-          Expanded(child: Text('طلب سلة $id', style: titleSm)),
+          Expanded(child: Text(trArgs('طلب سلة {0}', [id]), style: titleSm)),
           _badge(cartOrderLabel(status), AppColors.orange),
         ]),
         const SizedBox(height: 6),
         _stopsLine(o),
         const SizedBox(height: 4),
-        Text('الأصناف: ${o['items_total']} ج', style: caption),
+        Text(trArgs('الأصناف: {0} ج', [o['items_total']]), style: caption),
         if (fareStatus == 'approved')
-          Text('الأجرة المتفق عليها: ${o['fee']} ج', style: bodyBold)
+          Text(trArgs('الأجرة المتفق عليها: {0} ج', [o['fee']]), style: bodyBold)
         else if (fareStatus == 'draft' || fareStatus == 'proposed') ...[
           const SizedBox(height: 8),
           // نقطة 6 من ملاحظاته: المندوب يقدر يعدّل الأجرة اللي اقترحها قبل ما
           // العميل يوافق. السيرفر بيسمح بده أصلًا (fare_status IN draft/proposed).
           if (fareStatus == 'proposed')
             Text(
-                'أجرتك الحالية: ${o['fee']} ج — العميل لسه ما وافقش، تقدر تعدّلها من تحت.',
+                trArgs('أجرتك الحالية: {0} ج — العميل لسه ما وافقش، تقدر تعدّلها من تحت.', [o['fee']]),
                 style: caption),
           if (fareStatus == 'proposed') const SizedBox(height: 6),
           Row(children: [
@@ -516,7 +516,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
             decoration: BoxDecoration(
                 color: AppColors.cream, borderRadius: BorderRadius.circular(10)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('العميل قاوم على الأجرة: ${counter['amount']} ج', style: bodyBold),
+              Text(trArgs('العميل قاوم على الأجرة: {0} ج', [counter['amount']]), style: bodyBold),
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(
@@ -535,7 +535,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
           ...open.map((s) => Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: _action(
-                    'استلمت من ${s['shop_name']} (محطة ${s['seq']})',
+                    trArgs('استلمت من {0} (محطة {1})', [s['shop_name'], s['seq']]),
                     AppColors.navy,
                     _busy
                         ? null

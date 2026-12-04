@@ -15,7 +15,7 @@ Future<ItemPick?> showItemOptionsSheet(BuildContext context, MenuItem m) {
   return showModalBottomSheet<ItemPick>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: AppColors.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (_) => Directionality(textDirection: TextDirection.rtl, child: _ItemOptionsSheet(m)),
   );
@@ -64,7 +64,7 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
     return ItemPick(ids, _extra, names.join('، '));
   }
 
-  String _delta(double d) => d == 0 ? '' : (d > 0 ? '+${d.round()} ج' : '${d.round()} ج');
+  String _delta(double d) => d == 0 ? '' : (d > 0 ? trArgs('+{0} ج', [d.round()]) : trArgs('{0} ج', [d.round()]));
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +131,7 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
                   style: FilledButton.styleFrom(
                       backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
                   onPressed: _valid ? () => Navigator.of(context).pop(_pick()) : null,
-                  child: Text(_valid ? 'أضف للسلة · $total ج' : 'اختار الاختيارات الإلزامية',
+                  child: Text(_valid ? trArgs('أضف للسلة · {0} ج', [total]) : 'اختار الاختيارات الإلزامية',
                       style: t(14, weight: FontWeight.w800, color: Colors.white)),
                 ),
               ),

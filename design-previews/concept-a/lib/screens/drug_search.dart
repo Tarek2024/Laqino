@@ -90,9 +90,9 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
     if (t == 0) return '';
     final m = ((DateTime.now().millisecondsSinceEpoch ~/ 1000) - t) ~/ 60;
     if (m < 1) return 'دلوقتي';
-    if (m < 60) return 'من $m دقيقة';
-    if (m < 1440) return 'من ${m ~/ 60} ساعة';
-    return 'من ${m ~/ 1440} يوم';
+    if (m < 60) return trArgs('من {0} دقيقة', [m]);
+    if (m < 1440) return trArgs('من {0} ساعة', [m ~/ 60]);
+    return trArgs('من {0} يوم', [m ~/ 1440]);
   }
 
   List<Widget> _liveBody(String query) {
@@ -120,7 +120,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
         AppCard(child: Column(children: [
           Icon(Icons.search_off_outlined, size: 44, color: AppColors.muted),
           const SizedBox(height: 8),
-          Text('لا يوجد تأكيد حديث لتوافر «$_searchedQ»', style: titleSm, textAlign: TextAlign.center),
+          Text(trArgs('لا يوجد تأكيد حديث لتوافر «{0}»', [_searchedQ]), style: titleSm, textAlign: TextAlign.center),
           const SizedBox(height: 4),
           Text('ده لا يعني إنه مش متوفر. تقدر تبعت استعلام للصيدليات المشاركة.', style: caption, textAlign: TextAlign.center),
         ])),
@@ -138,7 +138,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
       ];
     }
     return [
-      Text('${r.length} نتيجة', style: t(13, weight: FontWeight.w800, color: AppColors.navy)),
+      Text(trArgs('{0} نتيجة', [r.length]), style: t(13, weight: FontWeight.w800, color: AppColors.navy)),
       const SizedBox(height: 12),
       for (final x in r) ...[
         AppCard(
@@ -149,7 +149,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
               Text('${x['medicine_name'] ?? ''}', style: titleMd),
               Text('${x['pharmacy'] ?? ''}', style: bodyBold),
               if ('${x['address'] ?? ''}'.isNotEmpty) Text('${x['address']}', style: caption),
-              Text('آخر تأكيد من الصيدلية: ${_ago(x['confirmed_at'])}', style: caption),
+              Text(trArgs('آخر تأكيد من الصيدلية: {0}', [_ago(x['confirmed_at'])]), style: caption),
             ])),
             priceText((x['price'] as num?) ?? 0, size: 15, color: AppColors.orange),
           ]),
@@ -180,7 +180,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
               children: [
                 Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.card,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppColors.line),
                   ),
@@ -221,7 +221,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                                   style: t(13, weight: FontWeight.w700)),
                               selected: false,
                               showCheckmark: false,
-                              backgroundColor: Colors.white,
+                              backgroundColor: AppColors.card,
                               side: BorderSide(color: AppColors.line),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
@@ -254,7 +254,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                         Icon(Icons.search_off_outlined,
                             size: 44, color: AppColors.muted),
                         const SizedBox(height: 8),
-                        Text('مفيش نتيجة مطابقة لـ «$query»',
+                        Text(trArgs('مفيش نتيجة مطابقة لـ «{0}»', [query]),
                             style: titleSm, textAlign: TextAlign.center),
                         const SizedBox(height: 4),
                         Text('جرّب اسم تاني أو اسأل الصيدلي على واتساب',
@@ -273,7 +273,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                 ] else ...[
                   Row(
                     children: [
-                      Text('${results.length} نتيجة',
+                      Text(trArgs('{0} نتيجة', [results.length]),
                           style: t(13,
                               weight: FontWeight.w800, color: AppColors.navy)),
                       const SizedBox(width: 8),

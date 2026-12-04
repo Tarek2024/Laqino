@@ -113,7 +113,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
 
   Future<void> _accept() => _act(() async {
         final r = await live.client.providerRxAccept(id);
-        return 'تم الحجز لمدة ${r['claim_minutes']} دقائق — أرسل التسعيرة قبل انتهائها';
+        return trArgs('تم الحجز لمدة {0} دقائق — أرسل التسعيرة قبل انتهائها', [r['claim_minutes']]);
       });
 
   Future<void> _decline() async {
@@ -139,12 +139,12 @@ class _RxProviderBodyState extends State<RxProviderBody> {
         ];
         if (rows.isEmpty) throw api.ApiError(0, 'أضف بندًا واحدًا على الأقل');
         final r = await live.client.providerRxQuoteSend(id, items: rows, sendMode: mode, note: _note.text);
-        return '${mode == 'partial' ? 'تم إرسال المتاح — سيتم توفير الناقص. ' : 'تم إرسال الروشتة كاملة. '}الإجمالي ${r['total']} ج';
+        return trArgs('{0}الإجمالي {1} ج', [mode == 'partial' ? 'تم إرسال المتاح — سيتم توفير الناقص. ' : 'تم إرسال الروشتة كاملة. ', r['total']]);
       });
 
   String _countdown() {
     final s = ((rx['claim_expires_at'] as num).toInt() - DateTime.now().millisecondsSinceEpoch ~/ 1000).clamp(0, 1 << 30);
-    return s == 0 ? 'انتهى' : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')} دقيقة';
+    return s == 0 ? 'انتهى' : trArgs('{0}:{1} دقيقة', [s ~/ 60, (s % 60).toString().padLeft(2, '0')]);
   }
 
   Widget _note1(List<Widget> c, {Color? color, Key? key}) => Container(
@@ -160,11 +160,11 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     return _note1(key: const Key('rx_done_box'), [
       Text(rx['offer_state'] == 'open' ? '' : (st != null ? 'تم إرسال ردك لهذا الطلب.' : 'انتهى حجز هذا الطلب.'), style: caption),
       if (st != null) ...[
-        Text('ردك الحالي: ${_myStatus[st] ?? st}${rx['my_price'] != null ? ' — ${rx['my_price']} ج' : ''}', style: caption),
+        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']} ج' : '']), style: caption),
         if (rx['my_review'] == 'approved')
           Text('✔ ظهر للعميل', style: caption)
         else if (rx['my_review'] == 'rejected')
-          Text('رفضته الإدارة${'${rx['my_review_reason'] ?? ''}'.isNotEmpty ? ': ${rx['my_review_reason']}' : ''}', style: t(12, color: AppColors.red))
+          Text(trArgs('رفضته الإدارة{0}', ['${rx['my_review_reason'] ?? ''}'.isNotEmpty ? ': ${rx['my_review_reason']}' : '']), style: t(12, color: AppColors.red))
         else
           Text('بانتظار اعتماد الإدارة', style: caption),
       ],
@@ -177,7 +177,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
           req.isNotEmpty
-              ? 'مطلوب استكمال الأصناف الناقصة فقط: ${req.map((i) => '${(i as Map)['name']} ×${i['qty']}').join('، ')}'
+              ? trArgs('مطلوب استكمال الأصناف الناقصة فقط: {0}', [req.map((i) => '${(i as Map)['name']} ×${i['qty']}').join('، ')])
               : 'اكتب الأصناف المتوفرة عندك فقط مع سعر كل صنف. عدد الأصناف هو مقياس أفضل رد لو الروشتة لم تكتمل.',
           style: caption),
       for (var i = 0; i < _rows.length; i++)
@@ -216,12 +216,12 @@ class _RxProviderBodyState extends State<RxProviderBody> {
           child: OutlinedButton(key: Key('rx_q_partial_$id'), onPressed: _busy ? null : () => _send('partial'), child: const Text('تم إرسال المتاح وسيتم توفير الناقص'))),
       if (st != null) ...[
         const SizedBox(height: 6),
-        Text('ردك الحالي: ${_myStatus[st] ?? st}${rx['my_price'] != null ? ' — ${rx['my_price']} ج' : ''}', style: caption),
+        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']} ج' : '']), style: caption),
         Text(
             rx['my_review'] == 'approved'
                 ? '✔ اعتمدته الإدارة وظهر للعميل'
                 : rx['my_review'] == 'rejected'
-                    ? 'رفضته الإدارة${'${rx['my_review_reason'] ?? ''}'.isNotEmpty ? ': ${rx['my_review_reason']}' : ''} — عدّله وأعد الإرسال'
+                    ? trArgs('رفضته الإدارة{0} — عدّله وأعد الإرسال', ['${rx['my_review_reason'] ?? ''}'.isNotEmpty ? ': ${rx['my_review_reason']}' : ''])
                     : 'بانتظار اعتماد الإدارة قبل أن يراه العميل',
             style: caption),
       ],
@@ -264,7 +264,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     } else {
       if (rx['claim_expires_at'] != null) {
         children.add(_note1(key: const Key('rx_claim_box'), [
-          Text('⏱ تم الحجز لصيدليتك — متبقي ${_countdown()}', style: bodyBold),
+          Text(trArgs('⏱ تم الحجز لصيدليتك — متبقي {0}', [_countdown()]), style: bodyBold),
           Text('اكتب الأصناف وأرسل التسعيرة قبل انتهاء المهلة.', style: caption),
         ]));
       }

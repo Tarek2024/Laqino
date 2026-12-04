@@ -342,7 +342,7 @@ class OrangeButton extends StatelessWidget {
         onPressed: onTap,
         style: FilledButton.styleFrom(
           backgroundColor: color ?? AppColors.orange,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.card,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -640,7 +640,7 @@ class StatPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.line),
       ),
@@ -672,8 +672,8 @@ class AppCard extends StatelessWidget {
     return Card(
       elevation: 2,
       shadowColor: AppColors.navy.withValues(alpha: 0.18),
-      surfaceTintColor: Colors.white,
-      color: Colors.white,
+      surfaceTintColor: AppColors.card,
+      color: AppColors.card,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
@@ -803,7 +803,7 @@ Widget netOrAsset(String path, {BoxFit fit = BoxFit.cover}) {
     return Image.network(path,
         fit: fit,
         errorBuilder: (_, __, ___) =>
-            Container(color: AppColors.line, child: const Icon(Icons.image_not_supported_outlined, color: Colors.white)));
+            Container(color: AppColors.line, child: Icon(Icons.image_not_supported_outlined, color: AppColors.card)));
   }
   return Image.asset(path, fit: fit);
 }

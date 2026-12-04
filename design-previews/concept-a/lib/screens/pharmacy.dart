@@ -41,7 +41,7 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
     context: context,
     builder: (ctx) => AlertDialog(
       key: const Key('rx_delivery_dialog'),
-      title: Text('التوصيل من $pharmacy'),
+      title: Text(trArgs('التوصيل من {0}', [pharmacy])),
       content: TextField(
         key: Key('rx_delivery_address'),
         controller: ctl,
@@ -192,7 +192,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                   color: AppColors.navy,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text('روشتة #${rx.id}',
+                child: Text(trArgs('روشتة #{0}', [rx.id]),
                     style: t(12,
                         weight: FontWeight.w800, color: Colors.white)),
               ),
@@ -310,7 +310,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                           : null,
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.orange,
-                        foregroundColor: Colors.white,
+                        foregroundColor: AppColors.card,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10)),
@@ -369,7 +369,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              color: sel ? AppColors.navy2 : Colors.white,
+              color: sel ? AppColors.navy2 : AppColors.card,
               borderRadius: BorderRadius.circular(99),
               border: Border.all(color: sel ? AppColors.navy2 : AppColors.line),
             ),
@@ -412,7 +412,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         margin: const EdgeInsets.symmetric(horizontal: 16),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.card,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppColors.orange, width: 1.5),
         ),
@@ -427,13 +427,13 @@ class _PharmacyTabState extends State<PharmacyTab> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(o?.pharmacy ?? 'روشتة #${r.id}',
+              child: Text(o?.pharmacy ?? trArgs('روشتة #{0}', [r.id]),
                   style: t(12.5, weight: FontWeight.w800)),
             ),
             tag(r),
           ]),
           const SizedBox(height: 6),
-          Text('روشتة ${num(r)}', style: t(10.5, weight: FontWeight.w700, color: AppColors.muted)),
+          Text(trArgs('روشتة {0}', [num(r)]), style: t(10.5, weight: FontWeight.w700, color: AppColors.muted)),
           if (o?.price != null) ...[
             const SizedBox(height: 10),
             Row(children: [
@@ -494,7 +494,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
             height: 44,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.card,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: AppColors.line),
             ),
@@ -503,7 +503,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                     color: const Color(0xFFEEF3FF), borderRadius: BorderRadius.circular(8)),
-                child: Text('روشتة ${num(r)}',
+                child: Text(trArgs('روشتة {0}', [num(r)]),
                     style: t(10.5, weight: FontWeight.w800, color: AppColors.navy2)),
               ),
               const SizedBox(width: 8),
@@ -686,7 +686,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              Text('الكشف ${d.fee} ج.م',
+                              Text(trArgs('الكشف {0} ج.م', [d.fee]),
                                   style: t(12,
                                       weight: FontWeight.w700,
                                       color: AppColors.orange)),
@@ -751,7 +751,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                                             color: AppColors.green)),
                                   ),
                                 if (l.homeSampling) const SizedBox(width: 8),
-                                Text('يبدأ من ${l.fromPrice} ج',
+                                Text(trArgs('يبدأ من {0} ج', [l.fromPrice]),
                                     style: t(12,
                                         weight: FontWeight.w700,
                                         color: AppColors.orange)),
@@ -794,7 +794,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(p.name, style: titleSm),
-                          Text('${p.region} • صيدلية معتمدة',
+                          Text(trArgs('{0} • صيدلية معتمدة', [p.region]),
                               style: caption),
                           const SizedBox(height: 4),
                           Row(
@@ -858,7 +858,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                   selected: selected,
                   showCheckmark: false,
                   selectedColor: AppColors.navy,
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppColors.card,
                   side: BorderSide(
                       color: selected ? AppColors.navy : AppColors.line,
                       width: 1.5),
@@ -887,7 +887,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                       showStatus: false,
                       icon: p.icon,
                       category: 'منتجات',
-                      meta: '${p.price} ج',
+                      meta: trArgs('{0} ج', [p.price]),
                       onTap: () => _openStorefront(_pharmacyOf(p.pharmacy)),
                     ),
                   ),
@@ -958,11 +958,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
                         height: 38,
                         child: FilledButton(
                           onPressed: () => showAppSnack(
-                              context, 'تم اختيار عرض ${p.name}',
+                              context, trArgs('تم اختيار عرض {0}', [p.name]),
                               icon: Icons.check_circle_outlined),
                           style: FilledButton.styleFrom(
                             backgroundColor: AppColors.orange,
-                            foregroundColor: Colors.white,
+                            foregroundColor: AppColors.card,
                             padding:
                                 const EdgeInsets.symmetric(horizontal: 12),
                             shape: RoundedRectangleBorder(
@@ -1030,7 +1030,7 @@ class _RxReservations extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final r in items)
-                  Text('الصنف محجوز لك في ${r['pharmacy']}',
+                  Text(trArgs('الصنف محجوز لك في {0}', [r['pharmacy']]),
                       key: Key('rx_reserved_$rxId'),
                       style: t(13, weight: FontWeight.w800, color: AppColors.green)),
               ],

@@ -145,7 +145,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                     Text(
                       _refreshesUsed >= _maxRefreshes
                           ? 'خلصت مرات التجديد'
-                          : 'متبقي $_refreshesLeft',
+                          : trArgs('متبقي {0}', [_refreshesLeft]),
                       style: t(13,
                           weight: FontWeight.w700,
                           color: AppColors.muted),

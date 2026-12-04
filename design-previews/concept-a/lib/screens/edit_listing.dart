@@ -206,7 +206,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
       final req = x['required'] == 1 || x['required'] == true;
       final k = '${x['key']}';
       final v = x['type'] == 'select' ? (_fieldSel[k] ?? '') : (_fieldCtl[k]?.text.trim() ?? '');
-      if (req && v.isEmpty) e = 'الحقل مطلوب: ${x['label_ar']}';
+      if (req && v.isEmpty) e = trArgs('الحقل مطلوب: {0}', [x['label_ar']]);
     }
     if (e != null) {
       setState(() => _error = e);
@@ -341,7 +341,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
           ]),
           SwitchListTile(key: Key('edl_neg'), contentPadding: EdgeInsets.zero, title: Text('قابل للتفاوض'), value: _neg, onChanged: (v) => setState(() => _neg = v)),
           SwitchListTile(key: Key('edl_anon'), contentPadding: EdgeInsets.zero, title: const Text('انشر باسم مجهول'), value: _anon, onChanged: (v) => setState(() => _anon = v)),
-          _label('الصور (${_imgs.length}/$maxImages)'),
+          _label(trArgs('الصور ({0}/{1})', [_imgs.length, maxImages])),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.start, children: [
             for (var i = 0; i < _imgs.length; i++) _imageTile(i),
             if (_imgs.length < maxImages)

@@ -79,7 +79,7 @@ class _TrustPointsScreenState extends State<TrustPointsScreen> {
         backgroundColor: AppColors.bg,
         appBar: AppBar(
           backgroundColor: AppColors.navy,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.card,
           title: Text(
             'نقاط الثقة',
             style: t(18, weight: FontWeight.w800, color: Colors.white),
@@ -216,12 +216,12 @@ class _TrustPointsScreenState extends State<TrustPointsScreen> {
                                 style: titleSm,
                               ),
                               const SizedBox(height: 2),
-                              Text('من ${row.$2} نقطة', style: caption),
+                              Text(trArgs('من {0} نقطة', [row.$2]), style: caption),
                             ],
                           ),
                         ),
                         Text(
-                          '${row.$3} دعوات',
+                          trArgs('{0} دعوات', [row.$3]),
                           style: t(13,
                               weight: FontWeight.w800,
                               color: AppColors.orange),

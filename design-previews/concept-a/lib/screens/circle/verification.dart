@@ -92,7 +92,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
         backgroundColor: AppColors.bg,
         appBar: AppBar(
           backgroundColor: AppColors.navy,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.card,
           title: Text(
             'التحقق بالهوية',
             style: t(18, weight: FontWeight.w800, color: Colors.white),
@@ -166,7 +166,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   ),
                   selected: selected,
                   selectedColor: AppColors.orange,
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppColors.card,
                   side: BorderSide(color: AppColors.line),
                   onSelected: (_) => setState(() => _state = s),
                 );
@@ -327,7 +327,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
             style: FilledButton.styleFrom(
               backgroundColor:
                   picked ? AppColors.green : AppColors.orange,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColors.card,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),

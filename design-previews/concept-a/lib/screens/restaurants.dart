@@ -85,8 +85,8 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: AppColors.card,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(28),
               topRight: Radius.circular(28),
@@ -131,7 +131,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                 onTap: () {
                   setState(() => _sort = picked);
                   Navigator.of(sheetCtx).pop();
-                  showAppSnack(context, 'تم تطبيق الفلترة: $picked',
+                  showAppSnack(context, trArgs('تم تطبيق الفلترة: {0}', [picked]),
                       icon: Icons.tune_outlined);
                 },
               ),
@@ -176,7 +176,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                     height: 46,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.card,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -222,7 +222,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                       selected: selected,
                       showCheckmark: false,
                       selectedColor: AppColors.orange,
-                      backgroundColor: Colors.white,
+                      backgroundColor: AppColors.card,
                       side: BorderSide(
                           color: selected
                               ? AppColors.orange
@@ -251,7 +251,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                         selected: selected,
                         showCheckmark: false,
                         selectedColor: AppColors.orange,
-                        backgroundColor: Colors.white,
+                        backgroundColor: AppColors.card,
                         side: BorderSide(color: selected ? AppColors.orange : AppColors.line),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                         onSelected: (_) => setState(() => _sel = c.key),
@@ -347,7 +347,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                                     const SizedBox(width: 6),
                                     StatPill(
                                         icon: Icons.restaurant_menu_outlined,
-                                        value: '${r.itemCount} صنف',
+                                        value: trArgs('{0} صنف', [r.itemCount]),
                                         color: AppColors.orange),
                                   ],
                                 ),
@@ -454,7 +454,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
       icon: Icon(icon, size: 20),
       color: Colors.white,
       style: IconButton.styleFrom(
-        backgroundColor: Colors.white.withValues(alpha: 0.25),
+        backgroundColor: AppColors.card.withValues(alpha: 0.25),
         shape: const CircleBorder(),
       ),
       onPressed: onTap,
@@ -465,7 +465,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.line),
       ),
@@ -498,7 +498,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               padding:
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: selected ? AppColors.orange : Colors.white,
+                color: selected ? AppColors.orange : AppColors.card,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                     color: selected ? AppColors.orange : AppColors.line),
@@ -527,7 +527,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
   Future<void> _addItem(MenuItem m) async {
     if (m.groups.isEmpty) {
       widget.cart.add(m, shop: widget.restaurant.name, shopId: widget.restaurant.id);
-      showAppSnack(context, 'تمت إضافة ${m.name} للسلة', icon: Icons.shopping_cart_outlined);
+      showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.name]), icon: Icons.shopping_cart_outlined);
       return;
     }
     final pick = await showItemOptionsSheet(context, m);
@@ -538,7 +538,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
         optionIds: pick.ids,
         extra: pick.extra,
         optionsLabel: pick.label);
-    showAppSnack(context, 'تمت إضافة ${m.name} للسلة', icon: Icons.shopping_cart_outlined);
+    showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.name]), icon: Icons.shopping_cart_outlined);
   }
 
   /// Orange "+" circle overlapping the photo's bottom edge (or the
@@ -560,7 +560,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                 decoration: BoxDecoration(
                   color: AppColors.orange,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+                  border: Border.all(color: AppColors.card, width: 2),
                   boxShadow: [
                     BoxShadow(
                       color: AppColors.orange.withValues(alpha: 0.4),
@@ -719,7 +719,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                 children: [
                   Badge.count(
                     count: widget.cart.count,
-                    backgroundColor: Colors.white,
+                    backgroundColor: AppColors.card,
                     textColor: AppColors.orange,
                     textStyle: t(11,
                         weight: FontWeight.w800, color: AppColors.orange),
@@ -777,7 +777,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                   () => showAppSnack(context, 'دوّر في المنيو',
                       icon: Icons.search_outlined)),
               _circleBtn(Icons.share_outlined,
-                  () => showAppSnack(context, 'تم نسخ رابط ${r.name}',
+                  () => showAppSnack(context, trArgs('تم نسخ رابط {0}', [r.name]),
                       icon: Icons.share_outlined)),
               const SizedBox(width: 8),
             ],
@@ -819,7 +819,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                       width: 72,
                       height: 72,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.card,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: AppColors.line),
                         boxShadow: [
@@ -856,8 +856,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
                           Container(
                             width: 7,
                             height: 7,
-                            decoration: const BoxDecoration(
-                                color: Colors.white,
+                            decoration: BoxDecoration(
+                                color: AppColors.card,
                                 shape: BoxShape.circle),
                           ),
                           const SizedBox(width: 6),
@@ -899,7 +899,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                           AppColors.navy2),
                       const SizedBox(width: 8),
                       _infoChip(Icons.restaurant_menu_outlined,
-                          '${r.itemCount} صنف', AppColors.orange),
+                          trArgs('{0} صنف', [r.itemCount]), AppColors.orange),
                     ],
                   ),
                 ],
@@ -920,7 +920,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                     height: 46,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.card,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.line),
                     ),

@@ -81,7 +81,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
     final go = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => SafeArea(
           child: Padding(
@@ -121,7 +121,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
     final msgs = ((r?['messages'] as List?) ?? const []).cast<Map>();
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
-        PageHeader(title: 'تفاصيل الطلب', subtitle: r == null ? null : (mine ? 'إنت صاحب الطلب ده' : 'طلب من ${r['nickname']}')),
+        PageHeader(title: 'تفاصيل الطلب', subtitle: r == null ? null : (mine ? 'إنت صاحب الطلب ده' : trArgs('طلب من {0}', [r['nickname']]))),
         if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!, style: t(13, color: AppColors.muted))),
         if (r == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
         if (r != null)

@@ -10,11 +10,11 @@ const courierRequestFinal = {'completed', 'cancelled', 'disputed'};
 /// نص الحالة العلوي زي dltxt في main (shop.js).
 String courierRequestStatusText(List items) {
   final q = items.where((x) => '${(x as Map)['status']}' == 'searching').length;
-  if (q > 0) return 'جاري البحث عن مندوب…${q > 1 ? ' ($q طلبات)' : ''}';
+  if (q > 0) return trArgs('جاري البحث عن مندوب…{0}', [q > 1 ? ' ($q طلبات)' : '']);
   for (final x in items) {
     final m = x as Map;
     if (const {'assigned', 'heading_pickup'}.contains('${m['status']}')) {
-      return m['courier_name'] != null ? 'المندوب ${m['courier_name']} في الطريق إليك' : 'المندوب في الطريق إليك';
+      return m['courier_name'] != null ? trArgs('المندوب {0} في الطريق إليك', [m['courier_name']]) : 'المندوب في الطريق إليك';
     }
   }
   for (final x in items) {

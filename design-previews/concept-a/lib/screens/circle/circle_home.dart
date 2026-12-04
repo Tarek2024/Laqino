@@ -189,7 +189,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(live.active ? 'مستواك: ${_me?['title'] ?? ''} — ${_me?['trust'] ?? 0} نقطة ثقة' : 'مستواك: جدع — 120 نقطة ثقة',
+                            Text(live.active ? trArgs('مستواك: {0} — {1} نقطة ثقة', [_me?['title'] ?? '', _me?['trust'] ?? 0]) : 'مستواك: جدع — 120 نقطة ثقة',
                                 style: titleSm),
                             const SizedBox(height: 2),
                             Text(
@@ -309,7 +309,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
         child: Container(
           height: 46,
           decoration: BoxDecoration(
-            color: selected ? AppColors.orange : Colors.white,
+            color: selected ? AppColors.orange : AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
                 color: selected ? AppColors.orange : AppColors.line),

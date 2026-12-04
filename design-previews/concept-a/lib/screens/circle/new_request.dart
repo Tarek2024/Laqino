@@ -114,7 +114,7 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppColors.card,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text('إزالة',
@@ -231,7 +231,7 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? AppColors.navy : Colors.white,
+            color: selected ? AppColors.navy : AppColors.card,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
                 color: selected ? AppColors.navy : AppColors.line),

@@ -164,9 +164,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (ts is! int) return '';
     final d = DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts;
     if (d < 60) return 'الآن';
-    if (d < 3600) return '${d ~/ 60} د';
-    if (d < 86400) return '${d ~/ 3600} س';
-    return '${d ~/ 86400} ي';
+    if (d < 3600) return trArgs('{0} د', [d ~/ 60]);
+    if (d < 86400) return trArgs('{0} س', [d ~/ 3600]);
+    return trArgs('{0} ي', [d ~/ 86400]);
   }
 
   /// بيفتح اللي الإشعار بيتكلم عنه، وبيعلّمه مقروء.

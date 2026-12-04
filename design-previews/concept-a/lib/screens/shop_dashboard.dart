@@ -407,7 +407,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       orders.add((
         id: '#${o['id']}',
         customer:
-            o['courier_name'] != null ? 'المندوب: ${o['courier_name']}' : '',
+            o['courier_name'] != null ? trArgs('المندوب: {0}', [o['courier_name']]) : '',
         items: lines.isEmpty ? '—' : lines,
         total: ((o['items_total'] as num?) ?? 0).round(),
         status: st,
@@ -782,7 +782,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                           },
                     icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
                     label: Text(
-                      picking ? 'بيترفع...' : 'أضف صورة (${imgs.length}/$maxImages)${needImage ? ' — مطلوبة' : ''}',
+                      picking ? 'بيترفع...' : trArgs('أضف صورة ({0}/{1}){2}', [imgs.length, maxImages, needImage ? ' — مطلوبة' : '']),
                       style: t(13, weight: FontWeight.w800, color: AppColors.orange),
                     ),
                   ),
@@ -873,7 +873,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialog) => AlertDialog(
-          title: Text('أضف منتج — ${_menu[catIndex].name}', style: titleSm),
+          title: Text(trArgs('أضف منتج — {0}', [_menu[catIndex].name]), style: titleSm),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1341,7 +1341,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                       Text(
                           _liveNote != null && live.active
                               ? _liveNote!
-                              : 'اتأكد من الاتصال وحاول تاني${_liveMode ? '' : ' — تجريبي'}',
+                              : trArgs('اتأكد من الاتصال وحاول تاني{0}', [_liveMode ? '' : ' — تجريبي']),
                           style: caption,
                           textAlign: TextAlign.center),
                       const SizedBox(height: 16),
@@ -1468,7 +1468,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text('طلب مندوب #$id', style: titleSm)),
+                        Expanded(child: Text(trArgs('طلب مندوب #{0}', [id]), style: titleSm)),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
@@ -1487,22 +1487,22 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                     const SizedBox(height: 4),
                     Text('${d['dropoff_text'] ?? ''}', style: caption),
                     if (courier != null)
-                      Text('المندوب: $courier',
+                      Text(trArgs('المندوب: {0}', [courier]),
                           key: Key('shop_pd_courier_$id'), style: caption),
                     if (d['courier_phone'] != null && '${d['courier_phone']}'.isNotEmpty)
                       courierPhoneLink('${d['courier_phone']}', key: Key('shop_pd_phone_$id')),
                     if (acc.isNotEmpty || del.isNotEmpty)
                       Text([
-                        if (acc.isNotEmpty) 'قبول $acc',
-                        if (pick.isNotEmpty) 'استلام $pick',
-                        if (del.isNotEmpty) 'تسليم $del',
+                        if (acc.isNotEmpty) trArgs('قبول {0}', [acc]),
+                        if (pick.isNotEmpty) trArgs('استلام {0}', [pick]),
+                        if (del.isNotEmpty) trArgs('تسليم {0}', [del]),
                       ].join(' · '),
                           key: Key('shop_pd_times_$id'), style: caption),
                     if (price != null)
-                      Text('سعر الطلب: ${(price as num).round()} ج',
+                      Text(trArgs('سعر الطلب: {0} ج', [(price as num).round()]),
                           style: caption),
                     if (note != null && '$note'.trim().isNotEmpty)
-                      Text('ملاحظة: $note', style: caption),
+                      Text(trArgs('ملاحظة: {0}', [note]), style: caption),
                     if (courierRequestCancellable.contains(status))
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -1713,7 +1713,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
           decoration: BoxDecoration(
-            color: selected ? AppColors.navy : Colors.white,
+            color: selected ? AppColors.navy : AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
                 color: selected ? AppColors.navy : AppColors.line),
@@ -1753,7 +1753,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: selected ? AppColors.orange : Colors.white,
+            color: selected ? AppColors.orange : AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
                 color: selected ? AppColors.orange : AppColors.line),
@@ -2084,7 +2084,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(p.name, style: bodyBold),
-                                Text('${p.price} ج', style: caption),
+                                Text(trArgs('{0} ج', [p.price]), style: caption),
                               ],
                             ),
                           ),
@@ -2277,7 +2277,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                     children: [
                       Expanded(
                           child: Text(
-                              'طلب ${o.id}${o.customer.isNotEmpty ? ' • ${o.customer}' : ''}',
+                              trArgs('طلب {0}{1}', [o.id, o.customer.isNotEmpty ? ' • ${o.customer}' : '']),
                               style: titleSm)),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -2296,7 +2296,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                   const SizedBox(height: 4),
                   Text(o.items, style: body),
                   const SizedBox(height: 2),
-                  Text('الإجمالي: ${o.total} ج', style: caption),
+                  Text(trArgs('الإجمالي: {0} ج', [o.total]), style: caption),
                   const SizedBox(height: 10),
                   if (o.status == OrderStatus.newOrder)
                     _orderActionButton('قبول الطلب', AppColors.navy,

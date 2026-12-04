@@ -78,7 +78,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
       backgroundColor: AppColors.bg,
       appBar: AppBar(
         backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.card,
         title: Text('طلبات الانضمام',
             style: t(17, weight: FontWeight.w800, color: Colors.white)),
       ),
@@ -174,7 +174,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.line),
       ),
@@ -218,7 +218,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
           ],
           if (reason != null && reason.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text('سبب الرفض: $reason',
+            Text(trArgs('سبب الرفض: {0}', [reason]),
                 style:
                     t(13, weight: FontWeight.w600, color: AppColors.red)),
           ],
@@ -231,7 +231,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
                 onPressed: onApply,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.orange,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppColors.card,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
@@ -313,7 +313,7 @@ class _RegionPickerFieldState extends State<RegionPickerField> {
     final picked = await showModalBottomSheet<Region>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => const _RegionSheet(),
@@ -331,7 +331,7 @@ class _RegionPickerFieldState extends State<RegionPickerField> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.card,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppColors.line),
         ),
@@ -461,7 +461,7 @@ class _RegionSheetState extends State<_RegionSheet> {
                                 leading: const Icon(
                                     Icons.location_on_outlined,
                                     color: AppColors.orange),
-                                title: Text('اختر «${_trail.last.name}»',
+                                title: Text(trArgs('اختر «{0}»', [_trail.last.name]),
                                     style: t(14, weight: FontWeight.w700)),
                                 subtitle: Text('مفيش مناطق أدق تحتها',
                                     style: t(12, color: AppColors.muted)),
@@ -510,7 +510,7 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
       backgroundColor: AppColors.bg,
       appBar: AppBar(
         backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.card,
         title: Text(title,
             style: t(17, weight: FontWeight.w800, color: Colors.white)),
       ),
@@ -535,7 +535,7 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
                     },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.orange,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.card,
                 disabledBackgroundColor: AppColors.orange.withValues(alpha: 0.5),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
@@ -637,7 +637,7 @@ class _CourierApplyPageState extends State<CourierApplyPage>
   Future<void> _pick(String kind) async {
     final src = await showModalBottomSheet<ImageSource>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
@@ -726,7 +726,7 @@ class _CourierApplyPageState extends State<CourierApplyPage>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
                 color: file != null ? AppColors.green : AppColors.line,
@@ -742,7 +742,7 @@ class _CourierApplyPageState extends State<CourierApplyPage>
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  file != null ? '$label — تم اختيار الصورة' : label,
+                  file != null ? trArgs('{0} — تم اختيار الصورة', [label]) : label,
                   style: t(14,
                       weight: FontWeight.w700,
                       color: file != null ? AppColors.green : AppColors.ink),

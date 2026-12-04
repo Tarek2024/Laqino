@@ -67,7 +67,7 @@ class PageHeader extends StatelessWidget {
                 icon: const Icon(Icons.arrow_back_outlined, size: 20),
                 color: Colors.white,
                 style: IconButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.12),
+                  backgroundColor: AppColors.card.withValues(alpha: 0.12),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),

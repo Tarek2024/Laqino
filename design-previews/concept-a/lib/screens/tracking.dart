@@ -184,7 +184,7 @@ class TrackingPage extends StatelessWidget {
           PageHeader(
               title: 'تتبع الطلب',
               subtitle:
-                  'طلب #${DemoOrder.orderId} • رحلة من محلين'),
+                  trArgs('طلب #{0} • رحلة من محلين', [DemoOrder.orderId])),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -265,7 +265,7 @@ class TrackingPage extends StatelessWidget {
                               height: 46,
                               child: FilledButton.icon(
                                 onPressed: () => showAppSnack(context,
-                                    'جاري فتح واتساب مع الكابتن ${DemoOrder.captainFirstName}...',
+                                    trArgs('جاري فتح واتساب مع الكابتن {0}...', [DemoOrder.captainFirstName]),
                                     icon: Icons.chat_outlined),
                                 icon: const Icon(Icons.chat_outlined, size: 18),
                                 label: Text('واتساب',
@@ -274,7 +274,7 @@ class TrackingPage extends StatelessWidget {
                                         color: Colors.white)),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: AppColors.green,
-                                  foregroundColor: Colors.white,
+                                  foregroundColor: AppColors.card,
                                   shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(12)),
                                 ),
@@ -287,7 +287,7 @@ class TrackingPage extends StatelessWidget {
                               height: 46,
                               child: FilledButton.tonalIcon(
                                 onPressed: () => showAppSnack(
-                                    context, 'جاري الاتصال بالكابتن ${DemoOrder.captainFirstName}...',
+                                    context, trArgs('جاري الاتصال بالكابتن {0}...', [DemoOrder.captainFirstName]),
                                     icon: Icons.call_outlined),
                                 icon: const Icon(Icons.call_outlined, size: 18),
                                 label: Text('اتصال',
@@ -339,11 +339,11 @@ class TrackingPage extends StatelessWidget {
                           );
                         }
                         return _row('${e.key} — ${e.value.label}',
-                            '$total ج');
+                            trArgs('{0} ج', [total]));
                       }),
                       _row(
-                          'أجرة التوصيل (الكابتن ${DemoOrder.captainFirstName})',
-                          '${DemoOrder.captainSuggestedFee} ج'),
+                          trArgs('أجرة التوصيل (الكابتن {0})', [DemoOrder.captainFirstName]),
+                          trArgs('{0} ج', [DemoOrder.captainSuggestedFee])),
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
@@ -367,7 +367,7 @@ class TrackingPage extends StatelessWidget {
                 OrangeButton(
                   label: 'اتصل بالدليفري',
                   icon: Icons.call_outlined,
-                  onTap: () => showAppSnack(context, 'جاري الاتصال بالكابتن ${DemoOrder.captainFirstName}...',
+                  onTap: () => showAppSnack(context, trArgs('جاري الاتصال بالكابتن {0}...', [DemoOrder.captainFirstName]),
                       icon: Icons.call_outlined),
                 ),
                 const SizedBox(height: 16),

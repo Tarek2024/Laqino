@@ -42,7 +42,7 @@ String shareMoney(num? v) {
     if (i > 0 && (s.length - i) % 3 == 0) buf.write('٬');
     buf.write(String.fromCharCode(0x0660 + int.parse(s[i])));
   }
-  return '$buf ج';
+  return trArgs('{0} ج', [buf]);
 }
 
 /// نص ورابط المشاركة بالظبط زي main (market.js).
@@ -121,14 +121,14 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           icon: Icons.sell_outlined,
           imageUrl: url,
           category: 'السوق',
-          meta: x['price'] == null ? null : '${x['price']} ج',
+          meta: x['price'] == null ? null : trArgs('{0} ج', [x['price']]),
           onTap: () => _open(x),
         ),
         Positioned(
           top: 4,
           left: 4,
           child: Material(
-            color: Colors.white,
+            color: AppColors.card,
             shape: const CircleBorder(),
             child: IconButton(
               key: Key('fav_rm_$id'),

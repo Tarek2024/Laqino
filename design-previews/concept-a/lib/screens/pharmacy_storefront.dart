@@ -58,7 +58,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
       MenuItem(p.name, p.section, p.price, p.icon, p.from, p.to),
       shop: widget.pharmacy.name,
     );
-    showAppSnack(context, 'تمت إضافة ${p.name} للسلة',
+    showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [p.name]),
         icon: Icons.check_circle_outlined);
   }
 
@@ -93,7 +93,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                   icon: const Icon(Icons.chevron_right_outlined, size: 22),
                   color: Colors.white,
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    backgroundColor: AppColors.card.withValues(alpha: 0.12),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
@@ -138,7 +138,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                 // Search inside THIS pharmacy only.
                 Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.card,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppColors.line),
                   ),
@@ -182,7 +182,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                         borderRadius: BorderRadius.circular(16),
                         child: Container(
                           decoration: BoxDecoration(
-                            color: selected ? AppColors.navy : Colors.white,
+                            color: selected ? AppColors.navy : AppColors.card,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                                 color: selected
@@ -259,7 +259,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
                                 showStatus: false,
                                 icon: p.icon,
                                 category: 'منتجات',
-                                meta: '${p.price} ج',
+                                meta: trArgs('{0} ج', [p.price]),
                                 onTap: () => _add(p),
                               ),
                               // زر الإضافة فوق الغلاف (مش فوق السعر) عشان السعر يفضل ظاهر.

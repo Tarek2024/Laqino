@@ -271,7 +271,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       selected: selected,
                       showCheckmark: false,
                       selectedColor: AppColors.navy,
-                      backgroundColor: Colors.white,
+                      backgroundColor: AppColors.card,
                       side: BorderSide(
                           color: selected ? AppColors.navy : AppColors.line,
                           width: 1.5),
@@ -313,7 +313,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     widget.onLogin();
                   },
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
+                    backgroundColor: AppColors.card,
                     side: const BorderSide(color: AppColors.navy, width: 1.5),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
@@ -380,7 +380,7 @@ class _LoginScreenState extends State<LoginScreen> {
         onPressed: _busy ? null : _submit,
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.orange,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.card,
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(999)),
         ),

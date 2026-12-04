@@ -86,7 +86,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Directionality(
@@ -129,7 +129,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                     label: const Text('صور المنتج (حتى 3)'),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(picked.isNotEmpty ? '${picked.length} صورة جاهزة' : (editing ? 'الصور الحالية زي ما هي' : 'من غير صور'), style: caption)),
+                  Expanded(child: Text(picked.isNotEmpty ? trArgs('{0} صورة جاهزة', [picked.length]) : (editing ? 'الصور الحالية زي ما هي' : 'من غير صور'), style: caption)),
                 ]),
                 if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, key: const Key('pp_err'), style: t(12, weight: FontWeight.w700, color: AppColors.red))),
                 const SizedBox(height: 12),
@@ -257,11 +257,11 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text('${p['title'] ?? ''}', style: bodyBold)),
-                Text('${((p['price'] as num?) ?? 0).round()} ج', style: caption),
+                Text(trArgs('{0} ج', [((p['price'] as num?) ?? 0).round()]), style: caption),
               ]),
               const SizedBox(height: 2),
               Text('${_st['${p['status']}'] ?? p['status']} • ${p['category'] ?? ''}${(p['available'] == 0 || p['available'] == false) ? ' • غير متوفر' : ''}', style: caption),
-              if ('${p['reject_reason'] ?? ''}'.isNotEmpty) Text('سبب الرفض: ${p['reject_reason']}', style: caption),
+              if ('${p['reject_reason'] ?? ''}'.isNotEmpty) Text(trArgs('سبب الرفض: {0}', [p['reject_reason']]), style: caption),
               const SizedBox(height: 6),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 TextButton(
@@ -303,13 +303,13 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
           AppCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text('طلب #${o['id']} — ${((o['items_total'] as num?) ?? 0).round()} ج', style: bodyBold)),
+                Expanded(child: Text(trArgs('طلب #{0} — {1} ج', [o['id'], ((o['items_total'] as num?) ?? 0).round()]), style: bodyBold)),
                 Text(_st['${o['status']}'] ?? '${o['status']}', style: caption),
               ]),
               for (final it in ((o['items'] as List?) ?? const []).whereType<Map>())
                 Text('${it['qty']}× ${it['name']}', style: caption),
-              if ('${o['note'] ?? ''}'.isNotEmpty) Text('ملاحظة: ${o['note']}', style: caption),
-              if (o['courier_name'] != null) Text('المندوب: ${o['courier_name']}', style: caption),
+              if ('${o['note'] ?? ''}'.isNotEmpty) Text(trArgs('ملاحظة: {0}', [o['note']]), style: caption),
+              if (o['courier_name'] != null) Text(trArgs('المندوب: {0}', [o['courier_name']]), style: caption),
               const SizedBox(height: 6),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 if (o['can_accept'] == true)

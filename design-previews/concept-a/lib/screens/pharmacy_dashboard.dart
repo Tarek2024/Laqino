@@ -268,9 +268,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     if (ts <= 0) return '';
     final diff = DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts;
     if (diff < 120) return 'دلوقتي';
-    if (diff < 3600) return 'منذ ${diff ~/ 60} دقيقة';
-    if (diff < 86400) return 'منذ ${diff ~/ 3600} ساعة';
-    return 'منذ ${diff ~/ 86400} يوم';
+    if (diff < 3600) return trArgs('منذ {0} دقيقة', [diff ~/ 60]);
+    if (diff < 86400) return trArgs('منذ {0} ساعة', [diff ~/ 3600]);
+    return trArgs('منذ {0} يوم', [diff ~/ 86400]);
   }
 
   String _respStatusLabel(String s) => switch (s) {
@@ -598,7 +598,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: selected ? AppColors.orange : Colors.white,
+            color: selected ? AppColors.orange : AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
                 color: selected ? AppColors.orange : AppColors.line),
@@ -717,7 +717,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         color: AppColors.greenSoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text('ردك: $replied', style: bodyBold),
+                      child: Text(trArgs('ردك: {0}', [replied]), style: bodyBold),
                     ),
                   ] else if (replying) ...[
                     const SizedBox(height: 10),
@@ -816,7 +816,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     children: [
                       Expanded(
                           child:
-                              Text('روشتة ${rx.id}', style: titleSm)),
+                              Text(trArgs('روشتة {0}', [rx.id]), style: titleSm)),
                       Text(rx.area, style: caption),
                     ],
                   ),
@@ -841,7 +841,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         color: AppColors.greenSoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text('تم إرسال العرض: $offered ج',
+                      child: Text(trArgs('تم إرسال العرض: {0} ج', [offered]),
                           style: bodyBold),
                     ),
                   ] else if (offering) ...[
@@ -946,7 +946,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('توصيلة ${d.id}', style: titleSm),
+                          Text(trArgs('توصيلة {0}', [d.id]), style: titleSm),
                           const SizedBox(height: 2),
                           Text(d.area, style: caption),
                         ],
@@ -968,7 +968,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                                   color: AppColors.orange)),
                         ),
                         const SizedBox(height: 4),
-                        Text('الأجرة: ${d.fee} ج', style: caption),
+                        Text(trArgs('الأجرة: {0} ج', [d.fee]), style: caption),
                       ],
                     ),
                   ],
@@ -1105,7 +1105,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         children: [
                           Text(name, style: titleSm),
                           const SizedBox(height: 2),
-                          Text('$price ج', style: caption),
+                          Text(trArgs('{0} ج', [price]), style: caption),
                         ],
                       ),
                     ),
@@ -1182,7 +1182,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        'ردك: ${_respStatusLabel('$myStatus')}'
+                        '${trArgs('ردك: {0}', [_respStatusLabel('$myStatus')])}'
                         '${q['my_price'] != null ? ' — ${(q['my_price'] as num).round()} ج' : ''}',
                         style: bodyBold,
                       ),
@@ -1355,7 +1355,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   Row(
                     children: [
                       Expanded(
-                          child: Text('روشتة #$id', style: titleSm)),
+                          child: Text(trArgs('روشتة #{0}', [id]), style: titleSm)),
                       Text(_ago(rx['created_at']), style: caption),
                     ],
                   ),
@@ -1377,7 +1377,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                       )),
                   if (items.isEmpty && images.isNotEmpty)
                     Text(
-                        'الروشتة صورة (${images.length}) — افتحها من التطبيق الرئيسي.',
+                        trArgs('الروشتة صورة ({0}) — افتحها من التطبيق الرئيسي.', [images.length]),
                         style: caption),
                   const SizedBox(height: 10),
                   RxProviderBody(key: ValueKey('rxbody_$id'), rx: rx, onChanged: _refreshLive),
@@ -1406,10 +1406,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                                   : () => _runLive(() async {
                                         await live.client.providerPrescriptionReserve(id);
                                         if (mounted) setState(() => _reservedRx.add(id));
-                                        if (mounted) showAppSnack(context, 'اتحجز الصنف للعميل ${api.LaqinoApi.kRxReserveHours} ساعة');
+                                        if (mounted) showAppSnack(context, trArgs('اتحجز الصنف للعميل {0} ساعة', [api.LaqinoApi.kRxReserveHours]));
                                       }),
                               style: FilledButton.styleFrom(backgroundColor: AppColors.green),
-                              child: Text('احجز الصنف للعميل (${api.LaqinoApi.kRxReserveHours} ساعة)',
+                              child: Text(trArgs('احجز الصنف للعميل ({0} ساعة)', [api.LaqinoApi.kRxReserveHours]),
                                   style: t(13, weight: FontWeight.w800, color: Colors.white)),
                             ),
                     ),
@@ -1509,10 +1509,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             TextButton(key: Key('pd_search_courier'), onPressed: () => _pdSearch(false), child: const Text('بحث بمندوب')),
           ]),
           if (f != null && _pdFoundByPhone)
-            Text('العميل ${f['phone']}: اليوم ${f['today']} · الشهر ${f['month']} · الإجمالي ${f['total']} (بدون الملغي)',
+            Text(trArgs('العميل {0}: اليوم {1} · الشهر {2} · الإجمالي {3} (بدون الملغي)', [f['phone'], f['today'], f['month'], f['total']]),
                 key: const Key('pd_search_summary'), style: caption),
           if (f != null && !_pdFoundByPhone)
-            Text(((f['couriers'] as List?) ?? const []).isEmpty ? 'مفيش مندوب بالاسم/الرقم ده اتعامل معاك' : 'المندوب: ${(f['couriers'] as List).join('، ')} — ${items.length} طلب',
+            Text(((f['couriers'] as List?) ?? const []).isEmpty ? 'مفيش مندوب بالاسم/الرقم ده اتعامل معاك' : trArgs('المندوب: {0} — {1} طلب', [(f['couriers'] as List).join('، '), items.length]),
                 key: const Key('pd_search_summary'), style: caption),
           for (final x in items.take(20))
             Text('#${(x as Map)['id']} — ${_pdStatusLabel('${x['status']}')} — ${x['dropoff_text'] ?? ''}', style: caption),
@@ -1581,7 +1581,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: Text('طلب مندوب #$id', style: titleSm),
+                          child: Text(trArgs('طلب مندوب #{0}', [id]), style: titleSm),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -1601,20 +1601,20 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     const SizedBox(height: 4),
                     Text('${d['dropoff_text'] ?? ''}', style: caption),
                     if (courier != null)
-                      Text('المندوب: $courier',
+                      Text(trArgs('المندوب: {0}', [courier]),
                           key: Key('pd_courier_$id'), style: caption),
                     if (acc.isNotEmpty || del.isNotEmpty)
                       Text([
-                        if (acc.isNotEmpty) 'قبول $acc',
-                        if (pick.isNotEmpty) 'استلام $pick',
-                        if (del.isNotEmpty) 'تسليم $del',
+                        if (acc.isNotEmpty) trArgs('قبول {0}', [acc]),
+                        if (pick.isNotEmpty) trArgs('استلام {0}', [pick]),
+                        if (del.isNotEmpty) trArgs('تسليم {0}', [del]),
                       ].join(' · '),
                           key: Key('pd_times_$id'), style: caption),
                     if (price != null)
-                      Text('سعر الطلب: ${(price as num).round()} ج',
+                      Text(trArgs('سعر الطلب: {0} ج', [(price as num).round()]),
                           style: caption),
                     if (note != null && '$note'.trim().isNotEmpty)
-                      Text('ملاحظة: $note', style: caption),
+                      Text(trArgs('ملاحظة: {0}', [note]), style: caption),
                     if (canConfirm) ...[
                       const SizedBox(height: 8),
                       SizedBox(
@@ -1655,7 +1655,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             final status = '${d['status'] ?? ''}';
             final src = d['source_type'] == 'inquiry'
                 ? ('${d['medicine_name'] ?? 'استفسار دواء'}')
-                : 'طلب من روشتة #${d['source_id'] ?? ''}';
+                : trArgs('طلب من روشتة #{0}', [d['source_id'] ?? '']);
             final courier = d['courier_name'];
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -1677,11 +1677,11 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('توصيلة #$orderId', style: titleSm),
+                          Text(trArgs('توصيلة #{0}', [orderId]), style: titleSm),
                           const SizedBox(height: 2),
                           Text(src, style: caption),
                           if (courier != null)
-                            Text('المندوب: $courier', style: caption),
+                            Text(trArgs('المندوب: {0}', [courier]), style: caption),
                         ],
                       ),
                     ),
@@ -1939,12 +1939,12 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'الكمية: ${d['qty']} · الصلاحية: ${d['expiry_date']} · خصم $disc%',
+            trArgs('الكمية: {0} · الصلاحية: {1} · خصم {2}%', [d['qty'], d['expiry_date'], disc]),
             style: caption,
           ),
           const SizedBox(height: 4),
           Text(
-            '${price.toStringAsFixed(0)} ج بدل ${orig.toStringAsFixed(0)} ج',
+            trArgs('{0} ج بدل {1} ج', [price.toStringAsFixed(0), orig.toStringAsFixed(0)]),
             style: t(14, weight: FontWeight.w800, color: AppColors.orange),
           ),
           if ((d['details'] as String?)?.isNotEmpty == true) ...[
@@ -1965,7 +1965,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
               (d['reject_reason'] as String?)?.isNotEmpty == true)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('سبب الرفض: ${d['reject_reason']}',
+              child: Text(trArgs('سبب الرفض: {0}', [d['reject_reason']]),
                   style: caption.copyWith(color: Colors.red)),
             ),
           if (kind == 'mine' && d['buyer'] != null)
@@ -2128,7 +2128,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                           size: 18),
                       label: Text(_xUploading
                           ? 'بيترفع...'
-                          : 'صور (${_xImageIds.length}/3)'),
+                          : trArgs('صور ({0}/3)', [_xImageIds.length])),
                     ),
                   ),
                 ],

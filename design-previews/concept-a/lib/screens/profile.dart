@@ -169,7 +169,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.12),
+                      color: AppColors.card.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text('تعديل',
@@ -527,7 +527,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       t(15, weight: FontWeight.w800, color: Colors.white)),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.green,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.card,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
               ),
@@ -579,7 +579,7 @@ class _ProfileTabState extends State<ProfileTab> {
         margin: const EdgeInsets.symmetric(horizontal: 4),
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.1),
+          color: AppColors.card.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(

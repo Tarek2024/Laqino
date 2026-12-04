@@ -73,7 +73,7 @@ class NavyHero extends StatelessWidget {
                     clipBehavior: Clip.none,
                     children: [
                       Material(
-                        color: Colors.white.withValues(alpha: .12),
+                        color: AppColors.card.withValues(alpha: .12),
                         shape: const CircleBorder(),
                         child: InkWell(
                           customBorder: const CircleBorder(),
@@ -116,7 +116,7 @@ class NavyHero extends StatelessWidget {
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Material(
-                  color: Colors.white.withValues(alpha: .12),
+                  color: AppColors.card.withValues(alpha: .12),
                   borderRadius: BorderRadius.circular(99),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(99),

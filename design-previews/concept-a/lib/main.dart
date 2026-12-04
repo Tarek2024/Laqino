@@ -386,7 +386,7 @@ class _RootShellState extends State<RootShell> {
                               children: [
                                 Badge.count(
                                   count: _cart.count,
-                                  backgroundColor: Colors.white,
+                                  backgroundColor: AppColors.card,
                                   textColor: AppColors.orange,
                                   textStyle: t(11,
                                       weight: FontWeight.w800,

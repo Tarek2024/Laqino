@@ -223,8 +223,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         builder: (ctx, setSheetState) => Container(
           padding: EdgeInsets.fromLTRB(
               20, 12, 20, 28 + MediaQuery.of(sheetCtx).viewInsets.bottom),
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: AppColors.card,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(28),
               topRight: Radius.circular(28),
@@ -470,7 +470,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: mine ? AppColors.navy : Colors.white,
+          color: mine ? AppColors.navy : AppColors.card,
           borderRadius: BorderRadius.circular(14),
           border: mine ? null : Border.all(color: AppColors.line),
         ),
@@ -502,7 +502,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         border: Border(top: BorderSide(color: AppColors.line)),
       ),
       child: Row(
@@ -560,7 +560,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             onTap: live.active && _thread.listingId != null ? _openListing : null,
             child: PageHeader(
             title: _thread.sellerDisplay,
-            subtitle: 'بخصوص: ${_thread.titleDisplay}',
+            subtitle: trArgs('بخصوص: {0}', [_thread.titleDisplay]),
             action: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

@@ -125,8 +125,8 @@ class _MarketTabState extends State<MarketTab> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: AppColors.card,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(28),
               topRight: Radius.circular(28),
@@ -171,7 +171,7 @@ class _MarketTabState extends State<MarketTab> {
                 onTap: () {
                   setState(() => _sort = picked);
                   Navigator.of(sheetCtx).pop();
-                  showAppSnack(context, 'تم تطبيق الترتيب: $picked',
+                  showAppSnack(context, trArgs('تم تطبيق الترتيب: {0}', [picked]),
                       icon: Icons.sort_outlined);
                 },
               ),
@@ -188,8 +188,8 @@ class _MarketTabState extends State<MarketTab> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: AppColors.card,
           borderRadius: BorderRadius.only(
             topLeft: Radius.circular(28),
             topRight: Radius.circular(28),
@@ -239,7 +239,7 @@ class _MarketTabState extends State<MarketTab> {
                       Expanded(
                         child: Text(
                             ad.seller != null
-                                ? 'البائع: ${ad.seller} • ${ad.cat}'
+                                ? trArgs('البائع: {0} • {1}', [ad.seller, ad.cat])
                                 : '${ad.area} • ${ad.cat}',
                             style: caption,
                             maxLines: 1,
@@ -254,7 +254,7 @@ class _MarketTabState extends State<MarketTab> {
                     Text(ad.desc!, style: body),
                   ] else if (ad.seller == null) ...[
                     const SizedBox(height: 6),
-                    Text('حالة ممتازة، استخدام خفيف. المعاينة في ${ad.area} والتواصل من الشات في أي وقت.',
+                    Text(trArgs('حالة ممتازة، استخدام خفيف. المعاينة في {0} والتواصل من الشات في أي وقت.', [ad.area]),
                         style: body),
                   ],
                   const SizedBox(height: 16),
@@ -379,7 +379,7 @@ class _MarketTabState extends State<MarketTab> {
                       cart: widget.cart ?? CartModel(),
                       restaurant: restaurants[i])));
             } else {
-              showAppSnack(context, 'جاري فتح "${shop.name}"...',
+              showAppSnack(context, trArgs('جاري فتح "{0}"...', [shop.name]),
                   icon: Icons.store_outlined);
             }
           },
@@ -415,7 +415,7 @@ class _MarketTabState extends State<MarketTab> {
                         const SizedBox(width: 6),
                         StatPill(
                             icon: Icons.restaurant_menu_outlined,
-                            value: '${shop.itemCount} صنف',
+                            value: trArgs('{0} صنف', [shop.itemCount]),
                             color: AppColors.orange),
                       ],
                     ),
@@ -473,7 +473,7 @@ class _MarketTabState extends State<MarketTab> {
                         const SizedBox(height: 4),
                         Text(
                             live.active
-                                ? '${marketAds.length} إعلان'
+                                ? trArgs('{0} إعلان', [marketAds.length])
                                 : '128 إعلان في منطقتك',
                             style: t(13,
                                 weight: FontWeight.w600,
@@ -522,7 +522,7 @@ class _MarketTabState extends State<MarketTab> {
                         style: t(13, weight: FontWeight.w800)),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.orange,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.card,
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
@@ -533,7 +533,7 @@ class _MarketTabState extends State<MarketTab> {
               Container(
                 height: 46,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(12)),
                 child: Row(children: [
                   const Icon(Icons.search_outlined, color: AppColors.orange),
                   const SizedBox(width: 8),
@@ -578,7 +578,7 @@ class _MarketTabState extends State<MarketTab> {
                         selected: selected,
                         showCheckmark: false,
                         selectedColor: AppColors.orange,
-                        backgroundColor: Colors.white,
+                        backgroundColor: AppColors.card,
                         side: BorderSide(
                             color: selected
                                 ? AppColors.orange
@@ -661,7 +661,7 @@ class _MarketTabState extends State<MarketTab> {
               : RefreshIndicator(
                   onRefresh: _refresh,
                   color: AppColors.orange,
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppColors.card,
                   child: GridView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
                     gridDelegate:
@@ -761,7 +761,7 @@ class _MarketTabState extends State<MarketTab> {
                                                 final now = await toggleFavorite(context, ad.listingId!);
                                                 if (mounted) {
                                                   setState(() {});
-                                                  showAppSnack(context, now ? 'تمت إضافة "${ad.title}" للمفضلة' : 'تمت إزالة "${ad.title}" من المفضلة', icon: Icons.favorite_outlined);
+                                                  showAppSnack(context, now ? trArgs('تمت إضافة "{0}" للمفضلة', [ad.title]) : trArgs('تمت إزالة "{0}" من المفضلة', [ad.title]), icon: Icons.favorite_outlined);
                                                 }
                                                 return;
                                               }
@@ -771,8 +771,8 @@ class _MarketTabState extends State<MarketTab> {
                                               showAppSnack(
                                                   context,
                                                   fav
-                                                      ? 'تمت إزالة "${ad.title}" من المفضلة'
-                                                      : 'تمت إضافة "${ad.title}" للمفضلة',
+                                                      ? trArgs('تمت إزالة "{0}" من المفضلة', [ad.title])
+                                                      : trArgs('تمت إضافة "{0}" للمفضلة', [ad.title]),
                                                   icon: Icons.favorite_outlined);
                                             },
                                             borderRadius:
@@ -780,8 +780,8 @@ class _MarketTabState extends State<MarketTab> {
                                             child: Ink(
                                               width: 30,
                                               height: 30,
-                                              decoration: const BoxDecoration(
-                                                color: Colors.white,
+                                              decoration: BoxDecoration(
+                                                color: AppColors.card,
                                                 shape: BoxShape.circle,
                                               ),
                                               child: Icon(
@@ -809,7 +809,7 @@ class _MarketTabState extends State<MarketTab> {
                                               child: Ink(
                                                 width: 30,
                                                 height: 30,
-                                                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                                decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
                                                 child: Icon(Icons.share_outlined, size: 16, color: AppColors.muted),
                                               ),
                                             ),
@@ -849,7 +849,7 @@ class _MarketTabState extends State<MarketTab> {
                                         Expanded(
                                           child: Text(
                                               ad.seller != null
-                                                  ? 'البائع: ${ad.seller}'
+                                                  ? trArgs('البائع: {0}', [ad.seller])
                                                   : ad.area,
                                               style: caption,
                                               maxLines: 1,
@@ -911,7 +911,7 @@ class ProductPage extends StatelessWidget {
                         color: Colors.white,
                         style: IconButton.styleFrom(
                           backgroundColor:
-                              Colors.white.withValues(alpha: 0.2),
+                              AppColors.card.withValues(alpha: 0.2),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
@@ -976,7 +976,7 @@ class ProductPage extends StatelessWidget {
                     Expanded(
                       child: Text(
                           ad.seller != null
-                              ? 'البائع: ${ad.seller} • ${ad.cat}'
+                              ? trArgs('البائع: {0} • {1}', [ad.seller, ad.cat])
                               : ad.area,
                           style: caption,
                           maxLines: 1,
@@ -996,7 +996,7 @@ class ProductPage extends StatelessWidget {
                   Text('تفاصيل الإعلان', style: titleMd),
                   const SizedBox(height: 8),
                   Text(
-                    'حالة ممتازة، استخدام خفيف، السعر قابل للتفاوض البسيط. المعاينة في ${ad.area} والتواصل من الشات في أي وقت. البائع موثّق من لاقينو.',
+                    trArgs('حالة ممتازة، استخدام خفيف، السعر قابل للتفاوض البسيط. المعاينة في {0} والتواصل من الشات في أي وقت. البائع موثّق من لاقينو.', [ad.area]),
                     style: body,
                   ),
                 ],
@@ -1038,8 +1038,8 @@ class ProductPage extends StatelessWidget {
                               ad.contactMethod == ContactMethod.chat
                                   ? 'التواصل: شات فقط — الرقم مخفي'
                                   : (ad.phone == null || ad.phone!.isEmpty)
-                                      ? 'التواصل: ${ad.contactMethod.label}'
-                                      : 'التواصل: ${ad.contactMethod.label} • ${ad.phone}',
+                                      ? trArgs('التواصل: {0}', [ad.contactMethod.label])
+                                      : trArgs('التواصل: {0} • {1}', [ad.contactMethod.label, ad.phone]),
                               style: caption,
                             ),
                           ],
@@ -1085,7 +1085,7 @@ class ProductPage extends StatelessWidget {
                           child: Ink(
                             width: 52,
                             height: 52,
-                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.line)),
+                            decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.line)),
                             child: const Icon(Icons.share_outlined, color: AppColors.navy),
                           ),
                         ),
@@ -1103,10 +1103,10 @@ class ProductPage extends StatelessWidget {
                         onTap: () async {
                           if (live.active && ad.listingId != null) {
                             final now = await toggleFavorite(context, ad.listingId!);
-                            if (context.mounted) showAppSnack(context, now ? 'تمت إضافة "${ad.title}" للمفضلة' : 'تمت إزالة "${ad.title}" من المفضلة', icon: Icons.favorite_outlined);
+                            if (context.mounted) showAppSnack(context, now ? trArgs('تمت إضافة "{0}" للمفضلة', [ad.title]) : trArgs('تمت إزالة "{0}" من المفضلة', [ad.title]), icon: Icons.favorite_outlined);
                             return;
                           }
-                          showAppSnack(context, 'تمت إضافة "${ad.title}" للمفضلة', icon: Icons.favorite_outlined);
+                          showAppSnack(context, trArgs('تمت إضافة "{0}" للمفضلة', [ad.title]), icon: Icons.favorite_outlined);
                         },
                         onLongPress: (live.active && ad.listingId != null) ? () => _reportListing(context, ad) : null,
                         borderRadius: BorderRadius.circular(12),
@@ -1114,7 +1114,7 @@ class ProductPage extends StatelessWidget {
                           width: 52,
                           height: 52,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppColors.card,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: AppColors.line),
                           ),

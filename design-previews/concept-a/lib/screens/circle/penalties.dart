@@ -59,7 +59,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
           '${p['reason'] ?? p['kind']}',
           circleAgo(p['created_at']),
           p['appealed'] == true ? 'قيد الاستئناف' : (p['status'] == 'active' ? 'سارية' : 'منتهية'),
-          '${p['days'] ?? 0} يوم',
+          trArgs('{0} يوم', [p['days'] ?? 0]),
         )
     ];
   }
@@ -103,7 +103,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
         backgroundColor: AppColors.bg,
         appBar: AppBar(
           backgroundColor: AppColors.navy,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.card,
           title: Text(
             'العقوبات والاستئناف',
             style: t(18, weight: FontWeight.w800, color: Colors.white),
@@ -273,7 +273,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                             },
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.orange,
-                        foregroundColor: Colors.white,
+                        foregroundColor: AppColors.card,
                         disabledBackgroundColor: AppColors.muted,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),

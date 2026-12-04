@@ -233,7 +233,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
               style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
               child: Text(_busy
                   ? '...'
-                  : 'ابعت ${isItem ? 'صورة الصنف' : 'الروشتة'} ($n ${n == 1 ? 'صورة' : 'صور'})')),
+                  : trArgs('ابعت {0} ({1} {2})', [isItem ? 'صورة الصنف' : 'الروشتة', n, n == 1 ? 'صورة' : 'صور']))),
         ),
       ]),
     );
@@ -357,7 +357,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-          color: color ?? Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line)),
+          color: color ?? AppColors.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.line)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: c));
 
   Widget _badge(Map x) {
@@ -380,13 +380,13 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
     if (st == null || st == 'not_enabled' || st == 'complete') return const SizedBox.shrink();
     final b = q['best_partial'] as Map?;
     return _card([
-      Text('حالة البحث: ${rxSearchStateLabels[st] ?? ''}', style: bodyBold),
+      Text(trArgs('حالة البحث: {0}', [rxSearchStateLabels[st] ?? '']), style: bodyBold),
       if (b != null) ...[
         const SizedBox(height: 6),
-        Text('أفضل عرض جزئي: ${b['pharmacy']}${b['price'] != null ? ' — إجمالي المؤكد ${b['price']} ج' : ''}', style: bodyBold),
-        Text('مؤكد التوافر: ${(b['confirmed'] as List).isNotEmpty ? _partialLine(b['confirmed']) : '—'}', style: caption),
-        if ((b['unavailable'] as List).isNotEmpty) Text('غير متوفر: ${_partialLine(b['unavailable'])}', style: caption),
-        if ((b['undecided'] as List).isNotEmpty) Text('لم تُحسم حالته (يحتاج مراجعة): ${_partialLine(b['undecided'])}', style: caption),
+        Text(trArgs('أفضل عرض جزئي: {0}{1}', [b['pharmacy'], b['price'] != null ? ' — إجمالي المؤكد ${b['price']} ج' : '']), style: bodyBold),
+        Text(trArgs('مؤكد التوافر: {0}', [(b['confirmed'] as List).isNotEmpty ? _partialLine(b['confirmed']) : '—']), style: caption),
+        if ((b['unavailable'] as List).isNotEmpty) Text(trArgs('غير متوفر: {0}', [_partialLine(b['unavailable'])]), style: caption),
+        if ((b['undecided'] as List).isNotEmpty) Text(trArgs('لم تُحسم حالته (يحتاج مراجعة): {0}', [_partialLine(b['undecided'])]), style: caption),
         Text('قبول العرض لا يعني شراء الأدوية تلقائيًا، ويمكنك متابعة البحث عن الأصناف الناقصة بعده.', style: caption),
         SizedBox(height: 6),
         if (st == 'partial_accepted')
@@ -432,10 +432,10 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
           _card([
             Text('${rx.kind == 'item' ? 'صورة صنف #' : 'روشتة #'}${rx.id}', style: titleSm),
             Text(rxStageLabels[rx.stage] ?? 'قيد مراجعة الإدارة', key: const Key('rx_stage'), style: bodyBold),
-            if (rx.imageIds.length > 1) Text('(${rx.imageIds.length} صور)', style: caption),
+            if (rx.imageIds.length > 1) Text(trArgs('({0} صور)', [rx.imageIds.length]), style: caption),
             if (pharmacies.isNotEmpty)
               Text(
-                  'أُرسلت إلى ${pharmacies.length} صيدلية — اطّلعت ${pharmacies.where((p) => (p as Map)['seen'] == true).length} — ردّت ${pharmacies.where((p) => (p as Map)['quoted'] == true).length}',
+                  trArgs('أُرسلت إلى {0} صيدلية — اطّلعت {1} — ردّت {2}', [pharmacies.length, pharmacies.where((p) => (p as Map)['seen'] == true).length, pharmacies.where((p) => (p as Map)['quoted'] == true).length]),
                   style: caption),
           ]),
           if (closed)
@@ -471,7 +471,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
                       Row(children: [Expanded(child: Text('${x['pharmacy']}', style: bodyBold)), _badge(x)]),
                       Text('${rxMoney(x['price'])}${x['price'] != null ? ' ج' : ''}', style: titleSm),
                       Text('${x['scope_label'] ?? 'رد على الروشتة'}', style: caption),
-                      if (x['delivery_order_id'] != null) Text('تم طلب التوصيل (طلب #${x['delivery_order_id']})', style: caption),
+                      if (x['delivery_order_id'] != null) Text(trArgs('تم طلب التوصيل (طلب #{0})', [x['delivery_order_id']]), style: caption),
                       if (x['partial'] == true && x['complete'] != true) ...[
                         const SizedBox(height: 4),
                         Text(rxPartialNote, key: Key('rx_partial_note_${x['provider_id']}'), style: caption),
@@ -489,7 +489,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
               Text('عمليات البحث السابقة عن النواقص', style: bodyBold),
               for (final c in children)
                 Text(
-                    'بحث #${(c as Map)['id']} — ${c['status'] == 'closed' ? 'مغلق' : c['status'] == 'forwarded' ? 'تم إرساله للصيدليات' : 'قيد المعالجة'}${c['search_kind'] == 'item_photo' ? ' — بصورة صنف' : ' — بأسماء مكتوبة'}',
+                    trArgs('بحث #{0} — {1}{2}', [(c as Map)['id'], c['status'] == 'closed' ? 'مغلق' : c['status'] == 'forwarded' ? 'تم إرساله للصيدليات' : 'قيد المعالجة', c['search_kind'] == 'item_photo' ? ' — بصورة صنف' : ' — بأسماء مكتوبة']),
                     style: caption),
             ]),
           if (!closed && canMissing)
@@ -510,7 +510,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
             TextButton(
                 key: Key('rx_delimg_${rx.imageIds[n]}'),
                 onPressed: () => _deleteImage(rx.imageIds[n]),
-                child: Text('حذف الصورة ${rx.imageIds.length > 1 ? n + 1 : ''}', style: t(13, weight: FontWeight.w700, color: AppColors.red))),
+                child: Text(trArgs('حذف الصورة {0}', [rx.imageIds.length > 1 ? n + 1 : '']), style: t(13, weight: FontWeight.w700, color: AppColors.red))),
           ],
         ]),
       );
@@ -740,10 +740,10 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
           Text('${x['note']}', style: body),
         ],
         const SizedBox(height: 8),
-        Text('آخر تحديث: ${_tm(x['updated_at'])}${complete && !fresh ? ' — قديم، اطلب تأكيدًا من الصيدلية' : ''}', style: caption),
+        Text(trArgs('آخر تحديث: {0}{1}', [_tm(x['updated_at']), complete && !fresh ? ' — قديم، اطلب تأكيدًا من الصيدلية' : '']), style: caption),
         const SizedBox(height: 12),
         if (x['delivery_order_id'] != null)
-          Text('تم طلب التوصيل (طلب #${x['delivery_order_id']}) — تابعه من «حسابي ← طلباتي».', style: bodyBold)
+          Text(trArgs('تم طلب التوصيل (طلب #{0}) — تابعه من «حسابي ← طلباتي».', [x['delivery_order_id']]), style: bodyBold)
         else if ((complete || partial) && fresh) ...[
           // رد جزئي: بنقوله يبحث عن الناقص، ومفيش زرار توصيل منفصل للرد الجزئي —
           // التوصيل بيمشي على السلة زي أي طلب.

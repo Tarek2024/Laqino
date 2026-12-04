@@ -73,7 +73,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
@@ -103,7 +103,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                   key: const Key('pharmacy_order_send'),
                   style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
                   onPressed: () => Navigator.of(ctx).pop(true),
-                  child: Text('اطلب · $_total ج', style: t(14, weight: FontWeight.w800, color: Colors.white)),
+                  child: Text(trArgs('اطلب · {0} ج', [_total]), style: t(14, weight: FontWeight.w800, color: Colors.white)),
                 ),
               ),
             ]),
@@ -121,7 +121,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
           requestKey: 'ph-${DateTime.now().microsecondsSinceEpoch}');
       if (!mounted) return;
       setState(() => _qty.clear());
-      showAppSnack(context, 'الطلب اتسجل (رقم ${r['id']}) — الصيدلية هترد');
+      showAppSnack(context, trArgs('الطلب اتسجل (رقم {0}) — الصيدلية هترد', [r['id']]));
     } catch (e) {
       if (mounted) showAppSnack(context, _errText(e));
     }
@@ -242,7 +242,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                   key: const Key('pharmacy_order_btn'),
                   onPressed: _busy ? null : _order,
                   style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
-                  child: Text(_busy ? 'بنبعت...' : 'اطلب من الصيدلية · $_total ج',
+                  child: Text(_busy ? 'بنبعت...' : trArgs('اطلب من الصيدلية · {0} ج', [_total]),
                       style: t(14, weight: FontWeight.w800, color: Colors.white)),
                 ),
               ),
@@ -327,11 +327,11 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
                             AppCard(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Row(children: [
-                                  Expanded(child: Text('طلب #${o['id']}', style: bodyBold)),
+                                  Expanded(child: Text(trArgs('طلب #{0}', [o['id']]), style: bodyBold)),
                                   Text(_labels['${o['status']}'] ?? '${o['status']}', style: caption),
                                 ]),
                                 const SizedBox(height: 4),
-                                Text('${o['pharmacy'] ?? ''} • ${((o['items_total'] as num?) ?? 0).round()} ج', style: caption),
+                                Text(trArgs('{0} • {1} ج', [o['pharmacy'] ?? '', ((o['items_total'] as num?) ?? 0).round()]), style: caption),
                                 if ('${o['status']}' == 'new')
                                   Align(
                                     alignment: AlignmentDirectional.centerEnd,

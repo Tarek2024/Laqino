@@ -29,8 +29,8 @@ class _CartPageState extends State<CartPage> {
       backgroundColor: Colors.transparent,
       builder: (_) => Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: AppColors.card,
           borderRadius: BorderRadius.only(
             topLeft: Radius.circular(28),
             topRight: Radius.circular(28),
@@ -61,7 +61,7 @@ class _CartPageState extends State<CartPage> {
             const SizedBox(height: 14),
             Text('تم استلام طلبك!', style: titleLg),
             const SizedBox(height: 4),
-            Text('طلب #${DemoOrder.orderId} • رحلة من محلين • الدفع عند الاستلام',
+            Text(trArgs('طلب #{0} • رحلة من محلين • الدفع عند الاستلام', [DemoOrder.orderId]),
                 style: caption, textAlign: TextAlign.center),
             const SizedBox(height: 16),
             // Order summary inside the confirmation sheet
@@ -76,12 +76,12 @@ class _CartPageState extends State<CartPage> {
                   ...cart.shops.map((shop) {
                     final rejected =
                         cart.statusOf(shop) == OrderStatus.rejected;
-                    return _sheetRow('$shop — منتجات',
-                        rejected ? 'مستبعد' : '${cart.shopSubtotal(shop)} ج',
+                    return _sheetRow(trArgs('{0} — منتجات', [shop]),
+                        rejected ? 'مستبعد' : trArgs('{0} ج', [cart.shopSubtotal(shop)]),
                         struck: rejected);
                   }),
                   _sheetRow('أجرة التوصيل (الكابتن)',
-                      '${CartModel.suggestedFee} ج'),
+                      trArgs('{0} ج', [CartModel.suggestedFee])),
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
@@ -139,7 +139,7 @@ class _CartPageState extends State<CartPage> {
             children: [
               PageHeader(
                   title: 'السلة',
-                  subtitle: 'رحلة متعددة المحلات • ${DemoOrder.deliveryArea}'),
+                  subtitle: trArgs('رحلة متعددة المحلات • {0}', [DemoOrder.deliveryArea])),
               Expanded(
                 child: cart.lines.isEmpty
                     ? _emptyState()
@@ -165,7 +165,7 @@ class _CartPageState extends State<CartPage> {
                           const SizedBox(height: 16),
                           OrangeButton(
                             label: cart.feeAccepted
-                                ? 'تأكيد الطلب • كاش ${cart.codAmount} ج'
+                                ? trArgs('تأكيد الطلب • كاش {0} ج', [cart.codAmount])
                                 : 'تأكيد الطلب',
                             onTap: cart.canConfirm ? _confirm : null,
                           ),
@@ -216,7 +216,7 @@ class _CartPageState extends State<CartPage> {
                       style: t(14, weight: FontWeight.w800)),
                   const SizedBox(height: 2),
                   Text(
-                      '$names اعتذر عن طلبك — الأصناف دي اتشالت من الحساب، وأجرة التوصيل زي ما هي (${CartModel.suggestedFee} ج).',
+                      trArgs('{0} اعتذر عن طلبك — الأصناف دي اتشالت من الحساب، وأجرة التوصيل زي ما هي ({1} ج).', [names, CartModel.suggestedFee]),
                       style: t(12, color: AppColors.ink)),
                 ],
               ),
@@ -259,8 +259,8 @@ class _CartPageState extends State<CartPage> {
             rejected
                 ? 'اعتذر المحل عن الطلب • الأصناف مستبعدة من الحساب'
                 : status == OrderStatus.accepted
-                    ? 'مهلة الرد: ${CartModel.replyDeadlineMinutes} دقيقة • تم الرد خلال ${cart.replyMinutesOf(shop)} دقائق'
-                    : 'مهلة الرد: ${CartModel.replyDeadlineMinutes} دقيقة • بانتظار رد المحل',
+                    ? trArgs('مهلة الرد: {0} دقيقة • تم الرد خلال {1} دقائق', [CartModel.replyDeadlineMinutes, cart.replyMinutesOf(shop)])
+                    : trArgs('مهلة الرد: {0} دقيقة • بانتظار رد المحل', [CartModel.replyDeadlineMinutes]),
             style: t(12,
                 weight: FontWeight.w700,
                 color: rejected ? AppColors.red : AppColors.muted),
@@ -294,7 +294,7 @@ class _CartPageState extends State<CartPage> {
                                       : null)),
                           Text(l.desc, style: caption),
                           const SizedBox(height: 4),
-                          Text('${l.price} ج',
+                          Text(trArgs('{0} ج', [l.price]),
                               style: t(14,
                                   weight: FontWeight.w800,
                                   color: rejected
@@ -338,10 +338,10 @@ class _CartPageState extends State<CartPage> {
           const Divider(height: 12),
           Row(
             children: [
-              Text('مجموع $shop',
+              Text(trArgs('مجموع {0}', [shop]),
                   style: t(13, color: AppColors.muted)),
               const Spacer(),
-              Text('${cart.shopSubtotal(shop)} ج',
+              Text(trArgs('{0} ج', [cart.shopSubtotal(shop)]),
                   style: t(13,
                       weight: FontWeight.w800,
                       color:
@@ -380,7 +380,7 @@ class _CartPageState extends State<CartPage> {
           ),
           const SizedBox(height: 6),
           Text(
-              'الكابتن ${DemoOrder.captainFirstName} اقترح أجرة ${CartModel.suggestedFee} ج للرحلة دي — الأجرة بتتقبل مرة واحدة ومبتتغيرش حتى لو محل اعتذر.',
+              trArgs('الكابتن {0} اقترح أجرة {1} ج للرحلة دي — الأجرة بتتقبل مرة واحدة ومبتتغيرش حتى لو محل اعتذر.', [DemoOrder.captainFirstName, CartModel.suggestedFee]),
               style: t(12, color: AppColors.muted)),
           const SizedBox(height: 12),
           Row(
@@ -416,7 +416,7 @@ class _CartPageState extends State<CartPage> {
                     onPressed: () => cart.acceptFee(),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.orange,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.card,
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
@@ -500,16 +500,16 @@ class _CartPageState extends State<CartPage> {
           ...cart.shops.map((shop) {
             final rejected =
                 cart.statusOf(shop) == OrderStatus.rejected;
-            return _sumRow('$shop — منتجات', cart.shopSubtotal(shop),
+            return _sumRow(trArgs('{0} — منتجات', [shop]), cart.shopSubtotal(shop),
                 note: rejected
                     ? 'مستبعد — المحل اعتذر'
                     : 'تُدفع للمحل مباشرة',
                 struck: rejected);
           }),
           _sumRowText(
-              'أجرة التوصيل — الكابتن ${DemoOrder.captainFirstName}',
+              trArgs('أجرة التوصيل — الكابتن {0}', [DemoOrder.captainFirstName]),
               cart.feeAccepted
-                  ? '${CartModel.suggestedFee} ج'
+                  ? trArgs('{0} ج', [CartModel.suggestedFee])
                   : CartModel.feePendingLabel,
               note: cart.feeAccepted ? 'تم قبولها' : null),
           const Divider(height: 20),
@@ -614,7 +614,7 @@ class _CartPageState extends State<CartPage> {
             ),
           ),
           const SizedBox(width: 8),
-          Text('$value ج',
+          Text(trArgs('{0} ج', [value]),
               style: t(14,
                   weight: FontWeight.w700,
                   color: struck ? AppColors.muted : AppColors.ink,

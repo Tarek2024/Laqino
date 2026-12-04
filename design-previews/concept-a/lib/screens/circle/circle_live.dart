@@ -39,9 +39,9 @@ String circleAgo(dynamic v) {
   if (ts == null) return '';
   final d = (DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts).clamp(0, 1 << 40);
   if (d < 60) return 'دلوقتي';
-  if (d < 3600) return 'من ${(d / 60).ceil().clamp(1, 59)} دقيقة';
-  if (d < 86400) return 'من ${d ~/ 3600} ساعة';
-  return 'من ${d ~/ 86400} يوم';
+  if (d < 3600) return trArgs('من {0} دقيقة', [(d / 60).ceil().clamp(1, 59)]);
+  if (d < 86400) return trArgs('من {0} ساعة', [d ~/ 3600]);
+  return trArgs('من {0} يوم', [d ~/ 86400]);
 }
 
 /// Join form shown when the signed-in user is not yet a circle member.

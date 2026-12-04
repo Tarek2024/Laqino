@@ -146,7 +146,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           _liveMode = false;
           _liveNote = role == 'pending'
               ? 'حساب المندوب قيد المراجعة — اللوحة بتعرض بيانات تجريبية لحد الاعتماد.'
-              : 'حساب المندوب $role — اللوحة بتعرض بيانات تجريبية.';
+              : trArgs('حساب المندوب {0} — اللوحة بتعرض بيانات تجريبية.', [role]);
         } else {
           // كل نداء لوحده: فشل المحفظة أو الإحصائيات ما يشيلش لوحة الطلبات
           // (كان Future.wait بيرجّع اللوحة كلها لديمو لو أي نداء واحد فشل).
@@ -452,7 +452,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     await _runLive(() async {
       await live.client.courierReleaseOrder(id);
       await _refreshLive();
-      if (mounted) showAppSnack(context, 'اتخليت عن الطلب #$id');
+      if (mounted) showAppSnack(context, trArgs('اتخليت عن الطلب #{0}', [id]));
     });
   }
 
@@ -461,7 +461,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     final avg = _stats?['rating_avg'];
     final count = _stats?['rating_count'] ?? 0;
     if (avg == null || count == 0) return 'مفيش تقييمات لسه';
-    return '$avg • $count تقييم';
+    return trArgs('{0} • {1} تقييم', [avg, count]);
   }
 
   void _acceptOrder(_AvailOrder order) {
@@ -476,12 +476,12 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       _codeError = null;
       _tab = 1;
     });
-    showAppSnack(context, 'قبلت الطلب ${order.id} — تجريبي');
+    showAppSnack(context, trArgs('قبلت الطلب {0} — تجريبي', [order.id]));
   }
 
   void _rejectOrder(_AvailOrder order) {
     setState(() => _available.remove(order));
-    showAppSnack(context, 'رفضت الطلب ${order.id} — تجريبي');
+    showAppSnack(context, trArgs('رفضت الطلب {0} — تجريبي', [order.id]));
   }
 
   void _advanceStatus() {
@@ -556,7 +556,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             PageHeader(
               title: 'لوحة الدليفري',
               subtitle:
-                  '${_liveMode ? (live.userName ?? 'مندوب') : DemoOrder.captainName} • مندوب',
+                  trArgs('{0} • مندوب', [_liveMode ? (live.userName ?? 'مندوب') : DemoOrder.captainName]),
               action: _liveMode ? null : const DemoBadge(),
             ),
             if (_sharing)
@@ -637,7 +637,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                           const Icon(Icons.warning_amber_rounded, color: AppColors.orange, size: 22),
                           const SizedBox(width: 10),
                           Expanded(
-                              child: Text('مش واصل دلوقتي: ${_dataWarnings.join('، ')} — اسحب لتحديث البيانات.',
+                              child: Text(trArgs('مش واصل دلوقتي: {0} — اسحب لتحديث البيانات.', [_dataWarnings.join('، ')]),
                                   style: caption)),
                         ]),
                       ),
@@ -654,7 +654,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                             _liveMode ? 'طلب مكتمل' : 'طلب اليوم'),
                         const SizedBox(width: 10),
                         _statBox(
-                            _liveMode ? '$_balance ج' : '340 ج',
+                            _liveMode ? trArgs('{0} ج', [_balance]) : '340 ج',
                             _liveMode ? 'الرصيد' : 'أرباح اليوم'),
                       ],
                     ),
@@ -866,7 +866,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.card,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppColors.line),
         ),
@@ -896,7 +896,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: selected ? AppColors.orange : Colors.white,
+            color: selected ? AppColors.orange : AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
                 color: selected ? AppColors.orange : AppColors.line),
@@ -955,7 +955,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                     Row(
                       children: [
                         Expanded(child: Text(o.shop, style: titleSm)),
-                        Text('طلب ${o.id}',
+                        Text(trArgs('طلب {0}', [o.id]),
                             style: t(12,
                                 weight: FontWeight.w800,
                                 color: AppColors.orange)),
@@ -1039,7 +1039,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         title: const Text('اقبل بأجرة مختلفة'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           if (offerFee != null)
-            Text('العميل عارض ${offerFee.round()} ج — اكتب الأجرة اللي تناسبك وهتوصله للموافقة.',
+            Text(trArgs('العميل عارض {0} ج — اكتب الأجرة اللي تناسبك وهتوصله للموافقة.', [offerFee.round()]),
                 style: caption),
           if (offerFee == null)
             Text('اكتب الأجرة المقترحة — هتوصل للعميل فور القبول.', style: caption),
@@ -1067,7 +1067,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     await _runLive(() async {
       await live.client.courierAcceptOrder(id, counter: offerFee != null);
       await live.client.courierProposeFare(id, fee);
-      if (mounted) showAppSnack(context, 'قبلت الطلب #$id وبعتّ الأجرة للعميل');
+      if (mounted) showAppSnack(context, trArgs('قبلت الطلب #{0} وبعتّ الأجرة للعميل', [id]));
       await _refreshLive();
       if (mounted) setState(() => _tab = 1);
     });
@@ -1090,10 +1090,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             padding: const EdgeInsets.only(bottom: 6),
             child: AppCard(
               child: Row(children: [
-                Expanded(child: Text('طلب #${o['id']}', style: bodyBold)),
+                Expanded(child: Text(trArgs('طلب #{0}', [o['id']]), style: bodyBold)),
                 Text('${cartOrderLabel('${o['status']}')}', style: caption),
                 const SizedBox(width: 10),
-                Text('${o['fee'] ?? '—'} ج', style: bodyBold),
+                Text(trArgs('{0} ج', [o['fee'] ?? '—']), style: bodyBold),
               ]),
             ),
           )),
@@ -1156,9 +1156,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   Row(
                     children: [
                       Expanded(
-                          child: Text('طلب توصيل #$id', style: titleSm)),
+                          child: Text(trArgs('طلب توصيل #{0}', [id]), style: titleSm)),
                       if (expires > 0)
-                        Text('ينتهي خلال $expires ث',
+                        Text(trArgs('ينتهي خلال {0} ث', [expires]),
                             style: t(12,
                                 weight: FontWeight.w800,
                                 color: AppColors.red)),
@@ -1176,7 +1176,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   const SizedBox(height: 8),
                   Text(
                     offerFee != null
-                        ? 'أجرة معروضة من العميل: ${offerFee.round()} ج'
+                        ? trArgs('أجرة معروضة من العميل: {0} ج', [offerFee.round()])
                         : 'الأجرة بتتقترح بعد القبول',
                     style: caption,
                   ),
@@ -1194,7 +1194,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                                           .courierAcceptOrder(id);
                                       if (mounted) {
                                         showAppSnack(context,
-                                            'قبلت الطلب #$id');
+                                            trArgs('قبلت الطلب #{0}', [id]));
                                       }
                                       await _refreshLive();
                                       if (mounted) {
@@ -1226,7 +1226,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                                           .courierRejectOrder(id);
                                       if (mounted) {
                                         showAppSnack(context,
-                                            'رفضت الطلب #$id');
+                                            trArgs('رفضت الطلب #{0}', [id]));
                                       }
                                       await _refreshLive();
                                     }),
@@ -1275,7 +1275,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         'مفيش طلب حالي',
         _lastDeliveredId == null
             ? 'اقبل طلب من تبويب «متاح» عشان يظهر هنا.'
-            : 'تم تسليم الطلب $_lastDeliveredId — شكرًا.',
+            : trArgs('تم تسليم الطلب {0} — شكرًا.', [_lastDeliveredId]),
         () => setState(() => _tab = 0),
         actionLabel: 'روح لتبويب متاح',
       );
@@ -1296,7 +1296,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               Row(
                 children: [
                   Expanded(child: Text(order.shop, style: titleSm)),
-                  Text('طلب ${order.id}',
+                  Text(trArgs('طلب {0}', [order.id]),
                       style: t(12,
                           weight: FontWeight.w800,
                           color: AppColors.orange)),
@@ -1363,7 +1363,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             'مفيش طلب حالي',
             _lastDeliveredId == null
                 ? 'اقبل طلب من تبويب «متاح» عشان يظهر هنا.'
-                : 'تم تسليم الطلب $_lastDeliveredId — شكرًا.',
+                : trArgs('تم تسليم الطلب {0} — شكرًا.', [_lastDeliveredId]),
             () => setState(() => _tab = 0),
             actionLabel: 'روح لتبويب متاح',
           ),
@@ -1417,7 +1417,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('طلب توصيل #$id', style: titleSm)),
+                  Expanded(child: Text(trArgs('طلب توصيل #{0}', [id]), style: titleSm)),
                   Text(_statusLabel(status),
                       style: t(12,
                           weight: FontWeight.w800,
@@ -1426,9 +1426,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               ),
               const SizedBox(height: 4),
               if ('${o['pickup_text'] ?? ''}'.isNotEmpty)
-                Text('من: ${o['pickup_text']}', style: body),
+                Text(trArgs('من: {0}', [o['pickup_text']]), style: body),
               if ('${o['dropoff_text'] ?? ''}'.isNotEmpty)
-                Text('إلى: ${o['dropoff_text']}', style: body),
+                Text(trArgs('إلى: {0}', [o['dropoff_text']]), style: body),
               if ('${o['details'] ?? ''}'.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text('${o['details']}', style: caption),
@@ -1436,7 +1436,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               if (custName != null || custPhone != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                    'العميل: ${custName ?? ''}${custPhone != null ? ' — $custPhone' : ''}',
+                    trArgs('العميل: {0}{1}', [custName ?? '', custPhone != null ? ' — $custPhone' : '']),
                     style: caption),
               ],
               const SizedBox(height: 8),
@@ -1549,7 +1549,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                               .courierProposeFare(id, v.toDouble());
                           if (mounted) {
                             showAppSnack(context,
-                                'اتبعتت الأجرة $v ج — بانتظار موافقة المستخدم');
+                                trArgs('اتبعتت الأجرة {0} ج — بانتظار موافقة المستخدم', [v]));
                           }
                           await _refreshLive();
                         });
@@ -1574,7 +1574,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                'اقترحت أجرة ${fee?.round() ?? ''} ج — بانتظار موافقة المستخدم.',
+                trArgs('اقترحت أجرة {0} ج — بانتظار موافقة المستخدم.', [fee?.round() ?? '']),
                 style: bodyBold,
               ),
             ),
@@ -1593,7 +1593,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'وافق المستخدم على الأجرة ${fee?.round() ?? ''} ج.',
+                      trArgs('وافق المستخدم على الأجرة {0} ج.', [fee?.round() ?? '']),
                       style: bodyBold,
                     ),
                   ),
@@ -1746,7 +1746,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                'اقترحت أجرة $_fareValue ج — بانتظار موافقة المستخدم.',
+                trArgs('اقترحت أجرة {0} ج — بانتظار موافقة المستخدم.', [_fareValue]),
                 style: bodyBold,
               ),
             ),
@@ -1782,7 +1782,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'وافق المستخدم على الأجرة $_fareValue ج.',
+                      trArgs('وافق المستخدم على الأجرة {0} ج.', [_fareValue]),
                       style: bodyBold,
                     ),
                   ),
@@ -1865,7 +1865,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           ),
           const SizedBox(height: 6),
           Text(
-            'للتجربة: كود التسليم الديمو ${DemoOrder.pickupCode}.',
+            trArgs('للتجربة: كود التسليم الديمو {0}.', [DemoOrder.pickupCode]),
             style: caption,
           ),
         ],
@@ -1968,7 +1968,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                       const SizedBox(width: 12),
                       Expanded(child: Text(txn.$1, style: bodyBold)),
                       Text(
-                        '${txn.$3 ? '+' : '-'}${txn.$2} ج',
+                        trArgs('{0}{1} ج', [txn.$3 ? '+' : '-', txn.$2]),
                         style: t(14,
                             weight: FontWeight.w800,
                             color: txn.$3
@@ -1996,7 +1996,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       final kind = '${e['kind'] ?? ''}';
       final ref = e['ref_id'];
       return switch (kind) {
-        'commission' => 'عمولة طلب #$ref',
+        'commission' => trArgs('عمولة طلب #{0}', [ref]),
         'topup' => 'شحن رصيد',
         'adjustment' => ('${e['reason'] ?? ''}'.isNotEmpty
             ? '${e['reason']}'
@@ -2016,7 +2016,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
               const SizedBox(height: 4),
               priceText(bal, size: 24, color: AppColors.navy),
               const SizedBox(height: 2),
-              Text('متاح: $avail ج${held > 0 ? ' • محجوز لطلبات جارية: $held ج' : ''}',
+              Text(trArgs('متاح: {0} ج{1}', [avail, held > 0 ? ' • محجوز لطلبات جارية: $held ج' : '']),
                   style: caption),
             ],
           ),
@@ -2114,7 +2114,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                       children: [
                         Expanded(
                           child: Text(
-                              'طلب شحن ${((tp['amount'] ?? 0) as num).round()} ج — ${tp['transfer_ref'] ?? ''}',
+                              trArgs('طلب شحن {0} ج — {1}', [((tp['amount'] ?? 0) as num).round(), tp['transfer_ref'] ?? '']),
                               style: caption),
                         ),
                         Text(_topupStatusLabel('${tp['status'] ?? ''}'),
@@ -2170,7 +2170,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                     const SizedBox(width: 12),
                     Expanded(child: Text(kindLabel(e), style: bodyBold)),
                     Text(
-                      '${incoming ? '+' : ''}$amount ج',
+                      trArgs('{0}{1} ج', [incoming ? '+' : '', amount]),
                       style: t(14,
                           weight: FontWeight.w800,
                           color:

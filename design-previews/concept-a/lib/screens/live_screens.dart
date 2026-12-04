@@ -102,7 +102,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
     try {
       for (final l in cart.lines) {
         if (l.shopId == 0 || l.itemId == 0) {
-          throw api.ApiError(400, 'الصنف ${l.name} مش من السيرفر. امسح السلة وضيف من المطاعم');
+          throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.name]));
         }
       }
       // قرار المالك (10:45 ص): كل الطلبات بتمر على السلة — محل واحد أو أكتر =
@@ -180,7 +180,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                               style: t(14, weight: FontWeight.w800)),
                           Text(l.desc, style: caption),
                           const SizedBox(height: 4),
-                          Text('${l.price} ج',
+                          Text(trArgs('{0} ج', [l.price]),
                               style: t(14,
                                   weight: FontWeight.w800,
                                   color: AppColors.orange)),
@@ -215,9 +215,9 @@ class _LiveCartPageState extends State<LiveCartPage> {
             const Divider(height: 12),
             Row(
               children: [
-                Text('مجموع $shop', style: t(13, color: AppColors.muted)),
+                Text(trArgs('مجموع {0}', [shop]), style: t(13, color: AppColors.muted)),
                 const Spacer(),
-                Text('${cart.shopSubtotal(shop)} ج',
+                Text(trArgs('{0} ج', [cart.shopSubtotal(shop)]),
                     style: t(13, weight: FontWeight.w800)),
                 const SizedBox(width: 6),
                 Text('تُدفع للمحل مباشرة',
@@ -242,7 +242,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
-                child: Text('صيدلية $name',
+                child: Text(trArgs('صيدلية {0}', [name]),
                     style: t(15, weight: FontWeight.w800, color: AppColors.navy))),
             IconButton(
                 key: Key('cart_rx_remove_${r['prescription_id']}_${r['provider_id']}'),
@@ -263,7 +263,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Text('${m['name']}${m['qty'] != null ? ' × ${m['qty']}' : ''}',
                           style: t(13, weight: FontWeight.w700))),
                   Text(ok && m['unit_price'] != null
-                          ? '${m['line_total'] ?? m['total'] ?? ''} ج'
+                          ? trArgs('{0} ج', [m['line_total'] ?? m['total'] ?? ''])
                           : 'يحتاج مراجعة',
                       style: t(12, color: AppColors.muted)),
                 ]),
@@ -273,7 +273,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
             Row(children: [
               Text('مجموع الصيدلية', style: t(13, color: AppColors.muted)),
               const Spacer(),
-              Text('${r['subtotal']} ج', style: t(13, weight: FontWeight.w800)),
+              Text(trArgs('{0} ج', [r['subtotal']]), style: t(13, weight: FontWeight.w800)),
             ]),
             if (r['price_changed'] == true) ...[
               const SizedBox(height: 4),
@@ -345,7 +345,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                     builder: (_) => LiveTrackingPage(orderId: o.id))),
                                 child: Row(children: [
                                   Expanded(
-                                      child: Text('طلب #${o.id} • ${o.stops.length} محطة',
+                                      child: Text(trArgs('طلب #{0} • {1} محطة', [o.id, o.stops.length]),
                                           style: t(13, weight: FontWeight.w700))),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
@@ -498,7 +498,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
               o.courierName != null
-                  ? 'الكابتن ${o.courierName} اقترح أجرة التوصيل'
+                  ? trArgs('الكابتن {0} اقترح أجرة التوصيل', [o.courierName])
                   : 'المندوب اقترح أجرة التوصيل',
               style: t(14, weight: FontWeight.w800)),
           const SizedBox(height: 6),
@@ -601,7 +601,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
       ('تم تأكيد الطلب', 'طلبك اتسجّل عندنا'),
       ('قيد التحضير', 'المحلات بتجهّز طلبك'),
       ('الدليفري في الطريق',
-          o.courierName != null ? 'الكابتن ${o.courierName} في الطريق ليك' : 'المندوب في الطريق ليك'),
+          o.courierName != null ? trArgs('الكابتن {0} في الطريق ليك', [o.courierName]) : 'المندوب في الطريق ليك'),
       ('تم التوصيل', 'سلّم الكود للدليفري عند الاستلام'),
     ];
     return AppCard(
@@ -719,7 +719,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
     final done = o != null && (o.status == 'completed' || o.status == 'cancelled' || o.status == 'canceled');
     return PageScaffold(
       child: Column(children: [
-        PageHeader(title: 'طلب #${widget.orderId}', subtitle: o == null ? '...' : orderStatusLabel(o.status)),
+        PageHeader(title: trArgs('طلب #{0}', [widget.orderId]), subtitle: o == null ? '...' : orderStatusLabel(o.status)),
         Expanded(
           child: o == null
               ? Center(child: _err != null ? Text(_err!, style: t(14, color: AppColors.red)) : const CircularProgressIndicator())
@@ -827,7 +827,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                                           color: Colors.white)),
                                   style: FilledButton.styleFrom(
                                     backgroundColor: AppColors.green,
-                                    foregroundColor: Colors.white,
+                                    foregroundColor: AppColors.card,
                                     shape: RoundedRectangleBorder(
                                         borderRadius:
                                             BorderRadius.circular(12)),
@@ -915,13 +915,13 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> with SingleTickerPr
                           const SizedBox(height: 4),
                           Text(
                               _stopSecondsLeft(o) > 0
-                                  ? 'يفاضل للمحل ~${_stopSecondsLeft(o) ~/ 60 + 1} دقيقة يرد وإلا بيتقفل تلقائي'
+                                  ? trArgs('يفاضل للمحل ~{0} دقيقة يرد وإلا بيتقفل تلقائي', [_stopSecondsLeft(o) ~/ 60 + 1])
                                   : 'انتهت مهلة رد المحل — بيتقفل تلقائي',
                               style: t(12, color: AppColors.muted)),
                         ],
                         if (st == OrderStatus.rejected) ...[
                           const SizedBox(height: 4),
-                          Text('${s.rejectReason ?? 'المحل اعتذر'} — الأجرة زي ما هي والأصناف دي اتشالت.',
+                          Text(trArgs('{0} — الأجرة زي ما هي والأصناف دي اتشالت.', [s.rejectReason ?? 'المحل اعتذر']),
                               style: t(12, color: AppColors.red, height: 1.4)),
                         ],
                       ])),

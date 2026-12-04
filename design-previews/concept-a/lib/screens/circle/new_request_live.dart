@@ -61,7 +61,7 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
       final v = f['type'] == 'select' ? (_sel[k] ?? '') : _ctl[k]!.text.trim();
       if (v.isNotEmpty) data[k] = v;
       if (f['required'] == true && v.isEmpty) {
-        showAppSnack(context, 'املا الحقل ده: ${f['label']}');
+        showAppSnack(context, trArgs('املا الحقل ده: {0}', [f['label']]));
         return;
       }
     }

@@ -33,7 +33,7 @@ class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
       final r = await live.client.circleRequest(widget.requestId);
       if (mounted) setState(() { _status = '${r['status']}'; _note = null; });
     } catch (e) {
-      if (mounted) setState(() => _note = 'مقدرناش نحدّث حالة الطلب: ${circleErr(e)}');
+      if (mounted) setState(() => _note = trArgs('مقدرناش نحدّث حالة الطلب: {0}', [circleErr(e)]));
     }
   }
 
@@ -57,7 +57,7 @@ class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('الحالة: ${circleStatusAr(_status)}', key: const Key('circle_dc_status'), style: titleSm),
+            Text(trArgs('الحالة: {0}', [circleStatusAr(_status)]), key: const Key('circle_dc_status'), style: titleSm),
             const SizedBox(height: 12),
             if (owner) ...[
               if (_status == 'accepted') ...[

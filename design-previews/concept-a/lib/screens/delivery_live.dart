@@ -158,7 +158,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     return AppCard(
       key: const Key('shop_card'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (o['shop_name'] != null) Text('طلبك من ${o['shop_name']}', key: const Key('shop_name'), style: titleSm),
+        if (o['shop_name'] != null) Text(trArgs('طلبك من {0}', [o['shop_name']]), key: const Key('shop_name'), style: titleSm),
         const SizedBox(height: 8),
         for (var i = 0; i < steps.length; i++)
           Padding(
@@ -177,7 +177,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
               padding: const EdgeInsets.symmetric(vertical: 1),
               child: Row(children: [
                 Expanded(child: Text('${it['qty']}× ${it['name']}${it['price'] != null ? ' (${money((it['price'] as num))} ج للواحد)' : ''}', style: body)),
-                if (it['line_total'] != null) Text('${money((it['line_total'] as num))} ج', style: body),
+                if (it['line_total'] != null) Text(trArgs('{0} ج', [money((it['line_total'] as num))]), style: body),
               ]),
             ),
         ],
@@ -185,12 +185,12 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
           const SizedBox(height: 6),
           Row(children: [
             Expanded(child: Text('ثمن الأصناف', style: titleSm)),
-            Text('${money((o['items_total'] as num))} ج', key: Key('shop_items_total'), style: titleSm),
+            Text(trArgs('{0} ج', [money((o['items_total'] as num))]), key: Key('shop_items_total'), style: titleSm),
           ]),
         ],
         if (o['shop_note'] != null && '${o['shop_note']}'.isNotEmpty) ...[
           SizedBox(height: 4),
-          Text('ملاحظة: ${o['shop_note']}', style: caption),
+          Text(trArgs('ملاحظة: {0}', [o['shop_note']]), style: caption),
         ],
       ]),
     );
@@ -262,10 +262,10 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
               ]),
               const SizedBox(height: 16),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                _statChip(key: const Key('courier_rating'), icon: Icons.star, label: avg != null ? '${avg.toStringAsFixed(1)} ($cnt تقييم)' : 'لسه مفيش تقييمات'),
-                _statChip(icon: Icons.check_circle_outline, label: '$done مشوار مكتمل'),
-                if (rate != null) _statChip(icon: Icons.verified_outlined, label: 'نسبة الإتمام ${(rate * 100).round()}%'),
-                if (sinceTxt.isNotEmpty) _statChip(icon: Icons.calendar_month_outlined, label: 'معانا من $sinceTxt'),
+                _statChip(key: const Key('courier_rating'), icon: Icons.star, label: avg != null ? trArgs('{0} ({1} تقييم)', [avg.toStringAsFixed(1), cnt]) : 'لسه مفيش تقييمات'),
+                _statChip(icon: Icons.check_circle_outline, label: trArgs('{0} مشوار مكتمل', [done])),
+                if (rate != null) _statChip(icon: Icons.verified_outlined, label: trArgs('نسبة الإتمام {0}%', [(rate * 100).round()])),
+                if (sinceTxt.isNotEmpty) _statChip(icon: Icons.calendar_month_outlined, label: trArgs('معانا من {0}', [sinceTxt])),
               ]),
               const SizedBox(height: 16),
               Text('تعليقات العملاء', style: t(13, weight: FontWeight.w800)),
@@ -350,14 +350,14 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(color: AppColors.cream, borderRadius: BorderRadius.circular(20)),
-          child: Text('بنبحث منذ $mm:$ss', style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
+          child: Text(trArgs('بنبحث منذ {0}:{1}', [mm, ss]), style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
         ),
         const SizedBox(height: 10),
         if (o['offer_fee'] != null) ...[
-          Text('أجرتك المقترحة: ${o['offer_fee']} ج — بانتظار مندوب يقبلها أو يعدّلها', style: t(12, weight: FontWeight.w700), textAlign: TextAlign.center),
+          Text(trArgs('أجرتك المقترحة: {0} ج — بانتظار مندوب يقبلها أو يعدّلها', [o['offer_fee']]), style: t(12, weight: FontWeight.w700), textAlign: TextAlign.center),
           const SizedBox(height: 6),
         ],
-        Text('لو مفيش مندوب قبل خلال ${win ~/ 60} دقايق تقدر تعيد البحث أو تلغي', style: t(12, color: AppColors.muted), textAlign: TextAlign.center),
+        Text(trArgs('لو مفيش مندوب قبل خلال {0} دقايق تقدر تعيد البحث أو تلغي', [win ~/ 60]), style: t(12, color: AppColors.muted), textAlign: TextAlign.center),
         const SizedBox(height: 28),
         OrangeButton(label: 'ابحث عن مندوب تاني', icon: Icons.refresh, onTap: _busy ? null : () => _do(() => live.client.retryDeliverySearch(widget.orderId))),
         const SizedBox(height: 10),
@@ -412,8 +412,8 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                           ),
                       ]),
                     ),
-                  Text('من: ${o['pickup_text']}', style: body),
-                  Text('إلى: ${o['dropoff_text']}', style: body),
+                  Text(trArgs('من: {0}', [o['pickup_text']]), style: body),
+                  Text(trArgs('إلى: {0}', [o['dropoff_text']]), style: body),
                   if (o['courier_name'] != null) ...[
                     const SizedBox(height: 6),
                     if (o['courier_id'] != null)
@@ -424,7 +424,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Flexible(child: Text('المندوب: ${o['courier_name']}', style: titleSm)),
+                            Flexible(child: Text(trArgs('المندوب: {0}', [o['courier_name']]), style: titleSm)),
                             const SizedBox(width: 4),
                             const Icon(Icons.chevron_left, size: 18, color: AppColors.orange),
                             Text('دوس لعرض التقييمات', style: t(11, weight: FontWeight.w700, color: AppColors.orange)),
@@ -432,9 +432,9 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                         ),
                       )
                     else
-                      Text('المندوب: ${o['courier_name']}', style: titleSm),
+                      Text(trArgs('المندوب: {0}', [o['courier_name']]), style: titleSm),
                   ],
-                  if (o['fee'] != null) ...[const SizedBox(height: 6), Text(o['fare_status'] == 'proposed' ? 'الأجرة المقترحة: ${o['fee']} ج (لسه محتاجة موافقتك)' : 'الأجرة: ${o['fee']} ج', key: const Key('delivery_fee'), style: titleSm)],
+                  if (o['fee'] != null) ...[const SizedBox(height: 6), Text(o['fare_status'] == 'proposed' ? trArgs('الأجرة المقترحة: {0} ج (لسه محتاجة موافقتك)', [o['fee']]) : trArgs('الأجرة: {0} ج', [o['fee']]), key: const Key('delivery_fee'), style: titleSm)],
                   if (st == 'assigned' && o['fare_status'] == 'draft') ...[
                     const SizedBox(height: 6),
                     Text('تم قبول طلبك، والمندوب يحدد الأجرة الآن.', key: const Key('fare_draft_note'), style: t(12, color: AppColors.muted)),
@@ -453,11 +453,11 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                   ],
                   if (o['created_at'] != null) ...[
                     const SizedBox(height: 6),
-                    Text('وقت الطلب: ${_fmtTs((o['created_at'] as num).toInt())}', style: caption),
+                    Text(trArgs('وقت الطلب: {0}', [_fmtTs((o['created_at'] as num).toInt())]), style: caption),
                   ],
                   if (o['delivery_code'] != null && const {'assigned', 'heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation'}.contains(st)) ...[
                     const SizedBox(height: 6),
-                    Text('كود التسليم: ${o['delivery_code']}', key: const Key('delivery_code'), style: titleSm),
+                    Text(trArgs('كود التسليم: {0}', [o['delivery_code']]), key: const Key('delivery_code'), style: titleSm),
                   ],
                 ]),
               ),
@@ -589,7 +589,7 @@ class _FareCourierCardState extends State<FareCourierCard> {
     final done = (_p?['completed'] as num?)?.toInt() ?? 0;
     final initial = name.isEmpty ? '؟' : name.substring(0, 1);
     final ratingText = avg != null
-        ? '${avg.toStringAsFixed(1)} ($cnt تقييم)'
+        ? trArgs('{0} ({1} تقييم)', [avg.toStringAsFixed(1), cnt])
         : (_failed ? 'التقييم مش متاح دلوقتي' : 'لسه مفيش تقييمات');
     return AppCard(
       key: const Key('fare_courier_card'),
@@ -624,7 +624,7 @@ class _FareCourierCardState extends State<FareCourierCard> {
               ),
               if (done > 0) ...[
                 const SizedBox(width: 8),
-                Text('• $done مشوار', style: t(11, color: AppColors.muted)),
+                Text(trArgs('• {0} مشوار', [done]), style: t(11, color: AppColors.muted)),
               ],
             ]),
           ]),

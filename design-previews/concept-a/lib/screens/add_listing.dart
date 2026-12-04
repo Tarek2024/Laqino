@@ -290,8 +290,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: AppColors.card,
           borderRadius: BorderRadius.only(
             topLeft: Radius.circular(28),
             topRight: Radius.circular(28),
@@ -314,7 +314,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
             const SizedBox(height: 16),
             Text('اختار صورة من صور الديمو', style: titleLg),
             const SizedBox(height: 4),
-            Text('لحد $_maxPhotos صور — الأولى هي الصورة الرئيسية',
+            Text(trArgs('لحد {0} صور — الأولى هي الصورة الرئيسية', [_maxPhotos]),
                 style: caption),
             const SizedBox(height: 12),
             SizedBox(
@@ -540,7 +540,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.line),
       ),
@@ -568,7 +568,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(
-            color: selected ? AppColors.cream : Colors.white,
+            color: selected ? AppColors.cream : AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
                 color: selected ? AppColors.orange : AppColors.line,
@@ -621,7 +621,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
-                _label('صور الإعلان (لحد $_maxPhotos صور)'),
+                _label(trArgs('صور الإعلان (لحد {0} صور)', [_maxPhotos])),
                 Row(
                   children: [
                     // a15-live — live mode shows the uploaded gallery
@@ -715,7 +715,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                           width: 72,
                           height: 72,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppColors.card,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                                 color: AppColors.line,

@@ -241,7 +241,7 @@ class _HomeTabState extends State<HomeTab> {
                   icon: Icons.restaurant_outlined,
                   imageUrl: r.coverImage,
                   category: 'مطاعم',
-                  meta: r.itemCount > 0 ? '${r.itemCount} صنف' : null,
+                  meta: r.itemCount > 0 ? trArgs('{0} صنف', [r.itemCount]) : null,
                   onTap: () => _push(RestaurantPage(cart: widget.cart, restaurant: r)),
                 )
             ],
@@ -263,7 +263,7 @@ class _HomeTabState extends State<HomeTab> {
                     icon: Icons.sell_outlined,
                     imageUrl: a.photo,
                     category: 'السوق',
-                    meta: a.price > 0 ? '${a.price} ج' : null,
+                    meta: a.price > 0 ? trArgs('{0} ج', [a.price]) : null,
                     // الضغطة تفتح صفحة الإعلان نفسه (زي كروت السوق)، مش تبويب السوق.
                     onTap: () => _push(ProductPage(ad: a)),
                   )
@@ -409,8 +409,8 @@ class _HomeTabState extends State<HomeTab> {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: AppColors.card,
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(28),
               topRight: Radius.circular(28),
@@ -455,7 +455,7 @@ class _HomeTabState extends State<HomeTab> {
                 onTap: () {
                   setState(() => _sort = picked);
                   Navigator.of(sheetCtx).pop();
-                  showAppSnack(context, 'تم تطبيق الترتيب: $picked',
+                  showAppSnack(context, trArgs('تم تطبيق الترتيب: {0}', [picked]),
                       icon: Icons.tune_outlined);
                 },
               ),
@@ -471,7 +471,7 @@ class _HomeTabState extends State<HomeTab> {
     return RefreshIndicator(
       onRefresh: _refresh,
       color: AppColors.orange,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       child: _loading ? _skeletonList() : _contentList(),
     );
   }
@@ -567,7 +567,7 @@ class _HomeTabState extends State<HomeTab> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.card,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: AppColors.line),
                       ),
@@ -622,7 +622,7 @@ class _HomeTabState extends State<HomeTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                      'أهلاً بك، ${live.active ? (live.userName ?? '') : 'محمد'}',
+                      trArgs('أهلاً بك، {0}', [live.active ? (live.userName ?? '') : 'محمد']),
                       style: t(20,
                           weight: FontWeight.w800, color: AppColors.navy)),
                   Text('اطلب اللي نفسك فيه من مكان واحد',
@@ -649,7 +649,7 @@ class _HomeTabState extends State<HomeTab> {
                 height: 52,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.card,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: AppColors.line),
                   boxShadow: [
@@ -723,7 +723,7 @@ class _HomeTabState extends State<HomeTab> {
     return SizedBox(
       width: 280,
       child: Material(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -790,7 +790,7 @@ class _HomeTabState extends State<HomeTab> {
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.card,
             shape: BoxShape.circle,
             border: Border.all(color: AppColors.line),
           ),
@@ -808,7 +808,7 @@ class _HomeTabState extends State<HomeTab> {
                     decoration: BoxDecoration(
                       color: AppColors.orange,
                       shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
+                      border: Border.all(color: AppColors.card, width: 1.5),
                     ),
                   ),
                 ),

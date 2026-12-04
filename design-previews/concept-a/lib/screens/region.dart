@@ -647,7 +647,7 @@ class _RegionScreenState extends State<RegionScreen> {
               icon: const Icon(Icons.arrow_back_outlined, size: 20),
               color: AppColors.navy,
               style: IconButton.styleFrom(
-                backgroundColor: Colors.white,
+                backgroundColor: AppColors.card,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side: BorderSide(color: AppColors.line)),
@@ -718,7 +718,7 @@ class _RegionScreenState extends State<RegionScreen> {
                         color: AppColors.orange),
                     const SizedBox(width: 10),
                     Expanded(
-                        child: Text('اختر «${_trail.last.name}»',
+                        child: Text(trArgs('اختر «{0}»', [_trail.last.name]),
                             style: bodyBold)),
                     if (_manualSelected?.id == _trail.last.id)
                       const Icon(Icons.check_circle_outlined,

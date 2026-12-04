@@ -57,7 +57,7 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
       } else {
         await showModalBottomSheet<void>(
           context: context,
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.card,
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
           builder: (ctx) => Directionality(
             textDirection: TextDirection.rtl,
@@ -152,10 +152,10 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
                       const SizedBox(height: 14),
                       AppCard(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          if ('${d['address'] ?? ''}'.isNotEmpty) Text('العنوان: ${d['address']}', style: body),
-                          if ('${d['region_name'] ?? ''}'.isNotEmpty) Text('المنطقة: ${d['region_name']}', style: caption),
-                          if ('${d['schedule'] ?? ''}'.isNotEmpty) Text('المواعيد: ${d['schedule']}', style: caption),
-                          if ('${d['tests'] ?? ''}'.isNotEmpty) Text('التحاليل: ${d['tests']}', style: caption),
+                          if ('${d['address'] ?? ''}'.isNotEmpty) Text(trArgs('العنوان: {0}', [d['address']]), style: body),
+                          if ('${d['region_name'] ?? ''}'.isNotEmpty) Text(trArgs('المنطقة: {0}', [d['region_name']]), style: caption),
+                          if ('${d['schedule'] ?? ''}'.isNotEmpty) Text(trArgs('المواعيد: {0}', [d['schedule']]), style: caption),
+                          if ('${d['tests'] ?? ''}'.isNotEmpty) Text(trArgs('التحاليل: {0}', [d['tests']]), style: caption),
                           if ('${d['home_visit'] ?? ''}' == '1' || d['home_visit'] == true)
                             Text('زيارة منزلية متاحة', style: caption),
                           if ('${d['bio'] ?? ''}'.isNotEmpty) ...[

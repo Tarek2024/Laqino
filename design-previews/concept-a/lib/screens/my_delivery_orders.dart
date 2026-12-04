@@ -165,7 +165,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
         child: AppCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text('طلب #${o.id}', style: titleSm)),
+              Expanded(child: Text(trArgs('طلب #{0}', [o.id]), style: titleSm)),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -179,9 +179,9 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
               ),
             ]),
             const SizedBox(height: 6),
-            Text('${o.stops.length} محل في نفس التوصيلة', style: body),
-            if (o.fee != null) Text('أجرة التوصيل: ${o.fee} ج', style: caption),
-            if (o.courierName != null) Text('المندوب: ${o.courierName}', style: caption),
+            Text(trArgs('{0} محل في نفس التوصيلة', [o.stops.length]), style: body),
+            if (o.fee != null) Text(trArgs('أجرة التوصيل: {0} ج', [o.fee]), style: caption),
+            if (o.courierName != null) Text(trArgs('المندوب: {0}', [o.courierName]), style: caption),
             // قرار المالك 6:18م: تقييم طلب السلة زي الطلب العادي — بعد التسليم مرة واحدة.
             if (o.status == 'completed' && !o.rated)
               Padding(
@@ -221,7 +221,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
         child: AppCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text('طلب توصيل #$id', style: titleSm)),
+              Expanded(child: Text(trArgs('طلب توصيل #{0}', [id]), style: titleSm)),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -233,11 +233,11 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
               ),
             ]),
             const SizedBox(height: 6),
-            Text('من: ${o['pickup_text']}', style: body),
-            Text('إلى: ${o['dropoff_text']}', style: body),
+            Text(trArgs('من: {0}', [o['pickup_text']]), style: body),
+            Text(trArgs('إلى: {0}', [o['dropoff_text']]), style: body),
             if (o['courier_name'] != null) ...[
               const SizedBox(height: 4),
-              Text('المندوب: ${o['courier_name']}', style: caption),
+              Text(trArgs('المندوب: {0}', [o['courier_name']]), style: caption),
             ],
             if (isActive) ...[
               const SizedBox(height: 8),

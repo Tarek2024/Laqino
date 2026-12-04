@@ -73,7 +73,7 @@ class MedTopSections extends StatelessWidget {
   }) =>
       Material(
         key: key,
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(18),
         elevation: 0,
         child: InkWell(
@@ -82,7 +82,7 @@ class MedTopSections extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.card,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.line),
               boxShadow: [
@@ -124,7 +124,7 @@ class MedTopSections extends StatelessWidget {
   }) =>
       Material(
         key: key,
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -402,7 +402,7 @@ class PharmacyChip extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         width: width ?? 150,
         child: Material(
-          color: Colors.white,
+          color: AppColors.card,
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             borderRadius: BorderRadius.circular(16),

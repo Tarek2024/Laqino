@@ -631,7 +631,7 @@ class _ZoomButtons extends StatelessWidget {
 
   Widget _zoomBtn(IconData icon, VoidCallback onTap) {
     return Material(
-      color: Colors.white,
+      color: AppColors.card,
       shape: const CircleBorder(),
       elevation: 2,
       child: InkWell(
@@ -718,7 +718,7 @@ class _CanvasMapState extends State<_CanvasMap> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.9),
+                  color: AppColors.card.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(live.active ? 'خريطة توضيحية' : 'خريطة توضيحية — تجريبي',
