@@ -99,6 +99,25 @@ class _LiveCartPageState extends State<LiveCartPage> {
     }
   }
 
+  /// مفتاح إرسال ثابت للمحاولة الواحدة. قبل كده كان بيتولّد في كل ضغطة، فلو
+  /// الطلب نجح على السيرفر وضاع الرد (timeout/نت) الضغط التاني كان بيبعت
+  /// طلب تاني وأجرة توصيل تانية. بيتغير بس بعد نجاح أو تغيّر محتوى السلة.
+  String? _requestKey;
+  String? _requestKeyFp;
+
+  String _cartFp(List<CartLine> lines) => lines
+      .map((l) => '${l.shopId}:${l.itemId}:${l.qty}:${l.optionIds.join(',')}')
+      .join('|');
+
+  String _keyFor(List<CartLine> lines) {
+    final fp = _cartFp(lines);
+    if (_requestKey == null || _requestKeyFp != fp) {
+      _requestKey = 'app-${DateTime.now().microsecondsSinceEpoch}';
+      _requestKeyFp = fp;
+    }
+    return _requestKey!;
+  }
+
   Future<void> _checkout() async {
     final cart = widget.cart;
     if (_busy) return;
@@ -122,7 +141,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
       // مسار main (POST /shops/<id>/order) بيفضل زي ما هو على السيرفر ويُستعمل
       // احتياطيًا لما ميزة السلة تكون مقفولة (404) والطلب من محل واحد بس.
       final shopIds = cart.lines.map((l) => l.shopId).toSet();
-      final requestKey = 'app-${DateTime.now().microsecondsSinceEpoch}';
+      final requestKey = _keyFor(cart.lines);
       // /cart/clear بيمسح cart_items وcart_rx_items مع بعض، فلو نضّفنا السلة
       // قبل الطلب لازم نرجّع ردود الصيدليات بعدها، وإلا محطة الصيدلية تضيع
       // والطلب يطلع من غير الدوا خالص.
@@ -142,6 +161,9 @@ class _LiveCartPageState extends State<LiveCartPage> {
           await live.client.cartRxReply(rid, pid);
         }
         final r = await live.client.checkout(_addr.text.trim(), requestKey);
+        // نجح: المحاولة خلصت، فمفتاح جديد للطلب الجاي.
+        _requestKey = null;
+        _requestKeyFp = null;
         cart.clear();
         if (!mounted) return;
         Navigator.of(context).pushReplacement(MaterialPageRoute(
@@ -575,9 +597,16 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
   }
 
   /// رقم واتساب دولي: الرقم المحلي المصري 01xxxxxxxxx يتحوّل لـ 201xxxxxxxxx.
+  /// رقم واتساب دولي (مصر +20). بيقبل 01xxxxxxxxx و 1xxxxxxxxx و
+  /// 00201xxxxxxxxx و 201xxxxxxxxx — قبل كده الرقم من غير الصفر كان بيطلع
+  /// wa.me/10xxxxxxxx ومش بيفتح.
   String _waNumber(String p) {
-    final d = p.replaceAll(RegExp(r'[^0-9]'), '');
-    return d.startsWith('0') ? '20${d.substring(1)}' : d;
+    var d = p.replaceAll(RegExp(r'[^0-9]'), '');
+    if (d.startsWith('00')) d = d.substring(2);
+    if (d.startsWith('20')) return d;
+    if (d.startsWith('0')) return '20${d.substring(1)}';
+    if (d.startsWith('1') && d.length == 10) return '20$d';
+    return d;
   }
 
   Future<void> _openCourier(Uri u) async {
