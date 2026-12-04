@@ -23,16 +23,13 @@ import 'tracking.dart';
 /// كود التسليم الديمو هو كود طلب a3 (DemoOrder.pickupCode = 483920) —
 /// مش كود الدايرة (4821، 4 أرقام).
 class CourierDashboardScreen extends StatefulWidget {
-  /// '': عادي | 'error': حالة الخطأ | 'empty': قوائم فاضية.
-  final String demoState;
-
   /// التاب اللي اللوحة بتتفتح عليه: 0 = متاح، 1 = طلبي الحالي، 2 = المحفظة.
   final int initialTab;
 
   /// طلب نبرزه في تاب «متاح» (إشعار طلب جديد للمندوب).
   final int? focusOrderId;
   const CourierDashboardScreen(
-      {super.key, this.demoState = '', this.initialTab = 0, this.focusOrderId});
+      {super.key, this.initialTab = 0, this.focusOrderId});
 
   @override
   State<CourierDashboardScreen> createState() =>
@@ -60,7 +57,6 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   /// أجزاء البيانات اللي نداؤها فشل — بتظهر للمندوب بدل ما تفضل صامتة.
   final List<String> _dataWarnings = [];
   bool _loadError = false;
-  bool _firstLoad = true;
   bool _online = true;
   int _tab = 0; // 0 = متاح، 1 = طلبي الحالي، 2 = المحفظة
 
@@ -124,7 +120,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   /// Live loader: real endpoints when the account is an approved courier;
   /// honest fallback to the demo preview otherwise.
   Future<void> _load() async {
-    if (widget.demoState == '' && live.active) {
+    if (live.active) {
       setState(() {
         _loading = true;
         _loadError = false;
@@ -178,7 +174,6 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         if (!mounted) return;
         setState(() {
           _loading = false;
-          _firstLoad = false;
         });
         if (!_liveMode) _fillDemoLists();
         if (_liveMode) _syncPolling(); // يبدأ التحديث الدوري مع أول تحميل ناجح
@@ -190,7 +185,6 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           _liveNote = 'الحساب ده مش مسجل كمندوب — مفيش بيانات للعرض.';
           setState(() {
             _loading = false;
-            _firstLoad = false;
           });
           _fillDemoLists();
           return;
@@ -198,7 +192,6 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         setState(() {
           _loading = false;
           _loadError = true;
-          _firstLoad = false;
         });
         return;
       } catch (e, st2) {
@@ -209,7 +202,6 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           setState(() {
             _loading = false;
             _loadError = true;
-            _firstLoad = false;
             _liveNote = 'الحساب ده مش مندوب معتمد على السيرفر — مفيش بيانات للعرض.';
           });
           return;
@@ -217,7 +209,6 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         setState(() {
           _loading = false;
           _loadError = true;
-          _firstLoad = false;
         });
         return;
       }
@@ -226,9 +217,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   void _fillDemoLists() {
-    _available = widget.demoState == 'empty' && _firstLoad
-        ? <_AvailOrder>[]
-        : List.of(_demoAvailable);
+    // مفيش داتا تجريبية: من غير سيرفر القايمة فاضية وحالة فاضية واضحة.
+    _available = <_AvailOrder>[];
   }
 
   int? _pickActiveOrderId() {
@@ -397,9 +387,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     super.dispose();
   }
 
-  /// تحميل الديمو: تحميل قصير، ثم محتوى — أو خطأ في أول تحميل لو
-  /// demoState == 'error' (زرار إعادة المحاولة بيحمل المحتوى عادي)، أو
-  /// قوائم فاضية لو demoState == 'empty'.
+  /// من غير سيرفر: تحميل قصير ثم قوائم فاضية — مفيش داتا تجريبية.
   void _loadDemo() {
     setState(() {
       _loading = true;
@@ -409,14 +397,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       if (!mounted) return;
       setState(() {
         _loading = false;
-        if (widget.demoState == 'error' && _firstLoad) {
-          _loadError = true;
-        } else {
-          _available = widget.demoState == 'empty' && _firstLoad
-              ? <_AvailOrder>[]
-              : List.of(_demoAvailable);
-        }
-        _firstLoad = false;
+        _available = <_AvailOrder>[];
       });
     });
   }
@@ -700,13 +681,6 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                               ),
                           ],
                         ),
-                      ),
-                    ],
-                    if (!_liveMode) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.',
-                        style: caption,
                       ),
                     ],
                     const SizedBox(height: 16),

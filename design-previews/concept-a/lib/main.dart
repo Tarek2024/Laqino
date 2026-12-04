@@ -216,8 +216,7 @@ class _RootShellState extends State<RootShell> {
             // وضع متصل: اللوحة للمؤهلين بس (زي النسخة الحقيقية)
             if (live.active && !live.canCourier) break;
             Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => CourierDashboardScreen(
-                    demoState: _dashboardDemo(qp['demo']))));
+                builder: (_) => const CourierDashboardScreen()));
           case 'pharmacy-dashboard':
             if (live.active && !live.canPharmacy) break;
             Navigator.of(context).push(MaterialPageRoute(

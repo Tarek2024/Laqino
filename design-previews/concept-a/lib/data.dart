@@ -625,7 +625,8 @@ class ChatStore extends ChangeNotifier {
   }
 
   /// محادثة برقمها — بنعملها لو مش موجودة (إشعار شات لموضوع لسه مش في القايمة).
-  ChatThread threadById(int sid) => _liveThread(sid);
+  ChatThread threadById(int sid, {String title = 'محادثة'}) =>
+      _liveThread(sid, title: title);
 
   ChatThread _liveThread(int sid,
       {String title = '', String seller = '', bool anon = false}) {

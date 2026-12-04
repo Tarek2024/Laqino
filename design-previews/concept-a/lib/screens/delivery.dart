@@ -39,11 +39,8 @@ class DeliveryPage extends StatefulWidget {
 }
 
 class _DeliveryPageState extends State<DeliveryPage> {
-  // Fallback centre: the demo region (Nasr City, Cairo). The real
-  // first centre is the GPS fix; the region centre is used when GPS
-  // is denied or unavailable.
-  static const _demoPoint = LatLng(30.05, 31.32);
-  // في الوضع الحي مفيش نقطة وهمية: لو مفيش منطقة محفوظة بنفتح على مصر كلها.
+  // مفيش نقطة تجريبية: لو مفيش منطقة محفوظة بنفتح على مصر كلها (مش على مدينة
+  // بعينها)، والدبوس نفسه مش بيظهر إلا في الوضع المتصل.
   static const _egyptCenter = LatLng(26.82, 30.80);
 
   final MapController _mapCtl = MapController();
@@ -74,14 +71,15 @@ class _DeliveryPageState extends State<DeliveryPage> {
   LatLng get _regionCenter {
     final c = regionCenterFor(widget.regionName);
     if (c != null) return LatLng(c.$1, c.$2);
-    return live.active ? _egyptCenter : _demoPoint;
+    return _egyptCenter;
   }
 
   @override
   void initState() {
     super.initState();
     _pin = _regionCenter;
-    _address.text = _coordsText(_pin);
+    // من غير سيرفر مفيش عنوان حقيقي: مانكتبش إحداثيات نقطة وهمية في الخانة.
+    if (live.active) _address.text = _coordsText(_pin);
     _locate();
   }
 
@@ -424,6 +422,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
                               ),
                               MarkerLayer(
                                 markers: [
+                                  if (live.active)
                                   Marker(
                                     point: _pin,
                                     width: 48,
@@ -730,7 +729,10 @@ class _CanvasMapState extends State<_CanvasMap> {
                   color: AppColors.card.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text(live.active ? 'خريطة الموقع' : 'خريطة توضيحية',
+                child: Text(
+                    live.active
+                        ? 'خريطة الموقع'
+                        : 'الخريطة محتاجة اتصال بالسيرفر — هتشتغل لما نتصل',
                     style: t(11,
                         weight: FontWeight.w800, color: AppColors.muted)),
               ),
