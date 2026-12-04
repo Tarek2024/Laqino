@@ -508,8 +508,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               maxLines: 4,
               minLines: 1,
               decoration: InputDecoration(
-                hintText:
-                    canSend ? 'اكتب رسالتك...' : 'مش هتقدر تبعت دلوقتي',
+                hintText: canSend
+                    ? tr('اكتب رسالتك...')
+                    : tr('مش هتقدر تبعت دلوقتي'),
                 counterText: '',
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),

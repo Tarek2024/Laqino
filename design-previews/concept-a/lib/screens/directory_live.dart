@@ -197,8 +197,8 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
                 onSubmitted: (_) => _load(),
                 decoration: InputDecoration(
                   hintText: widget.kind == DirectoryKind.labs
-                      ? 'دوّر باسم المعمل أو التحليل...'
-                      : 'دوّر باسم الطبيب أو التخصص...',
+                      ? tr('دوّر باسم المعمل أو التحليل...')
+                      : tr('دوّر باسم الطبيب أو التخصص...'),
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,

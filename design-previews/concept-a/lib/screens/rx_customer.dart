@@ -672,7 +672,8 @@ class _MissingDialogState extends State<_MissingDialog> {
                             key: Key('rx_missing_pick_qty_$i'),
                             controller: _pickQty[i],
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'الكمية'))),
+                            decoration:
+                                InputDecoration(labelText: tr('الكمية')))),
                   ]),
                 const Divider(),
               ],
