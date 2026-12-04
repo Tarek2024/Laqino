@@ -121,7 +121,7 @@ def _courier_targets(c, oid):
     """مناديب المنطقة المعتمدون والمتاحون ورصيدهم يغطي عمولة الطلب (زي push_targets في الطلب العادي)."""
     o = c.execute("SELECT customer_id,region_id,commission FROM cart_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
     if not o: return []
-    q = ("SELECT cr.user_id FROM couriers cr WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND (cr.region_id IN " + _H["cover_rev"] + " OR cr.region_id IN " + _H["cover"] + ")"
+    q = ("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND (cr.region_id IN " + _H["cover_rev"] + " OR cr.region_id IN " + _H["cover"] + ")"
          " AND NOT EXISTS(SELECT 1 FROM cart_offers f WHERE f.cart_order_id=? AND f.courier_id=cr.user_id AND f.status='rejected')")
     wf = _H.get("wallet_free")
     return [r[0] for r in c.execute(q, (o["customer_id"], o["region_id"], o["region_id"], oid)) if not wf or wf(c, r[0])[1] >= o["commission"]]

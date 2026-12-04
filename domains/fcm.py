@@ -11,7 +11,11 @@ import base64, json, os, re, sys, threading, time, urllib.error, urllib.parse, u
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 MAX_PER_USER = 5
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_:\-\.]{20,4096}$")
-TEXTS = {"order": "طلب توصيل جديد في منطقتك", "chat": "عندك رسالة جديدة", "medical": "عندك تحديث بخصوص طلبك الطبي", "product": "عندك طلب منتجات جديد من عميل", "shop": "عندك طلب جديد من عميل", "inquiry": "استفسار دواء جديد في منطقتك", "product_update": "عندك تحديث بخصوص طلب منتجاتك", "shop_update": "عندك تحديث بخصوص طلبك من المحل", "order_update": "عندك تحديث بخصوص طلب التوصيل", "market": "عندك تحديث بخصوص إعلانك في سوق لاقينو"}
+# نصوص الإشعارات لكل نوع. «order» نصّ المندوب فقط — أي نوع تاني لازم يكون له نصّه الخاص،
+# وممنوع أي نوع غير معروف يقع على نص المندوب (كان بيخلي العميل/المحل/الصيدلية يستلموا «طلب توصيل جديد في منطقتك»).
+TEXTS = {"order": "طلب توصيل جديد في منطقتك", "chat": "عندك رسالة جديدة", "medical": "عندك تحديث بخصوص طلبك الطبي", "product": "عندك طلب منتجات جديد من عميل", "shop": "عندك طلب جديد من عميل", "inquiry": "استفسار دواء جديد في منطقتك", "product_update": "عندك تحديث بخصوص طلب منتجاتك", "shop_update": "عندك تحديث بخصوص طلبك من المحل", "order_update": "عندك تحديث بخصوص طلب التوصيل", "market": "عندك تحديث بخصوص إعلانك في سوق لاقينو",
+         "cart_update": "عندك تحديث جديد في طلبك", "delivery": "عندك طلب توصيل جديد من عميل", "community": "عندك تحديث في الدايرة", "generic": "عندك تحديث جديد في لاقينو"}
+COURIER_ONLY = {"order"}  # النصوص دي للمناديب بس
 TITLE = "لاقينو"
 CHANNEL = "laqino_alerts"   # يجب أن تنشئه نسخة الأندرويد (native.js يفعل ذلك)
 
@@ -101,7 +105,9 @@ def _base():
 
 
 def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
-    kind = kind if kind in TEXTS else "order"
+    # النص من TEXTS؛ أي نوع غير معروف ياخد نص عام محايد — ممنوع يقع على نص المندوب.
+    # الـkind نفسه بيفضل زي ما هو في data عشان التطبيق يوجّه الإشعار لشاشته الصح.
+    txt = TEXTS[kind] if kind in TEXTS else TEXTS["generic"]
     data = {"kind": kind}
     if target in ("/", "/pharmacy.html", "/shop.html", "/shop.html#o", "/courier.html", "/market.html", "/market.html#/chats"):
         data["url"] = target
@@ -112,7 +118,7 @@ def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
         # عشان التطبيق يفتح شاشة التتبع/الروشتة الصح لنفس الطلب من أي مدخل.
         if oid_kind in ("cart", "delivery", "prescription"):
             data["oid_kind"] = oid_kind
-    return {"message": {"token": token, "notification": {"title": TITLE, "body": TEXTS[kind]}, "data": data,
+    return {"message": {"token": token, "notification": {"title": TITLE, "body": txt}, "data": data,
                         "android": {"priority": "HIGH", "ttl": "%ds" % max(30, min(int(ttl), 3600)), "collapse_key": kind,
                                     "notification": {"tag": kind, "channel_id": CHANNEL}}}}
 

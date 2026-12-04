@@ -84,7 +84,7 @@ ok("FCM v1 path with project id; HIGH priority; ttl 300s; collapse key/tag; chan
 blob = json.dumps(MSGS, ensure_ascii=False)
 ok("message is generic: fixed title/text per kind, no phone/name/ids", msg["notification"] == {"title": "لاقينو", "body": "طلب توصيل جديد في منطقتك"} and MSGS[1][1]["notification"]["body"] == "عندك رسالة جديدة" and msg["data"] == {"kind": "order"} and "0108888" not in blob and "u01" not in blob)
 ok("ttl clamped to [30, 3600]s", fcm.build_message("x" * 30, "order", 5)["message"]["android"]["ttl"] == "30s" and fcm.build_message("x" * 30, "order", 99999)["message"]["android"]["ttl"] == "3600s")
-ok("unknown kind falls back to the generic order text (no injection of arbitrary text)", fcm.build_message("x" * 30, "<b>evil</b>", 60)["message"]["notification"]["body"] == fcm.TEXTS["order"])
+ok("unknown kind falls back to a neutral text, never the courier text (no injection of arbitrary text)", fcm.build_message("x" * 30, "<b>evil</b>", 60)["message"]["notification"]["body"] == fcm.TEXTS["generic"] and fcm.TEXTS["generic"] != fcm.TEXTS["order"])
 # توكن ميت (UNREGISTERED) يُحذف
 call("POST", "/fcm/register", {"token": ("DEAD_").ljust(40, "d")}, cu); MSGS.clear()
 db = server.db(); n = fcm.send(db, [cuid], 60, "order"); db.close()

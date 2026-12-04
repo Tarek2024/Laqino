@@ -51,7 +51,8 @@ def main():
     bad = fcm.build_message("device-token", "shop", 120, "//attacker.example")["message"]
     check("external or malformed destinations are discarded", bad["data"] == {"kind": "shop"})
     unknown = fcm.build_message("device-token", "not-a-kind", 120)["message"]
-    check("unknown kinds safely fall back to order", unknown["data"] == {"kind": "order"})
+    check("unknown kinds get a neutral text, never the courier order text",
+          unknown["data"] == {"kind": "not-a-kind"} and unknown["notification"]["body"] == fcm.TEXTS["generic"] and unknown["notification"]["body"] != fcm.TEXTS["order"])
 
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
