@@ -8,7 +8,7 @@
 #   if notif.handle(self, c, u, method, path, q): return   # داخل route() بعد u = self.user(c)
 #
 # إزالة كاملة (للتراجع إن أردت قاعدة بلا أثر): python3 notif.py --uninstall laqino.db
-import sqlite3, sys, time
+import re, sqlite3, sys, time
 
 VERSION = 5
 KEEP_PER_USER = 200          # أقصى عدد إشعارات محفوظة لكل مستخدم
@@ -185,8 +185,15 @@ def handle(h, c, u, method, path, q):
         h.send(200, {"unread": r["unread"] or 0, "latest_id": r["latest"]}); return True
     if method == "GET" and path == "/api/notifications":
         _prune(c, uid); c.commit()
-        after = _int(q.get("after", [0])[0], 0, 0, 2 ** 62); lim = _int(q.get("limit", [30])[0], 30, 1, 100)
-        rows = [dict(r) for r in c.execute("SELECT id,kind,title,body,link,ref_type,ref_id,created_at,read_at FROM notifications WHERE user_id=? AND id>? ORDER BY id DESC LIMIT ?", (uid, after, lim))]
+        after = _int(q.get("after", [0])[0], 0, 0, 2 ** 62)      # استطلاع الجديد: id>after
+        before = _int(q.get("before", [0])[0], 0, 0, 2 ** 62)    # التقليب للقديم: id<before (0 = بلا مؤشر)
+        lim = _int(q.get("limit", [30])[0], 30, 1, 100)
+        sql = "SELECT id,kind,title,body,link,ref_type,ref_id,created_at,read_at FROM notifications WHERE user_id=? AND id>?"
+        args = [uid, after]
+        if before: sql += " AND id<?"; args.append(before)
+        sql += " ORDER BY id DESC LIMIT ?"; args.append(lim)
+        rows = [dict(r) for r in c.execute(sql, tuple(args))]
+        for r in rows: r["read"] = r["read_at"] is not None  # حالة القراءة جاهزة للتطبيق بلا تفسير read_at
         r = c.execute("SELECT COALESCE(MAX(id),0) latest,SUM(read_at IS NULL) unread FROM notifications WHERE user_id=?", (uid,)).fetchone()
         h.send(200, {"items": rows, "unread": r["unread"] or 0, "latest_id": r["latest"]}); return True
     if method == "POST" and path == "/api/notifications/read":
@@ -195,6 +202,13 @@ def handle(h, c, u, method, path, q):
         else:
             ids = [i for i in (d.get("ids") or []) if isinstance(i, int) and not isinstance(i, bool)][:200]
             n = c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL AND id IN (%s)" % ",".join("?" * len(ids)), (now, uid, *ids)).rowcount if ids else 0
+        c.commit(); h.send(200, {"ok": True, "marked": n}); return True
+    m = re.fullmatch(r"/api/notifications/(\d+)/read", path)   # تعليم إشعار واحد (نفس شرط الملكية)
+    if method == "POST" and m:
+        n = c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND id=? AND read_at IS NULL", (int(time.time()), uid, int(m[1]))).rowcount
+        c.commit(); h.send(200, {"ok": True, "marked": n}); return True
+    if method == "POST" and path == "/api/notifications/read-all":  # اختصار صريح لنفس {all:true}
+        n = c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL", (int(time.time()), uid)).rowcount
         c.commit(); h.send(200, {"ok": True, "marked": n}); return True
     h.send(404, {"error": "غير موجود"}); return True
 
