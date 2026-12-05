@@ -78,6 +78,8 @@ def install(c):
     autoseed(c)
     if "title_en" not in {r[1] for r in c.execute("PRAGMA table_info(product_offers)")}:
         c.execute("ALTER TABLE product_offers ADD COLUMN title_en TEXT")  # الاسم الإنجليزي الاختياري (إضافة فقط، بلا إعادة كتابة صفوف)
+    if "description_en" not in {r[1] for r in c.execute("PRAGMA table_info(product_offers)")}:
+        c.execute("ALTER TABLE product_offers ADD COLUMN description_en TEXT")  # الوصف الإنجليزي الاختياري (إضافة فقط)
     # إشعارات (triggers بنفس بادئة notif.py `ntf_` فتُحذف معها عند إزالة الإشعارات): للإدارة عند عرض جديد/معدَّل، وللصيدلية عند النشر/الرفض.
     for n, in c.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'ntf_prod_%'").fetchall(): c.execute("DROP TRIGGER IF EXISTS " + n)
     adm = lambda title: notif._ins("(users.id)", "admin.product", title, body="NEW.title", link="admin:products", ref_type="product", ref_id="NEW.id", frm="FROM users", where="WHERE users.role IN ('admin','staff')")
@@ -364,7 +366,7 @@ def handle(h, c, u, method, path, q):
         if method == "GET" and path == "/api/admin/products":
             st = q.get("status", ["pending"])[0]
             if st not in ("pending", "approved", "rejected"): return err(400, "حالة غير صالحة")
-            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,k.name_ar category,k.name_en category_en,p.name_ar pharmacy,p.name_en pharmacy_en,p.status pharmacy_status "
+            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.description,o.description_en,o.brand,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,k.name_ar category,k.name_en category_en,p.name_ar pharmacy,p.name_en pharmacy_en,p.status pharmacy_status "
                                                "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id WHERE o.status=? ORDER BY o.id LIMIT 200", (st,))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
@@ -384,6 +386,23 @@ def handle(h, c, u, method, path, q):
                           (st, reason or None, u["id"], int(time.time()), st, int(time.time()), int(m[1]))).rowcount
             if not n: return err(409, "الطلب غير موجود أو سبقت مراجعته")
             c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "product." + st, m[1], json.dumps(d, ensure_ascii=False), int(time.time())))
+            c.commit(); h.send(200, {"ok": True}); return True
+        m = re.fullmatch(r"/api/admin/products/(\d+)/en", path)
+        if method == "POST" and m:  # الحقول الإنجليزية للمنتج: أدمن فقط، بلا تغيير status (النص الإنجليزي ثانوي)، مع audit
+            d = h.body()
+            if "title_en" not in d and "description_en" not in d: return err(400, "لا يوجد ما يُحفظ")
+            sets, vals = [], []
+            if "title_en" in d:
+                t = re.sub(r"\s+", " ", str(d.get("title_en") or "")).strip()
+                if len(t) > 160: return err(400, "الاسم الإنجليزي: 160 حرفًا كحد أقصى")
+                sets.append("title_en=?"); vals.append(t or None)  # نص فاضي = مسح (NULL)
+            if "description_en" in d:
+                s = str(d.get("description_en") or "").strip()
+                if len(s) > 1000: return err(400, "الوصف الإنجليزي: 1000 حرف كحد أقصى")
+                sets.append("description_en=?"); vals.append(s or None)
+            if not c.execute("SELECT 1 FROM product_offers WHERE id=?", (int(m[1]),)).fetchone(): return err(404, "غير موجود")
+            c.execute("UPDATE product_offers SET " + ",".join(sets) + ",updated_at=? WHERE id=?", tuple(vals) + (int(time.time()), int(m[1])))
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "product.en_fields", m[1], json.dumps({k: d.get(k) for k in ("title_en", "description_en") if k in d}, ensure_ascii=False), int(time.time())))
             c.commit(); h.send(200, {"ok": True}); return True
         return err(404, "غير موجود")
 
