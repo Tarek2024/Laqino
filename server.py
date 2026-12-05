@@ -1481,6 +1481,14 @@ class H(BaseHTTPRequestHandler):
                     except (TypeError, ValueError): raise E(400, "قيمة غير صحيحة: " + name)
                     if v != v or v in (float("inf"), float("-inf")): raise E(400, "قيمة غير صحيحة: " + name)
                     return v
+                # التحقق من البارامترات يسبق فرع «بدون منطقة»: بارامتر غلط = 400 زي main، مش 200 بقايمة فاضية
+                for _pn in ("limit", "offset"):
+                    if q.get(_pn):
+                        if not str(q[_pn][0] or "").strip().isdigit(): raise E(400, "قيمة غير صحيحة: " + _pn)
+                if q.get("sort") and q["sort"][0] not in ("newest", "oldest", "price_asc", "price_desc"): raise E(400, "ترتيب غير مدعوم")
+                if q.get("min_price"): num("min_price")
+                if q.get("max_price"): num("max_price")
+                if q.get("condition") and q["condition"][0] not in ("new", "used"): raise E(400, "حالة المنتج: new أو used")
                 if q.get("category_id"):  # التصنيف الأب يشمل فروعه
                     ctes.append("s(id) AS (SELECT ? UNION SELECT k.id FROM categories k JOIN s ON k.parent_id=s.id)"); cargs.append(toint(q["category_id"][0])); sql_w.append("l.category_id IN (SELECT id FROM s)")
                 # فلترة المنطقة: region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب؛ وبلا أي منها بلا فلتر (scope=all)
