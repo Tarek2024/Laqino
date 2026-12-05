@@ -31,7 +31,8 @@ def bind(push, audit, region, count_sql, push_completed=None):
 def on_completed(c, oid, now=None):
     """يُستدعى في نفس معاملة اكتمال أي طلب توصيل (تأكيد العميل/المندوب/الصيدلية/الإدارة/التأكيد التلقائي):
     - إشعار «تم تسليم طلب التوصيل» للصيدلية صاحبة الطلب، مرة واحدة لكل طلب (ref_type='delivery_order'، link='pharmacy').
-    - الروشتة المرتبطة: 'forwarded' ← 'closed' (لا يمس 'pending' ولا 'closed' — قيد الجدول لا يسمح بحالة رابعة).
+    - الروشتة المرتبطة: 'forwarded' ← 'closed' فقط لما ميبقاش عليها أي أمر دليفري لايف آخر
+      (روشتة واحدة ممكن يكون عليها أمر من صيدليتين في نفس الوقت؛ إتمام واحد ما يقفلهاش والتاني لسه شغال).
     يرجع رقم مستخدم الصيدلية (أو None) عشان يُدفع لها بعد الـcommit. لا يرفع استثناء أبدًا."""
     try:
         now = now or int(time.time())
@@ -40,7 +41,9 @@ def on_completed(c, oid, now=None):
         if l:
             pid = int(l["provider_id"])
             if l["source_type"] == "prescription":
-                c.execute("UPDATE prescriptions SET status='closed' WHERE id=? AND status='forwarded'", (int(l["source_id"]),))
+                live = c.execute("SELECT COUNT(*) FROM medical_delivery_links ml JOIN delivery_orders o ON o.id=ml.order_id WHERE ml.source_type='prescription' AND ml.source_id=? AND ml.order_id!=? AND o.status NOT IN ('completed','cancelled')", (int(l["source_id"]), oid)).fetchone()[0]
+                if not live:  # مفيش أمر دليفري شغال تاني على نفس الروشتة
+                    c.execute("UPDATE prescriptions SET status='closed' WHERE id=? AND status='forwarded'", (int(l["source_id"]),))
         else:  # طلب منتجات مباشر من صيدلية (origin_type='product_order') أو طلب «اطلب دليفري» من الصيدلية نفسها (provider_pickup):
             r = c.execute("SELECT provider_id FROM product_orders WHERE order_id=?", (oid,)).fetchone()
             if r: pid = int(r["provider_id"])
@@ -52,7 +55,7 @@ def on_completed(c, oid, now=None):
             c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
                       (pid, "provider.delivery_completed", "تم تسليم طلب التوصيل", "طلب رقم %d" % oid, "provider", "delivery_order", oid, now))
         return pid
-    except sqlite3.Error:
+    except Exception:  # لا يُفشل عملية إتمام أبدًا مهما كانت حالة الاتصال
         return None
 
 
