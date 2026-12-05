@@ -82,8 +82,9 @@ jobs:
         run: |
           F=android/app/src/preview/google-services.json
           if [ ! -f "$F" ]; then
-            echo "::error::Missing $F in the repository (the preview Firebase client config is committed, not a secret)."
-            exit 1
+            # بطلب المالك: إعدادات Firebase التجريبية اتشالت من الريبو، فنسخة الـpreview بقت من غير إشعارات.
+            echo "::warning::$F مش موجود — نسخة الـpreview هتتبني من غير Firebase (الإشعارات مش هتشتغل فيها). البناء بيكمل عادي."
+            exit 0
           fi
           python3 -m json.tool "$F" >/dev/null
           grep -q '"com.tarekmarket.preview"' "$F" || {
