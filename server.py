@@ -3084,6 +3084,14 @@ class H(BaseHTTPRequestHandler):
                 rows, total = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
                                                since=(q.get("since", [None])[0]), until=(q.get("until", [None])[0]), limit=(q.get("limit", [50])[0]), offset=(q.get("offset", [0])[0]))
                 return self.send(200, {"items": rows, "total": total})
+            m = re.fullmatch(r"/api/admin/errors/(\d+)/status", path)
+            if method == "POST" and m:  # زر «تم/اتصلّح» في تبويب سجل الأخطاء: أدمن/ستاف، مع audit
+                self.need(u, "admin", "staff")
+                d = self.body(); _st = str(d.get("status") or "").strip()
+                if _st not in ("new", "seen", "fixed"): raise E(400, "حالة غير صالحة")
+                if not c.execute("UPDATE error_log SET status=? WHERE id=?", (_st, int(m[1]))).rowcount: raise E(404, "غير موجود")
+                audit(c, u["id"], "error_log.status", m[1], {"status": _st}); c.commit()
+                return self.send(200, {"ok": True, "id": int(m[1]), "status": _st})
             raise E(404, "غير موجود")
         except E as e: self.send(e.code, {"error": e.msg, "code": e.err_code})
         except Exception as e:

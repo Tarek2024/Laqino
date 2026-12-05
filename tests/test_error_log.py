@@ -34,4 +34,15 @@ c.close()
 st5,ls2=call('GET','/api/admin/errors?source=app',tok=tok); assert st5==200 and ls2['total']==1
 st6,_=call('GET','/api/admin/errors')
 assert st6==401, st6
+_id=ls['items'][0]['id']
+st7,r7=call('POST','/api/admin/errors/%d/status'%_id,{'status':'fixed'},tok=tok)
+assert st7==200 and r7['status']=='fixed', (st7,r7)
+st8,ls3=call('GET','/api/admin/errors?status=fixed',tok=tok)
+assert st8==200 and any(x['id']==_id for x in ls3['items']), ls3
+st9,_=call('POST','/api/admin/errors/%d/status'%_id,{'status':'nope'},tok=tok)
+assert st9==400, st9
+st10,_=call('POST','/api/admin/errors/999999/status',{'status':'seen'},tok=tok)
+assert st10==404, st10
+st11,_=call('POST','/api/admin/errors/%d/status'%_id,{'status':'seen'})
+assert st11==401, st11
 print('ALL ERROR LOG TESTS PASSED')
