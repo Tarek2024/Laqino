@@ -104,6 +104,11 @@ void main() {
         await t.pumpWidget(host(e.value()));
         await settle(t);
         notBlank(t, '${e.key}/$st');
+        if (st == 500) {
+          expect(find.textContaining('إعادة المحاولة').evaluate().length + find.textContaining('جرّب تاني').evaluate().length,
+              greaterThan(0),
+              reason: '${e.key}: رد 500 لازم يظهر خطأ صريح وزرار إعادة محاولة، مش قايمة فاضية');
+        }
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 1));
         live.currentRegion = null;
