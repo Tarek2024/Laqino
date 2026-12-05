@@ -59,7 +59,7 @@ const DB = {
   activity: [
     { actor: 'المدير', action: 'اعتمد مندوب', target: 'أحمد محمد', detail: 'منطقة مركز الرياض', at: 'اليوم 11:20 ص' },
     { actor: 'المدير', action: 'رفض إعلان', target: 'هوندا سيفيك 2010', detail: 'السبب: صور غير واضحة', at: 'اليوم 10:40 ص' },
-    { actor: 'موظف الإدارة', action: 'فعّل منطقة', target: 'قرية أبو مصطفى', detail: 'أصبحت مفتوحة للدليفري', at: 'اليوم 09:15 ص' },
+    { actor: 'موظف الإدارة', action: 'فعّل منطقة', target: 'قرية تجريبية أ', detail: 'أصبحت مفتوحة للدليفري', at: 'اليوم 09:15 ص' },
     { actor: 'المدير', action: 'وافق على شحن', target: 'مصطفى علي — 300 ج', detail: 'مرجع التحويل 9910-12', at: 'أمس 8:30 م' },
     { actor: 'المدير', action: 'نشر إعلان رئيسية', target: 'خصم 50% — بيتزا الأمير', detail: 'حتى نهاية الأسبوع', at: 'أمس 6:05 م' },
     { actor: 'موظف الإدارة', action: 'أوقف صيدلية', target: 'صيدلية الحياة', detail: 'السبب: شكوى عميل — قيد المراجعة', at: 'أمس 4:50 م' },
@@ -72,7 +72,7 @@ const DB = {
     { actor: 'المدير', action: 'رفع عقوبة', target: '«جارة 88»', detail: 'الاستئناف اتقبل — إنذار', at: 'أمس 5:30 م' },
     { actor: 'موظف الإدارة', action: 'أضاف حملة رئيسية', target: 'عروض الصيدليات على روشتتك', detail: 'حتى نهاية الشهر', at: 'أمس 3:20 م' },
     { actor: 'المدير', action: 'عدّل عمولة الدليفري', target: 'عمولة لاقينو', detail: 'من 5% إلى 5% — بدون تغيير', at: 'أمس 1:00 م' },
-    { actor: 'موظف الإدارة', action: 'قفل منطقة', target: 'قرية الحصفة', detail: 'مقفولة — مفيش طلبات جديدة', at: 'أمس 11:50 ص' },
+    { actor: 'موظف الإدارة', action: 'قفل منطقة', target: 'قرية تجريبية ب', detail: 'مقفولة — مفيش طلبات جديدة', at: 'أمس 11:50 ص' },
     { actor: 'المدير', action: 'اعتمد صيدلية', target: 'صيدلية الحياة', detail: 'منطقة دسوق — مشاركة في التوزيع', at: 'أول أمس 9:10 م' }
   ],
   totals: { users: 1248, couriers: 86, pharmacies: 42, listings: 312, orders24: 57 },
@@ -100,13 +100,13 @@ const DB = {
     verification: [
       { id: 'cv1', member: '«جدع 482»', name: 'محمود س.', region: 'مركز الرياض', time: 'اليوم 09:00 ص', docs: [{ label: 'بطاقة — الوجه' }, { label: 'بطاقة — الظهر' }, { label: 'سيلفي' }] },
       { id: 'cv2', member: '«جدعة 233»', name: 'أم مريم', region: 'مركز الرياض', time: 'أمس 6:40 م', docs: [{ label: 'بطاقة — الوجه' }, { label: 'بطاقة — الظهر' }, { label: 'سيلفي' }] },
-      { id: 'cv3', member: '«جار 90»', name: 'علي ح.', region: 'قرية أبو مصطفى', time: 'أمس 4:15 م', docs: [{ label: 'بطاقة — الوجه' }, { label: 'بطاقة — الظهر' }] }
+      { id: 'cv3', member: '«جار 90»', name: 'علي ح.', region: 'قرية تجريبية أ', time: 'أمس 4:15 م', docs: [{ label: 'بطاقة — الوجه' }, { label: 'بطاقة — الظهر' }] }
     ],
     invites: { codeLen: 8, expiryDays: 7, maxPerMember: 5, dailyLimit: 1, maxValue: 500 },
     regions: [
       { id: 'rg1', name: 'مركز الرياض', status: 'open' },
-      { id: 'rg2', name: 'قرية أبو مصطفى', status: 'open' },
-      { id: 'rg3', name: 'قرية الحصفة', status: 'closed' },
+      { id: 'rg2', name: 'قرية تجريبية أ', status: 'open' },
+      { id: 'rg3', name: 'قرية تجريبية ب', status: 'closed' },
       { id: 'rg4', name: 'دسوق', status: 'open' }
     ]
   },
@@ -127,7 +127,7 @@ const DB = {
     },
     commission: { type: 'percent', value: 5 },
     fees: [
-      { region: 'مركز الرياض', fee: 10 }, { region: 'دسوق', fee: 15 }, { region: 'قرية أبو مصطفى', fee: 12 }
+      { region: 'مركز الرياض', fee: 10 }, { region: 'دسوق', fee: 15 }, { region: 'قرية تجريبية أ', fee: 12 }
     ],
     fcm: { configured: true, devices: 128 },
     limits: { autoConfirm: 24, stockFresh: 24, offerTimeout: 60, searchTimeout: 120, heartbeat: 90, maxPendingTopups: 3 },
@@ -143,7 +143,7 @@ const DB = {
     { id: 'o4823', num: '#4823', shop: 'صيدلية النور', kind: 'روشتة', customer: 'عميل 117', courier: 'أحمد محمد', region: 'مركز الرياض', status: 'ready', fare: 15, total: 120, time: 'اليوم 10:20 ص',
       items: [['روشتة #1042', 120]],
       steps: [['جديد', 'اليوم 09:50 ص'], ['مقبول', 'اليوم 10:00 ص'], ['تم التجهيز', 'اليوم 10:20 ص']] },
-    { id: 'o4824', num: '#4824', shop: 'كبابجي الرياض', kind: 'مطعم', customer: 'عميل 305', courier: '', region: 'قرية أبو مصطفى', status: 'new', fare: 0, total: 175, time: 'اليوم 09:30 ص',
+    { id: 'o4824', num: '#4824', shop: 'كبابجي الرياض', kind: 'مطعم', customer: 'عميل 305', courier: '', region: 'قرية تجريبية أ', status: 'new', fare: 0, total: 175, time: 'اليوم 09:30 ص',
       items: [['كباب مشكل', 175]],
       steps: [['جديد', 'اليوم 09:30 ص']] },
     { id: 'o4825', num: '#4825', shop: 'شاورما زمان', kind: 'مطعم', customer: 'عميلة 90', courier: 'أحمد محمد', region: 'مركز الرياض', status: 'rejected', fare: 20, total: 95, time: 'أمس 8:40 م',
@@ -242,8 +242,8 @@ const DB = {
   regionTree: [
     { id: 'r1', name: 'كفر الشيخ', level: 'محافظة', status: 'open', lat: 31.11, lng: 30.94, children: [
       { id: 'r2', name: 'مركز الرياض', level: 'مركز', status: 'open', lat: 31.10, lng: 30.95, children: [
-        { id: 'r3', name: 'قرية أبو مصطفى', level: 'قرية', status: 'open', lat: 31.12, lng: 30.96, children: [] },
-        { id: 'r4', name: 'قرية الحصفة', level: 'قرية', status: 'closed', lat: 31.08, lng: 30.93, children: [] }
+        { id: 'r3', name: 'قرية تجريبية أ', level: 'قرية', status: 'open', lat: 31.12, lng: 30.96, children: [] },
+        { id: 'r4', name: 'قرية تجريبية ب', level: 'قرية', status: 'closed', lat: 31.08, lng: 30.93, children: [] }
       ]},
       { id: 'r5', name: 'دسوق', level: 'مركز', status: 'open', lat: 31.13, lng: 30.65, children: [] }
     ]}
