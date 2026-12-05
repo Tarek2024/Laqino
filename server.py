@@ -2604,6 +2604,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/admin/orders":
                 self.need(u, "admin", "staff"); st = q.get("status", [None])[0]
+                if st in (None, "", "all"): st = None  # "all" = بلا فلتر (كانت بتتقارن كحالة حرفية فترجع فاضية)
                 return self.send(200, [dict(r) for r in c.execute("SELECT o.id,o.status,o.fee,o.commission,o.comm_type,o.comm_value,o.origin_type,o.pickup_text,o.dropoff_text,o.created_at,cu.name customer,co.name courier,(SELECT detail FROM audit_log WHERE action='order.dispute' AND target=CAST(o.id AS TEXT) ORDER BY id DESC LIMIT 1) dispute FROM delivery_orders o JOIN users cu ON cu.id=o.customer_id LEFT JOIN users co ON co.id=o.courier_id WHERE (?1 IS NULL OR o.status=?1) ORDER BY o.id DESC LIMIT 100", (st,))])
             if method == "POST" and path == "/api/admin/users/activate":
                 self.need(u, "admin")
@@ -2763,6 +2764,10 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin")
                 if method == "GET":
                     settings = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('rx_claim_mode','rx_routing_mode','rx_direct_provider_id','rx_claim_timeout_minutes','rx_total_timeout_minutes','rx_distribution_regions')")}
+                    # تطبيع قيم قديمة/نصية: "auto" = "automatic"، والمعرّف الفاضي أو 0 = null (كان بيوصل للواجهة كنص "")
+                    if str(settings.get('rx_routing_mode') or '').strip() == 'auto': settings['rx_routing_mode'] = 'automatic'
+                    _dp = str(settings.get('rx_direct_provider_id') or '').strip()
+                    settings['rx_direct_provider_id'] = int(_dp) if _dp.isdigit() and int(_dp) > 0 else None
                     regions = [dict(r) for r in c.execute("SELECT id,name_ar,parent_id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY name_ar")]
                     pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,p.is_open,rg.name_ar region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
                     try: selected_regions = json.loads(settings.get('rx_distribution_regions','[]'))
