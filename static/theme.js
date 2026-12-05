@@ -10,7 +10,7 @@
   var linked = false;
   function links(sync) {
     if (linked) return; linked = true;
-    var hrefs = ['/dark-base.css?v=1', '/dark/' + page + '.css?v=1', '/dark-extra.css?v=1'];
+    var hrefs = ['/dark-base.css?v=2', '/dark/' + page + '.css?v=2', '/dark-extra.css?v=2'];  /* v=2: كسر كاش ملفات الوضع الداكن (تعديل ألوان الكروت وقوايم لوحة المنطقة) */
     if (sync && document.readyState === 'loading') { hrefs.forEach(function (h) { document.write('<link rel="stylesheet" href="' + h + '" data-lq-dark>'); }); return; }
     hrefs.forEach(function (h) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = h; l.setAttribute('data-lq-dark', ''); (document.head || root).appendChild(l); });
   }
