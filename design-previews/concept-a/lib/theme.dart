@@ -114,14 +114,16 @@ TextStyle t(double size,
         {FontWeight weight = FontWeight.w400,
         Color? color,
         double? height,
-        TextDecoration? decoration}) =>
+        TextDecoration? decoration,
+        Color? decorationColor}) =>
     TextStyle(
         fontFamily: 'Cairo',
         fontSize: size,
         fontWeight: weight,
         color: color ?? AppColors.ink,
         height: height,
-        decoration: decoration);
+        decoration: decoration,
+        decorationColor: decorationColor);
 
 TextStyle get titleXl => t(22, weight: FontWeight.w800, color: AppColors.heading);
 TextStyle get titleLg => t(18, weight: FontWeight.w800, color: AppColors.heading);
@@ -704,22 +706,29 @@ class LaqinoLogoMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final img = ClipOval(
-      child: Image.asset('assets/logo-mark.jpg',
-          width: size, height: size, fit: BoxFit.cover),
-    );
-    // العلامة نفسها كحلي على كحلي في الوضع الداكن (~1.05:1): بنحطها على دايرة
-    // فاتحة بنفس المقاس، فالمقاس والتخطيط مايتغيّروش والتباين يبقى مقروء.
-    if (!AppColors.isDark) return img;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white,
-        border: Border.all(color: AppColors.line),
-      ),
-      child: img,
+    // الشعار بيعتمد على الوضع (فاتح/غامق): بنعيد بناه مع تغيير الإعدادات،
+    // وإلا الصفحة المفتوحة تفضل شايفة لون الوضع القديم بعد قلب الثيم.
+    return AnimatedBuilder(
+      animation: AppSettings.instance,
+      builder: (context, _) {
+        final img = ClipOval(
+          child: Image.asset('assets/logo-mark.jpg',
+              width: size, height: size, fit: BoxFit.cover),
+        );
+        // العلامة نفسها كحلي على كحلي في الوضع الداكن (~1.05:1): بنحطها على دايرة
+        // فاتحة بنفس المقاس، فالمقاس والتخطيط مايتغيّروش والتباين يبقى مقروء.
+        if (!AppColors.isDark) return img;
+        return Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.white,
+            border: Border.all(color: AppColors.line),
+          ),
+          child: img,
+        );
+      },
     );
   }
 }
@@ -730,22 +739,27 @@ class LaqinoWordmark extends StatelessWidget {
   final Color? navyColor;
   const LaqinoWordmark({super.key, this.size = 32, this.navyColor});
 
-  /// لون الحروف: نيفي في الوضع الفاتح، و«heading» الفاتح في الوضع الغامق
-  /// عشان العلامة تفضل مقروءة على خلفية نيفي غامقة.
-  Color get _ink => navyColor ?? (AppColors.isDark ? AppColors.heading : AppColors.navy);
-
   @override
   Widget build(BuildContext context) {
-    return RichText(
-      text: TextSpan(
-        style: t(size, weight: FontWeight.w900, color: _ink),
-        children: [
-          const TextSpan(text: 'لا'),
-          TextSpan(text: 'ق', style: t(size,
-              weight: FontWeight.w900, color: AppColors.orange)),
-          const TextSpan(text: 'ينو'),
-        ],
-      ),
+    // زي LaqinoLogoMark: لون الحروف بيتبع الوضع، فلازم يتعيد بناه مع تغييره.
+    return AnimatedBuilder(
+      animation: AppSettings.instance,
+      builder: (context, _) {
+        final ink = navyColor ??
+            (AppColors.isDark ? AppColors.heading : AppColors.navy);
+        return RichText(
+          text: TextSpan(
+            style: t(size, weight: FontWeight.w900, color: ink),
+            children: [
+              const TextSpan(text: 'لا'),
+              TextSpan(
+                  text: 'ق',
+                  style: t(size, weight: FontWeight.w900, color: AppColors.orange)),
+              const TextSpan(text: 'ينو'),
+            ],
+          ),
+        );
+      },
     );
   }
 }
