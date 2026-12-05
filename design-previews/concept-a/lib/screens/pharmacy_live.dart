@@ -8,6 +8,7 @@ import '../theme.dart';
 import 'my_delivery_orders.dart';
 import '../net_image.dart';
 import '../out_of_region.dart';
+import 'product_details_page.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
 String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
@@ -70,37 +71,160 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         return s + (price * e.value).round();
       });
 
-  /// صورة المنتج في القايمة: أول صورة من `images`، وأيقونة بديلة لما مفيش.
-  Widget _itemThumb(Map x) {
+  /// غلاف كارت المنتج: أول صورة من `images` بتملا الكارت، وأيقونة بديلة لما مفيش.
+  Widget _cover(Map x) {
     final id = (x['id'] as num?)?.toInt() ?? 0;
     final imgs = (x['images'] as List?) ?? const [];
     final fileId = imgs.isEmpty ? null : (imgs.first as num?)?.toInt();
     final fallback = Container(
       key: Key('ph_item_thumb_empty_$id'),
-      width: 52,
-      height: 52,
-      decoration: BoxDecoration(color: AppColors.greenSoft, borderRadius: BorderRadius.circular(11)),
-      child: Icon(Icons.medication_outlined, color: AppColors.green, size: 22),
+      color: AppColors.greenSoft,
+      alignment: Alignment.center,
+      child: Icon(Icons.medication_outlined, color: AppColors.green, size: 44),
     );
     if (id <= 0 || fileId == null) return fallback;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(11),
-      child: Image(
-        image:
-            netImage(live.client.productImageUrl(id, fileId), cacheWidth: 208),
-        key: Key('ph_item_thumb_$id'),
-        width: 52,
-        height: 52,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => Container(
-          key: Key('ph_item_thumb_fallback_$id'),
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(color: AppColors.greenSoft, borderRadius: BorderRadius.circular(11)),
-          child: Icon(Icons.medication_outlined, color: AppColors.green, size: 22),
+    return Image(
+      image: netImage(live.client.productImageUrl(id, fileId), cacheWidth: 640),
+      key: Key('ph_item_thumb_$id'),
+      width: double.infinity,
+      height: double.infinity,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(
+        key: Key('ph_item_thumb_fallback_$id'),
+        color: AppColors.greenSoft,
+        alignment: Alignment.center,
+        child: Icon(Icons.medication_outlined, color: AppColors.green, size: 44),
+      ),
+    );
+  }
+
+  /// كارت منتج في الشبكة: صورة كبيرة فوق، وبعدها الاسم والماركة والسعر،
+  /// وعدّاد الكمية على نفس سطر السعر. الضغط على الكارت يفتح صفحة المنتج.
+  Widget _productCard(Map x, double w) {
+    final id = (x['id'] as num?)?.toInt() ?? 0;
+    final qty = _qty[id] ?? 0;
+    final brand = '${x['brand'] ?? ''}'.trim();
+    return SizedBox(
+      width: w,
+      height: 268,
+      child: AppCard(
+        key: Key('ph_card_$id'),
+        padding: EdgeInsets.zero,
+        onTap: () => _openDetails(x),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                child: _cover(x),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(entityTitle(x),
+                      style: titleSm,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                  if (brand.isNotEmpty)
+                    Text(brand,
+                        style: caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: priceText(((x['price'] as num?) ?? 0).round(),
+                            size: 15, color: AppColors.orange),
+                      ),
+                      _qtyStepper(id, qty),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  /// عدّاد الكمية جوه الكارت: «+» لو الكمية صفر، و«- عدد +» لو اتضاف.
+  Widget _qtyStepper(int id, int qty) {
+    if (qty <= 0) {
+      return Material(
+        color: AppColors.orange,
+        shape: const CircleBorder(),
+        child: InkWell(
+          key: Key('ph_qty_add_$id'),
+          customBorder: const CircleBorder(),
+          onTap: () => setState(() => _qty[id] = 1),
+          child: const SizedBox(
+            width: 30,
+            height: 30,
+            child: Icon(Icons.add_outlined, size: 18, color: Colors.white),
+          ),
+        ),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _stepBtn(Key('ph_qty_rm_$id'), Icons.remove, () {
+          setState(() {
+            final v = (_qty[id] ?? 0) - 1;
+            v <= 0 ? _qty.remove(id) : _qty[id] = v;
+          });
+        }),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text('$qty',
+              key: Key('ph_qty_$id'), style: t(13, weight: FontWeight.w800)),
+        ),
+        _stepBtn(Key('ph_qty_add_$id'), Icons.add,
+            () => setState(() => _qty[id] = (_qty[id] ?? 0) + 1)),
+      ],
+    );
+  }
+
+  Widget _stepBtn(Key key, IconData icon, VoidCallback onTap) => Material(
+        color: AppColors.card,
+        shape: CircleBorder(side: BorderSide(color: AppColors.line)),
+        child: InkWell(
+          key: key,
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(icon, size: 16, color: AppColors.orange),
+          ),
+        ),
+      );
+
+  /// فتح صفحة تفاصيل المنتج، والكمية اللي ترجع منها بتتحط في الطلب.
+  Future<void> _openDetails(Map x) async {
+    final id = (x['id'] as num?)?.toInt() ?? 0;
+    final q = await Navigator.of(context).push<int>(MaterialPageRoute(
+        builder: (_) => ProductDetailsPage(
+              product: x,
+              pharmacyId: widget.pharmacyId,
+              pharmacyName: entityName(_ph).isEmpty ? widget.name : entityName(_ph),
+              pharmacyAddress: '${_ph?['address'] ?? ''}',
+              initialQty: _qty[id] ?? 0,
+            )));
+    if (q == null || !mounted) return;
+    setState(() {
+      if (q <= 0) {
+        _qty.remove(id);
+      } else {
+        _qty[id] = q;
+      }
+    });
   }
 
   Future<void> _order() async {
@@ -251,42 +375,19 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                       if (items.isEmpty)
                         AppCard(child: Text('مفيش منتجات منشورة للصيدلية دي دلوقتي', style: caption))
                       else
-                        for (final x in items) ...[
-                          AppCard(
-                            child: Row(children: [
-                              // صورة المنتج: نفس سكيمة medical_products_live
-                              // (images -> productImageUrl(offerId, fileId)).
-                              _itemThumb(x),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text(entityTitle(x), style: bodyBold),
-                                  if ('${x['brand'] ?? ''}'.isNotEmpty) Text('${x['brand']}', style: caption),
-                                  priceText(((x['price'] as num?) ?? 0).round(), size: 15, color: AppColors.orange),
-                                ]),
-                              ),
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                                IconButton(
-                                  icon: const Icon(Icons.remove_circle_outline, color: AppColors.orange),
-                                  onPressed: () => setState(() {
-                                    final id = (x['id'] as num).toInt();
-                                    final v = (_qty[id] ?? 0) - 1;
-                                    v <= 0 ? _qty.remove(id) : _qty[id] = v;
-                                  }),
-                                ),
-                                Text('${_qty[(x['id'] as num).toInt()] ?? 0}', style: t(14, weight: FontWeight.w800)),
-                                IconButton(
-                                  icon: const Icon(Icons.add_circle_outline, color: AppColors.orange),
-                                  onPressed: () => setState(() {
-                                    final id = (x['id'] as num).toInt();
-                                    _qty[id] = (_qty[id] ?? 0) + 1;
-                                  }),
-                                ),
-                              ]),
-                            ]),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
+                        // شبكة مربعات كبيرة: اتنين جنب بعض بنفس أسلوب كروت السوق،
+                        // والمنتج بيبان واضح في الصورة، والكمية على الكارت.
+                        LayoutBuilder(builder: (ctx, cs) {
+                          final w = (cs.maxWidth - 10) / 2;
+                          return Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: [
+                              for (final x in items.whereType<Map>())
+                                _productCard(x, w),
+                            ],
+                          );
+                        }),
                     ]),
         ),
         if (_qty.isNotEmpty)
