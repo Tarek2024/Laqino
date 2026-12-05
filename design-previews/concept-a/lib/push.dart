@@ -114,8 +114,8 @@ class Push {
         push(const CircleHomePage());
       case 'shop_update':
       case 'product_update':
-        // تحديث طلب منتجات/محل → طلباتي
-        push(const MyDeliveryOrdersPage());
+        // تحديث طلب منتجات/محل → طلباتي على الطلب نفسه لما الرقم موجود.
+        push(MyDeliveryOrdersPage(focusOrderId: (oid != null && oid > 0) ? oid : null));
       case 'product':
         // طلب منتجات جديد → الصيدلية تقبله من لوحتها (تاب المنتجات)
         push(const PharmacyDashboardScreen());

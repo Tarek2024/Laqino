@@ -338,9 +338,13 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         _focusLit = true;
       });
     }
-    // سيب فريم عشان الكارت يترسم قبل ما نسأل عن مكانه.
-    await Future<void>.delayed(const Duration(milliseconds: 60));
-    final ctx = _focusKey.currentContext;
+    // سيب فرصة للفريم اللي فيه الكارت إنه يترسم قبل ما نسأل عن مكانه.
+    BuildContext? ctx = _focusKey.currentContext;
+    for (var i = 0; i < 6 && ctx == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+      ctx = _focusKey.currentContext;
+    }
     if (ctx != null && ctx.mounted) {
       await Scrollable.ensureVisible(ctx,
           duration: const Duration(milliseconds: 300), alignment: 0.2);

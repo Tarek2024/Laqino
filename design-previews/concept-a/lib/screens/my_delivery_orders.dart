@@ -10,7 +10,9 @@ import 'live_screens.dart' show LiveTrackingPage, orderStatusLabel;
 /// طلباتي — قائمة طلبات الدليفري بتاعة العميل (نشطة وسابقة).
 /// الطلب النشط يفضل ظاهر هنا ويوصّل لصفحة التتبع في أي وقت.
 class MyDeliveryOrdersPage extends StatefulWidget {
-  const MyDeliveryOrdersPage({super.key});
+  const MyDeliveryOrdersPage({super.key, this.focusOrderId});
+  /// الطلب اللي الشاشة اتفتحت عليه من إشعار: بننزل عليه ونبرزه.
+  final int? focusOrderId;
   @override
   State<MyDeliveryOrdersPage> createState() => _MyDeliveryOrdersPageState();
 }
@@ -23,6 +25,9 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
   String? _err;
   bool _loading = true;
   Timer? _timer;
+  final GlobalKey _focusKey = GlobalKey();
+  bool _focusLit = false;
+  bool _focusChased = false;
 
   static const _active = {
     'searching',
@@ -68,6 +73,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
           _loading = false;
           _err = null;
         });
+        _ensureFocus();
       }
     } catch (e) {
       // التحديث الصامت ما يمسحش القايمة المعروضة ولا يطلع خطأ كل مرة.
@@ -133,23 +139,82 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
               if (_cartOrders.isNotEmpty) ...[
                 const SectionHeader(title: 'طلبات السلة'),
                 const SizedBox(height: 8),
-                for (final o in _cartOrders) _cartCard(o),
+                for (final o in _cartOrders) _focusWrapId(o.id, _cartCard(o)),
                 const SizedBox(height: 16),
               ],
               if (active.isNotEmpty) ...[
                 const SectionHeader(title: 'طلب جاري'),
                 const SizedBox(height: 8),
-                for (final o in active) _orderCard(o, isActive: true),
+                for (final o in active)
+                  _focusWrapId((o['id'] as num?)?.toInt() ?? 0, _orderCard(o, isActive: true)),
                 const SizedBox(height: 16),
               ],
               if (past.isNotEmpty) ...[
                 const SectionHeader(title: 'طلبات سابقة'),
                 const SizedBox(height: 8),
-                for (final o in past) _orderCard(o),
+                for (final o in past)
+                  _focusWrapId((o['id'] as num?)?.toInt() ?? 0, _orderCard(o)),
               ],
             ]),
           ),
         ]),
+      ),
+    );
+  }
+
+  /// لو الطلب المستهدف مش في أول رد، بنعيد القراءة 4 مرات بفاصل ثانية.
+  Future<void> _ensureFocus() async {
+    final id = widget.focusOrderId;
+    if (id == null || id <= 0 || _focusChased) return;
+    _focusChased = true;
+    for (var i = 0; i < 4; i++) {
+      final known = _orders.any((o) => (o['id'] as num?)?.toInt() == id) ||
+          _cartOrders.any((o) => o.id == id);
+      if (known) {
+        _revealFocus();
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+      await _load(silent: true);
+    }
+  }
+
+  /// نزول على كارت الطلب المستهدف وإبرازه مؤقتًا.
+  Future<void> _revealFocus() async {
+    final id = widget.focusOrderId;
+    if (id == null || id <= 0) return;
+    final known = _orders.any((o) => (o['id'] as num?)?.toInt() == id) ||
+        _cartOrders.any((o) => o.id == id);
+    if (!known || !mounted) return;
+    setState(() => _focusLit = true);
+    // سيب فرصة للفريم اللي فيه الكارت إنه يترسم قبل ما نسأل عن مكانه.
+    BuildContext? ctx = _focusKey.currentContext;
+    for (var i = 0; i < 6 && ctx == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+      ctx = _focusKey.currentContext;
+    }
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 300), alignment: 0.2);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    if (mounted) setState(() => _focusLit = false);
+  }
+
+  Widget _focusWrapId(int id, Widget child) {
+    if (widget.focusOrderId != id) return child;
+    return KeyedSubtree(
+      key: _focusKey,
+      child: Container(
+        key: const Key('orders_focus_card'),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+              color: _focusLit ? AppColors.orange : Colors.transparent, width: 2),
+        ),
+        child: child,
       ),
     );
   }
