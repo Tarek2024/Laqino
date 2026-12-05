@@ -254,19 +254,6 @@ def region_path_objects(c, rid):
     out.reverse()
     return out
     return list(reversed(out))
-# مناطق مركز الرياض الثابتة (المرحلة 25): (slug, الاسم، الأجرة الافتراضية، الحد الأدنى، الحد الأقصى). الإدارة تعدّل الأسعار والحدود من لوحة التحكم.
-RIYAD_ZONES = (("fargh-kobra-koum", "فرج الكبرى / الكوم", 15, 10, 20), ("mothalath-bariya", "المثلث / البرية (عزبة البط)", 25, 20, 30),
-               ("hasafa-thabet", "الحصفة / الثابت", 35, 30, 45), ("abu-mostafa", "أبو مصطفى", 40, 30, 50), ("manshaat-salama", "منشأة سلامة", 45, 35, 55),
-               ("dabaa-raseef", "الضبعة / الرصيف", 50, 40, 65), ("wazaria", "الوزارية", 60, 50, 75), ("aqoula", "العاقولة", 90, 70, 115),
-               ("baqloula-omran", "بقلولة / العمران", 100, 80, 125), ("majd-55", "المجد 55", 120, 95, 150))
-def seed_riyad_zones(c):
-    """يزرع المناطق العشر تحت مركز الرياض مرة واحدة: لا يكرّر منطقة موجودة (بالاسم أو الـslug) ولا يكتب فوق أي أجرة/حد عدّلته الإدارة ولا يعيد تفعيل منطقة عطّلتها."""
-    mk = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad'").fetchone()
-    if not mk: return
-    for i, (slug, name, fee, lo, hi) in enumerate(RIYAD_ZONES):
-        r = c.execute("SELECT id FROM regions WHERE slug=? OR (parent_id=? AND name_ar=?)", ("eg-kfs-riyad-" + slug, mk[0], name)).fetchone()
-        rid = r[0] if r else c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,sort) VALUES(?,'zone',?,?,1,?)", (mk[0], "eg-kfs-riyad-" + slug, name, i + 1)).lastrowid
-        c.execute("INSERT OR IGNORE INTO region_fees(region_id,fee,min_fee,max_fee) VALUES(?,?,?,?)", (rid, fee, lo, hi))
 # مراكز محافظة كفر الشيخ (10 مراكز بحسب التقسيم الإداري). الإحداثيات = مدينة عاصمة المركز (تقريبية، للتحديد التلقائي بالـGPS وتُعدَّل من لوحة الإدارة).
 # مركز الرياض يُزرع في init بإحداثياته الخاصة. المراكز التسعة الباقية: (slug، الاسم، lat، lng).
 KFS_MARKAZ = (("kafr-el-sheikh", "مركز كفر الشيخ", 31.11167, 30.94583), ("desouk", "مركز دسوق", 31.14222, 30.64500), ("fuwa", "مركز فوه", 31.20365, 30.54908),
@@ -463,7 +450,7 @@ def init(admin_phone=None, admin_pw=None):
         c.execute("INSERT INTO regions(id,parent_id,level,slug,name_ar,is_active) VALUES(3,2,'markaz','eg-kfs-riyad','مركز الرياض',1)")
     # إحداثيات مركز الرياض (كفر الشيخ) للتحديد التلقائي بالـGPS؛ تُملأ فقط لو فارغة (لا تكتب فوق تعديل الإدارة)
     c.execute("UPDATE regions SET lat=31.314810,lng=30.928087 WHERE slug='eg-kfs-riyad' AND lat IS NULL AND lng IS NULL")
-    seed_riyad_zones(c); seed_kfs_markaz(c)
+    seed_kfs_markaz(c)
     c.commit()
     if not c.execute("SELECT 1 FROM categories").fetchone():
         # section roots only; hidden until the admin activates them

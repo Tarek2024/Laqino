@@ -9,6 +9,7 @@ except Exception:
     print("SKIP (playwright not installed)"); sys.exit(0)
 _T = tempfile.mkdtemp(prefix="lqcp-"); os.environ["LAQINO_DB"] = _T + "/t.db"; os.environ["LAQINO_UPLOADS"] = _T + "/up"; os.makedirs(_T + "/up"); os.environ["LAQINO_WA_VERIFY"] = "0"
 import server
+from testutil import seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
@@ -22,6 +23,7 @@ def sql(q, *a):
 def user(ph, nm=None):
     call("POST", "/register", {"phone": ph, "name": nm or "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z2 = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}["المجد 55"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 30}, at); call("POST", "/admin/region-fees", {"region_id": Z2, "fee": 25}, at)
 call("POST", "/admin/shops-settings", {"enabled": True}, at); call("POST", "/admin/shop-delivery", {"enabled": True}, at)

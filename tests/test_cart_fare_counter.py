@@ -4,7 +4,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8997; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -19,6 +19,7 @@ def sql(q, *a):
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}; Z2 = Z["المجد 55"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 30}, at); call("POST", "/admin/region-fees", {"region_id": Z2, "fee": 25}, at); call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
 cust, cid = user("01091000003"); c1, u1 = user("01091000005"); c2, u2 = user("01091000006")

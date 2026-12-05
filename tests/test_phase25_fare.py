@@ -3,7 +3,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 server.init("01000000000", "AdminPass123")  # التشغيل المتكرر لا يكرّر المناطق ولا يكتب فوق الأسعار
@@ -22,6 +22,7 @@ at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"}
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
 
 # ---- المناطق والأسعار الافتراضية
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}
 EXPECT = {"فرج الكبرى / الكوم": 15, "المثلث / البرية (عزبة البط)": 25, "الحصفة / الثابت": 35, "أبو مصطفى": 40, "منشأة سلامة": 45, "الضبعة / الرصيف": 50, "الوزارية": 60, "العاقولة": 90, "بقلولة / العمران": 100, "المجد 55": 120}
 ok("10 zones seeded under Riyad", set(Z) == set(EXPECT) and sql("SELECT COUNT(*) FROM regions WHERE parent_id=3")[0][0] == 10)

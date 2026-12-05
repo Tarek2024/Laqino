@@ -4,6 +4,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import json, os, tempfile, threading, time, urllib.error, urllib.request
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
+from testutil import seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -33,6 +34,7 @@ def sql(q, *a):
 
 
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 zones = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}
 Z2 = zones["المجد 55"]
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)

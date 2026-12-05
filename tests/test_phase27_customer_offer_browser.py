@@ -25,6 +25,7 @@ def user(ph, nm):
     call("POST", "/register", {"phone": ph, "name": nm, "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
+from testutil import seed_zones; seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}; Z2 = Z["المجد 55"]  # أجرتها الافتراضية 120
 cust, cid = user("01037770001", "عميل تجريبي"); c1, u1 = user("01037770002", "المندوب أحمد"); c2, u2 = user("01037770003", "المندوب سيد")
 for t, u in ((c1, u1), (c2, u2)):

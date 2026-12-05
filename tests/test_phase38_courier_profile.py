@@ -24,6 +24,7 @@ def png(color):
     b = io.BytesIO(); Image.new("RGB", (600, 400), color).save(b, "PNG"); return base64.b64encode(b.getvalue()).decode()
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
+from testutil import seed_zones; seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}; Z2 = Z["المجد 55"]
 cust, cid = user("01038880001", "محمد علي"); other, oid_ = user("01038880002", "عميل آخر"); cu, cuid = user("01038880003", "المندوب كريم"); c2, c2id = user("01038880004", "مندوب جديد")
 for t, u in ((cu, cuid), (c2, c2id)):
