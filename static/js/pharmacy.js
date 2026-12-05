@@ -30,7 +30,7 @@ async function pimgs(){for(const el of document.querySelectorAll('img[data-pi]')
 window.pu=run(async id=>{const v=prompt('السعر الحالي (أو اتركه كما هو لتأكيده فقط):');if(v===null)return;await api('/provider/products/'+id+'/confirm',v.trim()?{price:v.trim()}:{});msg='تم تأكيد العرض.'});
 window.pv=run(async(id,a)=>{await api('/provider/products/'+id+'/confirm',{available:!!a})});
 window.px=run(async id=>{if(confirm('حذف هذا العرض؟'))await api('/provider/products/'+id+'/delete',{})});
-window.ap=run(async()=>{if(!R)throw 'اختر منطقتك من الصفحة الرئيسية أولًا';await api('/providers/apply',{name_ar:$('an').value,name_en:$('ane').value,address:$('aa').value,region_id:R});msg='تم إرسال طلبك للإدارة.'});
+window.ap=run(async()=>{if(!R)throw 'اختر منطقتك من الصفحة الرئيسية أولًا';await api('/providers/apply',{name_ar:$('an').value,name_en:$('ane').value,address:$('aa').value,address_en:$('aae').value,region_id:R});msg='تم إرسال طلبك للإدارة.'});
 async function img(id,el){try{const r=await fetch('/api/files/'+id,{headers:{Authorization:'Bearer '+T}});el.src=URL.createObjectURL(await r.blob())}catch(e){}}
 
 const XS={pending:'قيد المراجعة',approved:'منشور',rejected:'مرفوض/موقوف',reserved:'محجوز',sold:'تم البيع'};
@@ -82,5 +82,5 @@ const pl=po.map(x=>`<div class="card">${(x.images||[]).map(i=>`<img alt="" data-
 m.innerHTML=(msg?`<p class="${isErr?'e':'okm'}">${esc(msg)}</p>`:'')+enCard+sec('o',kp(p.filter(needsRx).length,i.filter(x=>!x.my_status).length,act)+'<div id="dlslot"></div>'+poSec(pord)+rxSec(p)+inq+dvc)+sec('p',phId+add+'<div class="lb">منتجاتي</div>'+pl)+sec('x','<h2 class="sec">سوق الصيدليات (بيع بخصم بين الصيدليات)</h2><div id="exw"></div>')+sec('s',stk);
 $('tb').innerHTML=tabs(p.length+i.length+pord.filter(x=>x.status=='new').length);
 document.querySelectorAll('img[data-im]').forEach(el=>img(el.dataset.im,el));p.forEach(qinit);pimgs();exload();tick();rxDeep(p)}
-catch(e){$('tb').innerHTML='';m.innerHTML=`<div class="card"><b>طلب انضمام صيدلية</b><input id="an" placeholder="اسم الصيدلية"><input id="ane" maxlength="60" placeholder="اسم الصيدلية بالإنجليزي (اختياري)"><input id="aa" placeholder="العنوان"><button onclick="ap()">إرسال للإدارة</button>${msg?`<p class="e">${esc(msg)}</p>`:`<small>${esc(e)}</small>`}</div>`}}
+catch(e){$('tb').innerHTML='';m.innerHTML=`<div class="card"><b>طلب انضمام صيدلية</b><input id="an" placeholder="اسم الصيدلية"><input id="ane" maxlength="60" placeholder="اسم الصيدلية بالإنجليزي (اختياري)"><input id="aa" placeholder="العنوان"><input id="aae" maxlength="200" dir="ltr" placeholder="العنوان بالإنجليزي (اختياري)"><button onclick="ap()">إرسال للإدارة</button>${msg?`<p class="e">${esc(msg)}</p>`:`<small>${esc(e)}</small>`}</div>`}}
 load();
