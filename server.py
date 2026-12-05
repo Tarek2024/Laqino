@@ -1833,6 +1833,7 @@ class H(BaseHTTPRequestHandler):
                         # الموافقة على الأجرة الأصلية تقفل أي قاومة مفتوحة على نفس الطلب (قرار المالك): القاومة ما تفضلش معلّقة
                         _ctr = c.execute("SELECT id,amount FROM fare_counters WHERE kind='delivery' AND order_id=? AND status='pending'", (oid,)).fetchone()
                         if _ctr: c.execute("UPDATE fare_counters SET status='declined' WHERE id=?", (_ctr["id"],))
+                        if o["courier_id"]: shop_delivery._note(c, o["courier_id"], "order.fare_approved", "العميل وافق على الأجرة الأصلية", "الأجرة النهائية %s ج" % o["fee"], None, oid)  # نفس رسالة مسار الكارت: المندوب يشوف الأجرة النهائية في الإشعار مش بس تغيير حالة
                         audit(c, u["id"], "order.fare_approved", str(oid), {"fee": o["fee"], "courier_id": o["courier_id"], "closed_counter": (_ctr["id"] if _ctr else None), "counter_amount": (_ctr["amount"] if _ctr else None)}); c.commit()
                         if o["courier_id"]: order_update_push(o["courier_id"], oid)  # المندوب يعرف إن العميل وافق على السعر الأصلي ويشوف الأجرة النهائية
                         return self.send(200, {"fare_status": "approved", "fee": o["fee"]})
