@@ -1008,7 +1008,11 @@ def handle(h, c, u, method, path, q):
         rx = c.execute("SELECT p.id,p.status,p.created_at,p.file_id FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id WHERE a.prescription_id=? AND a.provider_id=?", (rid, u["id"])).fetchone()
         if _claim_mode_for_request(c, rid):
             claim = c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND provider_id=? AND status='active' AND expires_at>?", (rid, u["id"], now)).fetchone()
-            if not claim: return err(404, "انتهت مهلة حجز الطلب أو لم يعد مخصصًا لصيدليتك")
+            if not claim:
+                # وضع الحجز: الصيدلية اللي عندها access بس من غير حجز نشط تاخد عقد واضح بدل 404 مبهم
+                if rx and rx["status"] != "closed":
+                    h.send(409, {"code": "CLAIM_REQUIRED", "error": "احجز الروشتة الأول (استلام) وبعدها سعّرها"}); return True
+                return err(404, "انتهت مهلة حجز الطلب أو لم يعد مخصصًا لصيدليتك")
         if not rx or rx["status"] == "closed" or (rx["file_id"] is None and not c.execute("SELECT 1 FROM rx_prescription_items WHERE prescription_id=? LIMIT 1", (rid,)).fetchone()): return err(404, "غير موجود")
         if method == "GET":
             its = [dict(i) for i in c.execute("SELECT i.name,i.qty,i.unit_price,i.available,COALESCE(s.item_status,CASE WHEN i.available=1 THEN 'available' ELSE 'unavailable' END) item_status FROM rx_quote_items i LEFT JOIN rx_quote_item_status s USING(prescription_id,provider_id,line_no) WHERE i.prescription_id=? AND i.provider_id=? ORDER BY i.line_no", (rid, u["id"]))]
@@ -1348,6 +1352,9 @@ def handle(h, c, u, method, path, q):
         m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/forward-many", path)
         if method == "POST" and m:
             rid = int(m[1]); d = h.body()
+            if _setting(c, "rx_claim_mode", 0) == 1:  # وضع الحجز: توزيع متعدد على أكتر من صيدلية ممنوع (مفيش access جديد)
+                h.send(409, {"code": "CLAIM_MODE_ACTIVE", "error": "وضع الحجز مفعّل — مينفعش توزيع على أكتر من صيدلية. حوّل لوضع التوزيع أو ابعت العرض لصيدلية واحدة"})
+                return True
             rx = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (rid,)).fetchone()
             if not rx: return err(400, "روشتة متاحة مطلوبة")
             if d.get("auto") in (True, 1, "1", "true"): ids = _region_pharmacies(c, rx["region_id"])

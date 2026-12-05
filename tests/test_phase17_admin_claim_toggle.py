@@ -36,6 +36,27 @@ try:
 finally:c.close()
 html=page_text('admin')
 assert 'id="rxclaimmode"' in html and 'تحذير: تفعيل النظام سيطبق على الطلبات الجديدة' in html
+# ---- وضع الحجز: /quote بلا حجز نشط = 409 CLAIM_REQUIRED، وforward-many = 409 CLAIM_MODE_ACTIVE بلا access جديد
+salt2='57'*16
+c=server.db()
+try:
+    p2=c.execute("INSERT INTO users(phone,name,pw_hash,salt,role,region_id,created_at) VALUES(?,?,?,?,?,?,?)",('01077779999','صيدلية2',server.hp('password1',salt2),salt2,'medical_provider',rid,now)).lastrowid
+    c.execute("INSERT INTO providers(user_id,name_ar,region_id,address,status,created_at) VALUES(?,?,?,'عنوان','approved',?)",(p2,'صيدلية تانية',rid,now))
+    rxid=c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,status,kind,created_at) VALUES(?,?,NULL,?,?,?)",(pid,rid,'forwarded','item',now)).lastrowid
+    c.execute("INSERT INTO rx_prescription_items(prescription_id,line_no,name,qty,created_at) VALUES(?,?,?,?,?)",(rxid,1,'باراسيتامول',1,now))
+    c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)",(rxid,p2)); c.commit()
+finally:c.close()
+st,r=call('POST','/api/login',{'phone':'01077779999','password':'password1'}); t2=r['token']
+st,r=call('GET','/api/provider/prescriptions/%d/quote'%rxid,token=t2)
+assert st==409 and r.get('code')=='CLAIM_REQUIRED', (st,r)
+st,r=call('POST','/api/admin/prescriptions/%d/forward-many'%rxid,{'provider_ids':[p2,pid]},token=token)
+assert st==409 and r.get('code')=='CLAIM_MODE_ACTIVE', (st,r)
+c=server.db()
+try: n=c.execute("SELECT COUNT(*) FROM prescription_access WHERE prescription_id=?",(rxid,)).fetchone()[0]
+finally:c.close()
+assert n==1, n
+print('PASS claim mode: quote without a claim returns 409 CLAIM_REQUIRED')
+print('PASS claim mode: forward-many returns 409 CLAIM_MODE_ACTIVE and grants no access')
 srv.shutdown();srv.server_close()
 print('PASS claim mode remains disabled by default and can be explicitly enabled by admin')
 print('PASS invalid claim mode rejected and changes audited')
