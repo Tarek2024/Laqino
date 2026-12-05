@@ -4,9 +4,11 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_WA_VERIFY"] = "0"  # سيرفر الاختبار بلا تحقق واتساب
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
+from testutil import seed_zones
 import server, products, market
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 BASE = "http://127.0.0.1:8817"; DB = os.environ["LAQINO_DB"]
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8817), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
 

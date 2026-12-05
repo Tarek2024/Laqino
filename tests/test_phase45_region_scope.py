@@ -5,7 +5,9 @@ import os, tempfile
 os.environ['LAQINO_DB'] = tempfile.mktemp(suffix='.db')
 os.environ['LAQINO_UPLOADS'] = tempfile.mkdtemp()
 import server
+from testutil import seed_zones
 server.init('01000000000', 'AdminPass123')
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 c = server.db()
 
 def check(name, cond):

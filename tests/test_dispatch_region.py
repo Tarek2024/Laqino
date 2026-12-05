@@ -3,9 +3,10 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 server.init("01000000000", "AdminPass123")  # التشغيل المتكرر لا يكرّر المناطق ولا يكتب فوق الأسعار
 BASE = "http://127.0.0.1:8841"; DB = os.environ["LAQINO_DB"]
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8841), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
@@ -75,7 +76,7 @@ call("POST", "/courier/online", {"online": False}, tA)
 s, r = order2(V1); o4 = r["id"]
 ok("مفيش مندوب متصل في قرية 1 → جار (قرية 2) بيشوف الطلب بالتوسّع", sees(tB, o4))
 # ---- 8) العميل بيبعت موقعه (GPS) من غير ما يختار منطقة → الطلب يتوجه لمنطقة الموقع (مركز دسوق مثال «الجيزة»)
-M2 = 15  # مركز دسوق
+M2 = sql("SELECT id FROM regions WHERE slug='eg-kfs-desouk'")[0][0]  # مركز دسوق (بالـslug: الأرقام بتتغيّر مع ترتيب الزرع)
 lat, lng = sql("SELECT lat,lng FROM regions WHERE id=?", M2)[0]
 tC, uC = user("01033330006")
 _p = __import__("imgutil").png(); fc1 = call("POST", "/files", {"data": _p}, tC)[1]["id"]; fc2 = call("POST", "/files", {"data": _p}, tC)[1]["id"]

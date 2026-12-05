@@ -28,8 +28,11 @@ def seed_zones():
     mk = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad'").fetchone()
     if not mk:
         c.close(); raise RuntimeError("مركز الرياض (eg-kfs-riyad) مش موجود — seed_zones بعد init")
+    out = {}
     for i, (slug, name, fee, lo, hi) in enumerate(RIYAD_ZONES):
         r = c.execute("SELECT id FROM regions WHERE slug=? OR (parent_id=? AND name_ar=?)", ("eg-kfs-riyad-" + slug, mk[0], name)).fetchone()
         rid = r[0] if r else c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,sort) VALUES(?,'zone',?,?,1,?)", (mk[0], "eg-kfs-riyad-" + slug, name, i + 1)).lastrowid
         c.execute("INSERT OR IGNORE INTO region_fees(region_id,fee,min_fee,max_fee) VALUES(?,?,?,?)", (rid, fee, lo, hi))
+        out[slug] = rid
     c.commit(); c.close()
+    return out  # slug -> region id (الأرقام مش ثابتة: المراكز بتتزرع قبل المناطق في القاعدة الجديدة)

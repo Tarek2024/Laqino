@@ -2,6 +2,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db")
 import server
+from testutil import seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 s = ThreadingHTTPServer(("127.0.0.1", 8771), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
@@ -12,6 +13,7 @@ def call(m, p, d=None, t=None, raw=False):
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 call("POST", "/register", {"phone": "01012345678", "name": "<b>x</b>", "password": "password1"})
 ct = call("POST", "/login", {"phone": "01012345678", "password": "password1"})[1]["token"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 ok("admin page served", call("GET", "/admin.html", raw=True)[0] == 200 and "إدارة لاقينو" in call("GET", "/admin.html", raw=True)[1])
 ok("settings endpoint admin-only", call("GET", "/admin/settings", None, ct)[0] == 403 and call("GET", "/admin/settings")[0] == 401)

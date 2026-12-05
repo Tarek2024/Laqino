@@ -4,6 +4,7 @@ from pagesrc import page_text
 import struct, zlib, os, json, threading, urllib.request, urllib.error, tempfile, time, subprocess, base64, re
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
+from testutil import seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8973; BASE = "http://127.0.0.1:%d" % PORT; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,6 +17,8 @@ ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 rd = lambda *p: open(os.path.join(HERE, *p), encoding="utf-8").read()
+Z = seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
+Z4 = Z['fargh-kobra-koum']; Z5 = Z['mothalath-bariya']
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 own, cust, other = user("01080000001"), user("01080000002"), user("01080000003")
 def png(seed=0):
@@ -29,14 +32,14 @@ c, r = call("GET", "/shops"); ok("off: public list is empty and says disabled", 
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
 ok("no region -> empty list with needs_region", call("GET", "/shops")[1] == {"enabled": True, "items": [], "needs_region": True, "scope": "none"})
 S = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": 3}, own)[1]["id"]
-S2 = call("POST", "/shops/apply", {"type_id": 2, "name_ar": "سوبر الخير", "address": "شارع السلام", "phone": "01012345679", "region_id": 4}, user("01080000004"))[1]["id"]
+S2 = call("POST", "/shops/apply", {"type_id": 2, "name_ar": "سوبر الخير", "address": "شارع السلام", "phone": "01012345679", "region_id": Z4}, user("01080000004"))[1]["id"]
 c, r = call("GET", "/shops?region_id=3"); ok("pending shops are not listed", c == 200 and r["enabled"] and r["items"] == [])
 for i in (S, S2): call("POST", "/admin/shops/%d/review" % i, {"status": "approved"}, at)
 call("POST", "/owner/shops/%d/open" % S, {}, own)
 
 # 2) الفلاتر والترتيب (المفتوح أولًا)
 c, r = call("GET", "/shops?region_id=3"); ok("approved shops listed, open first", c == 200 and [x["id"] for x in r["items"]] == [S, S2] and r["items"][0]["is_open"] and not r["items"][1]["is_open"])
-_r4 = [x["id"] for x in call("GET", "/shops?region_id=4")[1]["items"]]; _r5 = call("GET", "/shops?region_id=5")[1]["items"]
+_r4 = [x["id"] for x in call("GET", "/shops?region_id=%d" % Z4)[1]["items"]]; _r5 = call("GET", "/shops?region_id=%d" % Z5)[1]["items"]
 ok("region filter: قرية داخل المركز -> محلها + محل المركز (سلف) (%s / %s) S=%s S2=%s" % (_r4, _r5, S, S2), _r4 == [S, S2] and call("GET", "/shops?region_id=999")[1]["items"] == [])
 ok("type filter", [x["id"] for x in call("GET", "/shops?region_id=3&type_id=1")[1]["items"]] == [S])
 ok("name search, and LIKE wildcards are escaped", [x["id"] for x in call("GET", "/shops?region_id=3&q=" + urllib.request.quote("الأمل"))[1]["items"]] == [S] and call("GET", "/shops?region_id=3&q=%25")[1]["items"] == [] and call("GET", "/shops?region_id=3&q=_")[1]["items"] == [])

@@ -3,6 +3,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
+from testutil import seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8974; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -16,12 +17,14 @@ def sql(q, *a):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+Z = seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
+Z4 = Z['fargh-kobra-koum']
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 o1, o2, cu = user("01090000001"), user("01090000002"), user("01090000003")
 call("POST", "/admin/shops-settings", {"enabled": True}, at); call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0}, at)
-for r in (3, 4): call("POST", "/admin/region-fees", {"region_id": r, "fee": 30}, at)
+for r in (3, Z4): call("POST", "/admin/region-fees", {"region_id": r, "fee": 30}, at)
 mk = lambda t, rid, nm: (lambda s: (call("POST", "/admin/shops/%d/review" % s, {"status": "approved"}, at), call("POST", "/owner/shops/%d/open" % s, {}, t), call("POST", "/owner/shops/%d/items" % s, {"name_ar": "صنف", "price": 10}, t), s)[3])(call("POST", "/shops/apply", {"type_id": 1, "name_ar": nm, "address": "شارع النصر", "phone": "01012345678", "region_id": rid}, t)[1]["id"])
-S3, S4 = mk(o1, 3, "محل ثلاثة"), mk(o2, 4, "محل أربعة")
+S3, S4 = mk(o1, 3, "محل ثلاثة"), mk(o2, Z4, "محل أربعة")
 IT = {s: call("GET", "/shops/%d/menu" % s)[1]["items"][0]["id"] for s in (S3, S4)}
 iid = lambda s: IT[s]
 GOOD = lambda s, **k: {"items": [{"item_id": iid(s), "qty": 1}], "dropoff_text": "شارع الجمهورية 5", **k}

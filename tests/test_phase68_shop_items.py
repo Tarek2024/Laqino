@@ -21,6 +21,7 @@ def png(seed=0):
 def up(t, seed=0): s, r = call("POST", "/files", {"data": base64.b64encode(png(seed)).decode()}, t); return r.get("id") if s == 201 else None
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
+from testutil import seed_zones; seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 o1, o1id = user("01080000001"); o2, o2id = user("01080000002"); cu, cuid = user("01080000003")
 R1 = call("GET", "/regions?parent_id=3")[1][0]["id"]
