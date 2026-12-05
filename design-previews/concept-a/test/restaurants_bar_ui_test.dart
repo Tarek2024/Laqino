@@ -1,4 +1,4 @@
-// شريط أنواع المحلات: مطاعم (افتراضي) | محلات | نوع نوع، بالـslug.
+// شريط أنواع المحلات على السيرفر الحقيقي: «الكل» افتراضي، وشرائح بالـtypeId.
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +11,7 @@ import 'package:concept_a/screens/restaurants.dart';
 
 void main() {
   final url = Platform.environment['API_URL'];
-  testWidgets('المطاعم/المحلات بالشريط', (t) async {
+  testWidgets('الشريط بيفلتر بالـtypeId من بيانات السيرفر', (t) async {
     if (url == null) return;
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
@@ -33,21 +33,29 @@ void main() {
     t.view.devicePixelRatio = 1.0;
     await t.pumpWidget(MaterialApp(theme: ThemeData(fontFamily: 'Cairo'), home: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: RestaurantsTab(cart: CartModel())))));
     await t.pump(const Duration(milliseconds: 500));
-    expect(find.byKey(const Key('shop_chip_restaurants')), findsOneWidget);
-    expect(find.byKey(const Key('shop_chip_shops')), findsOneWidget);
+    // الافتراضي «الكل»: مفيش تصنيف مخفي، والشريحة الأولى «الكل»
+    expect(find.byKey(const Key('shop_chip_all')), findsOneWidget);
+    expect(find.byKey(const Key('shop_chip_restaurants')), findsNothing);
+    expect(find.byKey(const Key('shop_chip_shops')), findsNothing);
+    expect(find.byKey(Key('shop_chip_type:${rest.first.typeId}')), findsOneWidget);
     expect(find.byKey(Key('shop_chip_type:${other.first.typeId}')), findsOneWidget);
     expect(find.text(rest.first.name), findsWidgets);
-    expect(find.text(other.first.name), findsNothing);
-    await t.tap(find.byKey(const Key('shop_chip_shops')));
-    await t.pump(const Duration(milliseconds: 400));
     expect(find.text(other.first.name), findsWidgets);
-    expect(find.text(rest.first.name), findsNothing);
+    // نوع تاني بيفلتر على نوعه
     await t.tap(find.byKey(Key('shop_chip_type:${other.first.typeId}')));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text(other.first.name), findsWidgets);
-    await t.tap(find.byKey(const Key('shop_chip_restaurants')));
+    expect(find.text(rest.first.name), findsNothing);
+    // نوع المطاعم بيفلتر على المطاعم
+    await t.tap(find.byKey(Key('shop_chip_type:${rest.first.typeId}')));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text(rest.first.name), findsWidgets);
+    expect(find.text(other.first.name), findsNothing);
+    // رجوع للكل
+    await t.tap(find.byKey(const Key('shop_chip_all')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text(rest.first.name), findsWidgets);
+    expect(find.text(other.first.name), findsWidgets);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 2));
   });
