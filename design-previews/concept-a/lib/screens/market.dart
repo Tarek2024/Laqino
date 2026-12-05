@@ -10,7 +10,6 @@ import 'favorites.dart';
 import 'chat_thread.dart';
 import '../cart.dart';
 import 'restaurants.dart';
-import '../i18n.dart';
 import '../photo_viewer.dart';
 import '../region_badge.dart';
 
@@ -1050,9 +1049,9 @@ class _ProductPageState extends State<ProductPage> {
                   top: 48,
                   start: 16,
                   child: IconButton(
-                    icon: Icon(AppSettings.instance.isArabic
-                        ? Icons.arrow_forward_outlined
-                        : Icons.arrow_back_outlined),
+                    // arrow_back_outlined بيتقلب لوحده في RTL فبيشاور صح
+                    // في العربي (يمين) والإنجليزي (شمال).
+                    icon: const Icon(Icons.arrow_back_outlined),
                     color: Colors.white,
                     // خلفية غامقة ثابتة + ظل: السهم بيبان على أي صورة فاتحة
                     // أو غامقة (كان أبيض على شفافية 0.2 فيختفي على صورة فاتحة).
