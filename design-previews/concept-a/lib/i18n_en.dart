@@ -2173,4 +2173,5 @@ const Map<String, String> enStrings = {
   'نسخة التجربة ممنوعة تتوجّه لسيرفر الإنتاج. غيّر العنوان لسيرفر الاختبار.':
       'The test build cannot point at the production server. Use the test server address.',
   'حسنًا': 'OK',
+  'من {0}': 'from {0}',
 };

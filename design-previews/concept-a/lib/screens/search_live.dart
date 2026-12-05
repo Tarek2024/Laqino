@@ -3,6 +3,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'inquiries_live.dart';
+import '../region_badge.dart';
 
 /// البحث الشامل (وضع متصل): GET /api/search، أدوية وصيدليات وإعلانات وتخصصات وأنواع خدمات.
 class SearchLivePage extends StatefulWidget {
@@ -58,7 +59,22 @@ class _SearchLivePageState extends State<SearchLivePage> {
       for (final m in items)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: AppCard(child: Text(line(m), style: body)),
+          child: AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(line(m), style: body),
+                if (outOfRegionBadge(m, compact: true) != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: outOfRegionBadge(m, compact: true)!,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
     ];
   }

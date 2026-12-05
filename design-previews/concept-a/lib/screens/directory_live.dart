@@ -6,6 +6,7 @@ import '../page.dart';
 import '../theme.dart';
 import 'med_sections.dart';
 import 'region.dart';
+import '../region_badge.dart';
 
 /// دليل الدكاترة / المعامل / الخدمات (وضع متصل): قوائم عامة من السيرفر،
 /// ورقم التواصل بعد تسجيل الدخول فقط (السيرفر بيحدّ عدد الطلبات).
@@ -178,6 +179,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
               ? (isLab ? 'معامل' : 'دكاترة')
               : (isLab ? 'معامل' : line1),
           meta: isLab && _home(m) ? 'زيارة منزلية' : null,
+          badge: outOfRegionBadge(m, compact: true),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => DirectoryDetailPage(
                   kind: _path, id: m['id'] as int, name: name))),

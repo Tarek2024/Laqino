@@ -12,6 +12,7 @@ import 'pharmacy_storefront.dart';
 import 'search_live.dart';
 import 'rx_customer.dart';
 import '../net_image.dart';
+import '../region_badge.dart';
 
 /// a19 medical top sections shared by the home tab and the health tab
 /// (home_final): two cards overlapping the hero edge, an optional
@@ -389,10 +390,12 @@ class PharmacyChip extends StatelessWidget {
   final String? imageUrl;
   // تحت الاسم: نوع المحل (مطاعم/صيدليات...) وعلى اليمين عدد الأصناف أو السعر.
   final String? category, meta;
+  // شارة «من <منطقة>» للعناصر الجاية من محافظة تانية (out_of_region).
+  final Widget? badge;
   // عرض الكارت: 150 في الشرائط الأفقية، ومحسوب في الشبكة عشان عمودين يملوا السطر.
   final double? width;
   const PharmacyChip(
-      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width});
+      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width, this.badge});
 
   Widget _thumb() {
     final fallback = Container(
@@ -499,6 +502,11 @@ class PharmacyChip extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: t(12, weight: FontWeight.w800, height: 1.25)),
                           ),
+                          if (badge != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: badge!,
+                            ),
                           if (category != null && category!.isNotEmpty)
                             Flexible(
                               child: Text(category!,
