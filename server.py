@@ -370,6 +370,7 @@ def init(admin_phone=None, admin_pw=None):
         # صورة الصيدلية (نفس نمط هوية المحل في shops.py): لوجو وغلاف اختياريان، إضافة فقط وبلا تغيير على أي عمود قائم
         ,'ALTER TABLE providers ADD COLUMN logo_file_id INTEGER'
         ,'ALTER TABLE providers ADD COLUMN cover_file_id INTEGER'
+        ,'ALTER TABLE providers ADD COLUMN address_en TEXT'  # العنوان الإنجليزي الاختياري (إضافة فقط؛ غيابه = fallback للعربي)
     ):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
@@ -2746,7 +2747,11 @@ class H(BaseHTTPRequestHandler):
                 self.need(u); d = self.body(); nm = str(d.get("name_ar", "")).strip()
                 if len(nm) < 3 or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (d.get("region_id"),)).fetchone(): raise E(400, "اسم الصيدلية ومنطقة مفعّلة مطلوبان")
                 name_en = _en_name(d.get("name_en"))
-                try: c.execute("INSERT INTO providers(user_id,name_ar,name_en,region_id,address,created_at) VALUES(?,?,?,?,?,?)", (u["id"], nm, name_en, d["region_id"], str(d.get("address", ""))[:200], int(time.time())))
+                address_en = None
+                if 'address_en' in d:  # العنوان الإنجليزي اختياري: فاضي = NULL، والحد 200 حرف زي العربي
+                    address_en = re.sub(r"\s+", " ", str(d.get('address_en') or "")).strip() or None
+                    if address_en and len(address_en) > 200: raise E(400, "العنوان الإنجليزي: 200 حرف كحد أقصى")
+                try: c.execute("INSERT INTO providers(user_id,name_ar,name_en,region_id,address,address_en,created_at) VALUES(?,?,?,?,?,?,?)", (u["id"], nm, name_en, d["region_id"], str(d.get("address", ""))[:200], address_en, int(time.time())))
                 except sqlite3.IntegrityError: raise E(409, "طلبك مقدّم بالفعل")
                 c.commit(); return self.send(201, {"status": "pending"})
             if method == "GET" and path == "/api/admin/providers":
@@ -2817,6 +2822,10 @@ class H(BaseHTTPRequestHandler):
                 if enabled and old['status'] != 'approved': raise E(400, "لا يمكن إشراك صيدلية غير معتمدة في التوزيع")
                 if 'name_en' in d:  # الإدارة تصحّح الاسم الإنجليزي؛ غياب المفتاح لا يمس القيمة الحالية
                     c.execute('UPDATE providers SET name_en=? WHERE user_id=?', (_en_name(d.get('name_en')), pid))
+                if 'address_en' in d:  # العنوان الإنجليزي: فاضي = مسح (NULL)، غياب المفتاح لا يمس القيمة الحالية
+                    _ae = re.sub(r"\s+", " ", str(d.get('address_en') or "")).strip() or None
+                    if _ae and len(_ae) > 200: raise E(400, "العنوان الإنجليزي: 200 حرف كحد أقصى")
+                    c.execute('UPDATE providers SET address_en=? WHERE user_id=?', (_ae, pid))
                 c.execute('UPDATE providers SET region_id=?,lat=?,lng=?,distribution_enabled=? WHERE user_id=?', (rid,lat,lng,enabled,pid))
                 audit(c,u['id'],'provider.settings',str(pid),{'region_id':rid,'distribution_enabled':enabled,'lat':lat,'lng':lng}); c.commit(); return self.send(200, {'ok':True})
             m = re.fullmatch(r"/api/admin/providers/(\d+)/identity", path)  # صورة الصيدلية (لوجو/غلاف) — نفس عقد هوية المحل في shops.py
