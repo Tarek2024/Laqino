@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/cart.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/pharmacy_live.dart';
@@ -14,6 +15,8 @@ class FakePharmacyApi extends api.LaqinoApi {
   FakePharmacyApi() : super(base: 'http://127.0.0.1:9');
   final keys = <String>[];
   int failures = 2; // أول محاولتين الرد ضاع (السيرفر سجّل الطلب)
+  /// true = السيرفر بيرد 409 حقيقي (تعارض): الطلب ما اتعملش والمفتاح بيتشال.
+  bool conflict409 = false;
 
   @override
   Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async => {
@@ -25,6 +28,23 @@ class FakePharmacyApi extends api.LaqinoApi {
       };
 
   @override
+  Future<api.Cart> cart() async => throw api.ApiError(404, 'no cart');
+
+  @override
+  Future<void> clearCart() async {}
+
+  @override
+  Future<void> addToCart(int shopId, int itemId,
+      {int qty = 1, List<int> optionIds = const [], int? regionId}) async {}
+
+  /// السلة الموحّدة مقفولة (404) => التطبيق بيرجع لمسار الصيدلية المباشر،
+  /// وهو المسار اللي بيمسك مفتاح لكل صيدلية. التست ده بيحمي المفاتيح.
+  @override
+  Future<Map> cartPharmacyItem(int providerId, int offerId,
+          {required int qty, int? regionId}) async =>
+      throw api.ApiError(404, 'السلة مقفولة');
+
+  @override
   Future<Map> orderFromPharmacy(int providerId,
       {required List<Map<String, dynamic>> items,
       required String dropoffText,
@@ -32,6 +52,11 @@ class FakePharmacyApi extends api.LaqinoApi {
       String? requestKey,
       int? regionId}) async {
     keys.add(requestKey ?? '');
+    if (conflict409) {
+      // جسم زي السيرفر: كود ثابت + رسالة عربية + تفاصيل.
+      throw api.ApiError(409, 'نفس الطلب اتبعت قبل كده', 'conflict',
+          {'error': 'conflict', 'detail': 'duplicate request_key'});
+    }
     if (failures > 0) {
       failures--;
       throw Exception('network lost after the server accepted it');
@@ -112,6 +137,38 @@ void main() {
     expect(f.keys.length, 4);
     expect(f.keys[3], isNot(f.keys[2]),
         reason: 'بعد النجاح: مفتاح جديد لطلب جديد');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('409 من السيرفر: المفتاح بيتغيّر والسطور بتفضل في السلة',
+      (t) async {
+    await fonts(t);
+    final f = FakePharmacyApi()..conflict409 = true;
+    live.client = f;
+    live.active = true;
+    CartModel.shared.clear();
+
+    await t.pumpWidget(
+        host(const LivePharmacyPage(pharmacyId: 3, name: 'صيدلية النور')));
+    await settle(t);
+
+    await attempt(t); // المحاولة 1: السيرفر رد 409
+    expect(f.keys.length, 1);
+    final firstKey = f.keys.single;
+    expect(firstKey.isNotEmpty, isTrue, reason: 'مفتاح حقيقي مش فاضي');
+    expect(CartModel.shared.pharmacyLines.length, 1,
+        reason: '409 معناه الطلب ما اتعملش: السطور بتفضل في السلة');
+    expect(find.textContaining('ما اتبعتش'), findsOneWidget,
+        reason: 'رسالة واضحة للمستخدم');
+
+    await attempt(t, add: false); // المحاولة 2: 409 تاني
+    expect(f.keys.length, 2);
+    expect(f.keys[1], isNot(firstKey),
+        reason: '409 بيشيل المفتاح، فالمحاولة الجاية بمفتاح جديد');
+    expect(CartModel.shared.pharmacyLines.length, 1,
+        reason: 'ومازالت السطور في السلة');
 
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
