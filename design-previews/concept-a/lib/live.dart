@@ -129,11 +129,13 @@ class Live extends ChangeNotifier {
         pharmaciesNeedRegion = true;
         return;
       }
-      pharmaciesNeedRegion = false;
-      nearbyPharmacies = (await client.nearbyPharmacies(
+      final rows = (await client.nearbyPharmacies(
               lat: gpsLat, lng: gpsLng, regionId: rid))
           .whereType<Map>()
           .toList();
+      // السيرفر ممكن يقول needs_region مع with_meta=1: نفس حالة المحلات.
+      pharmaciesNeedRegion = client.lastPharmaciesNeedsRegion;
+      nearbyPharmacies = rows;
     } finally {
       nearbyLoading = false;
       notifyListeners();

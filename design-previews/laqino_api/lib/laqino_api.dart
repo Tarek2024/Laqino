@@ -549,14 +549,28 @@ class LaqinoApi {
 
   /// «صيدليات قريبة منك»: approved pharmacies, distance_km when
   /// lat/lng are passed (public endpoint, sorted by distance).
-  Future<List> nearbyPharmacies({double? lat, double? lng, int? regionId}) {
+  /// آخر رد من الصيدليات قال needs_region؟ والسكوب اللي رجع.
+  bool lastPharmaciesNeedsRegion = false;
+  String? lastPharmaciesScope;
+  Future<List> nearbyPharmacies({double? lat, double? lng, int? regionId}) async {
     final q = <String, String>{
       if (lat != null && lng != null) 'lat': '$lat',
       if (lat != null && lng != null) 'lng': '$lng',
       if (regionId != null) 'region_id': '$regionId',
+      // with_meta=1: السيرفر بيرجّع {items, needs_region, scope} بدل ليستة.
+      'with_meta': '1',
     };
     final qs = q.isEmpty ? '' : '?${Uri(queryParameters: q).query}';
-    return _call('GET', '/medical/pharmacies$qs').then((r) => r as List);
+    final r = await _call('GET', '/medical/pharmacies$qs');
+    // توافق للخلف: ممكن يرجع ليستة زي الأول.
+    if (r is Map) {
+      lastPharmaciesNeedsRegion = r['needs_region'] == true;
+      lastPharmaciesScope = r['scope']?.toString();
+      return (r['items'] as List?) ?? const [];
+    }
+    lastPharmaciesNeedsRegion = false;
+    lastPharmaciesScope = null;
+    return r as List;
   }
 
   // ---- الصيدلية صاحبة الحساب (main: products.py / product_orders.py)

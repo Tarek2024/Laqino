@@ -49,6 +49,10 @@ void main() {
     expect(seen[1].queryParameters['region_id'], '12',
         reason: 'الصيدليات بنفس المنطقة');
     expect(seen[1].queryParameters['lat'], '30.01');
+    expect(seen[1].queryParameters['with_meta'], '1',
+        reason: 'with_meta=1 هو اللي بيخلي السيرفر يرجّع needs_region وscope');
+    expect(a.lastPharmaciesNeedsRegion, isFalse,
+        reason: 'رد ليستة قديم: توافق للخلف من غير needs_region');
   });
 
   test('من غير منطقة: مفيش نداء ومفيش قايمة، والحالة بتتعلّم', () async {
@@ -98,5 +102,17 @@ void main() {
     final b = api.LaqinoApi(base: 'http://127.0.0.1:9', client: plain);
     await b.listings(regionId: 12);
     expect(b.lastListingsNeedsRegion, isFalse);
+  });
+
+  test('الصيدليات: with_meta بيرجع {items, needs_region, scope}', () async {
+    final client = MockClient((req) async => http.Response(
+        '{"items":[],"needs_region":true,"scope":"region"}', 200));
+    final a = api.LaqinoApi(base: 'http://127.0.0.1:9', client: client);
+
+    final list = await a.nearbyPharmacies(regionId: 12);
+    expect(list, isEmpty);
+    expect(a.lastPharmaciesNeedsRegion, isTrue,
+        reason: 'نفس معاملة المحلات: حالة «اختار منطقتك» بدل قايمة');
+    expect(a.lastPharmaciesScope, 'region');
   });
 }
