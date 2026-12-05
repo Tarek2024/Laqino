@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
 import '../ui.dart';
+import '../idempotency.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter/services.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
@@ -115,6 +116,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   int _balance = 0;
   final _topupController = TextEditingController();
   final _topupRefController = TextEditingController();
+  /// مفتاح طلب الشحن: واحد لكل طلب، بيتجدد بعد النجاح بس.
+  String? _topupKey;
   // مفيش معاملات وهمية: الوضع المتصل بيقراها من السيرفر، والديمو يبدأ فاضي
   // ويورّي «مفيش معاملات لسه».
   final List<(String, int, bool)> _txns = [];
@@ -276,7 +279,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     try {
       await action();
     } on api.ApiError catch (e) {
-      if (mounted) showAppSnack(context, e.message);
+      // 409 = العملية دي بتتنفذ على السيرفر بالفعل: استنى، ومفتاح جديد ممنوع.
+      if (mounted) {
+        showAppSnack(context, e.status == 409 ? idempotencyBusyMessage() : e.message);
+      }
     } catch (_) {
       if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر');
     } finally {
@@ -2327,8 +2333,14 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                             return;
                           }
                           _runLive(() async {
+                            // مفتاح واحد لطلب الشحن: بيفضل نفسه لو المستخدم
+                            // داس تاني، وبيتجدد بعد النجاح.
+                            _topupKey ??= newIdempotencyKey();
                             await live.client.courierTopup(
-                                amount: v.toDouble(), transferRef: ref);
+                                amount: v.toDouble(),
+                                transferRef: ref,
+                                idempotencyKey: _topupKey);
+                            _topupKey = null;
                             if (mounted) {
                               showAppSnack(context,
                                   'طلب الشحن اتقدم — هيتراجع من الإدارة');

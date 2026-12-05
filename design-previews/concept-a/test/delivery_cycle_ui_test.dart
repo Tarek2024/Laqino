@@ -84,6 +84,7 @@ class MismatchFake extends api.LaqinoApi {
     required int regionId,
     required String pickupText,
     required String dropoffText,
+    String? idempotencyKey,
     String details = '',
     double? offerFee,
     double? dropoffLat,

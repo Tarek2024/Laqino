@@ -179,7 +179,9 @@ class _LiveCartPageState extends State<LiveCartPage> {
           await live.client.cartRxReply(rid, pid);
         }
         final r = await live.client.checkout(_addr.text.trim(), requestKey,
-            regionId: live.activeRegionId);
+            regionId: live.activeRegionId,
+            // نفس المفتاح على إعادة المحاولة؛ بيتجدد بعد النجاح (فوق).
+            idempotencyKey: requestKey);
         // نجح: المحاولة خلصت، فمفتاح جديد للطلب الجاي.
         _requestKey = null;
         _requestKeyFp = null;

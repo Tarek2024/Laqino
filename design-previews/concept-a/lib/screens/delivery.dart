@@ -275,6 +275,8 @@ class _DeliveryPageState extends State<DeliveryPage> {
         dropoffLat: dropPin ? _pin.latitude : null,
         dropoffLng: dropPin ? _pin.longitude : null,
         requestKey: _requestKey,
+        // نفس مفتاح الشاشة على كل محاولة (ما بيتغيّرش عند الإعادة).
+        idempotencyKey: _requestKey,
         confirmMismatch: confirmMismatch,
       );
       // تحذير عدم تطابق الـGPS جوه رد 201 نفسه (مش خطأ): الطلب اتعمل خلاص

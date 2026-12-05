@@ -15,6 +15,7 @@ import 'package:concept_a/screens/login.dart';
 class FakeCheckoutApi extends api.LaqinoApi {
   FakeCheckoutApi() : super(base: 'http://127.0.0.1:9');
   final keys = <String>[];
+  final idem = <String?>[];
   int failures = 1; // أول محاولة تفشل (رد ضايع)
   @override
   Future<api.Cart> cart() async => api.Cart(true, 3, 0, null, const [], const [], true);
@@ -23,8 +24,10 @@ class FakeCheckoutApi extends api.LaqinoApi {
   @override
   Future<void> addToCart(int shopId, int itemId, {int qty = 1, List<int> optionIds = const [], int? regionId}) async {}
   @override
-  Future<Map> checkout(String address, String requestKey, {String? note, int? regionId}) async {
+  Future<Map> checkout(String address, String requestKey,
+      {String? note, int? regionId, String? idempotencyKey}) async {
     keys.add(requestKey);
+    idem.add(idempotencyKey);
     if (failures > 0) {
       failures--;
       throw Exception('network lost after the server accepted it');
@@ -97,6 +100,11 @@ void main() {
     expect(f.keys.length, 2);
     expect(f.keys[1], f.keys[0],
         reason: 'نفس المفتاح — وإلا السيرفر بيعمل طلب تاني وأجرة تانية');
+    // نفس Idempotency-Key على المحاولتين، وبطول مطابق للعقد (8-96).
+    expect(f.idem.length, 2);
+    expect(f.idem[1], f.idem[0], reason: 'مفتاح الإعادة ما بيتغيّرش');
+    expect(f.idem[0], isNotNull);
+    expect(f.idem[0]!.length, inInclusiveRange(8, 96));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });

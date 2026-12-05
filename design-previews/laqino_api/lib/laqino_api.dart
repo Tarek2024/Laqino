@@ -241,9 +241,11 @@ class LaqinoApi {
       : base = (base ?? kApiBase).replaceFirst(RegExp(r'/+$'), ''),
         _c = client ?? http.Client();
 
-  Future<dynamic> _call(String method, String path, [Map? body]) async {
+  Future<dynamic> _call(String method, String path,
+      [Map? body, Map<String, String>? headers]) async {
     final req = http.Request(method, Uri.parse('$base/api$path'));
     req.headers['Content-Type'] = 'application/json';
+    if (headers != null) headers.forEach((k, v) => req.headers[k] = v);
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
     if (body != null) req.body = jsonEncode(body);
     final res = await http.Response.fromStream(await _c.send(req).timeout(const Duration(seconds: 20)));
@@ -258,7 +260,13 @@ class LaqinoApi {
   }
 
   /// Escape hatch for test tooling (play courier/shop on a test server). Not for app screens.
-  Future<dynamic> raw(String method, String path, [Map? body]) => _call(method, path, body);
+  Future<dynamic> raw(String method, String path,
+          [Map? body, Map<String, String>? headers]) =>
+      _call(method, path, body, headers);
+
+  /// هيدر Idempotency-Key (8-96 حرف) لما العملية محتاجة منع تكرار.
+  Map<String, String>? _idem(String? key) =>
+      key == null || key.isEmpty ? null : {'Idempotency-Key': key};
 
   // ---- auth / profile
   Future<Map> login(String phone, String password) async {
@@ -525,6 +533,7 @@ class LaqinoApi {
     String vehicleType = 'motorcycle',
     required String requestKey,
     bool confirmMismatch = false,
+    String? idempotencyKey,
   }) async =>
       (await _call('POST', '/delivery/orders', {
         'region_id': regionId,
@@ -536,7 +545,7 @@ class LaqinoApi {
         if (offerFee != null) 'offer_fee': offerFee,
         if (dropoffLat != null && dropoffLng != null) ...{'dropoff_lat': dropoffLat, 'dropoff_lng': dropoffLng},
         if (confirmMismatch) 'confirm_region_mismatch': true,
-      })) as Map;
+      }, _idem(idempotencyKey))) as Map;
   /// phase-40/75: طلب دليفري من صيدلية على رد روشتة/استفسار — 201 {id,status}
   Future<Map> createMedicalDelivery({required String sourceType, required int sourceId, required int providerId, required String dropoffText}) =>
       _call('POST', '/medical/delivery', {'source_type': sourceType, 'source_id': sourceId, 'provider_id': providerId, 'dropoff_text': dropoffText}).then((r) => r as Map);
@@ -824,13 +833,17 @@ class LaqinoApi {
       }).then((r) => r as Map);
 
   Future<Map> checkout(String dropoffText, String requestKey,
-          {String? note, int? regionId}) =>
-      _call('POST', '/cart/checkout', {
-        'dropoff_text': dropoffText,
-        'request_key': requestKey,
-        if (note != null) 'note': note,
-        if (regionId != null) 'region_id': regionId,
-      }).then((r) => r as Map);
+          {String? note, int? regionId, String? idempotencyKey}) =>
+      _call(
+          'POST',
+          '/cart/checkout',
+          {
+            'dropoff_text': dropoffText,
+            'request_key': requestKey,
+            if (note != null) 'note': note,
+            if (regionId != null) 'region_id': regionId,
+          },
+          _idem(idempotencyKey)).then((r) => r as Map);
   /// Minutes a shop has to reply before its stop auto-rejects. The server
   /// setting (cart_stop_reply_minutes) is admin-only; the agreed default is
   /// 30 and the server is authoritative for the actual auto-reject.
@@ -927,8 +940,8 @@ class LaqinoApi {
   Future<Map> courierHandover(int id, String code) =>
       _call('POST', '/courier/orders/$id/handover', {'code': code}).then((r) => r as Map);
   Future<Map> courierWallet() => _call('GET', '/courier/wallet').then((r) => r as Map);
-  Future<Map> courierTopup({required double amount, required String transferRef, String? note}) =>
-      _call('POST', '/courier/topups', {'amount': amount, 'transfer_ref': transferRef, if (note != null) 'note': note}).then((r) => r as Map);
+  Future<Map> courierTopup({required double amount, required String transferRef, String? note, String? idempotencyKey}) =>
+      _call('POST', '/courier/topups', {'amount': amount, 'transfer_ref': transferRef, if (note != null) 'note': note}, _idem(idempotencyKey)).then((r) => r as Map);
   Future<Map> courierStats() => _call('GET', '/courier/stats').then((r) => r as Map);
   Future<List> courierRatings() => _call('GET', '/courier/ratings').then((r) => r as List);
   /// صورة المندوب الشخصية: file_id من uploadFileBase64 (main: POST /courier/avatar).

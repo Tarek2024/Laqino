@@ -2175,6 +2175,8 @@ const Map<String, String> enStrings = {
       'The test build cannot point at the production server. Use the test server address.',
   'حسنًا': 'OK',
   'من {0}': 'From {0}',
+  'الطلب ده بيتنفذ دلوقتي على السيرفر — استنى لحظة وحدّث، وما تعملوش تاني.':
+      'This request is already being processed. Wait a moment and refresh, and do not submit it again.',
   'الاسم بالإنجليزي (اختياري)': 'Name in English (optional)',
   'العنوان بالإنجليزي (اختياري)': 'Address in English (optional)',
   'المحل في {0}. حوّل منطقتك عشان تطلب منه.':
