@@ -40,6 +40,7 @@ def _subtree(c, rid):
 def search(c, qtext, rid, limit):
     toks = norm(qtext).split()
     out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "medicines": [], "pharmacies": [], "listings": [], "specialties": [], "service_types": [], "products": []}
+    if not rid: return out  # بلا منطقة معروفة: مفيش نتائج من كل الدولة — الواجهة تطلب اختيار المنطقة (needs_region=True)
     ph = lambda ids: ",".join("?" * len(ids))
     if rid:
         rel = _related(c, rid)
@@ -79,6 +80,7 @@ def handle(h, c, u, method, path, q):
     if len(norm(qt)) < 2: h.send(400, {"error": "اكتب حرفين على الأقل"}); return True
     try: rid = int(q.get("region_id", [0])[0] or 0)
     except (TypeError, ValueError): h.send(400, {"error": "قيمة رقمية غير صحيحة"}); return True
+    if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر (زي باقي الأقسام)
     try: lim = max(1, min(int(q.get("limit", [10])[0]), MAX_LIMIT))
     except (TypeError, ValueError): lim = 10
     h.send(200, search(c, qt, rid, lim)); return True

@@ -268,7 +268,9 @@ def handle(h, c, u, method, path, q):
         rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62)
         if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
         cats = c.execute("SELECT k.id,k.name_ar,k.name_en FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
-        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
+        # بلا منطقة معروفة: التصنيفات تظهر بعدد صفر (بلا أي أعداد من مناطق تانية)، والواجهة تطلب اختيار المنطقة
+        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1] if rid else 0} for k in cats],
+               extra={"X-Laqino-Scope": "region" if rid else "none", "X-Laqino-Region": str(rid or "none")}); return True
     if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
         la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
         # فلترة بالمنطقة: region_id صريح، وإلا من الإحداثيات؛ وبلا أي منهما تُرجَع كل الصيدليات مع scope='all'
@@ -282,6 +284,11 @@ def handle(h, c, u, method, path, q):
                 _r, _d, _st = _H["resolve_region"](c, la, ln)
                 if _r: rid = int(_r["id"])
             except Exception: rid = 0
+        if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر والإحداثيات
+        if not rid:  # بلا منطقة معروفة: ما نرجّعش كل الدولة — العميل يختار منطقته
+            if str((q.get("with_meta", ["0"])[0] or "0")) == "1":
+                h.send(200, {"items": [], "scope": "none", "region_id": None, "region_name": None, "needs_region": True}); return True
+            h.send(200, [], extra={"X-Laqino-Scope": "none", "X-Laqino-Region": "none"}); return True
         w, args = ["p.status='approved'"], []
         rname = None
         if rid:
@@ -346,6 +353,7 @@ def handle(h, c, u, method, path, q):
         qt = (q.get("q", [""])[0] or "").strip()[:80]
         rid, cid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62), _int(q.get("category_id", [0])[0], 0, 0, 2 ** 62)
         if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
+        if not rid: h.send(200, {"items": [], "total": 0, "needs_region": True}); return True  # بلا منطقة: ما نعرضش منتجات كل الدولة
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, qt, rid, cid, lim, off)
         h.send(200, {"items": items, "total": total}); return True

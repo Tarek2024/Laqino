@@ -338,7 +338,9 @@ def init(admin_phone=None, admin_pw=None):
                 'ALTER TABLE region_fees ADD COLUMN min_fee REAL', 'ALTER TABLE delivery_orders ADD COLUMN comm_type TEXT', 'ALTER TABLE delivery_orders ADD COLUMN comm_value REAL', 'ALTER TABLE region_fees ADD COLUMN max_fee REAL',
                 "ALTER TABLE delivery_orders ADD COLUMN fare_status TEXT NOT NULL DEFAULT 'approved'",
                 'ALTER TABLE delivery_orders ADD COLUMN offer_fee REAL',  # المرحلة 27: أجرة يقترحها العميل (اختيارية)
-                'ALTER TABLE phone_verifications ADD COLUMN salt TEXT'):  # P0: أكواد تحقق واتساب تُخزَّن كهاش PBKDF2 بملح؛ الصفوف القديمة (salt NULL) تُقارن كنص حتى انتهائها (10 دقائق)
+                'ALTER TABLE phone_verifications ADD COLUMN salt TEXT',  # P0: أكواد تحقق واتساب تُخزَّن كهاش PBKDF2 بملح؛ الصفوف القديمة (salt NULL) تُقارن كنص حتى انتهائها (10 دقائق)
+                # إعلانات الرئيسية: عمود منطقة اختياري (NULL = يظهر في كل المناطق). إضافة فقط، بلا لمس أي صف موجود
+                'ALTER TABLE home_campaigns ADD COLUMN region_id INTEGER REFERENCES regions(id)'):
         try: c.execute(ddl)
         except sqlite3.OperationalError: pass
     # الأسماء الإنجليزية الاختيارية (إضافة فقط، بلا إعادة كتابة أي صف): null = مفيش إنجليزي والواجهة بتقع على العربي.
@@ -1480,6 +1482,10 @@ class H(BaseHTTPRequestHandler):
                 if lrid:  # العلاقة: المنطقة + أسلافها + فروعها (نفس منطق الصيدليات والمحلات)
                     _rel = products.related_regions(c, lrid)
                     sql_w.append("l.region_id IN (%s)" % ",".join("?" * len(_rel))); args += _rel; lscope = "region"
+                else:  # بلا منطقة معروفة (لا فلتر ولا GPS ولا منطقة حساب): ما نعرضش كل الدولة — العميل يختار منطقته
+                    if str((q.get("with_meta", ["0"])[0] or "0")) == "1":
+                        return self.send(200, {"items": [], "total": 0, "scope": "none", "region_id": None, "region_name": None, "needs_region": True}, extra={"X-Total-Count": "0"})
+                    return self.send(200, [], extra={"X-Total-Count": "0", "X-Laqino-Scope": "none", "X-Laqino-Region": "none"})
                 if q.get("q") and q["q"][0].strip():
                     qt = q["q"][0].strip()[:100]
                     if FTS_OK and len(qt) >= 3: sql_w.append("l.id IN (SELECT rowid FROM listings_fts WHERE listings_fts MATCH ?)"); args.append('"' + qt.replace('"', '""') + '"')  # indexed substring match (trigram), same results as the LIKE below
@@ -2014,7 +2020,29 @@ class H(BaseHTTPRequestHandler):
 
             if path == "/api/home-campaigns" and method == "GET":
                 today = home_campaign_today().isoformat()
-                rows = c.execute("SELECT * FROM home_campaigns WHERE is_active=1 AND (start_date IS NULL OR start_date='' OR start_date<=?) AND (end_date IS NULL OR end_date='' OR end_date>=?) ORDER BY sort_order,id DESC LIMIT 8",(today,today)).fetchall()
+                # فلترة المنطقة: region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب؛
+                # بلا منطقة معروفة = الإعلانات العامة بس (region_id NULL)، ما نعرضش إعلانات مناطق تانية.
+                brid = None
+                if q.get("region_id"):
+                    _rs = (q.get("region_id") or [""])[0]
+                    if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: raise E(400, "قيمة الفلتر غير صالحة")
+                    brid = int(_rs)
+                else:
+                    _la, _ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
+                    if _la is not None:
+                        try:
+                            _rr, _dd, _ss = resolve_region(c, _la, _ln)
+                            if _rr: brid = int(_rr["id"])
+                        except Exception: brid = None
+                    if not brid and u and u["region_id"]: brid = int(u["region_id"])
+                _brel = products.related_regions(c, brid) if brid else []
+                _bw = "is_active=1 AND (start_date IS NULL OR start_date='' OR start_date<=?) AND (end_date IS NULL OR end_date='' OR end_date>=?)"
+                if _brel:
+                    _bw += " AND (region_id IS NULL OR region_id IN (%s))" % ",".join("?" * len(_brel))
+                    _ba = (today, today) + tuple(_brel)
+                else:
+                    _bw += " AND region_id IS NULL"; _ba = (today, today)
+                rows = c.execute("SELECT * FROM home_campaigns WHERE " + _bw + " ORDER BY sort_order,id DESC LIMIT 8", _ba).fetchall()
                 out=[]
                 for r in rows:
                     typ,val=r["destination_type"],r["destination_value"]
@@ -2078,6 +2106,12 @@ class H(BaseHTTPRequestHandler):
                     except (TypeError,ValueError): raise E(400,"الصورة غير صالحة")
                     if not c.execute("SELECT id FROM files WHERE id=? AND owner_id=?",(image_id,u["id"])).fetchone(): raise E(400,"ارفع صورة الإعلان من حساب الإدارة أولًا")
                 else: image_id=None
+                region_id=d.get("region_id")
+                if region_id in (None,"",0,"0"): region_id=None
+                else:
+                    try: region_id=int(region_id)
+                    except (TypeError,ValueError): raise E(400,"المنطقة غير صالحة")
+                    if not c.execute("SELECT 1 FROM regions WHERE id=?",(region_id,)).fetchone(): raise E(400,"المنطقة غير صالحة")
                 start=str(d.get("start_date") or "").strip() or None; end=str(d.get("end_date") or "").strip() or None
                 for dv in (start,end):
                     if dv:
@@ -2088,14 +2122,14 @@ class H(BaseHTTPRequestHandler):
                 except (TypeError,ValueError): raise E(400,"الترتيب غير صالح")
                 if not 1<=order<=100: raise E(400,"الترتيب من 1 إلى 100")
                 active=1 if d.get("is_active") is True else 0; now=int(time.time())
-                values=(title,desc,image_id,typ,val,start,end,order,active,now)
+                values=(title,desc,image_id,typ,val,start,end,order,active,region_id,now)
                 if path=="/api/admin/home-campaigns":
-                    cur=c.execute("INSERT INTO home_campaigns(title,description,image_file_id,destination_type,destination_value,start_date,end_date,sort_order,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",values+(now,))
+                    cur=c.execute("INSERT INTO home_campaigns(title,description,image_file_id,destination_type,destination_value,start_date,end_date,sort_order,is_active,region_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",values+(now,))
                     cid=cur.lastrowid; action="create"
                 else:
                     cid=int(re.fullmatch(r"/api/admin/home-campaigns/(\d+)",path)[1])
-                    c.execute("UPDATE home_campaigns SET title=?,description=?,image_file_id=?,destination_type=?,destination_value=?,start_date=?,end_date=?,sort_order=?,is_active=?,updated_at=? WHERE id=?",values+(cid,)); action="update"
-                audit(c,u["id"],"home_campaign."+action,str(cid),{"title":title,"destination_type":typ}); c.commit()
+                    c.execute("UPDATE home_campaigns SET title=?,description=?,image_file_id=?,destination_type=?,destination_value=?,start_date=?,end_date=?,sort_order=?,is_active=?,region_id=?,updated_at=? WHERE id=?",values+(cid,)); action="update"
+                audit(c,u["id"],"home_campaign."+action,str(cid),{"title":title,"destination_type":typ,"region_id":region_id}); c.commit()
                 return self.send(201 if action=="create" else 200,{"ok":True,"id":cid})
             if path == "/api/home-sections":
                 defaults = [

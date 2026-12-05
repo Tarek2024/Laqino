@@ -242,7 +242,7 @@ const requests=[
 timeout(signal=>api('/home-sections',undefined,signal),1800),
 timeout(signal=>api('/shop-types',undefined,signal),1800),
 timeout(signal=>api('/features',undefined,signal),1800),
-timeout(signal=>api('/home-campaigns',undefined,signal),1800),
+timeout(signal=>api('/home-campaigns'+(R?'?region_id='+R:''),undefined,signal),1800),
 ...(T?[timeout(signal=>ME?Promise.resolve(ME):api('/me',undefined,signal),1800),timeout(signal=>AP?Promise.resolve(AP):api('/my/applications',undefined,signal),1200),timeout(signal=>api('/owner/shops',undefined,signal),1200)]:[])
 ];
 Promise.allSettled(requests).then(async results=>{
