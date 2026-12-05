@@ -8,6 +8,9 @@ name: Flutter Release AAB (Play)
 #   والشهادة لازم تطابق نفس SHA-256.
 on:
   workflow_dispatch:
+  # مؤقت: تشغيل لمرة واحدة على الفرع المؤقت ده بس (بيتشال بعد أول نجاح). لا يعمل على أي فرع آخر ولا على main.
+  push:
+    branches: [ci/flutter-aab-once]
 
 permissions:
   contents: read
