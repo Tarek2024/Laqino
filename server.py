@@ -696,6 +696,18 @@ def push_targets(c, oid):
             if r["user_id"] not in out and wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
     return out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
+
+def _tag_or(c, items, rowids, orid, cache=None):
+    """يضيف out_of_region + region_name لقايمة نتائج (dicts) مقابل المنطقة الحاكمة orid — القايمة نفسها تفضل شجرة المنطقة."""
+    cache = {} if cache is None else cache
+    for it, rid_ in zip(items, rowids):
+        rid_ = int(rid_ or 0) or None
+        if rid_ and rid_ not in cache:
+            _q = c.execute("SELECT name_ar FROM regions WHERE id=?", (rid_,)).fetchone()
+            cache[rid_] = _q[0] if _q else None
+        it["region_name"] = cache.get(rid_) if rid_ else None
+        it["out_of_region"] = bool(orid and rid_ != orid)
+    return items
 # ---- المرحلة 64: التوسّع للمناطق المجاورة (الأدمن يربط المناطق يدويًا في region_neighbors، مثلًا الرياض ↔ سيدي سالم).
 # الطلب يظهر أولًا لمناديب منطقته؛ ويتوسّع لمناديب المناطق المجاورة فورًا إن لم يكن في منطقته مندوب متصل، أو بعد neighbor_expand_secs (افتراضي 60ث) دون قبول.
 def _cover_set(c, rid):
@@ -1511,6 +1523,14 @@ class H(BaseHTTPRequestHandler):
                 rows = [dict(r) for r in c.execute(pre + "SELECT l.id,l.title,l.title_en,l.description,l.price,l.data,l.category_id,l.region_id,l.condition,l.negotiable,l.contact_mode,l.closed_kind,l.created_at,l.anonymous,CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 1 ELSE 0 END featured,CASE WHEN COALESCE(l.anonymous,0)=1 THEN 'مستخدم مجهول' ELSE u.name END seller FROM listings l JOIN users u ON u.id=l.user_id WHERE " + where + " ORDER BY " + ("l.featured_until DESC,l.id DESC" if only_feat else "CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 0 ELSE 1 END," + SORTS[srt]) + " LIMIT ? OFFSET ?", (*cargs, *args, lim, off)).fetchall()]
                 imgs = market.images_for(c, [r["id"] for r in rows])
                 for r in rows: r["images"] = imgs[r["id"]]
+                _rnc = {}  # وسم «برّا المنطقة»: الإعلان في منطقة غير المنطقة الحاكمة (القايمة نفسها تفضل شجرة المنطقة)
+                for r in rows:
+                    _rgn = int(r["region_id"] or 0) or None
+                    if _rgn and _rgn not in _rnc:
+                        _q = c.execute("SELECT name_ar FROM regions WHERE id=?", (_rgn,)).fetchone()
+                        _rnc[_rgn] = _q[0] if _q else None
+                    r["region_name"] = _rnc.get(_rgn) if _rgn else None
+                    r["out_of_region"] = bool(lrid and _rgn != lrid)
                 if str((q.get("with_meta", ["0"])[0] or "0")) == "1":  # الشكل الموسّع الاختياري: القايمة + نطاق الفلترة
                     _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (lrid,)).fetchone() if lrid else None
                     return self.send(200, {"items": rows, "total": total, "scope": lscope, "region_id": lrid, "region_name": (_rn[0] if _rn else None), "needs_region": not lrid}, extra={"X-Total-Count": str(total)})
@@ -1740,9 +1760,11 @@ class H(BaseHTTPRequestHandler):
                     gps_region, _gd, _gs = resolve_region(c, gla, gln)
                 selected_region_valid = act(rid)
                 confirmed_mismatch = bool(d.get("confirm_region_mismatch"))
+                # تحذير مش مانع (قرار المالك): الطلب يمشي بمنطقة العميل المختارة، والفرق مع GPS يرجع في الرد والتطبيق يعرضه/يحلّه.
+                region_warning = None
                 if gps_region and selected_region_valid and int(rid) != int(gps_region["id"]) and not confirmed_mismatch:
                     selected_name = c.execute("SELECT name_ar FROM regions WHERE id=?", (rid,)).fetchone()[0]
-                    return self.send(409, {"error": "REGION_MISMATCH|%s|%s|%s|%s" % (rid, gps_region["id"], selected_name, gps_region["name_ar"])})
+                    region_warning = {"code": "REGION_MISMATCH", "selected_region_id": int(rid), "selected_region_name": selected_name, "gps_region_id": int(gps_region["id"]), "gps_region_name": gps_region["name_ar"]}
                 # عند التأكيد نلتزم بالمنطقة التي اختارها العميل. إذا لم يختر منطقة صالحة، يمكن استخدام GPS كاقتراح تلقائي.
                 if not selected_region_valid and gps_region:
                     rid = gps_region["id"]
@@ -1769,7 +1791,7 @@ class H(BaseHTTPRequestHandler):
                 code = "%06d" % secrets.randbelow(10 ** 6); dla, dln = geo_pair(d.get("dropoff_lat"), d.get("dropoff_lng"))  # موقع التسليم اختياري (من GPS)؛ يراه المندوب بعد قبول الطلب فقط
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], rid, pk, dr, det, of if of is not None else 0, round(comm, 2), now, now, now, code, rk, dla, dln, vt))
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=?,offer_fee=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), of, cur.lastrowid))
-                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
+                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code, **({"region_mismatch": region_warning} if region_warning else {})})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
             if method == "GET" and path == "/api/delivery/orders":
                 self.need(u); win = int(cfg(c, "search_timeout", 300)); rows = [dict(r, search_window=win) for r in c.execute("SELECT o.id,o.pickup_text,o.dropoff_text,CASE WHEN o.fare_status IN('proposed','approved') THEN o.fee END fee,o.offer_fee,o.fare_status,o.status,o.created_at,CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END search_started_at,CASE WHEN o.status IN " + ACTIVE + " THEN o.delivery_code END delivery_code,CASE WHEN o.fare_status IN('proposed','approved') THEN o.courier_id END courier_id,CASE WHEN o.fare_status IN('proposed','approved') OR (o.origin_type IN (?,?) AND o.status IN " + ACTIVE + ") THEN cu.name END courier_name,CASE WHEN o.status IN " + ACTIVE + " AND (o.fare_status='approved' OR o.origin_type IN (?,?)) THEN cu.phone END courier_phone,EXISTS(SELECT 1 FROM ratings r WHERE r.order_id=o.id) rated,COALESCE(sl.shop_status,po.status) shop_status,COALESCE(sl.shop_accepted_at,po.accepted_at) shop_accepted_at,COALESCE(sl.shop_ready_at,po.ready_at) shop_ready_at,COALESCE(sl.items_json,po.items_json) items_json,COALESCE(sl.items_total,po.items_total) items_total,COALESCE(sl.note,po.note) shop_note,COALESCE(sh.name_ar,pp.name_ar) shop_name,CASE WHEN po.id IS NOT NULL THEN 'pharmacy' END place_kind FROM delivery_orders o LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN shop_delivery_links sl ON sl.order_id=o.id AND sl.kind='shop_order' LEFT JOIN shops sh ON sh.id=sl.shop_id LEFT JOIN product_orders po ON po.order_id=o.id LEFT JOIN providers pp ON pp.user_id=po.provider_id WHERE o.customer_id=? ORDER BY o.id DESC", (shop_delivery.ORDER, product_orders.ORIGIN, shop_delivery.ORDER, product_orders.ORIGIN, u["id"]))]
                 for r in rows:  # م85: مراحل المحل لأوردرات المحلات فقط؛ باقي الأنواع لا تظهر لها هذه الحقول أصلًا
@@ -2459,7 +2481,9 @@ class H(BaseHTTPRequestHandler):
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["specialty"]), norm_ar(r["clinic_name"])))
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
-                out.sort(key=lambda x: x[:2]); return self.send(200, [doc_row(r, False) for _, _, r in out])
+                out.sort(key=lambda x: x[:2])
+                _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or None
+                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid))
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
@@ -2525,7 +2549,9 @@ class H(BaseHTTPRequestHandler):
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["tests"])))
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
-                out.sort(key=lambda x: x[:2]); return self.send(200, [lab_row(r) for _, _, r in out[:lim]])
+                out.sort(key=lambda x: x[:2])
+                _lrid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or None
+                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid))
             m = re.fullmatch(r"/api/labs/(\d+)/photo", path)
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
@@ -2851,9 +2877,10 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, [dict(r) for r in c.execute("SELECT s.medicine_name,s.price,s.confirmed_at,p.name_ar pharmacy,p.address FROM provider_stock s JOIN providers p ON p.user_id=s.provider_id WHERE s.name_norm LIKE ? AND s.available=1 AND p.status='approved' AND p.region_id IN (%s) AND s.confirmed_at>? ORDER BY s.confirmed_at DESC,s.medicine_name COLLATE NOCASE" % ",".join("?" * len(a)), ("%" + nm + "%", *a, int(time.time() - hrs * 3600)))])
             if method == "POST" and path == "/api/medical/inquiries":
                 self.need(u); expire_inquiries(c); d = self.body(); nm = str(d.get("medicine_name", "")).strip()
-                if len(nm) < 2 or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (d.get("region_id"),)).fetchone(): raise E(400, "اسم الدواء ومنطقة مفعّلة مطلوبان")
+                _rid = d.get("region_id") if d.get("region_id") not in (None, "") else u["region_id"]  # نفس قاعدة الروشتة: منطقة الطلب، والحساب كاحتياطي للويب
+                if len(nm) < 2 or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (_rid,)).fetchone(): raise E(400, "اسم الدواء ومنطقة مفعّلة مطلوبان")
                 check_limit(c, "inquiries", u["id"], "لديك استعلامات مفتوحة كثيرة، ألغِ بعضها أو انتظر الردود")
-                cur = c.execute("INSERT INTO medicine_inquiries(customer_id,region_id,medicine_name,note,created_at) VALUES(?,?,?,?,?)", (u["id"], d["region_id"], nm[:120], str(d.get("note", ""))[:300], int(time.time()))); c.commit(); notif.inquiry_created(c, cur.lastrowid, related(d["region_id"])); return self.send(201, {"id": cur.lastrowid, "status": "waiting"})
+                cur = c.execute("INSERT INTO medicine_inquiries(customer_id,region_id,medicine_name,note,created_at) VALUES(?,?,?,?,?)", (u["id"], _rid, nm[:120], str(d.get("note", ""))[:300], int(time.time()))); c.commit(); notif.inquiry_created(c, cur.lastrowid, related(_rid)); return self.send(201, {"id": cur.lastrowid, "status": "waiting"})
             if method == "GET" and path == "/api/medical/inquiries":
                 self.need(u); expire_inquiries(c); out = []
                 for r in c.execute("SELECT id,medicine_name,note,status,created_at FROM medicine_inquiries WHERE customer_id=? ORDER BY id DESC", (u["id"],)).fetchall():
@@ -2888,11 +2915,13 @@ class H(BaseHTTPRequestHandler):
                     if not c.execute("SELECT 1 FROM files WHERE id=? AND owner_id=?", (x, u["id"])).fetchone(): raise E(400, "ارفع صورة الروشتة أولًا")
                     if c.execute("SELECT 1 FROM courier_documents WHERE file_id=?", (x,)).fetchone(): raise E(400, "هذه الصورة ليست روشتة")
                     if c.execute("SELECT 1 FROM prescriptions WHERE file_id=? UNION SELECT 1 FROM rx_images WHERE file_id=?", (x, x)).fetchone(): raise E(409, "هذه الصورة مستخدمة في روشتة أخرى")
-                if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (d.get("region_id"),)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
+                # المنطقة الحاكمة = اللي التطبيق بيبعتها مع الطلب (منطقة العميل الحالية)؛ ولو مش مبعوتة (ويب) نرجع لمنطقة الحساب.
+                _rid = d.get("region_id") if d.get("region_id") not in (None, "") else u["region_id"]
+                if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (_rid,)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
                 check_limit(c, "prescriptions", u["id"], "لديك روشتات مفتوحة كثيرة، احذف صورة روشتة منتهية أولًا")
                 kind = str(d.get("kind", "rx"));
                 if kind not in ("rx", "item"): raise E(400, "نوع الطلب غير صالح")
-                cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,created_at,kind) VALUES(?,?,?,?,?,?)", (u["id"], d["region_id"], fids[0], str(d.get("note", ""))[:300], int(time.time()), kind)); rx.set_images(c, cur.lastrowid, fids); c.commit(); rx.auto_forward(c, cur.lastrowid); notif.prescription_pending(c, cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "pending"})
+                cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,created_at,kind) VALUES(?,?,?,?,?,?)", (u["id"], _rid, fids[0], str(d.get("note", ""))[:300], int(time.time()), kind)); rx.set_images(c, cur.lastrowid, fids); c.commit(); rx.auto_forward(c, cur.lastrowid); notif.prescription_pending(c, cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "pending"})
             if method == "GET" and path == "/api/medical/prescriptions":
                 self.need(u); out=[]
                 for r in c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? ORDER BY id DESC", (u["id"],)).fetchall():

@@ -49,7 +49,7 @@ sql("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,
 r = ov()[1]
 ok("each of the 11 counters sees exactly its one item", all(r["pending"][k] == 1 for k in r["pending"]) and r["total_pending"] == 11)
 ok("orders_24h counts only recent orders (1 of 2)", r["totals"]["orders_24h"] == 1)
-ok("approved items are not counted as pending", (sql("UPDATE listings SET status='approved'"), sql("UPDATE service_requests SET status='done'"), ov()[1]["pending"]["listings"] == 0 and ov()[1]["totals"]["listings"] == 1)[2])
+ok("approved items are not counted as pending", (sql("UPDATE listings SET status='approved'"), ov()[1]["pending"]["listings"] == 0 and ov()[1]["totals"]["listings"] == 1)[1])
 ok("staff can read the overview", (sql("UPDATE users SET role='staff' WHERE id=?", (uid_cu,)), ov(user("01055550001") if False else call("POST", "/login", {"phone": "01055550001", "password": "password1"})[1]["token"])[0])[1] == 200)
 ok("response holds no phone numbers or names", not re.search(r"0\d{10}", json.dumps(ov()[1])))
 before = sql("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM listings),(SELECT COUNT(*) FROM audit_log)")

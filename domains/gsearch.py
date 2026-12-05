@@ -53,14 +53,18 @@ def search(c, qtext, rid, limit):
     prow = c.execute("SELECT p.user_id id,p.name_ar,p.address,rg.name_ar region_name,p.region_id FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' AND p.kind='pharmacy'").fetchall()
     rel = set(_related(c, rid)) if rid else None
     out["pharmacies"] = [dict(r) for r in prow if (rel is None or r["region_id"] in rel) and _match(toks, r["name_ar"], r["address"])][:limit]
+    for _p in out["pharmacies"]:  # وسم «برّا المنطقة» للصيدليات الظاهرة من الشجرة (الفلترة نفسها ما اتغيرتش)
+        _p["out_of_region"] = bool(rid and _p.get("region_id") and int(_p["region_id"]) != int(rid))
     w, a = ["l.status='approved'", "l.category_id IN " + market.VISIBLE_CATEGORIES], []
     if rid:
         sub = _subtree(c, rid); w.append("l.region_id IN (%s)" % ph(sub)); a += sub
-    lrows = c.execute("SELECT l.id,l.title,l.description,l.price,l.created_at,u.name seller,k.name_ar category FROM listings l JOIN users u ON u.id=l.user_id "
-                      "JOIN categories k ON k.id=l.category_id WHERE " + " AND ".join(w) + " ORDER BY l.created_at DESC,l.id DESC LIMIT ?", (*a, SCAN_LISTINGS)).fetchall()
+    lrows = c.execute("SELECT l.id,l.title,l.description,l.price,l.created_at,l.region_id,rg.name_ar region_name,u.name seller,k.name_ar category FROM listings l JOIN users u ON u.id=l.user_id "
+                      "JOIN categories k ON k.id=l.category_id LEFT JOIN regions rg ON rg.id=l.region_id WHERE " + " AND ".join(w) + " ORDER BY l.created_at DESC,l.id DESC LIMIT ?", (*a, SCAN_LISTINGS)).fetchall()
     hit = [dict(r) for r in lrows if _match(toks, r["title"], r["description"], r["category"])][:limit]
     imgs = market.images_for(c, [r["id"] for r in hit]) if hit else {}
-    for r in hit: r["images"] = imgs.get(r["id"], [])
+    for r in hit:
+        r["images"] = imgs.get(r["id"], [])
+        r["out_of_region"] = bool(rid and r.get("region_id") and int(r["region_id"]) != int(rid))
     out["listings"] = hit
     try:
         import products

@@ -70,6 +70,11 @@ def handle(h, c, u, method, path, q):
     if not (mc or mm or mp): return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
+    def ooreg(target, active):  # عقد OUT_OF_REGION الموحد (نفس شكل عقد السلة/المحلات)
+        tn = c.execute("SELECT name_ar FROM regions WHERE id=?", (target,)).fetchone()
+        an = c.execute("SELECT name_ar FROM regions WHERE id=?", (active,)).fetchone()
+        t_name, a_name = (tn[0] if tn else None), (an[0] if an else None)
+        return (h.send(403, {"code": "OUT_OF_REGION", "error": "الصيدلية دي في منطقة %s، وانت شغال على %s. حوّل منطقتك الأول" % (t_name or "—", a_name or "—"), "shop_region_id": int(target), "shop_region_name": t_name, "active_region_id": int(active)}), True)[1]
     if not u: return err(401, "سجّل الدخول أولًا")
     audit = lambda act, tgt, det=None: _H["audit"](c, u["id"], act, tgt, det)
     now = int(time.time())
@@ -88,7 +93,7 @@ def handle(h, c, u, method, path, q):
         if isinstance(_rv, str) and _rv.strip().isdigit(): _rv = int(_rv.strip())
         crid = _int(_rv) or int(u["region_id"] or 0)
         if not crid: return err(403, "اختار منطقتك الأول من شاشة المنطقة، وبعدها تقدر تطلب من صيدلية")  # العميل نفسه بلا منطقة (مش صيدلية في منطقة تانية)
-        if int(pv["region_id"]) not in products.related_regions(c, crid): return err(403, "الصيدلية دي في منطقة تانية — اطلب من صيدلية في منطقتك")
+        if int(pv["region_id"]) not in products.related_regions(c, crid): return ooreg(int(pv["region_id"]), crid)
         raw = d.get("items")
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_LINES: return err(400, "اختر من 1 إلى %d منتجات" % MAX_LINES)
         want = {}
