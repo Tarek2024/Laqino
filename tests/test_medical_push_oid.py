@@ -14,7 +14,7 @@ def ok(n, cond):
 msg = fcm.build_message('testtokenabcdefghijklmnopqrstuvwxyz', 'medical', 3600, '/', 124, 'prescription')['message']
 ok("medical payload carries oid + oid_kind=prescription", msg['data'] == {'kind': 'medical', 'url': '/', 'oid': '124', 'oid_kind': 'prescription'})
 ok("payload body stays generic (no medicine/price/customer)", msg['notification']['body'] == fcm.TEXTS['medical'] and '124' not in msg['notification']['body'])
-ok("notification tag/channel unchanged", msg['android']['notification']['tag'] == 'medical')
+ok("tag/collapse_key = النوع + رقم الطلب (إشعار طلب ما يستبدلش إشعار طلب تاني)", msg['android']['notification']['tag'] == 'medical124' and msg['android']['collapse_key'] == 'medical124' and msg['android']['notification']['channel_id'] == fcm.CHANNEL)
 
 # ---- 2) بلا oid: مفيش مفاتيح جديدة (كل الإشعارات التانية زي ما هي)
 plain = fcm.build_message('testtokenabcdefghijklmnopqrstuvwxyz', 'medical', 3600, '/')['message']['data']

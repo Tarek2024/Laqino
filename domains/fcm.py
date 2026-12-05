@@ -150,9 +150,11 @@ def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
         # عشان التطبيق يفتح شاشة التتبع/الروشتة الصح لنفس الطلب من أي مدخل.
         if oid_kind in ("cart", "delivery", "prescription"):
             data["oid_kind"] = oid_kind
+    # الـtag/collapse_key = النوع + رقم الطلب، عشان إشعار طلب ما يستبدلش إشعار طلب تاني في الشريط/الأوفلاين.
+    _tag = kind + (str(oid) if (oid is not None and str(oid).isdigit()) else "")
     return {"message": {"token": token, "notification": {"title": TITLE, "body": txt}, "data": data,
-                        "android": {"priority": "HIGH", "ttl": "%ds" % max(30, min(int(ttl), 3600)), "collapse_key": kind,
-                                    "notification": {"tag": kind, "channel_id": CHANNEL}}}}
+                        "android": {"priority": "HIGH", "ttl": "%ds" % max(30, min(int(ttl), 3600)), "collapse_key": _tag,
+                                    "notification": {"tag": _tag, "channel_id": CHANNEL}}}}
 
 
 def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
@@ -167,8 +169,10 @@ def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
     except urllib.error.HTTPError as e:
         dead = e.code == 404
         try:
-            if "UNREGISTERED" in e.read().decode("utf8", "ignore"):
-                dead = True
+            _body = e.read().decode("utf8", "ignore")
+            if "UNREGISTERED" in _body: dead = True
+            # توكن مشروع Firebase تاني: يتحذف من الجدول بدل ما يفضل يترفض كل مرة
+            if e.code == 403 and "SENDER_ID_MISMATCH" in _body: dead = True
         except Exception:
             pass
         if e.code == 401:
