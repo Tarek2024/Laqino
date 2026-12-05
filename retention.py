@@ -1,7 +1,7 @@
 """تنظيف البيانات القديمة حسب مدد الاحتفاظ المنشورة في سياسة الخصوصية. **مقفول افتراضيًا.**
 
 المدد (نفس اللي في static/privacy.html):
-  - صور الروشتات وبطاقات المناديب: ١٢ شهرًا (365 يومًا)
+  - صور الروشتات: ١٢ شهرًا من آخر نشاط عليها، وبطاقات المناديب: ١٢ شهرًا بعد توقف المندوب (365 يومًا)
   - المحادثات: ١٢ شهرًا من آخر رسالة (365 يومًا)
   - سجلات الطلبات المنتهية والمعاملات المالية: ٥ سنوات (1826 يومًا)
   - سجل الأمان: ٢٤ شهرًا (730 يومًا)
@@ -47,6 +47,26 @@ def _has_col(c, table, col):
     return any(r[1] == col for r in c.execute("PRAGMA table_info(%s)" % table))
 
 
+# آخر نشاط على الروشتة: أي صف مرتبط بيها بتاريخ أحدث من الحد = الروشتة «مستخدمة» وصورتها بتفضل.
+_RX_TOUCH = (("prescription_responses", "updated_at"), ("rx_prescription_items", "created_at"), ("rx_claim_items", "created_at"),
+             ("rx_seen", "seen_at"), ("rx_claims", "claimed_at"), ("rx_claim_attempts", "attempted_at"),
+             ("rx_offers", "offered_at"), ("rx_partial_accepts", "accepted_at"), ("rx_completed", "completed_at"))
+
+
+def _rx_touched(c, cut):
+    """الروشتات اللي فيها نشاط في آخر المدة (رد صيدلية، صنف، حجز، عرض، طلب توصيل مرتبط...) — مش بنمسح صورتها."""
+    ids = set()
+    for t, col in _RX_TOUCH:
+        if _has_table(c, t):
+            ids.update(_ids(c, "SELECT DISTINCT prescription_id FROM %s WHERE %s>=?" % (t, col), (cut,)))
+    if _has_table(c, "rx_search_links"):
+        ids.update(_ids(c, "SELECT parent_prescription_id FROM rx_search_links WHERE created_at>=?", (cut,)))
+        ids.update(_ids(c, "SELECT child_prescription_id FROM rx_search_links WHERE created_at>=?", (cut,)))
+    if _has_table(c, "medical_delivery_links"):
+        ids.update(_ids(c, "SELECT source_id FROM medical_delivery_links WHERE source_type='prescription' AND created_at>=?", (cut,)))
+    return ids
+
+
 def plan(c, now):
     """يحسب كل اللي هيتشال من غير ما يمسح حاجة. بيرجع dict لكل فئة فيها الصفوف والملفات."""
     now = int(now)
@@ -57,12 +77,15 @@ def plan(c, now):
            "wallet": {"ids": []},
            "audit": {"ids": []}}
 
-    # 1) صور الروشتات الأقدم من ١٢ شهرًا (الصف نفسه بيفضل، الصورة بس بتتمسح)
+    # 1) صور الروشتات من غير أي نشاط في آخر ١٢ شهرًا (الصف نفسه بيفضل، الصورة بس بتتمسح).
+    #    النشاط = إنشاء الروشتة أو أي صف مرتبط بيها أحدث من الحد (رد صيدلية، صنف، حجز، عرض، طلب توصيل).
     cut = _cut(now, IMAGES_DAYS)
     if _has_table(c, "prescriptions"):
+        touched = _rx_touched(c, cut)
         rx = [dict(r) for r in c.execute("""SELECT p.id, p.file_id FROM prescriptions p
                                             WHERE p.created_at<? AND (p.file_id IS NOT NULL
-                                              OR EXISTS (SELECT 1 FROM rx_images x WHERE x.prescription_id=p.id))""", (cut,))]
+                                              OR EXISTS (SELECT 1 FROM rx_images x WHERE x.prescription_id=p.id))""", (cut,))
+              if r["id"] not in touched]
         out["rx_images"]["prescriptions"] = [r["id"] for r in rx]
         for r in rx:
             if r["file_id"]: out["rx_images"]["files"].append(r["file_id"])
