@@ -11,6 +11,7 @@ import '../live.dart';
 import '../cart.dart';
 import 'live_screens.dart' show LiveCartPage;
 import 'pharmacy.dart' show rxDeliveryTap;
+import '../drafts.dart';
 
 // Customer side of the prescription cycle, ported 1:1 from main's web
 // (static/js/index.js: rx upload, quotes, accept-partial, remaining,
@@ -130,6 +131,8 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
   void initState() {
     super.initState();
     _files.addAll(widget.initialFiles.take(5));
+    // مسودة الروشتة: الملاحظة بترجع لو خرج ورجع قبل الإرسال.
+    Draft.bind('rx_note', _note);
   }
 
   @override
@@ -189,6 +192,8 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
     try {
       await live.loadPharmacy();
     } catch (_) {}
+    if (!mounted) return;
+    await Draft.clear(const ['rx_note']);
     if (!mounted) return;
     showAppSnack(context, 'تم إرسال الطلب.', icon: Icons.check_circle_outline);
     Navigator.pop(context, true);

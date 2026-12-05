@@ -4,6 +4,7 @@ import '../../live.dart';
 import '../../page.dart';
 import '../../theme.dart';
 import 'circle_live.dart';
+import '../../drafts.dart';
 
 /// Live new-request form: templates and their fields come from the server.
 class NewCircleRequestLive extends StatefulWidget {
@@ -18,6 +19,8 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
   final Map<String, TextEditingController> _ctl = {};
   final Map<String, String> _sel = {};
   final _budget = TextEditingController();
+  /// الحقول اللي اتربطت بمسودة (عشان ما نكررش الـlistener مع كل تبديل نوع).
+  final Set<String> _bound = {};
   final _key = 'r${Random().nextInt(1 << 30)}${DateTime.now().millisecondsSinceEpoch}';
   String? _error;
   bool _busy = false;
@@ -26,6 +29,7 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
   @override
   void initState() {
     super.initState();
+    Draft.bind('circle_budget', _budget);
     _load();
   }
 
@@ -50,6 +54,10 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
     }
     for (final c in old.values) { c.dispose(); }
     _sel.removeWhere((k, _) => !_ctl.containsKey(k));
+    // مسودة الطلب: كل حقل بيرجع اللي اتكتب فيه.
+    for (final k in _ctl.keys) {
+      if (_bound.add(k)) Draft.bind('circle_req_$k', _ctl[k]!);
+    }
   }
 
   Future<void> _publish() async {
@@ -80,6 +88,11 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (r != null) {
+      await Draft.clear([
+        'circle_budget',
+        for (final k in _ctl.keys) 'circle_req_$k',
+      ]);
+      if (!mounted) return;
       showAppSnack(context, 'طلبك اتنشر');
       Navigator.of(context).pop();
     }

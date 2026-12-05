@@ -9,6 +9,7 @@ import '../live.dart';
 import '../page.dart';
 import '../region_api.dart';
 import '../theme.dart';
+import '../drafts.dart';
 
 /// a15c — Egyptian mobile validation: exactly 11 digits, nothing
 /// else. Pure Dart (no widget dependency) so it is unit-testable in
@@ -208,6 +209,10 @@ class _AddListingScreenState extends State<AddListingScreen> {
     super.initState();
     _phoneCtl.text =
         live.active ? (live.userPhone ?? '') : '01012345678';
+    // مسودة الإعلان: العنوان/السعر/الوصف بيرجعوا لو خرج من الشاشة ورجع.
+    Draft.bind('listing_title', _titleCtl);
+    Draft.bind('listing_price', _priceCtl);
+    Draft.bind('listing_desc', _descCtl);
     // Categories actually used by the demo ads (chips minus «الكل»,
     // plus «أجهزة» which one demo ad already uses).
     _categories = [
@@ -488,6 +493,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
     if (!mounted) return;
     showAppSnack(context, 'اتنشر إعلانك — هيظهر في السوق بعد المراجعة',
         icon: Icons.check_circle_outlined);
+    await Draft.clear(const ['listing_title', 'listing_price', 'listing_desc']);
+    if (!mounted) return;
     Navigator.of(context).pop(true);
   }
 
