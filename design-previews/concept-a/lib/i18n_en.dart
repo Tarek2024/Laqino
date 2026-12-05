@@ -1,6 +1,11 @@
 /// قاموس الترجمة: المفتاح هو النص العربي زي ما هو في الكود، والقيمة الإنجليزي.
 /// بيتولّد من ملفات الترجمة (/tmp/tr) — متعدّلوش بإيدك.
 const Map<String, String> enStrings = {
+  'المفتاح اتجدد — اضغط إرسال تاني لو عايز طلب جديد': 'The key was renewed - press send again if you want a new order',
+  'ابعت طلب جديد بدل ده': 'Send a new order instead',
+  'افتح الطلب': 'Open the order',
+  'الطلب رقم #{0}': 'Order #{0}',
+  'الطلب ده اتبعت خلاص': 'This order was already sent',
   'أخبار الإدارة': "Admin news",
   'أعضاء جدد': "New members",
   'إبلاغاتي': "My reports",
