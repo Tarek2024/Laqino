@@ -1,6 +1,6 @@
-// طلب الصيدلية: مفتاح لكل صيدلية على حدة، مبني على (الصيدلية + محتوى سلتها).
-// طول ما المحتوى زي ما هو، إعادة المحاولة بعد رد ضايع بتبعت نفس الـrequest_key
-// (مش طلب وأجرة تانية). وبيتغيّر لما المحتوى يتغيّر أو بعد نجاح الطلب.
+// طلب الصيدلية: مفتاح لكل صيدلية على حدة، بيفضل ثابت طول ما محاولتها ما اتحلّتش.
+// إعادة المحاولة بعد رد ضايع بتبعت نفس الـrequest_key حتى لو المستخدم غيّر
+// الكمية (مش طلب وأجرة تانية). وبيتجدد بعد نجاح مؤكد أو بعد 409 بس.
 //   flutter test test/pharmacy_order_retry_ui_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -98,12 +98,12 @@ void main() {
 
     await attempt(t); // المحاولة 1: الرد ضاع
     expect(f.keys.length, 1);
-    await attempt(t, add: false); // المحاولة 2: نفس المحتوى، الرد ضاع برضه
+    await attempt(t); // المحاولة 2: الكمية اتغيرت، الرد ضاع برضه
     expect(f.keys.length, 2);
     expect(f.keys[1], f.keys[0],
-        reason: 'نفس المحتوى — نفس المفتاح، وإلا السيرفر بيعمل طلب تاني وأجرة تانية');
+        reason: 'تغيير الكمية مش بيلفّ المفتاح — وإلا السيرفر بيعمل طلب تاني وأجرة تانية');
 
-    await attempt(t, add: false); // المحاولة 3: نجحت
+    await attempt(t); // المحاولة 3: نجحت
     expect(f.keys.length, 3);
     expect(f.keys[2], f.keys[0], reason: 'نفس المحاولة: نفس المفتاح');
     expect(f.keys[2].isNotEmpty, isTrue);

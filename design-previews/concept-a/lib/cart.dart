@@ -79,20 +79,19 @@ class CartModel extends ChangeNotifier {
   /// (0 = not replied yet).
   int replyMinutesOf(String shop) => _replyMinutes[shop] ?? 0;
 
-  /// مفاتيح إرسال طلبات الصيدليات: مفتاح لكل صيدلية على حدة، مبني على
-  /// (الصيدلية + بصمة محتوى سلتها). بيفضل نفسه على إعادة المحاولة بعد رد ضايع
-  /// (فمفيش طلب مكرر ولا أجرة توصيل تانية)، وبيتجدد أول ما المحتوى يتغير،
-  /// وبيتشال بعد نجاح الطلب عشان الطلب الجاي يبقى طلب جديد.
-  final Map<String, String> _pharmacyKeys = {};
+  /// مفتاح إرسال لكل صيدلية، بيفضل ثابت طول ما محاولتها لسه ما اتحلّتش.
+  /// تغيير محتوى السلة لوحده مش بيغيّره: لو الرد ضاع والطلب اتعمل فعلًا على
+  /// السيرفر، مفتاح جديد = طلب مكرر وأجرة توصيل تانية. السيرفر مش قادر يفرّق
+  /// بين إعادة المحاولة والطلب الجديد غير بالمفتاح، فالمفتاح هو اللي بيفضل ثابت
+  /// لحد ما النتيجة تبان. بيتشال بعد نجاح مؤكد أو بعد 409 بس.
+  final Map<int, String> _pharmacyKeys = {};
 
-  String pharmacyRequestKeyFor(int providerId, String fingerprint) {
-    final k = '$providerId|$fingerprint';
-    return _pharmacyKeys.putIfAbsent(
-        k, () => 'ph-$providerId-${DateTime.now().microsecondsSinceEpoch}');
-  }
+  String pharmacyRequestKey(int providerId) => _pharmacyKeys.putIfAbsent(
+      providerId,
+      () => 'ph-$providerId-${DateTime.now().microsecondsSinceEpoch}');
 
-  void clearPharmacyRequestKey(int providerId, String fingerprint) =>
-      _pharmacyKeys.remove('$providerId|$fingerprint');
+  void clearPharmacyRequestKey(int providerId) =>
+      _pharmacyKeys.remove(providerId);
 
   void resetPharmacyRequestKeys() => _pharmacyKeys.clear();
 
