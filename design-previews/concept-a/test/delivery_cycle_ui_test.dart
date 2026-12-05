@@ -14,7 +14,7 @@ import 'package:concept_a/screens/delivery_live.dart';
 import 'package:concept_a/screens/my_delivery_orders.dart';
 import 'package:concept_a/screens/shop_dashboard.dart';
 import 'package:concept_a/screens/home.dart';
-import 'package:concept_a/screens/market_hub.dart';
+import 'package:concept_a/screens/market.dart';
 import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/pharmacy_dashboard.dart';
 import 'package:concept_a/screens/pharmacy.dart';
@@ -428,14 +428,55 @@ void main() {
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
-  testWidgets('تاب السوق: hub الماركت المعتمد (مطاعم/متاجر) مش الشاشة القديمة', (t) async {
-    live.client = cust; live.active = true;
+  // تاب السوق الحقيقي في التطبيق هو MarketTab (main.dart:331) — إعلانات بس.
+  // MarketHubTab (lib/screens/market_hub.dart) شاشة ميتة، مفيش طريق ليها من main.dart.
+  testWidgets('تاب السوق: شاشة السوق الحقيقية (إعلانات بس) مش hub المطاعم/المتاجر القديم', (t) async {
+    // عنوان ثابت: الذهبية لازم تطلع نفسها كل تشغيل (سيرفر نضيف = إعلان واحد بس).
+    const adTitle = 'إعلان واجهة السوق';
+    // إعلان معتمد واحد عشان الذهبية تصوّر السوق وإعلان جواه، مش شاشة فاضية.
+    // والتحميل بيتم جوه runAsync قبل الـpump (نفس نمط market_only_ui_test:33).
+    await t.runAsync(() async {
+      live.client = cust;
+      live.active = true;
+      final adm = api.LaqinoApi(base: url!);
+      await adm.login('01000000001', 'adminpass1');
+      // السيرفر النضيف بيرجّع قائمة تصنيفات فاضية للعميل، فبنجيبها كلها كأدمن
+      // ونعمل تصنيف سوق فرعي (النشر بيحتاج تصنيف فرعي ظاهر).
+      final all = (await adm.raw('GET', '/categories?all=1') as List).cast<Map>();
+      final root = all.firstWhere((x) => x['section'] == 'souq' && x['parent_id'] == null);
+      final created = await adm.raw('POST', '/admin/categories', {
+        'parent_id': root['id'],
+        'section': 'souq',
+        'slug': 'ui-market-${DateTime.now().microsecondsSinceEpoch % 100000}',
+        'name_ar': 'قسم واجهة السوق',
+        'name_en': 'UI market',
+        'is_active': true,
+      }) as Map;
+      final cid = (created['id'] as num).toInt();
+      try {
+        await adm.raw('POST', '/admin/categories/$cid/fields',
+            {'key': 'price', 'label_ar': 'السعر', 'type': 'price', 'required': 1});
+      } catch (_) {}
+      final r = await cust.createListing(
+          categoryId: cid, regionId: 3, title: adTitle, price: 1500, description: 'وصف تجربة');
+      await adm.raw('POST', '/admin/listings/${(r['id'] as num).toInt()}/review', {'status': 'approved'});
+      // المنطقة لازم تتحدد وإلا /listings بترجع فاضية والتاب يفضل فاضي.
+      live.activeRegion = const Region(3, 'الرياض', level: 1);
+      await live.loadMarket();
+    });
     await t.binding.setSurfaceSize(const Size(430, 1200));
-    await t.pumpWidget(wrapPage(MarketHubTab(cart: CartModel())));
+    await t.pumpWidget(wrapPage(MarketTab(cart: CartModel())));
+    // التاب بيسيب skeleton 900ms (market.dart:81) — لازم نعدّي المدة دي قبل ما نشوف الإعلانات.
+    await t.pump(const Duration(milliseconds: 1200));
     await settle(t);
-    expect(find.text('مطاعم', skipOffstage: false), findsWidgets);
-    expect(find.text('متاجر', skipOffstage: false), findsWidgets);
-    await expectLater(find.byType(MarketHubTab), matchesGoldenFile('goldens/s4_market_hub.png'));
+    // الشكل القديم (hub مطاعم/متاجر) ممنوع في التطبيق.
+    expect(find.text('متاجر', skipOffstage: false), findsNothing, reason: 'تاب السوق مبقاش hub مطاعم/متاجر');
+    // الشاشة الحقيقية: بحث + إضافة إعلان + عدّاد الإعلانات + الإعلان المعتمد ظاهر.
+    expect(find.byKey(const Key('market_search'), skipOffstage: false), findsOneWidget);
+    expect(find.text('أضف إعلان جديد', skipOffstage: false), findsOneWidget);
+    expect(find.textContaining('إعلان', skipOffstage: false), findsWidgets);
+    expect(find.text(adTitle, skipOffstage: false), findsOneWidget);
+    await expectLater(find.byType(MarketTab), matchesGoldenFile('goldens/s4_market_tab.png'));
     await unpump(t);
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
