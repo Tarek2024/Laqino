@@ -50,16 +50,35 @@ jobs:
           - abi: armeabi-v7a
             flutter_target: android-arm
     steps:
+      # أول خطوة: تحدد هل فيه عنوان سيرفر اختبار. الدفعات من غير عنوان بتتخطى البناء كله
+      # (تحذير بس)، والتشغيل اليدوي من غير عنوان بيفشل برسالة واضحة.
+      - name: Resolve the preview API base
+        id: guard
+        run: |
+          if [ -n "${{ inputs.api_base }}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::مفيش api_base متحدد — بناء نسخة الـpreview متخطى على الدفعات. شغّله يدوي وحدد عنوان سيرفر اختبار."
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::error::api_base فاضي — لازم تحدد عنوان سيرفر اختبار عند التشغيل (مفيش عنوان افتراضي، وممنوع الإنتاج)."
+            exit 1
+          fi
+
       - name: Checkout source
+        if: steps.guard.outputs.run == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Java 17
+        if: steps.guard.outputs.run == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Flutter
+        if: steps.guard.outputs.run == 'true'
         uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ inputs.flutter_version || '3.35.7' }}
@@ -67,16 +86,19 @@ jobs:
           cache: true
 
       - name: Set up Android SDK
+        if: steps.guard.outputs.run == 'true'
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
 
       - name: Install Android SDK packages
+        if: steps.guard.outputs.run == 'true'
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 
       - name: Check the committed preview google-services.json
+        if: steps.guard.outputs.run == 'true'
         working-directory: design-previews/concept-a
         run: |
           F=android/app/src/preview/google-services.json
@@ -97,28 +119,23 @@ jobs:
           echo "google-services.json present for the preview flavor (project laqino-preview-test)."
 
       - name: Flutter pub get
+        if: steps.guard.outputs.run == 'true'
         working-directory: design-previews/concept-a
         run: flutter pub get
 
       - name: Build preview APK
+        if: steps.guard.outputs.run == 'true'
         working-directory: design-previews/concept-a
         run: |
           flutter --version
           MODE="${{ inputs.build_mode || 'release' }}"
           echo "build mode: $MODE"
           echo "abi: ${{ matrix.abi }} (flutter target ${{ matrix.flutter_target }})"
-          if [ -z "${{ inputs.api_base }}" ]; then
-            if [ "${{ github.event_name }}" = "push" ]; then
-              echo "::warning::مفيش api_base متحدد — بناء نسخة الـpreview متخطى على الدفعات. شغّله يدوي وحدد عنوان سيرفر اختبار."
-              exit 0
-            fi
-            echo "::error::api_base فاضي — لازم تحدد عنوان سيرفر اختبار عند التشغيل (مفيش عنوان افتراضي، وممنوع الإنتاج)."
-            exit 1
-          fi
           flutter build apk --$MODE --flavor preview --target-platform ${{ matrix.flutter_target }} --split-per-abi \
             --dart-define=API_BASE="${{ inputs.api_base }}"
 
       - name: Show the built APKs
+        if: steps.guard.outputs.run == 'true'
         working-directory: design-previews/concept-a
         run: |
           ls -l build/app/outputs/flutter-apk/
@@ -127,6 +144,7 @@ jobs:
           echo "commit: ${{ github.sha }}"
 
       - name: Upload the APK artifact
+        if: steps.guard.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: laqino-preview-apk-${{ github.sha }}-${{ matrix.abi }}-${{ inputs.build_mode || 'release' }}
