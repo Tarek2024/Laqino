@@ -4,7 +4,6 @@ import 'my_delivery_orders.dart';
 import 'my_listings_live.dart';
 import 'favorites.dart';
 import '../data.dart';
-import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../push.dart';
 import '../theme.dart';
@@ -28,6 +27,50 @@ class ProfileTab extends StatefulWidget {
 }
 
 class _ProfileTabState extends State<ProfileTab> {
+  /// اختيار اللغة: شيت بسيط بنفس هوية التصميم، والاختيار بيطبق فورًا.
+  Future<void> _pickLanguage() async {
+    final st = AppSettings.instance;
+    final picked = await showModalBottomSheet<AppLang>(
+      context: context,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => AppDirectionality(
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text('اللغة', style: titleSm),
+                ),
+              ),
+              for (final e in const [
+                (AppLang.ar, 'العربية'),
+                (AppLang.en, 'English')
+              ])
+                ListTile(
+                  key: Key(e.$1 == AppLang.ar
+                      ? 'settings_lang_ar'
+                      : 'settings_lang_en'),
+                  title: Text(e.$2),
+                  trailing: st.lang == e.$1
+                      ? const Icon(Icons.check, color: AppColors.orange)
+                      : null,
+                  onTap: () => Navigator.of(ctx).pop(e.$1),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await st.setLang(picked);
+  }
+
   Future<void> _passwordDialog(BuildContext context) async {
     final o = TextEditingController(), n = TextEditingController();
     final ok = await showDialog<bool>(
@@ -75,8 +118,6 @@ class _ProfileTabState extends State<ProfileTab> {
       if (mounted) showAppSnack(this.context, apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'), icon: Icons.error_outline);
     }
   }
-
-  bool _darkMode = false;
 
   static const _roleLabels = {
     'customer': 'عميل',
@@ -293,13 +334,6 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
         ],
         const SizedBox(height: 8),
-        // اللغة والمظهر: التغيير فوري وبيتحفظ، والتطبيق كله بيعيد بناء نفسه
-        // (اتجاه + لغة + ألوان) من AppSettings.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: const _LangThemeCard(),
-        ),
-        const SizedBox(height: 16),
         // Notifications: demo cards only in demo mode; live mode shows the
         // header only and «عرض الكل» opens the real list.
         Padding(
@@ -539,14 +573,35 @@ class _ProfileTabState extends State<ProfileTab> {
                 _divider(),
                 _setting(Icons.payments_outlined, 'طرق الدفع', 'كاش عند الاستلام'),
                 _divider(),
-                _setting(Icons.language_outlined, 'اللغة', 'العربية'),
+                // اللغة: نفس الصف في مكانه، بيفتح اختيار عربي/English، والقيمة
+                // الحالية بتظهر على يمينه. التغيير بيطبق فورًا على التطبيق كله
+                // (اتجاه + نصوص) وبيتحفظ في AppSettings.
+                AnimatedBuilder(
+                  animation: AppSettings.instance,
+                  builder: (_, __) => _setting(
+                    Icons.language_outlined,
+                    'اللغة',
+                    AppSettings.instance.isArabic ? 'العربية' : 'English',
+                    onTap: _pickLanguage,
+                  ),
+                ),
                 _divider(),
-                _setting(Icons.dark_mode_outlined, 'الوضع الليلي', '',
+                // الوضع الليلي: نفس السويتش في مكانه، مربوط بـAppSettings
+                // (كان مربوط بحقل محلي ميت مش بيأثر على التطبيق).
+                AnimatedBuilder(
+                  animation: AppSettings.instance,
+                  builder: (_, __) => _setting(
+                    Icons.dark_mode_outlined,
+                    'الوضع الليلي',
+                    '',
                     trailing: Switch(
-                      value: _darkMode,
+                      key: const Key('settings_dark'),
+                      value: AppSettings.instance.dark,
                       activeThumbColor: AppColors.orange,
-                      onChanged: (v) => setState(() => _darkMode = v),
-                    )),
+                      onChanged: (v) => AppSettings.instance.setDark(v),
+                    ),
+                  ),
+                ),
                 _divider(),
                 _setting(Icons.info_outlined, 'عن التطبيق', 'لاقينو • الإصدار 1.0.0'),
                 _divider(),
@@ -681,88 +736,3 @@ class _ProfileTabState extends State<ProfileTab> {
 }
 
 
-/// كارت «اللغة والمظهر»: عربي/إنجليزي + فاتح/غامق، والتغيير بيطبق على طول.
-class _LangThemeCard extends StatelessWidget {
-  const _LangThemeCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final st = AppSettings.instance;
-    return AnimatedBuilder(
-      animation: st,
-      builder: (context, _) => AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(tr('اللغة والمظهر'), style: titleSm),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _seg(
-                    key: const Key('settings_lang_ar'),
-                    label: 'العربية',
-                    active: st.isArabic,
-                    onTap: () => st.setLang(AppLang.ar),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _seg(
-                    key: const Key('settings_lang_en'),
-                    label: 'English',
-                    active: !st.isArabic,
-                    onTap: () => st.setLang(AppLang.en),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(st.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-                    size: 20, color: AppColors.orange),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(tr(st.dark ? 'الوضع الغامق' : 'الوضع الفاتح'),
-                      style: t(13, weight: FontWeight.w700)),
-                ),
-                Switch(
-                  key: const Key('settings_dark'),
-                  value: st.dark,
-                  activeThumbColor: AppColors.orange,
-                  onChanged: (v) => st.setDark(v),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _seg(
-      {required Key key,
-      required String label,
-      required bool active,
-      required VoidCallback onTap}) {
-    return Material(
-      color: active ? AppColors.orange : AppColors.bg,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Center(
-            child: Text(label,
-                style: t(13,
-                    weight: FontWeight.w800,
-                    color: active ? Colors.white : AppColors.ink)),
-          ),
-        ),
-      ),
-    );
-  }
-}
