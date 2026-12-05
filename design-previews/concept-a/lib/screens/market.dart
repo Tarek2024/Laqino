@@ -10,7 +10,6 @@ import 'favorites.dart';
 import 'chat_thread.dart';
 import '../cart.dart';
 import 'restaurants.dart';
-import '../i18n.dart';
 import '../region_badge.dart';
 
 /// a15 — market "contact seller": opens the in-app chat thread for the
