@@ -35,8 +35,16 @@ ok('me/perms reflects grant', call('GET','/me/perms',None,st1)[1]['perms']['repo
 # كتابة تصنيفات: تفتح القراءة معها، وتتسجل في audit العام
 ok('grant cats write', call('POST','/admin/staff-perms/%d'%id1,{'key':'cats','mode':'write','allowed':True},at)[0]==200)
 ok('st1 writes category, st2 denied', call('POST','/admin/categories/%d'%cid,{'name_en':'Staff Edit'},st1)[0]==200 and call('POST','/admin/categories/%d'%cid,{'name_en':'Nope'},st2)[0]==403)
+def wait_rows(sql,args,pred,timeout=3.0,step=0.1):
+    """السجل العام admin.http بيتكتب بعد ما الرد يتبعت للعميل (server.py:1008-1016 → staffperms.log_action)،
+    فالقراءة الفورية بعد الـcall بتسبق الـINSERT على runner بطيء. بنستنى لحد 3 ثواني (كل 100ms) بنفس الشرط الصارم."""
+    end=time.time()+timeout
+    while True:
+        rows=c.execute(sql,args).fetchall()
+        if pred(rows) or time.time()>=end: return rows
+        time.sleep(step)
 c=server.db()
-r=c.execute("SELECT action,target,detail FROM audit_log WHERE actor_id=? AND action='admin.http'",(id1,)).fetchall()
+r=wait_rows("SELECT action,target,detail FROM audit_log WHERE actor_id=? AND action='admin.http'",(id1,),lambda rows: len(rows)>=1)
 ok('generic audit row for staff write', len(r)==1 and r[0]['target']=='/api/admin/categories/%d'%cid and 'Staff Edit' in r[0]['detail'] and json.loads(r[0]['detail'])['role']=='staff')
 # قفل تبويب مفتوح افتراضيًا
 ok('lock errlog read for st1', call('POST','/admin/staff-perms/%d'%id1,{'key':'errlog','mode':'read','allowed':False},at)[0]==200)
