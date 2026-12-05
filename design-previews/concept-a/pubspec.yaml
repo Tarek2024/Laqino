@@ -138,5 +138,5 @@ flutter_launcher_icons:
   adaptive_icon_background: "#ffffff"
   # نفس الأيقونة بهوامش آمنة 66% (الكانفاس 108dp): متتقصّش تحت قناع الأيقونة التكيفية
   adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
-  # الهوامش الآمنة محسوبة داخل صورة الـforeground نفسها، فمفيش inset إضافي
-  adaptive_icon_foreground_inset: 0
+  # الشعار 80% داخل كانفاس الـforeground، و inset 12% في الـXML => الشعار ~66dp جوه الـsafe zone
+  adaptive_icon_foreground_inset: 12
