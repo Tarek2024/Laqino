@@ -110,32 +110,7 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   /// نفس قايمة شريط «صيدليات قريبة» (med_sections._stripItems).
-  List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> _pharmacyItems() {
-    if (live.active) {
-      return [
-        for (final p in live.nearbyPharmacies)
-          () {
-            final id = (p['id'] as num?)?.toInt() ?? 0;
-            final fid = (p['logo_file_id'] as num?)?.toInt() ??
-                (p['cover_file_id'] as num?)?.toInt();
-            return (
-              name: entityName(p),
-              addr: '${p['region_name'] ?? ''}',
-              open: p['is_open'] == true,
-              ph: null,
-              id: id,
-              img: (id > 0 && fid != null)
-                  ? live.client.pharmacyImageUrl(id, fid)
-                  : null,
-            );
-          }()
-      ];
-    }
-    return [
-      for (final a in approvedPharmacies)
-        (name: a.name, addr: a.region, open: a.open, ph: a, id: 0, img: null)
-    ];
-  }
+  List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> _pharmacyItems() => nearbyPharmacyItems();
 
   void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
 
@@ -186,6 +161,9 @@ class _HomeTabState extends State<HomeTab> {
     required VoidCallback onAction,
     required List<Widget> chips,
     required String emptyText,
+    bool loading = false,
+    bool failed = false,
+    VoidCallback? onRetry,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,7 +173,28 @@ class _HomeTabState extends State<HomeTab> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
           child: SectionHeader(title: title, action: action, onAction: onAction),
         ),
-        if (chips.isEmpty)
+        if (chips.isEmpty && loading)
+          Padding(
+            key: Key('${keyName}_loading'),
+            padding: const EdgeInsets.all(24),
+            child: const Center(child: CircularProgressIndicator()),
+          )
+        else if (chips.isEmpty && failed)
+          Padding(
+            key: Key('${keyName}_error'),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AppCard(
+                child: Column(children: [
+              Text('تعذّر التحميل', style: caption, textAlign: TextAlign.center),
+              TextButton(
+                  key: Key('${keyName}_retry'),
+                  onPressed: onRetry,
+                  child: Text('إعادة المحاولة',
+                      style: t(12,
+                          weight: FontWeight.w800, color: AppColors.orange))),
+            ])),
+          )
+        else if (chips.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: AppCard(child: Text(emptyText, style: caption, textAlign: TextAlign.center)),
@@ -253,6 +252,9 @@ class _HomeTabState extends State<HomeTab> {
                 )
             ],
             emptyText: 'مفيش مطاعم في منطقتك لسه',
+            loading: live.active && live.shopsLoading,
+            failed: live.active && live.shopsFailed,
+            onRetry: _loadShopsSafe,
           ),
           if (_sectionVisible('souq'))
             _homeStrip(
@@ -297,6 +299,9 @@ class _HomeTabState extends State<HomeTab> {
                   )
               ],
               emptyText: 'مفيش صيدليات معتمدة في منطقتك لسه',
+              loading: live.active && live.nearbyLoading,
+              failed: live.active && live.nearbyFailed,
+              onRetry: _loadNearby,
             ),
         ],
       ),
@@ -366,10 +371,27 @@ class _HomeTabState extends State<HomeTab> {
     live.refreshNotifCount();
     _loadHomeAdmin();
     _loadQuickPrefs();
+    // الصفحة الرئيسية بتحمّل اللي بتعرضه بنفسها، مش بتستنى تاب «صحة» ولا «المحلات».
+    if (live.active) {
+      if (live.nearbyPharmacies.isEmpty && !live.nearbyLoading) _loadNearby();
+      if (restaurants.isEmpty && !live.shopsLoading) _loadShopsSafe();
+    }
     _notifTimer = Timer.periodic(const Duration(seconds: 60), (_) => live.refreshNotifCount());
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
+  }
+
+  Future<void> _loadNearby() async {
+    try {
+      await live.loadNearbyPharmacies();
+    } catch (_) {}
+  }
+
+  Future<void> _loadShopsSafe() async {
+    try {
+      await live.loadShops();
+    } catch (_) {}
   }
 
   Future<void> _refresh() async {

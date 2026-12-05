@@ -37,32 +37,7 @@ class MedTopSections extends StatelessWidget {
   /// One nearby-pharmacy record for the strip (live server list or the
   /// demo approved list). Server fields only: name, address, open flag,
   /// logo/cover (task/pharmacy-image — نفس حقول المحلات).
-  List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> _stripItems() {
-    if (live.active) {
-      return [
-        for (final p in live.nearbyPharmacies)
-          () {
-            final id = (p['id'] as num?)?.toInt() ?? 0;
-            final fid = (p['logo_file_id'] as num?)?.toInt() ??
-                (p['cover_file_id'] as num?)?.toInt();
-            return (
-              name: entityName(p),
-              addr: '${p['region_name'] ?? ''}',
-              open: p['is_open'] == true,
-              ph: null,
-              id: id,
-              img: (id > 0 && fid != null)
-                  ? live.client.pharmacyImageUrl(id, fid)
-                  : null,
-            );
-          }()
-      ];
-    }
-    return [
-      for (final a in approvedPharmacies)
-        (name: a.name, addr: a.region, open: a.open, ph: a, id: 0, img: null)
-    ];
-  }
+  List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> _stripItems() => nearbyPharmacyItems();
 
 
   static Widget _entryCard({
@@ -548,17 +523,86 @@ class PharmacyChip extends StatelessWidget {
       );
 }
 
-class AllPharmaciesPage extends StatelessWidget {
+/// الصيدليات القريبة: من الحالة الحية لو متصل، وإلا من الصيدليات المعتمدة التجريبية.
+List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> nearbyPharmacyItems() {
+  if (live.active) {
+    return [
+      for (final p in live.nearbyPharmacies)
+        () {
+          final id = (p['id'] as num?)?.toInt() ?? 0;
+          final fid = (p['logo_file_id'] as num?)?.toInt() ??
+              (p['cover_file_id'] as num?)?.toInt();
+          return (
+            name: entityName(p),
+            addr: '${p['region_name'] ?? ''}',
+            open: p['is_open'] == true,
+            ph: null,
+            id: id,
+            img: (id > 0 && fid != null)
+                ? live.client.pharmacyImageUrl(id, fid)
+                : null,
+          );
+        }()
+    ];
+  }
+  return [
+    for (final a in approvedPharmacies)
+      (name: a.name, addr: a.region, open: a.open, ph: a, id: 0, img: null)
+  ];
+}
+
+class AllPharmaciesPage extends StatefulWidget {
+  /// مستخدم في الوضع التجريبي (من غير سيرفر) بس؛ المتصل بيحمّل لنفسه.
   final List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> items;
   const AllPharmaciesPage({required this.items});
   @override
-  Widget build(BuildContext context) => Scaffold(
+  State<AllPharmaciesPage> createState() => _AllPharmaciesPageState();
+}
+
+class _AllPharmaciesPageState extends State<AllPharmaciesPage> {
+  // الصفحة بتحمّل بنفسها: مبتفترضش إن تاب «صحة» اتفتح قبلها.
+  @override
+  void initState() {
+    super.initState();
+    if (live.active) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      await live.loadNearbyPharmacies();
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: live,
+        builder: (context, _) {
+          final items = live.active ? nearbyPharmacyItems() : widget.items;
+          return Scaffold(
         appBar: AppBar(
             title: Text('كل الصيدليات',
                 style: t(16, weight: FontWeight.w800, color: AppColors.heading)),
             backgroundColor: AppColors.bg,
             elevation: 0),
-        body: items.isEmpty
+        body: (live.active && live.nearbyLoading && items.isEmpty)
+            ? const Center(
+                key: Key('pharmacies_loading'),
+                child: CircularProgressIndicator())
+            : (live.active && live.nearbyFailed && items.isEmpty)
+            ? Center(
+                key: const Key('pharmacies_error'),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('تعذّر تحميل الصيدليات', style: caption),
+                  const SizedBox(height: 8),
+                  TextButton(
+                      key: const Key('pharmacies_retry'),
+                      onPressed: _load,
+                      child: Text('إعادة المحاولة',
+                          style: t(13,
+                              weight: FontWeight.w800,
+                              color: AppColors.orange))),
+                ]))
+            : items.isEmpty
             ? Center(child: Text('مفيش صيدليات معتمدة في منطقتك لسه', style: caption))
             // عمودين بنفس العرض ونفس المسافات، وبيبدأوا من اليمين (RTL) وبيملوا السطر.
             : LayoutBuilder(builder: (ctx, cs) {
@@ -585,6 +629,8 @@ class AllPharmaciesPage extends StatelessWidget {
                   ],
                 );
               }),
+      );
+        },
       );
 }
 

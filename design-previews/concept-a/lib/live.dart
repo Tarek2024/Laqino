@@ -89,6 +89,11 @@ class Live extends ChangeNotifier {
   // pharmacies from GET /api/medical/pharmacies, nearest first.
   List<Map> nearbyPharmacies = [];
   bool nearbyLoading = false;
+  /// آخر تحميل للصيدليات القريبة فشل (شبكة/سيرفر): الشاشة تعرض خطأ وإعادة محاولة.
+  bool nearbyFailed = false;
+  /// حالة تحميل المحلات (للتابات والاختصارات: تحميل واضح، وخطأ بإعادة محاولة).
+  bool shopsLoading = false;
+  bool shopsFailed = false;
 
   /// Loads the nearby pharmacies. Uses the stored GPS fix; when none
   /// exists it quietly tries the OS last-known position (no prompt).
@@ -205,6 +210,7 @@ class Live extends ChangeNotifier {
   Future<void> loadNearbyPharmacies() async {
     if (!active) return;
     nearbyLoading = true;
+    nearbyFailed = false;
     notifyListeners();
     try {
       // ensureGpsRegion بتحل الإحداثيات والمنطقة مع بعض (من غير برومبت).
@@ -226,6 +232,9 @@ class Live extends ChangeNotifier {
       final needs = client.lastPharmaciesNeedsRegion;
       pharmaciesNeedRegion = needs;
       nearbyPharmacies = needs ? const [] : rows;
+    } catch (_) {
+      nearbyFailed = true;
+      rethrow;
     } finally {
       nearbyLoading = false;
       notifyListeners();
@@ -678,6 +687,21 @@ class Live extends ChangeNotifier {
   List<Map> shopTypeList = [];
 
   Future<void> loadShops() async {
+    shopsLoading = true;
+    shopsFailed = false;
+    notifyListeners();
+    try {
+      await _loadShopsImpl();
+    } catch (_) {
+      shopsFailed = true;
+      rethrow;
+    } finally {
+      shopsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadShopsImpl() async {
     await ensureGpsRegion();
     final rid = listRegionId;
     if (rid == null) {

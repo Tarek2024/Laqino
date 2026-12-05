@@ -2171,6 +2171,11 @@ const Map<String, String> enStrings = {
   'تقدر تنشر الإعلان من غير صور دلوقتي، والصور هتتضاف أول ما الرفع يتفعّل.': 'You can publish the listing without photos now. Photos will be added once uploading is enabled.',
   'الإعلان ده مالوش صورة': 'This listing has no photo',
   'محتاج اتصال بالسيرفر عشان تنضم للدايرة.': 'You need a server connection to join the circle.',
+  'تعذّر تحميل الصيدليات': 'Could not load pharmacies',
+  'تعذّر التحميل': 'Could not load',
+  'تعذّر تحميل المحلات': 'Could not load shops',
+  'تعذّر تحميل إعلانات السوق': 'Could not load market listings',
+  'اتأكد من النت وجرّب تاني.': 'Check your connection and try again.',
   'حسنًا': 'OK',
   'من {0}': 'From {0}',
   'الطلب ده بيتنفذ دلوقتي على السيرفر — استنى لحظة وحدّث، وما تعملوش تاني.':

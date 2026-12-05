@@ -30,6 +30,14 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   void initState() {
     super.initState();
     restaurantsChipReset.addListener(_resetChip);
+    // التاب بيحمّل المحلات بنفسه لو فاضية، مش بيفترض إن الرئيسية أو الدخول حمّلوها.
+    if (live.active && restaurants.isEmpty && !live.shopsLoading) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      await live.loadShops();
+    } catch (_) {}
   }
 
   @override
@@ -145,7 +153,12 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: live,
+        builder: (context, _) => _buildTab(context),
+      );
+
+  Widget _buildTab(BuildContext context) {
     final list = _list;
     return Column(
       children: [
@@ -278,7 +291,25 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
         ),
         const SizedBox(height: 12),
         Expanded(
-          child: list.isEmpty
+          child: (list.isEmpty && live.active && live.shopsLoading)
+              ? const Center(
+                  key: Key('shops_loading'),
+                  child: CircularProgressIndicator())
+              : (list.isEmpty && live.active && live.shopsFailed)
+              ? Center(
+                  key: const Key('shops_error'),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text('تعذّر تحميل المحلات', style: bodyBold),
+                    const SizedBox(height: 8),
+                    TextButton(
+                        key: const Key('shops_retry'),
+                        onPressed: _load,
+                        child: Text('إعادة المحاولة',
+                            style: t(13,
+                                weight: FontWeight.w800,
+                                color: AppColors.orange))),
+                  ]))
+              : list.isEmpty
               ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

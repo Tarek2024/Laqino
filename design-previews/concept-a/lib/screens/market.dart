@@ -84,11 +84,20 @@ class _MarketTabState extends State<MarketTab> {
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
-    if (live.active) {
-      live.loadMarket().then((_) {
-        if (mounted) setState(() {});
-      }).catchError((_) {});
+    if (live.active) _loadMarketTab();
+  }
+
+  bool _marketFailed = false;
+
+  /// التاب بيحمّل الإعلانات بنفسه؛ لو فشل بيعرض خطأ بإعادة محاولة بدل فاضي.
+  Future<void> _loadMarketTab() async {
+    setState(() => _marketFailed = false);
+    try {
+      await live.loadMarket();
+    } catch (_) {
+      _marketFailed = true;
     }
+    if (mounted) setState(() {});
   }
 
   Future<void> _refresh() async {
@@ -682,6 +691,27 @@ class _MarketTabState extends State<MarketTab> {
                       SkeletonBox(height: 14, width: 70),
                     ],
                   ),
+                )
+              : (list.isEmpty && live.active && _marketFailed)
+              ? ListView(
+                  key: const Key('market_error'),
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
+                  children: [
+                    const EmptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'تعذّر تحميل إعلانات السوق',
+                      note: 'اتأكد من النت وجرّب تاني.',
+                    ),
+                    Center(
+                      child: TextButton(
+                          key: const Key('market_retry'),
+                          onPressed: _loadMarketTab,
+                          child: Text('إعادة المحاولة',
+                              style: t(13,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange))),
+                    ),
+                  ],
                 )
               : list.isEmpty
               ? ListView(
