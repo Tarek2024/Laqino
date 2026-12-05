@@ -4,9 +4,9 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLO
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-s = ThreadingHTTPServer(("127.0.0.1", 8774), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
 def call(m, p, d=None, t=None, raw=False):
-    r = urllib.request.Request("http://127.0.0.1:8774/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    r = urllib.request.Request("http://127.0.0.1:%d/api" % s.server_address[1] + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); b = x.read(); return x.status, (b if raw else json.loads(b))
     except urllib.error.HTTPError as e: b = e.read(); return e.code, (b if raw else json.loads(b))
 import sqlite3 as _sq3

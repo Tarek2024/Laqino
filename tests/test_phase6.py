@@ -5,9 +5,9 @@ import server
 from testutil import seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-s = ThreadingHTTPServer(("127.0.0.1", 8771), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
 def call(m, p, d=None, t=None, raw=False):
-    r = urllib.request.Request("http://127.0.0.1:8771" + ("" if raw else "/api") + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    r = urllib.request.Request("http://127.0.0.1:%d" % s.server_address[1] + ("" if raw else "/api") + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, (x.read().decode() if raw else json.loads(x.read()))
     except urllib.error.HTTPError as e: return e.code, (e.read().decode() if raw else json.loads(e.read()))
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))

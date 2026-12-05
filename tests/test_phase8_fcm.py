@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import hashes, serialization
 assert os.path.realpath(server.DB).startswith(os.path.realpath(_TMP)), "ISOLATION BROKEN: refusing to run"
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8811), server.H).serve_forever, daemon=True).start()
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start()
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PEM = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 TOKENS, MSGS, BAD = [], [], []
@@ -30,11 +30,11 @@ class G(BaseHTTPRequestHandler):
         if "DEAD" in m["message"]["token"]: self.send_response(404); self.end_headers(); self.wfile.write(b'{"error":{"details":[{"errorCode":"UNREGISTERED"}]}}'); return
         self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
     def log_message(self, *a): pass
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8812), G).serve_forever, daemon=True).start(); time.sleep(.3)
-SA = os.path.join(_TMP, "sa.json"); json.dump({"client_email": "svc@laqino-test.iam.gserviceaccount.com", "private_key": PEM, "project_id": "laqino-test", "token_uri": "http://127.0.0.1:8812/token"}, open(SA, "w"))
+_srv2 = ThreadingHTTPServer(("127.0.0.1", 0), G); threading.Thread(target=_srv2.serve_forever, daemon=True).start(); time.sleep(.3)
+SA = os.path.join(_TMP, "sa.json"); json.dump({"client_email": "svc@laqino-test.iam.gserviceaccount.com", "private_key": PEM, "project_id": "laqino-test", "token_uri": "http://127.0.0.1:%d/token" % _srv2.server_address[1]}, open(SA, "w"))
 DB = server.DB
 def call(m, p, d=None, t=None):
-    r = urllib.request.Request("http://127.0.0.1:8811/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    r = urllib.request.Request("http://127.0.0.1:%d/api" % _srv.server_address[1] + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
@@ -57,7 +57,7 @@ ok("status: customer 403, admin enabled=false", call("GET", "/admin/fcm/status",
 ok("disabled: send() is a no-op returning 0 and touches no network", fcm.send(server.db(), [1], 60, "order") == 0 and not TOKENS and not MSGS)
 
 # ---- تفعيل
-os.environ["LAQINO_FCM_SERVICE_ACCOUNT"] = SA; os.environ["LAQINO_FCM_ALLOW_ANY"] = "1"; os.environ["LAQINO_FCM_BASE"] = "http://127.0.0.1:8812"
+os.environ["LAQINO_FCM_SERVICE_ACCOUNT"] = SA; os.environ["LAQINO_FCM_ALLOW_ANY"] = "1"; os.environ["LAQINO_FCM_BASE"] = "http://127.0.0.1:%d" % _srv2.server_address[1]
 ok("status enabled=true after setting the env var", call("GET", "/admin/fcm/status", None, at)[1]["enabled"] is True)
 ok("invalid tokens rejected (empty, short, spaces, <script>)", all(call("POST", "/fcm/register", {"token": x}, cu)[0] == 400 for x in ("", "abc", "a b" * 20, "<script>" + "x" * 30)))
 ok("register 200 stores token for the user", call("POST", "/fcm/register", {"token": tk(1)}, cu)[0] == 200 and q("select user_id from fcm_tokens where token=?", tk(1)) == [(call("GET", "/me", None, cu)[1]["id"],)])
@@ -77,7 +77,7 @@ q("delete from fcm_tokens"); q("delete from fcm_tokens_user"); cuid = call("GET"
 call("POST", "/fcm/register", {"token": tk(20)}, cu)
 db = server.db(); n = fcm.send(db, [cuid], 300, "order"); n2 = fcm.send(db, [cuid], 300, "chat"); db.close()
 ok("send accepted twice", n == 1 and n2 == 1 and len(MSGS) == 2)
-ok("RS256 JWT verified by the fake Google; claims: iss/scope/aud/exp<=1h", not BAD and TOKENS[0]["iss"].startswith("svc@") and TOKENS[0]["scope"].endswith("firebase.messaging") and TOKENS[0]["aud"] == "http://127.0.0.1:8812/token" and 0 < TOKENS[0]["exp"] - time.time() <= 3605)
+ok("RS256 JWT verified by the fake Google; claims: iss/scope/aud/exp<=1h", not BAD and TOKENS[0]["iss"].startswith("svc@") and TOKENS[0]["scope"].endswith("firebase.messaging") and TOKENS[0]["aud"] == "http://127.0.0.1:%d/token" % _srv2.server_address[1] and 0 < TOKENS[0]["exp"] - time.time() <= 3605)
 ok("access token cached: 2 sends, 1 token request", len(TOKENS) == 1)
 path, msg = MSGS[0]
 ok("FCM v1 path with project id; HIGH priority; ttl 300s; collapse key/tag; channel", path == "/v1/projects/laqino-test/messages:send" and msg["android"]["priority"] == "HIGH" and msg["android"]["ttl"] == "300s" and msg["android"]["collapse_key"] == "order" and msg["android"]["notification"] == {"tag": "order", "channel_id": "laqino_alerts"})
@@ -115,8 +115,8 @@ HITS = []
 class W(BaseHTTPRequestHandler):
     def do_POST(self): HITS.append(self.path); self.send_response(201); self.end_headers()
     def log_message(self, *a): pass
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8813), W).serve_forever, daemon=True).start()
-call("POST", "/courier/push/subscribe", {"endpoint": "http://127.0.0.1:8813/b"}, B)   # B: Web Push فقط  | C: لا شيء
+_srv3 = ThreadingHTTPServer(("127.0.0.1", 0), W); threading.Thread(target=_srv3.serve_forever, daemon=True).start()
+call("POST", "/courier/push/subscribe", {"endpoint": "http://127.0.0.1:%d/b" % _srv3.server_address[1]}, B)   # B: Web Push فقط  | C: لا شيء
 MSGS.clear(); cust = user("01099990009")
 st, o = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)
 wait(lambda: MSGS and HITS)

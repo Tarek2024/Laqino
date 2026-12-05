@@ -7,10 +7,10 @@ from testutil import fare_ok
 from testutil import apply_docs
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8777), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
 DB = os.environ["LAQINO_DB"]
 def call(m, p, d=None, t=None):
-    r = urllib.request.Request("http://127.0.0.1:8777/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    r = urllib.request.Request("http://127.0.0.1:%d/api" % _srv.server_address[1] + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))

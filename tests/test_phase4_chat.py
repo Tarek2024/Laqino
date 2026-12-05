@@ -9,8 +9,8 @@ import chat
 chat.push_hook = None
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8794), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-BASE = "http://127.0.0.1:8794"; DB = os.environ["LAQINO_DB"]; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]; DB = os.environ["LAQINO_DB"]; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def call(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
@@ -192,8 +192,8 @@ class Cap(BaseHTTPRequestHandler):
     def do_POST(self):
         HITS.append((self.path, self.headers.get("Authorization", ""), self.headers.get("Content-Length"))); PUSH_EVENT.set(); self.send_response(201); self.end_headers()
     def log_message(self, *a): pass
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8796), Cap).serve_forever, daemon=True).start()
-EP = lambda n: f"http://127.0.0.1:8796/p/{n}"
+_srv2 = ThreadingHTTPServer(("127.0.0.1", 0), Cap); threading.Thread(target=_srv2.serve_forever, daemon=True).start()
+EP = lambda n: f"http://127.0.0.1:%d/p/{n}" % _srv2.server_address[1]
 ok("push key/subscribe need login", call("GET", "/push/key")[0] == 401 and call("POST", "/push/subscribe", {"endpoint": EP("x")})[0] == 401 and call("POST", "/push/unsubscribe", {"endpoint": EP("x")})[0] == 401)
 ok("any logged-in user gets the VAPID key", len(call("GET", "/push/key", None, tk[B1])[1]["key"]) > 20)
 ok("invalid endpoint -> 400", call("POST", "/push/subscribe", {"endpoint": "ftp://x"}, tk[B1])[0] == 400 and call("POST", "/push/subscribe", {}, tk[B1])[0] == 400)

@@ -5,11 +5,11 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLO
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-s = ThreadingHTTPServer(("127.0.0.1", 8791), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
 def call(p, d, xff=None):
     h = {"Content-Type": "application/json"}
     if xff: h["X-Forwarded-For"] = xff
-    r = urllib.request.Request("http://127.0.0.1:8791/api" + p, json.dumps(d).encode(), h)
+    r = urllib.request.Request("http://127.0.0.1:%d/api" % s.server_address[1] + p, json.dumps(d).encode(), h)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
@@ -33,7 +33,7 @@ ok("one IP spraying 40 different phones -> 401s then 429", spray[:40] == [401] *
 ok("a different IP is unaffected by that spray", call("/login", {"phone": PH, "password": PW}, "31.0.0.1")[0] == 200)
 import socket
 server.H.timeout = 2
-sk = socket.create_connection(("127.0.0.1", 8791)); sk.settimeout(6); t0 = time.time()
+sk = socket.create_connection(("127.0.0.1", s.server_address[1])); sk.settimeout(6); t0 = time.time()
 try: data = sk.recv(10)
 except socket.timeout: data = None
 ok("idle connection is closed by the server within the timeout (%.1fs)" % (time.time() - t0), data == b"" and time.time() - t0 < 5)

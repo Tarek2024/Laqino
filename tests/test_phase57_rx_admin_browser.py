@@ -20,8 +20,8 @@ import server
 from http.server import ThreadingHTTPServer
 from imgutil import png
 server.init("01000000000","AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1",8861),server.H).serve_forever,daemon=True).start(); time.sleep(.3)
-B="http://127.0.0.1:8861"
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+B="http://127.0.0.1:%d" % _srv.server_address[1]
 def call(m,p,d=None,t=None):
     r=urllib.request.Request(B+"/api"+p,json.dumps(d).encode() if d is not None else None,{"Content-Type":"application/json",**({"Authorization":"Bearer "+t} if t else {})},method=m); return json.loads(urllib.request.urlopen(r).read())
 def user(ph): call("POST","/register",{"phone":ph,"name":"u"+ph[-2:],"password":"password1"}); return call("POST","/login",{"phone":ph,"password":"password1"})["token"]

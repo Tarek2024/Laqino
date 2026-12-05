@@ -6,8 +6,8 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLO
 import server, imgutil
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8791), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-B = "http://127.0.0.1:8791"; D = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+B = "http://127.0.0.1:%d" % _srv.server_address[1]; D = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def raw(m, p, d=None, t=None):
     r = urllib.request.Request(B + "/api" + urllib.parse.quote(p, safe="/?=&"), json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, x.read(), x.headers

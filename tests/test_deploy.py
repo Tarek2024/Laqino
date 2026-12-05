@@ -5,9 +5,9 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db")
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-s = ThreadingHTTPServer(("127.0.0.1", 8766), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
 def get(p):
-    try: x = urllib.request.urlopen("http://127.0.0.1:8766" + p); return x.status, x.headers, x.read()
+    try: x = urllib.request.urlopen("http://127.0.0.1:%d" % s.server_address[1] + p); return x.status, x.headers, x.read()
     except urllib.error.HTTPError as e: return e.code, e.headers, e.read()
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 st, h, b = get("/healthz"); ok("healthz", st == 200 and json.loads(b)["ok"])

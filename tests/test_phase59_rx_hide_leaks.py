@@ -71,8 +71,8 @@ p3 = [it("اموكسيسيللين", "available"), it("بنادول", "available
 p2 = [it("اموكسيسيللين", "available"), it("بنادول", "unavailable"), it("فولتارين", "unavailable")]
 
 
-BASE = "http://127.0.0.1:8861"
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8861), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]
 def http(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())

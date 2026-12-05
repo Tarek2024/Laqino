@@ -7,8 +7,8 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLO
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-BASE = "http://127.0.0.1:8833"; DB = os.environ["LAQINO_DB"]
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8833), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]; DB = os.environ["LAQINO_DB"]
 
 def call(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)

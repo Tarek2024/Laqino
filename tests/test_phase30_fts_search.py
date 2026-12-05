@@ -13,9 +13,9 @@ cat = db.execute("SELECT id FROM categories LIMIT 1").fetchone()[0]; reg = db.ex
 def add(title, desc="", status="approved"):
     cur = db.execute("INSERT INTO listings(user_id,category_id,region_id,title,description,price,status,created_at) VALUES(?,?,?,?,?,?,?,?)", (uid, cat, reg, title, desc, 100, status, int(time.time()))); db.commit(); return cur.lastrowid
 a = add("ثلاجة سامسونج نظيفة", "حالة ممتازة"); b = add("غسالة اتوماتيك", "ماركة LG ثلاجة صغيرة مجانا"); cc = add("موبايل ايفون", "100% جديد_تماما")
-s = ThreadingHTTPServer(("127.0.0.1", 8792), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
 def search(q):
-    r = urllib.request.urlopen("http://127.0.0.1:8792/api/listings?" + urllib.parse.urlencode({"q": q, "region_id": reg}))
+    r = urllib.request.urlopen("http://127.0.0.1:%d/api/listings?" % s.server_address[1] + urllib.parse.urlencode({"q": q, "region_id": reg}))
     d = json.loads(r.read()); d = d.get("items", d) if isinstance(d, dict) else d
     return sorted(x["id"] for x in d)
 ok("partial Arabic word matches title and description", search("ثلاج") == sorted([a, b]))

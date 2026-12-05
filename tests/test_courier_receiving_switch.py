@@ -8,14 +8,14 @@ from testutil import apply_docs
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 server.init("01000000000", "AdminPass123")
 assert server.PRESENCE_ENFORCED is True  # الحضور مفعّل فعلًا في هذا الاختبار (وإلا مرّت حالات الاتصال بلا اختبار)
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8861), server.H).serve_forever, daemon=True).start()
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start()
 HITS = []
 class P(BaseHTTPRequestHandler):
     def do_POST(self):
         HITS.append(self.path); self.rfile.read(int(self.headers.get("Content-Length", 0))); self.send_response(201); self.end_headers()
     def log_message(self, *a): pass
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8862), P).serve_forever, daemon=True).start(); time.sleep(.3)
-BASE = "http://127.0.0.1:8861"; DB = os.environ["LAQINO_DB"]; H = os.path.join(_R, "test_ui_page_harness.js")
+_srv2 = ThreadingHTTPServer(("127.0.0.1", 0), P); threading.Thread(target=_srv2.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]; DB = os.environ["LAQINO_DB"]; H = os.path.join(_R, "test_ui_page_harness.js")
 def call(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
@@ -31,7 +31,7 @@ def mk(ph, n):
     t = user(ph); i = call("GET", "/me", None, t)[1]["id"]; apply_docs(call, t); call("POST", f"/admin/couriers/{i}/review", {"status": "approved"}, at)
     call("POST", "/courier/topups", {"amount": 100, "transfer_ref": "R" + ph}, t)
     call("POST", f"/admin/topups/{[x for x in call('GET', '/admin/topups', None, at)[1] if x['transfer_ref'] == 'R' + ph][0]['id']}/review", {"status": "approved"}, at)
-    call("POST", "/courier/push/subscribe", {"endpoint": f"http://127.0.0.1:8862/{n}"}, t); return t, i
+    call("POST", "/courier/push/subscribe", {"endpoint": f"http://127.0.0.1:%d/{n}" % _srv2.server_address[1]}, t); return t, i
 def targets(oid):
     c = server.db(); r = server.push_targets(c, oid); c.close(); return r
 def pending(uid):
@@ -82,7 +82,7 @@ ok("R2. single owner: a second courier's accept after the first success is refus
 oth = q("SELECT id FROM regions WHERE level='markaz' AND is_active=1 AND parent_id=(SELECT parent_id FROM regions WHERE id=3) AND id!=3 ORDER BY id LIMIT 1")  # sibling markaz: not ancestor/descendant/neighbor of region 3
 ro = oth[0][0]; tR = user("01044444444"); iR = call("GET", "/me", None, tR)[1]["id"]; apply_docs(call, tR, region=ro); call("POST", f"/admin/couriers/{iR}/review", {"status": "approved"}, at)
 call("POST", "/courier/topups", {"amount": 100, "transfer_ref": "REFX4"}, tR); call("POST", f"/admin/topups/{[x for x in call('GET', '/admin/topups', None, at)[1] if x['transfer_ref'] == 'REFX4'][0]['id']}/review", {"status": "approved"}, at)
-call("POST", "/courier/push/subscribe", {"endpoint": "http://127.0.0.1:8862/r"}, tR); call("POST", "/courier/heartbeat", {"resume": True}, tR)
+call("POST", "/courier/push/subscribe", {"endpoint": "http://127.0.0.1:%d/r" % _srv2.server_address[1]}, tR); call("POST", "/courier/heartbeat", {"resume": True}, tR)
 oid4 = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[1]["id"]; time.sleep(.5)
 ok("R3. regional distribution: a receiving, connected, funded courier of an unrelated region (no neighbor link) is not targeted, sees no offer, cannot accept", iR not in targets(oid4) and pending(iR) == 0 and call("GET", "/courier/available", None, tR)[1] == [] and call("POST", f"/courier/orders/{oid4}/accept", {}, tR)[0] == 409 and q("SELECT courier_id FROM delivery_orders WHERE id=?", oid4)[0][0] is None)
 ok("R3b. same-region courier A is still targeted for it", ai in targets(oid4))
@@ -97,7 +97,7 @@ oid5 = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "aaa", "
 tN, iN = mk("01055555555", "n"); q("DELETE FROM push_subs WHERE user_id=?", iN)
 tS, iS = mk("01066666666", "s"); call("POST", f"/admin/couriers/{iS}/review", {"status": "suspended"}, at)
 ok("N1. negatives: courier without a registered device, and a suspended courier, are not targeted and (suspended) has push_pending 0", iN not in targets(oid5) and iS not in targets(oid5) and pending(iS) == 0)
-ok("N2. /api/push/state (what sw.js reads) counts the order for a stale receiving courier's device", call("POST", "/push/state", {"endpoint": "http://127.0.0.1:8862/a"})[1]["pending"] >= 1)
+ok("N2. /api/push/state (what sw.js reads) counts the order for a stale receiving courier's device", call("POST", "/push/state", {"endpoint": "http://127.0.0.1:%d/a" % _srv2.server_address[1]})[1]["pending"] >= 1)
 call("POST", "/courier/heartbeat", {"resume": True}, A); call("GET", "/courier/available", None, A)
 ok("N3. offers: a connected courier has an 'offered' row; stopping reception expires it and drops push_pending to 0", q("SELECT COUNT(*) FROM order_offers WHERE courier_id=? AND status='offered'", ai)[0][0] >= 1 and call("POST", "/courier/online", {"online": False}, A)[0] == 200 and q("SELECT COUNT(*) FROM order_offers WHERE courier_id=? AND status='offered'", ai)[0][0] == 0 and pending(ai) == 0)
 call("POST", "/courier/online", {"online": True}, A)

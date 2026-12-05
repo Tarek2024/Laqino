@@ -6,8 +6,8 @@ os.environ["LAQINO_WA_VERIFY_TOKEN"] = "hook-token"; os.environ["LAQINO_WA_APP_S
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-s = ThreadingHTTPServer(("127.0.0.1", 8791), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
-B = "http://127.0.0.1:8791"
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+B = "http://127.0.0.1:%d" % s.server_address[1]
 def call(m, p, d=None, tok=None, raw=None, hdr=None):
     h = {"Content-Type": "application/json", **(hdr or {})}
     if tok: h["Authorization"] = "Bearer " + tok

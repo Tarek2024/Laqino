@@ -9,8 +9,8 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLO
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8796), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-BASE = "http://127.0.0.1:8796"
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 PAGES = ("privacy", "terms", "contact", "delete-account")

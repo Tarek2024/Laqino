@@ -6,8 +6,8 @@ import server
 from testutil import apply_docs
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-s = ThreadingHTTPServer(("127.0.0.1", 8781), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
-B = "http://127.0.0.1:8781"
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+B = "http://127.0.0.1:%d" % s.server_address[1]
 def call(m, p, d=None, t=None):
     r = urllib.request.Request(B + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())

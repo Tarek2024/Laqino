@@ -5,11 +5,11 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLO
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-s = ThreadingHTTPServer(("127.0.0.1", 8790), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
 def call(p, d, xff=None):
     h = {"Content-Type": "application/json"}
     if xff: h["X-Forwarded-For"] = xff
-    r = urllib.request.Request("http://127.0.0.1:8790/api" + p, json.dumps(d).encode(), h)
+    r = urllib.request.Request("http://127.0.0.1:%d/api" % s.server_address[1] + p, json.dumps(d).encode(), h)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))

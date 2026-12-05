@@ -6,8 +6,8 @@ import server, retention, testutil
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 testutil.seed_zones()
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8793), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-BASE = "http://127.0.0.1:8793"; DB = os.environ["LAQINO_DB"]; UP = os.environ["LAQINO_UPLOADS"]
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]; DB = os.environ["LAQINO_DB"]; UP = os.environ["LAQINO_UPLOADS"]
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

@@ -9,8 +9,8 @@ from http.server import ThreadingHTTPServer
 assert os.path.realpath(server.DB).startswith(os.path.realpath(_TMP)), "ISOLATION BROKEN: refusing to run"
 from testutil import apply_docs
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8801), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-BASE = "http://127.0.0.1:8801"; DB = server.DB; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]; DB = server.DB; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def call(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())

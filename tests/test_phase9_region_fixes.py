@@ -4,9 +4,9 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLO
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-s = ThreadingHTTPServer(("127.0.0.1", 8766), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
+s = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
 def call(m, p, d=None, t=None):
-    r = urllib.request.Request("http://127.0.0.1:8766/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    r = urllib.request.Request("http://127.0.0.1:%d/api" % s.server_address[1] + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
@@ -43,7 +43,7 @@ names = [x["medicine_name"] for x in call("GET", "/provider/inquiries", None, pm
 ok("local inquiry still visible after 110 newer ones in another markaz", "LOCAL-OLD" in names)
 ok("no foreign-region inquiries leak", not any(n.startswith("other-") for n in names))
 def raw(cl):
-    sk = socket.create_connection(("127.0.0.1", 8766), timeout=3)
+    sk = socket.create_connection(("127.0.0.1", s.server_address[1]), timeout=3)
     sk.sendall(("POST /api/login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %s\r\nConnection: close\r\n\r\n" % cl).encode())
     buf = b""
     while True:

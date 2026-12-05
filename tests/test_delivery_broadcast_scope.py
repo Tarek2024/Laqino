@@ -7,14 +7,14 @@ import server
 from testutil import apply_docs
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8871), server.H).serve_forever, daemon=True).start()
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start()
 HITS = []
 class P(BaseHTTPRequestHandler):
     def do_POST(self):
         HITS.append(self.path); self.rfile.read(int(self.headers.get("Content-Length", 0))); self.send_response(201); self.end_headers()
     def log_message(self, *a): pass
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8872), P).serve_forever, daemon=True).start(); time.sleep(.3)
-BASE = "http://127.0.0.1:8871"; DB = os.environ["LAQINO_DB"]
+_srv2 = ThreadingHTTPServer(("127.0.0.1", 0), P); threading.Thread(target=_srv2.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]; DB = os.environ["LAQINO_DB"]
 def call(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
@@ -32,7 +32,7 @@ def courier(ph, ep, region=3, available=True):
     call("POST", "/courier/topups", {"amount": 200, "transfer_ref": "R" + ph}, t)
     tp = [x for x in call("GET", "/admin/topups", None, at)[1] if x["transfer_ref"] == "R" + ph][0]["id"]
     call("POST", f"/admin/topups/{tp}/review", {"status": "approved"}, at)
-    call("POST", "/courier/push/subscribe", {"endpoint": f"http://127.0.0.1:8872/{ep}"}, t)
+    call("POST", "/courier/push/subscribe", {"endpoint": f"http://127.0.0.1:%d/{ep}" % _srv2.server_address[1]}, t)
     if not available: call("POST", "/courier/online", {"online": False}, t)
     return t, i
 def targets(oid):
@@ -63,7 +63,7 @@ far, fid = courier("01022222222", "far", region=FAR)
 off, oid_ = courier("01033333333", "off", region=3, available=False)
 cust, cid = user("01077777777", "عميل عادي")
 cust2, cid2 = user("01077777778", "عميل تاني")
-for t, i in ((cust, cid), (cust2, cid2)): call("POST", "/push/subscribe", {"endpoint": f"http://127.0.0.1:8872/cust{i}"}, t)
+for t, i in ((cust, cid), (cust2, cid2)): call("POST", "/push/subscribe", {"endpoint": f"http://127.0.0.1:%d/cust{i}" % _srv2.server_address[1]}, t)
 # الحساب العادي بيحاول ينضم مندوب (يبقى pending) — مايجوزش يستلم قبل الاعتماد
 call("POST", "/couriers/apply", {"region_id": 3, "vehicle_type": "motorcycle", "id_front_file_id": 0, "id_back_file_id": 0}, cust2)
 st, o = call("POST", "/delivery/orders", {"pickup_text": "من هنا", "dropoff_text": "لهنا", "region_id": 3, "request_type": "delivery"}, cust)
@@ -77,9 +77,9 @@ ok("حساب عادي تاني في نفس المنطقة ما اتستهدفش 
 time.sleep(1.0)  # push_new_order بيبعت في خيط منفصل
 ok("الدفع الخارجي راح لتوكن المندوب المعتمد بس", HITS and all("/good" in h for h in HITS))
 ok("مفيش إشعار داخل التطبيق لأي حساب عادي", q("SELECT COUNT(*) FROM notifications WHERE user_id IN (?,?)", cid, cid2)[0][0] == 0)
-st_c = call("POST", "/push/state", {"endpoint": f"http://127.0.0.1:8872/cust{cid}"})[1]
+st_c = call("POST", "/push/state", {"endpoint": f"http://127.0.0.1:%d/cust{cid}" % _srv2.server_address[1]})[1]
 ok("حالة الدفع للحساب العادي = صفر وعلم المندوب false", st_c.get("pending") == 0 and st_c.get("courier") is False)
-st_g = call("POST", "/push/state", {"endpoint": "http://127.0.0.1:8872/good"})[1]
+st_g = call("POST", "/push/state", {"endpoint": "http://127.0.0.1:%d/good" % _srv2.server_address[1]})[1]
 ok("نفس النداء للمندوب المعتمد: pending=1 وعلم المندوب true", st_g.get("pending") == 1 and st_g.get("courier") is True)
 ok("الحساب العادي ما يقدرش يفتح قائمة المناديب", call("GET", "/courier/available", None, cust)[0] == 403)
 ok("الحساب العادي ما يقدرش يقبل الطلب", call("POST", f"/courier/orders/{oid}/accept", {}, cust)[0] == 403)

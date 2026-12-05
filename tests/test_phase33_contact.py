@@ -5,8 +5,8 @@ os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLO
 import server
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8798), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-BASE = "http://127.0.0.1:8798"
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 r = urllib.request.urlopen(BASE + "/contact"); h = r.read().decode()
 ok("contact served 200 html", r.status == 200 and "text/html" in r.headers["Content-Type"])
