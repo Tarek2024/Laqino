@@ -9,8 +9,8 @@ from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8995; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-def call(m, p, d=None, t=None):
-    r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+def call(m, p, d=None, t=None, hdr=None):
+    r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {}), **(hdr or {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
@@ -160,4 +160,55 @@ ok("products off: product lines disappear from the cart view", "pharmacy_product
 ok("products off: checkout with only product lines says the cart is empty (400, no crash)", checkout(cust2, "off-1")[0] == 400)
 ok("clear removes the stale product lines", call("POST", "/cart/clear", {}, cust2)[0] == 200 and sql("SELECT COUNT(*) FROM cart_items WHERE kind='pharmacy_product'")[0][0] == 0)
 setting("products_enabled", "1")
+# ---- 15) الفشل الجزئي وقت الإنشاء: مفيش نص-طلب — الطلب كله معاملة واحدة والفشل بيرجّع كل حاجة
+call("POST", "/cart/clear", {}, cust2)
+addshop(cust2, A); ADD(cust2, P1["uid"], o2)
+sql("UPDATE product_offers SET available=0 WHERE id=?", o2)
+before = sql("SELECT COUNT(*) FROM cart_orders")[0][0]
+st, _e = checkout(cust2, "atomic-1")
+ok("pharmacy leg invalid -> the WHOLE checkout fails 409: no order at all, so no shop order either", st == 409 and sql("SELECT COUNT(*) FROM cart_orders")[0][0] == before and sql("SELECT COUNT(*) FROM cart_orders WHERE request_key='atomic-1'")[0][0] == 0)
+ok("the shop leg wrote nothing either (no orphan cart_stops row)", sql("SELECT COUNT(*) FROM cart_stops WHERE cart_order_id NOT IN (SELECT id FROM cart_orders)")[0][0] == 0 and sql("SELECT COUNT(*) FROM delivery_orders")[0][0] == 0)
+c = cartof(cust2)
+ok("failed checkout keeps BOTH legs in the cart (nothing was consumed) and flags the bad pharmacy line", len(c["shops"]) == 1 and len(c["pharmacy_products"]) == 1 and c["pharmacy_products"][0]["lines"][0]["unavailable"] is True and c["pharmacy_products"][0]["orderable"] is False and c["items_total"] == 20)
+sql("UPDATE product_offers SET available=1 WHERE id=?", o2)
+st, co = checkout(cust2, "atomic-1")
+ok("retry is all-or-nothing: the same cart goes again as ONE order with both legs (no per-leg retry exists)", st == 201 and co["stops"] == 2 and co["product_stops"] == 1 and sql("SELECT COUNT(*) FROM cart_orders WHERE request_key='atomic-1'")[0][0] == 1)
+cancel(cust2, co["id"])
+
+# ---- 16) idempotency: نفس request_key بعد انقطاع شبكة → نفس الطلب، مش طلب تاني
+call("POST", "/cart/clear", {}, cust2)
+addshop(cust2, B); ADD(cust2, P1["uid"], o2)
+st, o = checkout(cust2, "drop-1")
+first = (o["id"], o["delivery_code"])
+st2, dup = checkout(cust2, "drop-1")
+ok("same request_key after a network drop -> 200 duplicate with the SAME order id and delivery code", st == 201 and st2 == 200 and dup.get("duplicate") is True and (dup["id"], dup["delivery_code"]) == first)
+ok("the duplicate call created no second order and no duplicated stops", sql("SELECT COUNT(*) FROM cart_orders WHERE request_key='drop-1'")[0][0] == 1 and sql("SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?", first[0])[0][0] == 1 and sql("SELECT COUNT(*) FROM cart_product_stops WHERE cart_order_id=?", first[0])[0][0] == 1)
+addshop(cust2, A); st3, dup2 = checkout(cust2, "drop-1")
+ok("retry with new items in the cart still returns the FIRST order (the key wins, nothing re-sent)", st3 == 200 and dup2["id"] == first[0] and len(cartof(cust2)["shops"]) == 1)
+ok("the guard is the unique index ux_cart_orders_key on (customer_id, request_key)", sql("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='ux_cart_orders_key'")[0][0] == 1)
+cancel(cust2, first[0])
+call("POST", "/cart/clear", {}, cust2); addshop(cust2, A); ADD(cust2, P1["uid"], o2)
+st, h1 = call("POST", "/cart/checkout", {"dropoff_text": "عمارة 5"}, cust2, {"Idempotency-Key": "hdr-key-0001"})
+st2, h2 = call("POST", "/cart/checkout", {"dropoff_text": "عمارة 5"}, cust2, {"Idempotency-Key": "hdr-key-0001"})
+ok("Idempotency-Key header behaves the same: one order, second call duplicate", st == 201 and st2 == 200 and h2.get("duplicate") is True and h2["id"] == h1["id"] and sql("SELECT COUNT(*) FROM cart_orders WHERE request_key='hdr-key-0001'")[0][0] == 1)
+cancel(cust2, h1["id"])
+
+# ---- 17) بعد إنشاء الطلب: المحل اعتذر والصيدلية قايمة → الطلب بيكمل، الأجرة ثابتة
+call("POST", "/cart/clear", {}, cust2); addshop(cust2, A); ADD(cust2, P1["uid"], o2)
+st, p1 = checkout(cust2, "part-1")
+sstop = sql("SELECT id FROM cart_stops WHERE cart_order_id=?", p1["id"])[0][0]
+ok("shop rejects its stop -> order stays alive on the pharmacy stop", call("POST", f"/cart/shop/{A['sid']}/stops/{sstop}/reject", {"reason": "خلص"}, A["t"])[0] == 200)
+row = sql("SELECT status,items_total,fee FROM cart_orders WHERE id=?", p1["id"])[0]
+ok("order not cancelled, items_total = pharmacy total only, single fare unchanged, pharmacy stop untouched", row == ("searching", 45.5, 25) and sql("SELECT stop_status FROM cart_product_stops WHERE cart_order_id=?", p1["id"])[0][0] == "new")
+ok("customer told that a part of the order was declined", any(n.get("kind") == "cart.stop_rejected" for n in notifs(cust2)))
+cancel(cust2, p1["id"])
+
+# ---- 18) العكس: الصيدلية اعتذرت والمحل قايم → نفس السلوك، ولو المحل اعتذر كمان الطلب يتلغي
+call("POST", "/cart/clear", {}, cust2); addshop(cust2, A); ADD(cust2, P1["uid"], o2)
+st, p2 = checkout(cust2, "part-2")
+pstop2 = sql("SELECT id FROM cart_product_stops WHERE cart_order_id=?", p2["id"])[0][0]
+ok("pharmacy rejects -> order stays alive on the shop stop, same single fare", call("POST", f"/cart/pharmacy/stops/{pstop2}/reject", {"reason": "خلص المنتج"}, P1["t"])[0] == 200 and sql("SELECT status,items_total,fee FROM cart_orders WHERE id=?", p2["id"])[0] == ("searching", 20, 25) and sql("SELECT stop_status FROM cart_stops WHERE cart_order_id=?", p2["id"])[0][0] == "new")
+s2 = sql("SELECT id FROM cart_stops WHERE cart_order_id=?", p2["id"])[0][0]
+ok("last stop rejected too -> order cancelled and total zeroed", call("POST", f"/cart/shop/{A['sid']}/stops/{s2}/reject", {"reason": "خلص"}, A["t"])[0] == 200 and sql("SELECT status,items_total FROM cart_orders WHERE id=?", p2["id"])[0] == ("cancelled", 0))
+
 print("ALL CART PHARMACY PRODUCT TESTS PASSED")
