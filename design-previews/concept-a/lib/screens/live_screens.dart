@@ -556,7 +556,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
         vsync: this, duration: const Duration(milliseconds: 1100))
       ..repeat(reverse: true);
     WidgetsBinding.instance.addObserver(this);
-    _refresh();
+    _firstLoad();
     _startTimer();
     ordersTick.addListener(_refresh);
   }
@@ -599,6 +599,17 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
     _rateComment.dispose();
     _fareCtl.dispose();
     super.dispose();
+  }
+
+  /// أول قراءة بعد الفتح من إشعار: لو السيرفر لسه مابيرجّعش الطلب (سباق
+  /// إنشاء) بنعيد 3 مرات بفاصل ثانية بدل ما نعرض خطأ في وش المستخدم.
+  Future<void> _firstLoad() async {
+    for (var i = 0; i < 4; i++) {
+      await _refresh();
+      if (!mounted || _o != null || _terminalError) return;
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+    }
   }
 
   Future<void> _refresh() async {
