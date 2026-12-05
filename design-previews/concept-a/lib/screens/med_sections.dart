@@ -12,6 +12,7 @@ import 'pharmacy_storefront.dart';
 import 'search_live.dart';
 import 'rx_customer.dart';
 import '../net_image.dart';
+import '../photo_viewer.dart';
 import '../region_badge.dart';
 
 /// a19 medical top sections shared by the home tab and the health tab
@@ -369,8 +370,21 @@ class PharmacyChip extends StatelessWidget {
   final Widget? badge;
   // عرض الكارت: 150 في الشرائط الأفقية، ومحسوب في الشبكة عشان عمودين يملوا السطر.
   final double? width;
+  // صور الكارت للعارض ملء الشاشة. فاضية => بنستخدم imageUrl كصورة واحدة.
+  // أكتر من صورة => العارض بيقلّب بينهم بالسحب (نفس عارض السوق والمطاعم).
+  final List<String> photos;
+  // true = الضغط على صورة الكارت يفتح العارض (المعامل والدكاترة). الكارت
+  // نفسه بيفضل بيروح لصفحة التفاصيل، ولو مفيش صورة الضغط بيروح للتفاصيل.
+  final bool photoViewer;
   const PharmacyChip(
-      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width, this.badge});
+      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width, this.badge, this.photos = const [], this.photoViewer = false});
+
+  /// الصور اللي العارض هيفتحها: photos لو موجودة، وإلا الصورة الواحدة.
+  List<String> get cardPhotos {
+    if (photos.isNotEmpty) return photos;
+    final u = imageUrl;
+    return (u == null || u.isEmpty) ? const [] : [u];
+  }
 
   Widget _thumb() {
     final fallback = Container(
@@ -433,7 +447,18 @@ class PharmacyChip extends StatelessWidget {
                   ClipRRect(
                     borderRadius:
                         const BorderRadius.vertical(top: Radius.circular(15)),
-                    child: SizedBox(
+                    // صورة الكارت: ضغطة تفتح العارض ملء الشاشة (لو فيه صورة)،
+                    // وإلا بتروح لصفحة التفاصيل زي الكارت كله.
+                    child: GestureDetector(
+                      key: const Key('chip_photo'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: photoViewer && cardPhotos.isNotEmpty
+                          ? () => Navigator.of(context).push(MaterialPageRoute(
+                              fullscreenDialog: true,
+                              builder: (_) => PhotoViewerPage(
+                                  photos: cardPhotos, seed: name, icon: icon)))
+                          : onTap,
+                      child: SizedBox(
                       height: 92,
                       child: Stack(fit: StackFit.expand, children: [
                         _cover(),
@@ -457,6 +482,7 @@ class PharmacyChip extends StatelessWidget {
                             ),
                           ),
                       ]),
+                    ),
                     ),
                   ),
                   Expanded(
@@ -797,6 +823,7 @@ class _DirStripState extends State<_DirStrip> {
                 addr: sub,
                 open: true,
                 showStatus: false,
+                photoViewer: true,
                 icon: isDoc ? Icons.medical_services_outlined : Icons.science_outlined,
                 imageUrl: pu.isEmpty
                     ? null
