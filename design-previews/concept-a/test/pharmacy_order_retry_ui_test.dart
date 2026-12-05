@@ -1,6 +1,6 @@
-// طلب الصيدلية: مفتاح واحد ثابت لكل محاولة — لو السيرفر سجّل الطلب وضاع الرد
-// (شبكة/timeout) والعميل دوس تاني، بيتبعت نفس الـrequest_key، مش طلب وأجرة
-// تانية. والمفتاح بيتغيّر بعد نجاح الطلب بس.
+// طلب الصيدلية: مفتاح لكل صيدلية على حدة، مبني على (الصيدلية + محتوى سلتها).
+// طول ما المحتوى زي ما هو، إعادة المحاولة بعد رد ضايع بتبعت نفس الـrequest_key
+// (مش طلب وأجرة تانية). وبيتغيّر لما المحتوى يتغيّر أو بعد نجاح الطلب.
 //   flutter test test/pharmacy_order_retry_ui_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -63,11 +63,13 @@ Future<void> fonts(WidgetTester t) async {
   addTearDown(t.view.reset);
 }
 
-/// محاولة طلب كاملة: زوّد الكمية، افتح شيت الطلب، اكتب العنوان، ابعت.
-Future<void> attempt(WidgetTester t) async {
+/// محاولة طلب كاملة: زوّد الكمية (لو [add])، افتح شيت الطلب، اكتب العنوان، ابعت.
+Future<void> attempt(WidgetTester t, {bool add = true}) async {
   // كارت المنتج في الشبكة الجديدة: زر «+» بمفتاح ph_qty_add_<id>.
-  await t.tap(find.byKey(const Key('ph_qty_add_11')));
-  await t.pump();
+  if (add) {
+    await t.tap(find.byKey(const Key('ph_qty_add_11')));
+    await t.pump();
+  }
   await t.tap(find.byKey(const Key('nav_cart')));
   await settle(t);
   await t.enterText(
@@ -96,12 +98,12 @@ void main() {
 
     await attempt(t); // المحاولة 1: الرد ضاع
     expect(f.keys.length, 1);
-    await attempt(t); // المحاولة 2: الرد ضاع برضه
+    await attempt(t, add: false); // المحاولة 2: نفس المحتوى، الرد ضاع برضه
     expect(f.keys.length, 2);
     expect(f.keys[1], f.keys[0],
-        reason: 'نفس المفتاح — وإلا السيرفر بيعمل طلب تاني وأجرة تانية');
+        reason: 'نفس المحتوى — نفس المفتاح، وإلا السيرفر بيعمل طلب تاني وأجرة تانية');
 
-    await attempt(t); // المحاولة 3: نجحت
+    await attempt(t, add: false); // المحاولة 3: نجحت
     expect(f.keys.length, 3);
     expect(f.keys[2], f.keys[0], reason: 'نفس المحاولة: نفس المفتاح');
     expect(f.keys[2].isNotEmpty, isTrue);

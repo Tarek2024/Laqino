@@ -79,9 +79,22 @@ class CartModel extends ChangeNotifier {
   /// (0 = not replied yet).
   int replyMinutesOf(String shop) => _replyMinutes[shop] ?? 0;
 
-  /// مفتاح إرسال طلب الصيدلية: بيفضل نفسه على إعادة المحاولة بعد رد ضايع،
-  /// وبيتجدد بعد النجاح بس (نفس قاعدة مفتاح طلب المحل في شاشة السلة).
-  String? pharmacyRequestKey;
+  /// مفاتيح إرسال طلبات الصيدليات: مفتاح لكل صيدلية على حدة، مبني على
+  /// (الصيدلية + بصمة محتوى سلتها). بيفضل نفسه على إعادة المحاولة بعد رد ضايع
+  /// (فمفيش طلب مكرر ولا أجرة توصيل تانية)، وبيتجدد أول ما المحتوى يتغير،
+  /// وبيتشال بعد نجاح الطلب عشان الطلب الجاي يبقى طلب جديد.
+  final Map<String, String> _pharmacyKeys = {};
+
+  String pharmacyRequestKeyFor(int providerId, String fingerprint) {
+    final k = '$providerId|$fingerprint';
+    return _pharmacyKeys.putIfAbsent(
+        k, () => 'ph-$providerId-${DateTime.now().microsecondsSinceEpoch}');
+  }
+
+  void clearPharmacyRequestKey(int providerId, String fingerprint) =>
+      _pharmacyKeys.remove('$providerId|$fingerprint');
+
+  void resetPharmacyRequestKeys() => _pharmacyKeys.clear();
 
   /// True once the customer has accepted the captain's suggested fee.
   /// The order cannot be confirmed before this.

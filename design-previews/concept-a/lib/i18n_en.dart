@@ -388,6 +388,7 @@ const Map<String, String> enStrings = {
   'اختار من المناطق المفعّلة': 'Choose from active areas',
   'اختار منطقة مفعّلة': 'Choose an active area',
   'اختار منطقتك': 'Choose your area',
+  'طلب {0} ما اتبعتش: {1} — السلة زي ما هي': 'The order for {0} was not sent: {1} - your cart is unchanged',
   'اختار منطقتك الأول': 'Choose your area first',
   'اختار منطقتك بنفسك': 'Choose your area manually',
   'اختار منطقتك عشان نتائج الأدوية والصيدليات تبقى دقيقة': 'Choose your area so medicine and pharmacy results are accurate',

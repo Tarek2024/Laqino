@@ -57,7 +57,7 @@ Future<void> open(WidgetTester t, FakeApi fake) async {
 void main() {
   setUp(() {
     CartModel.shared.clear();
-    CartModel.shared.pharmacyRequestKey = null;
+    CartModel.shared.resetPharmacyRequestKeys();
   });
 
   testWidgets('الكمية بترجع لصفحة الصيدلية مع الرجوع بإيماءة النظام', (t) async {

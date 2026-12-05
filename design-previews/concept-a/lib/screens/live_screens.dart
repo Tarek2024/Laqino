@@ -145,20 +145,41 @@ class _LiveCartPageState extends State<LiveCartPage> {
     }
     var sent = 0;
     for (final e in byProvider.entries) {
-      await live.client.orderFromPharmacy(
-        e.key,
-        items: [
-          for (final l in e.value) {'offer_id': l.offerId, 'qty': l.qty}
-        ],
-        dropoffText: _addr.text.trim(),
-        requestKey: cart.pharmacyRequestKey ??=
-            'ph-${DateTime.now().microsecondsSinceEpoch}',
-        regionId: live.activeRegionId,
-      );
+      // مفتاح لكل صيدلية على حدة. قبل كده كان مفتاح واحد للسلة كلها، والسيرفر
+      // (UNIQUE(customer_id, request_key)) كان بيرد «مكرر» للصيدلية التانية
+      // فطلبها ما كانش بيتعمل والتطبيق كان بيفضّي سطورها ويقول نجح.
+      final fp = _cartFp(e.value);
+      final key = cart.pharmacyRequestKeyFor(e.key, fp);
+      try {
+        await live.client.orderFromPharmacy(
+          e.key,
+          items: [
+            for (final l in e.value) {'offer_id': l.offerId, 'qty': l.qty}
+          ],
+          dropoffText: _addr.text.trim(),
+          requestKey: key,
+          regionId: live.activeRegionId,
+        );
+      } on api.ApiError catch (err) {
+        if (err.status == 409) {
+          // تعارض: الطلب ما اتعملش. السطور بتفضل في السلة، والمفتاح بيتشال
+          // عشان المحاولة الجاية تبقى بمفتاح جديد.
+          cart.clearPharmacyRequestKey(e.key, fp);
+          if (mounted) {
+            showAppSnack(
+                context,
+                trArgs('طلب {0} ما اتبعتش: {1} — السلة زي ما هي',
+                    [e.value.first.providerName, err.message]),
+                icon: Icons.error_outline);
+          }
+          return;
+        }
+        rethrow;
+      }
       cart.clearPharmacy(e.key);
+      cart.clearPharmacyRequestKey(e.key, fp);
       sent++;
     }
-    cart.pharmacyRequestKey = null; // نجحت: مفتاح جديد للطلب الجاي.
     if (!mounted) return;
     showAppSnack(
         context, trArgs('الطلب اتسجل ({0}) — الصيدلية هترد', [sent]),
