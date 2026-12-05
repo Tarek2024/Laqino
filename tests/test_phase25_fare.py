@@ -84,6 +84,7 @@ o = cord(c1, oid)
 ok("courier now sees customer contact", o["customer_phone"] and o["fee"] == 18)
 ok("courier notified of approval", sql("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='order.fare' AND ref_id=?", u1, oid)[0][0] == 1)
 ok("customer sees courier phone after approval", mine(oid)["courier_phone"])
+ok("إشعار «الأجرة النهائية» للمندوب فيه المبلغ", sql("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='order.fare_approved' AND ref_id=? AND body LIKE '%الأجرة النهائية%' AND body LIKE '%18%'", u1, oid)[0][0] == 1)
 ok("delivery walk allowed after approval", walk(c1, oid))
 
 # ---- عمولة مرة واحدة
