@@ -769,7 +769,12 @@ class _RestaurantPageState extends State<RestaurantPage> {
         ? r0
         : Restaurant((entityName(pf).isEmpty ? r0.name : entityName(pf)), '${pf['type_name'] ?? r0.type}', '${pf['region_name'] ?? r0.region}',
             '${pf['address'] ?? r0.address}', r0.itemCount, r0.icon, r0.from, r0.to,
-            open: pf['is_open'] == true, coverImage: r0.coverImage, id: r0.id);
+            open: pf['is_open'] == true, coverImage: r0.coverImage, id: r0.id,
+            // شارة «من <المنطقة>» بتفضل موجودة على صفحة المحل
+            outOfRegion: pf['out_of_region'] == true ||
+                pf['out_of_region'] == 1 ||
+                r0.outOfRegion,
+            outOfRegionName: '${pf['region_name'] ?? r0.outOfRegionName ?? ''}');
     return PageScaffold(
       floatingBottom: Column(
         mainAxisSize: MainAxisSize.min,
@@ -900,6 +905,11 @@ class _RestaurantPageState extends State<RestaurantPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(r.name, style: t(22, weight: FontWeight.w900)),
+                  if (r.outOfRegion && (r.outOfRegionName ?? '').isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: RegionBadge(name: r.outOfRegionName!),
+                    ),
                   const SizedBox(height: 2),
                   Text('${r.type} • ${r.address}',
                       style: t(13,
