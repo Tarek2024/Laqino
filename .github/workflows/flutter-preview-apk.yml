@@ -108,6 +108,10 @@ jobs:
           echo "build mode: $MODE"
           echo "abi: ${{ matrix.abi }} (flutter target ${{ matrix.flutter_target }})"
           if [ -z "${{ inputs.api_base }}" ]; then
+            if [ "${{ github.event_name }}" = "push" ]; then
+              echo "::warning::مفيش api_base متحدد — بناء نسخة الـpreview متخطى على الدفعات. شغّله يدوي وحدد عنوان سيرفر اختبار."
+              exit 0
+            fi
             echo "::error::api_base فاضي — لازم تحدد عنوان سيرفر اختبار عند التشغيل (مفيش عنوان افتراضي، وممنوع الإنتاج)."
             exit 1
           fi
