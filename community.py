@@ -954,6 +954,11 @@ def r_request_create(c, ctx, user, body, q):
         budget = None
     # daily limit, enforced server side (stage basic = community_daily_post_limit; id stage: 3x, assumption)
     rkey = body.get("request_key")
+    if rkey in (None, ""):
+        # هيدر Idempotency-Key الموحد (اختياري): نفس المفتاح = نفس الطلب، والحماية الأصلية بالـunique index على (member_id,request_key)
+        rkey = str((ctx.get("headers") or {}).get("Idempotency-Key") or "").strip() or None
+        if rkey and len(rkey) < 8:
+            raise E(400, "Idempotency-Key لازم 8 حروف على الأقل")
     if rkey not in (None, ""):
         rkey = clean_text(rkey, "request_key", 64)
         ex = row(c, "SELECT id,status FROM community_requests WHERE member_id=? AND request_key=?", (m["id"], rkey))
@@ -2282,7 +2287,7 @@ def is_community_path(path):
     return path.startswith("/api/community/") or path.startswith("/api/admin/community/") or path in ("/api/community", "/api/admin/community")
 
 
-def handle(c, method, path, query, body, user, audit=None, notify=None, delete_file=None):
+def handle(c, method, path, query, body, user, audit=None, notify=None, delete_file=None, headers=None):
     """Returns None for non-community paths, else (status, obj). Raises E on errors (after rollback)."""
     path = path.split("?")[0]
     if not is_community_path(path):
@@ -2310,7 +2315,7 @@ def handle(c, method, path, query, body, user, audit=None, notify=None, delete_f
         path_known = True
         if m != method:
             continue
-        ctx = {"method": method, "audit": audit, "notify": notify, "delete_file": delete_file}
+        ctx = {"method": method, "audit": audit, "notify": notify, "delete_file": delete_file, "headers": headers or {}}
         try:
             if c.in_transaction:
                 c.commit()

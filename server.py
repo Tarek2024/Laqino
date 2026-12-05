@@ -44,7 +44,7 @@ def _community_handle(h, c, u, method, path, q):
                       (uid, "community", "دايرة لاقينو", _COMMUNITY_NOTIF_TEXT.get(kind, "تحديث جديد في الدايرة"), "/community.html", "community_request", (payload or {}).get("request_id"), int(time.time())))
             pushes.append(uid)
         except Exception as e: print("community notify failed:", e, file=sys.stderr)
-    r = community.handle(c, method, path, q, body, user, audit=audit, notify=_notify)
+    r = community.handle(c, method, path, q, body, user, audit=audit, notify=_notify, headers=h.headers)
     if r is None: return False
     status, obj = r
     if isinstance(obj, dict) and isinstance(obj.get("_binary"), (bytes, bytearray)):

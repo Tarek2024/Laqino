@@ -315,7 +315,9 @@ def handle(h, c, u, method, path, q):
         try: dla, dln = shops._geo({"lat": d.get("dropoff_lat"), "lng": d.get("dropoff_lng")})
         except ValueError as e: return err(400, str(e))
         # قرار 6:02: التوصيل متاح بلا أجرة منطقة افتراضية — المندوب يقترح والعميل يوافق
-        rk = str(d.get("request_key", "")).strip()[:64] or None
+        _hk = (h.headers.get("Idempotency-Key") or "").strip()
+        if _hk and len(_hk) < 8: return err(400, "Idempotency-Key لازم 8 حروف على الأقل")
+        rk = str(d.get("request_key") or _hk or "").strip()[:64] or None
         if rk:
             dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
             if dup: return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
@@ -476,7 +478,9 @@ def handle(h, c, u, method, path, q):
     d = h.body(); rid = s["region_id"]
     if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)  # احتياطي الإنتاج
     if not rid: return err(400, "الدليفري غير متاح حاليًا — لا توجد منطقة مفعّلة، راجع الإدارة")
-    rk = str(d.get("request_key", "")).strip()[:64] or None
+    _hk = (h.headers.get("Idempotency-Key") or "").strip()
+    if _hk and len(_hk) < 8: return err(400, "Idempotency-Key لازم 8 حروف على الأقل")
+    rk = str(d.get("request_key") or _hk or "").strip()[:64] or None
     if rk:
         dup = c.execute("SELECT id,status FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
         if dup: return ok({"id": dup["id"], "status": dup["status"], "duplicate": True})
