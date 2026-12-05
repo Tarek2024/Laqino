@@ -91,13 +91,14 @@ def _triggers():
     T["listing_review"] = ("AFTER UPDATE OF status ON listings", "WHEN OLD.status IS NOT NEW.status AND NEW.status IN ('approved','rejected')",
         _ins("NEW.user_id", "listing.review", "CASE NEW.status WHEN 'approved' THEN 'تم نشر إعلانك' ELSE 'تم رفض إعلانك' END", body="COALESCE(NEW.reject_reason, NEW.title)", link="souq", ref_type="listing", ref_id="NEW.id"))
     # --- إشعارات للإدارة والموظفين: كل حساب role admin/staff يستلم نسخة (الرابط admin:<قسم> يفتح القسم في لوحة الإدارة) ---
-    def adm(kind, title, body, section, ref_type, ref_id):
-        return _ins("(users.id)", kind, title, body=body, link="admin:" + section, ref_type=ref_type, ref_id=ref_id, frm="FROM users", where="WHERE users.role IN ('admin','staff')")
+    def adm(kind, title, body, section, ref_type, ref_id, staff=True):
+        # staff=False: أقسام الأدمن فقط (المندوبون، الشحن) — الموظف ما يشوفهاش ولا يفتحها (السيرفر 403)، فمفيش إشعار ليه
+        return _ins("(users.id)", kind, title, body=body, link="admin:" + section, ref_type=ref_type, ref_id=ref_id, frm="FROM users", where="WHERE users.role IN ('admin','staff')" if staff else "WHERE users.role='admin'")
     for tbl, section, title, body in (("couriers", "couriers", "طلب انضمام مندوب جديد", "COALESCE((SELECT name FROM users WHERE id=NEW.user_id),'')"),
                                       ("providers", "providers", "طلب انضمام صيدلية جديد", "COALESCE(NEW.name_ar,'')")):
-        T["adm_%s_ins" % tbl] = ("AFTER INSERT ON %s" % tbl, "WHEN NEW.status='pending'", adm("admin." + tbl, title, body, section, tbl, "NEW.user_id"))
-        T["adm_%s_upd" % tbl] = ("AFTER UPDATE OF status ON %s" % tbl, "WHEN NEW.status='pending' AND OLD.status IS NOT 'pending'", adm("admin." + tbl, title + " (إعادة تقديم)", body, section, tbl, "NEW.user_id"))
-    T["adm_topup_ins"] = ("AFTER INSERT ON topup_requests", "WHEN NEW.status='pending'", adm("admin.topup", "طلب شحن رصيد جديد", "'مبلغ ' || NEW.amount || ' ج'", "topups", "topup", "NEW.id"))
+        T["adm_%s_ins" % tbl] = ("AFTER INSERT ON %s" % tbl, "WHEN NEW.status='pending'", adm("admin." + tbl, title, body, section, tbl, "NEW.user_id", staff=(tbl != "couriers")))
+        T["adm_%s_upd" % tbl] = ("AFTER UPDATE OF status ON %s" % tbl, "WHEN NEW.status='pending' AND OLD.status IS NOT 'pending'", adm("admin." + tbl, title + " (إعادة تقديم)", body, section, tbl, "NEW.user_id", staff=(tbl != "couriers")))
+    T["adm_topup_ins"] = ("AFTER INSERT ON topup_requests", "WHEN NEW.status='pending'", adm("admin.topup", "طلب شحن رصيد جديد", "'مبلغ ' || NEW.amount || ' ج'", "topups", "topup", "NEW.id", staff=False))
     T["adm_listing_ins"] = ("AFTER INSERT ON listings", "WHEN NEW.status='pending'", adm("admin.listing", "إعلان جديد بانتظار المراجعة", "NEW.title", "listings", "listing", "NEW.id"))
     # --- الخطوة 7: اعتراض العميل على طلب توصيل -> الإدارة، وصيدلية الطلب الطبي (إن وُجدت) ---
     T["adm_order_disputed"] = ("AFTER UPDATE OF status ON delivery_orders", "WHEN NEW.status='disputed' AND OLD.status IS NOT 'disputed'",

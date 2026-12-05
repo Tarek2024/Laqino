@@ -26,8 +26,8 @@ adm_n = lambda uid, kind=None: db("SELECT kind,title,body,link,ref_type,ref_id F
 ok("no admin notifications before anything is submitted", not adm_n(1) and not adm_n(sid))
 # --- مندوب ---
 assert apply_docs(call, cour)[0] == 201
-for who, uid in (("admin", 1), ("staff", sid)):
-    r = adm_n(uid, "admin.couriers"); ok(who + " got new-courier notification", len(r) == 1 and r[0][3] == "admin:couriers" and "مندوب" in r[0][1] and r[0][5] == kid)
+r = adm_n(1, "admin.couriers"); ok("admin got new-courier notification", len(r) == 1 and r[0][3] == "admin:couriers" and "مندوب" in r[0][1] and r[0][5] == kid)
+ok("staff gets no courier notification (the couriers section is admin-only)", not adm_n(sid, "admin.couriers"))
 ok("courier name in body", adm_n(1, "admin.couriers")[0][2] == "مندوب")
 # --- صيدلية ---
 assert call("POST", "/providers/apply", {"name_ar": "صيدلية النور", "region_id": 3, "address": "ش 1"}, ph)[0] == 201
@@ -41,8 +41,8 @@ ok("re-apply notifies admins again", len(adm_n(1, "admin.couriers")) == n0 + 1 a
 # --- شحن (مندوب معتمد) ---
 assert call("POST", "/admin/couriers/%d/review" % kid, {"status": "approved"}, at)[0] == 200
 assert call("POST", "/courier/topups", {"amount": 150, "transfer_ref": "REF-T6-1"}, cour)[0] in (200, 201)
-for who, uid in (("admin", 1), ("staff", sid)):
-    r = adm_n(uid, "admin.topup"); ok(who + " got top-up notification with amount", len(r) == 1 and r[0][3] == "admin:topups" and "150" in r[0][2])
+r = adm_n(1, "admin.topup"); ok("admin got top-up notification with amount", len(r) == 1 and r[0][3] == "admin:topups" and "150" in r[0][2])
+ok("staff gets no top-up notification (the top-ups section is admin-only)", not adm_n(sid, "admin.topup"))
 # --- إعلان ---
 c = sqlite3.connect(os.environ["LAQINO_DB"]); c.execute("INSERT OR IGNORE INTO categories(section,slug,name_ar,is_active) VALUES('souq','t6-cat','تصنيف',1)"); c.commit(); cat = c.execute("SELECT id FROM categories WHERE slug='t6-cat'").fetchone()[0]
 c.execute("INSERT INTO listings(user_id,category_id,region_id,title,created_at) VALUES(?,?,3,'دراجة للبيع',?)", (cid, cat, int(time.time()))); c.commit()
@@ -56,7 +56,7 @@ for nm, uid in (("customer", cid), ("courier", kid), ("pharmacy", pid)):
 ok("customer's own pending listing sends nothing to the customer", not [r for r in adm_n(cid) if r[0].startswith("admin.")])
 # --- API للإدارة ---
 s, j = call("GET", "/notifications", None, at); ok("admin API lists admin notifications", s == 200 and j["unread"] >= 5 and any(i["link"] == "admin:topups" for i in j["items"]))
-ok("staff API count", call("GET", "/notifications/count", None, staff)[1]["unread"] >= 5)
+ok("staff API count (pharmacy + listing; no courier/top-up)", call("GET", "/notifications/count", None, staff)[1]["unread"] == 2)
 # --- متصفح: admin.html الحقيقي ---
 try: from playwright.sync_api import sync_playwright
 except Exception: print("SKIP browser part"); print("ALL PASS"); sys.exit(0)
@@ -64,7 +64,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     for name, vp in (("phone", (390, 844)), ("desktop", (1280, 800))):
         _c = sqlite3.connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE notifications SET read_at=NULL"); _c.commit(); _c.close()
-        ctx = b.new_context(viewport={"width": vp[0], "height": vp[1]}, service_workers="block"); ctx.add_init_script("sessionStorage.setItem('at','%s')" % staff)
+        ctx = b.new_context(viewport={"width": vp[0], "height": vp[1]}, service_workers="block"); ctx.add_init_script("sessionStorage.setItem('at','%s')" % at)  # الأدمن: الموظف ما يفتحش الشحن
         pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.route("**/fonts.*/**", lambda r: r.abort()); pg.goto(BASE + "/admin.html"); pg.wait_for_selector(".lqn-b", state="visible"); pg.wait_for_selector(".lqn-c:not([hidden])")
         T = "[admin %s] " % name
@@ -76,7 +76,7 @@ with sync_playwright() as p:
         if os.environ.get("LAQINO_SHOTS"): os.makedirs(os.environ["LAQINO_SHOTS"], exist_ok=True); pg.screenshot(path=os.path.join(os.environ["LAQINO_SHOTS"], "admin-%s.png" % name))
         pg.locator(".lqn-i", has_text="طلب شحن").first.click()
         pg.wait_for_selector("nav button.on:has-text('الشحن')"); ok(T + "clicking top-up notification opens the Top-ups section", True)
-        ok(T + "notification marked read", db("SELECT read_at IS NOT NULL FROM notifications WHERE user_id=? AND kind='admin.topup'", (sid,))[0][0] == 1)
+        ok(T + "notification marked read", db("SELECT read_at IS NOT NULL FROM notifications WHERE user_id=? AND kind='admin.topup'", (1,))[0][0] == 1)
         pg.click(".lqn-b"); pg.wait_for_selector(".lqn-i"); pg.locator(".lqn-i", has_text="إعلان جديد").first.click()
         pg.wait_for_selector("nav button.on:has-text('الإعلانات')"); ok(T + "clicking listing notification opens Listings section", True)
         ok(T + "no JS errors", not errs); ctx.close()
