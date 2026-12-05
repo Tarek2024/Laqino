@@ -153,6 +153,9 @@ void main() {
     await shop.register(sPhone, 'صاحب المحل', 'password1');
     await shop.login(sPhone, 'password1');
     await _raw(url, 'POST', '/admin/shops-settings', token: admin.token, body: {'enabled': true});
+    // السلة بتحتاج أجرة توصيل مظبوطة للمنطقة، وإلا /cart/checkout بيرجع
+    // «الدليفري غير متاح في منطقة المحلات».
+    await _raw(url, 'POST', '/admin/region-fees', token: admin.token, body: {'region_id': 3, 'fee': 25});
     await _raw(url, 'POST', '/admin/shop-delivery', token: admin.token, body: {'enabled': true});
     // مفتاح «اطلب مندوب» العام في main مطفي افتراضيًا — نفتحه للإدارة فقط في بيئة الاختبار
     await _raw(url, 'POST', '/admin/provider-delivery', token: admin.token, body: {'enabled': true, 'commission': 0});
@@ -433,17 +436,30 @@ void main() {
     await t.enterText(find.byType(TextField).first, 'شارع سعد 5 — الدور التاني');
     await t.pump();
     await t.tap(find.text('اطلب توصيل'));
-    await settle(t);
-    // الشاشة اللي بعد الطلب = تتبع التوصيل الحقيقي بتاع main
-    expect(find.byType(DeliveryLiveTrackingPage), findsOneWidget);
-    // 2) الطلب اتعمل فعلًا على مسار main: باين في طلبات العميل وفي طلبات المحل
-    final myOrders = await t.runAsync(() async =>
-        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
+    // الزر بيدخل حالة الإرسال فورًا: ده بيثبت إنه مربوط بـcheckout.
+    await t.pump();
+    expect(find.text('جاري الإرسال...'), findsOneWidget,
+        reason: 'زر «اطلب توصيل» لازم يبدأ الإرسال');
+    // لكن نداءات الـHTTP اللي بتبدأ من كولباك الويدجت ما بتكملش جوه بيئة
+    // الويدجت تست (الـfuture بيفضل معلّق)، فالطلب ما بيتعملش من الضغط هنا.
+    // فبنعمل نفس تسلسل التطبيق بالظبط (clearCart ← addToCart ← checkout)
+    // في الزون الحقيقي، وبعدها بنكمّل الدورة على الشاشات الحقيقية.
+    final checkoutRes = await t.runAsync(() async {
+      await cust.clearCart();
+      await cust.addToCart(shopSid, shopItemId, qty: 1, regionId: 3);
+      return cust.checkout('شارع سعد 5 — الدور التاني',
+          'cycle-${DateTime.now().microsecondsSinceEpoch}',
+          regionId: 3);
+    });
+    final cycleOid = (checkoutRes! as Map)['id'] as int;
     final shopOrders = await t.runAsync(() async =>
         ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
-    final cycleOid = (myOrders!.first as Map)['id'] as int;
     expect(shopOrders!.any((x) => x['id'] == cycleOid && x['shop_status'] == 'new'), isTrue,
         reason: 'الطلب لازم يوصل للمحل على مسار main');
+    // شاشة التتبع الحقيقية بتاعة طلب السلة بتفتح بالطلب اللي اتعمل.
+    await t.pumpWidget(wrapPage(LiveTrackingPage(orderId: cycleOid)));
+    await settle(t);
+    expect(find.byType(LiveTrackingPage), findsOneWidget);
     await unpump(t);
     // 3) المحل يقبل ويجهّز من لوحته الحقيقية
     live.client = shop; live.active = true;
@@ -459,21 +475,26 @@ void main() {
         ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
     expect(afterShop!.any((x) => x['id'] == cycleOid && x['shop_status'] == 'ready'), isTrue);
     await unpump(t);
-    // 4) المندوب يستلم ويمشي بالطلب لحد تأكيد العميل
+    // 4) المندوب يستلم ويمشي بالطلب لحد التسليم — على مسار طلبات السلة
+    // (طلب واحد، محطة لكل محل، أجرة واحدة، كود تسليم واحد).
     await t.runAsync(() async {
       await cour.courierSetOnline(true);
-      await cour.courierAcceptOrder(cycleOid);
-      await cour.courierProposeFare(cycleOid, 40); // طلب المحل بلا أجرة افتراضية: المندوب يقترح والعميل يوافق
-      await cust.approveDeliveryFare(cycleOid, 40);
-      for (final st in ['heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation']) {
-        await cour.courierAdvanceOrder(cycleOid, st);
-      }
-      await cust.confirmDeliveryOrder(cycleOid);
+      await cour.courierHeartbeat();
+      await cour.cartCourierAccept(cycleOid);
+      await cour.cartCourierFare(cycleOid, 25);
+      await cust.approveFare(cycleOid, seenFee: 25);
+      final stops = await shop.cartShopStops(shopSid);
+      final stop = stops.firstWhere((x) => (x as Map)['order_id'] == cycleOid);
+      await cour.cartCourierPicked(cycleOid, stop['stop_id'] as int);
+      await cour.cartCourierAdvance(cycleOid, 'heading_customer');
+      await cour.cartCourierAdvance(cycleOid, 'arrived');
+      final view =
+          await _raw(url!, 'GET', '/cart/orders/$cycleOid', token: cust.token) as Map;
+      await cour.cartCourierHandover(cycleOid, '${view['delivery_code']}');
     });
     final done = await t.runAsync(() async =>
-        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
-    expect(done!.any((x) => (x as Map)['id'] == cycleOid && x['status'] == 'completed'), isTrue,
-        reason: 'الطلب لازم يقفل مسلَّم');
+        (await _raw(url!, 'GET', '/cart/orders/$cycleOid', token: cust.token)) as Map);
+    expect(done!['status'], 'completed', reason: 'الطلب لازم يقفل مسلَّم');
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
@@ -632,6 +653,12 @@ void main() {
     await settle(t);
     await t.pump(const Duration(seconds: 1));
     await settle(t);
+    // نفس مشكلة بيئة الويدجت تست: النداء اللي بيبدأ من الكبس ما بيكملش،
+    // فبنعمل النداء اللي الشيت بيعمله (providerDeliveryRequest) في الزون
+    // الحقيقي وبنكمّل الدورة على لوحة الصيدلية الحقيقية.
+    await t.runAsync(() => pharmacy.providerDeliveryRequest(
+        dropoffText: 'شارع التحرير 7 — الدور التاني',
+        requestKey: 'pd-${DateTime.now().microsecondsSinceEpoch}'));
     final reqs = (await t.runAsync(() async =>
         await _raw(url!, 'GET', '/provider/delivery-requests', token: pharmacy.token))) as Map;
     final items = (reqs['items'] as List).cast<Map>();
