@@ -123,6 +123,14 @@ void main() {
     });
   });
 
+  testWidgets('delivery_order: تابات الدليفري في لوحة الصيدلية', (t) async {
+    await tapOpens(t, item(11, 'طلب دليفري جديد', 'delivery_order', 77), () {
+      expect(find.byType(PharmacyDashboardScreen), findsOneWidget,
+          reason: 'نوع delivery_order كان مالوش case فالسطر مكانش بيعمل حاجة');
+      expect(t.widget<PharmacyDashboardScreen>(find.byType(PharmacyDashboardScreen)).initialTab, 3);
+    });
+  });
+
   testWidgets('courier_order: لوحة المندوب مع إبراز الطلب', (t) async {
     await tapOpens(t, item(10, 'تحديث طلب', 'courier_order', 55, 'courier'), () {
       expect(t.widget<CourierDashboardScreen>(find.byType(CourierDashboardScreen)).focusOrderId, 55);

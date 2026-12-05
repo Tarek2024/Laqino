@@ -128,7 +128,8 @@ class Push {
       case 'medical':
         // روشتة/رد طبي: نسخة الصيدلية توصلها بـ data.url = /pharmacy.html
         if (url.contains('pharmacy')) {
-          push(const PharmacyDashboardScreen());
+          // طلب دليفري للصيدلية: تاب التوصيلات مش تاب المخزون.
+          push(const PharmacyDashboardScreen(initialTab: 3));
           break;
         }
         // العميل: رقم الروشتة في data يفتح الروشتة نفسها (زي main).

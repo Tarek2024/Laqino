@@ -225,6 +225,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       case 'inquiry':
         nav.push(MaterialPageRoute(builder: (_) => const MedicineInquiriesPage()));
         return;
+      case 'delivery_order':
+        // إشعار دليفري للصيدلية (delivery_order): تابات الدليفري في لوحة
+        // الصيدلية — نفس مسار order_update + link=pharmacy.
+        nav.push(MaterialPageRoute(
+            builder: (_) => const PharmacyDashboardScreen(initialTab: 3)));
+        return;
       case 'courier_order':
         nav.push(MaterialPageRoute(
             builder: (_) => CourierDashboardScreen(

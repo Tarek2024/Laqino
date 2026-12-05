@@ -50,6 +50,14 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   bool _foreground = true;
   bool _loading = true;
   Timer? _hbTimer;
+  // إشعار طلب جديد: بنجيب الطلب المستهدف فورًا بعد الفتح، ولو مش في أول رد
+  // بنعيد المحاولة شوية قبل ما نقول للمندوب إنه مش ظاهر.
+  bool _focusBusy = false;
+  String? _focusNote;
+  // فتح الشاشة على الطلب نفسه: مفتاح للكارت المستهدف (scroll له) وإبراز
+  // مؤقت بيطفي بعد ثانيتين ونص.
+  final GlobalKey _focusKey = GlobalKey();
+  bool _focusLit = false;
   Timer? _pollTimer; // تحديث دوري خفيف للوحة (يقف في الخلفية)
   bool _refreshing = false; // في تحديث شغّال — مانبدأش واحد تاني فوقه
   bool _refreshAgain = false; // جه حدث أثناء التحديث: نعيد بعد ما يخلص
@@ -154,6 +162,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           }
 
           _dataWarnings.clear();
+          // النبضة الأول: السيرفر بيرفض القبول بـ403 «الاتصال انقطع» لو آخر
+          // نبضة قديمة، فبنضمن إنه شايفنا قبل ما نقرا الطلبات.
+          await safe(() => live.client.courierHeartbeat(), const {}, 'الاتصال');
           final av = await safe(() => live.client.courierAvailable(), const [], 'الطلبات المتاحة');
           final ords = await safe(() => live.client.courierOrders(), const [], 'طلباتك');
           final wal = await safe(() => live.client.courierWallet(), const {}, 'المحفظة');
@@ -183,6 +194,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         });
         if (!_liveMode) _fillDemoLists();
         if (_liveMode) _syncPolling(); // يبدأ التحديث الدوري مع أول تحميل ناجح
+        if (_liveMode) _ensureFocusOrder(); // الطلب اللي جيت من إشعاره: نجليه فورًا
+        if (_liveMode) _revealFocusOrder(); // ولو موجود أصلًا: نظهره ونبرزه
         return;
       } on api.ApiError catch (e) {
         if (!mounted) return;
@@ -276,6 +289,64 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       return;
     }
     _refreshLive();
+  }
+
+  bool _hasOrder(int id) =>
+      _liveAvailable.any((o) => o is Map && (o['id'] as num?)?.toInt() == id) ||
+      _liveOrders.any((o) => o is Map && (o['id'] as num?)?.toInt() == id);
+
+  /// الطلب اللي الشاشة اتفتحت عليه (من إشعار) لازم يظهر من غير ما نستنى
+  /// الـpoll: بنقرا القوايم فورًا، ولو مش موجود بنعيد 4 مرات بفاصل ثانية
+  /// بحالة تحميل واضحة، وبعدها بنقول للمندوب.
+  Future<void> _ensureFocusOrder() async {
+    final id = widget.focusOrderId;
+    if (id == null || id <= 0 || _hasOrder(id)) return;
+    if (!mounted) return;
+    setState(() {
+      _focusBusy = true;
+      _focusNote = null;
+    });
+    for (var i = 0; i < 4; i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+      await _refreshLive();
+      if (!mounted) return;
+      if (_hasOrder(id)) {
+        setState(() => _focusBusy = false);
+        _revealFocusOrder();
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _focusBusy = false;
+      _focusNote = 'الطلب مش ظاهر في القايمة لسه — اسحب لتحديث';
+    });
+  }
+
+  /// بنوصل لكارت الطلب المستهدف: نفتح التاب الصح، نعمل scroll له، ونبرزه
+  /// شوية وبعدين الإبراز يطفي.
+  Future<void> _revealFocusOrder() async {
+    final id = widget.focusOrderId;
+    if (id == null || id <= 0) return;
+    final inAvail = _liveAvailable.any((o) => o is Map && (o['id'] as num?)?.toInt() == id);
+    final inMine = _liveOrders.any((o) => o is Map && (o['id'] as num?)?.toInt() == id);
+    if (!inAvail && !inMine) return;
+    if (mounted) {
+      setState(() {
+        _tab = inAvail ? 0 : 1;
+        _focusLit = true;
+      });
+    }
+    // سيب فريم عشان الكارت يترسم قبل ما نسأل عن مكانه.
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    final ctx = _focusKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 300), alignment: 0.2);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    if (mounted) setState(() => _focusLit = false);
   }
 
   Future<void> _refreshLive() async {
@@ -740,6 +811,26 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                                 Icons.account_balance_wallet_outlined)),
                       ],
                     ),
+                    if (_focusBusy || _focusNote != null) ...[
+                      AppCard(
+                        key: const Key('courier_focus_status'),
+                        child: Row(children: [
+                          if (_focusBusy)
+                            const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2)),
+                          if (_focusBusy) const SizedBox(width: 10),
+                          Expanded(
+                              child: Text(
+                                  _focusBusy
+                                      ? 'بنجيب الطلب من السيرفر...'
+                                      : _focusNote!,
+                                  style: caption)),
+                        ]),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     const SizedBox(height: 16),
                     if (_tab == 0) _availableTab(),
                     if (_tab == 1) _currentTab(),
@@ -1196,10 +1287,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           // إشعار طلب جديد بيفتح اللوحة على الطلب ده: بنبرزه بإطار برتقالي.
           final focus = widget.focusOrderId == id;
           return Padding(
+            key: focus ? _focusKey : null,
             padding: const EdgeInsets.only(bottom: 10),
             child: AppCard(
               key: focus ? const Key('courier_focus_order') : null,
-              borderColor: focus ? AppColors.orange : null,
+              borderColor: focus && _focusLit ? AppColors.orange : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1318,7 +1410,13 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   Widget _currentTab() {
-    if (_liveMode) return _liveCurrentTab();
+    if (_liveMode) {
+      final w = _liveCurrentTab();
+      // الطلب المستهدف في تاب «طلبي الحالي»: نفس مفتاح الـscroll.
+      return (widget.focusOrderId != null && _liveCurrentId == widget.focusOrderId)
+          ? KeyedSubtree(key: _focusKey, child: w)
+          : w;
+    }
     final order = _current;
     if (order == null) {
       return _emptyCard(
