@@ -148,8 +148,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
       // مفتاح لكل صيدلية على حدة. قبل كده كان مفتاح واحد للسلة كلها، والسيرفر
       // (UNIQUE(customer_id, request_key)) كان بيرد «مكرر» للصيدلية التانية
       // فطلبها ما كانش بيتعمل والتطبيق كان بيفضّي سطورها ويقول نجح.
-      final fp = _cartFp(e.value);
-      final key = cart.pharmacyRequestKeyFor(e.key, fp);
+      final key = cart.pharmacyRequestKey(e.key);
       try {
         await live.client.orderFromPharmacy(
           e.key,
@@ -164,7 +163,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         if (err.status == 409) {
           // تعارض: الطلب ما اتعملش. السطور بتفضل في السلة، والمفتاح بيتشال
           // عشان المحاولة الجاية تبقى بمفتاح جديد.
-          cart.clearPharmacyRequestKey(e.key, fp);
+          cart.clearPharmacyRequestKey(e.key);
           if (mounted) {
             showAppSnack(
                 context,
@@ -177,7 +176,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         rethrow;
       }
       cart.clearPharmacy(e.key);
-      cart.clearPharmacyRequestKey(e.key, fp);
+      cart.clearPharmacyRequestKey(e.key);
       sent++;
     }
     if (!mounted) return;

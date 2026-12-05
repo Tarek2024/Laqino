@@ -23,6 +23,8 @@ class _FakeApi extends api.LaqinoApi {
   int failTimes = 0;
   /// صيدلية معيّنة تفشل مرة واحدة (نت قطع) — عشان نجرّب إعادة المحاولة.
   int failProviderOnce = 0;
+  /// الرد ضاع بعد ما السيرفر سجّل الطلب فعلًا (شبكة/timeout).
+  bool loseResponseOnce = false;
   /// أول مفتاح يتقال عليه «مستخدم لطلب تاني» — زي السيرفر بالظبط:
   /// المفتاح ده يفضل مرفوض بعد كده.
   bool conflictOnce = false;
@@ -67,6 +69,10 @@ class _FakeApi extends api.LaqinoApi {
     final id = _next++;
     _byKey[k] = id;
     orders[id] = k;
+    if (loseResponseOnce) {
+      loseResponseOnce = false;
+      throw api.ApiError(500, 'النت قطع بعد ما الطلب اتسجل');
+    }
     return {'id': id, 'status': 'new'};
   }
 }
@@ -177,6 +183,38 @@ void main() {
     expect(fake.orders.length, 1,
         reason: 'بعد 409 المفتاح بيتجدد فإعادة المحاولة بتنجح');
     expect(cart.pharmacyLines, isEmpty);
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('رد ضايع + تعديل الكمية: نفس المفتاح ومفيش طلب تاني', (t) async {
+    final cart = CartModel();
+    cart.setPharmacyQty(
+        providerId: 11, providerName: 'صيدلية النور', offerId: 101,
+        name: 'بنادول', price: 20, qty: 1);
+    final fake = _FakeApi()..loseResponseOnce = true;
+    await _open(t, cart, fake);
+    await _tapSend(t);
+
+    // السيرفر سجّل الطلب والرد ضاع: السطور لسه في السلة والمفتاح لسه متسجل
+    expect(fake.orders.length, 1, reason: 'الطلب اتعمل على السيرفر');
+    expect(cart.pharmacyLines.length, 1, reason: 'التطبيق فاكره فشل');
+    final first = fake.requestKeys.single;
+
+    // المستخدم زوّد الكمية قبل ما يعيد المحاولة
+    cart.setPharmacyQty(
+        providerId: 11, providerName: 'صيدلية النور', offerId: 101,
+        name: 'بنادول', price: 20, qty: 3);
+    await t.pump();
+    await _tapSend(t);
+
+    expect(fake.requestKeys.length, 2);
+    expect(fake.requestKeys[1], first,
+        reason: 'تغيير المحتوى مش بيلفّ المفتاح: نفس المفتاح لحد ما النتيجة تبان');
+    expect(fake.orders.length, 1,
+        reason: 'مفيش طلب تاني اتخلق — السيرفر رد «مكرر» على نفس المفتاح');
+    expect(cart.pharmacyLines, isEmpty, reason: 'اتعامل كطلب موجود');
 
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
