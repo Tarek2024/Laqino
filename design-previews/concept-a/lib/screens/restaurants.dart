@@ -21,12 +21,12 @@ class RestaurantsTab extends StatefulWidget {
   State<RestaurantsTab> createState() => _RestaurantsTabState();
 }
 
-/// الوصول السريع في الرئيسية بيزوّدها عشان تفتح التاب على شيب «مطاعم».
+/// الوصول السريع في الرئيسية بيزوّدها عشان التاب يرجع لشريحة «الكل».
 final ValueNotifier<int> restaurantsChipReset = ValueNotifier<int>(0);
 
 class _RestaurantsTabState extends State<RestaurantsTab> {
   void _resetChip() {
-    if (mounted) setState(() => _sel = 'restaurants');
+    if (mounted) setState(() => _sel = 'all');
   }
 
   @override
@@ -65,28 +65,34 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   String _sort = 'الكل';
   static const _demoChips = ['الكل', 'بيتزا', 'برجر', 'مشويات', 'فطير', 'حلويات'];
   // وضع متصل: أنواع المحلات الحقيقية من السيرفر بدل الأنواع الثابتة.
-  // شريط فلتر: مطاعم (slug=restaurants) | محلات (كل الأنواع التانية) | نوع نوع بترتيب /shop-types.
-  // المفتاح الثابت = slug؛ الاسم بيتقرا من السيرفر فأي نوع جديد أو متغيّر اسمه بيظهر لوحده.
-  String _sel = 'restaurants'; // restaurants | shops | type:<id>
-  /// شريط الفلتر بيظهر بس لو السيرفر فعلاً فيه نوع slug='restaurants'.
-  /// لو النوع مش موجود (اسم/سلَج مختلف عند الإدارة) الشريط بيختفي والتاب
-  /// بيعرض المحلات كلها — أحسن من تاب فاضي على «مفيش مطاعم».
-  bool get _hasRestaurantsSlug =>
-      live.shopTypeList.any((t) => '${t['slug']}' == 'restaurants');
-  bool get _bar =>
-      live.active && _hasRestaurantsSlug && restaurants.any((r) => r.typeSlug.isNotEmpty);
+  // شريط فلتر بالأنواع: «الكل» + نوع نوع بالـid. مفيش أي ربط باسم أو سلَج نوع معيّن،
+  // فأي تصنيف جديد يتضاف من الإدارة بيظهر كشريحة ويفلتر من غير أي كود جديد.
+  String _sel = 'all'; // all | type:<id>
+  /// الشريط بيظهر لما يكون فيه أكتر من نوع واحد فعليًا في النتايج.
+  bool get _bar {
+    if (!live.active) return false;
+    final ids = <int>{for (final r in restaurants) r.typeId};
+    return ids.length > 1;
+  }
   bool _inSel(Restaurant r) {
-    if (!_bar) return true;
-    if (_sel == 'restaurants') return r.typeSlug == 'restaurants';
-    if (_sel == 'shops') return r.typeSlug != 'restaurants';
+    if (!_bar || _sel == 'all') return true;
     return 'type:${r.typeId}' == _sel;
   }
-  List<({String key, String label})> get _barChips => [
-        (key: 'restaurants', label: 'مطاعم'),
-        (key: 'shops', label: 'محلات'),
-        for (final ty in live.shopTypeList)
-          if ('${ty['slug']}' != 'restaurants') (key: 'type:${ty['id']}', label: entityName(ty)),
-      ];
+  List<({String key, String label})> get _barChips {
+    final byId = <int, String>{
+      for (final ty in live.shopTypeList)
+        if (ty['id'] is num) (ty['id'] as num).toInt(): entityName(ty)
+    };
+    final names = <int, String>{for (final r in restaurants) r.typeId: r.type};
+    final ids = <int>[];
+    for (final r in restaurants) {
+      if (!ids.contains(r.typeId)) ids.add(r.typeId);
+    }
+    return [
+      (key: 'all', label: 'الكل'),
+      for (final id in ids) (key: 'type:$id', label: byId[id] ?? names[id] ?? ''),
+    ];
+  }
   List<String> get chips => _demoChips;
   // Server fields only — no rating, no delivery time, no fee to sort by.
   static const sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
