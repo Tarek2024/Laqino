@@ -779,7 +779,15 @@ class Live extends ChangeNotifier {
           featured: l.featured,
           outOfRegion: l.outOfRegion,
           regionName: l.regionName,
-          photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
+          // كل صور الإعلان بالترتيب اللي راجع من السيرفر (listing_images
+          // مرتبة بالموضع)، والأولى هي الرئيسية — القايمة بتاخد `photo`
+          // (أول صورة) وصفحة الإعلان بتعرض `photos` كلها في المعرض.
+          photo: l.imageIds.isEmpty
+              ? null
+              : client.listingImageUrl(l.id, l.imageIds.first),
+          photos: [
+            for (final f in l.imageIds) client.listingImageUrl(l.id, f)
+          ]);
     }
     marketAds = [for (final l in ls) toAd(l)];
     featuredAds = [for (final l in feat) toAd(l)];

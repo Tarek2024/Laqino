@@ -641,6 +641,7 @@ const Map<String, String> enStrings = {
   'الحالية': 'Current',
   'الحد الأقصى 3 صور': 'Up to 3 photos',
   'الحد الأقصى 5 صور للطلب الواحد': 'Up to 5 photos per request',
+  'الحد الأقصى {0} صور للإعلان': 'The limit is {0} photos per listing',
   'الحساب ده مش مالك محل معتمد — اللوحة بتعرض بيانات تجريبية.': 'This account isn\'t an approved shop owner. The dashboard shows demo data.',
   'الحساب ده مش مسجل كصيدلية معتمدة — اللوحة بتعرض بيانات تجريبية.': 'This account isn\'t registered as an approved pharmacy. The dashboard shows demo data.',
   'الحساب ده مش مسجل كمندوب — اللوحة بتعرض بيانات تجريبية.': 'This account isn\'t registered as a courier. The dashboard shows demo data.',

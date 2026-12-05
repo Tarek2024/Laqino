@@ -11,6 +11,7 @@ import 'chat_thread.dart';
 import '../cart.dart';
 import 'restaurants.dart';
 import '../i18n.dart';
+import '../photo_viewer.dart';
 import '../region_badge.dart';
 
 /// a15 — market "contact seller": opens the in-app chat thread for the
@@ -956,9 +957,54 @@ class _MarketTabState extends State<MarketTab> {
 }
 
 /// Screen 4b — Product details page (Hero target).
-class ProductPage extends StatelessWidget {
+class ProductPage extends StatefulWidget {
   final MarketAd ad;
   const ProductPage({super.key, required this.ad});
+
+  @override
+  State<ProductPage> createState() => _ProductPageState();
+}
+
+class _ProductPageState extends State<ProductPage> {
+  final _gallery = PageController();
+  int _page = 0;
+
+  MarketAd get ad => widget.ad;
+
+  /// كل صور الإعلان بالترتيب (أولها الصورة الرئيسية).
+  List<String> get _photos => ad.photos;
+
+  @override
+  void dispose() {
+    _gallery.dispose();
+    super.dispose();
+  }
+
+  /// ضغطة على الصورة تفتح العارض ملء الشاشة على نفس الصورة اللي هو واقف
+  /// عليها، والسحب جوه العارض بيقلّب بين كل الصور.
+  void _openViewer() {
+    final photos = _photos;
+    if (photos.isEmpty) return;
+    Navigator.of(context).push(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => PhotoViewerPage(
+              photos: photos,
+              initialIndex: _page,
+              seed: ad.title,
+              icon: ad.icon,
+            )));
+  }
+
+  Widget _photo(String? asset) => FoodPhoto(
+        asset: asset,
+        seed: ad.title,
+        icon: ad.icon,
+        iconSize: 110,
+        radius: const BorderRadius.only(
+          bottomLeft: Radius.circular(24),
+          bottomRight: Radius.circular(24),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -968,68 +1014,126 @@ class ProductPage extends StatelessWidget {
         children: [
           SizedBox(
             height: 260,
-            child: Hero(
-              tag: 'ad-${ad.listingId ?? ad.title}',
-              child: FoodPhoto(
-                asset: ad.photo,
-                seed: ad.title,
-                icon: ad.icon,
-                iconSize: 110,
-                radius: const BorderRadius.only(
-                  bottomLeft: Radius.circular(24),
-                  bottomRight: Radius.circular(24),
-                ),
-                child: Stack(
-                  children: [
-                    PositionedDirectional(
-                      top: 48,
-                      start: 16,
-                      child: IconButton(
-                        icon: Icon(AppSettings.instance.isArabic
-                            ? Icons.arrow_forward_outlined
-                            : Icons.arrow_back_outlined),
-                        color: Colors.white,
-                        style: IconButton.styleFrom(
-                          backgroundColor:
-                              AppColors.card.withValues(alpha: 0.2),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+            child: Stack(
+              children: [
+                // معرض الإعلان: كل الصور بالسحب يمين/شمال، وأول صورة هي
+                // الرئيسية (نفس الهيرو اللي في كارت السوق). الضغطة على أي
+                // صورة تفتحها ملء الشاشة.
+                Positioned.fill(
+                  child: _photos.length > 1
+                      ? PageView.builder(
+                          key: const Key('detail_gallery'),
+                          controller: _gallery,
+                          itemCount: _photos.length,
+                          onPageChanged: (i) => setState(() => _page = i),
+                          itemBuilder: (_, i) => GestureDetector(
+                            key: Key('detail_photo_$i'),
+                            onTap: _openViewer,
+                            child: Hero(
+                              tag: i == 0
+                                  ? 'ad-${ad.listingId ?? ad.title}'
+                                  : 'ad-photo-${ad.listingId ?? ad.title}-$i',
+                              child: _photo(_photos[i]),
+                            ),
+                          ),
+                        )
+                      : GestureDetector(
+                          key: const Key('detail_photo_0'),
+                          onTap: _openViewer,
+                          child: Hero(
+                            tag: 'ad-${ad.listingId ?? ad.title}',
+                            child: _photo(ad.photo),
+                          ),
                         ),
-                        onPressed: () =>
-                            Navigator.of(context).maybePop(),
-                      ),
+                ),
+                PositionedDirectional(
+                  top: 48,
+                  start: 16,
+                  child: IconButton(
+                    icon: Icon(AppSettings.instance.isArabic
+                        ? Icons.arrow_forward_outlined
+                        : Icons.arrow_back_outlined),
+                    color: Colors.white,
+                    // خلفية غامقة ثابتة + ظل: السهم بيبان على أي صورة فاتحة
+                    // أو غامقة (كان أبيض على شفافية 0.2 فيختفي على صورة فاتحة).
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black.withValues(alpha: 0.6),
+                      elevation: 3,
+                      shadowColor: Colors.black54,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
-                    if (ad.featured || ad.badge != null)
-                      Positioned(
-                        top: 48,
-                        left: 16,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (ad.featured) _featuredChip(size: 12),
-                            if (ad.featured && ad.badge != null)
-                              const SizedBox(height: 6),
-                            if (ad.badge != null)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: AppColors.green,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(ad.badge!,
-                                    style: t(12,
-                                        weight: FontWeight.w800,
-                                        color: Colors.white)),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
                 ),
-              ),
+                if (ad.featured || ad.badge != null)
+                  Positioned(
+                    top: 48,
+                    left: 16,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (ad.featured) _featuredChip(size: 12),
+                        if (ad.featured && ad.badge != null)
+                          const SizedBox(height: 6),
+                        if (ad.badge != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: AppColors.green,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(ad.badge!,
+                                style: t(12,
+                                    weight: FontWeight.w800,
+                                    color: Colors.white)),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ),
+          // مؤشر المعرض تحت الصورة نفسها (مش فوقها): نقط + عدّاد 1/3 بألوان
+          // الصفحة، فيبان على أي صورة فاتحة أو غامقة.
+          if (_photos.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                key: const Key('detail_dots'),
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < _photos.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      width: i == _page ? 20 : 7,
+                      height: 7,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color:
+                            i == _page ? AppColors.orange : AppColors.line,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  const SizedBox(width: 10),
+                  Container(
+                    key: const Key('detail_counter'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      border: Border.all(color: AppColors.line),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text('${_page + 1}/${_photos.length}',
+                        textDirection: TextDirection.ltr,
+                        style: t(11.5,
+                            weight: FontWeight.w800, color: AppColors.ink)),
+                  ),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
