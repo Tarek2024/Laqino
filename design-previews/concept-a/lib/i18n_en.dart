@@ -2175,6 +2175,11 @@ const Map<String, String> enStrings = {
   'حسنًا': 'OK',
   'من {0}': 'from {0}',
   'شوف الأقدم': 'Show older',
+  'الموقع اللي بعته مختلف عن منطقة الطلب. الطلب اتعمل على منطقة الطلب.':
+      'Your location is outside the order area. The order was placed on the order area.',
+  'الموقع الجغرافي يشير إلى «{0}» ومنطقة الطلب هي «{1}». الطلب اتعمل على منطقة الطلب.':
+      'Your location points to «{0}» while the order area is «{1}». The order was placed on the order area.',
+
   'المحل في منطقة تانية': 'This shop is in another area',
   'حوّل منطقتي لـ{0}': 'Move my area to {0}',
   'انت في {0}، شغالين على {1}': 'You are in {0}, we are set to {1}',

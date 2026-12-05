@@ -260,7 +260,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
   /// (اختيار المنطقة المحددة يشيل دبوس الـGPS المختلف، اختيار منطقة الـGPS يبقّي الدبوس).
   Future<Map?> _createOrder({required int rid, required double? fare, bool confirmMismatch = false, bool dropPin = true}) async {
     try {
-      return await live.client.createDeliveryOrder(
+      final created = await live.client.createDeliveryOrder(
         regionId: rid,
         pickupText: _pickup.text.trim(),
         dropoffText: _address.text.trim(),
@@ -271,6 +271,10 @@ class _DeliveryPageState extends State<DeliveryPage> {
         requestKey: _requestKey,
         confirmMismatch: confirmMismatch,
       );
+      // تحذير عدم تطابق الـGPS جوه رد 201 نفسه (مش خطأ): الطلب اتعمل خلاص
+      // على المنطقة الحاكمة، وبنقول للعميل إن قراءة الموقع مختلفة.
+      await _warnRegionMismatch(created);
+      return created;
     } on api.ApiError catch (e) {
       // OUT_OF_REGION (403): الطلب من منطقة تانية — حوار فيه زرار يحوّل
       // منطقة العميل لمنطقة المحل وبعدها بنعيد المحاولة مرة واحدة.
@@ -287,34 +291,39 @@ class _DeliveryPageState extends State<DeliveryPage> {
         }
         if (!mounted) return null;
       }
-      final parts = e.message.split('|');
-      if (parts.length < 5 || parts[0] != 'REGION_MISMATCH') rethrow;
-      final selectedId = int.tryParse(parts[1]) ?? rid;
-      final gpsId = int.tryParse(parts[2]) ?? rid;
-      final selectedName = parts[3];
-      final gpsName = parts[4];
-      if (!mounted) return null;
-      final useSelected = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(tr('منطقة التوصيل')),
-          content: Text(
-              '${trArgs('الموقع الجغرافي يشير إلى «{0}» بينما منطقة التوصيل المختارة هي «{1}».', [gpsName, selectedName])}\n\n'
-              '${tr('دوس «المنطقة المختارة» لاستخدامها (وهيتشال دبوس الـGPS المختلف)، أو «منطقة الـGPS» لاستخدامها.')}'),
-          actions: [
-            TextButton(key: Key('mismatch_gps'), onPressed: () => Navigator.pop(c, false), child: Text('منطقة الـGPS')),
-            TextButton(key: Key('mismatch_selected'), onPressed: () => Navigator.pop(c, true), child: const Text('المنطقة المختارة')),
-          ],
-        ),
-      );
-      if (useSelected == null || !mounted) return null;
-      return _createOrder(
-        rid: useSelected ? selectedId : gpsId,
-        fare: fare,
-        confirmMismatch: true,
-        dropPin: !useSelected,
-      );
+      rethrow;
     }
+  }
+
+  /// تحذير «الموقع مش في منطقة الطلب» من جسم الـ201 — مش بلوكر.
+  Future<void> _warnRegionMismatch(Map r) async {
+    final w = r['region_mismatch'];
+    if (w == null || w == false) return;
+    var selected = '';
+    var gps = '';
+    if (w is Map) {
+      selected = '${w['selected_region_name'] ?? ''}'.trim();
+      gps = '${w['gps_region_name'] ?? ''}'.trim();
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('region_mismatch_notice'),
+        title: Text(tr('منطقة التوصيل')),
+        content: Text(selected.isEmpty || gps.isEmpty
+            ? tr('الموقع اللي بعته مختلف عن منطقة الطلب. الطلب اتعمل على منطقة الطلب.')
+            : trArgs(
+                'الموقع الجغرافي يشير إلى «{0}» ومنطقة الطلب هي «{1}». الطلب اتعمل على منطقة الطلب.',
+                [gps, selected])),
+        actions: [
+          TextButton(
+              key: const Key('region_mismatch_ok'),
+              onPressed: () => Navigator.pop(c),
+              child: Text(tr('تمام'))),
+        ],
+      ),
+    );
   }
 
   void _confirm() {

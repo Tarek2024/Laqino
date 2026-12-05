@@ -97,8 +97,17 @@ class MismatchFake extends api.LaqinoApi {
     lastConfirm = confirmMismatch;
     lastLat = dropoffLat;
     lastLng = dropoffLng;
-    if (calls == 1) throw api.ApiError(409, 'REGION_MISMATCH|3|14|مركز الرياض|مركز كفر الشيخ');
-    return {'id': 777};
+    // 201 مع تحذير عدم تطابق الـGPS جوه الجسم (مش خطأ) — عقد السيرفر الجديد
+    return {
+      'id': 777,
+      'region_mismatch': {
+        'code': 'region_mismatch',
+        'selected_region_id': 3,
+        'selected_region_name': 'مركز الرياض',
+        'gps_region_id': 14,
+        'gps_region_name': 'مركز كفر الشيخ',
+      },
+    };
   }
 }
 
@@ -301,7 +310,7 @@ void main() {
     live.active = true;
   });
 
-  testWidgets('REGION_MISMATCH dialog: asks, retries with confirm + pin handling', (t) async {
+  testWidgets('region_mismatch جوه رد 201: تحذير مش بلوكر والطلب بيتم', (t) async {
     final fake = MismatchFake();
     live.client = fake;
     live.active = true;
@@ -320,15 +329,12 @@ void main() {
     await settle(t);
     await t.tap(find.byKey(const Key('confirm_send')));
     await settle(t);
-    expect(find.text('منطقة التوصيل'), findsOneWidget);
-    await expectLater(find.byType(AlertDialog), matchesGoldenFile('goldens/d9_region_mismatch.png'));
-    await t.tap(find.byKey(const Key('mismatch_selected')));
+    expect(find.byKey(const Key('region_mismatch_notice')), findsOneWidget);
+    expect(find.textContaining('كفر الشيخ'), findsWidgets);
+    await t.tap(find.byKey(const Key('region_mismatch_ok')));
     await settle(t);
-    expect(fake.calls, 2);
+    expect(fake.calls, 1, reason: 'الطلب اتعمل خلاص — مفيش إعادة إرسال');
     expect(fake.lastRegion, 3);
-    expect(fake.lastConfirm, true);
-    expect(fake.lastLat, isNull); // pin dropped when using the selected region (main logic)
-    expect(fake.lastLng, isNull);
     await unpump(t);
   });
 
