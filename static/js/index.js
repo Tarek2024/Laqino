@@ -414,10 +414,10 @@ const pordCards=l=>!l||!l.length?'':l.map(x=>'<div class="card od po"><div class
 async function prods(){const rg=R?'&region_id='+R:'',lim=20*PQ.n;let cats=[],r={items:[],total:0},er='';try{[cats,r]=await Promise.all([api('/medical/product-categories?'+rg.slice(1)),api('/medical/products?q='+encodeURIComponent(PQ.q)+(PQ.c?'&category_id='+PQ.c:'')+rg+'&limit='+lim)])}catch(e){er=e}
 const box=`<div class="sbar">${IC.search}<input id="pq" placeholder="اسم المنتج أو الماركة" aria-label="بحث في المنتجات" value="${esc(PQ.q)}" onkeydown="if(event.key==='Enter')pqs()"><button class="s" onclick="pqs()">بحث</button></div>`;
 if(er)return box+`<div class="card empty"><h3>تعذّر تحميل المنتجات</h3><p>${esc(er)}</p><button onclick="go(4)">حاول تاني</button></div>`;
-const hint=R?'':'<div class="hint">اختار منطقتك عشان نعرض عروض الصيدليات القريبة منك. <button class="ghost" onclick="openRg()">اختار</button></div>';
+if(!R)return box+empty(IC.bag,'اختار منطقتك الأول','عروض الصيدليات بتظهر حسب منطقتك — اختار منطقتك عشان نعرض اللي قريب منك.','<button class="full" onclick="openRg()">اختار منطقتك</button>');
 const chips=`<div class="chips" role="tablist" aria-label="تصنيفات المنتجات"><button role="tab" aria-selected="${!PQ.c}" class="chip${PQ.c?'':' on'}" onclick="pqc(0)">${I3('prod')}<span>الكل</span></button>${cats.map(k=>`<button role="tab" aria-selected="${PQ.c==k.id}" class="chip${PQ.c==k.id?' on':''}" onclick="pqc(${+k.id})">${I3(catIc(k.name))}<span>${esc(k.name)}</span></button>`).join('')}</div>`;
 const cnt=r.items.length?`<p class="pcount">${Number(r.total).toLocaleString('ar-EG')} منتج</p>`:'';
-return box+hint+chips+cnt+(r.items.length?pgrid(r.items)+(r.total>r.items.length?`<button class="ghost full" onclick="pqm()">عرض المزيد</button>`:''):empty(IC.bag,'مفيش منتجات دلوقتي','لسه مفيش عروض منتجات منشورة'+(PQ.q||PQ.c?' بالبحث ده':'')+'. جرّب كلمة تانية.'))}
+return box+chips+cnt+(r.items.length?pgrid(r.items)+(r.total>r.items.length?`<button class="ghost full" onclick="pqm()">عرض المزيد</button>`:''):empty(IC.bag,'مفيش منتجات دلوقتي','لسه مفيش عروض منتجات منشورة'+(PQ.q||PQ.c?' بالبحث ده':'')+'. جرّب كلمة تانية.'))}
 let mview=null,rqOld=false,qFrom=null;
 const rqInfo=(k,x)=>{const rs=x.responses||[],dl=rs.some(r=>r.delivery_order_id),av=rs.filter(r=>r.status=='available').length;
 if(k=='i'){if(dl)return{c:'b',t:'التوصيل جاي في الطريق'};if(x.status!='open')return{c:'g',t:x.status=='cancelled'?'ملغي':'مغلق',old:1};return av?{c:'o',t:'وصلك '+av.toLocaleString('ar-EG')+' رد'}:{c:'w',t:'بانتظار الصيدليات'}}
