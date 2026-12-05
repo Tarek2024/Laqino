@@ -1088,47 +1088,48 @@ class _ProductPageState extends State<ProductPage> {
                       ],
                     ),
                   ),
-                // نقط المعرض: نقطة مطوّلة للصورة الحالية، جوه كبسولة غامقة
-                // عشان تبان على أي صورة (فاتحة أو غامقة).
-                if (_photos.length > 1)
-                  Positioned(
-                    bottom: 12,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: Container(
-                        key: const Key('detail_dots'),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var i = 0; i < _photos.length; i++)
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                width: i == _page ? 18 : 6,
-                                height: 6,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 3),
-                                decoration: BoxDecoration(
-                                  color: i == _page
-                                      ? Colors.white
-                                      : Colors.white70,
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
+          // مؤشر المعرض تحت الصورة نفسها (مش فوقها): نقط + عدّاد 1/3 بألوان
+          // الصفحة، فيبان على أي صورة فاتحة أو غامقة.
+          if (_photos.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                key: const Key('detail_dots'),
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < _photos.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      width: i == _page ? 20 : 7,
+                      height: 7,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color:
+                            i == _page ? AppColors.orange : AppColors.line,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  const SizedBox(width: 10),
+                  Container(
+                    key: const Key('detail_counter'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      border: Border.all(color: AppColors.line),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text('${_page + 1}/${_photos.length}',
+                        textDirection: TextDirection.ltr,
+                        style: t(11.5,
+                            weight: FontWeight.w800, color: AppColors.ink)),
+                  ),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(

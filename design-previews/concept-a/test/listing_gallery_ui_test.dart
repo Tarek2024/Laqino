@@ -22,32 +22,38 @@ Widget _wrap(Widget child) => AppDirectionality(
     child: MaterialApp(home: Scaffold(body: child)));
 
 void main() {
-  testWidgets('صفحة الإعلان: معرض بالسحب + الضغط يفتح العارض ملء الشاشة',
+  testWidgets('صفحة الإعلان: معرض بالسحب + مؤشر + الضغط يفتح العارض ملء الشاشة',
       (t) async {
     await t.pumpWidget(_wrap(ProductPage(
         ad: _ad(['https://x/1.jpg', 'https://x/2.jpg', 'https://x/3.jpg']))));
     await t.pump();
 
-    // معرض + نقاط، مش صورة واحدة.
+    // معرض + مؤشر (نقط + عدّاد) تحت الصورة، مش صورة واحدة.
     expect(find.byKey(const Key('detail_gallery')), findsOneWidget);
     expect(find.byKey(const Key('detail_dots')), findsOneWidget);
+    expect(find.byKey(const Key('detail_counter')), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
 
-    // الضغط على الصورة يفتح العارض.
+    // 1) الضغط على الصورة يفتح العارض على نفس الصورة، والسحب جواه يقلّب.
     await t.tap(find.byKey(const Key('detail_photo_0')));
     await t.pumpAndSettle();
     expect(find.byType(PhotoViewerPage), findsOneWidget);
     expect(find.text('1/3'), findsOneWidget);
-
-    // السحب جوه العارض يقلّب على الصورة اللي بعدها.
     await t.drag(find.byKey(const Key('viewer_pages')), const Offset(-400, 0));
     await t.pumpAndSettle();
     expect(find.text('2/3'), findsOneWidget);
-
-    // القفل يرجّع لصفحة الإعلان.
     await t.tap(find.byKey(const Key('viewer_close')));
     await t.pumpAndSettle();
     expect(find.byType(PhotoViewerPage), findsNothing);
     expect(find.byType(ProductPage), findsOneWidget);
+
+    // 2) السحب على الهيرو نفسه (مش في العارض) بيقلّب والعدّاد بيتغيّر.
+    await t.drag(find.byKey(const Key('detail_photo_0')), const Offset(-300, 0));
+    await t.pumpAndSettle();
+    expect(find.text('2/3'), findsOneWidget);
+    await t.drag(find.byKey(const Key('detail_photo_1')), const Offset(-300, 0));
+    await t.pumpAndSettle();
+    expect(find.text('3/3'), findsOneWidget);
   });
 
   testWidgets('إعلان بصورة واحدة: مفيش معرض ولا نقاط، والضغط بيفتح العارض',
