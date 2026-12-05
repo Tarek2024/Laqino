@@ -13,6 +13,9 @@ import 'push.dart';
 class Live extends ChangeNotifier {
   api.LaqinoApi client = api.LaqinoApi();
   bool active = false; // true after a successful real login
+  /// فتح التطبيق والنت مقطوع: التوكن بيفضل والمستخدم جوه حسابه،
+  /// والشاشة الرئيسية بتعرض «مفيش نت» بزرار إعادة محاولة.
+  bool sessionOffline = false;
   // a6b — الدايرة (community circle): NOT adopted yet. Mirrors the
   // server-side `community_enabled` flag (default "0" — off). The home
   // sections grid shows a reserved الدايرة tile only while this is
@@ -262,31 +265,62 @@ class Live extends ChangeNotifier {
       savedTok = p.getString(_kTok);
     } catch (_) {}
     client = api.LaqinoApi(base: baseUrl);
-    // استرجاع الجلسة: نرجّع التوكن المحفوظ؛ 401 = منتهي ويتمسح، غير كده نفضل خارجين بس التوكن يتجرب تاني عند أول تشغيل بنجاح
+    // استرجاع الجلسة: 401 = توكن غلط → خروج ومسح. أي فشل تاني (شبكة أو
+    // سيرفر واقع) مش سبب نطلّع بيه العميل من حسابه — نسيب التوكن ونعرض
+    // حالة «مفيش نت» بزرار إعادة محاولة.
     if (savedTok != null && savedTok.isNotEmpty) {
       client.token = savedTok;
-      try {
-        await client.me();
-        await _loadAfterAuth();
-      } on api.ApiError catch (e) {
-        if (e.status == 401) {
-          client.token = null;
-          active = false;
-          try {
-            (await SharedPreferences.getInstance()).remove(_kTok);
-          } catch (_) {}
-        } else {
-          client.token = null;
-          active = false;
-        }
-      } catch (_) {
-        client.token = null;
-        active = false;
-      }
+      await _restoreSession(savedTok);
     }
     // a7 — region: restore a previously saved region (demo tree
     // until a live login resolves it from /me).
     if (_savedRegionId != null) await resolveRegion(_savedRegionId);
+  }
+
+  /// بيجرّب يرجّع الجلسة بالتوكن المحفوظ.
+  /// 401 → التوكن غلط/منتهي: خروج ومسح (زي الأول بالظبط).
+  /// أي فشل تاني → نفضل داخلين، sessionOffline = true.
+  Future<void> _restoreSession(String tok) async {
+    try {
+      await client.me();
+      await _loadAfterAuth();
+      sessionOffline = false;
+    } on api.ApiError catch (e) {
+      if (e.status == 401) {
+        await _dropSession();
+        return;
+      }
+      // رد سيرفر مش 401 (500/502/503): مشكلة مؤقتة، مش توكن غلط
+      client.token = tok;
+      active = true;
+      sessionOffline = true;
+    } catch (_) {
+      // شبكة مقطوعة أو timeout: نفس السلوك — نفضل جوه الحساب
+      client.token = tok;
+      active = true;
+      sessionOffline = true;
+    }
+    notifyListeners();
+  }
+
+  /// خروج حقيقي: التوكن يتشال من الذاكرة ومن الجهاز.
+  Future<void> _dropSession() async {
+    client.token = null;
+    active = false;
+    sessionOffline = false;
+    try {
+      (await SharedPreferences.getInstance()).remove(_kTok);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// زرار «إعادة المحاولة» في حالة «مفيش نت».
+  Future<void> retrySession() async {
+    final tok = client.token;
+    if (tok == null || tok.isEmpty) return;
+    sessionOffline = false;
+    notifyListeners();
+    await _restoreSession(tok);
   }
 
   Future<void> setBase(String url) async {

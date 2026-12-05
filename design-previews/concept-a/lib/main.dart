@@ -339,6 +339,51 @@ class _RootShellState extends State<RootShell> {
                 for (var i = 0; i < tabs.length; i++)
                   _visited.contains(i) ? tabs[i] : const SizedBox.shrink(),
               ]),
+              // فتح التطبيق والنت مقطوع: العميل بيفضل جوه حسابه، وبنعرض
+              // تحذير واضح بزرار إعادة محاولة بدل ما نطلّعه بره.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ListenableBuilder(
+                  listenable: live,
+                  builder: (_, __) => !live.sessionOffline
+                      ? const SizedBox.shrink()
+                      : Material(
+                          color: AppColors.orange,
+                          child: SafeArea(
+                            bottom: false,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.wifi_off,
+                                      color: Colors.white, size: 18),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                        tr('مفيش نت — إنت لسه جوه حسابك'),
+                                        key: const Key('offline_banner_text'),
+                                        style: t(12,
+                                            weight: FontWeight.w700,
+                                            color: Colors.white)),
+                                  ),
+                                  TextButton(
+                                    key: const Key('offline_retry'),
+                                    onPressed: () => live.retrySession(),
+                                    child: Text(tr('إعادة المحاولة'),
+                                        style: t(12,
+                                            weight: FontWeight.w800,
+                                            color: Colors.white)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
               // Floating cart bar with live count badge (tabs 0-2 only)
               if (_tab <= 3)
                 Positioned(
