@@ -48,7 +48,7 @@ def byid(oid): return [o for o in orders() if o["id"] == oid][0]
 st, a = PO(P1, [{"offer_id": o1, "qty": 2}], "shared-key-1")
 ok("first pharmacy order created", st == 201 and a["status"] == "new")
 st, b = PO(P2, [{"offer_id": o3, "qty": 1}], "shared-key-1")
-ok("second pharmacy with the SAME key is refused loudly (409), not silently reported as a duplicate", st == 409 and b.get("duplicate") is not True and "مفتاح" in b.get("error", ""))
+ok("second pharmacy with the SAME key is refused loudly (409), not silently reported as a duplicate", st == 409 and b.get("duplicate") is not True and b.get("existing", {}).get("id") == a["id"])  # العقد اتغيّر: الـ409 بقى بيسمّي الطلب الأول بدل ما يقول «ابعت مفتاح جديد»
 ok("no order was created for the second pharmacy", sql("SELECT COUNT(*) FROM product_orders")[0][0] == 1 and sql("SELECT COUNT(*) FROM product_orders WHERE provider_id=?", P2["uid"])[0][0] == 0)
 
 # ---- 2) الإصلاح: مفتاح لكل صيدلية ولكل محتوى → طلبين منفصلين بمحتواهم الصح
@@ -70,7 +70,7 @@ ok("retry with the same key and same content still returns the same order (200 d
 
 # ---- 4) نفس المفتاح بمحتوى مختلف لنفس الصيدلية → رفض واضح
 st, bad = PO(P1, [{"offer_id": o2, "qty": 1}], key_for(P1, i1))
-ok("same key with different items is refused (409), not answered with the old order", st == 409 and "مفتاح" in bad.get("error", "") and sql("SELECT COUNT(*) FROM product_orders WHERE customer_id=? AND request_key=?", cuid, key_for(P1, i1))[0][0] == 1)
+ok("same key with different items is refused (409) and the body names the earlier order, not answered with the old order", st == 409 and bad.get("existing", {}).get("id") == r1["id"] and "مفتاح" not in bad.get("error", "") and sql("SELECT COUNT(*) FROM product_orders WHERE customer_id=? AND request_key=?", cuid, key_for(P1, i1))[0][0] == 1)  # العقد اتغيّر: الـ409 بقى صادق وبيسمّي الطلب الأول
 
 # ---- 5) نفس الحماية على مسار السلة الموحدة: السلة فيها صيديلتين = محطتين في طلب واحد، مفيش مفاتيح متشاركة
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
