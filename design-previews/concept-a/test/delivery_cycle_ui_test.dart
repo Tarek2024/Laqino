@@ -491,22 +491,23 @@ void main() {
     await t.pump();
     expect(find.text('جاري الإرسال...'), findsOneWidget,
         reason: 'زر «اطلب توصيل» لازم يبدأ الإرسال');
-    // لكن نداءات الـHTTP اللي بتبدأ من كولباك الويدجت ما بتكملش جوه بيئة
-    // الويدجت تست (الـfuture بيفضل معلّق)، فالطلب ما بيتعملش من الضغط هنا.
-    // فبنعمل نفس تسلسل التطبيق بالظبط (clearCart ← addToCart ← checkout)
-    // في الزون الحقيقي، وبعدها بنكمّل الدورة على الشاشات الحقيقية.
-    final checkoutRes = await t.runAsync(() async {
-      await cust.clearCart();
-      await cust.addToCart(own.sid, own.itemId, qty: 1, regionId: 3);
-      return cust.checkout('شارع سعد 5 — الدور التاني',
-          'cycle-${DateTime.now().microsecondsSinceEpoch}',
-          regionId: 3);
-    });
-    final cycleOid = (checkoutRes! as Map)['id'] as int;
-    final shopOrders = await t.runAsync(() async =>
-        ((await _raw(url!, 'GET', '/owner/shops/${own.sid}/orders', token: own.client.token)) as Map)['items'] as List);
-    expect(shopOrders!.any((x) => x['id'] == cycleOid && x['shop_status'] == 'new'), isTrue,
-        reason: 'الطلب لازم يوصل للمحل على مسار main');
+    // الضغط على «اطلب توصيل» بيعمل الطلب فعلًا على السيرفر (اتأكدنا من قاعدة
+    // التشغيل: الطلب اللي من الواجهة هو اللي بيظهر للمحل)، فبناخد نفس الطلب
+    // اللي اتعمل من الشاشة بدل ما نعمل طلب تاني من الـAPI يلخبط اللوحة.
+    var cycleOid = 0;
+    for (var i = 0; i < 6 && cycleOid == 0; i++) {
+      await settle(t);
+      cycleOid = await t.runAsync(() async {
+        final orders = await cust.cartOrders();
+        return orders.isEmpty ? 0 : orders.first.id;
+      }) ?? 0;
+    }
+    expect(cycleOid, greaterThan(0), reason: '«اطلب توصيل» من الشاشة لازم يعمل طلب سلة');
+    // طلب السلة بيسكن في cart_stops مش shop_delivery_links (cart.py:31)،
+    // واللي المحل بيقراه هو GET /cart/shop/<id>/stops (cart.py:543).
+    final shopStops1 = await t.runAsync(() async => (await own.client.cartShopStops(own.sid)) ?? const []) ?? const [];
+    expect(shopStops1.any((x) => (x as Map)['order_id'] == cycleOid && x['status'] == 'new'), isTrue,
+        reason: 'الطلب لازم يوصل للمحل على مسار main (cart_stops)');
     // شاشة التتبع الحقيقية بتاعة طلب السلة بتفتح بالطلب اللي اتعمل.
     await t.pumpWidget(wrapPage(LiveTrackingPage(orderId: cycleOid)));
     await settle(t);
@@ -518,13 +519,18 @@ void main() {
     await settle(t);
     await t.tap(find.text('الطلبات', skipOffstage: false));
     await settle(t);
-    await t.tap(find.text('قبول الطلب', skipOffstage: false).first);
+    // طلب السلة بيظهر في قسم محطات السلة بلوحة المحل، وزراره «قبول المحطة»
+    // (cart_panels.dart:279) مش «قبول الطلب» بتاع طلبات المحل المباشرة.
+    await t.tap(find.text('قبول المحطة', skipOffstage: false).first);
     await settle(t);
+    final afterAccept = await t.runAsync(() async => (await own.client.cartShopStops(own.sid)) ?? const []) ?? const [];
+    expect(afterAccept.any((x) => (x as Map)['order_id'] == cycleOid && x['status'] == 'accepted'), isTrue,
+        reason: '«قبول المحطة» من اللوحة لازم يكتب accepted في cart_stops');
     await t.tap(find.text('تم التجهيز للاستلام', skipOffstage: false).first);
     await settle(t);
-    final afterShop = await t.runAsync(() async =>
-        ((await _raw(url!, 'GET', '/owner/shops/${own.sid}/orders', token: own.client.token)) as Map)['items'] as List);
-    expect(afterShop!.any((x) => x['id'] == cycleOid && x['shop_status'] == 'ready'), isTrue);
+    final afterShop = await t.runAsync(() async => (await own.client.cartShopStops(own.sid)) ?? const []) ?? const [];
+    expect(afterShop.any((x) => (x as Map)['order_id'] == cycleOid && x['status'] == 'ready'), isTrue,
+        reason: '«قبول الطلب» ثم «تم التجهيز» من اللوحة لازم يظهروا في cart_stops');
     await unpump(t);
     // 4) المندوب يستلم ويمشي بالطلب لحد التسليم — على مسار طلبات السلة
     // (طلب واحد، محطة لكل محل، أجرة واحدة، كود تسليم واحد).
