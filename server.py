@@ -3,7 +3,7 @@ import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
-import notif, account, client_extras, errorlog, staffperms, idempotency
+import notif, account, client_extras, errorlog, staffperms, idempotency, region_scope
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -650,21 +650,10 @@ def _delivery_sig(pickup, dropoff, details, offer_fee, vehicle, lat, lng):
 
 
 def region_scope_governorate(c, rid):
-    """نطاق فلترة المعامل بالمنطقة: المنطقة + فروعها + أسلافها حتى المحافظة (بلا صف الدولة).
-    الصيدليات بتستعمل products.related_regions اللي بيصعد لكل الأسلاف؛ المعامل بتقف عند المحافظة
-    عشان مستخدم في مركز/حي تحت محافظة يشوف معامل محافظته، من غير ما صف الدولة يفتح كل الدولة للكل."""
-    try: rid = int(rid)
-    except (TypeError, ValueError): return []
-    ids, cur, n = {rid}, rid, 0
-    while cur is not None and n < 10:
-        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
-        if not r or r["parent_id"] is None: break
-        cur = int(r["parent_id"])
-        lvl = c.execute("SELECT level FROM regions WHERE id=?", (cur,)).fetchone()
-        if not lvl or lvl["level"] == "country": break  # سقف المحافظة: صف الدولة ما بيتضافش
-        ids.add(cur); n += 1
-    ids.update(int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
-    return sorted(ids)
+    """نطاق فلترة أي محتوى بالمنطقة — بيفوّض للدالة الوحيدة region_scope.scope (الاسم قديم، السلوك واحد)."""
+    return region_scope.scope(c, rid)
+
+
 LEDGER_SQL = ("SELECT kind,amount,ref_type,ref_id,created_at,NULL reason FROM wallet_entries WHERE user_id=? UNION ALL SELECT 'adjustment',amount,'adjustment',id,created_at,reason FROM wallet_adjustments WHERE user_id=? "
               "ORDER BY created_at DESC, ref_id DESC LIMIT %d")  # one merged ledger: ordinary entries + admin adjustments
 def wallet_free(c, uid):
@@ -2819,10 +2808,8 @@ class H(BaseHTTPRequestHandler):
                     out.append(n); r_ = c.execute("SELECT parent_id FROM regions WHERE id=?", (n,)).fetchone(); n = r_["parent_id"] if r_ else None
                 return out
             def related(rid):
-                # ancestors + the region itself + all descendants: a pharmacy and a customer match when one region contains the other
-                ids = set(anc(rid)); ids.add(rid)
-                ids.update(r_[0] for r_ in c.execute("WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id) SELECT id FROM r", (rid,)))
-                return sorted(ids)
+                # نفس النطاق الواحد: المنطقة + أسلافها حتى المحافظة + فروعها (region_scope.scope)
+                return region_scope.scope(c, rid)
             def prov():
                 self.need(u); r = c.execute("SELECT * FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone()
                 if not r: raise E(403, "حساب الصيدلية غير معتمد")
