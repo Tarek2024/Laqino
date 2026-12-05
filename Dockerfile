@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY server.py client_extras.py notif.py account.py market.py market_seed.py gsearch.py products.py product_orders.py provider_delivery.py shops.py shop_delivery.py cart.py shop_delivery_stats.py rx.py chat.py svc.py overview.py fcm.py lsocial.py bulk_import.py shop_bulk_import.py exchange.py setup_initial.py backup_restore.py community.py cart_rx.py ./
+COPY server.py client_extras.py notif.py account.py market.py market_seed.py gsearch.py products.py product_orders.py provider_delivery.py shops.py shop_delivery.py cart.py shop_delivery_stats.py rx.py chat.py overview.py fcm.py lsocial.py bulk_import.py shop_bulk_import.py exchange.py setup_initial.py backup_restore.py community.py cart_rx.py ./
 COPY core ./core
 COPY domains ./domains
 COPY static ./static

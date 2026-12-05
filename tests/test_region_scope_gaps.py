@@ -125,7 +125,7 @@ s, r, h = call("GET", "/listings", None, cn)
 ok("السوق (الشكل القديم): [] + هيدر النطاق none (%s / %s)" % (r, h.get("X-Laqino-Scope")), r == [] and h.get("X-Laqino-Scope") == "none")
 s, r, h = call("GET", "/search?q=" + urllib.request.quote("كريم"), None, cn)
 ok("البحث العام بلا منطقة: كل القوايم فاضية + needs_region (%s)" % (r,),
-   s == 200 and r.get("needs_region") is True and all(r.get(k) == [] for k in ("medicines", "pharmacies", "listings", "products", "specialties", "service_types")))
+   s == 200 and r.get("needs_region") is True and all(r.get(k) == [] for k in ("medicines", "pharmacies", "listings", "products", "specialties")))
 s, r, h = call("GET", "/search?q=" + urllib.request.quote("كريم"))
 ok("البحث العام لزائر بلا منطقة: فاضي", r.get("needs_region") is True and r.get("products") == [])
 
