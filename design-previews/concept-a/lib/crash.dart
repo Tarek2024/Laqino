@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_error_report.dart';
 import 'i18n.dart';
 
 /// تقرير الأخطاء على الجهاز: مفيش سيرفر بيتسجّل عليه، فبنحفظ آخر الأخطاء
@@ -38,6 +40,9 @@ class CrashLog {
       if (list.length > _max) list.removeRange(_max, list.length);
       await p.setStringList(_key, list);
     } catch (_) {}
+    // ونفس الخطأ بيتبعت للسيرفر مرة واحدة في الجلسة (POST /api/app/error)،
+    // بصمت ومن غير ما يعطّل التطبيق.
+    unawaited(captureAppError(error, stack));
   }
 
   static Future<void> clear() async {

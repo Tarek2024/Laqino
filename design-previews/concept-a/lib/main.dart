@@ -4,6 +4,7 @@ import './ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cart.dart';
 import 'crash.dart';
+import 'app_error_report.dart';
 import 'i18n.dart';
 import 'data.dart';
 import 'live.dart';
@@ -69,6 +70,7 @@ class LaqinoConceptA extends StatelessWidget {
         AppColors.use(s.dark ? darkPalette : lightPalette);
         return MaterialApp(
           navigatorKey: Push.navigatorKey,
+          navigatorObservers: [RouteTracker.instance],
           scaffoldMessengerKey: Push.messengerKey,
           title: tr('لاقينو'),
           debugShowCheckedModeBanner: false,
