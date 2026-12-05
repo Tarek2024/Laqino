@@ -51,7 +51,7 @@ function api(path, opt) {
   return fetch(path, init).then(function (r) {
     return r.json().catch(function () { return null; }).then(function (d) {
       if (!r.ok) throw new Error((d && d.error) || "تعذّر التحميل");
-      return {data: d, total: parseInt(r.headers.get("X-Total-Count") || "0", 10)};
+      return {data: d, total: parseInt(r.headers.get("X-Total-Count") || "0", 10), scope: r.headers.get("X-Laqino-Scope") || ""};
     });
   });
 }
@@ -103,7 +103,8 @@ function list(reset) {
     var g = $("grid"); if (!g) return;
     r.data.forEach(function (x) { g.appendChild(card(x)); }); state.offset += r.data.length; state.total = r.total;
     var foot = $("foot"); foot.textContent = "";
-    if (!state.total) foot.appendChild(h("div", {class: "empty", text: "لا توجد إعلانات مطابقة"}));
+    if (!state.total && r.scope === "none") foot.appendChild(h("div", {class: "empty need-region", id: "needRegion"}, [h("b", {text: "اختار منطقتك الأول"}), h("p", {text: "عشان نوريك إعلانات منطقتك. اختار المحافظة من القائمة، أو من الصفحة الرئيسية."}), h("button", {type: "button", class: "pri", text: "اختار منطقتك", onclick: function () { var s = $("reg"); s.scrollIntoView({block: "center"}); s.focus(); try { if (s.showPicker) s.showPicker(); } catch (e) {} }}), h("a", {href: "/", text: "الصفحة الرئيسية", style: "display:block;margin-top:10px"})]));
+    else if (!state.total) foot.appendChild(h("div", {class: "empty", text: "لا توجد إعلانات مطابقة"}));
     else if (state.offset < state.total) foot.appendChild(h("button", {id: "more", class: "pri", onclick: function () { list(false); }, text: "عرض المزيد (" + (state.total - state.offset) + ")"}));
   }).catch(function (e) { var f = $("foot"); if (f) { f.textContent = ""; f.appendChild(h("div", {class: "err", text: e.message})); } }).then(function () { state.busy = false; });
 }
