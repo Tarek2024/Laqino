@@ -62,6 +62,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # أيقونة التطبيق: التوليد من الشعار المعتمد (android/resources/...png)
+  # عبر flutter_launcher_icons — التفاصيل في بلوك flutter_launcher_icons آخر الملف.
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -123,3 +126,17 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# توليد أيقونة الأندرويد من الشعار المعتمد:
+#   flutter pub get && dart run flutter_launcher_icons
+# المصدر: android/resources/file_00000000b2948210a38eac961410fe50.png (1254×1254)
+# الأيقونة البيضاء الرسمية المستخدمة على Google Play.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#ffffff"
+  # نفس الأيقونة بهوامش آمنة 66% (الكانفاس 108dp): متتقصّش تحت قناع الأيقونة التكيفية
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  # الهوامش الآمنة محسوبة داخل صورة الـforeground نفسها، فمفيش inset إضافي
+  adaptive_icon_foreground_inset: 0
