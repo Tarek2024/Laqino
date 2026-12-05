@@ -10,11 +10,13 @@
   python3 retention.py                              # تجربة جافة (الافتراضي): بيقول هيمسح إيه، ما بيمسحش
   python3 retention.py --apply                      # برضه تجربة جافة: التنفيذ محتاج الفلاج كمان
   LAQINO_RETENTION=1 python3 retention.py --apply   # تنفيذ فعلي
+  python3 retention.py --scheduled                  # التشغيل المجدول (قفل + تسجيل كل تشغيل)
+  LAQINO_RETENTION=1 python3 retention.py --scheduled   # نفس الأمر لكن بينفّذ فعلًا
 
 الفكرة: الخطة (plan) بتتحسب قبل أي مسح، والتجربة الجافة بتطبعها. التنفيذ الفعلي محتاج شرطين مع بعض:
 متغير البيئة LAQINO_RETENTION=1 و`--apply`. أي واحد ناقص = مفيش أي مسح.
 """
-import json, os, sqlite3, sys, time
+import fcntl, json, os, sqlite3, sys, tempfile, time
 
 DAY = 86400
 IMAGES_DAYS = 365          # صور الروشتات وبطاقات المناديب: ١٢ شهرًا
@@ -194,7 +196,45 @@ def remove_paths(paths):
     return n
 
 
+def scheduled(now=None, log_path=None, lock_path=None):
+    """التشغيل المجدول (cron): قفل ضد التراكب + سطر تسجيل لكل تشغيل.
+
+    من غير LAQINO_RETENTION=1 بيعمل تجربة جافة ويسجّلها، فالتفعيل = إضافة المتغير بس.
+    لو في تشغيل تاني شغال بيرجع skipped من غير ما يمسك أي حاجة."""
+    now = int(time.time() if now is None else now)
+    log_path = log_path or os.environ.get("LAQINO_RETENTION_LOG", os.path.join(os.path.dirname(os.path.abspath(__file__)), "retention.log"))
+    lock_path = lock_path or os.environ.get("LAQINO_RETENTION_LOCK", os.path.join(tempfile.gettempdir(), "laqino-retention.lock"))
+    lk = open(lock_path, "w")
+    try:
+        fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lk.close()
+        return {"mode": "skipped", "reason": "another retention run is in progress"}
+    try:
+        import server
+        c = server.db()
+        p = plan(c, now)
+        res = {"at": now, "enabled": enabled(), "plan": summary(p)}
+        if enabled():
+            done, paths = apply(c, p, server.UP)
+            c.commit()
+            res.update({"mode": "apply", "deleted": done, "files_removed": remove_paths(paths)})
+        else:
+            res["mode"] = "dry-run"
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(res, ensure_ascii=False) + "\n")
+        return res
+    finally:
+        try:
+            fcntl.flock(lk, fcntl.LOCK_UN)
+        finally:
+            lk.close()
+
+
 def main(argv):
+    if "--scheduled" in argv:
+        print(json.dumps(scheduled(), ensure_ascii=False))
+        return 0
     do_apply = "--apply" in argv
     now = int(time.time())
     for a in argv:

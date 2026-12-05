@@ -32,3 +32,18 @@ docker compose exec -T app env LAQINO_RETENTION=1 python3 retention.py --apply  
 ```
 
 - لو هيتجدول، يبقى بعد نسخة احتياطية ناجحة، مرة كل شهر مثلًا. متفعّلوش قبل ما الأرقام تتراجع.
+
+### تفعيل التنظيف المجدول
+
+`--scheduled` بيشتغل بقفل (مايتشغّلش مرتين في نفس الوقت) وبيسجّل سطر JSON لكل تشغيل في `retention.log`. من غير المتغير بيسجّل تجربة جافة بس، فالتفعيل = المتغير لوحده:
+
+```cron
+# كل يوم ٤:١٠ صباحًا بعد النسخة الاحتياطية. شيل -e LAQINO_RETENTION=1 وترجع تجربة جافة.
+10 4 * * * cd /srv/laqino && docker compose exec -T -e LAQINO_RETENTION=1 app python3 retention.py --scheduled >> /var/log/laqino-retention.log 2>&1
+```
+
+أول تشغيل من غير المتغير، وراجع `retention.log` قبل التفعيل.
+
+### تدوير النسخ الاحتياطية
+
+`deploy/backup.sh` بينسخ القاعدة والصور في مجلد النسخ، وبعد نجاح النسخة الجديدة بينادي `backup_rotate.py` اللي بيمسح `laqino-*.tgz` الأقدم من ١٤ يوم (`KEEP_DAYS` بيغيّرها). للتجربة: `DRY_RUN=1 sh deploy/backup.sh /backups` بيطبع اللي هيتمسح من غير مسح.
