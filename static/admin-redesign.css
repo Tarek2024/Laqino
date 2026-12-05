@@ -97,3 +97,5 @@ header.adm-top{flex-wrap:nowrap}
 .adm-ver{margin:10px 12px 14px;font-size:11px;opacity:.6;text-align:center;color:inherit}
 .adm-crumb .crumb-menu{display:none}
 @media(max-width:480px){#crumb{scroll-margin-top:118px}.adm-crumb .crumb-menu{display:inline-flex;align-items:center;margin-inline-start:10px;min-height:36px;padding:0 12px;font-size:13px;border-radius:10px}}
+
+.rgp:not(:empty){margin-top:8px;padding:8px;border:1px dashed #cbd5e1;border-radius:12px}.rgk{margin-bottom:10px}.rgk ul{margin:4px 0;padding-inline-start:20px}
