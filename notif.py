@@ -9,6 +9,8 @@
 #
 # إزالة كاملة (للتراجع إن أردت قاعدة بلا أثر): python3 notif.py --uninstall laqino.db
 import re, sqlite3, sys, time
+try: import domains.prefs as prefs
+except Exception: prefs = None
 
 VERSION = 5
 KEEP_PER_USER = 200          # أقصى عدد إشعارات محفوظة لكل مستخدم
@@ -197,6 +199,17 @@ def handle(h, c, u, method, path, q):
         sql += " ORDER BY id DESC LIMIT ?"; args.append(lim)
         rows = [dict(r) for r in c.execute(sql, tuple(args))]
         for r in rows: r["read"] = r["read_at"] is not None  # حالة القراءة جاهزة للتطبيق بلا تفسير read_at
+        _en = False
+        try:
+            if prefs is not None: _en = prefs.wants_en(h.headers) or str((prefs.get(c, uid) or {}).get("lang") or "") == "en"
+        except Exception: _en = False
+        if _en:  # TEXTS_EN: نصوص الإشعارات الثابتة من قاموس الواجهة؛ النص العربي الأصلي يفضل موجود في title_ar/body_ar
+            for r in rows:
+                for k in ("title", "body"):
+                    v = r.get(k)
+                    if isinstance(v, str) and v:
+                        t = prefs.tr(v, "en")
+                        if t != v: r[k + "_ar"] = v; r[k] = t
         r = c.execute("SELECT COALESCE(MAX(id),0) latest,SUM(read_at IS NULL) unread FROM notifications WHERE user_id=?", (uid,)).fetchone()
         h.send(200, {"items": rows, "unread": r["unread"] or 0, "latest_id": r["latest"]}); return True
     if method == "POST" and path == "/api/notifications/read":
