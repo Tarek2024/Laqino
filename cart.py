@@ -461,7 +461,10 @@ def handle(h, c, u, method, path, q):
                 if abs(seen - o["fee"]) > 0.001: c.rollback(); return err(409, "تغيّرت الأجرة المقترحة، راجعها ثم وافق من جديد")
                 if not c.execute("UPDATE cart_orders SET fare_status='approved',updated_at=? WHERE id=? AND status='assigned' AND fare_status='proposed' AND fee=?", (now, oid, o["fee"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 _ev(c, oid, u["id"], "fare_approved", {"fee": o["fee"]}); audit("cart.fare_approved", str(oid), {"fee": o["fee"], "courier_id": o["courier_id"]})
-                _note(c, o["courier_id"], "cart.fare_approved", "العميل وافق على الأجرة", None, "courier", oid); c.commit(); _push([o["courier_id"]], "cart_update", "/", oid=oid); return ok({"fare_status": "approved", "fee": o["fee"]})
+                _ctr = c.execute("SELECT id,amount FROM fare_counters WHERE kind='cart' AND order_id=? AND status='pending'", (oid,)).fetchone()
+                if _ctr: c.execute("UPDATE fare_counters SET status='declined' WHERE id=?", (_ctr["id"],))  # قاومة مفتوحة تتقفل لما العميل يوافق على الأصلية
+                _fin = ("%.2f" % float(o["fee"])).rstrip("0").rstrip(".")
+                _note(c, o["courier_id"], "cart.fare_approved", "العميل وافق على الأجرة الأصلية", "الأجرة النهائية %s ج" % _fin, "courier", oid); c.commit(); _push([o["courier_id"]], "cart_update", "/", oid=oid); return ok({"fare_status": "approved", "fee": o["fee"]})
             cid = o["courier_id"]
             ref = _H["region_fee"](c, o["region_id"])
             c.execute("UPDATE cart_orders SET status='searching',courier_id=NULL,fare_status='none',fee=?,updated_at=?,search_started_at=? WHERE id=?", (ref["fee"] if ref else o["fee"], now, now, oid))

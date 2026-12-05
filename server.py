@@ -1830,7 +1830,12 @@ class H(BaseHTTPRequestHandler):
                         if not math.isfinite(seen): raise E(400, "أجرة غير صالحة")
                         if abs(seen - o["fee"]) > 0.001: raise E(409, "تغيّرت الأجرة المقترحة، راجعها ثم وافق من جديد")  # المندوب عدّلها أثناء مراجعتك
                         if not c.execute("UPDATE delivery_orders SET fare_status='approved',updated_at=? WHERE id=? AND customer_id=? AND status='assigned' AND fare_status='proposed' AND fee=?", (now, oid, u["id"], o["fee"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
-                        audit(c, u["id"], "order.fare_approved", str(oid), {"fee": o["fee"], "courier_id": o["courier_id"]}); c.commit(); return self.send(200, {"fare_status": "approved", "fee": o["fee"]})
+                        # الموافقة على الأجرة الأصلية تقفل أي قاومة مفتوحة على نفس الطلب (قرار المالك): القاومة ما تفضلش معلّقة
+                        _ctr = c.execute("SELECT id,amount FROM fare_counters WHERE kind='delivery' AND order_id=? AND status='pending'", (oid,)).fetchone()
+                        if _ctr: c.execute("UPDATE fare_counters SET status='declined' WHERE id=?", (_ctr["id"],))
+                        audit(c, u["id"], "order.fare_approved", str(oid), {"fee": o["fee"], "courier_id": o["courier_id"], "closed_counter": (_ctr["id"] if _ctr else None), "counter_amount": (_ctr["amount"] if _ctr else None)}); c.commit()
+                        if o["courier_id"]: order_update_push(o["courier_id"], oid)  # المندوب يعرف إن العميل وافق على السعر الأصلي ويشوف الأجرة النهائية
+                        return self.send(200, {"fare_status": "approved", "fee": o["fee"]})
                     cid_ = o["courier_id"]
                     if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? WHERE id=? AND customer_id=? AND status='assigned' AND fare_status='proposed'", (now, now, oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                     c.execute("UPDATE order_offers SET status='rejected',responded_at=? WHERE order_id=? AND courier_id=?", (now, oid, cid_))  # يستبعده من كل مسارات العرض والتنبيه
