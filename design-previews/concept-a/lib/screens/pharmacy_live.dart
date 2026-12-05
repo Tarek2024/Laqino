@@ -9,8 +9,9 @@ import 'my_delivery_orders.dart';
 import '../net_image.dart';
 import '../out_of_region.dart';
 import 'product_details_page.dart';
-import 'cart_page.dart';
 import '../cart.dart';
+import '../cart_bar.dart';
+import '../app_nav_bar.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
 String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
@@ -71,49 +72,6 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     if (mounted) setState(() {});
   }
 
-  /// زرار السلة في الهيدر: بيفتح **نفس** شاشة سلة التطبيق.
-  Widget get _cartButton => Padding(
-        padding: const EdgeInsetsDirectional.only(end: 8),
-        child: Material(
-          color: AppColors.card.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            key: const Key('pharmacy_cart_btn'),
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => CartPage(cart: CartModel.shared))),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  const Icon(Icons.shopping_cart_outlined,
-                      size: 22, color: Colors.white),
-                  if (_qty.isNotEmpty)
-                    PositionedDirectional(
-                      top: -6,
-                      end: -6,
-                      child: Container(
-                        key: const Key('pharmacy_cart_badge'),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 5, vertical: 1),
-                        decoration: BoxDecoration(
-                            color: AppColors.orange,
-                            borderRadius: BorderRadius.circular(99)),
-                        child: Text('${_qty.values.fold(0, (a, b) => a + b)}',
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800)),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
   bool _busy = false;
   /// مفتاح ثابت لمحاولة الطلب: بيتغيّر بعد نجاح الطلب بس، عشان إعادة الضغط
   /// بعد timeout ما تعملش طلب وأجرة تانية.
@@ -408,15 +366,44 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || '${x['category']}' == _cat))
         .toList();
     return PageScaffold(
+      // نفس شريطين المطعم بالظبط: زر الطلب (لحد ما طلب السلة الواحدة يتبني)،
+      // شريط السلة العايم، وشريط التنقل السفلي.
+      floatingBottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_qty.isNotEmpty) ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('pharmacy_order_btn'),
+                onPressed: _busy ? null : _order,
+                style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.orange,
+                    padding: const EdgeInsets.symmetric(vertical: 14)),
+                child: Text(
+                    _busy
+                        ? 'بنبعت...'
+                        : trArgs('اطلب من الصيدلية · {0} ج', [_total]),
+                    style: t(14, weight: FontWeight.w800, color: Colors.white)),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          CartBar(cart: CartModel.shared),
+          const SizedBox(height: 12),
+          AppNavBar(
+            cart: CartModel.shared,
+            onSearch: () => showAppSnack(context, 'دوّر في المنيو',
+                icon: Icons.search_outlined),
+          ),
+        ],
+      ),
       child: Column(children: [
         PageHeader(
           title: entityName(_ph).isEmpty ? widget.name : entityName(_ph),
           subtitle:
               '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}',
-          action: Row(mainAxisSize: MainAxisSize.min, children: [
-            _cartButton,
-            if (_logoAction != null) _logoAction!,
-          ]),
+          action: _logoAction,
         ),
         Expanded(
           child: _loading
@@ -470,22 +457,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                         }),
                     ]),
         ),
-        if (_qty.isNotEmpty)
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: const Key('pharmacy_order_btn'),
-                  onPressed: _busy ? null : _order,
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
-                  child: Text(_busy ? 'بنبعت...' : trArgs('اطلب من الصيدلية · {0} ج', [_total]),
-                      style: t(14, weight: FontWeight.w800, color: Colors.white)),
-                ),
-              ),
-            ),
-          ),
+        // مساحة تحت عشان الشرايط العايمة متغطّيش آخر منتج في الشبكة.
+        const SizedBox(height: 170),
       ]),
     );
   }

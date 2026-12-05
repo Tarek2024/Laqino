@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:concept_a/cart.dart';
+import 'package:concept_a/cart_bar.dart';
 import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/live_screens.dart';
@@ -95,6 +96,8 @@ void main() {
     await openPharmacy(t, fake);
 
     expect(CartModel.shared.pharmacyLines, isEmpty);
+    // مفيش شريط سلة قبل ما يتحط حاجة.
+    expect(find.byKey(const Key('cart_bar')), findsNothing);
 
     await t.tap(find.byKey(const Key('ph_qty_add_101')));
     await settle(t);
@@ -108,10 +111,16 @@ void main() {
     expect(lines.single.providerName, 'صيدلية النور');
     expect(CartModel.shared.count, 1);
 
-    // زرار السلة في الهيدر عليه العدد، وبيفتح نفس شاشة السلة.
-    expect(find.byKey(const Key('pharmacy_cart_btn')), findsOneWidget);
-    expect(find.byKey(const Key('pharmacy_cart_badge')), findsOneWidget);
-    await t.tap(find.byKey(const Key('pharmacy_cart_btn')));
+    // نفس شريط السلة العايم بتاع المطاعم: بيظهر أول ما يتحط منتج، وبيفتح
+    // نفس شاشة السلة. ومفيش زرار سلة تاني في الهيدر.
+    expect(find.byKey(const Key('cart_bar')), findsOneWidget);
+    expect(find.byKey(const Key('pharmacy_cart_btn')), findsNothing);
+    expect(find.text('عرض السلة'), findsOneWidget);
+    // ونفس شريط التنقل السفلي بتاع المطعم موجود، وأيقونة السلة فيه شغالة.
+    expect(find.byKey(const Key('nav_home')), findsOneWidget);
+    expect(find.byKey(const Key('nav_search')), findsOneWidget);
+    expect(find.byKey(const Key('nav_cart')), findsOneWidget);
+    await t.tap(find.byKey(const Key('nav_cart')));
     await settle(t);
 
     expect(find.byKey(const Key('cart_ph_group_5')), findsOneWidget);
@@ -196,5 +205,35 @@ void main() {
     expect(fake.orders.single['dropoff'], 'شارع النصر 10');
     // بعد الإرسال الناجح السلة بتتفضّى من سطور الصيدلية دي.
     expect(CartModel.shared.pharmacyLines, isEmpty);
+  });
+
+  testWidgets('سلة فيها رد صيدلية بس: الشريط العايم بيظهر ويعدّها', (t) async {
+    await fonts(t);
+    live.active = false;
+    CartModel.shared.setRxReplies([
+      {
+        'prescription_id': 3,
+        'provider_id': 5,
+        'pharmacy_name': 'النور',
+        'orderable': true,
+        'lines': [
+          {'name': 'أموكسيل', 'qty': 1, 'unit_price': 60, 'line_total': 60},
+          {'name': 'بانادول', 'qty': 2, 'unit_price': 20, 'line_total': 40},
+        ],
+      }
+    ]);
+    await t.pumpWidget(wrap(Scaffold(
+        body: Center(child: CartBar(cart: CartModel.shared)))));
+    await settle(t);
+    expect(find.byKey(const Key('cart_bar')), findsOneWidget);
+    expect(CartModel.shared.rxCount, 1);
+    expect(CartModel.shared.rxTotal, 100);
+    expect(find.text('1'), findsOneWidget); // عدد المحطات في الـbadge
+    expect(find.textContaining('100'), findsOneWidget);
+
+    // ولما تنشال، الشريط يختفي.
+    CartModel.shared.setRxReplies(const []);
+    await settle(t);
+    expect(find.byKey(const Key('cart_bar')), findsNothing);
   });
 }

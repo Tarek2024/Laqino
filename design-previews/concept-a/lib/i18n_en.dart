@@ -1525,6 +1525,7 @@ const Map<String, String> enStrings = {
   'عرض': 'View',
   'عرض التفاصيل الكاملة': 'View full details',
   'عرض السلة': 'View cart',
+  'إجمالي الصيدلية': 'Pharmacy total',
   'عرض الكل': 'View all',
   'عرض المزيد': 'Show more',
   'عروض': 'Offers',

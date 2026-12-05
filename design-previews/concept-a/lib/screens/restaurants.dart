@@ -1,5 +1,7 @@
 import '../ui.dart';
 import '../photo_viewer.dart';
+import '../cart_bar.dart';
+import '../app_nav_bar.dart';
 import 'region.dart';
 import 'item_options_sheet.dart';
 import '../cart.dart';
@@ -689,137 +691,13 @@ class _RestaurantPageState extends State<RestaurantPage> {
     );
   }
 
-  Widget _pillBar() {
-    return Container(
-      height: 60,
-      decoration: BoxDecoration(
-        color: AppColors.navy,
-        borderRadius: BorderRadius.circular(33),
-        boxShadow: [
-          BoxShadow(
-            color: (AppColors.isDark ? Colors.black : AppColors.navy).withValues(alpha: 0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _pillItem(Icons.home_outlined, true,
-              () => Navigator.of(context).popUntil((r) => r.isFirst)),
-          _pillItem(
-              Icons.search_outlined,
-              false,
-              () => showAppSnack(context, 'دوّر في المنيو',
-                  icon: Icons.search_outlined)),
-          ListenableBuilder(
-            listenable: widget.cart,
-            builder: (_, __) => _pillItem(
-                Icons.shopping_cart_outlined,
-                false,
-                () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => CartPage(cart: widget.cart))),
-                badge: widget.cart.count),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _pillBar() => AppNavBar(
+        cart: widget.cart,
+        onSearch: () =>
+            showAppSnack(context, 'دوّر في المنيو', icon: Icons.search_outlined),
+      );
 
-  Widget _pillItem(IconData icon, bool active, VoidCallback onTap,
-      {int badge = 0}) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: active ? AppColors.orange : Colors.transparent,
-            shape: BoxShape.circle,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Center(child: Icon(icon, color: Colors.white, size: 22)),
-              if (badge > 0)
-                Positioned(
-                  top: 2,
-                  left: 2,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppColors.orange,
-                      shape: BoxShape.circle,
-                      border:
-                          Border.all(color: AppColors.navy, width: 1.5),
-                    ),
-                    child: Text('$badge',
-                        style: t(9,
-                            weight: FontWeight.w800, color: Colors.white)),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _cartBar() {
-    return ListenableBuilder(
-      listenable: widget.cart,
-      builder: (_, __) {
-        if (widget.cart.count == 0) return const SizedBox.shrink();
-        return Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => CartPage(cart: widget.cart))),
-            borderRadius: BorderRadius.circular(12),
-            child: Ink(
-              height: 56,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: AppColors.orange,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.orange.withValues(alpha: 0.4),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Badge.count(
-                    count: widget.cart.count,
-                    backgroundColor: AppColors.card,
-                    textColor: AppColors.orange,
-                    textStyle: t(11,
-                        weight: FontWeight.w800, color: AppColors.orange),
-                    child: const Icon(Icons.shopping_cart_outlined,
-                        color: Colors.white, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Text('عرض السلة',
-                      style: t(15,
-                          weight: FontWeight.w800, color: Colors.white)),
-                  const Spacer(),
-                  priceText(widget.cart.payableProductsTotal,
-                      size: 15, color: Colors.white),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget _cartBar() => CartBar(cart: widget.cart);
 
   @override
   Widget build(BuildContext context) {

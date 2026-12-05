@@ -90,6 +90,8 @@ class _LiveCartPageState extends State<LiveCartPage> {
   Future<void> _loadServerCart() async {
     try {
       final c = await live.client.cart();
+      // مرآة محطات الروشتات في السلة المحلية عشان شريط السلة العايم يعدّها.
+      widget.cart.setRxReplies(c.rxReplies);
       if (mounted) setState(() => _serverCart = c);
     } catch (_) {/* السلة على السيرفر مش متاحة: بنكمل بالسلة المحلية */}
   }
@@ -185,7 +187,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         // نجح: المحاولة خلصت، فمفتاح جديد للطلب الجاي.
         _requestKey = null;
         _requestKeyFp = null;
-        cart.clear();
+        cart.clearShopLines();
         if (!mounted) return;
         Navigator.of(context).pushReplacement(MaterialPageRoute(
             builder: (_) => LiveTrackingPage(orderId: r['id'] as int)));
@@ -214,7 +216,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         requestKey: requestKey,
         regionId: live.activeRegionId,
       );
-      cart.clear();
+      cart.clearShopLines();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(MaterialPageRoute(
           builder: (_) =>
@@ -235,7 +237,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
     final lines = cart.pharmacyLinesFor(providerId);
     if (lines.isEmpty) return const SizedBox.shrink();
     final n = lines.first.providerName.trim();
-    final title = n.startsWith('صيدلية') ? n : 'صيدلية $n';
+    final title = n.startsWith('صيدلية') ? n : trArgs('صيدلية {0}', [n]);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
@@ -337,7 +339,8 @@ class _LiveCartPageState extends State<LiveCartPage> {
                 )),
             const Divider(height: 12),
             Row(children: [
-              Text('إجمالي الصيدلية', style: t(13, color: AppColors.muted)),
+              Text(tr('إجمالي الصيدلية'),
+                  style: t(13, color: AppColors.muted)),
               const Spacer(),
               Text(trArgs('{0} ج', [cart.pharmacySubtotalById(providerId)]),
                   key: Key('cart_ph_total_$providerId'),

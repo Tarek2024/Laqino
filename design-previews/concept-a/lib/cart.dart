@@ -117,6 +117,43 @@ class CartModel extends ChangeNotifier {
 
   int get count => _lines.values.fold(0, (s, l) => s + l.qty);
 
+  // ---- محطات الروشتات: بتيجي من سلة السيرفر (cart_rx_items) وبتتخزن هنا
+  // كمرآة بس، عشان شريط السلة العايم يعدّها ويجمعها. الإضافة/الإزالة نفسها
+  // لسه على السيرفر ومتقفلة بفلاج rxEnabled.
+  List<Map> _rxReplies = const [];
+  List<Map> get rxReplies => _rxReplies;
+
+  void setRxReplies(List<Map> r) {
+    _rxReplies = List<Map>.from(r);
+    notifyListeners();
+  }
+
+  /// عدد محطات الروشتات في السلة (سطر لكل محطة).
+  int get rxCount => _rxReplies.length;
+
+  /// قيمة محطة روشتة: الإجمالي لو السيرفر بعته، وإلا مجموع سطورها.
+  static double rxStationValue(Map r) {
+    final t = r['total'] ?? r['items_total'] ?? r['lines_total'];
+    if (t is num) return t.toDouble();
+    var s = 0.0;
+    for (final l in ((r['lines'] as List?) ?? const [])) {
+      if (l is Map) {
+        final v = l['line_total'] ?? l['total'];
+        if (v is num) s += v.toDouble();
+      }
+    }
+    return s;
+  }
+
+  int get rxTotal =>
+      _rxReplies.fold(0.0, (s, r) => s + rxStationValue(r)).round();
+
+  /// إجمالي المنتجات اللي بيتعرض على شريط السلة: المحلات (بدون المرفوض) +
+  /// سطور الصيدلية. الأجرة مش داخلة — دي بتتحدد بعد الطلب.
+  int get payableAllTotal =>
+      payableProductsTotal +
+      pharmacyLines.fold(0, (s, l) => s + l.price * l.qty);
+
   /// Cash on delivery = the captain's delivery fee ONLY.
   /// Product prices are paid to the shops directly, outside the app.
 
@@ -265,7 +302,7 @@ class CartModel extends ChangeNotifier {
             to: const Color(0xFF047857),
             shop: providerName.trim().startsWith('صيدلية')
                 ? providerName.trim()
-                : 'صيدلية ${providerName.trim()}',
+                : trArgs('صيدلية {0}', [providerName.trim()]),
             shopId: providerId,
             itemId: offerId);
       } else {
@@ -282,7 +319,19 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// تفريغ سطور المحلات بس (بعد ما طلب المحل ينجح) — سطور الصيدلية بتفضل
+  /// في السلة لحد ما طلبها هو يتبعت.
+  void clearShopLines() {
+    _lines.removeWhere((_, l) => l.kind == 'shop');
+    _rxReplies = const [];
+    _shopStatus.clear();
+    _replyMinutes.clear();
+    feeAccepted = false;
+    notifyListeners();
+  }
+
   void clear() {
+    _rxReplies = const [];
     _lines.clear();
     _shopStatus.clear();
     _replyMinutes.clear();

@@ -97,7 +97,11 @@ void main() {
 
     expect(find.byType(ProductDetailsPage), findsNothing);
     expect(find.byKey(const Key('ph_qty_11')), findsOneWidget);
-    // الإجمالي في زر الطلب = 85 × 2.
-    expect(find.textContaining('170'), findsOneWidget);
+    // الإجمالي في زر الطلب = 85 × 2 (مش في شريط السلة العايم كمان).
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('pharmacy_order_btn')),
+            matching: find.textContaining('170')),
+        findsOneWidget);
   });
 }
