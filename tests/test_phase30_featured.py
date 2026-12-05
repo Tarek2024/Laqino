@@ -26,7 +26,7 @@ def mk(title, status="approved"): return sql("INSERT INTO listings(user_id,categ
 ids = [mk("إعلان %d" % i) for i in range(8)]; pend = mk("قيد المراجعة", "pending")
 
 # ---- 1) لا شيء مميز افتراضيًا
-ls = call("GET", "/listings?limit=50")[1]
+ls = call("GET", "/listings?limit=50&region_id=3")[1]
 ok("list items carry featured=0 by default", len(ls) == 8 and all(x["featured"] == 0 for x in ls))
 ok("featured=1 filter empty at start", call("GET", "/listings?featured=1")[1] == [])
 ok("detail featured false", call("GET", f"/listings/{ids[0]}")[1]["featured"] is False)

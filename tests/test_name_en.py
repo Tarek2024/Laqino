@@ -86,14 +86,14 @@ ok("التعديل ظاهر", any(t["id"] == vtid and t["name_en"] == "Veterinar
 ph, pid = user("01012220003")
 ok("تقديم صيدلية بالاسم الإنجليزي", call("POST", "/providers/apply", {"name_ar": "صيدلية النور", "name_en": "Al Noor Pharmacy", "address": "شارع 4", "region_id": 3}, ph)[0] == 201)
 call("POST", "/admin/providers/%d/review" % pid, {"status": "approved"}, at)
-pubs = call("GET", "/medical/pharmacies")[1]
+pubs = call("GET", "/medical/pharmacies?region_id=3")[1]
 me = [x for x in pubs if x["id"] == pid][0]
 ok("قائمة الصيدليات بترجع الاسمين", me["name_ar"] == "صيدلية النور" and me["name_en"] == "Al Noor Pharmacy")
 ok("الصيدلية تعدّل اسمها الإنجليزي بنفسها", call("POST", "/provider/name", {"name_en": "Al Noor Pharmacy & Cosmetics"}, ph)[0] == 200)
-ok("التعديل ظاهر في القائمة العامة", [x for x in call("GET", "/medical/pharmacies")[1] if x["id"] == pid][0]["name_en"] == "Al Noor Pharmacy & Cosmetics")
-ok("واسمها العربي ما اتغيّرش", [x for x in call("GET", "/medical/pharmacies")[1] if x["id"] == pid][0]["name_ar"] == "صيدلية النور")
+ok("التعديل ظاهر في القائمة العامة", [x for x in call("GET", "/medical/pharmacies?region_id=3")[1] if x["id"] == pid][0]["name_en"] == "Al Noor Pharmacy & Cosmetics")
+ok("واسمها العربي ما اتغيّرش", [x for x in call("GET", "/medical/pharmacies?region_id=3")[1] if x["id"] == pid][0]["name_ar"] == "صيدلية النور")
 ok("الإدارة تعدّل الاسم الإنجليزي من إعدادات الصيدلية", call("POST", "/admin/providers/%d/settings" % pid, {"name_en": "Al Noor"}, at)[0] == 200)
-ok("التعديل الإداري ظاهر", [x for x in call("GET", "/medical/pharmacies")[1] if x["id"] == pid][0]["name_en"] == "Al Noor")
+ok("التعديل الإداري ظاهر", [x for x in call("GET", "/medical/pharmacies?region_id=3")[1] if x["id"] == pid][0]["name_en"] == "Al Noor")
 
 # ---- 6) عروض المنتجات والإعلانات: نفس التحقق والقراءة
 c = sqlite3.connect(DB); c.row_factory = sqlite3.Row

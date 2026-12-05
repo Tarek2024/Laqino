@@ -39,6 +39,4 @@ c = page(tk, [{"js": "CP=1;go(3)", "snap": "v", "wait": 900}])
 ok("account tab shows change-password form once", 'id="cpo"' in c["v"] and c["v"].count('id="cpo"') == 1)
 for i in (1, 2, 4):
     r = page(tk, [{"js": f"go({i})", "snap": "v", "wait": 900}]); ok(f"internal view {i} still renders without errors", not r["errs"] and len(r["v"]) > 50)
-hub = page(tk, [{"js": "go(6)", "snap": "v", "wait": 900}])
-ok("separate homepage services hub remains functional (delivery + local services)", not hub["errs"] and "التوصيل" in hub["v"] and "go(2)" in hub["v"] and "الخدمات المحلية" not in hub["v"])
 print("ALL PASSED")

@@ -40,7 +40,7 @@ ok("approve pharmacy 1", call("POST", "/admin/providers/%d/review" % P1, {"statu
 # 1) الأعمدة جديدة واختيارية: صيدلية موجودة بلا صورة تفضل شغالة زي ما هي (البديل الافتراضي)
 cols = {r[1] for r in sql("PRAGMA table_info(providers)")}
 ok("migration: logo_file_id/cover_file_id columns exist", {"logo_file_id", "cover_file_id"} <= cols)
-lst = call("GET", "/medical/pharmacies")[1]
+lst = call("GET", "/medical/pharmacies?region_id=3")[1]
 row = [x for x in lst if x["id"] == P1][0]
 ok("pharmacy without image: fields are null (fallback)", row["logo_file_id"] is None and row["cover_file_id"] is None)
 ok("pharmacy list keeps its old fields", all(k in row for k in ("name_ar", "address", "region_id", "region_name", "is_open", "distribution_enabled", "distance_km")))
@@ -52,7 +52,7 @@ ok("pharmacy page keeps items/total", "items" in page and "total" in page)
 lg, cv = upload(at), upload(at)
 st, r = IDENT(P1, {"logo_file_id": lg, "cover_file_id": cv}, at)
 ok("admin sets logo+cover", st == 200 and r["logo_file_id"] == lg and r["cover_file_id"] == cv)
-row = [x for x in call("GET", "/medical/pharmacies")[1] if x["id"] == P1][0]
+row = [x for x in call("GET", "/medical/pharmacies?region_id=3")[1] if x["id"] == P1][0]
 ok("list returns logo_file_id/cover_file_id", row["logo_file_id"] == lg and row["cover_file_id"] == cv)
 page = call("GET", "/medical/pharmacies/%d" % P1)[1]
 ok("pharmacy page returns logo_file_id/cover_file_id", page["logo_file_id"] == lg and page["cover_file_id"] == cv)
@@ -96,5 +96,5 @@ ok("pharmacy image cannot be deleted from /api/files", call("POST", "/files/%d/d
 ok("and it still serves after the blocked delete", call("GET", IMG(P1, newlg), raw=True)[0] == 200)
 
 # 7) ما اتكسرش: صيدلية بلا صورة لسه بتشتغل، وقائمة الصيدليات بترجع نفس عدد الأعمدة المعروفة
-ok("pending pharmacy stays unlisted", P2 not in [x["id"] for x in call("GET", "/medical/pharmacies")[1]])
+ok("pending pharmacy stays unlisted", P2 not in [x["id"] for x in call("GET", "/medical/pharmacies?region_id=3")[1]])
 print("ALL PHARMACY IMAGE TESTS PASSED")

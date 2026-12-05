@@ -30,7 +30,7 @@ ok("customer cannot review", call("POST", f"/admin/listings/{lid}/review", {"sta
 ok("reject needs reason", call("POST", f"/admin/listings/{lid}/review", {"status": "rejected"}, at)[0] == 400)
 ok("admin approves", call("POST", f"/admin/listings/{lid}/review", {"status": "approved"}, at)[0] == 200)
 ok("cannot review twice", call("POST", f"/admin/listings/{lid}/review", {"status": "rejected", "reason": "x"}, at)[0] == 409)
-pub = call("GET", "/listings")[1]
+pub = call("GET", "/listings?region_id=3")[1]
 ok("approved is public, phone hidden", len(pub) == 1 and "phone" not in json.dumps(pub) and pub[0]["seller"])
 ok("search by text hit", len(call("GET", "/listings?q=" + urllib.parse.quote("كنبة"))[1]) == 1)
 ok("search miss returns empty", call("GET", "/listings?q=" + urllib.parse.quote("سيارة"))[1] == [])

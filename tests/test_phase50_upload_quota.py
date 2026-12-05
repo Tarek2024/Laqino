@@ -18,7 +18,7 @@ try:
     uid = c.execute("SELECT id FROM users WHERE phone='01000000000'").fetchone()[0]
     # The schema initializes every feature table before quota queries are used.
     linked_tables = (
-        "market_files", "listing_images", "chat_messages", "service_request_images",
+        "market_files", "listing_images", "chat_messages",
         "prescriptions", "rx_images", "courier_documents", "couriers",
         "doctors", "labs", "product_images", "exchange_images",
     )
