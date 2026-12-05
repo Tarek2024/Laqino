@@ -2155,4 +2155,16 @@ const Map<String, String> enStrings = {
   'محتاجين منطقتك عشان نعرض المحلات القريبة منك': 'We need your area to show nearby shops',
   'بنعرض كل الإعلانات — اختار منطقتك عشان نشوف اللي قريب منك': 'Showing all listings — choose your area to see what\'s near you',
   'مفيش نت — إنت لسه جوه حسابك': 'No internet — you are still signed in',
+  'حصل خطأ في الشاشة دي': 'Something broke on this screen',
+  'ارجع للشاشة اللي قبلها وجرّب تاني. لو اتكرر، ابعتلنا تقرير من حسابي ← تقرير مشكلة.':
+      'Go back one screen and try again. If it keeps happening, send us a report from Account ← Problem report.',
+  'تقرير مشكلة': 'Problem report',
+  'الأخطاء اللي حصلت على الجهاز': 'Errors recorded on this device',
+  'آخر الأخطاء على الجهاز': 'Recent errors on this device',
+  'لو حاجة وقعت، التفاصيل بتتسجل هنا. انسخها وابعتلنا بيها عشان نعرف السبب.':
+      'If something crashed, the details are saved here. Copy them and send them to us so we can find the cause.',
+  'مفيش أخطاء مسجلة': 'No errors recorded',
+  'نسخ التقرير': 'Copy report',
+  'مسح السجل': 'Clear log',
+  'التقرير اتنسخ': 'Report copied',
 };

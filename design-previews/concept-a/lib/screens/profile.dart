@@ -9,6 +9,7 @@ import '../live.dart';
 import '../push.dart';
 import '../theme.dart';
 import 'chat_list.dart';
+import 'crash_report.dart';
 import 'circle/circle_home.dart';
 import 'courier_dashboard.dart';
 import 'pharmacy_dashboard.dart';
@@ -548,6 +549,15 @@ class _ProfileTabState extends State<ProfileTab> {
                     )),
                 _divider(),
                 _setting(Icons.info_outlined, 'عن التطبيق', 'لاقينو • الإصدار 1.0.0'),
+                _divider(),
+                // تقرير مشكلة: آخر الأخطاء اللي اتسجلت على الجهاز.
+                _setting(
+                  Icons.bug_report_outlined,
+                  'تقرير مشكلة',
+                  'الأخطاء اللي حصلت على الجهاز',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const CrashReportScreen())),
+                ),
               ],
             ),
           ),

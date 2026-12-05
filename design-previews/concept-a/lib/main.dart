@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import './ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cart.dart';
+import 'crash.dart';
 import 'i18n.dart';
 import 'data.dart';
 import 'live.dart';
@@ -33,16 +36,20 @@ import 'screens/shop_dashboard.dart';
 import 'push.dart';
 import 'theme.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  // قناة الإشعارات لازم تكون موجودة قبل أول إشعار من السيرفر
-  // (laqino_alerts بأهمية عالية وصوت) — بتتنشأ من كود أندرويد في MainActivity.
-  await Push.createChannels();
-  // اللغة والوضع بيتحمّلوا قبل أول فريم: مفيش وميض ولا قلب اتجاه بعد الفتح.
-  await AppSettings.instance.load();
-  installApiErrorLocalizer();
-  await live.init();
-  runApp(const LaqinoConceptA());
+void main() {
+  // كل خطأ في أي zone بيتسجل في «تقرير مشكلة» والتطبيق بيفضل شغال.
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    installErrorHandlers();
+    // قناة الإشعارات لازم تكون موجودة قبل أول إشعار من السيرفر
+    // (laqino_alerts بأهمية عالية وصوت) — بتتنشأ من كود أندرويد في MainActivity.
+    await Push.createChannels();
+    // اللغة والوضع بيتحمّلوا قبل أول فريم: مفيش وميض ولا قلب اتجاه بعد الفتح.
+    await AppSettings.instance.load();
+    installApiErrorLocalizer();
+    await live.init();
+    runApp(const LaqinoConceptA());
+  }, (error, stack) => CrashLog.record(error, stack, where: 'zone'));
 }
 
 class LaqinoConceptA extends StatelessWidget {
