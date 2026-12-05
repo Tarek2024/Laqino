@@ -52,7 +52,8 @@ const ACCESS={
  team:{r:['admin','manager'],w:['admin','manager']}
 };
 const CTABS={metrics:'لوحة المقاييس',invites:'الدعوات والبذور',idqueue:'طابور البطاقات',members:'دليل الأعضاء',areas:'إدارة المناطق',pickup:'محلات التسليم',requests:'مراقب الطلبات',reports:'البلاغات والعقوبات',titles:'الألقاب والكبراء',trust:'رصيد الثقة وأوزانه',fees:'الرسوم والدفتر التقديري',fund:'دفتر الصندوق',templates:'قوالب الطلبات',settings:'الإعدادات',audit:'سجل التدقيق',team:'فريق الإدارة'};
-const LBL_SET={community_enabled:'تفعيل الدايرة (0 = كل المسارات 404)',community_pilot_regions:'مناطق التجربة',community_daily_post_limit:'حد النشر اليومي',community_id_grace_days:'مهلة البطاقة قبل المراجعة (أيام)',community_fee_type:'نوع الرسوم',community_fee_value:'قيمة الرسوم',community_limit_stage1:'حد قيمة جار جديد (ج)',community_limit_stage2:'حد قيمة جدع (ج)',community_appeal_hours:'مهلة التظلم (ساعة)',community_code_attempts:'محاولات كود التسليم',community_confirm_hours:'قفل التأكيد التلقائي (ساعة)'};
+const LBL_SET={community_enabled:'تفعيل الدايرة (0 = كل المسارات 404)',community_pilot_regions:'مناطق التجربة',community_daily_post_limit:'حد النشر اليومي',community_id_grace_days:'مهلة البطاقة قبل المراجعة (أيام)',community_fee_type:'نوع الرسوم',community_fee_value:'قيمة الرسوم',community_limit_stage1:'حد قيمة جار جديد (ج)',community_limit_stage2:'حد قيمة جدع (ج)',community_appeal_hours:'مهلة التظلم (ساعة)',community_code_attempts:'محاولات كود التسليم',community_confirm_hours:'قفل التأكيد التلقائي (ساعة)',community_accept_hours:'مدة القبول (ساعة، من 2 إلى 720)',community_code_regen_max:'حد إعادة توليد الكود (من 0 إلى 10)'};
+const RNG_SET={community_accept_hours:[2,720],community_code_regen_max:[0,10]};
 const RSN={fraud:'نصب أو احتيال',harassment:'كلام جارح أو تحرش',fake_request:'طلب وهمي',off_app_deal:'تلفون أو اتفاق بره التطبيق',unsafe:'خطر على السلامة',medical:'محتوى طبي ممنوع',other:'أخرى'};
 const CGROUPS=[['نظرة عامة',['metrics']],['الدخول والتوثيق',['invites','idqueue']],['الأعضاء',['members']],['المناطق',['areas','pickup']],['النشاط',['requests','reports','templates']],['الثقة والألقاب',['titles','trust']],['المال',['fees','fund']],['النظام',['settings','audit','team']]];
 /* حالة الوحدة */
@@ -62,7 +63,7 @@ const canW=t=>S.role&&ACCESS[t]&&ACCESS[t].w&&ACCESS[t].w.includes(S.role);
 const guard=t=>{if(S.role=='admin')return true;if(!canR(t)){render(empty(S.role?'هذه الشاشة غير متاحة لدورك.':'تعذّر التحقق من دورك.'));return false}return true};
 async function detectRole(){
  if(S.role)return S.role;
- try{const m=await _api(P+'/me');S.role=m.is_admin?'admin':(m.role||'observer')}
+ try{const m=await _api(P+'/me');S.role=m.is_admin?'admin':(m.role||'observer');S.owner=!!m.is_owner}
  catch(e){try{const m=await _api(P+'/metrics');S.role=m.role||(m.is_admin?'admin':null)}catch(_){S.role=null}}
  return S.role;
 }
@@ -264,6 +265,9 @@ async function rSettings(){loading();if(!guard('settings'))return;
  let h=card('مفاتيح التفعيل والحدود','<small>أي تغيير يتسجل في التدقيق بقيمة قبل/بعد (community.settings.update) ويحتاج تأكيد المدير.</small>');
  if(canW('settings')){h+='<div class="card"><form data-cf="settings:save">'+tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td>'+(k==FLAG?'<select name="'+k+'"><option value="0"'+(String(s[k])!='1'?' selected':'')+'>0 — مطفي</option><option value="1"'+(String(s[k])=='1'?' selected':'')+'>1 — شغال</option></select>':'<input name="'+k+'" value="'+_esc(s[k]??'')+'">')+'</td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'))+'<div class="ca-note">تغيير مفاتيح التفعيل يحتاج تأكيد المدير ويُسجل قبل/بعد.</div><button class="s">حفظ الإعدادات</button></form></div>'}
  else h+=tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td><b>'+_esc(s[k]??'—')+'</b></td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'));
+ if(canW('settings')){let ad=[];if(S.role=='admin'){try{ad=(await _api('/admin/users?q=')).filter(x=>x.role=='admin')}catch(e){}}
+  const cur=String(s.community_owner_user_id||'');
+  h+='<div class="card"><b>مالك الدايرة</b><p><small>المالك الحالي: رقم <b>'+_esc(cur||'—')+'</b>. المالك لازم يكون مستخدم بدور admin، وتغييره للمالك الحالي فقط ويتسجل في التدقيق.</small></p>'+(S.owner?'<form data-cf="owner:save"><label style="display:block;margin:6px 0">اختر من الأدمن<br><select name="owner_pick"><option value="">— اختر —</option>'+ad.map(x=>'<option value="'+(+x.id)+'"'+(String(x.id)==cur?' selected':'')+'>#'+(+x.id)+' — '+_esc(x.name||'')+'</option>').join('')+'</select></label><label style="display:block;margin:6px 0">أو اكتب رقم المستخدم (ID)<br><input name="owner_id" type="number" min="1" step="1" inputmode="numeric"></label><button class="s">حفظ المالك</button></form>':'<div class="ca-note">تغيير المالك متاح للمالك الحالي فقط.</div>')+'</div>'}
  render(h)}
 /* 15) سجل التدقيق (خ15): ترقيم 50/صفحة + مرشحات */
 async function rAudit(){loading();if(!guard('audit'))return;
@@ -327,7 +331,8 @@ const FORM={
   const fields=[];L.forEach((x,i)=>{if(!x.value.trim())return;const o={key:(K[i]&&K[i].value)||('f'+(i+1)+'_'+Date.now().toString(36)),label:x.value.trim(),type:T[i].value,required:!!R[i].checked};if(o.type=='select'&&O[i]&&O[i].value.trim())o.options=O[i].value.split(',').map(z=>z.trim()).filter(Boolean);fields.push(o)});
   if(!confirm('النشر ينشئ نسخة جديدة وتبقى الطلبات المفتوحة على نسختها. متابعة؟'))return;
   await _api(P+'/templates/'+f.dataset.id+'/publish',{fields});_okm('تم النشر كنسخة جديدة');rTemplates()},
- 'settings:save':async f=>{const o={};Object.keys(LBL_SET).forEach(k=>{o[k]=val(k,f)});if(!confirm('تأكيد حفظ الإعدادات؟ يُسجل التغيير قبل/بعد.'))return;await _api(P+'/settings',o);_okm('تم حفظ الإعدادات');rSettings()},
+ 'owner:save':async f=>{const a=val('owner_pick',f),b=val('owner_id',f),v=b||a;if(!/^\d+$/.test(v)||+v<1)return _fail('اختر مالكًا أو اكتب رقم مستخدم صحيح');if(a&&b&&a!==b)return _fail('اختر من القائمة أو اكتب الرقم، مش الاتنين مختلفين');if(!confirm('تأكيد نقل ملكية الدايرة إلى المستخدم رقم '+v+'؟ يُسجل في التدقيق.'))return;await _api(P+'/settings',{community_owner_user_id:+v});_okm('تم حفظ المالك');rSettings()},
+ 'settings:save':async f=>{const o={};Object.keys(LBL_SET).forEach(k=>{o[k]=val(k,f)});for(const k in RNG_SET){const r=RNG_SET[k],t=o[k];if(!/^\d+$/.test(t)||+t<r[0]||+t>r[1])return _fail(LBL_SET[k]+': لازم رقم صحيح بين '+r[0]+' و'+r[1])}if(!confirm('تأكيد حفظ الإعدادات؟ يُسجل التغيير قبل/بعد.'))return;await _api(P+'/settings',o);_okm('تم حفظ الإعدادات');rSettings()},
  'team:add':async f=>{await _api(P+'/team',{user_id:num(val('user_id',f)),role:val('role',f)});_okm('تمت الإضافة');rTeam()},
  'mem:reveal':async f=>{const r=await _api(P+'/members/'+f.dataset.id+'/reveal-identity',{reason:val('reason',f)});qs('#ca-reveal').innerHTML='<div class="ca-reveal"><b>هوية العضو (ظهرت لمرة واحدة — الكشف مسجل):</b><p>الاسم: <b>'+_esc(r.name)+'</b><br>التليفون: <b>'+_esc(r.phone)+'</b></p><small>لا تنسخ البيانات إلا لغرض السبب المسجل.</small></div>'}
 };
