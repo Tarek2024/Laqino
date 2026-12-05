@@ -35,12 +35,15 @@ import 'screens/restaurants.dart';
 import 'screens/shop_dashboard.dart';
 import 'push.dart';
 import 'theme.dart';
+import 'flavor.dart';
 
 void main() {
   // كل خطأ في أي zone بيتسجل في «تقرير مشكلة» والتطبيق بيفضل شغال.
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
     installErrorHandlers();
+    // نسخة التطبيق (preview/app) — لازم قبل شاشة الدخول عشان الحماية.
+    await AppFlavor.load();
     // قناة الإشعارات لازم تكون موجودة قبل أول إشعار من السيرفر
     // (laqino_alerts بأهمية عالية وصوت) — بتتنشأ من كود أندرويد في MainActivity.
     await Push.createChannels();

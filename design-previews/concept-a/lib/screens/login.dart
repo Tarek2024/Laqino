@@ -4,6 +4,7 @@ import '../live.dart';
 import 'verify_phone.dart';
 import 'reset_password.dart';
 import '../i18n.dart';
+import '../flavor.dart';
 
 /// Screen 1 — Login / signup, rebuilt to the owner's reference:
 /// cream background, real logo lockup, navy-pill tabs, outlined fields
@@ -95,6 +96,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Text('Cancel')),
             TextButton(
                 onPressed: () async {
+                  // حماية نسخة التجربة: ممنوع تتوجّه لسيرفر الإنتاج.
+                  if (AppFlavor.isPreviewOrUnknown &&
+                      AppFlavor.isProductionUrl(c.text)) {
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) _productionBlockedDialog();
+                    return;
+                  }
                   await live.setBase(c.text);
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (mounted) {
@@ -108,6 +116,23 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     c.dispose();
+  }
+
+  /// نسخة التجربة مش مسموح لها تسجّل توكنات/مستخدمين على قاعدة الإنتاج.
+  Future<void> _productionBlockedDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('production_blocked_dialog'),
+        title: Text(tr('مش مسموح')),
+        content: Text(tr(
+            'نسخة التجربة ممنوعة تتوجّه لسيرفر الإنتاج. غيّر العنوان لسيرفر الاختبار.')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: Text(tr('حسنًا'))),
+        ],
+      ),
+    );
   }
 
   @override
@@ -199,6 +224,23 @@ class _LoginScreenState extends State<LoginScreen> {
               GestureDetector(
                   onLongPress: _serverDialog,
                   child: LaqinoLockup(markSize: 112, wordSize: 34)),
+              // نسخة التجربة: تحذير ثابت إنها مش نسخة الإنتاج.
+              if (AppFlavor.isPreviewKnown)
+                Container(
+                  key: const Key('preview_banner'),
+                  margin: const EdgeInsets.only(top: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.cream,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                      tr('نسخة تجربة — متوصّلة بسيرفر الاختبار بس'),
+                      textAlign: TextAlign.center,
+                      style: t(12,
+                          weight: FontWeight.w700, color: AppColors.heading)),
+                ),
               const SizedBox(height: 28),
               // Tabs: active = filled navy pill, inactive = grey text.
               Row(

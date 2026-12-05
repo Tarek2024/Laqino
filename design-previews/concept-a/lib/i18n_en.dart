@@ -2167,4 +2167,10 @@ const Map<String, String> enStrings = {
   'نسخ التقرير': 'Copy report',
   'مسح السجل': 'Clear log',
   'التقرير اتنسخ': 'Report copied',
+  'نسخة تجربة — متوصّلة بسيرفر الاختبار بس':
+      'Test build — connected to the test server only',
+  'مش مسموح': 'Not allowed',
+  'نسخة التجربة ممنوعة تتوجّه لسيرفر الإنتاج. غيّر العنوان لسيرفر الاختبار.':
+      'The test build cannot point at the production server. Use the test server address.',
+  'حسنًا': 'OK',
 };
