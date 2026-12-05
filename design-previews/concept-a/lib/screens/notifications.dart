@@ -10,6 +10,8 @@ import 'my_listings_live.dart';
 import 'inquiries_live.dart';
 import 'rx_router.dart';
 import 'chat_list.dart';
+import 'circle/circle_home.dart';
+import 'circle/request_detail_live.dart';
 import 'courier_dashboard.dart';
 import 'join.dart';
 import 'pharmacy_dashboard.dart';
@@ -236,6 +238,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         nav.push(MaterialPageRoute(
             builder: (_) => CourierDashboardScreen(
                 initialTab: 1, focusOrderId: (id != null && id > 0) ? id : null)));
+        return;
+      case 'community_request':
+      case 'community':
+        // إشعار الدايرة: بالطلب لو فيه رقم، وإلا صفحة الدايرة (id_queue وغيره).
+        nav.push(MaterialPageRoute(
+            builder: (_) => (id != null && id > 0)
+                ? CircleRequestLivePage(requestId: id)
+                : const CircleHomePage()));
         return;
       case 'chat':
         nav.push(MaterialPageRoute(builder: (_) => ChatListScreen(openThreadId: id)));

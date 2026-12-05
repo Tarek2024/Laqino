@@ -7,6 +7,8 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:concept_a/live.dart';
 import 'package:concept_a/push.dart';
 import 'package:concept_a/screens/chat_list.dart';
+import 'package:concept_a/screens/circle/circle_home.dart';
+import 'package:concept_a/screens/circle/request_detail_live.dart';
 import 'package:concept_a/screens/courier_dashboard.dart';
 import 'package:concept_a/screens/delivery_dashboard_live.dart';
 import 'package:concept_a/screens/join.dart';
@@ -141,6 +143,20 @@ void main() {
   testWidgets('courier_order: لوحة المندوب مع إبراز الطلب', (t) async {
     await tapOpens(t, item(10, 'تحديث طلب', 'courier_order', 55, 'courier'), () {
       expect(t.widget<CourierDashboardScreen>(find.byType(CourierDashboardScreen)).focusOrderId, 55);
+    });
+  });
+
+  testWidgets('community_request برقم: يفتح الطلب نفسه', (t) async {
+    await tapOpens(t, item(11, 'رد جديد على طلبك', 'community_request', 31, '/community.html'), () {
+      expect(t.widget<CircleRequestLivePage>(find.byType(CircleRequestLivePage)).requestId, 31);
+    });
+  });
+
+  testWidgets('community_request من غير رقم: صفحة الدايرة', (t) async {
+    final n = item(12, 'طلب توثيق جديد', 'community_request', 0, '/community.html');
+    n['ref_id'] = null;
+    await tapOpens(t, n, () {
+      expect(find.byType(CircleHomePage), findsOneWidget);
     });
   });
 }
