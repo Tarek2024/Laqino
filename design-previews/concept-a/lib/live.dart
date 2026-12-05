@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import './ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -236,7 +238,7 @@ class Live extends ChangeNotifier {
 
   /// Header text: full region path, or the previous static text
   /// while no region is saved yet.
-  String get regionDisplay => currentRegion?.path ?? 'اختر منطقتك';
+  String get regionDisplay => currentRegion?.path ?? tr('اختر منطقتك');
 
   /// City/center name for the delivery map fallback (regionCenterFor
   /// in data.dart). The path is «governorate — city — district», so
@@ -244,16 +246,41 @@ class Live extends ChangeNotifier {
   /// parent city, a bare governorate to itself. Empty when nothing is
   /// saved: the map then centres on the country, never on an invented
   /// district.
+  /// مفتاح مركز الخريطة: أقرب سلف على مستوى المدينة/المركز — بالاسم العربي
+  /// لأنه مفتاح regionCenters، مش بنص المسار المعروض (اللي بيتغير مع اللغة).
+  /// [regionCenterSlug] هو المفتاح الثابت اللي بيتقرا الأول في regionCenterFor.
+  Map<String, dynamic>? get _regionCenterNode {
+    final r = currentRegion;
+    if (r == null) return null;
+    final chain = <Map<String, dynamic>>[...r.ancestors, r.ancestorMap];
+    if (chain.isEmpty) return null;
+    return chain.length > 1 ? chain[1] : chain.first;
+  }
+
   String get regionCenterName {
-    final p = currentRegion?.path;
-    if (p == null || p.isEmpty) return '';
-    final parts = p.split(' — ');
-    return parts.length > 1 ? parts[1] : parts[0];
+    final node = _regionCenterNode;
+    if (node == null) return '';
+    final ar = '${node['name_ar'] ?? ''}'.trim();
+    if (ar.isNotEmpty) return ar;
+    return '${node['name_en'] ?? ''}'.trim();
+  }
+
+  String? get regionCenterSlug {
+    final node = _regionCenterNode;
+    final slug = '${node?['slug'] ?? ''}'.trim();
+    return slug.isEmpty ? null : slug;
   }
 
   static const _kRegionId = 'saved_region_id';
   static const _kRegionPath = 'saved_region_path';
+  static const _kRegionAnc = 'saved_region_ancestors';
+  static const _kRegionNameAr = 'saved_region_name_ar';
+  static const _kRegionNameEn = 'saved_region_name_en';
   int? _savedRegionId;
+  /// المنطقة المحفوظة من غير سيرفر (نفس الشكل اللي اتخزن: أسلاف + الاسم
+  /// بالعربي والإنجليزي) — بترجّع الهيدر بالمسار الصح حتى بدون نت، وبتتبني
+  /// باللغة الحالية وقت العرض.
+  Region? _savedRegionFallback;
 
   Future<List<Region>> loadRegions({int? parentId}) async {
     if (!active) return demoChildRegions(parentId: parentId);
@@ -296,6 +323,11 @@ class Live extends ChangeNotifier {
       final p = await SharedPreferences.getInstance();
       await p.setInt(_kRegionId, r.id);
       await p.setString(_kRegionPath, r.path);
+      // الأسلاف + الاسمين بالعربي والإنجليزي: تبديل اللغة بيبني المسار من
+      // جديد، فمفيش نص عربي محفوظ بيتعرض في واجهة إنجليزية.
+      await p.setString(_kRegionAnc, jsonEncode(r.ancestors));
+      await p.setString(_kRegionNameAr, r.nameAr ?? r.name);
+      await p.setString(_kRegionNameEn, r.nameEn ?? '');
     } catch (_) {}
     notifyListeners();
     return null;
@@ -314,6 +346,7 @@ class Live extends ChangeNotifier {
       } else {
         found = await _findRegion(id);
       }
+      found ??= _savedRegionFallback;
       if (found != null) {
         activeRegion = found;
         userRegionId = found.id;
@@ -333,13 +366,13 @@ class Live extends ChangeNotifier {
   }
 
   Future<Region?> _findRegion(int id,
-      {int? parentId, String parentPath = ''}) async {
+      {int? parentId, List<Map<String, dynamic>> ancestors = const []}) async {
     final list = await loadRegions(parentId: parentId);
     for (final r in list) {
-      final full = parentPath.isEmpty ? r.name : '$parentPath — ${r.name}';
-      if (r.id == id) return r.copyWith(pathOverride: full);
+      if (r.id == id) return r.copyWith(ancestors: ancestors);
       if (r.hasChildren) {
-        final found = await _findRegion(id, parentId: r.id, parentPath: full);
+        final found = await _findRegion(id,
+            parentId: r.id, ancestors: [...ancestors, r.ancestorMap]);
         if (found != null) return found;
       }
     }
@@ -353,6 +386,7 @@ class Live extends ChangeNotifier {
       final saved = p.getString(_kUrl);
       if (saved != null && saved.isNotEmpty) baseUrl = saved;
       _savedRegionId = p.getInt(_kRegionId);
+      _savedRegionFallback = _regionFromPrefs(p);
       savedTok = p.getString(_kTok);
     } catch (_) {}
     client = api.LaqinoApi(base: baseUrl);
@@ -367,6 +401,38 @@ class Live extends ChangeNotifier {
     // until a live login resolves it from /me).
     if (_savedRegionId != null) await resolveRegion(_savedRegionId);
   }
+
+  /// المنطقة المحفوظة من الـprefs كأسلاف + الاسم بالعربي والإنجليزي (مش نص
+  /// مسار جاهز)، فالمسار بيتبني وقت العرض باللغة الحالية.
+  Region? _regionFromPrefs(SharedPreferences p) {
+    final id = p.getInt(_kRegionId);
+    if (id == null) return null;
+    final nameAr = p.getString(_kRegionNameAr) ?? '';
+    final nameEn = p.getString(_kRegionNameEn) ?? '';
+    final anc = <Map<String, dynamic>>[];
+    final ancRaw = p.getString(_kRegionAnc);
+    if (ancRaw != null && ancRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(ancRaw);
+        if (decoded is List) {
+          for (final e in decoded) {
+            if (e is Map) anc.add(Map<String, dynamic>.from(e));
+          }
+        }
+      } catch (_) {}
+    }
+    final legacy = p.getString(_kRegionPath) ?? '';
+    return Region(id, nameAr,
+        level: 0,
+        nameAr: nameAr.isEmpty ? null : nameAr,
+        nameEn: nameEn.isEmpty ? null : nameEn,
+        ancestors: anc,
+        pathOverride: anc.isEmpty && legacy.isNotEmpty ? legacy : null);
+  }
+
+  /// للاختبارات: نفس المنطقة اللي init بيسترجعها من الـprefs.
+  Future<Region?> debugRegionFromPrefsForTest() async =>
+      _regionFromPrefs(await SharedPreferences.getInstance());
 
   /// بيجرّب يرجّع الجلسة بالتوكن المحفوظ.
   /// 401 → التوكن غلط/منتهي: خروج ومسح (زي الأول بالظبط).
@@ -729,6 +795,10 @@ class Live extends ChangeNotifier {
       final p = await SharedPreferences.getInstance();
       await p.remove(_kRegionId);
       await p.remove(_kRegionPath);
+      await p.remove(_kRegionAnc);
+      await p.remove(_kRegionNameAr);
+      await p.remove(_kRegionNameEn);
+      _savedRegionFallback = null;
       await p.remove(_kTok);
     } catch (_) {}
     orderCount = null;

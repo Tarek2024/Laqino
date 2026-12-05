@@ -97,6 +97,8 @@ const Map<String, String> enErrorCodes = {
   'rate_limited': 'Too many attempts. Wait a moment and try again.',
   'server_error': 'Something went wrong on our side. Try again.',
   'unavailable': 'The service is unavailable right now. Try again shortly.',
+  'REGION_INACTIVE':
+      'This area is not available yet. Choose another area to continue.',
 };
 
 /// أنواع إشعارات البوش (kind) → عنوان إنجليزي. العربي بياخد نص السيرفر.
@@ -158,7 +160,10 @@ String entityTitle(dynamic m) {
 String trArgs(String ar, List<Object?> args) {
   var out = tr(ar);
   for (var i = 0; i < args.length; i++) {
-    out = out.replaceAll('{$i}', '${args[i]}');
+    // نص ثابت عربي ماشي كمتغير (حالة، وحدة، «صورة/صور»...) بيتترجم كمان؛
+    // أي نص تاني (اسم من السيرفر مثلًا) مالوش مفتاح فبيفضل زي ما هو.
+    final a = args[i];
+    out = out.replaceAll('{$i}', a is String ? tr(a) : '$a');
   }
   return out;
 }

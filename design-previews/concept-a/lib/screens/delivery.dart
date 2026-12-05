@@ -39,8 +39,14 @@ Widget _darkTiles(BuildContext c, Widget tiles) =>
 class DeliveryPage extends StatefulWidget {
   final bool forceCanvas;
   final String regionName;
+  /// مفتاح ثابت (slug) لمركز الخريطة — بيتقرا الأول في regionCenterFor،
+  /// فالخريطة ما تعتمدش على نص عربي.
+  final String? regionSlug;
   const DeliveryPage(
-      {super.key, this.forceCanvas = false, this.regionName = 'مدينة نصر'});
+      {super.key,
+      this.forceCanvas = false,
+      this.regionName = 'مدينة نصر',
+      this.regionSlug});
 
   @override
   State<DeliveryPage> createState() => _DeliveryPageState();
@@ -77,7 +83,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
   /// Centre of the selected region (a7 passes the real saved region
   /// name; the demo default is مدينة نصر).
   LatLng get _regionCenter {
-    final c = regionCenterFor(widget.regionName);
+    final c = regionCenterFor(widget.regionName, slug: widget.regionSlug);
     if (c != null) return LatLng(c.$1, c.$2);
     return _egyptCenter;
   }

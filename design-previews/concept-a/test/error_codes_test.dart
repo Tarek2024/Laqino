@@ -18,7 +18,9 @@ void main() {
       expect(e.message, isNot('نص السيرفر'));
       expect(e.message, isNot(contains('400')));
     }
-    expect(enErrorCodes.length, 13);
+    // 13 كود ثابت من السيرفر + REGION_INACTIVE (عقد المناطق، 2026-12-05).
+    expect(enErrorCodes.length, 14);
+    expect(enErrorCodes['REGION_INACTIVE'], isNotNull);
   });
 
   test('Arabic keeps the server text, unknown code falls back', () {

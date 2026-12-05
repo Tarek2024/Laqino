@@ -2,6 +2,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 
 import 'live.dart';
 import 'theme.dart';
+import 'i18n.dart';
 import 'ui.dart';
 
 /// رد السيرفر OUT_OF_REGION (403): العميل بيحاول يطلب من محل في منطقة تانية.
@@ -28,7 +29,12 @@ Future<bool> showOutOfRegionDialog(BuildContext context, Object error) async {
     builder: (ctx) => AlertDialog(
       key: const Key('out_of_region_dialog'),
       title: Text(tr('المحل في منطقة تانية')),
-      content: Text(error.message),
+      // العربي: نص السيرفر زي ما هو. الإنجليزي: جملة مركّبة من اسم منطقة
+      // المحل (shop_region_name، واللي السيرفر بيبعته إنجليزي كمان) — مفيش
+      // نص عربي ثابت في واجهة إنجليزية.
+      content: Text(AppSettings.instance.isArabic
+          ? error.message
+          : trArgs('المحل في {0}. حوّل منطقتك عشان تطلب منه.', [name])),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(ctx, false),

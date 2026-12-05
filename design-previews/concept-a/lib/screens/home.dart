@@ -162,7 +162,9 @@ class _HomeTabState extends State<HomeTab> {
          go: () => widget.onGoToTab(_tabMarket)),
       if (_sectionVisible('dlv'))
         (key: 'dlv', icon: Icons.delivery_dining_outlined, color: AppColors.heading, name: 'اطلب دليفري',
-         go: () => _push(DeliveryPage(regionName: live.regionCenterName))),
+         go: () => _push(DeliveryPage(
+             regionName: live.regionCenterName,
+             regionSlug: live.regionCenterSlug))),
       if (live.communityEnabled)
         (key: 'circle', icon: Icons.groups_outlined, color: AppColors.navy3, name: 'الدايرة',
          go: () => _push(const CircleHomePage())),
@@ -783,7 +785,9 @@ class _HomeTabState extends State<HomeTab> {
     }
     if (href.contains('section=delivery')) {
       Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => DeliveryPage(regionName: live.regionCenterName)));
+          builder: (_) => DeliveryPage(
+              regionName: live.regionCenterName,
+              regionSlug: live.regionCenterSlug)));
       return;
     }
     if (href.contains('section=services')) return widget.onGoToTab(_tabHealth);

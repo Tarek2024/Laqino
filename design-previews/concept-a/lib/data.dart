@@ -1,4 +1,5 @@
 import './ui.dart';
+import 'i18n.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'live.dart';
 import 'theme.dart';
@@ -309,7 +310,17 @@ const regionCenters = {
 };
 
 /// Centre of a region by name (demo coordinates above); null when unknown.
-(double, double)? regionCenterFor(String name) => regionCenters[name];
+/// مراكز الخريطة بالـslug (مفتاح ثابت مش بيتغير مع اللغة) — بيتقرا الأول،
+/// وبعده الاسم العربي كـfallback للبيانات القديمة.
+const regionCenterSlugs = <String, (double, double)>{};
+
+(double, double)? regionCenterFor(String name, {String? slug}) {
+  if (slug != null && slug.isNotEmpty) {
+    final bySlug = regionCenterSlugs[slug];
+    if (bySlug != null) return bySlug;
+  }
+  return regionCenters[name];
+}
 
 /// a7 — Regions (governorate → city/center → district).
 /// CONFIRMED server shape (Ahmed, 2026-12-03): GET /api/regions
@@ -333,6 +344,13 @@ class Region {
   final double? lat;
   final double? lng;
   final String? pathOverride;
+  /// اسم المنطقة بالعربي والإنجليزي زي ما السيرفر بعتهم — بنحتفظ بالاتنين
+  /// عشان اسم المنطقة يتبدّل مع اللغة من غير رجوع للسيرفر.
+  final String? nameAr;
+  final String? nameEn;
+  /// أسلاف المنطقة [{id, name_ar, name_en, level, slug}] من الجذر للفرع.
+  /// بنخزنهم كأسلاف مش كنص جاهز، والمسار بيتبني وقت العرض بـentityName.
+  final List<Map<String, dynamic>> ancestors;
   const Region(this.id, this.name,
       {this.parentId,
       required this.level,
@@ -342,12 +360,45 @@ class Region {
       this.isActive = true,
       this.lat,
       this.lng,
-      this.pathOverride});
+      this.pathOverride,
+      this.nameAr,
+      this.nameEn,
+      this.ancestors = const []});
+
+  /// اسم المنطقة باللغة الحالية: الإنجليزي لو موجود، وإلا العربي (fallback
+  /// مقصود — مفيش اسم فاضي على الشاشة).
+  String get localizedName {
+    final ar = (nameAr ?? name).trim();
+    if (AppSettings.instance.isArabic) return ar.isEmpty ? name : ar;
+    final en = (nameEn ?? '').trim();
+    if (en.isNotEmpty) return en;
+    return ar.isEmpty ? name : ar;
+  }
+
+  /// صف السلف بتاع المنطقة دي — بنستخدمه لما نبني مسار الأبناء.
+  Map<String, dynamic> get ancestorMap => {
+        'id': id,
+        'name_ar': nameAr ?? name,
+        'name_en': nameEn,
+        'level': levelName,
+        'slug': slug,
+      };
 
   /// Full path built from the tree, e.g. «القاهرة — مدينة نصر».
-  /// Live regions resolved through the API carry their path in
-  /// [pathOverride]; demo regions walk the demo tree via parentId.
+  /// Live regions carry their ancestors ([ancestors]) so the path is built at
+  /// display time in the current language — switching the app language
+  /// changes the header immediately without a network call. [pathOverride] is
+  /// the older localized string, kept as a fallback for saved data written
+  /// before ancestors existed; demo regions walk the demo tree via parentId.
   String get path {
+    if (ancestors.isNotEmpty) {
+      final names = <String>[
+        for (final a in ancestors)
+          if (entityName(a).isNotEmpty) entityName(a),
+        if (localizedName.isNotEmpty) localizedName,
+      ];
+      if (names.isNotEmpty) return names.join(' — ');
+    }
     if (pathOverride != null && pathOverride!.isNotEmpty) {
       return pathOverride!;
     }
@@ -364,16 +415,21 @@ class Region {
     return parts.join(' — ');
   }
 
-  Region copyWith({String? pathOverride}) => Region(id, name,
-      parentId: parentId,
-      level: level,
-      levelName: levelName,
-      hasChildren: hasChildren,
-      slug: slug,
-      isActive: isActive,
-      lat: lat,
-      lng: lng,
-      pathOverride: pathOverride ?? this.pathOverride);
+  Region copyWith(
+          {String? pathOverride, List<Map<String, dynamic>>? ancestors}) =>
+      Region(id, name,
+          parentId: parentId,
+          level: level,
+          levelName: levelName,
+          hasChildren: hasChildren,
+          slug: slug,
+          isActive: isActive,
+          lat: lat,
+          lng: lng,
+          pathOverride: pathOverride ?? this.pathOverride,
+          nameAr: nameAr,
+          nameEn: nameEn,
+          ancestors: ancestors ?? this.ancestors);
 
   /// Server level string → int (the int is not compared anywhere;
   /// kept for the demo tree's int field). An int level passes
@@ -416,6 +472,26 @@ class Region {
     return parts.join(' — ');
   }
 
+  /// أسلاف المنطقة من رد السيرفر: `path` ممكن ييجي كائنات
+  /// [{id, name_ar, name_en, level}] (العقد الجديد) أو نصوص جاهزة (القديم).
+  static List<Map<String, dynamic>> _ancestorsFromJson(Object? v, int selfId) {
+    if (v is! List) return const [];
+    final out = <Map<String, dynamic>>[];
+    for (final e in v) {
+      if (e is! Map) continue;
+      final id = e['id'];
+      if (id is int && id == selfId) continue;
+      out.add({
+        'id': id,
+        'name_ar': e['name_ar'] ?? e['name'],
+        'name_en': e['name_en'],
+        'level': e['level'],
+        'slug': e['slug'],
+      });
+    }
+    return out;
+  }
+
   factory Region.fromJson(Map j) => Region(
         j['id'] as int,
         entityName(j),
@@ -429,7 +505,15 @@ class Region {
         isActive: j['is_active'] != false,
         lat: (j['lat'] as num?)?.toDouble(),
         lng: (j['lng'] as num?)?.toDouble(),
-        pathOverride: _pathFromJson(j['path']),
+        // المسار الكائنات الجديد أولًا؛ النص القديم fallback.
+        pathOverride: _ancestorsFromJson(j['path'], j['id'] as int).isEmpty
+            ? _pathFromJson(j['path'])
+            : null,
+        nameAr: j['name_ar'] as String?,
+        nameEn: j['name_en'] as String?,
+        ancestors: _ancestorsFromJson(j['path'], j['id'] as int).isNotEmpty
+            ? _ancestorsFromJson(j['path'], j['id'] as int)
+            : _ancestorsFromJson(j['ancestors'], j['id'] as int),
       );
 }
 

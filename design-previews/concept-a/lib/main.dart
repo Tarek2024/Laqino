@@ -166,7 +166,8 @@ class _RootShellState extends State<RootShell> {
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => DeliveryPage(
                     forceCanvas: qp['map'] == 'canvas',
-                    regionName: live.regionCenterName)));
+                    regionName: live.regionCenterName,
+                    regionSlug: live.regionCenterSlug)));
           case 'drugsearch':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) =>
@@ -408,7 +409,7 @@ class _RootShellState extends State<RootShell> {
                     if (s == null || live.sessionOffline) {
                       return const SizedBox.shrink();
                     }
-                    return RegionSuggestionBar(suggested: s.name);
+                    return RegionSuggestionBar(suggested: s.localizedName);
                   },
                 ),
               ),
@@ -424,7 +425,7 @@ class _RootShellState extends State<RootShell> {
                     if (back == null || live.sessionOffline) {
                       return const SizedBox.shrink();
                     }
-                    return RegionRevertBar(previous: back.name);
+                    return RegionRevertBar(previous: back.localizedName);
                   },
                 ),
               ),

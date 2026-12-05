@@ -12,7 +12,7 @@ class RegionSuggestionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final current = live.activeRegion?.name ?? '';
+    final current = live.activeRegion?.localizedName ?? '';
     return Material(
       key: const Key('region_suggestion_banner'),
       color: AppColors.orange,

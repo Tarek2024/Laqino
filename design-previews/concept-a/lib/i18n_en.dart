@@ -2174,7 +2174,9 @@ const Map<String, String> enStrings = {
   'نسخة التجربة ممنوعة تتوجّه لسيرفر الإنتاج. غيّر العنوان لسيرفر الاختبار.':
       'The test build cannot point at the production server. Use the test server address.',
   'حسنًا': 'OK',
-  'من {0}': 'from {0}',
+  'من {0}': 'From {0}',
+  'المحل في {0}. حوّل منطقتك عشان تطلب منه.':
+      'This shop is in {0}. Switch your area to order from it.',
   'شوف الأقدم': 'Show older',
   'الموقع اللي بعته مختلف عن منطقة الطلب. الطلب اتعمل على منطقة الطلب.':
       'Your location is outside the order area. The order was placed on the order area.',

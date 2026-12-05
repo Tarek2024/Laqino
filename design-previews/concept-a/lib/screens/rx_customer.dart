@@ -12,6 +12,7 @@ import '../cart.dart';
 import 'live_screens.dart' show LiveCartPage;
 import 'pharmacy.dart' show rxDeliveryTap;
 import '../drafts.dart';
+import '../out_of_region.dart';
 
 // Customer side of the prescription cycle, ported 1:1 from main's web
 // (static/js/index.js: rx upload, quotes, accept-partial, remaining,
@@ -380,20 +381,31 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
   Future<void> _addToCart(int rxId, int providerId) async {
     if (_cartBusy) return;
     setState(() => _cartBusy = true);
-    try {
-      await live.client.cartRxReply(rxId, providerId);
-      if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
-    } on api.ApiError catch (e) {
-      if (mounted) {
-        showAppSnack(context,
-            e.status == 404 ? 'سلة الروشتات مقفولة على السيرفر دلوقتي' : e.message,
-            icon: Icons.error_outline);
+    var retried = false;
+    while (true) {
+      try {
+        await live.client.cartRxReply(rxId, providerId);
+        if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
+        break;
+      } on api.ApiError catch (e) {
+        // OUT_OF_REGION (403): الصيدلية في منطقة تانية — نفس حوار التحويل،
+        // وبعد التحويل محاولة واحدة تانية.
+        if (!retried && mounted && await showOutOfRegionDialog(context, e)) {
+          retried = true;
+          continue;
+        }
+        if (mounted) {
+          showAppSnack(context,
+              e.status == 404 ? 'سلة الروشتات مقفولة على السيرفر دلوقتي' : e.message,
+              icon: Icons.error_outline);
+        }
+        break;
+      } catch (_) {
+        if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
+        break;
       }
-    } catch (_) {
-      if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
-    } finally {
-      if (mounted) setState(() => _cartBusy = false);
     }
+    if (mounted) setState(() => _cartBusy = false);
   }
 
   Future<void> _close() async {
@@ -489,7 +501,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
 
   String _partialLine(List l) => [
         for (final i in l)
-          '${(i as Map)['name']} ×${i['qty']}${i['unit_price'] != null ? ' = ${rxMoney((i['qty'] as num) * (i['unit_price'] as num))} ج' : ''}'
+          '${(i as Map)['name']} ×${i['qty']}${i['unit_price'] != null ? ' = ${rxMoney((i['qty'] as num) * (i['unit_price'] as num))}${moneySuffix()}' : ''}'
       ].join(sep());
 
   Widget _searchBox(Map q, int id) {
@@ -890,22 +902,32 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
   Future<void> _addToCart() async {
     if (_busy) return;
     setState(() => _busy = true);
-    try {
-      await live.client.cartRxReply(widget.rxId, _pid);
-      await _checkCart();
-      if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
-    } on api.ApiError catch (e) {
-      if (mounted) {
-        final msg = e.status == 404
-            ? 'السلة مقفولة على السيرفر دلوقتي (مفتاح السلة أو سلة الروشتات مقفول) — الإدارة لازم تفتحها.'
-            : e.message;
-        showAppSnack(context, msg, icon: Icons.error_outline);
+    var retried = false;
+    while (true) {
+      try {
+        await live.client.cartRxReply(widget.rxId, _pid);
+        await _checkCart();
+        if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
+        break;
+      } on api.ApiError catch (e) {
+        // OUT_OF_REGION (403): حوار التحويل، وبعد التحويل محاولة واحدة تانية.
+        if (!retried && mounted && await showOutOfRegionDialog(context, e)) {
+          retried = true;
+          continue;
+        }
+        if (mounted) {
+          final msg = e.status == 404
+              ? 'السلة مقفولة على السيرفر دلوقتي (مفتاح السلة أو سلة الروشتات مقفول) — الإدارة لازم تفتحها.'
+              : e.message;
+          showAppSnack(context, msg, icon: Icons.error_outline);
+        }
+        break;
+      } catch (_) {
+        if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
+        break;
       }
-    } catch (_) {
-      if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر', icon: Icons.error_outline);
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
+    if (mounted) setState(() => _busy = false);
   }
 
   /// «اطلب توصيل»: يفتح السلة اللي فيها الرد (ومعاه أي أكل) ويتم الطلب من هناك.
