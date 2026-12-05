@@ -15,6 +15,7 @@ DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 COM = os.environ.get("COMMUNITY_PRIVATE_DIR") or (os.path.join(os.path.dirname(os.path.abspath(UP)), "community_private") if os.environ.get("LAQINO_UPLOADS") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "community_private"))  # صور البطاقات/البلاغات (مجتمع دايرة لاقينو)
 PATTERN = re.compile(r"^laqino-\d{8}-\d{6}\.tgz$")
+MIN_FREE_MB = int(os.environ.get("LAQINO_BACKUP_MIN_FREE_MB", "100"))  # أقل مساحة حرة مسموحة قبل النسخ: الفوليوم بيمتلّ والنسخ نفسها بتاكل مساحة
 
 
 def die(msg, code=1):
@@ -30,9 +31,13 @@ def integrity_ok(path):
         return False
 
 
-def do_backup(out, keep):
+def do_backup(out, keep, min_free_mb=None):
     if not os.path.exists(DB): die("قاعدة البيانات غير موجودة: " + DB)
     os.makedirs(out, exist_ok=True)
+    need = MIN_FREE_MB if min_free_mb is None else int(min_free_mb)
+    free = shutil.disk_usage(out).free
+    if free < need * 1024 * 1024:  # مساحة غير كافية: نرفض قبل ما نكتب أي بايت (عطل 12:04: حجم /data امتلى فالقاعدة بقت disk I/O error)
+        die("مساحة غير كافية للنسخ الاحتياطي في %s: المتاح %.1fMB والمطلوب %dMB — نظّف النسخ القديمة أو كبّر الفوليوم" % (out, free / 1048576.0, need), 3)
     ts = time.strftime("%Y%m%d-%H%M%S"); final = os.path.join(out, "laqino-%s.tgz" % ts)
     with tempfile.TemporaryDirectory() as tmp:
         snap = os.path.join(tmp, "laqino.db")
@@ -99,8 +104,8 @@ def do_restore(archive, force):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="نسخ احتياطي واستعادة للاقينو")
     sp = ap.add_subparsers(dest="cmd", required=True)
-    b = sp.add_parser("backup"); b.add_argument("--out", default="backups"); b.add_argument("--keep", type=int, default=14)
+    b = sp.add_parser("backup"); b.add_argument("--out", default="backups"); b.add_argument("--keep", type=int, default=14); b.add_argument("--min-free-mb", type=int, default=None)
     r = sp.add_parser("restore"); r.add_argument("--file", required=True); r.add_argument("--force", action="store_true")
     a = ap.parse_args()
-    if a.cmd == "backup": do_backup(a.out, a.keep)
+    if a.cmd == "backup": do_backup(a.out, a.keep, a.min_free_mb)
     else: do_restore(a.file, a.force)
