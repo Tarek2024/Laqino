@@ -39,18 +39,6 @@ class AddListingScreen extends StatefulWidget {
 }
 
 class _AddListingScreenState extends State<AddListingScreen> {
-  // Demo photo pool: the existing ad image assets (same approach as
-  // the a15 chat image button, which inserts a listing photo asset).
-  static const _demoPhotos = [
-    ('assets/img/ad-honda-city.jpg', 'عربية'),
-    ('assets/img/ad-abaya-home.jpg', 'عباية'),
-    ('assets/img/ad-evening-dress.jpg', 'فستان'),
-    ('assets/img/ad-abaya-black.jpg', 'عباية سوداء'),
-    ('assets/img/ad-iphone.jpg', 'موبايل'),
-    ('assets/img/ad-sofa.jpg', 'كنبة'),
-    ('assets/img/ad-apartment.jpg', 'شقة'),
-    ('assets/img/ad-washer.jpg', 'غسالة'),
-  ];
   static const _maxPhotos = 3;
 
   // Category icon + colors, matching the existing demo ads.
@@ -322,52 +310,31 @@ class _AddListingScreenState extends State<AddListingScreen> {
             Text(trArgs('لحد {0} صور — الأولى هي الصورة الرئيسية', [_maxPhotos]),
                 style: caption),
             const SizedBox(height: 12),
-            SizedBox(
-              height: 96,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _demoPhotos.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final (asset, label) = _demoPhotos[i];
-                  final picked = _photos.contains(asset);
-                  return GestureDetector(
-                    onTap: picked
-                        ? null
-                        : () {
-                            setState(() => _photos.add(asset));
-                            Navigator.of(sheetCtx).pop();
-                          },
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: picked
-                                  ? AppColors.orange
-                                  : AppColors.line,
-                              width: picked ? 2 : 1,
-                            ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(11),
-                            child: Image.asset(asset, fit: BoxFit.cover),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(label,
-                            style: t(11,
-                                weight: FontWeight.w700,
-                                color: picked
-                                    ? AppColors.orange
-                                    : AppColors.muted)),
-                      ],
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.line.withOpacity(0.25),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('رفع الصور من الموبايل مش متاح في النسخة دي',
+                      style: t(13, weight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(
+                      'تقدر تنشر الإعلان من غير صور دلوقتي، والصور هتتضاف أول ما الرفع يتفعّل.',
+                      style: caption),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                      child: const Text('تمام'),
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ),
           ],

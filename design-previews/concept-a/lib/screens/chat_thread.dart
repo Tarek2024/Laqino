@@ -157,9 +157,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
           _scrollToBottom());
       return;
     }
-    // Demo image: the listing's own photo (an existing asset).
-    chatStore.sendMessage(_thread, '',
-        image: _thread.listingPhoto ?? 'assets/img/ad-honda-city.jpg');
+    // Demo image: the listing's own photo, when it has one.
+    final listingPhoto = _thread.listingPhoto;
+    if (listingPhoto == null) {
+      showAppSnack(context, 'الإعلان ده مالوش صورة');
+      return;
+    }
+    chatStore.sendMessage(_thread, '', image: listingPhoto);
     showAppSnack(context, 'تم إرسال صورة',
         icon: Icons.image_outlined);
     setState(() {});
