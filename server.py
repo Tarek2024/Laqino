@@ -371,6 +371,10 @@ def init(admin_phone=None, admin_pw=None):
         ,'ALTER TABLE providers ADD COLUMN logo_file_id INTEGER'
         ,'ALTER TABLE providers ADD COLUMN cover_file_id INTEGER'
         ,'ALTER TABLE providers ADD COLUMN address_en TEXT'  # العنوان الإنجليزي الاختياري (إضافة فقط؛ غيابه = fallback للعربي)
+        ,'ALTER TABLE doctors ADD COLUMN clinic_name_en TEXT'
+        ,'ALTER TABLE doctors ADD COLUMN address_en TEXT'
+        ,'ALTER TABLE labs ADD COLUMN address_en TEXT'
+        ,'ALTER TABLE labs ADD COLUMN hours_en TEXT'
     ):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
@@ -2417,7 +2421,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, [dict(r) for r in c.execute("SELECT f.courier_id,cu.name,f.status,f.offered_at,f.responded_at,f.rounds FROM order_offers f JOIN users cu ON cu.id=f.courier_id WHERE f.order_id=? ORDER BY f.offered_at", (int(m[1]),))])
             # ---------- doctors & specialties ----------
             def doc_row(r, full=True):
-                d = {k: r[k] for k in ("id", "name_ar", "name_en", "specialty_id", "specialty", "region_id", "region_name", "clinic_name", "address", "schedule", "bio") if k in r.keys()}
+                d = {k: r[k] for k in ("id", "name_ar", "name_en", "specialty_id", "specialty", "region_id", "region_name", "clinic_name", "clinic_name_en", "address", "address_en", "schedule", "bio") if k in r.keys()}
                 d["photo_url"] = "/api/doctors/%d/photo?v=%d" % (r["id"], r["photo_file_id"]) if r["photo_file_id"] else None  # public, published-only endpoint; ?v= busts the cache when the photo changes
                 if full:  # numbers only in the admin view; the public gets them from /api/doctors/<id>/contact (login + hourly cap)
                     d.update(phone=r["phone"], whatsapp=r["whatsapp"], photo_file_id=r["photo_file_id"])
@@ -2427,15 +2431,17 @@ class H(BaseHTTPRequestHandler):
             PUBW = " d.is_published=1 AND s.is_active=1 AND rg.is_active=1"
             def doc_clean(d, cur=None):
                 g = lambda k: str(d.get(k, cur[k] if cur is not None and k in cur.keys() and cur[k] is not None else "") if k in d or cur is not None else "").strip()
-                v = {k: g(k) for k in ("name_ar", "name_en", "clinic_name", "address", "schedule", "phone", "whatsapp", "bio")}
+                v = {k: g(k) for k in ("name_ar", "name_en", "clinic_name", "clinic_name_en", "address", "address_en", "schedule", "phone", "whatsapp", "bio")}
                 v["specialty_id"] = d.get("specialty_id", cur["specialty_id"] if cur is not None else None); v["region_id"] = d.get("region_id", cur["region_id"] if cur is not None else None)
                 if len(v["name_ar"]) < 3: raise E(400, "اسم الطبيب مطلوب")
                 if not c.execute("SELECT 1 FROM specialties WHERE id=?", (v["specialty_id"],)).fetchone(): raise E(400, "التخصص غير موجود")
                 if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (v["region_id"],)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
                 for k in ("phone", "whatsapp"):
                     if v[k] and not re.fullmatch(r"\+?\d{7,15}", v[k]): raise E(400, "رقم غير صالح: " + k)
-                for k, n in (("name_ar", 120), ("name_en", 120), ("clinic_name", 120), ("address", 300), ("schedule", 500), ("bio", 1000)): v[k] = v[k][:n]
+                for k, n in (("name_ar", 120), ("name_en", 120), ("clinic_name", 120), ("clinic_name_en", 120), ("address", 300), ("address_en", 200), ("schedule", 500), ("bio", 1000)): v[k] = v[k][:n]
                 v["name_en"] = opt_en(v["name_en"], 120)
+                v["clinic_name_en"] = opt_en(v["clinic_name_en"], 120)  # إنجليزي اختياري: فاضي = NULL، والواجهة تقع على العربي
+                v["address_en"] = opt_en(v["address_en"], 200)
                 return v
             def doc_complete(v):
                 if not (v["address"] or v["clinic_name"]): raise E(409, "أدخل عنوان العيادة أو اسمها قبل النشر")
@@ -2516,7 +2522,7 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin", "staff"); return self.send(200, [doc_row(r) for r in c.execute(DSEL + " ORDER BY d.id DESC LIMIT 200")])
             if method == "POST" and path == "/api/admin/doctors":
                 self.need(u, "admin"); d = self.body(); v = doc_clean(d); now = int(time.time()); _, ph = photo_arg(d, None, "doctors")
-                cur = c.execute("INSERT INTO doctors(name_ar,name_norm,name_en,specialty_id,region_id,clinic_name,address,schedule,phone,whatsapp,bio,photo_file_id,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["specialty_id"], v["region_id"], v["clinic_name"], v["address"], v["schedule"], v["phone"], v["whatsapp"], v["bio"], ph, now, now))
+                cur = c.execute("INSERT INTO doctors(name_ar,name_norm,name_en,specialty_id,region_id,clinic_name,clinic_name_en,address,address_en,schedule,phone,whatsapp,bio,photo_file_id,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["specialty_id"], v["region_id"], v["clinic_name"], v["clinic_name_en"], v["address"], v["address_en"], v["schedule"], v["phone"], v["whatsapp"], v["bio"], ph, now, now))
                 audit(c, u["id"], "doctor.add", str(cur.lastrowid)); c.commit(); return self.send(201, {"id": cur.lastrowid, "is_published": 0})  # always created unpublished
             m = re.fullmatch(r"/api/admin/doctors/(\d+)(/publish)?", path)
             if method == "POST" and m:
@@ -2530,7 +2536,7 @@ class H(BaseHTTPRequestHandler):
                 v = doc_clean(d, cur)
                 if cur["is_published"]: doc_complete(v)  # a published profile can't be edited into an incomplete one
                 chg, ph = photo_arg(d, cur, "doctors"); ph = ph if chg else cur["photo_file_id"]
-                c.execute("UPDATE doctors SET name_ar=?,name_norm=?,name_en=?,specialty_id=?,region_id=?,clinic_name=?,address=?,schedule=?,phone=?,whatsapp=?,bio=?,photo_file_id=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["specialty_id"], v["region_id"], v["clinic_name"], v["address"], v["schedule"], v["phone"], v["whatsapp"], v["bio"], ph, int(time.time()), cur["id"]))
+                c.execute("UPDATE doctors SET name_ar=?,name_norm=?,name_en=?,specialty_id=?,region_id=?,clinic_name=?,clinic_name_en=?,address=?,address_en=?,schedule=?,phone=?,whatsapp=?,bio=?,photo_file_id=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["specialty_id"], v["region_id"], v["clinic_name"], v["clinic_name_en"], v["address"], v["address_en"], v["schedule"], v["phone"], v["whatsapp"], v["bio"], ph, int(time.time()), cur["id"]))
                 audit(c, u["id"], "doctor.update", m[1], {"photo": "changed" if chg else "kept"}); c.commit()
                 if chg and cur["photo_file_id"] != ph: drop_photo(cur["photo_file_id"])
                 return self.send(200, {"ok": True})
@@ -2538,21 +2544,23 @@ class H(BaseHTTPRequestHandler):
             LSEL = "SELECT l.*,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM labs l JOIN regions rg ON rg.id=l.region_id"
             LPUB = " l.is_published=1 AND rg.is_active=1"
             def lab_row(r, admin=False):
-                d = {k: r[k] for k in ("id", "name_ar", "name_en", "region_id", "region_name", "address", "hours", "tests", "home_visit")}
+                d = {k: r[k] for k in ("id", "name_ar", "name_en", "region_id", "region_name", "address", "address_en", "hours", "hours_en", "tests", "home_visit")}
                 d["photo_url"] = "/api/labs/%d/photo?v=%d" % (r["id"], r["photo_file_id"]) if r["photo_file_id"] else None
                 if admin: d.update(phone=r["phone"], whatsapp=r["whatsapp"], is_published=r["is_published"], photo_file_id=r["photo_file_id"])  # public numbers: /api/labs/<id>/contact
                 return d
             def lab_clean(d, cur=None):
                 g = lambda k: str(d.get(k, cur[k] if cur is not None and cur[k] is not None else "") if k in d or cur is not None else "").strip()
-                v = {k: g(k) for k in ("name_ar", "name_en", "address", "hours", "tests", "phone", "whatsapp")}
+                v = {k: g(k) for k in ("name_ar", "name_en", "address", "address_en", "hours", "hours_en", "tests", "phone", "whatsapp")}
                 v["region_id"] = d.get("region_id", cur["region_id"] if cur is not None else None)
                 v["home_visit"] = 1 if d.get("home_visit", cur["home_visit"] if cur is not None else 0) in (1, True) else 0
                 if len(v["name_ar"]) < 3: raise E(400, "اسم المعمل مطلوب")
                 if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (v["region_id"],)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
                 for k in ("phone", "whatsapp"):
                     if v[k] and not re.fullmatch(r"\+?\d{7,15}", v[k]): raise E(400, "رقم غير صالح: " + k)
-                for k, n in (("name_ar", 120), ("name_en", 120), ("address", 300), ("hours", 500), ("tests", 1000)): v[k] = v[k][:n]
+                for k, n in (("name_ar", 120), ("name_en", 120), ("address", 300), ("address_en", 200), ("hours", 500), ("hours_en", 500), ("tests", 1000)): v[k] = v[k][:n]
                 v["name_en"] = opt_en(v["name_en"], 120)
+                v["address_en"] = opt_en(v["address_en"], 200)  # إنجليزي اختياري: فاضي = NULL
+                v["hours_en"] = opt_en(v["hours_en"], 500)
                 return v
             def lab_complete(v):
                 if not v["address"]: raise E(409, "أدخل عنوان المعمل قبل النشر")
@@ -2584,7 +2592,7 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin", "staff"); return self.send(200, [lab_row(r, True) for r in c.execute(LSEL + " ORDER BY l.id DESC LIMIT 200")])
             if method == "POST" and path == "/api/admin/labs":
                 self.need(u, "admin"); d = self.body(); v = lab_clean(d); now = int(time.time()); _, ph = photo_arg(d, None, "labs")
-                cur = c.execute("INSERT INTO labs(name_ar,name_norm,name_en,region_id,address,hours,tests,home_visit,phone,whatsapp,photo_file_id,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["region_id"], v["address"], v["hours"], v["tests"], v["home_visit"], v["phone"], v["whatsapp"], ph, now, now))
+                cur = c.execute("INSERT INTO labs(name_ar,name_norm,name_en,region_id,address,address_en,hours,hours_en,tests,home_visit,phone,whatsapp,photo_file_id,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["region_id"], v["address"], v["address_en"], v["hours"], v["hours_en"], v["tests"], v["home_visit"], v["phone"], v["whatsapp"], ph, now, now))
                 audit(c, u["id"], "lab.add", str(cur.lastrowid)); c.commit(); return self.send(201, {"id": cur.lastrowid, "is_published": 0})  # always created unpublished
             m = re.fullmatch(r"/api/admin/labs/(\d+)(/publish)?", path)
             if method == "POST" and m:
@@ -2598,7 +2606,7 @@ class H(BaseHTTPRequestHandler):
                 v = lab_clean(d, cur)
                 if cur["is_published"]: lab_complete(v)  # a published profile can't be edited into an incomplete one
                 chg, ph = photo_arg(d, cur, "labs"); ph = ph if chg else cur["photo_file_id"]
-                c.execute("UPDATE labs SET name_ar=?,name_norm=?,name_en=?,region_id=?,address=?,hours=?,tests=?,home_visit=?,phone=?,whatsapp=?,photo_file_id=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["region_id"], v["address"], v["hours"], v["tests"], v["home_visit"], v["phone"], v["whatsapp"], ph, int(time.time()), cur["id"]))
+                c.execute("UPDATE labs SET name_ar=?,name_norm=?,name_en=?,region_id=?,address=?,address_en=?,hours=?,hours_en=?,tests=?,home_visit=?,phone=?,whatsapp=?,photo_file_id=?,updated_at=? WHERE id=?", (v["name_ar"], norm_ar(v["name_ar"]), v["name_en"], v["region_id"], v["address"], v["address_en"], v["hours"], v["hours_en"], v["tests"], v["home_visit"], v["phone"], v["whatsapp"], ph, int(time.time()), cur["id"]))
                 audit(c, u["id"], "lab.update", m[1], {"photo": "changed" if chg else "kept"}); c.commit()
                 if chg and cur["photo_file_id"] != ph: drop_photo(cur["photo_file_id"])
                 return self.send(200, {"ok": True})
