@@ -416,8 +416,9 @@ class LaqinoApi {
         'name_ar': nameAr,
         'region_id': regionId,
         if (address != null && address.isNotEmpty) 'address': address,
-        if (nameEn != null && nameEn.isNotEmpty) 'name_en': nameEn,
-        if (addressEn != null && addressEn.isNotEmpty) 'address_en': addressEn,
+        if (nameEn != null && nameEn.trim().isNotEmpty) 'name_en': nameEn.trim(),
+        if (addressEn != null && addressEn.trim().isNotEmpty)
+          'address_en': addressEn.trim(),
       }).then((r) => r as Map);
 
   /// Shop application: type + name + address + active region; phone/geo optional.
