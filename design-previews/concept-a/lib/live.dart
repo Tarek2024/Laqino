@@ -67,6 +67,8 @@ class Live extends ChangeNotifier {
   /// مفيش منطقة نعرض بيها: الشاشات بتقول للعميل يختار منطقته.
   bool shopsNeedRegion = false;
   bool pharmaciesNeedRegion = false;
+  /// السوق: region_id اختياري، ولو مفيش منطقة بيرجع كل الإعلانات مع needs_region.
+  bool marketNeedsRegion = false;
 
   // a15 — «صيدليات قريبة منك» (connected mode): real approved
   // pharmacies from GET /api/medical/pharmacies, nearest first.
@@ -507,12 +509,13 @@ class Live extends ChangeNotifier {
     final cats = await client.categories();
     final souq = cats.where((c) => c.section == 'souq' && c.parentId != null).toList();
     final names = {for (final c in souq) c.id: c.name};
-    final ls = await client.listings();
+    final ls = await client.listings(regionId: listRegionId);
+    marketNeedsRegion = client.lastListingsNeedsRegion;
     // Featured listings (المرحلة 30) for the مميز strip on top of the
     // market — same endpoint with featured=1, like the web market.
     List<api.Listing> feat = const [];
     try {
-      feat = await client.listings(featured: true);
+      feat = await client.listings(featured: true, regionId: listRegionId);
     } catch (_) {}
     var i = 0;
     marketChips = ['الكل', for (final c in souq) c.name];

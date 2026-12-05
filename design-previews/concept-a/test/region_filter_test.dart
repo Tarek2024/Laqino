@@ -1,6 +1,8 @@
 // القوايم بتتفلتر بمنطقة العميل الحالية (GPS) مش منطقة حسابه، ومن غير منطقة
 // مفيش قايمة ومفيش نداء أصلاً.
 //   flutter test test/region_filter_test.dart
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -67,5 +69,34 @@ void main() {
     expect(live.nearbyPharmacies, isEmpty);
     expect(live.shopsNeedRegion, isTrue);
     expect(live.pharmaciesNeedRegion, isTrue);
+  });
+
+  test('طلب المنتجات بيبعت region_id في البودي', () async {
+    Map<String, dynamic>? body;
+    final client = MockClient((req) async {
+      body = jsonDecode(req.body) as Map<String, dynamic>;
+      return http.Response('{"id":7}', 200);
+    });
+    final a = api.LaqinoApi(base: 'http://127.0.0.1:9', client: client);
+    await a.orderFromPharmacy(5,
+        items: const [], dropoffText: 'الجيزة', regionId: 12);
+    expect(body?['region_id'], 12,
+        reason: 'السيرفر بيرد 403 لو الطلب بره منطقة الصيدلية');
+  });
+
+  test('السوق: needs_region بيتقرا وبيتعرض كل الإعلانات', () async {
+    final client = MockClient((req) async =>
+        http.Response('{"items":[],"needs_region":true}', 200));
+    final a = api.LaqinoApi(base: 'http://127.0.0.1:9', client: client);
+
+    final ls = await a.listings(regionId: 12);
+    expect(ls, isEmpty);
+    expect(a.lastListingsNeedsRegion, isTrue,
+        reason: 'مفيش منطقة: السيرفر بيرجع كل الإعلانات وبيقول needs_region');
+
+    final plain = MockClient((req) async => http.Response('[]', 200));
+    final b = api.LaqinoApi(base: 'http://127.0.0.1:9', client: plain);
+    await b.listings(regionId: 12);
+    expect(b.lastListingsNeedsRegion, isFalse);
   });
 }

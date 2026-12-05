@@ -2103,4 +2103,5 @@ const Map<String, String> enStrings = {
   '{0} صورة محفوظة': '{0} saved photos',
   'محتاجين منطقتك عشان نعرض صيدليات قريبة منك': 'We need your area to show pharmacies near you',
   'محتاجين منطقتك عشان نعرض المحلات القريبة منك': 'We need your area to show nearby shops',
+  'بنعرض كل الإعلانات — اختار منطقتك عشان نشوف اللي قريب منك': 'Showing all listings — choose your area to see what\'s near you',
 };

@@ -610,12 +610,14 @@ class LaqinoApi {
   }
   String productImageUrl(int offerId, int fileId) => '$base/api/medical/products/$offerId/images/$fileId';
   /// طلب منتجات من صيدلية (توصيل): [{offer_id, qty}] + عنوان التسليم.
-  Future<Map> orderFromPharmacy(int providerId, {required List<Map<String, dynamic>> items, required String dropoffText, String? note, String? requestKey}) =>
+  Future<Map> orderFromPharmacy(int providerId, {required List<Map<String, dynamic>> items, required String dropoffText, String? note, String? requestKey, int? regionId}) =>
       _call('POST', '/medical/pharmacies/$providerId/order', {
         'items': items,
         'dropoff_text': dropoffText,
         if (note != null && note.isNotEmpty) 'note': note,
         if (requestKey != null) 'request_key': requestKey,
+        // منطقة العميل الحالية: السيرفر بيرد 403 برسالة عربية لو بره منطقة الصيدلية.
+        if (regionId != null) 'region_id': regionId,
       }).then((r) => r as Map);
   Future<List> myProductOrders() async => (await _call('GET', '/my/product-orders')) as List;
   Future<void> cancelProductOrder(int id) => _call('POST', '/my/product-orders/$id/cancel', {});
@@ -677,9 +679,21 @@ class LaqinoApi {
   Future<List<Map>> categoryFields(int categoryId) async =>
       ((await _call('GET', '/categories/$categoryId/fields')) as List).cast<Map>();
   Future<List<Category>> categories() async => [for (final j in (await _call('GET', '/categories') as List)) Category.fromJson(j)];
-  Future<List<Listing>> listings({int? categoryId, String? q, int limit = 50, bool featured = false}) async {
-    final qs = <String, String>{'limit': '$limit', if (categoryId != null) 'category_id': '$categoryId', if (q != null && q.isNotEmpty) 'q': q, if (featured) 'featured': '1'};
-    return [for (final j in (await _call('GET', '/listings?${Uri(queryParameters: qs).query}') as List)) Listing.fromJson(j)];
+  /// آخر رد من /listings قال needs_region؟ (السيرفر بيرجع كل الإعلانات ساعتها)
+  bool lastListingsNeedsRegion = false;
+  Future<List<Listing>> listings({int? categoryId, String? q, int limit = 50, bool featured = false, int? regionId}) async {
+    final qs = <String, String>{'limit': '$limit', if (categoryId != null) 'category_id': '$categoryId', if (q != null && q.isNotEmpty) 'q': q, if (featured) 'featured': '1', if (regionId != null) 'region_id': '$regionId'};
+    final r = await _call('GET', '/listings?${Uri(queryParameters: qs).query}');
+    // العقد: ليستة، أو {items, needs_region} لما مفيش منطقة.
+    final List items;
+    if (r is Map) {
+      lastListingsNeedsRegion = r['needs_region'] == true;
+      items = (r['items'] as List?) ?? const [];
+    } else {
+      lastListingsNeedsRegion = false;
+      items = r as List;
+    }
+    return [for (final j in items) Listing.fromJson(j as Map)];
   }
 
   // ---- prescriptions: full cycle (rx.py + server.py on main). Maps are returned as the server sends them.

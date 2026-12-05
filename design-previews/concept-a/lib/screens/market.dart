@@ -489,6 +489,19 @@ class _MarketTabState extends State<MarketTab> {
                             style: t(13,
                                 weight: FontWeight.w600,
                                 color: Colors.white70)),
+                        // السوق: region_id اختياري — لو السيرفر رد needs_region
+                        // يبقى اللي معروض كل الإعلانات مش إعلانات منطقتك.
+                        if (live.active && live.marketNeedsRegion)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              tr('بنعرض كل الإعلانات — اختار منطقتك عشان نشوف اللي قريب منك'),
+                              key: const Key('market_needs_region'),
+                              style: t(12,
+                                  weight: FontWeight.w600,
+                                  color: Colors.white70),
+                            ),
+                          ),
                       ],
                     ),
                   ),

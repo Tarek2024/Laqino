@@ -119,7 +119,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
           items: lines,
           dropoffText: addr.text.trim(),
           note: note.text.trim(),
-          requestKey: 'ph-${DateTime.now().microsecondsSinceEpoch}');
+          requestKey: 'ph-${DateTime.now().microsecondsSinceEpoch}',
+          regionId: live.listRegionId);
       if (!mounted) return;
       setState(() => _qty.clear());
       showAppSnack(context, trArgs('الطلب اتسجل (رقم {0}) — الصيدلية هترد', [r['id']]));
