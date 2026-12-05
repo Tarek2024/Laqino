@@ -348,9 +348,18 @@ window.el=run(async id=>{const title=$('et'+id).value.trim(),description=$('ed'+
 (()=>{
 let busy=0,last=0;
 const typing=()=>{const e=document.activeElement;return !!e&&/INPUT|TEXTAREA|SELECT/.test(e.tagName)};
+/* حارس «متعدّلش الـDOM وإنت بتتفاعل»: شغال في أي تاب، ومش مربوط بشرط التاب — بيمنع إعادة رسم كروت «حسابي» بس، مش تنبيه الأجرة */
+const interacting=()=>{const e=document.activeElement;return !!e&&!!e.closest&&!!e.closest('#v button,#v a,#v summary,[tabindex]')};
 const alertEl=()=>{let el=$('fareAlert');if(!el){el=document.createElement('button');el.type='button';el.id='fareAlert';el.className='fare-alert';el.hidden=true;el.setAttribute('aria-live','polite');document.body.appendChild(el)}return el};
 const hideAlert=()=>{const el=$('fareAlert');if(el){el.hidden=true;el.textContent='';delete el.dataset.oid}document.body.classList.remove('has-fare-alert')};
-window._fareOpen=async id=>{try{await go(3)}catch(e){}const card=$('do-'+id);if(!card)return;if(card.scrollIntoView)card.scrollIntoView({block:'center'});const b=card.querySelector('.acts button');if(b&&b.focus)b.focus({preventScroll:true})};
+/* تمرير بالحاوية (scrollTo) بدل تمرير العنصر لنفسه: بيوسّط كارت الطلب، وبيراجع التوسيط مرتين
+   لو محتوى «حسابي» اتأخر في التحميل وزحزح الكارت — وبيقف لو المستخدم لمس الصفحة بنفسه. */
+const centerCard=c=>{let stop=0;const off=()=>{stop=1};const evs=['wheel','touchstart','pointerdown','keydown'];
+evs.forEach(ev=>window.addEventListener(ev,off,{passive:true}));
+const fix=()=>{if(stop||!c.isConnected)return;const r=c.getBoundingClientRect(),d=(r.top+r.bottom)/2-window.innerHeight/2;
+if(Math.abs(d)<40)return;const y=Math.max(0,(window.pageYOffset||0)+d);try{window.scrollTo({top:y,behavior:'smooth'})}catch(e){window.scrollTo(0,y)}};
+fix();setTimeout(fix,350);setTimeout(()=>{fix();evs.forEach(ev=>window.removeEventListener(ev,off))},900)};
+window._fareOpen=async id=>{try{await go(3)}catch(e){}const card=$('do-'+id);if(!card)return;centerCard(card);const b=card.querySelector('.acts button');if(b&&b.focus)b.focus({preventScroll:true})};
 window._fareWatch=o=>{
 const p=(o||[]).filter(x=>x.status=='assigned'&&x.fare_status=='proposed'&&x.fee!=null);
 if(!p.length){hideAlert();return}
@@ -374,7 +383,7 @@ const sig=osig(o);
 if(window._sg==null){window._sg=sig}
 else if(sig!==window._sg){
 window._sg=sig;
-if(tab===3&&!typing()){window._pl=1;try{if(window._mineDeliveryRefresh)await window._mineDeliveryRefresh();else await go(3)}finally{window._pl=0}}
+if(tab===3&&!typing()&&!interacting()){window._pl=1;try{if(window._mineDeliveryRefresh)await window._mineDeliveryRefresh();else await go(3)}finally{window._pl=0}}
 }
 }catch(e){}
 busy=0
