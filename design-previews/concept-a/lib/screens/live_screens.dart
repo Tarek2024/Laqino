@@ -12,6 +12,7 @@ import 'login.dart';
 import 'tracking.dart';
 import '../page.dart';
 import '../theme.dart';
+import '../out_of_region.dart';
 
 /// Live cart + order tracking against the Laqino test server (Ahmed).
 /// Rules (user decisions): the courier proposes the fare and the customer
@@ -184,6 +185,16 @@ class _LiveCartPageState extends State<LiveCartPage> {
             builder: (_) => LiveTrackingPage(orderId: r['id'] as int)));
         return;
       } on api.ApiError catch (e) {
+        // OUT_OF_REGION (403): الطلب من منطقة تانية — حوار يحوّل منطقة
+        // العميل لمنطقة المحل، وبعدها محاولة واحدة تانية.
+        if (e.status == 403 && e.data != null) {
+          if (!mounted) rethrow;
+          if (await showOutOfRegionDialog(context, e)) {
+            if (!mounted) return;
+            return _checkout();
+          }
+          rethrow;
+        }
         // 404 = مفتاح السلة مطفي على السيرفر: محل واحد يرجع لمسار main نفسه.
         if (e.status != 404 || shopIds.length != 1) rethrow;
       }
