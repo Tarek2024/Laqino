@@ -3,7 +3,7 @@
 const T=localStorage.getItem('t'),R=+localStorage.getItem('rg')||0,m=document.getElementById('m'),$=i=>document.getElementById(i);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'تعذّر التنفيذ');return j};
-let TY=0,Q='',ALL=0,SID=+(location.hash.match(/^#s(\d{1,9})$/)||[])[1]||0,CART={},KEY='',BUSY=0,msg='',isErr=0,TYPES=[];
+let TY=0,Q='',ALL=0,SID=+(location.hash.match(/^#s(\d{1,9})$/)||[])[1]||0,CART=SID?LaqCart.shopLines(SID):{},SNAME='',KEY='',BUSY=0,msg='',isErr=0,TYPES=[];
 const money=x=>Math.round(x*100)/100;
 /* phase-82: الصور عامة ومخزَّنة في المتصفح عبر /api/shops/<محل>/images/<ملف>؛ تظهر للزائر بلا تسجيل دخول، وlazy، ولو فشلت تظهر أيقونة النوع بدلها. */
 const imgUrl=(sid,f)=>'/api/shops/'+(+sid)+'/images/'+(+f);
@@ -16,7 +16,7 @@ const imgTag=(sid,f,cls,ic,priority=false)=>`<img class="${cls}" alt="" loading=
 const phTag=(cls,ic)=>`<span class="imph ${cls}" aria-hidden="true">${esc(ic)}</span>`;
 window.sty=id=>{TY=id;list()};window.sall=v=>{ALL=v?1:0;list()};
 let qt=0;window.sq=v=>{Q=v;clearTimeout(qt);qt=setTimeout(list,350)};
-window.sopen=id=>{SID=id;CART={};KEY='';msg='';try{history.pushState({lqS:1},'','#s'+id)}catch(e){}menu()};
+window.sopen=id=>{SID=id;CART=LaqCart.shopLines(id);SNAME='';KEY='';msg='';try{history.pushState({lqS:1},'','#s'+id)}catch(e){}menu()};
 window.sback=()=>{SID=0;if(history.state&&history.state.lqS){try{history.back()}catch(e){}}else{try{history.replaceState(null,'',location.pathname)}catch(e){}}list()};
 const badge=o=>o?'<span class="bd on">مفتوح الآن</span>':'<span class="bd off">مغلق حاليًا</span>';
 /* كارت المحل: غلاف + لوجو + اسم + نوع + مفتوح/مغلق (الغلاف يرجع لأول صورة صنف لو المحل مارفعش غلاف) */
@@ -27,12 +27,12 @@ window.shopApplyToggle=async()=>{const box=$('shop-apply-form');if(!box)return;i
 window.shopApplySubmit=async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button[type="submit"]');if(!form||!b)return;b.disabled=true;try{const d=Object.fromEntries(new FormData(form).entries());d.type_id=+d.type_id;d.region_id=+d.region_id;const r=await api('/shops/apply',d);form.innerHTML=`<p class="okm"><b>تم إرسال طلبك بنجاح ✓</b></p><p>رقم الطلب #${esc(r.id)} — طلبك قيد مراجعة الإدارة.</p>`; }catch(err){alert(err.message||'تعذّر إرسال الطلب');b.disabled=false}};
 async function list(){
  try{const t=await api('/shop-types');if(!t.enabled){m.innerHTML='<div class="card"><b>قسم المحلات غير متاح حاليًا.</b><br><small>هيظهر هنا أول ما يتفعّل في منطقتك.</small></div>';return}TYPES=t.items;
- const qs=[];if(R&&!ALL)qs.push('region_id='+R);if(TY)qs.push('type_id='+TY);if(Q.trim())qs.push('q='+encodeURIComponent(Q.trim()));
- const l=await api('/shops'+(qs.length?'?'+qs.join('&'):''));
+ const qs=[];if(ALL)qs.push('all_regions=1');else if(R)qs.push('region_id='+R);if(TY)qs.push('type_id='+TY);if(Q.trim())qs.push('q='+encodeURIComponent(Q.trim()));
+ const l=await api('/shops'+(qs.length?'?'+qs.join('&'):''));const NEEDS=!!l.needs_region;
  const act=document.activeElement&&document.activeElement.id=='sqi';
  m.innerHTML=`<input id="sqi" value="${esc(Q)}" placeholder="ابحث باسم المحل" aria-label="بحث" oninput="sq(this.value)"><div class="chips" role="group" aria-label="نوع المحل"><button class="${TY?'':'on'}" onclick="sty(0)">الكل</button>${TYPES.map(x=>`<button class="${TY==x.id?'on':''}" onclick="sty(${x.id})">${esc(x.name_ar)}</button>`).join('')}</div>`
   +(R?`<label class="n"><input type="checkbox" ${ALL?'checked':''} onchange="sall(this.checked)"> كل المناطق</label>`:'<p class="n">اختار منطقتك من <a href="/">الصفحة الرئيسية</a> عشان تشوف محلات منطقتك.</p>')
-  +(l.items.length?l.items.map((s,i)=>shopCard(s,i)).join(''):'<div class="card"><small>لا توجد محلات مطابقة حاليًا.</small></div>')+shopApplyCard();
+  +(NEEDS?'<div class="card"><b>اختار منطقتك الأول</b><br><small>عشان نوريك محلات منطقتك. اختار المنطقة من الصفحة الرئيسية، أو فعّل «كل المناطق» لو حابب تشوف الكل.</small><br><a class="full" href="/">اختار منطقتك</a></div>':(l.items.length?l.items.map((s,i)=>shopCard(s,i)).join(''):'<div class="card"><small>لا توجد محلات مطابقة حاليًا.</small></div>'))+shopApplyCard();
  if(act){const e=$('sqi');e.focus();e.setSelectionRange(e.value.length,e.value.length)}}
  catch(e){m.innerHTML=`<div class="card"><p class="e">${esc(e&&e.message?e.message:e)}</p></div>`}}
 let MENU_CAT=0,MENU_Q='',MENU_OFFSET=0,MENU_TOTAL=0,MENU_PAGE_INDEX=0,MENU_HAS_MORE=false,MENU_LOADING=false,MENU_TIMER=0,MENU_PAGE=40,MENU_ITEM_CACHE={},MENU_REQUEST_ID=0;
@@ -75,8 +75,11 @@ const total=()=>money(Object.values(CART).reduce((a,x)=>a+x.p*x.q,0));
 const cartQty=id=>Object.values(CART).filter(x=>+x.item_id===+id).reduce((a,x)=>a+x.q,0);
 window.cartRemove=key=>{const x=CART[key];if(!x)return;delete CART[key];cartRefresh(x.item_id)};
 window.cartMinus=key=>{const x=CART[key];if(!x)return;x.q=Math.max(0,x.q-1);if(!x.q)delete CART[key];cartRefresh(x.item_id)};
-const cartRefresh=id=>{if(id!==undefined){const q=$('q'+id);if(q)q.textContent=cartQty(id)}const t=$('ct');if(t)t.textContent=total()+' ج';const b=$('ob');if(b)b.disabled=!Object.keys(CART).length;const box=$('cart-lines');if(box)box.innerHTML=Object.entries(CART).map(([key,x])=>'<div class="cart-line"><div class="cart-line-info"><b>'+esc(x.q+'× '+(x.name||''))+'</b><small>'+esc((x.options||[]).map(v=>v.group_name+': '+v.name).join('، ')||'بدون إضافات')+'</small><span>'+esc(money(x.p*x.q))+' ج</span></div><div class="cart-line-actions">'+(((findMenuItem(x.item_id)||{}).options||[]).length?'<button type="button" aria-label="تعديل الاختيارات" onclick="cartEdit(\''+esc(key)+'\')">تعديل</button>':'')+'<button type="button" aria-label="تقليل الكمية" onclick="cartMinus(\''+esc(key)+'\')">−</button><button type="button" class="cart-remove" aria-label="حذف الصنف من السلة" onclick="cartRemove(\''+esc(key)+'\')">حذف</button></div></div>').join('')};
+const cartRefresh=id=>{if(SID)LaqCart.saveShop(SID,CART,SNAME);if(id!==undefined){const q=$('q'+id);if(q)q.textContent=cartQty(id)}const t=$('ct');if(t)t.textContent=total()+' ج';const b=$('ob');if(b)b.disabled=!Object.keys(CART).length;const box=$('cart-lines');if(box)box.innerHTML=Object.entries(CART).map(([key,x])=>'<div class="cart-line"><div class="cart-line-info"><b>'+esc(x.q+'× '+(x.name||''))+'</b><small>'+esc((x.options||[]).map(v=>v.group_name+': '+v.name).join('، ')||'بدون إضافات')+'</small><span>'+esc(money(x.p*x.q))+' ج</span></div><div class="cart-line-actions">'+(((findMenuItem(x.item_id)||{}).options||[]).length?'<button type="button" aria-label="تعديل الاختيارات" onclick="cartEdit(\''+esc(key)+'\')">تعديل</button>':'')+'<button type="button" aria-label="تقليل الكمية" onclick="cartMinus(\''+esc(key)+'\')">−</button><button type="button" class="cart-remove" aria-label="حذف الصنف من السلة" onclick="cartRemove(\''+esc(key)+'\')">حذف</button></div></div>').join('')};
 window.ISET={};
+/* سلة موحّدة محفوظة (cart-store.js): أسعار الأصناف المحفوظة تتحدّث من المنيو الحالي لو الصنف ظاهر؛ الإرسال والأسعار الحقيقية عند الخادم زي ما هي */
+const reconcileCart=()=>{for(const x of Object.values(CART)){const it=MENU_ITEM_CACHE[+x.item_id];if(!it)continue;const np=money(+it.price+(x.options||[]).reduce((a,v)=>a+(+v.price_delta||0),0));if(np>0&&np!==x.p)x.p=np}};
+window.cartReload=id=>{if(SID===id){CART=LaqCart.shopLines(id);if(typeof cartRefresh==='function')cartRefresh()}};
 const itemRow=(x,can,index=0)=>{const ids=x.image_ids||[],ic=tyIcon(SHT[SID]);ISET[x.id]=ids;return `<div class="gi" id="it${x.id}">${ids.length?`<button class="zb" aria-label="تكبير صورة ${esc(x.name_ar)}" onclick="zoom(${x.id},0)">${imgTag(SID,ids[0],'',ic,index<4)}${ids.length>1?`<span class="more">+${ids.length-1}</span>`:''}</button>`:`<div class="zb" style="cursor:default">${phTag('',ic)}</div>`}<div class="gb"><b>${esc(x.name_ar)}</b><span class="pr">${esc(money(x.price))} ج</span>${x.description?`<small>${esc(x.description)}</small>`:''}${can?`<div class="row"><button class="line" aria-label="أقل" onclick="cq(${x.id},-1)">−</button><b id="q${x.id}">${cartQty(x.id)}</b><button class="line" aria-label="أكثر" onclick="${x.options&&x.options.length?`chooseItem(${x.id})`:`cq(${x.id},1)`}">＋</button></div>`:''}</div></div>`};
 /* المعاينة المكبّرة: كل صور الصنف، تمرير بالسحب أو الأسهم، إغلاق بالزر أو الخلفية أو Esc */
 let LB=null;
@@ -101,7 +104,7 @@ async function menu(){
  try{const [d,pf]=await Promise.all([api('/shops/'+SID+'/menu?limit='+MENU_PAGE+'&offset=0'),api('/shops/'+SID+'/profile').catch(()=>null)]);
  window.MENU=d;MENU_ITEM_CACHE={};(d.items||[]).forEach(x=>MENU_ITEM_CACHE[+x.id]=x);MENU_TOTAL=+d.total_items||0;MENU_OFFSET=(d.items||[]).length;MENU_HAS_MORE=!!d.has_more||MENU_OFFSET<MENU_TOTAL;MENU_CAT=0;MENU_Q='';
  window.MENU_CAN=d.order_enabled&&d.shop&&d.shop.is_open&&!!T;if(!d.enabled||!d.shop){m.innerHTML='<div class="card"><p class="e">المحل غير متاح.</p></div>';return}
- const s=d.shop,can=d.order_enabled&&s.is_open&&!!T,pi=pf||{},ic=tyIcon(SHT[SID]||s.type_id)||pi.type_icon||'🛍️';SHT[SID]=SHT[SID]||s.type_id;
+ const s=d.shop;SNAME=s.name_ar||'';reconcileCart();const can=d.order_enabled&&s.is_open&&!!T,pi=pf||{},ic=tyIcon(SHT[SID]||s.type_id)||pi.type_icon||'🛍️';SHT[SID]=SHT[SID]||s.type_id;
  m.innerHTML=`<button class="line" onclick="sback()">‹ كل المحلات</button><div class="hero"><div class="cv big">${cvTag(SID,pi.cover_file_id,ic,true)}</div><div class="lgw big">${lgTag(SID,pi.logo_file_id,ic,true)}</div></div><div class="ht"><h2>${esc(s.name_ar)}</h2><small>${esc(s.type_name)}${pi.region_name?' · '+esc(pi.region_name):''}${pi.address?' — '+esc(pi.address):''}</small><p>${badge(s.is_open)}${s.is_open?'':' <small>الأصناف للتصفح فقط</small>'}</p></div>`
   +(msg?`<p class="${isErr?'e':'okm'}" role="status">${msg}</p>`:'')
   +(d.items.length?'<div id="menu-products"><div id="menu-tools-host"></div><div id="menu-results"></div></div>':'<div class="card"><small>لا توجد أصناف متاحة الآن.</small></div>')
@@ -111,8 +114,8 @@ async function menu(){
 window.ord=async()=>{if(BUSY||!Object.keys(CART).length)return;BUSY=1;const b=$('ob');if(b)b.disabled=true;
  try{KEY=KEY||(typeof crypto!='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random());
  const r=await api('/shops/'+SID+'/order',{request_key:KEY,items:Object.values(CART).map(x=>({item_id:+x.item_id,qty:x.q,option_ids:x.option_ids||[]})),dropoff_text:$('da').value,note:$('dn').value});
- CART={};KEY='';m.innerHTML=`<div class="card"><b class="okm">تم إرسال طلبك ✓</b><p>رقم الطلب #${esc(r.id)} — رمز التسليم: <b>${esc(r.delivery_code)}</b></p><small>جاري تحويلك لمتابعة طلبك… المندوب هيقترح أجرة التوصيل وانت توافق من <a href="/#orders">طلباتي ← التوصيل</a>.</small></div><button class="line" onclick="sback()">‹ كل المحلات</button>`;setTimeout(()=>{location.href='/#orders'},1200)}  /* م84: تحويل تلقائي لمتابعة الطلب */
+ CART={};LaqCart.clearShop(SID);KEY='';m.innerHTML=`<div class="card"><b class="okm">تم إرسال طلبك ✓</b><p>رقم الطلب #${esc(r.id)} — رمز التسليم: <b>${esc(r.delivery_code)}</b></p><small>جاري تحويلك لمتابعة طلبك… المندوب هيقترح أجرة التوصيل وانت توافق من <a href="/#orders">طلباتي ← التوصيل</a>.</small></div><button class="line" onclick="sback()">‹ كل المحلات</button>`;setTimeout(()=>{location.href='/#orders'},1200)}  /* م84: تحويل تلقائي لمتابعة الطلب */
  catch(e){msg=esc(e&&e.message?e.message:e);isErr=1;const da=$('da')?$('da').value:'',dn=$('dn')?$('dn').value:'',c=CART;await menu();CART=c;Object.values(c).forEach(x=>{const q=$('q'+x.item_id);if(q)q.textContent=cartQty(x.item_id)});if($('da')){$('da').value=da;$('dn').value=dn;$('ct').textContent=total()+' ج';$('ob').disabled=!Object.keys(c).length}msg='';isErr=0}
  BUSY=0};
-addEventListener('hashchange',()=>{const k=+(location.hash.match(/^#s(\d{1,9})$/)||[])[1]||0;if(k!=SID){SID=k;SID?menu():list()}});
+addEventListener('hashchange',()=>{const k=+(location.hash.match(/^#s(\d{1,9})$/)||[])[1]||0;if(k!=SID){SID=k;CART=k?LaqCart.shopLines(k):{};SNAME='';SID?menu():list()}});
 SID?menu():list();

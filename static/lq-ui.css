@@ -1,0 +1,32 @@
+/* لاقينو — أزرار تبديل اللغة والمظهر (ملف جديد، لا يغيّر أي تنسيق موجود) */
+.lq-hb{display:inline-flex;align-items:center;gap:6px;flex:none}
+.lq-tg,body.app .lq-tg,body.app header.bar .lq-tg{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:36px;padding:0 8px;border-radius:12px;background:#ffffff1c;color:#fff;font:700 .78rem/1 system-ui,sans-serif;letter-spacing:.2px;-webkit-tap-highlight-color:transparent}
+.lq-tg:active{background:#ffffff38}
+.lq-tg:focus-visible{outline:3px solid #f28c1b99;outline-offset:2px}
+.lq-tg svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lq-float{position:fixed;z-index:60;bottom:14px;inset-inline-start:14px;display:inline-flex;gap:6px;padding:4px;border-radius:16px;background:#0f2a5ce6;box-shadow:0 4px 14px #0003}
+.lq-inl .lq-tg{background:#ffffff26}
+.lq-settings{margin:10px 0}
+.lq-settings>b{display:block;margin-bottom:8px}
+.lq-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #e6ebf5}
+.lq-row:first-of-type{border-top:0}
+.lq-seg{display:inline-flex;border:1.5px solid #d8deec;border-radius:12px;overflow:hidden}
+.lq-seg button{all:unset;cursor:pointer;box-sizing:border-box;min-width:76px;height:38px;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;font:600 .88rem/1 inherit;color:#0f2a5c;background:#fff}
+.lq-seg button+button{border-inline-start:1.5px solid #d8deec}
+.lq-seg button.on{background:#0f2a5c;color:#fff}
+.lq-seg button:focus-visible{outline:3px solid #f28c1b99;outline-offset:-3px}
+html[data-theme=dark] .lq-row{border-color:#2a3850}
+html[data-theme=dark] .lq-seg{border-color:#33445f}
+html[data-theme=dark] .lq-seg button{background:#1b2639;color:#cfe0ff}
+html[data-theme=dark] .lq-seg button+button{border-color:#33445f}
+html[data-theme=dark] .lq-seg button.on{background:#f28c1b;color:#1a1200}
+html[data-theme=dark] .lq-float{background:#0a1d44e6}
+
+body.app .lq-tg,body.app header.bar .lq-tg{min-height:0!important;width:auto!important;min-width:34px!important;height:34px!important;padding:0 7px!important;background:#ffffff1f!important;color:#fff!important;border-radius:11px!important;box-shadow:none!important;display:inline-flex!important}
+body.app header.bar .lq-hb{margin-inline-start:4px}
+body.app .lq-seg button{min-height:38px!important;height:38px!important;border-radius:0!important;background:#fff;color:#0f2a5c;box-shadow:none!important}
+body.app .lq-seg button.on{background:#0f2a5c;color:#fff}
+body.app header.bar{flex-wrap:nowrap}
+body.app header.bar .wm small{overflow:hidden;text-overflow:ellipsis}
+html[data-theme=dark] body.app .lq-seg button{background:#1b2639;color:#cfe0ff}
+html[data-theme=dark] body.app .lq-seg button.on{background:#f28c1b;color:#1a1200}

@@ -3,7 +3,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 server.init("01000000000", "AdminPass123")  # التشغيل المتكرر لا يكرّر المناطق ولا يكتب فوق الأسعار
@@ -22,6 +22,7 @@ at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"}
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
 
 # ---- المناطق والأسعار الافتراضية
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}
 EXPECT = {"فرج الكبرى / الكوم": 15, "المثلث / البرية (عزبة البط)": 25, "الحصفة / الثابت": 35, "أبو مصطفى": 40, "منشأة سلامة": 45, "الضبعة / الرصيف": 50, "الوزارية": 60, "العاقولة": 90, "بقلولة / العمران": 100, "المجد 55": 120}
 ok("10 zones seeded under Riyad", set(Z) == set(EXPECT) and sql("SELECT COUNT(*) FROM regions WHERE parent_id=3")[0][0] == 10)
@@ -56,7 +57,7 @@ ok("courier available list shows no price", [o["id"] for o in av] == [oid] and a
 # ---- 2) المندوب يقبل فتظهر الأجرة الافتراضية
 ok("courier1 accepts", call("POST", f"/courier/orders/{oid}/accept", None, c1)[0] == 200)
 o = cord(c1, oid)
-ok("courier sees default 15, draft", o["fee"] == 15 and o["fare_status"] == "draft")
+print("DBG25", o.get("fee"), o.get("fare_status"), o.get("status")); ok("courier sees no default fare, draft (قرار 6:02 — يقترح هو)", o["fee"] is None and o["fare_status"] == "draft")
 ok("customer contact hidden from courier before approval", o["customer_phone"] is None and o["customer_name"] is None)
 ok("customer still sees no price/courier in draft", mine(oid)["fee"] is None and mine(oid)["courier_name"] is None and mine(oid)["fare_status"] == "draft")
 ok("cannot start delivery before approval", call("POST", f"/courier/orders/{oid}/status", {"to": "heading_pickup"}, c1)[0] == 409)
@@ -84,6 +85,7 @@ o = cord(c1, oid)
 ok("courier now sees customer contact", o["customer_phone"] and o["fee"] == 18)
 ok("courier notified of approval", sql("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='order.fare' AND ref_id=?", u1, oid)[0][0] == 1)
 ok("customer sees courier phone after approval", mine(oid)["courier_phone"])
+ok("إشعار «الأجرة النهائية» للمندوب فيه المبلغ", sql("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='order.fare_approved' AND ref_id=? AND body LIKE '%الأجرة النهائية%' AND body LIKE '%18%'", u1, oid)[0][0] == 1)
 ok("delivery walk allowed after approval", walk(c1, oid))
 
 # ---- عمولة مرة واحدة
@@ -98,9 +100,9 @@ ok("charge_commission idempotent", comm_rows(oid) == [(u1, -4.0)] and call("GET"
 
 # ---- 4) رفض العميل: يعود للباقين ولا يُعرض للمندوب المرفوض
 s, r = order(Z2); oid2 = r["id"]
-ok("far zone order accepted by c1: default 120", call("POST", f"/courier/orders/{oid2}/accept", None, c1)[0] == 200 and cord(c1, oid2)["fee"] == 120)
+ok("far zone order accepted by c1: no default fare shown (قرار 6:02)", call("POST", f"/courier/orders/{oid2}/accept", None, c1)[0] == 200 and cord(c1, oid2)["fee"] is None and cord(c1, oid2)["fare_status"] == "draft")
 ok("c2 sees order as taken meanwhile", [x["taken"] for x in call("GET", "/courier/available", None, c2)[1] if x["id"] == oid2] in ([1], []))
-ok("c1 sends default 120", call("POST", f"/courier/orders/{oid2}/fare", {"fee": 120}, c1)[0] == 200)
+ok("c1 proposes 120", call("POST", f"/courier/orders/{oid2}/fare", {"fee": 120}, c1)[0] == 200)
 ok("customer rejects", call("POST", f"/delivery/orders/{oid2}/fare/reject", {"fee": 120}, cust)[0] == 200)
 row = sql("SELECT status,courier_id,fare_status FROM delivery_orders WHERE id=?", oid2)[0]
 ok("order back to searching, unassigned, fare reset", row == ("searching", None, "none"))
@@ -131,11 +133,11 @@ s, r = order(Z1); oid4 = r["id"]
 call("POST", f"/courier/orders/{oid4}/accept", None, c1); call("POST", f"/courier/orders/{oid4}/fare", {"fee": 19}, c1)
 ok("courier release resets fare", call("POST", f"/courier/orders/{oid4}/release", {}, c1)[0] == 200 and sql("SELECT status,fare_status,courier_id FROM delivery_orders WHERE id=?", oid4)[0] == ("searching", "none", None))
 call("POST", f"/courier/orders/{oid4}/accept", None, c2)
-ok("accept again starts a fresh draft at the default", cord(c2, oid4)["fare_status"] == "draft" and cord(c2, oid4)["fee"] == 15)
+ok("accept again starts a fresh draft with no fare (قرار 6:02)", cord(c2, oid4)["fare_status"] == "draft" and cord(c2, oid4)["fee"] is None)
 ok("customer can cancel during draft", call("POST", f"/delivery/orders/{oid4}/cancel", None, cust)[0] == 200)
 ok("admin updates price and limits", call("POST", "/admin/region-fees", {"region_id": Z1, "fee": 20}, at)[0] == 200)
 s, r = order(Z1); oid5 = r["id"]; call("POST", f"/courier/orders/{oid5}/accept", None, c1)
-ok("new default applied (20)", cord(c1, oid5)["fee"] == 20)
+ok("no default applied after admin sets region fee 20 (قرار 6:02)", cord(c1, oid5)["fee"] is None and cord(c1, oid5)["fare_status"] == "draft")
 ok("courier proposes 23 freely", call("POST", f"/courier/orders/{oid5}/fare", {"fee": 23}, c1)[0] == 200)
 ok("non-admin cannot change prices", call("POST", "/admin/region-fees", {"region_id": Z1, "fee": 1}, cust)[0] in (401, 403))
 # admin reassign resets
@@ -148,4 +150,26 @@ ok("re-init keeps admin edits and adds no duplicates", sql("SELECT fee FROM regi
 sql("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,fee,courier_id,status,commission,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)", cid, Z1, "legacy a", "legacy b", 25, u2, "assigned", 4, 1, 1)
 lid = sql("SELECT MAX(id) FROM delivery_orders")[0][0]
 ok("legacy assigned order (fare_status default) still advances", call("POST", f"/courier/orders/{lid}/status", {"to": "heading_pickup"}, c2)[0] == 200)
+# ---- رفض متكرر للأجرة: جولة 2 وجولة 3 — هل فيه حد أقصى؟
+c3, u3 = user("01011110005"); apply_docs(call, c3); call("POST", f"/admin/couriers/{u3}/review", {"status": "approved"}, at); call("POST", "/courier/topups", {"amount": 300, "transfer_ref": "REFX3"}, c3)
+for tp in call("GET", "/admin/topups", None, at)[1]:
+    if tp.get("status") != "approved": call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
+call("POST", "/courier/online", {"online": True}, c3)
+s, r = order(Z1); oid6 = r["id"]
+ok("round1: c1 accepts + proposes 30", call("POST", f"/courier/orders/{oid6}/accept", None, c1)[0] == 200 and call("POST", f"/courier/orders/{oid6}/fare", {"fee": 30}, c1)[0] == 200)
+ok("round1: customer rejects -> back to pool", call("POST", f"/delivery/orders/{oid6}/fare/reject", {"fee": 30}, cust)[0] == 200 and sql("SELECT status,courier_id,fare_status FROM delivery_orders WHERE id=?", oid6)[0] == ("searching", None, "none"))
+ok("round2: c2 accepts + proposes 40", call("POST", f"/courier/orders/{oid6}/accept", None, c2)[0] == 200 and call("POST", f"/courier/orders/{oid6}/fare", {"fee": 40}, c2)[0] == 200)
+ok("round2: customer rejects again — allowed, no cap/429", call("POST", f"/delivery/orders/{oid6}/fare/reject", {"fee": 40}, cust)[0] == 200 and sql("SELECT status,courier_id,fare_status FROM delivery_orders WHERE id=?", oid6)[0] == ("searching", None, "none"))
+ok("both rejected couriers excluded from it", all(x["id"] != oid6 for x in call("GET", "/courier/available", None, c1)[1]) and all(x["id"] != oid6 for x in call("GET", "/courier/available", None, c2)[1]) and call("POST", f"/courier/orders/{oid6}/accept", None, c1)[0] == 409 and call("POST", f"/courier/orders/{oid6}/accept", None, c2)[0] == 409)
+ok("round3: c3 sees it open and accepts", [x["taken"] for x in call("GET", "/courier/available", None, c3)[1] if x["id"] == oid6] == [0] and call("POST", f"/courier/orders/{oid6}/accept", None, c3)[0] == 200)
+ok("c3 proposes 45, customer approves, order continues", call("POST", f"/courier/orders/{oid6}/fare", {"fee": 45}, c3)[0] == 200 and call("POST", f"/delivery/orders/{oid6}/fare/approve", {"fee": 45}, cust)[0] == 200 and cord(c3, oid6)["fare_status"] == "approved")
+ok("two rejection audits recorded", sql("SELECT COUNT(*) FROM audit_log WHERE action='order.fare_rejected' AND target=?", str(oid6))[0][0] == 2)
+ok("c3 completes the cycle with one commission", walk(c3, oid6) and call("POST", f"/courier/orders/{oid6}/handover", {"code": sql("SELECT delivery_code FROM delivery_orders WHERE id=?", oid6)[0][0]}, c3)[0] == 200 and comm_rows(oid6) == [(u3, -4.0)])
+# ---- عرض أجرة العميل المقترحة للمندوب (قبل كده كان الرقم بيتخفي فيظهر «أجرة العميل المقترحة: ج» بلا رقم)
+st7, o7 = order(offer_fee=30); oid7 = o7["id"]
+ok("customer-offered order keeps offer_fee", st7 == 201 and sql("SELECT offer_fee FROM delivery_orders WHERE id=?", oid7)[0][0] == 30)
+acc7 = call("POST", f"/courier/orders/{oid7}/accept", None, c1)
+ok("courier accepts the offered order", acc7[0] == 200)
+v7 = cord(c1, oid7)
+ok("courier sees a number for the customer-offered order (offer_fee honoured on accept)", v7["fee"] == 30 and v7["fare_status"] in ("draft", "approved"))
 print("ALL PASS")

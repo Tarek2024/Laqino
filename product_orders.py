@@ -70,6 +70,12 @@ def handle(h, c, u, method, path, q):
     if not (mc or mm or mp): return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
+    def ooreg(target, active):  # عقد OUT_OF_REGION الموحد (نفس شكل عقد السلة/المحلات)
+        tn = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (target,)).fetchone()
+        an = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (active,)).fetchone()
+        t_name, a_name = (tn[0] if tn else None), (an[0] if an else None)
+        t_en, a_en = (tn[1] if tn else None), (an[1] if an else None)
+        return (h.send(403, {"code": "OUT_OF_REGION", "error": "الصيدلية دي في منطقة %s، وانت شغال على %s. حوّل منطقتك الأول" % (t_name or "—", a_name or "—"), "shop_region_id": int(target), "shop_region_name": t_name, "region_name_en": t_en, "active_region_id": int(active), "active_region_name": a_name, "active_region_name_en": a_en}), True)[1]
     if not u: return err(401, "سجّل الدخول أولًا")
     audit = lambda act, tgt, det=None: _H["audit"](c, u["id"], act, tgt, det)
     now = int(time.time())
@@ -82,7 +88,14 @@ def handle(h, c, u, method, path, q):
         pv = c.execute("SELECT user_id,name_ar,address,region_id FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone()
         if not pv or not shops.region_ok(c, pv["region_id"]): return err(404, "الصيدلية غير موجودة")
         if pid == u["id"]: return err(403, "لا يمكنك الطلب من صيدليتك")
-        d = h.body(); raw = d.get("items")
+        d = h.body()
+        # المنطقة: الطلب مسموح بس لصيدلية داخل علاقة منطقة العميل (منطقته أو أصلها أو فروعها)
+        _rv = d.get("region_id")  # region_id في البودي: رقم (أو نص رقمي) — وإلا منطقة الحساب
+        if isinstance(_rv, str) and _rv.strip().isdigit(): _rv = int(_rv.strip())
+        crid = _int(_rv) or int(u["region_id"] or 0)
+        if not crid: return err(403, "اختار منطقتك الأول من شاشة المنطقة، وبعدها تقدر تطلب من صيدلية")  # العميل نفسه بلا منطقة (مش صيدلية في منطقة تانية)
+        if int(pv["region_id"]) not in products.related_regions(c, crid): return ooreg(int(pv["region_id"]), crid)
+        raw = d.get("items")
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_LINES: return err(400, "اختر من 1 إلى %d منتجات" % MAX_LINES)
         want = {}
         for x in raw:
@@ -102,7 +115,7 @@ def handle(h, c, u, method, path, q):
         try: dla, dln = shops._geo({"lat": d.get("dropoff_lat"), "lng": d.get("dropoff_lng")})
         except ValueError as e: return err(400, str(e))
         note = re.sub(r"\s+", " ", str(d.get("note") or "")).strip()[:300]
-        if not _H["region_fee"](c, pv["region_id"]): return err(400, "الدليفري غير متاح في منطقة الصيدلية")
+        # قرار 6:02: التوصيل متاح بلا أجرة منطقة افتراضية — المندوب يقترح والعميل يوافق
         rk = str(d.get("request_key", "")).strip()[:64] or None
         if rk:
             dup = c.execute("SELECT id,status FROM product_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
@@ -133,7 +146,7 @@ def handle(h, c, u, method, path, q):
         if method != "GET": return False
         # المقبولة صارت طلب توصيل يظهر في «طلباتي» بمراحله؛ هنا الجديدة والمعتذَر عنها والملغاة (آخر 3 أيام) فقط
         rows = [{"id": r["id"], "status": r["status"], "pharmacy": r["pharmacy"], "items": _view(r), "items_total": r["items_total"], "note": r["note"] or "", "reject_reason": r["reject_reason"] or "", "created_at": r["created_at"]}
-                for r in c.execute("SELECT o.*,p.name_ar pharmacy FROM product_orders o JOIN providers p ON p.user_id=o.provider_id WHERE o.customer_id=? AND (o.status='new' OR (o.status IN ('rejected','cancelled') AND o.updated_at>?)) ORDER BY o.id DESC LIMIT 20", (u["id"], now - 3 * 86400))]
+                for r in c.execute("SELECT o.*,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy FROM product_orders o JOIN providers p ON p.user_id=o.provider_id WHERE o.customer_id=? AND (o.status='new' OR (o.status IN ('rejected','cancelled') AND o.updated_at>?)) ORDER BY o.id DESC LIMIT 20", (u["id"], now - 3 * 86400))]
         return ok(rows)
 
     # ---- الصيدلية (معتمدة فقط)
@@ -156,15 +169,14 @@ def handle(h, c, u, method, path, q):
     if not po: return err(404, "الطلب غير موجود")
     if act == "accept":  # الطلب يتحوّل هنا لطلب توصيل: أجرة المنطقة ثابتة من region_fees لمنطقة الصيدلية، والمندوب يقترح الأجرة ويوافق العميل عليها كباقي الطلبات
         if po["status"] != "new": return err(409, "تم الرد على هذا الطلب بالفعل")
-        f = _H["region_fee"](c, pv["region_id"])
-        if not f: return err(409, "الدليفري غير متاح في منطقة الصيدلية حاليًا")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
-        comm = _H["commission_for"](c, f["fee"], ct, cv); code = "%06d" % secrets.randbelow(10 ** 6)
-        pk = ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300]
+        comm = _H["commission_for"](c, 0, ct, cv)  # قرار 6:02: بلا أجرة افتراضية — الثابتة تُحتسب من الآن والنسبية عند اقتراح الأجرة
+        code = "%06d" % secrets.randbelow(10 ** 6)
+        pk = products.pickup_label(pv["name_ar"], pv["address"])
         lines = json.loads(po["items_json"]); det = "\n".join("%d× %s" % (x["qty"], x["name"]) for x in lines) + ("\nملاحظة: " + po["note"] if po["note"] else "")
         if not c.execute("UPDATE product_orders SET status='accepted',accepted_at=?,updated_at=? WHERE id=? AND status='new'", (now, now, oid)).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")  # القفل قبل إنشاء الطلب فلا يتكرر مع نقرتين
         cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?,?,?)",
-                        (po["customer_id"], pv["region_id"], pk, po["dropoff_text"], "", f["fee"], round(comm, 2), now, now, now, code, po["dropoff_lat"], po["dropoff_lng"], ORIGIN, ct, cv))
+                        (po["customer_id"], pv["region_id"], pk, po["dropoff_text"], "", 0, round(comm, 2), now, now, now, code, po["dropoff_lat"], po["dropoff_lng"], ORIGIN, ct, cv))
         did = cur.lastrowid
         c.execute("UPDATE delivery_orders SET details=? WHERE id=?", ("طلب منتجات من صيدلية %s — رقم الطلب %d\n%s" % (pv["name_ar"], did, det[:900]), did))
         c.execute("UPDATE product_orders SET order_id=? WHERE id=?", (did, oid))

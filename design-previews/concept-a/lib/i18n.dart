@@ -1,0 +1,182 @@
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'i18n_en.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+
+/// لغة التطبيق.
+enum AppLang { ar, en }
+
+/// إعدادات اللغة والوضع (فاتح/غامق).
+///
+/// بتتحفظ في SharedPreferences وبتتحمّل قبل `runApp` عشان أول فريم يطلع
+/// باللغة والوضع الصح من غير أي وميض أو قلب للاتجاه.
+class AppSettings extends ChangeNotifier {
+  static final AppSettings instance = AppSettings._();
+  AppSettings._();
+
+  static const _kLang = 'app_lang';
+  static const _kDark = 'app_dark';
+
+  AppLang _lang = AppLang.ar;
+  bool _dark = false;
+
+  AppLang get lang => _lang;
+  bool get isArabic => _lang == AppLang.ar;
+  bool get dark => _dark;
+  TextDirection get direction =>
+      isArabic ? TextDirection.rtl : TextDirection.ltr;
+  Locale get locale => Locale(isArabic ? 'ar' : 'en');
+  String get langCode => isArabic ? 'ar' : 'en';
+
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    final l = p.getString(_kLang);
+    if (l == 'en') _lang = AppLang.en;
+    if (l == 'ar') _lang = AppLang.ar;
+    _dark = p.getBool(_kDark) ?? false;
+  }
+
+  Future<void> setLang(AppLang l) async {
+    if (_lang == l) return;
+    _lang = l;
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_kLang, l == AppLang.en ? 'en' : 'ar');
+  }
+
+  Future<void> setDark(bool v) async {
+    if (_dark == v) return;
+    _dark = v;
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(_kDark, v);
+  }
+
+  /// للاختبارات: نرجع الحالة الافتراضية من غير لمس التخزين.
+  void resetForTest({AppLang lang = AppLang.ar, bool dark = false}) {
+    _lang = lang;
+    _dark = dark;
+  }
+}
+
+/// ترجمة نص عربي للإنجليزي. لو النص مش في القاموس بيرجع زي ما هو
+/// (عشان أسماء المنتجات والصيدليات والداتا الجاية من السيرفر تفضل زي ما هي).
+String tr(String ar) {
+  if (AppSettings.instance.isArabic) return ar;
+  return enStrings[ar] ?? ar;
+}
+
+/// فاصل القوائم: «، » في العربي و", " في الإنجليزي.
+String sep() => AppSettings.instance.isArabic ? '، ' : ', ';
+
+/// ضم عناصر قائمة بالفاصل الصح للغة الحالية.
+String joinList(Iterable<Object?> items) => items.join(sep());
+
+/// رسالة خطأ عامة للسيرفر: في الإنجليزي منعرضش نص السيرفر العربي، بنقول رسالة
+/// عامة مترجمة بدل ما العربي يتسرّب لواجهة إنجليزية.
+String apiErrorText(Object e, {String fallback = 'حصل خطأ، جرّب تاني'}) {
+  if (e is api.ApiError) return e.message; // متترجم بالكود جوّه ApiError
+  if (AppSettings.instance.isArabic) return e is String ? e : '$e';
+  return tr(fallback);
+}
+
+/// أكواد الأخطاء الثابتة من السيرفر → نص إنجليزي حقيقي.
+/// العربي بيفضل شايف نص السيرفر، والكود المجهول بيرجع الرسالة العامة.
+const Map<String, String> enErrorCodes = {
+  'bad_request': 'Some of the details are not valid. Check them and try again.',
+  'unauthorized': 'Your session expired. Please sign in again.',
+  'insufficient_balance': 'Your balance is not enough for this.',
+  'forbidden': 'You do not have permission to do this.',
+  'not_found': 'We could not find that. It may have been removed.',
+  'method_not_allowed': 'This action is not supported here.',
+  'conflict': 'That conflicts with the current state. Refresh and try again.',
+  'payload_too_large': 'That file or request is too large.',
+  'unsupported_media': 'That file type is not supported.',
+  'invalid': 'Some of the values are not valid. Check them and try again.',
+  'rate_limited': 'Too many attempts. Wait a moment and try again.',
+  'server_error': 'Something went wrong on our side. Try again.',
+  'unavailable': 'The service is unavailable right now. Try again shortly.',
+  'REGION_INACTIVE':
+      'This area is not available yet. Choose another area to continue.',
+};
+
+/// أنواع إشعارات البوش (kind) → عنوان إنجليزي. العربي بياخد نص السيرفر.
+const Map<String, String> enNotifKinds = {
+  'order': 'New delivery order',
+  'order_update': 'Your order was updated',
+  'shop': 'New order for your shop',
+  'shop_update': 'Your shop order was updated',
+  'product': 'New product order',
+  'product_update': 'Your product order was updated',
+  'medical': 'Medical update',
+  'inquiry': 'New medicine inquiry',
+  'market': 'Listing update',
+  'chat': 'New message',
+};
+
+/// عنوان الإشعار بالإنجليزي حسب النوع. فاضي = سيب نص السيرفر (عربي).
+String notifKindText(String kind) {
+  if (AppSettings.instance.isArabic) return '';
+  return enNotifKinds[kind] ?? '';
+}
+
+/// تركيب مترجم الأخطاء على ApiError: بيتنده مرة واحدة في main.
+void installApiErrorLocalizer() {
+  api.ApiError.localizer = (status, code, ar) {
+    if (AppSettings.instance.isArabic) return ar;
+    return enErrorCodes[code ?? ''] ?? tr('حصل خطأ، جرّب تاني');
+  };
+}
+
+/// اسم كيان من رد السيرفر: name_en الأول في الإنجليزي (السيرفر بيبعته لما يكون مسجَّل)،
+/// وبعده name ثم name_ar — فلو مفيش اسم إنجليزي بنقع على العربي ومش بنعرض فراغ.
+/// وفي العربي name_ar الأول لو موجود عشان مانعرضش إنجليزي في واجهة عربية.
+String entityName(dynamic m) {
+  if (m is! Map) return '';
+  final order = AppSettings.instance.isArabic
+      ? const ['name_ar', 'name', 'name_en']
+      : const ['name_en', 'name', 'name_ar'];
+  for (final k in order) {
+    final v = m[k];
+    if (v is String && v.trim().isNotEmpty) return v;
+  }
+  return '';
+}
+
+/// عنوان كيان (منتج أو إعلان) من رد السيرفر: title_en في الإنجليزي لو السيرفر بعته،
+/// وإلا title زي ما هو. مفيش عنوان فاضي.
+String entityTitle(dynamic m) {
+  if (m is! Map) return '';
+  if (!AppSettings.instance.isArabic) {
+    final en = m['title_en'];
+    if (en is String && en.trim().isNotEmpty) return en;
+  }
+  final t = m['title'];
+  return t is String ? t : '';
+}
+
+/// نسخة للاستخدام مع نصوص فيها متغيرات: `trArgs('مرحبا {0}', ['محمد'])`.
+String trArgs(String ar, List<Object?> args) {
+  var out = tr(ar);
+  for (var i = 0; i < args.length; i++) {
+    // نص ثابت عربي ماشي كمتغير (حالة، وحدة، «صورة/صور»...) بيتترجم كمان؛
+    // أي نص تاني (اسم من السيرفر مثلًا) مالوش مفتاح فبيفضل زي ما هو.
+    final a = args[i];
+    out = out.replaceAll('{$i}', a is String ? tr(a) : '$a');
+  }
+  return out;
+}
+
+/// لاحقة السعر: " ج" في العربي و " EGP" في الإنجليزي.
+String moneySuffix() => AppSettings.instance.isArabic ? ' ج' : ' EGP';
+
+/// تنسيق الأرقام: أرقام لاتينية زي هوية التطبيق، مع فواصل الآلاف.
+/// (في العربي والإنجليزي الاتنين — عشان الأسعار وأرقام الطلبات تبان واحدة.)
+String fmtNum(num v) {
+  final s = v.toStringAsFixed(v is int || v == v.roundToDouble() ? 0 : 2);
+  final parts = s.split('.');
+  final intPart = parts[0].replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
+  return parts.length > 1 ? '$intPart.${parts[1]}' : intPart;
+}

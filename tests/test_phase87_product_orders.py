@@ -4,7 +4,7 @@ from pagesrc import page_text
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8987; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -19,9 +19,12 @@ def sql(q, *a):
 def user(ph, nm=None):
     call("POST", "/register", {"phone": ph, "name": nm or "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z2 = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}["المجد 55"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 30}, at); call("POST", "/admin/region-fees", {"region_id": Z2, "fee": 25}, at); call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
-cust, cid = user("01298700003"); other, oid_u = user("01298700004"); phm, phid = user("01298700008"); ph2, ph2id = user("01298700009"); c1, u1 = user("01298700005", "أحمد المندوب")
+cust, cid = user("01298700003"); other, oid_u = user("01298700004")
+call("POST", "/me/region", {"region_id": Z2}, cust); call("POST", "/me/region", {"region_id": Z2}, other)  # شرط جديد: العميل لازم تكون له منطقة داخل علاقة منطقة الصيدلية
+phm, phid = user("01298700008"); ph2, ph2id = user("01298700009"); c1, u1 = user("01298700005", "أحمد المندوب")
 apply_docs(call, c1); call("POST", f"/admin/couriers/{u1}/review", {"status": "approved"}, at); call("POST", "/courier/topups", {"amount": 300, "transfer_ref": "REF0001"}, c1)
 for tp in call("GET", "/admin/topups", None, at)[1]: call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
 call("POST", "/courier/online", {"online": True}, c1)
@@ -45,7 +48,7 @@ call("POST", "/admin/products/seed-categories", {}, at); CAT = call("GET", "/med
 cat = sql("SELECT id FROM categories WHERE section='medical' AND parent_id IS NOT NULL ORDER BY id")[0][0]
 def offer(t, title, price):
     r = call("POST", "/provider/products", {"title": title, "category_id": cat, "price": price}, t)[1]; call("POST", f"/admin/products/{r['id']}/review", {"status": "approved"}, at); return r["id"]
-sql("INSERT OR REPLACE INTO settings VALUES('products_enabled','1')")
+sql("INSERT OR REPLACE INTO settings VALUES('products_enabled','1')"); sql("INSERT OR REPLACE INTO settings VALUES('products_global_list','1')")  # the public all-pharmacies grid is off by default on this branch
 o1 = offer(phm, "كريم مرطب للبشرة", 120); o2 = offer(phm, "شامبو أطفال", 45.5); o3 = offer(ph2, "منتج صيدلية تانية", 10)
 PO = lambda pid, body, t=None: call("POST", "/medical/pharmacies/%d/order" % pid, body, cust if t is None else t)
 GOOD = {"items": [{"offer_id": o1, "qty": 2}, {"offer_id": o2, "qty": 1}], "dropoff_text": "عمارة 5 شقة 3", "note": "بعد المغرب", "request_key": "k1"}
@@ -100,7 +103,7 @@ ok("native push sent to customer after pharmacy acceptance", _accept_push)
 ok("accept -> accepted and a delivery order is created from it", s == 200 and r["status"] == "accepted" and did and dcount() == n0 + 1)
 d = sql("SELECT origin_type,customer_id,pickup_text,dropoff_text,details,fee,commission,status,fare_status,region_id FROM delivery_orders WHERE id=?", did)[0]
 ok("delivery order: origin=product_order, customer, pickup=pharmacy, dropoff=customer address, items in details, searching", d[0] == "product_order" and d[1] == cid and "صيدلية النور" in d[2] and d[3] == "عمارة 5 شقة 3" and "2× كريم مرطب للبشرة" in d[4] and "1× شامبو أطفال" in d[4] and d[7] == "searching" and d[8] == "none" and d[9] == Z2)
-ok("zone fee + commission snapshot taken from settings (25 / 4)", d[5] == 25 and d[6] == 4)
+ok("no default zone fee (0 — قرار 6:02، المندوب يقترح) + fixed commission snapshot (4)", d[5] == 0 and d[6] == 4)
 ok("accept twice -> 409 and no second delivery order", A(phm, "accept")[0] == 409 and dcount() == n0 + 1)
 ok("customer cannot cancel after the pharmacy replied (409)", call("POST", f"/my/product-orders/{pid_}/cancel", {}, cust)[0] == 409)
 ok("customer notified 'الصيدلية قبلت طلبك' (link orders)", [n["title"] for n in notes(cust, "product_order.stage")] == ["الصيدلية قبلت طلبك"] and notes(cust, "product_order.stage")[0]["link"] == "orders")

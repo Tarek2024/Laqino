@@ -73,7 +73,8 @@ fare_ok(oid)
 for to in ("heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation"): call("POST", f"/courier/orders/{oid}/status", {"to": to}, tk[CR])
 call("POST", f"/delivery/orders/{oid}/confirm", None, tk[CU]); call("POST", f"/delivery/orders/{oid}/confirm", None, tk[CU])
 ok("medical order completes with exactly one commission (-4)", sql("select count(*),sum(amount) from wallet_entries where kind='commission' and ref_id=?", oid)[0] == (1, -4.0))
-ok("pharmacy sees completed, courier name hidden after end", call("GET", "/provider/deliveries", None, tk[P1])[1][0]["status"] == "completed" and call("GET", "/provider/deliveries", None, tk[P1])[1][0]["courier_name"] is None)
+_pd = call("GET", "/provider/deliveries", None, tk[P1])[1][0]
+ok("pharmacy sees completed with the courier name kept (2026-12-05: الاسم يفضل بعد التسليم)", _pd["status"] == "completed" and _pd["courier_name"] == "u05")
 ok("completed delivery still blocks a second order for same answer", dl(0, inq, uid(P1))[0] == 409)
 # ---------- إلغاء ثم إعادة الطلب + سباق
 inq2 = call("POST", "/medical/inquiries", {"medicine_name": "دواء2", "region_id": 3}, tk[CU])[1]["id"]; resp(inq2, P1, "available", 10)
@@ -90,10 +91,12 @@ ok("stale pharmacy answer (>24h) -> 409", dl(0, inq3, uid(P1))[0] == 409)
 resp(inq3, P1, "available", 10)
 sql("update providers set status='suspended' where user_id=?", uid(P1)); r1 = dl(0, inq3, uid(P1))[0]; sql("update providers set status='approved' where user_id=?", uid(P1))
 ok("suspended pharmacy -> 409", r1 == 409)
-fee = sql("select fee from region_fees where region_id=3")[0][0]; sql("delete from region_fees where region_id=3"); r2 = dl(0, inq3, uid(P1))[0]; sql("insert into region_fees(region_id,fee) values(3,?)", fee)
-ok("pharmacy region without delivery fee -> 400", r2 == 400)
-call("POST", f"/medical/inquiries/{inq3}/cancel", None, tk[CU])
-ok("cancelled inquiry -> 409", dl(0, inq3, uid(P1))[0] == 409)
+fee = sql("select fee from region_fees where region_id=3")[0][0]; sql("delete from region_fees where region_id=3"); r2, b2 = dl(0, inq3, uid(P1)); sql("insert into region_fees(region_id,fee) values(3,?)", fee)
+ok("pharmacy region without delivery fee -> created anyway (no default fare — قرار 6:02)", r2 == 201)
+ok("that order can be cancelled by the customer", call("POST", f"/delivery/orders/{b2['id']}/cancel", None, tk[CU])[0] == 200)
+inq4 = call("POST", "/medical/inquiries", {"medicine_name": "دواء4", "region_id": 3}, tk[CU])[1]["id"]; resp(inq4, P1, "available", 10)
+ok("open inquiry cancelled", call("POST", f"/medical/inquiries/{inq4}/cancel", None, tk[CU])[0] == 200)
+ok("cancelled inquiry -> 409", dl(0, inq4, uid(P1))[0] == 409)
 # ---------- روشتة
 png = __import__("imgutil").png(); fid = call("POST", "/files", {"data": png}, tk[CU])[1]["id"]
 rx = call("POST", "/medical/prescriptions", {"file_id": fid, "region_id": 3, "note": NOTE}, tk[CU])[1]["id"]

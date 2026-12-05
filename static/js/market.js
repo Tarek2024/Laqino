@@ -51,11 +51,11 @@ function api(path, opt) {
   return fetch(path, init).then(function (r) {
     return r.json().catch(function () { return null; }).then(function (d) {
       if (!r.ok) throw new Error((d && d.error) || "تعذّر التحميل");
-      return {data: d, total: parseInt(r.headers.get("X-Total-Count") || "0", 10)};
+      return {data: d, total: parseInt(r.headers.get("X-Total-Count") || "0", 10), scope: r.headers.get("X-Laqino-Scope") || ""};
     });
   });
 }
-function money(v) { return v == null ? "بدون سعر" : Number(v).toLocaleString("ar-EG") + " ج.م"; }
+function money(v) { return v == null ? "بدون سعر" : fmtPrice(v); }
 function ago(ts) { var d = Math.max(0, Date.now() / 1000 - ts), m = Math.floor(d / 60); if (m < 1) return "الآن"; if (m < 60) return "منذ " + m + " دقيقة"; var hr = Math.floor(m / 60); if (hr < 24) return "منذ " + hr + " ساعة"; return "منذ " + Math.floor(hr / 24) + " يوم"; }
 function isFeatured(x) { return !!x && (x.featured === true || x.featured === 1 || x.featured === "1"); }
 function img(lid, fid) { return "/api/listings/" + lid + "/images/" + fid; }
@@ -103,7 +103,8 @@ function list(reset) {
     var g = $("grid"); if (!g) return;
     r.data.forEach(function (x) { g.appendChild(card(x)); }); state.offset += r.data.length; state.total = r.total;
     var foot = $("foot"); foot.textContent = "";
-    if (!state.total) foot.appendChild(h("div", {class: "empty", text: "لا توجد إعلانات مطابقة"}));
+    if (!state.total && r.scope === "none") foot.appendChild(h("div", {class: "empty need-region", id: "needRegion"}, [h("b", {text: "اختار منطقتك الأول"}), h("p", {text: "عشان نوريك إعلانات منطقتك. اختار المحافظة من القائمة، أو من الصفحة الرئيسية."}), h("button", {type: "button", class: "pri", text: "اختار منطقتك", onclick: function () { var s = $("reg"); s.scrollIntoView({block: "center"}); s.focus(); try { if (s.showPicker) s.showPicker(); } catch (e) {} }}), h("a", {href: "/", text: "الصفحة الرئيسية", style: "display:block;margin-top:10px"})]));
+    else if (!state.total) foot.appendChild(h("div", {class: "empty", text: "لا توجد إعلانات مطابقة"}));
     else if (state.offset < state.total) foot.appendChild(h("button", {id: "more", class: "pri", onclick: function () { list(false); }, text: "عرض المزيد (" + (state.total - state.offset) + ")"}));
   }).catch(function (e) { var f = $("foot"); if (f) { f.textContent = ""; f.appendChild(h("div", {class: "err", text: e.message})); } }).then(function () { state.busy = false; });
 }
@@ -123,7 +124,7 @@ function contactBox(d) {
   }}));
   if (mode !== "chat") box.appendChild(h("button", {class: "alt", text: "إظهار رقم البائع", onclick: function () {
     if (!TOKEN) { out.textContent = ""; out.appendChild(needLogin()); return; }
-    api("/api/listings/" + d.id + "/contact").then(function (r) { out.textContent = ""; var ph = String(r.data.phone || ""); out.appendChild(/^[0-9+]+$/.test(ph) ? h("a", {href: "tel:" + ph, text: r.data.seller + " — " + ph}) : document.createTextNode(r.data.seller + " — " + ph)); }).catch(function (e) { out.textContent = e.message; });
+    api("/api/listings/" + d.id + "/contact").then(function (r) { out.textContent = ""; var ph = String(r.data.phone || ""); out.appendChild(/^[0-9+]+$/.test(ph) ? h("a", {href: "tel:" + ph}, [document.createTextNode(r.data.seller + " — "), h("span", {dir: "ltr", text: ph})]) : h("span", {}, [document.createTextNode(r.data.seller + " — "), h("span", {dir: "ltr", text: ph})])); }).catch(function (e) { out.textContent = e.message; });
   }}));
   box.appendChild(out); return box;
 }

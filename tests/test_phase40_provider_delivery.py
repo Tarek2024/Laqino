@@ -3,7 +3,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8940; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -18,6 +18,7 @@ def sql(q, *a):
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}; Z2 = Z["المجد 55"]
 cust, cid = user("01040000001"); ph, pid = user("01040000002"); c1, u1 = user("01040000003"); c2, u2 = user("01040000004")
 call("POST", "/providers/apply", {"name_ar": "صيدلية النور", "region_id": Z2, "address": "شارع البحر"}, ph)
@@ -38,6 +39,7 @@ for bad in ({"enabled": "yes"}, {"enabled": True, "commission": -1}, {"enabled":
 ok("request refused while off", mk()[0] == 403 and sql("SELECT COUNT(*) FROM delivery_orders")[0][0] == 0)
 ok("list shows enabled=false", call("GET", "/provider/delivery-requests", None, ph)[1] == {"enabled": False, "late_minutes": 45, "items": []})
 ok("admin enables (free)", call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at)[1] == {"enabled": True, "commission": 0.0, "late_minutes": 45})
+sql("UPDATE providers SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 
 # ---- 2) الصلاحيات: صيدلية معتمدة فقط
 ok("customer cannot request", call("POST", "/provider/delivery-request", {}, cust)[0] == 403)
@@ -98,7 +100,7 @@ ok("switch off blocks creation but history stays readable", mk()[0] == 403 and c
 
 # ---- 8) الطلب العادي لم يتأثر
 cc, _ = user("01040000006")
-s6, r6 = call("POST", "/delivery/orders", {"pickup_text": "مخبز النور", "dropoff_text": "شارع المدرسة"}, cc)
+s6, r6 = call("POST", "/delivery/orders", {"pickup_text": "مخبز النور", "dropoff_text": "شارع المدرسة", "region_id": 3}, cc)  # لا منطقة افتراضية إطلاقًا (قرار المالك): تُمرَّر صراحة
 ok("regular order still created", s6 == 201 and sql("SELECT origin_type FROM delivery_orders WHERE id=?", r6["id"])[0][0] is None)
 call("POST", "/courier/online", {"online": True}, c1); call("POST", "/courier/online", {"online": True}, c2)
 ok("regular order still needs fare approval", call("POST", f"/courier/orders/{r6['id']}/accept", {}, c1)[1].get("fare_status") == "draft")

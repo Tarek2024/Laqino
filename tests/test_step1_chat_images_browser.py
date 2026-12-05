@@ -61,7 +61,7 @@ with sync_playwright() as pw:
     pa = br.new_context(viewport={"width": 390, "height": 844}, service_workers="block").new_page()
     pa.on("pageerror", lambda e: errs.append(str(e)))
     pa.goto(BASE + "/admin.html"); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); pa.wait_for_selector("nav", timeout=8000)
-    pa.click("nav >> text=بلاغات المحادثات"); pa.wait_for_selector("text=عرض المحادثة", timeout=8000); pa.click("text=عرض المحادثة")
+    (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(pa, "nav >> text=بلاغات المحادثات"); pa.wait_for_selector("text=عرض المحادثة", timeout=8000); pa.click("text=عرض المحادثة")
     pa.wait_for_selector("button:has-text('عرض الصورة')", timeout=8000)
     ok("admin sees a 'show image' button for the image message, not the image itself", pa.locator("button", has_text="عرض الصورة").count() == 1 and pa.locator("img[alt='صورة']").count() == 0)
     pa.click("button:has-text('عرض الصورة')"); pa.wait_for_selector("img[alt='صورة']", timeout=8000)

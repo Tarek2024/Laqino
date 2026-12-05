@@ -13,3 +13,26 @@ def fare_ok(oid):
 def server_fee(oid):
     """الأجرة المخزّنة على الطلب (لا تُعرض للعميل قبل اقتراح المندوب)."""
     import sqlite3; c = sqlite3.connect(os.environ["LAQINO_DB"]); r = c.execute("SELECT fee FROM delivery_orders WHERE id=?", (oid,)).fetchone(); c.close(); return r[0]
+
+
+# مناطق مركز الرياض العشر: كانت seed ثابتًا داخل server.py، واتشالت بقرار المالك (القرى/العزب مش جزء من الكود).
+# الاختبارات اللي محتاجة منطقة فرعية تحت مركز الرياض تنادي seed_zones() بنفسها — بيانات اختبار، مش بيانات سيرفر.
+RIYAD_ZONES = (("fargh-kobra-koum", "فرج الكبرى / الكوم", 15, 10, 20), ("mothalath-bariya", "المثلث / البرية (عزبة البط)", 25, 20, 30),
+               ("hasafa-thabet", "الحصفة / الثابت", 35, 30, 45), ("abu-mostafa", "أبو مصطفى", 40, 30, 50), ("manshaat-salama", "منشأة سلامة", 45, 35, 55),
+               ("dabaa-raseef", "الضبعة / الرصيف", 50, 40, 65), ("wazaria", "الوزارية", 60, 50, 75), ("aqoula", "العاقولة", 90, 70, 115),
+               ("baqloula-omran", "بقلولة / العمران", 100, 80, 125), ("majd-55", "المجد 55", 120, 95, 150))
+def seed_zones():
+    """ينشئ مناطق مركز الرياض العشر وأجورتها في قاعدة الاختبار (idempotent). لازم تكون بعد server.init وقبل قراءة /regions?parent_id=3."""
+    import sqlite3
+    c = sqlite3.connect(os.environ["LAQINO_DB"])
+    mk = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad'").fetchone()
+    if not mk:
+        c.close(); raise RuntimeError("مركز الرياض (eg-kfs-riyad) مش موجود — seed_zones بعد init")
+    out = {}
+    for i, (slug, name, fee, lo, hi) in enumerate(RIYAD_ZONES):
+        r = c.execute("SELECT id FROM regions WHERE slug=? OR (parent_id=? AND name_ar=?)", ("eg-kfs-riyad-" + slug, mk[0], name)).fetchone()
+        rid = r[0] if r else c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,sort) VALUES(?,'zone',?,?,1,?)", (mk[0], "eg-kfs-riyad-" + slug, name, i + 1)).lastrowid
+        c.execute("INSERT OR IGNORE INTO region_fees(region_id,fee,min_fee,max_fee) VALUES(?,?,?,?)", (rid, fee, lo, hi))
+        out[slug] = rid
+    c.commit(); c.close()
+    return out  # slug -> region id (الأرقام مش ثابتة: المراكز بتتزرع قبل المناطق في القاعدة الجديدة)

@@ -8,7 +8,9 @@
 #   if notif.handle(self, c, u, method, path, q): return   # داخل route() بعد u = self.user(c)
 #
 # إزالة كاملة (للتراجع إن أردت قاعدة بلا أثر): python3 notif.py --uninstall laqino.db
-import sqlite3, sys, time
+import re, sqlite3, sys, time
+try: import domains.prefs as prefs
+except Exception: prefs = None
 
 VERSION = 5
 KEEP_PER_USER = 200          # أقصى عدد إشعارات محفوظة لكل مستخدم
@@ -57,14 +59,16 @@ def _triggers():
     # --- حالة طلب التوصيل: للعميل، وللمندوب عند الإلغاء/الإغلاق ---
     T["order_status"] = ("AFTER UPDATE OF status ON delivery_orders", "WHEN OLD.status IS NOT NEW.status AND NEW.status IN ('assigned','heading_pickup','picked_up','heading_customer','arrived','awaiting_confirmation','completed','cancelled','disputed')",
         _ins("NEW.customer_id", "order.status", _order_status_title(), body="'طلب رقم ' || NEW.id", link="orders", ref_type="order", ref_id="NEW.id")
-        + _ins("NEW.courier_id", "order.courier", _order_status_title(), body="'طلب رقم ' || NEW.id", link="courier", ref_type="order", ref_id="NEW.id",
+        # ref_type="courier_order": الإشعار ده للمندوب مش للعميل — التطبيق بيوجّه من ref_type،
+        # و"order" كان بيفتح شاشة تتبع العميل لنفس الطلب. (العميل فوق لسه "order".)
+        + _ins("NEW.courier_id", "order.courier", _order_status_title(), body="'طلب رقم ' || NEW.id", link="courier", ref_type="courier_order", ref_id="NEW.id",
                where="WHERE NEW.courier_id IS NOT NULL AND NEW.status IN ('completed','cancelled','disputed')"))
     T["order_fare_proposed"] = ("AFTER UPDATE OF fare_status ON delivery_orders", "WHEN NEW.fare_status='proposed'",
         _ins("NEW.customer_id", "order.fare", "المندوب اقترح أجرة التوصيل — بانتظار موافقتك", body="'طلب رقم ' || NEW.id", link="orders", ref_type="order", ref_id="NEW.id"))
     T["order_fare_approved"] = ("AFTER UPDATE OF fare_status ON delivery_orders", "WHEN NEW.fare_status='approved' AND OLD.fare_status IS NOT 'approved' AND NEW.courier_id IS NOT NULL",
-        _ins("NEW.courier_id", "order.fare", "وافق العميل على الأجرة — ابدأ التوصيل", body="'طلب رقم ' || NEW.id", link="courier", ref_type="order", ref_id="NEW.id"))
+        _ins("NEW.courier_id", "order.fare", "وافق العميل على الأجرة — ابدأ التوصيل", body="'طلب رقم ' || NEW.id", link="courier", ref_type="courier_order", ref_id="NEW.id"))
     T["order_unassigned"] = ("AFTER UPDATE OF courier_id ON delivery_orders", "WHEN OLD.courier_id IS NOT NULL AND (NEW.courier_id IS NULL OR NEW.courier_id != OLD.courier_id) AND NEW.status NOT IN ('completed','cancelled','disputed')",
-        _ins("OLD.courier_id", "order.released", "لم يعد الطلب مسندًا إليك", body="'طلب رقم ' || OLD.id", link="courier", ref_type="order", ref_id="OLD.id"))
+        _ins("OLD.courier_id", "order.released", "لم يعد الطلب مسندًا إليك", body="'طلب رقم ' || OLD.id", link="courier", ref_type="courier_order", ref_id="OLD.id"))
     # --- رد صيدلية على استفسار دواء / روشتة (للعميل) ---
     # phase-59: ردود الروشتات خرجت من هنا عمدًا. الـtrigger العام كان يُشعر العميل بـ«صيدلية تطلب تأكيدًا منك» لحظة وصول أي رد جزئي
     # (حتى والبحث شغال والرد مخفي)، فيسرّب الرد المؤجَّل. إشعار «وصلك رد على روشتتك» يُرسَل من rx.py بشروطه (الكامل فورًا، والجزئي عند نهاية البحث).
@@ -89,13 +93,14 @@ def _triggers():
     T["listing_review"] = ("AFTER UPDATE OF status ON listings", "WHEN OLD.status IS NOT NEW.status AND NEW.status IN ('approved','rejected')",
         _ins("NEW.user_id", "listing.review", "CASE NEW.status WHEN 'approved' THEN 'تم نشر إعلانك' ELSE 'تم رفض إعلانك' END", body="COALESCE(NEW.reject_reason, NEW.title)", link="souq", ref_type="listing", ref_id="NEW.id"))
     # --- إشعارات للإدارة والموظفين: كل حساب role admin/staff يستلم نسخة (الرابط admin:<قسم> يفتح القسم في لوحة الإدارة) ---
-    def adm(kind, title, body, section, ref_type, ref_id):
-        return _ins("(users.id)", kind, title, body=body, link="admin:" + section, ref_type=ref_type, ref_id=ref_id, frm="FROM users", where="WHERE users.role IN ('admin','staff')")
+    def adm(kind, title, body, section, ref_type, ref_id, staff=True):
+        # staff=False: أقسام الأدمن فقط (المندوبون، الشحن) — الموظف ما يشوفهاش ولا يفتحها (السيرفر 403)، فمفيش إشعار ليه
+        return _ins("(users.id)", kind, title, body=body, link="admin:" + section, ref_type=ref_type, ref_id=ref_id, frm="FROM users", where="WHERE users.role IN ('admin','staff')" if staff else "WHERE users.role='admin'")
     for tbl, section, title, body in (("couriers", "couriers", "طلب انضمام مندوب جديد", "COALESCE((SELECT name FROM users WHERE id=NEW.user_id),'')"),
                                       ("providers", "providers", "طلب انضمام صيدلية جديد", "COALESCE(NEW.name_ar,'')")):
-        T["adm_%s_ins" % tbl] = ("AFTER INSERT ON %s" % tbl, "WHEN NEW.status='pending'", adm("admin." + tbl, title, body, section, tbl, "NEW.user_id"))
-        T["adm_%s_upd" % tbl] = ("AFTER UPDATE OF status ON %s" % tbl, "WHEN NEW.status='pending' AND OLD.status IS NOT 'pending'", adm("admin." + tbl, title + " (إعادة تقديم)", body, section, tbl, "NEW.user_id"))
-    T["adm_topup_ins"] = ("AFTER INSERT ON topup_requests", "WHEN NEW.status='pending'", adm("admin.topup", "طلب شحن رصيد جديد", "'مبلغ ' || NEW.amount || ' ج'", "topups", "topup", "NEW.id"))
+        T["adm_%s_ins" % tbl] = ("AFTER INSERT ON %s" % tbl, "WHEN NEW.status='pending'", adm("admin." + tbl, title, body, section, tbl, "NEW.user_id", staff=(tbl != "couriers")))
+        T["adm_%s_upd" % tbl] = ("AFTER UPDATE OF status ON %s" % tbl, "WHEN NEW.status='pending' AND OLD.status IS NOT 'pending'", adm("admin." + tbl, title + " (إعادة تقديم)", body, section, tbl, "NEW.user_id", staff=(tbl != "couriers")))
+    T["adm_topup_ins"] = ("AFTER INSERT ON topup_requests", "WHEN NEW.status='pending'", adm("admin.topup", "طلب شحن رصيد جديد", "'مبلغ ' || NEW.amount || ' ج'", "topups", "topup", "NEW.id", staff=False))
     T["adm_listing_ins"] = ("AFTER INSERT ON listings", "WHEN NEW.status='pending'", adm("admin.listing", "إعلان جديد بانتظار المراجعة", "NEW.title", "listings", "listing", "NEW.id"))
     # --- الخطوة 7: اعتراض العميل على طلب توصيل -> الإدارة، وصيدلية الطلب الطبي (إن وُجدت) ---
     T["adm_order_disputed"] = ("AFTER UPDATE OF status ON delivery_orders", "WHEN NEW.status='disputed' AND OLD.status IS NOT 'disputed'",
@@ -185,8 +190,26 @@ def handle(h, c, u, method, path, q):
         h.send(200, {"unread": r["unread"] or 0, "latest_id": r["latest"]}); return True
     if method == "GET" and path == "/api/notifications":
         _prune(c, uid); c.commit()
-        after = _int(q.get("after", [0])[0], 0, 0, 2 ** 62); lim = _int(q.get("limit", [30])[0], 30, 1, 100)
-        rows = [dict(r) for r in c.execute("SELECT id,kind,title,body,link,ref_type,ref_id,created_at,read_at FROM notifications WHERE user_id=? AND id>? ORDER BY id DESC LIMIT ?", (uid, after, lim))]
+        after = _int(q.get("after", [0])[0], 0, 0, 2 ** 62)      # استطلاع الجديد: id>after
+        before = _int(q.get("before", [0])[0], 0, 0, 2 ** 62)    # التقليب للقديم: id<before (0 = بلا مؤشر)
+        lim = _int(q.get("limit", [30])[0], 30, 1, 100)
+        sql = "SELECT id,kind,title,body,link,ref_type,ref_id,created_at,read_at FROM notifications WHERE user_id=? AND id>?"
+        args = [uid, after]
+        if before: sql += " AND id<?"; args.append(before)
+        sql += " ORDER BY id DESC LIMIT ?"; args.append(lim)
+        rows = [dict(r) for r in c.execute(sql, tuple(args))]
+        for r in rows: r["read"] = r["read_at"] is not None  # حالة القراءة جاهزة للتطبيق بلا تفسير read_at
+        _en = False
+        try:
+            if prefs is not None: _en = prefs.wants_en(h.headers) or str((prefs.get(c, uid) or {}).get("lang") or "") == "en"
+        except Exception: _en = False
+        if _en:  # TEXTS_EN: نصوص الإشعارات الثابتة من قاموس الواجهة؛ النص العربي الأصلي يفضل موجود في title_ar/body_ar
+            for r in rows:
+                for k in ("title", "body"):
+                    v = r.get(k)
+                    if isinstance(v, str) and v:
+                        t = prefs.tr(v, "en")
+                        if t != v: r[k + "_ar"] = v; r[k] = t
         r = c.execute("SELECT COALESCE(MAX(id),0) latest,SUM(read_at IS NULL) unread FROM notifications WHERE user_id=?", (uid,)).fetchone()
         h.send(200, {"items": rows, "unread": r["unread"] or 0, "latest_id": r["latest"]}); return True
     if method == "POST" and path == "/api/notifications/read":
@@ -195,6 +218,13 @@ def handle(h, c, u, method, path, q):
         else:
             ids = [i for i in (d.get("ids") or []) if isinstance(i, int) and not isinstance(i, bool)][:200]
             n = c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL AND id IN (%s)" % ",".join("?" * len(ids)), (now, uid, *ids)).rowcount if ids else 0
+        c.commit(); h.send(200, {"ok": True, "marked": n}); return True
+    m = re.fullmatch(r"/api/notifications/(\d+)/read", path)   # تعليم إشعار واحد (نفس شرط الملكية)
+    if method == "POST" and m:
+        n = c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND id=? AND read_at IS NULL", (int(time.time()), uid, int(m[1]))).rowcount
+        c.commit(); h.send(200, {"ok": True, "marked": n}); return True
+    if method == "POST" and path == "/api/notifications/read-all":  # اختصار صريح لنفس {all:true}
+        n = c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL", (int(time.time()), uid)).rowcount
         c.commit(); h.send(200, {"ok": True, "marked": n}); return True
     h.send(404, {"error": "غير موجود"}); return True
 

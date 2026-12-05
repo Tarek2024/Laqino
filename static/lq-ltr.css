@@ -1,0 +1,12 @@
+/* إصلاحات الاتجاه LTR للإنجليزية (ملف جديد) */
+html[dir=ltr] body.app header.bar .wm{flex:1 1 0;min-width:0}
+html[dir=ltr] body.app header.bar .wm b,html[dir=ltr] body.app header.bar .wm small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+html[dir=ltr] body.app header.bar .rg{flex:0 1 auto;min-width:0;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[dir=ltr] body.app header.bar .lg{flex:none}
+@media(max-width:700px){
+html[dir=ltr] body.app header.bar{flex-wrap:wrap;row-gap:6px}
+html[dir=ltr] body.app header.bar .wm{flex:1 1 0;min-width:0}
+html[dir=ltr] body.app header.bar .wm b{white-space:normal;overflow:visible;font-size:1.1rem;line-height:1.15}
+html[dir=ltr] body.app header.bar .wm small{display:none}
+html[dir=ltr] body.app header.bar .rg{order:10;flex:1 0 100%;max-width:none;margin-inline-start:0;min-height:36px!important;justify-content:flex-start;overflow:visible;white-space:nowrap}
+}

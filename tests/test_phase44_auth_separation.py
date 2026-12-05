@@ -39,7 +39,7 @@ try:
     check('home page serves login-only form', status == 200 and 'تسجيل الدخول' in home and 'id="ph"' in home and 'href="/register.html' in home)
     check('home auth form no longer includes registration name field', 'id="nm"' not in home and "auth('register')" not in home)
     app_source = page_text('index')
-    check('unauthenticated account tab opens login form directly', "if(!T)return hd+authBox();" in app_source)
+    check('unauthenticated account tab opens login form directly', "if(!T)return hd+authBox()" in app_source)
     check('delivery sign-in CTA opens the account tab', "محتاج حساب عشان تطلب وتتابع المندوب." in app_source and "<button onclick=\"go(3)\">روح للتسجيل</button>" in app_source)
     status, regpage = request('/register.html'); regpage += request('/js/register.js')[1]  # script extracted to static/js
     check('dedicated registration page serves required fields', status == 200 and 'id="name"' in regpage and 'id="phone"' in regpage and 'id="password2"' in regpage)

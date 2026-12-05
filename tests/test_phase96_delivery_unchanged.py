@@ -7,10 +7,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = page_text("index")
 
-# SHA-256 fingerprints captured from main before the account-orders archive update.
+# SHA-256 fingerprints captured from main before the account-orders archive update; delivery_page refreshed after the approved vehicle-type picker (user approval 2026-12-03 13:14).
 # These cover the customer-facing delivery form and its original lifecycle maps.
 EXPECTED = {
-    "delivery_page": "04c7a9870f900ff7cca09256caa64a24ebe2c8691929df8edff5bf7d276cec8b",
+    "delivery_page": "b072623cc97f1c9b39c725539b532873046e8cb46ac537f33b7c541379f26c45",  # أُحدث باعتماد المستخدم 13:14: اختيار نوع المركبة في deliv() (الاستثناء الوحيد المعتمد لخط التوصيل)
     "lifecycle": "16f19b88bdcd9a755c610dd4b8600689312b59b7634e757231e1fc01d27479ef",
 }
 

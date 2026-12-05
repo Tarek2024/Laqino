@@ -1,0 +1,108 @@
+// طلب الصيدلية: مفتاح واحد ثابت لكل محاولة — لو السيرفر سجّل الطلب وضاع الرد
+// (شبكة/timeout) والعميل دوس تاني، بيتبعت نفس الـrequest_key، مش طلب وأجرة
+// تانية. والمفتاح بيتغيّر بعد نجاح الطلب بس.
+//   flutter test test/pharmacy_order_retry_ui_test.dart
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/live.dart';
+import 'package:concept_a/screens/pharmacy_live.dart';
+
+class FakePharmacyApi extends api.LaqinoApi {
+  FakePharmacyApi() : super(base: 'http://127.0.0.1:9');
+  final keys = <String>[];
+  int failures = 2; // أول محاولتين الرد ضاع (السيرفر سجّل الطلب)
+
+  @override
+  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async => {
+        'id': id,
+        'name': 'صيدلية النور',
+        'items': [
+          {'id': 11, 'name': 'بنادول 500', 'price': 25},
+        ],
+      };
+
+  @override
+  Future<Map> orderFromPharmacy(int providerId,
+      {required List<Map<String, dynamic>> items,
+      required String dropoffText,
+      String? note,
+      String? requestKey,
+      int? regionId}) async {
+    keys.add(requestKey ?? '');
+    if (failures > 0) {
+      failures--;
+      throw Exception('network lost after the server accepted it');
+    }
+    return {'id': 77};
+  }
+}
+
+Widget host(Widget w) => MaterialApp(
+      key: UniqueKey(),
+      theme: ThemeData(fontFamily: 'Cairo'),
+      home: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: w)),
+    );
+
+Future<void> settle(WidgetTester t) async {
+  for (var i = 0; i < 10; i++) {
+    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 20)));
+    await t.pump(const Duration(milliseconds: 60));
+  }
+}
+
+Future<void> fonts(WidgetTester t) async {
+  final fl = FontLoader('Cairo')
+    ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
+  await fl.load();
+  t.view.physicalSize = const Size(430, 2400);
+  t.view.devicePixelRatio = 1.0;
+  addTearDown(t.view.reset);
+}
+
+/// محاولة طلب كاملة: زوّد الكمية، افتح شيت الطلب، اكتب العنوان، ابعت.
+Future<void> attempt(WidgetTester t) async {
+  await t.tap(find.byIcon(Icons.add_circle_outline).first);
+  await t.pump();
+  await t.tap(find.byKey(const Key('pharmacy_order_btn')));
+  await settle(t);
+  await t.enterText(find.byKey(const Key('pharmacy_dropoff')), 'شارع الهرم 15، الجيزة');
+  await t.pump();
+  await t.tap(find.byKey(const Key('pharmacy_order_send')));
+  await settle(t);
+}
+
+void main() {
+  testWidgets('إعادة المحاولة بعد رد ضايع بتبعت نفس المفتاح، والنجاح بيغيّره',
+      (t) async {
+    await fonts(t);
+    final f = FakePharmacyApi();
+    live.client = f;
+    live.active = true;
+
+    await t.pumpWidget(host(const LivePharmacyPage(pharmacyId: 3, name: 'صيدلية النور')));
+    await settle(t);
+
+    await attempt(t); // المحاولة 1: الرد ضاع
+    expect(f.keys.length, 1);
+    await attempt(t); // المحاولة 2: الرد ضاع برضه
+    expect(f.keys.length, 2);
+    expect(f.keys[1], f.keys[0],
+        reason: 'نفس المفتاح — وإلا السيرفر بيعمل طلب تاني وأجرة تانية');
+
+    await attempt(t); // المحاولة 3: نجحت
+    expect(f.keys.length, 3);
+    expect(f.keys[2], f.keys[0], reason: 'نفس المحاولة: نفس المفتاح');
+    expect(f.keys[2].isNotEmpty, isTrue);
+
+    await attempt(t); // محاولة جديدة بعد النجاح
+    expect(f.keys.length, 4);
+    expect(f.keys[3], isNot(f.keys[2]),
+        reason: 'بعد النجاح: مفتاح جديد لطلب جديد');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+}

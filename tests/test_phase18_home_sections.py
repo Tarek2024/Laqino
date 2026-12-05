@@ -27,8 +27,8 @@ def call(method,path,data=None,token=None):
 def check(c,m):
     if not c:raise AssertionError(m)
     print('PASS',m)
-st,initial=call('GET','/home-sections');check(st==200 and len(initial)==4 and {x['key'] for x in initial}=={'med','souq','svc','dlv'},'legacy settings migrate to four homepage sections; products remain inside medical')
-check([x['order'] for x in initial]==[1,2,3,4],'legacy order values are compacted after removing the products card')
+st,initial=call('GET','/home-sections');check(st==200 and len(initial)==3 and {x['key'] for x in initial}=={'med','souq','dlv'},'legacy settings migrate to three homepage sections (svc removed); products remain inside medical')
+check([x['order'] for x in initial]==[1,2,3],'legacy order values are compacted after removing the products and svc cards')
 st,login=call('POST','/login',{'phone':'01000000000','password':'AdminPass123'});check(st==200,'admin login on temporary database')
 tok=login['token']; changed=[]
 for x in initial: changed.append({**x,'name':x['name']+' معدّل' if x['key']=='med' else x['name'],'visible':False if x['key']=='souq' else x['visible'],'order':6-x['order']})

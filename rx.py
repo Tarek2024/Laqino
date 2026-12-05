@@ -79,10 +79,13 @@ def install(c):
     c.commit()
 
 
-def _push_notification(user_id, kind):
-    """Generic push only; the push payload never includes prescription IDs, names, prices, or customer details."""
+def _push_notification(user_id, kind, rx_id=None):
+    """Push only the notification kind + the prescription NUMBER (قرار المالك: التطبيق يفتح الروشتة نفسها من الإشعار).
+    لا أسماء أدوية ولا أسعار ولا بيانات عميل — الرقم وحده. الـhook القديم بمَعاملين يفضل شغّال (توافق خلفي)."""
     if not str(kind or '').startswith('rx.') or not callable(push_hook): return
-    try: push_hook(int(user_id), str(kind))
+    try:
+        try: push_hook(int(user_id), str(kind), int(rx_id))  # الشكل الجديد: (user, kind, prescription_id)
+        except TypeError: push_hook(int(user_id), str(kind))  # hook قديم بمَعاملين
     except Exception as e:
         import sys; sys.stderr.write("rx push hook failed: %r\n" % (e,))
 
@@ -91,7 +94,7 @@ def _notify(c, user_id, kind, title, body, link, rx_id):
     """أي خطأ هنا لا يُفشل العملية الأصلية."""
     try:
         cur = c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?,?,?)", (user_id, kind, title, body, link, "prescription", rx_id, int(time.time())))
-        if cur.rowcount: _push_notification(user_id, kind)
+        if cur.rowcount: _push_notification(user_id, kind, rx_id)
     except Exception as e:
         import sys; sys.stderr.write("rx notify failed: %r\n" % (e,))
 
@@ -184,7 +187,7 @@ def stage_of(c, rx_id, status):
 def tracking(c, rx_id):
     """لكل صيدلية خوّلتها الإدارة: استلمت (دائمًا) ← اطّلعت (seen_at) ← ردّت (status/review). بلا هواتف."""
     out = []
-    for r in c.execute("SELECT a.provider_id,p.name_ar pharmacy,s.seen_at,x.status resp_status,x.price,x.review,x.review_reason,x.updated_at FROM prescription_access a JOIN providers p ON p.user_id=a.provider_id "
+    for r in c.execute("SELECT a.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,s.seen_at,x.status resp_status,x.price,x.review,x.review_reason,x.updated_at FROM prescription_access a JOIN providers p ON p.user_id=a.provider_id "
                        "LEFT JOIN rx_seen s ON s.prescription_id=a.prescription_id AND s.provider_id=a.provider_id LEFT JOIN prescription_responses x ON x.prescription_id=a.prescription_id AND x.provider_id=a.provider_id "
                        "WHERE a.prescription_id=? ORDER BY p.name_ar", (rx_id,)):
         out.append(dict(r))
@@ -361,6 +364,37 @@ def _region_pharmacies(c, region_id, limit=None):
     return [r[0] for r in c.execute(sql, args)]
 
 
+def _distribution_regions(c):
+    """المراكز المسموح بالتوزيع فيها (settings.rx_distribution_regions، JSON list). فاضي/غير موجود = كل المناطق."""
+    r = c.execute("SELECT value FROM settings WHERE key='rx_distribution_regions'").fetchone()
+    try: v = json.loads(r[0]) if r else []
+    except (ValueError, TypeError): v = []
+    return {int(x) for x in v if isinstance(x, int) and not isinstance(x, bool)} if isinstance(v, list) else set()
+
+
+def _note_region_blocked(c, region_id, allowed):
+    """توزيع متوقف في منطقة: مناطق التوزيع المفعّلة (rx_distribution_regions) لا تشملها ولا أي سلف/فرع ليها.
+    صف audit_log + سطر لوج، مرة واحدة لكل منطقة كل 6 ساعات. بيتكتب على اتصال المستدعي نفسه (نفس معاملته،
+    بلا كاتب تاني ولا انتظار قفل)، وما بيغيّرش أي سلوك توزيع، وأي خطأ في التسجيل بيتجاهَل."""
+    try:
+        if not region_id: return
+        region_id = int(region_id)
+        now = int(time.time())
+        last = c.execute("SELECT MAX(at) FROM audit_log WHERE action='rx.distribution_region_blocked' AND target=?", (str(region_id),)).fetchone()[0]
+        if last and now - int(last) < 6 * 3600: return  # نفس النافذة للّوج وللصف: مفيش سطر لكل محاولة
+        r = c.execute("SELECT name_ar FROM regions WHERE id=?", (region_id,)).fetchone()
+        name = r[0] if r else None
+        own = not c.in_transaction  # لو المستدعي فاتح معاملة، الصف بيتنفذ جواها وبيتسجل معاها
+        c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(NULL,'rx.distribution_region_blocked',?,?,?)",
+                  (str(region_id), json.dumps({"region_id": region_id, "region_name": name, "allowed_regions": sorted(allowed),
+                                                "reason": "region_not_in_distribution_regions"}, ensure_ascii=False), now))
+        if own: c.commit()
+        print("[RX-DISTRIBUTION] توزيع متوقف في المنطقة %s (%s): مناطق التوزيع المفعّلة %s لا تشملها ولا أي سلف/فرع ليها"
+              % (region_id, name, sorted(allowed)), flush=True)
+    except Exception:
+        pass
+
+
 def _claim_candidates(c, rx_id):
     row = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND status!='closed' AND (file_id IS NOT NULL OR (kind='item' AND EXISTS (SELECT 1 FROM rx_prescription_items i WHERE i.prescription_id=prescriptions.id)))", (rx_id,)).fetchone()
     if not row: return []
@@ -368,6 +402,10 @@ def _claim_candidates(c, rx_id):
         # الوضع التلقائي: كل الصيدليات المعتمدة والمشاركة في منطقة العميل (وما يتداخل معها) بلا سقف عددي.
         rel = gsearch._related(c, row['region_id'])
         if not rel: return []
+        allowed = _distribution_regions(c)  # المراكز المسموح بالتوزيع فيها (settings.rx_distribution_regions): تُقارن بعلاقة منطقة الروشتة (سلف/فرع)
+        if allowed and not (allowed & set(rel)):
+            _note_region_blocked(c, row['region_id'], allowed)  # أثر واضح للأدمن بدل الصمت (بلا تغيير سلوك)
+            return []
         return [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel)), tuple(rel))]
     # مفتاح التحويل التلقائي العام يوجّه الروشتات الجديدة لصيدليات المنطقة المشاركة،
     # بصرف النظر عن وضع التوجيه اليدوي القديم. كل طلب يظل محجوزًا لصيدلية واحدة فقط.
@@ -387,7 +425,10 @@ def _claim_candidates(c, rx_id):
     reg = c.execute("SELECT value FROM settings WHERE key='rx_distribution_regions'").fetchone()
     try: selected = [int(x) for x in json.loads(reg[0])] if reg else []
     except Exception: selected = []
-    if not selected or not any(row['region_id'] in gsearch._related(c, x) for x in selected): return []
+    if not selected: return []
+    if not any(row['region_id'] in gsearch._related(c, x) for x in selected):
+        _note_region_blocked(c, row['region_id'], selected)  # نفس الأثر في مسار التوجيه اليدوي القديم (بلا تغيير سلوك)
+        return []
     rel = gsearch._related(c, row['region_id'])
     if not rel: return []
     # لا نختصر البحث لأول 8 صيدليات؛ نمرّ على كل الصيدليات المشاركة المؤهلة بالتتابع.
@@ -491,8 +532,9 @@ def _offer_all(c, rx_id, now, requested_items=None):
         try: c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(NULL,'rx.offer',?,?,?)", (str(rx_id), json.dumps({'provider_ids': fresh, 'requested_items_only': requested_items is not None}), now))
         except Exception: pass
         for pid in fresh:
-            # phase-59 (بند 3): إشعار واحد للصيدلية لكل روشتة؛ إعادة العرض في جولة تانية ما بتكررش الإشعار
-            if c.execute("SELECT 1 FROM notifications WHERE user_id=? AND ref_type='prescription' AND ref_id=? AND kind IN ('provider.prescription','rx.offer')", (pid, rx_id)).fetchone(): continue
+            # phase-59 (بند 3): إشعار واحد للصيدلية في الجولة الواحدة؛ إعادة العرض في جولة جديدة لازم تنبّهها تاني —
+            # المقارنة القديمة على (المستخدم، الروشتة) بلا وقت كانت بتكتم العرض الجديد نهائيًا (لا إشعار ولا push).
+            if c.execute("SELECT 1 FROM notifications WHERE user_id=? AND ref_type='prescription' AND ref_id=? AND kind IN ('provider.prescription','rx.offer') AND created_at>=?", (pid, rx_id, now - 5)).fetchone(): continue
             _notify(c, pid, "rx.offer", "طلب روشتة جديد في منطقتك", "أول صيدلية تقبل الطلب تحصل على حجز مؤقت — روشتة #%d" % rx_id, "pharmacy", rx_id)
     return True
 
@@ -592,7 +634,10 @@ def _end_notice(c, rid, now, deadline=False, fallback=None):
     if best_partial(c, rid):
         return _claim_terminal_notification(c, rid, 'rx.search_ended', 'انتهى البحث وظهر أفضل عرض جزئي', 'لم تتوفر الروشتة كاملة. راجع أفضل عرض جزئي متاح واختر قبوله أو متابعة البحث عن الأصناف الناقصة.', now)
     if fallback: return _claim_terminal_notification(c, rid, *fallback, now)
-    if deadline: return _claim_terminal_notification(c, rid, 'rx.claim_timeout', 'انتهت مهلة البحث عن طلبك', 'انتهت مهلة البحث عن الأصناف المتبقية. راجع الردود المتاحة في طلبك.', now)
+    if deadline:
+        any_reply = c.execute("SELECT 1 FROM prescription_responses WHERE prescription_id=? LIMIT 1", (rid,)).fetchone()  # عيب يوسف 4:27: «راجع الردود» كذب لما مفيش أي رد — نص مختلف لما مفيش ردود
+        body = 'انتهت مهلة البحث عن الأصناف المتبقية. راجع الردود المتاحة في طلبك.' if any_reply else 'انتهت مهلة البحث. مفيش صيدلية ردت على روشتتك. تقدر تبحث تاني أو تدوّر على الدوا بالاسم.'
+        return _claim_terminal_notification(c, rid, 'rx.claim_timeout', 'انتهت مهلة البحث عن طلبك', body, now)
     return _claim_terminal_notification(c, rid, 'rx.no_pharmacy', 'تعذّر استكمال الأصناف', 'لم يتبقَّ صيدليات مشاركة مؤهلة للبحث عن الأصناف غير المتوفرة. الردود السابقة محفوظة ويمكنك مراجعتها.', now)
 
 
@@ -758,7 +803,7 @@ def auto_forward(c, rx_id):
 def quotes_for(c, rx_id, approved_only=True):
     """تسعيرات الروشتة المعتمدة من الإدارة فقط (ما لم يُطلب غير ذلك) مرتبة: كاملة متوفرة (الأرخص أولًا) ← جزئية ← غير متوفر/يحتاج تأكيد. بلا هواتف."""
     fresh_cut = time.time() - _setting(c, "stock_fresh_hours", STOCK_FRESH_HOURS_DEFAULT) * 3600
-    rows = c.execute("SELECT x.provider_id,p.name_ar pharmacy,p.address,g.name_ar region_name,x.status,x.price,x.note,x.updated_at,"
+    rows = c.execute("SELECT x.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name,x.status,x.price,x.note,x.updated_at,"
                      "(SELECT d.order_id FROM medical_delivery_links d JOIN delivery_orders o ON o.id=d.order_id WHERE d.source_type='prescription' AND d.source_id=x.prescription_id AND d.provider_id=x.provider_id AND o.status!='cancelled' ORDER BY d.order_id DESC LIMIT 1) delivery_order_id "
                      "FROM prescription_responses x JOIN providers p ON p.user_id=x.provider_id JOIN regions g ON g.id=p.region_id WHERE x.prescription_id=? AND p.status='approved'" + (" AND x.review='approved'" if approved_only else ""), (rx_id,)).fetchall()
     items = {}
@@ -813,7 +858,51 @@ def customer_stage(c, rx_id, status, now=None):
     """phase-59: المرحلة اللي العميل يشوفها. «وصلت ردود» ما تظهرش إلا لو في رد ظاهر له فعلًا؛ الرد الجزئي المخفي أثناء البحث يفضل «عند الصيدليات»."""
     st = stage_of(c, rx_id, status)
     if st == "quoted" and not customer_quotes(c, rx_id, now): return "at_pharmacies"
+    if st in ("at_pharmacies", "review") and _claim_mode_for_request(c, rx_id) and search_state(c, rx_id, now) == "ended_none": return "search_ended"  # قراره 15:44: قايمة العميل بطلت «عند الصيدليات» بعد انتهاء البحث بلا رد — مفتاح جديد ترجمته في index.js
     return st
+
+
+def partial_delivery_enabled(c):
+    """مفتاح توصيل العرض الجزئي وردود بحوث النواقص (قراره 15:44): مطفي افتراضيًا، ويتفتح على نسخة الاختبار من /admin/settings."""
+    return _setting(c, "rx_partial_delivery", 0) == 1
+
+
+def partial_delivery_ok(c, rx_id, provider_id, now=None):
+    """استثناء بوابة «الصيدلية لم تعد مخوّلة»: الصيدلية مقبول عرضها الجزئي (rx_partial_accepts)، أو هي صاحبة أفضل عرض جزئي بعد نهاية البحث. لا شيء أوسع من كده."""
+    if not partial_delivery_enabled(c): return False
+    if c.execute("SELECT 1 FROM rx_partial_accepts WHERE prescription_id=? AND provider_id=?", (rx_id, int(provider_id))).fetchone(): return True
+    if search_state(c, rx_id, now) in ("ended_partial", "partial_accepted"):
+        bp = best_partial(c, rx_id)
+        return bool(bp) and int(bp["provider_id"]) == int(provider_id)
+    return False
+
+
+RESEARCH_MAX = 3            # ناديا 4:08: سقف 3 جولات إعادة لكل روشتة — كل جولة بتعيد إشعار الصيدليات
+RESEARCH_COOLDOWN = 600     # وكولداون 10 دقايق بين جولة وجولة
+
+def research_state(c, rx_id):
+    """عدّاد جولات «ابحث تاني» وآخر ضغطة — يُحسب من صفوف rx.research في سجل التدقيق (فحص كريم)، لا عمود منفصل ولا ذاكرة."""
+    r = c.execute("SELECT COUNT(*) n, COALESCE(MAX(at),0) last FROM audit_log WHERE action='rx.research' AND target=?", (str(int(rx_id)),)).fetchone()
+    return (int(r["n"]), int(r["last"]))
+
+def research_left(c, rx_id):
+    return max(0, RESEARCH_MAX - research_state(c, rx_id)[0])
+
+
+def reply_in_live_cart(c, rx_id, provider_id):
+    """حارس فلوس (طلب المدير 3:54): رد داخل طلب سلة حي (cart_rx_stops في cart_orders مش منتهٍ ولا ملغي، والوقفة غير مرفوضة) يمنع طلب توصيل منفصل لنفس الرد — وإلا العميل يدفع لمندوبين عن نفس الرد. جداول السلة مش على main، فالفحص بيتخطى بهدوء لحد ما موديول cart_rx يهبط. بيغطي الرد على الأصل وعلى بحث النواقص الفرعي (parent_prescription_id)."""
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cart_rx_stops'").fetchone(): return False
+    return bool(c.execute("SELECT 1 FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.provider_id=? AND (s.prescription_id=? OR s.parent_prescription_id=?) AND s.stop_status!='rejected' AND o.status NOT IN ('completed','cancelled') LIMIT 1", (int(provider_id), int(rx_id), int(rx_id))).fetchone())
+
+
+def child_reply_source(c, parent_id, provider_id):
+    """رد معتمد وظاهر للعميل من نفس الصيدلية على بحث نواقص فرعي مربوط بالأب؛ يرجّع id الفرع وإلا None. يشتغل فقط والمفتاح مفتوح."""
+    if not partial_delivery_enabled(c): return None
+    for r in c.execute("SELECT l.child_prescription_id FROM rx_search_links l JOIN prescription_responses x ON x.prescription_id=l.child_prescription_id AND x.provider_id=? AND x.review='approved' WHERE l.parent_prescription_id=? ORDER BY l.created_at DESC", (int(provider_id), parent_id)):
+        cid = int(r[0])
+        vq = next((x for x in customer_quotes(c, cid) if int(x["provider_id"]) == int(provider_id)), None)
+        if vq and (vq["complete"] or vq["partial"]): return cid
+    return None
 
 
 def customer_aggregate(c, rx_id, now=None):
@@ -829,7 +918,7 @@ MONITOR_PAGE = 50
 def monitor_row(c, rx_id, now=None):
     """شاشة المتابعة (قراءة فقط): كل صيدلية ارتبطت بالروشتة وحالتها، وحالة البحث والنواقص. دوال قراءة فقط بلا أي كتابة ولا تجديد حجوزات."""
     now = int(now or time.time())
-    p = c.execute("SELECT p.id,p.status,p.kind,p.created_at,p.note,p.file_id,g.name_ar region_name,us.name customer FROM prescriptions p JOIN regions g ON g.id=p.region_id JOIN users us ON us.id=p.customer_id WHERE p.id=?", (rx_id,)).fetchone()
+    p = c.execute("SELECT p.id,p.status,p.kind,p.created_at,p.note,p.file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name,us.name customer FROM prescriptions p JOIN regions g ON g.id=p.region_id JOIN users us ON us.id=p.customer_id WHERE p.id=?", (rx_id,)).fetchone()
     if not p: return None
     d = dict(p); d["images"] = images_of(c, rx_id); d["stage"] = stage_of(c, rx_id, p["status"])
     ph = {}
@@ -919,17 +1008,29 @@ def handle(h, c, u, method, path, q):
         rx = c.execute("SELECT p.id,p.status,p.created_at,p.file_id FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id WHERE a.prescription_id=? AND a.provider_id=?", (rid, u["id"])).fetchone()
         if _claim_mode_for_request(c, rid):
             claim = c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND provider_id=? AND status='active' AND expires_at>?", (rid, u["id"], now)).fetchone()
-            if not claim: return err(404, "انتهت مهلة حجز الطلب أو لم يعد مخصصًا لصيدليتك")
+            if not claim:
+                # وضع الحجز: الصيدلية اللي عندها access بس من غير حجز نشط تاخد عقد واضح بدل 404 مبهم
+                if rx and rx["status"] != "closed":
+                    h.send(409, {"code": "CLAIM_REQUIRED", "error": "احجز الروشتة الأول (استلام) وبعدها سعّرها"}); return True
+                return err(404, "انتهت مهلة حجز الطلب أو لم يعد مخصصًا لصيدليتك")
         if not rx or rx["status"] == "closed" or (rx["file_id"] is None and not c.execute("SELECT 1 FROM rx_prescription_items WHERE prescription_id=? LIMIT 1", (rid,)).fetchone()): return err(404, "غير موجود")
         if method == "GET":
             its = [dict(i) for i in c.execute("SELECT i.name,i.qty,i.unit_price,i.available,COALESCE(s.item_status,CASE WHEN i.available=1 THEN 'available' ELSE 'unavailable' END) item_status FROM rx_quote_items i LEFT JOIN rx_quote_item_status s USING(prescription_id,provider_id,line_no) WHERE i.prescription_id=? AND i.provider_id=? ORDER BY i.line_no", (rid, u["id"]))]
             r = c.execute("SELECT status,price,note,updated_at,review,review_reason FROM prescription_responses WHERE prescription_id=? AND provider_id=?", (rid, u["id"])).fetchone()
             scope = requested_items(c, rid, u["id"])
             c.execute("INSERT OR IGNORE INTO rx_seen VALUES(?,?,?)", (rid, u["id"], now)); c.commit()
-            h.send(200, {"items": its, "requested_items": scope, "response": dict(r) if r else None, "images": images_of(c, rid)}); return True
+            _resp = dict(r) if r else None
+            _complete = bool(_resp and _resp.get("status") == "available")
+            h.send(200, {"items": its, "requested_items": scope, "response": _resp, "images": images_of(c, rid),
+                         "complete": _complete, "missing_items": [i["name"] for i in its if i.get("item_status") != "available"],
+                         "can_search_missing": bool(_resp) and not _complete,
+                         "scope_label": "رد على الأصناف الناقصة فقط" if scope else "رد على الروشتة"}); return True
         if method == "POST":
             if rx["created_at"] < now - _setting(c, "rx_expire_days", EXPIRE_DAYS_DEFAULT) * 86400: return err(409, "انتهت صلاحية هذه الروشتة")
             d = h.body()
+            # الأصناف اللي الصيدلية قالت إنها مش متاحة (قبل ما وضع البحث التلقائي يشيلها من القايمة) — دي أساس «الناقص».
+            _declared_missing = [str(x.get("name") or "").strip() for x in (d.get("items") or []) if isinstance(x, dict)
+                                 and str(x.get("item_status", "")).strip().lower() in ("unavailable", "needs_confirmation") and str(x.get("name") or "").strip()]
             claim_mode = _claim_mode_for_request(c, rid)
             # المرحلة 56: اختيار الصيدلية الصريح — "full" (الروشتة كاملة ← إرسال) أو "partial" (تم إرسال المتاح وسيتم توفير الناقص).
             # الاسم القديم confirm_all=true يُعامَل كـ "full" للتوافق مع الواجهات القديمة (الوضع القديم: حالة لكل بند).
@@ -982,7 +1083,21 @@ def handle(h, c, u, method, path, q):
                 if claim_mode: advance_claim_after_review(c, rid, u["id"], st, now, decision="approved")
                 cust = c.execute("SELECT customer_id FROM prescriptions WHERE id=?", (rid,)).fetchone()
                 if cust and (not claim_mode or st == "available"): _notify(c, cust["customer_id"], "rx.quote", "وصلك رد على روشتتك", "روشتة #%d — راجع الردود" % rid, "medical", rid)
-            c.commit(); h.send(200, {"ok": True, "status": st, "total": total, "review": review, "send_mode": send_mode or None}); return True
+            # بند 1: الرد لازم يقول صريح إنه كامل ولا ناقص، ومين الأصناف الناقصة — التطبيق بيبني عليه قرار
+            # «إرسال الأصناف الناقصة لصيدلية تانية»، فممنوع يفضل مجرد status='available' بلا flag.
+            complete = (st == "available")
+            missing_items = list(_declared_missing) + [i["name"] for i in items if i.get("item_status") != "available" or not i.get("available")]
+            if complete: missing_items = []  # الرد الكامل = كل حاجة متوفرة، مهما كانت الحالة القديمة
+            if not complete:  # في وضع البحث التلقائي الصيدلية بتكتب المتاح بس، فالناقص = المطلوب منها ناقص اللي كتبته
+                _exp = scope or (_expected_items(c, rid) or [])
+                _have = {_norm_item(i["name"]) for i in items if i["available"]}
+                for _x in _exp:
+                    if _norm_item(_x["name"]) not in _have and _x["name"] not in missing_items: missing_items.append(_x["name"])
+            c.commit(); h.send(200, {"ok": True, "status": st, "total": total, "review": review, "send_mode": send_mode or None,
+                                     "complete": complete, "partial": (not complete) and any(i["available"] for i in items),
+                                     "missing_items": missing_items, "items_count": len(items),
+                                     "can_search_missing": (not complete),  # الرد الكامل = مفيش أصناف ناقصة → مفيش خيار «ابعت الناقص لصيدلية تانية»
+                                     "scope_label": "رد على الأصناف الناقصة فقط" if scope else "رد على الروشتة"}); return True
         return err(404, "غير موجود")
 
     # ---------- عميل: بحث فرعي مستقل عن الأصناف الناقصة ----------
@@ -1055,7 +1170,8 @@ def handle(h, c, u, method, path, q):
             c.execute("INSERT INTO rx_partial_accepts VALUES(?,?,?)", (rid, pid_, now))
             c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "rx.partial_accepted", str(rid), json.dumps({"provider_id": pid_}), now))
         c.commit()
-        h.send(200, {"ok": True, "search_state": "partial_accepted", "message": "تم تسجيل قبول العرض الجزئي. هذا لا يعني شراء الأدوية تلقائيًا؛ يمكنك متابعة البحث عن الأصناف الناقصة أو طلب التوصيل لاحقًا."}); return True
+        msg = "تم تسجيل قبول العرض الجزئي. هذا لا يعني شراء الأدوية تلقائيًا؛ اضغط «ابحث عن صنف ناقص» لمتابعة البحث عن الأصناف الناقصة" + ("، أو اطلب التوصيل لاحقًا." if partial_delivery_enabled(c) else ".")  # قراره 15:44: نص الرسالة يسمّي الزرار بنفس اسمه في index.js (rxMissingBtn)؛ مراجعة كريم: الوعد بالتوصيل ميظهرش والمفتاح مطفي
+        h.send(200, {"ok": True, "search_state": "partial_accepted", "message": msg}); return True
 
     m_children = re.fullmatch(r"/api/medical/prescriptions/(\d+)/children", path)
     if m_children and method == "GET":
@@ -1066,7 +1182,7 @@ def handle(h, c, u, method, path, q):
         h.send(200, [dict(r) for r in rows]); return True
 
     # ---------- عميل ----------
-    m = re.fullmatch(r"/api/medical/prescriptions/(\d+)/(quotes|close|remaining)", path)
+    m = re.fullmatch(r"/api/medical/prescriptions/(\d+)/(quotes|close|remaining|research)", path)
     if m:
         if not u: return err(401, "سجّل الدخول أولًا")
         rid = int(m[1])
@@ -1080,8 +1196,14 @@ def handle(h, c, u, method, path, q):
             elapsed = max(0, now - int(rx['created_at']))
             timed_out = elapsed >= total_minutes * 60
             quotes = customer_quotes(c, rid, now)
+            if partial_delivery_enabled(c):  # قراره 15:44: ردود بحوث النواقص الفرعية تظهر ضمن عروض الأب — العرض فقط، customer_quotes/quotes_for لا تتغير؛ كل رد حامل delivery_source_id = id الفرع
+                for _ch in c.execute("SELECT child_prescription_id FROM rx_search_links WHERE parent_prescription_id=? ORDER BY created_at", (rid,)):
+                    for _q in customer_quotes(c, int(_ch[0]), now):
+                        _q["delivery_source_id"] = int(_ch[0]); quotes.append(_q)
             bp = best_partial(c, rid); sstate = search_state(c, rid, now)
-            h.send(200, {"id": rid, "status": rx["status"], "stage": customer_stage(c, rid, rx["status"], now), "images": images_of(c, rid), "quotes": quotes, "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": (lambda z: z[0] if z else None)(c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rid,)).fetchone()), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
+            h.send(200, {"id": rid, "status": rx["status"], "stage": customer_stage(c, rid, rx["status"], now), "images": images_of(c, rid), "quotes": quotes,
+                 "has_reply": bool(quotes) or bool(pend), "awaiting_reply": (not quotes) and not pend and not timed_out,  # بند 4: العميل يعرف إن الرد وصل بدل «بنستنى الرد»
+                "partial_delivery_enabled": partial_delivery_enabled(c), "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": (lambda z: z[0] if z else None)(c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rid,)).fetchone()), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
         if m[2] == "remaining" and method == "POST":
             if rx['status'] == 'closed': return err(409, 'الطلب مغلق بالفعل')
             if not _claim_mode_for_request(c, rid): return err(409, 'ميزة البحث عن باقي الأصناف غير مفعّلة بعد')
@@ -1098,6 +1220,26 @@ def handle(h, c, u, method, path, q):
             nxt = _claim_next(c, rid, now, requested_items=remaining)
             c.commit()
             h.send(200 if nxt else 409, {"ok": bool(nxt), "provider_assigned": bool(nxt), "message": 'تم إرسال الطلب لصيدلية أخرى للبحث عن باقي الأصناف' if nxt else 'لم تعد هناك صيدليات مؤهلة لم تجرب هذا الطلب'}); return True
+        if m[2] == "research" and method == "POST":
+            # مراجعة كريم: «انتهى البحث» كانت طريقًا مسدودًا — جولة بحث جديدة لنفس الروشتة (الصورة لا يمكن إعادة رفعها كروشتة جديدة).
+            # فحص كريم: الفحوص والحذف والتصفير داخل BEGIN IMMEDIATE — ضغطتان متزامنتان لا تعدّيان معًا ولا تمسح الثانية حجز الأولى
+            if not c.in_transaction: c.execute('BEGIN IMMEDIATE')
+            if rx['status'] == 'closed': c.rollback(); return err(409, 'الطلب مغلق بالفعل')
+            if not _claim_mode_for_request(c, rid): c.rollback(); return err(409, 'البحث التلقائي غير مفعّل')
+            if search_state(c, rid, now) != 'ended_none': c.rollback(); return err(409, 'إعادة البحث متاحة فقط بعد انتهاء البحث بلا ردود')
+            cnt, last = research_state(c, rid)
+            if cnt >= RESEARCH_MAX: c.rollback(); return err(409, 'خلصت المحاولات على الروشتة دي. تقدر تدوّر على الدوا بالاسم.')
+            if last and now - last < RESEARCH_COOLDOWN: c.rollback(); return err(429, 'استنى شوية قبل ما تبدأ بحث جديد')
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,'rx.research',?,?,?)", (u['id'], str(rid), None, now))  # الصف نفسه هو عدّاد الجولة وموعدها
+            c.execute("DELETE FROM rx_claim_attempts WHERE prescription_id=?", (rid,))
+            c.execute("DELETE FROM rx_claims WHERE prescription_id=?", (rid,))
+            c.execute("DELETE FROM rx_offers WHERE prescription_id=?", (rid,))
+            c.execute("DELETE FROM prescription_access WHERE prescription_id=? AND provider_id NOT IN (" + _keep_delivery_access_sql() + ")", (rid, rid))
+            c.execute("DELETE FROM notifications WHERE ref_type='prescription' AND ref_id=? AND kind IN ('rx.search_ended','rx.claim_timeout','rx.no_pharmacy')", (rid,))
+            c.execute("UPDATE prescriptions SET created_at=?, status='pending' WHERE id=?", (now, rid))  # المهلة الكلية تُحسب من created_at — الجولة الجديدة تبدأ عدّها من الآن
+            c.commit()
+            auto_forward(c, rid)
+            h.send(200, {"ok": True, "search_state": search_state(c, rid)}); return True
         if m[2] == "close" and method == "POST":
             if rx["status"] == "closed": return err(409, "الروشتة مغلقة بالفعل")
             c.execute("UPDATE prescriptions SET status='closed' WHERE id=?", (rid,))
@@ -1162,7 +1304,7 @@ def handle(h, c, u, method, path, q):
         if path == "/api/admin/rx/responses" and method == "GET":
             rv = (q.get("review") or ["pending"])[0]
             if rv not in ("pending", "approved", "rejected"): return err(400, "حالة غير صالحة")
-            rows = c.execute("SELECT x.prescription_id,x.provider_id,p.name_ar pharmacy,x.status,x.price,x.note,x.updated_at,x.review,x.review_reason FROM prescription_responses x JOIN providers p ON p.user_id=x.provider_id "
+            rows = c.execute("SELECT x.prescription_id,x.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,x.status,x.price,x.note,x.updated_at,x.review,x.review_reason FROM prescription_responses x JOIN providers p ON p.user_id=x.provider_id "
                              "JOIN prescriptions r ON r.id=x.prescription_id WHERE x.review=? AND r.status!='closed' ORDER BY x.updated_at LIMIT 100", (rv,)).fetchall()
             out = []
             for r in rows:
@@ -1204,12 +1346,15 @@ def handle(h, c, u, method, path, q):
             h.send(200, monitor_list(c, stt, bf, now)); return True
         if path == "/api/admin/rx/tracking" and method == "GET":
             out = []
-            for r in c.execute("SELECT p.id,p.status,p.created_at,p.note,g.name_ar region_name,us.name customer FROM prescriptions p JOIN regions g ON g.id=p.region_id JOIN users us ON us.id=p.customer_id WHERE p.status='forwarded' ORDER BY p.id DESC LIMIT 50"):
+            for r in c.execute("SELECT p.id,p.status,p.created_at,p.note,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name,us.name customer FROM prescriptions p JOIN regions g ON g.id=p.region_id JOIN users us ON us.id=p.customer_id WHERE p.status='forwarded' ORDER BY p.id DESC LIMIT 50"):
                 d = dict(r); d["stage"] = stage_of(c, r["id"], r["status"]); d["images"] = images_of(c, r["id"]); d["pharmacies"] = tracking(c, r["id"]); out.append(d)
             h.send(200, out); return True
         m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/forward-many", path)
         if method == "POST" and m:
             rid = int(m[1]); d = h.body()
+            if _setting(c, "rx_claim_mode", 0) == 1:  # وضع الحجز: توزيع متعدد على أكتر من صيدلية ممنوع (مفيش access جديد)
+                h.send(409, {"code": "CLAIM_MODE_ACTIVE", "error": "وضع الحجز مفعّل — الروشتة بتتعرض تلقائيًا على صيدليات المنطقة، ومحتاج تحوّل لوضع التوزيع بس لو عايز تختار أكتر من صيدلية"})
+                return True
             rx = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (rid,)).fetchone()
             if not rx: return err(400, "روشتة متاحة مطلوبة")
             if d.get("auto") in (True, 1, "1", "true"): ids = _region_pharmacies(c, rx["region_id"])

@@ -54,7 +54,8 @@ with sync_playwright() as pw:
     pc.set_input_files("#rfp", files); pc.click("button.full:has-text('ابعت')"); pc.wait_for_selector("text=قيد مراجعة الإدارة", timeout=8000)
     R = sql("SELECT id FROM prescriptions")[0][0]
     ok("3 images uploaded from the UI in one prescription", sql("SELECT COUNT(*) FROM rx_images WHERE prescription_id=?", (R,))[0][0] == 3)
-    pc.click('.rqc >> nth=0'); pc.wait_for_selector("button:has-text('حذف الصورة')", timeout=6000)
+    pc.evaluate("mo('r',%d)" % R);  # rx-replies: بطاقة الانتظار مش زرار؛ التفاصيل بتتفتح بـ mo
+    pc.wait_for_selector("button:has-text('حذف الصورة')", timeout=6000)
     ok("customer card shows stage + image count + a delete button per image", "(3 صور)" in pc.inner_text("body") and pc.locator("button:has-text('حذف الصورة')").count() == 3)
     call("POST", f"/admin/prescriptions/{R}/forward-many", {"provider_ids": [pid]}, at)
     # ---- الصيدلية
@@ -67,7 +68,7 @@ with sync_playwright() as pw:
     ok("customer sees no quote yet but a review notice", "تُراجعها الإدارة" in pc.inner_text("body") and "باراسيتامول" not in pc.inner_text("body"))
     # ---- الإدارة
     pa = page_for("", "/admin.html", region=False); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); pa.wait_for_selector("nav", timeout=8000)
-    pa.click("nav button[data-k='rx']"); pa.wait_for_selector("text=ردود الصيدليات بانتظار الاعتماد (1)", timeout=8000); pa.wait_for_timeout(600)
+    (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(pa, "nav button[data-k='rx']"); pa.wait_for_selector("text=ردود الصيدليات بانتظار الاعتماد (1)", timeout=8000); pa.wait_for_timeout(600)
     ok("admin tab: pending response + all 3 images + tracking line", pa.locator("img[data-f]").count() >= 3 and "صيدلية الشفاء: استلمت ← اطّلعت" in pa.inner_text("body").replace("\n", " ") and "ردّت" in pa.inner_text("body"))
     pa.click("button:has-text('اعتماد وإظهار للعميل')"); pa.wait_for_selector("text=ردود الصيدليات بانتظار الاعتماد (0)", timeout=8000)
     ok("approval from the UI", sql("SELECT review FROM prescription_responses")[0][0] == "approved")

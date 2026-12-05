@@ -3,7 +3,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8927; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -19,6 +19,7 @@ def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}
 Z1, Z2 = Z["فرج الكبرى / الكوم"], Z["المجد 55"]  # الافتراضي 15 و120
 cust, cid = user("01027000001"); c1, u1 = user("01027000002"); c2, u2 = user("01027000003")
@@ -89,7 +90,7 @@ ok("start allowed after approval", call("POST", f"/courier/orders/{oid3}/status"
 s, r = order(rid=Z1); oid4 = r["id"]
 ok("no offer: available shows offer_fee null", [o for o in avail(c2) if o["id"] == oid4][0]["offer_fee"] is None)
 s, r = call("POST", f"/courier/orders/{oid4}/accept", None, c2)
-ok("no offer: accept -> draft with region default 15", s == 200 and r["fare_status"] == "draft" and cord(c2, oid4)["fee"] == 15 and cord(c2, oid4)["offer_fee"] is None)
+ok("no offer: accept -> draft, no default fee from the region (the courier sets it)", s == 200 and r["fare_status"] == "draft" and r["fee"] is None and cord(c2, oid4)["fee"] is None and sql("SELECT fee FROM delivery_orders WHERE id=?", oid4)[0][0] == 0 and cord(c2, oid4)["offer_fee"] is None)
 ok("counter flag ignored when no offer", True)
 
 # ---- 7) العمولة النسبية تُحسب من سعر العميل

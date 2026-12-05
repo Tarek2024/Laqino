@@ -3,6 +3,7 @@
 # المسارات:  صيدلية: POST /api/provider/delivery-request  |  GET /api/provider/delivery-requests   —   إدارة: GET|POST /api/admin/provider-delivery
 # المفتاح العام settings.provider_delivery_enabled (مطفي افتراضيًا) + عمولة ثابتة على المندوب settings.provider_delivery_commission (0 = مجانية).
 import re, time, secrets, sqlite3, csv, io
+import products
 from datetime import datetime, timedelta, timezone, date
 
 KIND = "provider_pickup"  # قيمة delivery_orders.origin_type؛ NULL = الطلب العادي
@@ -18,9 +19,51 @@ ACTIVE = "('assigned','heading_pickup','picked_up','heading_customer','arrived',
 _H = {}
 
 
-def bind(push, audit, region, count_sql):
-    """يُستدعى من server.init: دوال server التي تحتاجها الوحدة (دفع الطلب للمناديب، سجل التدقيق، منطقة افتراضية، عدّ الطلبات المفتوحة)."""
+push_completed = None  # يضبطه server.py: إيقاظ أجهزة الصيدلية عند اكتمال التوصيل (بعد الـcommit)
+
+
+def bind(push, audit, region, count_sql, push_completed=None):
+    """يُستدعى من server.init: دوال server التي تحتاجها الوحدة (دفع الطلب للمناديب، سجل التدقيق، عدّ الطلبات المفتوحة). لا منطقة افتراضية إطلاقًا (قرار المالك)."""
     _H.update(push=push, audit=audit, region=region, count_sql=count_sql)
+    globals()["push_completed"] = push_completed
+
+
+def on_completed(c, oid, now=None):
+    """يُستدعى في نفس معاملة اكتمال أي طلب توصيل (تأكيد العميل/المندوب/الصيدلية/الإدارة/التأكيد التلقائي):
+    - إشعار «تم تسليم طلب التوصيل» للصيدلية صاحبة الطلب، مرة واحدة لكل طلب (ref_type='delivery_order'، link='pharmacy').
+    - الروشتة المرتبطة: 'forwarded' ← 'closed' فقط لما ميبقاش عليها أي أمر دليفري لايف آخر
+      (روشتة واحدة ممكن يكون عليها أمر من صيدليتين في نفس الوقت؛ إتمام واحد ما يقفلهاش والتاني لسه شغال).
+    يرجع رقم مستخدم الصيدلية (أو None) عشان يُدفع لها بعد الـcommit. لا يرفع استثناء أبدًا."""
+    try:
+        now = now or int(time.time())
+        pid, ref = None, None
+        l = c.execute("SELECT source_type,source_id,provider_id FROM medical_delivery_links WHERE order_id=?", (oid,)).fetchone()
+        if l:
+            pid = int(l["provider_id"])
+            if l["source_type"] == "prescription":
+                live = c.execute("SELECT COUNT(*) FROM medical_delivery_links ml JOIN delivery_orders o ON o.id=ml.order_id WHERE ml.source_type='prescription' AND ml.source_id=? AND ml.order_id!=? AND o.status NOT IN ('completed','cancelled')", (int(l["source_id"]), oid)).fetchone()[0]
+                if not live:  # مفيش أمر دليفري شغال تاني على نفس الروشتة
+                    c.execute("UPDATE prescriptions SET status='closed' WHERE id=? AND status='forwarded'", (int(l["source_id"]),))
+        else:  # طلب منتجات مباشر من صيدلية (origin_type='product_order') أو طلب «اطلب دليفري» من الصيدلية نفسها (provider_pickup):
+            r = c.execute("SELECT provider_id FROM product_orders WHERE order_id=?", (oid,)).fetchone()
+            if r: pid = int(r["provider_id"])
+            else:
+                o = c.execute("SELECT customer_id FROM delivery_orders WHERE id=? AND origin_type=?", (oid, KIND)).fetchone()
+                if o: pid = int(o["customer_id"])  # صاحب الطلب هو الصيدلية نفسها
+        if not pid: return None
+        if not c.execute("SELECT 1 FROM notifications WHERE user_id=? AND kind='provider.delivery_completed' AND ref_type='delivery_order' AND ref_id=?", (pid, oid)).fetchone():
+            c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                      (pid, "provider.delivery_completed", "تم تسليم طلب التوصيل", "طلب رقم %d" % oid, "provider", "delivery_order", oid, now))
+        return pid
+    except Exception:  # لا يُفشل عملية إتمام أبدًا مهما كانت حالة الاتصال
+        return None
+
+
+def after_completed(pid, oid):
+    """دفع الإشعار لأجهزة الصيدلية بعد نجاح الـcommit (best-effort؛ لا يُفشل العملية)."""
+    if pid and callable(push_completed):
+        try: push_completed(int(pid), int(oid))
+        except Exception: pass
 
 
 PD_COLS = ("pd_cust_phone TEXT", "pd_cust_norm TEXT", "pd_price REAL", "pd_note TEXT")  # phase-74 (م1): تفاصيل اختيارية يكتبها صاحب الطلب؛ تُملأ لطلبات الصيدلية فقط
@@ -32,6 +75,9 @@ def install(c):
         try: c.execute("ALTER TABLE delivery_orders ADD COLUMN " + col)
         except sqlite3.OperationalError as e:
             if "duplicate column name" not in str(e).lower(): raise
+    try: c.execute("ALTER TABLE providers ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 1")  # زر «اطلب دليفري» لكل صيدلية على حدة: مفتوح افتراضيًا (سلوك الإنتاج) ويقدر الأدمن يقفله
+    except sqlite3.OperationalError as e:
+        if "duplicate column name" not in str(e).lower(): raise
 
 
 _AR = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
@@ -282,14 +328,24 @@ def dash(h, c, u, path, q):
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
     dm = re.fullmatch(r"/api/provider/delivery-requests/(\d+)/delivered", path)
-    if not dm and path not in ("/api/provider/delivery-request", "/api/provider/delivery-requests", "/api/admin/provider-delivery") + DASH + ADM: return False
+    tm = re.fullmatch(r"/api/admin/provider-delivery/(\d{1,9})/toggle", path)  # قفل/فتح الزر لكل صيدلية على حدة
+    if not dm and not tm and path not in ("/api/provider/delivery-request", "/api/provider/delivery-requests", "/api/admin/provider-delivery") + DASH + ADM: return False
     if (path in DASH or path in ADM) and method != "GET": return False
     if dm and method != "POST": return False
+    if tm and method != "POST": return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     if path in ADM:
         if not u: return err(401, "سجّل الدخول أولًا")
         if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
         return admin_dash(h, c, u, path, q)
+    if tm:  # الأدمن يفتح/يقفل زر «اطلب دليفري» لصيدلية بعينها؛ المفتاح العام يظل سيد الموقف
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
+        en = h.body().get("enabled")
+        if not isinstance(en, bool): return err(400, "قيمة التفعيل غير صالحة")
+        if not c.execute("UPDATE providers SET delivery_enabled=? WHERE user_id=?", (1 if en else 0, int(tm[1]))).rowcount: return err(404, "غير موجود")
+        _H["audit"](c, u["id"], "provider.delivery_toggle", tm[1], {"enabled": en}); c.commit()
+        h.send(200, {"ok": True, "delivery_enabled": en}); return True
     if path == "/api/admin/provider-delivery":
         if method not in ("GET", "POST"): return False
         if not u: return err(401, "سجّل الدخول أولًا")
@@ -323,11 +379,12 @@ def handle(h, c, u, method, path, q):
         if not o: return err(404, "غير موجود")
         if not c.execute("UPDATE delivery_orders SET status='completed',updated_at=? WHERE id=? AND customer_id=? AND origin_type=? AND status IN ('picked_up','heading_customer')", (now, oid, u["id"], KIND)).rowcount: return err(409, "لا يمكن تأكيد التسليم في الحالة الحالية")
         c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,?,?,?,?)", (oid, u["id"], o["status"], "completed", now))
-        _H["audit"](c, u["id"], "provider.delivery_confirm", str(oid)); c.commit()
+        _H["audit"](c, u["id"], "provider.delivery_confirm", str(oid)); pid_ = on_completed(c, oid, now); c.commit()
+        after_completed(pid_, oid)
         h.send(200, {"id": oid, "status": "completed"}); return True
     if method == "GET":
         rows = [dict(r) for r in c.execute(
-            "SELECT o.id,o.status,o.dropoff_text,o.pd_cust_phone,o.pd_price,o.pd_note,o.created_at,o.updated_at,CASE WHEN o.status IN " + ACTIVE + " THEN cu.name END courier_name,"
+            "SELECT o.id,o.status,o.dropoff_text,o.pd_cust_phone,o.pd_price,o.pd_note,o.created_at,o.updated_at,cu.name courier_name,"
             "CASE WHEN o.status IN " + ACTIVE + " THEN cu.phone END courier_phone,"
             "(SELECT MIN(e.at) FROM order_events e WHERE e.order_id=o.id AND e.to_status='assigned') accepted_at,"
             "(SELECT MIN(e.at) FROM order_events e WHERE e.order_id=o.id AND e.to_status='picked_up') pickup_ev,"
@@ -337,12 +394,13 @@ def handle(h, c, u, method, path, q):
             "FROM delivery_orders o LEFT JOIN users cu ON cu.id=o.courier_id WHERE o.customer_id=? AND o.origin_type=? ORDER BY o.id DESC LIMIT 20", (u["id"], KIND))]
         now = int(time.time()); lm = late_minutes(c)
         for r in rows: timing(r, now, lm, r.pop("customer_id"))
-        h.send(200, {"enabled": on, "late_minutes": lm, "items": rows}); return True
+        h.send(200, {"enabled": on and bool(pv["delivery_enabled"]), "late_minutes": lm, "items": rows}); return True  # الزر يظهر فقط لو المفتاح العام وعلم الصيدلية مفعّلان معًا
     # POST: ضغطة واحدة — بلا أجرة ولا تفاصيل؛ عنوان العميل اختياري
     if not on: return err(403, "طلب المندوب من الصيدلية غير مفعّل حاليًا")
+    if not pv["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لصيدليتك — راجع الإدارة لتفعيله")  # الأدمن يقدر يقفل الزر لكل صيدلية على حدة (الافتراضي مفتوح)
     d = h.body(); rid = pv["region_id"]
-    if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)
-    if not rid: return err(400, "الدليفري غير متاح حاليًا")
+    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)  # احتياطي الإنتاج
+    if not rid: return err(400, "الدليفري غير متاح حاليًا — لا توجد منطقة مفعّلة، راجع الإدارة")
     rk = str(d.get("request_key", "")).strip()[:64] or None  # مفتاح من الواجهة لكل ضغطة: الضغط المزدوج أو إعادة المحاولة يرجعان نفس الطلب
     if rk:
         dup = c.execute("SELECT id,status FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
@@ -359,9 +417,11 @@ def handle(h, c, u, method, path, q):
         except (TypeError, ValueError): return err(400, "السعر غير صالح")
         if not (0 <= pr <= 1000000): return err(400, "السعر غير صالح")  # يرفض NaN/inf/سالب
     else: pr = None
-    pk = ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300]
-    cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,'approved',?,'fixed',?)",
-                    (u["id"], rid, pk, dr, "طلب استلام من صيدلية", comm, now, now, now, "%06d" % secrets.randbelow(10 ** 6), rk, KIND, comm))
+    vt = str(d.get("vehicle_type") or "motorcycle").strip()
+    if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
+    pk = products.pickup_label(pv["name_ar"], pv["address"])
+    cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,fare_status,origin_type,comm_type,comm_value,vehicle_type) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,'approved',?,'fixed',?,?)",
+                    (u["id"], rid, pk, dr, "طلب استلام من صيدلية", comm, now, now, now, "%06d" % secrets.randbelow(10 ** 6), rk, KIND, comm, vt))
     oid = cur.lastrowid
     if cn or pr is not None or pnote: c.execute("UPDATE delivery_orders SET pd_cust_phone=?,pd_cust_norm=?,pd_price=?,pd_note=? WHERE id=?", (cn, cn, pr, pnote or None, oid))
     c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,?,?,?,?)", (oid, u["id"], None, "searching", now))

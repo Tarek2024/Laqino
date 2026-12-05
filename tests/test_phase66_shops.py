@@ -17,6 +17,7 @@ def sql(q, *a):
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+from testutil import seed_zones; seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}; R1 = Z["المجد 55"]
 o1, o1id = user("01060000001"); o2, o2id = user("01060000002"); cust, cid = user("01060000003"); stf, sid = user("01060000004")
 sql("UPDATE users SET role='staff' WHERE id=?", sid)

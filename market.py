@@ -109,6 +109,10 @@ def migrate(c, db_path=None):
             raise
         finally:
             c.execute("PRAGMA foreign_keys=ON")
+    if "title_en" not in {r[1] for r in c.execute("PRAGMA table_info(listings)")}:
+        # الاسم الإنجليزي الاختياري للإعلان: إضافة فقط وبعد أي إعادة بناء للجدول (إعادة البناء نفسها بتحصل مرة واحدة
+        # على قاعدة قديمة قبل وجود أي أسماء إنجليزية، فمفيش قيمة بتضيع)
+        c.execute("ALTER TABLE listings ADD COLUMN title_en TEXT")
     c.executescript(_NEW_TABLES + _LISTING_INDEXES)
     return out
 

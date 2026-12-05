@@ -1,0 +1,1 @@
+Laqino API client (Dart). Base URL: --dart-define=API_BASE=https://host. Login returns a Bearer token. Live test: API_URL=<seeded test instance> dart test. Fake-data test instance setup: see testenv/ on feature/test-instance.

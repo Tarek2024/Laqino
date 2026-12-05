@@ -33,13 +33,10 @@ def _related(c, rid):
     return sorted(ids)
 
 
-def _subtree(c, rid):
-    return [r[0] for r in c.execute("WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id) SELECT id FROM r", (rid,))]
-
-
 def search(c, qtext, rid, limit):
     toks = norm(qtext).split()
-    out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "medicines": [], "pharmacies": [], "listings": [], "specialties": [], "service_types": [], "products": []}
+    out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "medicines": [], "pharmacies": [], "listings": [], "specialties": [], "products": []}
+    if not rid: return out  # بلا منطقة معروفة: مفيش نتائج من كل الدولة — الواجهة تطلب اختيار المنطقة (needs_region=True)
     ph = lambda ids: ",".join("?" * len(ids))
     if rid:
         rel = _related(c, rid)
@@ -52,14 +49,18 @@ def search(c, qtext, rid, limit):
     prow = c.execute("SELECT p.user_id id,p.name_ar,p.address,rg.name_ar region_name,p.region_id FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' AND p.kind='pharmacy'").fetchall()
     rel = set(_related(c, rid)) if rid else None
     out["pharmacies"] = [dict(r) for r in prow if (rel is None or r["region_id"] in rel) and _match(toks, r["name_ar"], r["address"])][:limit]
+    for _p in out["pharmacies"]:  # وسم «برّا المنطقة» للصيدليات الظاهرة من الشجرة (الفلترة نفسها ما اتغيرتش)
+        _p["out_of_region"] = bool(rid and _p.get("region_id") and int(_p["region_id"]) != int(rid))
     w, a = ["l.status='approved'", "l.category_id IN " + market.VISIBLE_CATEGORIES], []
     if rid:
-        sub = _subtree(c, rid); w.append("l.region_id IN (%s)" % ph(sub)); a += sub
-    lrows = c.execute("SELECT l.id,l.title,l.description,l.price,l.created_at,u.name seller,k.name_ar category FROM listings l JOIN users u ON u.id=l.user_id "
-                      "JOIN categories k ON k.id=l.category_id WHERE " + " AND ".join(w) + " ORDER BY l.created_at DESC,l.id DESC LIMIT ?", (*a, SCAN_LISTINGS)).fetchall()
+        rel_l = _related(c, rid); w.append("l.region_id IN (%s)" % ph(rel_l)); a += rel_l  # نفس منطق السوق /api/listings: المنطقة + أسلافها + فروعها
+    lrows = c.execute("SELECT l.id,l.title,l.description,l.price,l.created_at,l.region_id,rg.name_ar region_name,u.name seller,k.name_ar category FROM listings l JOIN users u ON u.id=l.user_id "
+                      "JOIN categories k ON k.id=l.category_id LEFT JOIN regions rg ON rg.id=l.region_id WHERE " + " AND ".join(w) + " ORDER BY l.created_at DESC,l.id DESC LIMIT ?", (*a, SCAN_LISTINGS)).fetchall()
     hit = [dict(r) for r in lrows if _match(toks, r["title"], r["description"], r["category"])][:limit]
     imgs = market.images_for(c, [r["id"] for r in hit]) if hit else {}
-    for r in hit: r["images"] = imgs.get(r["id"], [])
+    for r in hit:
+        r["images"] = imgs.get(r["id"], [])
+        r["out_of_region"] = bool(rid and r.get("region_id") and int(r["region_id"]) != int(rid))
     out["listings"] = hit
     try:
         import products
@@ -67,8 +68,6 @@ def search(c, qtext, rid, limit):
     except ImportError: pass
     out["specialties"] = [dict(r) for r in c.execute("SELECT s.id,s.name_ar,(SELECT COUNT(*) FROM doctors d JOIN regions g ON g.id=d.region_id WHERE d.specialty_id=s.id AND d.is_published=1 AND g.is_active=1) doctors FROM specialties s WHERE s.is_active=1")
                           if _match(toks, r["name_ar"])][:limit]
-    out["service_types"] = [dict(r) for r in c.execute("SELECT t.id,t.name_ar,(SELECT COUNT(*) FROM service_providers p JOIN regions g ON g.id=p.region_id WHERE p.type_id=t.id AND p.is_published=1 AND g.is_active=1) providers FROM service_types t WHERE t.is_active=1")
-                            if _match(toks, r["name_ar"])][:limit]
     return out
 
 
@@ -79,6 +78,7 @@ def handle(h, c, u, method, path, q):
     if len(norm(qt)) < 2: h.send(400, {"error": "اكتب حرفين على الأقل"}); return True
     try: rid = int(q.get("region_id", [0])[0] or 0)
     except (TypeError, ValueError): h.send(400, {"error": "قيمة رقمية غير صحيحة"}); return True
+    if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر (زي باقي الأقسام)
     try: lim = max(1, min(int(q.get("limit", [10])[0]), MAX_LIMIT))
     except (TypeError, ValueError): lim = 10
     h.send(200, search(c, qt, rid, lim)); return True

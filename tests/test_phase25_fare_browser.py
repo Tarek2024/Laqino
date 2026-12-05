@@ -13,6 +13,7 @@ sys.path.insert(0, ROOT)
 import server, testutil
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
+testutil.seed_zones()  # مناطق الرياض بقت بيانات اختبار في testutil (اتشالت من server.py)
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
 BASE = "http://127.0.0.1:%d" % srv.server_address[1]; DB = os.environ["LAQINO_DB"]
 def call(m, p, d=None, t=None):
@@ -57,10 +58,10 @@ with sync_playwright() as p:
     ok("available card hides addresses", "مخبز النور" not in text(cp) and "شارع المدرسة" not in text(cp))
     cp.click("button:has-text('قبول')")
     ok("accept -> pickup place and dropoff place shown", wait_text(cp, "من: مخبز النور") and "إلى: شارع المدرسة" in text(cp))
-    ok("accept -> default fare 15 shown as draft", "الأجرة الافتراضية للمنطقة: 15 ج" in text(cp))
+    ok("accept -> draft asks courier to set the fare, no default fare shown", "حدّد أجرة الطلب" in text(cp) and "الأجرة الافتراضية للمنطقة" not in text(cp) and "حدّد أجرة الطلب: 15" not in text(cp))
     ok("customer phone hidden from courier before approval", "العميل:" not in text(cp))
     ok("no start-delivery button before approval", "أنا في الطريق للاستلام" not in text(cp))
-    ok("DB: assigned + draft + 15", status(oid)[:3] == ("assigned", "draft", 15.0))
+    ok("DB: assigned + draft + no default fare (0)", status(oid)[:3] == ("assigned", "draft", 0.0))
 
     # ---- 2) العميل أثناء مسودة المندوب: لا يرى سعرًا ولا اسم مندوب
     cu = customer_orders()
@@ -98,8 +99,8 @@ with sync_playwright() as p:
     ok("customer confirms -> completed, one commission of -4", status(oid)[0] == "completed" and sql("SELECT COUNT(*),SUM(amount) FROM wallet_entries WHERE kind='commission' AND ref_id=?", oid)[0] == (1, -4.0))
 
     # ---- 7) رفض العميل للأجرة: يرجع للبحث والمندوب الأول لا يراه والثاني يراه
-    oid2 = new_order(); cp.reload(); cp.wait_for_selector(f"text=طلب #{oid2}"); cp.click("button:has-text('قبول')"); wait_text(cp, "الأجرة الافتراضية للمنطقة")
-    cp.click("button:has-text('إرسال الأجرة للعميل')"); wait_text(cp, "بانتظار موافقة العميل")
+    oid2 = new_order(); cp.reload(); cp.wait_for_selector(f"text=طلب #{oid2}"); cp.click("button:has-text('قبول')"); wait_text(cp, "حدّد أجرة الطلب")
+    cp.fill(f"#fe{oid2}", "15"); cp.click("button:has-text('إرسال الأجرة للعميل')"); wait_text(cp, "بانتظار موافقة العميل")
     cu = customer_orders(); cu.click("button:has-text('رفض الأجرة')")
     ok("customer rejection message", wait_text(cu, "تم رفض الأجرة"))
     ok("DB: back to searching, unassigned", status(oid2)[:2] == ("searching", "none") and status(oid2)[3] is None)

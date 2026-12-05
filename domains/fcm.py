@@ -6,12 +6,16 @@
 # التفعيل: ضع مسار ملف حساب الخدمة (Service Account JSON من Firebase) في LAQINO_FCM_SERVICE_ACCOUNT. بدونه لا شيء يُرسل ولا شبكة تُلمس.
 # الرسالة عامة بلا بيانات (مثل Web Push الحالي): عنوان ثابت ونص عام حسب النوع (order/chat) فقط، لا أسماء ولا أرقام ولا عناوين.
 # إضافة فقط: جدول fcm_tokens. مفتاح التوقيع RS256 عبر مكتبة cryptography (نفسها المستخدمة لمفاتيح VAPID).
-import base64, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, json, os, re, sqlite3, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 MAX_PER_USER = 5
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_:\-\.]{20,4096}$")
-TEXTS = {"order": "طلب توصيل جديد في منطقتك", "chat": "عندك رسالة جديدة", "medical": "عندك تحديث بخصوص طلبك الطبي", "product": "عندك طلب منتجات جديد من عميل", "shop": "عندك طلب جديد من عميل", "inquiry": "استفسار دواء جديد في منطقتك", "product_update": "عندك تحديث بخصوص طلب منتجاتك", "shop_update": "عندك تحديث بخصوص طلبك من المحل", "order_update": "عندك تحديث بخصوص طلب التوصيل", "market": "عندك تحديث بخصوص إعلانك في سوق لاقينو"}
+# نصوص الإشعارات لكل نوع. «order» نصّ المندوب فقط — أي نوع تاني لازم يكون له نصّه الخاص،
+# وممنوع أي نوع غير معروف يقع على نص المندوب (كان بيخلي العميل/المحل/الصيدلية يستلموا «طلب توصيل جديد في منطقتك»).
+TEXTS = {"order": "طلب توصيل جديد في منطقتك", "chat": "عندك رسالة جديدة", "medical": "عندك تحديث بخصوص طلبك الطبي", "product": "عندك طلب منتجات جديد من عميل", "shop": "عندك طلب جديد من عميل", "inquiry": "استفسار دواء جديد في منطقتك", "product_update": "عندك تحديث بخصوص طلب منتجاتك", "shop_update": "عندك تحديث بخصوص طلبك من المحل", "order_update": "عندك تحديث بخصوص طلب التوصيل", "courier_order": "عندك تحديث في طلب توصيل", "market": "عندك تحديث بخصوص إعلانك في سوق لاقينو",
+         "cart_update": "عندك تحديث جديد في طلبك", "delivery": "عندك طلب توصيل جديد من عميل", "community": "عندك تحديث في الدايرة", "generic": "عندك تحديث جديد في لاقينو"}
+COURIER_ONLY = {"order"}  # النصوص دي للمناديب بس
 TITLE = "لاقينو"
 CHANNEL = "laqino_alerts"   # يجب أن تنشئه نسخة الأندرويد (native.js يفعل ذلك)
 
@@ -27,6 +31,36 @@ _cache = {"sa_path": None, "sa": None, "tok": None, "exp": 0}
 
 def install(c):
     c.executescript(SCHEMA)
+    # موديل متعدد الحسابات (additive): نفس الجهاز بيخدم أكتر من حساب، فالتوكن مش ملك حساب واحد.
+    # الجدول القديم fcm_tokens بيفضل شغال زي ما هو (توكن واحد ↔ حساب واحد) لحد ما الجديد يتأكد في الاستخدام.
+    c.executescript("""
+CREATE TABLE IF NOT EXISTS fcm_tokens_user(user_id INTEGER NOT NULL, token TEXT NOT NULL,
+ platform TEXT NOT NULL DEFAULT 'android', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+ PRIMARY KEY(user_id, token));
+CREATE INDEX IF NOT EXISTS ix_fcm_tokens_user_user ON fcm_tokens_user(user_id);
+CREATE INDEX IF NOT EXISTS ix_fcm_tokens_user_token ON fcm_tokens_user(token);
+""")
+    # تعبئة أولية مرة واحدة من الجدول القديم (idempotent، بلا حذف)
+    try:
+        c.execute("INSERT OR IGNORE INTO fcm_tokens_user(user_id,token,platform,created_at,updated_at) "
+                  "SELECT user_id,token,platform,created_at,updated_at FROM fcm_tokens")
+        c.commit()
+    except sqlite3.Error:
+        try: c.rollback()
+        except Exception: pass
+
+
+def tokens_of(c, uid):
+    """كل توكنات المستخدم من الموديلين (union بلا تكرار): القديم (توكن واحد لحساب واحد) + الجديد (توكن لكل حساب)."""
+    out = []
+    try:
+        for r in c.execute("SELECT token FROM fcm_tokens_user WHERE user_id=?", (uid,)).fetchall():
+            if r[0] not in out: out.append(r[0])
+    except sqlite3.Error:
+        pass
+    for r in c.execute("SELECT token FROM fcm_tokens WHERE user_id=?", (uid,)).fetchall():
+        if r[0] not in out: out.append(r[0])
+    return out
 
 
 from core.helpers import _b64u  # identical copy removed (restructure D1, verified byte-equal behavior)
@@ -100,30 +134,45 @@ def _base():
     return b.rstrip("/") or "https://fcm.googleapis.com"
 
 
-def build_message(token, kind, ttl, target=None):
-    kind = kind if kind in TEXTS else "order"
+def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
+    # النص من TEXTS؛ أي نوع غير معروف ياخد نص عام محايد — ممنوع يقع على نص المندوب.
+    # الـkind نفسه بيفضل زي ما هو في data عشان التطبيق يوجّه الإشعار لشاشته الصح.
+    txt = TEXTS[kind] if kind in TEXTS else TEXTS["generic"]
     data = {"kind": kind}
-    if target in ("/", "/pharmacy.html", "/shop.html", "/shop.html#o", "/courier.html", "/market.html", "/market.html#/chats"):
+    # "/provider" هو المسار اللي بيبعته server.py للصيدلية؛ التطبيق بيعرف "/pharmacy.html" — لازم يتحوّل مش يتشال.
+    if target == "/provider": target = "/pharmacy.html"
+    if target in ("/", "/pharmacy.html", "/shop.html", "/shop.html#o", "/courier.html", "/market.html", "/market.html#/chats", "/community.html"):
         data["url"] = target
-    return {"message": {"token": token, "notification": {"title": TITLE, "body": TEXTS[kind]}, "data": data,
-                        "android": {"priority": "HIGH", "ttl": "%ds" % max(30, min(int(ttl), 3600)), "collapse_key": kind,
-                                    "notification": {"tag": kind, "channel_id": CHANNEL}}}}
+    # إضافة فقط: رقم الطلب/الروشتة (أرقام فقط) عشان التطبيق يفتح صفحة الطلب نفسها.
+    if oid is not None and str(oid).isdigit():
+        data["oid"] = str(oid)
+        # نوع الـoid: 'cart' (سلة متعددة المحلات) أو 'delivery' (طلب توصيل عادي) أو 'prescription' (روشتة طبية)
+        # عشان التطبيق يفتح شاشة التتبع/الروشتة الصح لنفس الطلب من أي مدخل.
+        if oid_kind in ("cart", "delivery", "prescription"):
+            data["oid_kind"] = oid_kind
+    # الـtag/collapse_key = النوع + رقم الطلب، عشان إشعار طلب ما يستبدلش إشعار طلب تاني في الشريط/الأوفلاين.
+    _tag = kind + (str(oid) if (oid is not None and str(oid).isdigit()) else "")
+    return {"message": {"token": token, "notification": {"title": TITLE, "body": txt}, "data": data,
+                        "android": {"priority": "HIGH", "ttl": "%ds" % max(30, min(int(ttl), 3600)), "collapse_key": _tag,
+                                    "notification": {"tag": _tag, "channel_id": CHANNEL}}}}
 
 
-def send_one(sa, token, kind, ttl, target=None):
+def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
     """يرجع (status, dead): dead=True إن كان التوكن لم يعد صالحًا (يُحذف). لا يرمي."""
     try:
         at = access_token(sa)
         rq = urllib.request.Request("%s/v1/projects/%s/messages:send" % (_base(), urllib.parse.quote(sa["project_id"], safe="")),
-                                    json.dumps(build_message(token, kind, ttl, target)).encode(),
+                                    json.dumps(build_message(token, kind, ttl, target, oid, oid_kind)).encode(),
                                     {"Authorization": "Bearer " + at, "Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(rq, timeout=10) as r:
             return r.status, False
     except urllib.error.HTTPError as e:
         dead = e.code == 404
         try:
-            if "UNREGISTERED" in e.read().decode("utf8", "ignore"):
-                dead = True
+            _body = e.read().decode("utf8", "ignore")
+            if "UNREGISTERED" in _body: dead = True
+            # توكن مشروع Firebase تاني: يتحذف من الجدول بدل ما يفضل يترفض كل مرة
+            if e.code == 403 and "SENDER_ID_MISMATCH" in _body: dead = True
         except Exception:
             pass
         if e.code == 401:
@@ -136,10 +185,10 @@ def send_one(sa, token, kind, ttl, target=None):
 
 
 def has_tokens(c, uid):
-    return bool(c.execute("SELECT 1 FROM fcm_tokens WHERE user_id=?", (uid,)).fetchone())
+    return bool(tokens_of(c, uid))
 
 
-def send(c, uids, ttl=300, kind="order", target=None):
+def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
     """يوقظ أجهزة أندرويد المستخدمين. يرجع عدد الرسائل المقبولة. لا يرمي أبدًا، ولا يفعل شيئًا إن كان FCM غير مفعّل."""
     try:
         sa = service_account()
@@ -147,16 +196,84 @@ def send(c, uids, ttl=300, kind="order", target=None):
             return 0
         n = 0
         for uid in uids:
-            for r in c.execute("SELECT token FROM fcm_tokens WHERE user_id=?", (uid,)).fetchall():
-                st, dead = send_one(sa, r["token"], kind, ttl, target) if target else send_one(sa, r["token"], kind, ttl)
-                if dead:
-                    c.execute("DELETE FROM fcm_tokens WHERE token=?", (r["token"],)); c.commit()
+            for _tok in tokens_of(c, uid):
+                r = {"token": _tok}
+                # الاستدعاء القديم يفضل بنفس الشكل بالظبط لما مفيش رقم طلب (توافق خلفي).
+                if oid is not None:
+                    st, dead = send_one(sa, r["token"], kind, ttl, target, oid, oid_kind) if target else send_one(sa, r["token"], kind, ttl, oid=oid, oid_kind=oid_kind)
+                else:
+                    st, dead = send_one(sa, r["token"], kind, ttl, target) if target else send_one(sa, r["token"], kind, ttl)
+                if dead:  # توكن ميت: يتحذف للحساب ده في الجدولين — من غير ما يمسح حساب تاني على نفس الجهاز
+                    c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id=?", (r["token"], uid))
+                    c.execute("DELETE FROM fcm_tokens WHERE token=? AND user_id=?", (r["token"], uid)); c.commit()
                 elif 200 <= st < 300:
                     n += 1
         return n
     except Exception as e:
         sys.stderr.write("fcm send failed: %r\n" % (e,))
         return 0
+
+
+def build_broadcast(token, title, body, image_url=None, url=None, bid=None, ttl=86400):
+    """إشعار «عرض» إداري: العنوان والنص والصورة من إدخال الأدمن بعد التحقق في push_broadcast.py — مش من TEXTS."""
+    data = {"kind": "broadcast"}
+    if bid is not None:
+        data["broadcast_id"] = str(bid)
+    if url:
+        data["url"] = url
+    notif = {"title": title, "body": body}
+    if image_url:
+        notif["image"] = image_url
+    tag = "broadcast_%s" % (bid if bid is not None else "")
+    return {"message": {"token": token, "notification": notif, "data": data,
+                        "android": {"priority": "HIGH", "ttl": "%ds" % max(30, min(int(ttl), 86400)), "collapse_key": tag,
+                                    "notification": {"tag": tag, "channel_id": CHANNEL}}}}
+
+
+def _deliver(sa, payload):
+    """يبعت رسالة واحدة لـFCM ويرجع (status, dead). لا يرمي. منفصل عشان الاختبار يستبدله بلا شبكة."""
+    try:
+        at = access_token(sa)
+        rq = urllib.request.Request("%s/v1/projects/%s/messages:send" % (_base(), urllib.parse.quote(sa["project_id"], safe="")),
+                                    json.dumps(payload).encode(),
+                                    {"Authorization": "Bearer " + at, "Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(rq, timeout=10) as r:
+            return r.status, False
+    except urllib.error.HTTPError as e:
+        dead = e.code == 404
+        try:
+            _b = e.read().decode("utf8", "ignore")
+            if "UNREGISTERED" in _b or (e.code == 403 and "SENDER_ID_MISMATCH" in _b):
+                dead = True
+        except Exception:
+            pass
+        return e.code, dead
+    except Exception:
+        return 0, False
+
+
+def send_custom(c, uids, ttl, title, body, image_url=None, url=None, bid=None):
+    """بث إشعار بعنوان/نص/صورة للعُدد دي من المستخدمين. يرجع (sent, failed) على مستوى التوكن. لا يرمي أبدًا."""
+    sent = failed = 0
+    try:
+        sa = service_account()
+        if not sa:
+            return 0, 0
+        for uid in uids:
+            for tok in tokens_of(c, uid):
+                st, dead = _deliver(sa, build_broadcast(tok, title, body, image_url, url, bid, ttl))
+                if dead:  # توكن ميت: يتحذف للحساب ده في الجدولين
+                    c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id=?", (tok, uid))
+                    c.execute("DELETE FROM fcm_tokens WHERE token=? AND user_id=?", (tok, uid)); c.commit()
+                    failed += 1
+                elif 200 <= st < 300:
+                    sent += 1
+                else:
+                    failed += 1
+        return sent, failed
+    except Exception as e:
+        sys.stderr.write("fcm broadcast failed: %r\n" % (e,))
+        return sent, failed
 
 
 def handle(h, c, u, method, path, q):
@@ -180,6 +297,8 @@ def handle(h, c, u, method, path, q):
     if not TOKEN_RE.match(tok):
         return err(400, "توكن الجهاز غير صالح")
     if path == "/api/fcm/unregister":
+        # logout: يشيل توكن الحساب ده بس — حساب تاني على نفس الجهاز يفضل مستلم إشعاراته
+        c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id=?", (tok, u["id"]))
         c.execute("DELETE FROM fcm_tokens WHERE token=? AND user_id=?", (tok, u["id"])); c.commit()
         h.send(200, {"ok": True}); return True
     if not enabled():
@@ -191,6 +310,9 @@ def handle(h, c, u, method, path, q):
         # can trace push hijack/denial reports. Behavior is unchanged: the token follows the signed-in user.
         c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)",
                   (u["id"], "fcm.token.transfer", str(prev["user_id"]), json.dumps({"note": "device token reassigned to a new owner"}, ensure_ascii=False), now))
+    # الجديد: التوكن يتسجل للحساب ده من غير ما يتشال من حساب تاني على نفس الجهاز.
+    c.execute("INSERT INTO fcm_tokens_user(user_id,token,platform,created_at,updated_at) VALUES(?,?,'android',?,?) "
+              "ON CONFLICT(user_id,token) DO UPDATE SET updated_at=excluded.updated_at", (u["id"], tok, now, now))
     c.execute("INSERT INTO fcm_tokens(token,user_id,platform,created_at,updated_at) VALUES(?,?,'android',?,?) "
               "ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, updated_at=excluded.updated_at", (tok, u["id"], now, now))
     # لا نرفض التسجيل عند تجاوز الحد (إعادة تثبيت التطبيق تولّد توكنات جديدة): نُبقي الأحدث 5 فقط

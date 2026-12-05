@@ -4,8 +4,10 @@ from pagesrc import page_text
 import os, tempfile
 os.environ['LAQINO_DB'] = tempfile.mktemp(suffix='.db')
 os.environ['LAQINO_UPLOADS'] = tempfile.mkdtemp()
-import server, svc
+import server
+from testutil import seed_zones
 server.init('01000000000', 'AdminPass123')
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 c = server.db()
 
 def check(name, cond):
@@ -29,14 +31,6 @@ try:
     region, _, state = server.resolve_region(c, 31.6001, 30.9)
     check('non-Riyad location resolution behavior remains unchanged', state == 'clear' and region['id'] == village)
 
-    # The service-search scope includes Riyad's descendants, and providers in a child region
-    # can see center-scoped requests without changing the stored region tree.
-    tid = c.execute("INSERT INTO service_types(name_ar,name_norm,is_active) VALUES('خدمة اختبار','خدمة اختبار',1)").lastrowid
-    c.execute("INSERT INTO service_providers(name_ar,name_norm,type_id,region_id,is_published,created_at,updated_at) VALUES('مقدم اختبار','مقدم اختبار',?,?,1,1,1)", (tid, zone['id']))
-    c.commit()
-    check('center-scope local-service search includes providers in child zones', len(svc._matching(c, tid, mk['id'])) == 1)
-    check('provider in a Riyad child zone is associated with center-scoped requests', mk['id'] in svc._provider_request_regions(c, zone['id']))
-    check('non-Riyad scopes are not broadened', svc._riyad_scope_ids(c, other) == [other])
 finally:
     c.close()
 

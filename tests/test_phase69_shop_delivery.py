@@ -3,7 +3,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8971; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -18,6 +18,7 @@ def sql(q, *a):
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}; Z2 = Z["المجد 55"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 30}, at); call("POST", "/admin/region-fees", {"region_id": Z2, "fee": 25}, at); call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
 own, oid_ = user("01090000001"); own2, _ = user("01090000002"); cust, cid = user("01090000003"); cust2, _ = user("01090000004"); stf, sid_ = user("01090000007"); c1, u1 = user("01090000005"); c2, u2 = user("01090000006")
@@ -51,6 +52,7 @@ for bad in ({"enabled": "yes"}, {"enabled": True, "commission": -1}, {"enabled":
 ok("both directions refused while off", pk(S1)[0] == 403 and ordr(**GOOD)[0] == 403 and sql("SELECT COUNT(*) FROM delivery_orders")[0][0] == 0)
 ok("shop list says enabled=false while off", call("GET", "/owner/shops/%d/delivery-requests" % S1, None, own)[1] == {"enabled": False, "late_minutes": 45, "items": []})
 ok("admin enables with commission 2", call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 2}, at)[1] == {"enabled": True, "commission": 2.0, "late_minutes": 45})
+sql("UPDATE shops SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 call("POST", "/admin/shops-settings", {"enabled": False}, at); ok("shops_enabled off also blocks (both switches required)", pk(S1)[0] == 403 and ordr(**GOOD)[0] == 403)
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
 
@@ -120,7 +122,7 @@ def _trace_owner_push(uid):
     _fcm_owner_calls.append(uid)
     return _owner_push_original(uid)
 server.shop_delivery._H["owner_push"] = _trace_owner_push
-def _capture_shop_fcm(c, uids, ttl=300, kind="order", target=None):
+def _capture_shop_fcm(c, uids, ttl=300, kind="order", target=None, **kw):  # **kw: fcm.send بقى بياخد oid/oid_kind كمان
     if oid_ in uids:
         _fcm_hits.append((list(uids), ttl, kind, target))
         # Other asynchronous order_update pushes can arrive from setup; only the shop-order
@@ -138,7 +140,7 @@ if not _fcm_ok: print("SHOP FCM TRACE", {"owner_id": oid_, "owner_callback": _fc
 ok("shop owner receives native FCM on the shop dashboard", _fcm_ok)
 ok("order created (201, total 81.0, delivery code)", s == 201 and r["status"] == "searching" and r["items_total"] == 81.0 and len(r["delivery_code"]) == 6)
 row = sql("SELECT origin_type,fee,commission,pickup_text,dropoff_text,details,fare_status,customer_id,region_id,comm_type,comm_value,dropoff_lat FROM delivery_orders WHERE id=?", oo)[0]
-ok("normal-flow order: region fee 25 (the shop's region), commission 4 (platform setting, not the pickup 2), fare 'none', pickup=shop, region=shop region", row[0] == "shop_order" and row[1] == 25 and row[2] == 4 and "مطعم الأمل" in row[3] and row[4] == "عمارة 5 شقة 3" and row[6] == "none" and row[7] == cid and row[8] == Z2 and row[9] == "fixed" and row[10] == 4 and row[11] == 30.0)
+ok("normal-flow order: no default region fee (0 — قرار 6:02، المندوب يقترح), commission 0 (restaurant with no restaurant commission configured — owner decision), fare 'none', pickup=shop, region=shop region", row[0] == "shop_order" and row[1] == 0 and row[2] == 0 and "مطعم الأمل" in row[3] and row[4] == "عمارة 5 شقة 3" and row[6] == "none" and row[7] == cid and row[8] == Z2 and row[9] == "fixed" and row[10] == 0 and row[11] == 30.0)
 ok("details give the courier the order number, items and the normalized note — no prices", ("رقم الطلب %d" % oo) in row[5] and "2× كشري" in row[5] and "1× فول" in row[5] and "ملاحظة: من غير بصل" in row[5] and "35" not in row[5])
 lk = sql("SELECT shop_id,kind,items_total,note,items_json FROM shop_delivery_links WHERE order_id=?", oo)[0]
 ok("link snapshots items (name/price/qty) and note", lk[:4] == (S1, "shop_order", 81.0, "من غير بصل") and json.loads(lk[4]) == [{"id": i1, "name": "كشري", "price": 35.5, "qty": 2}, {"id": i2, "name": "فول", "price": 10, "qty": 1}])
@@ -160,7 +162,7 @@ ok("a pickup order cannot be rejected through the orders route", call("POST", "/
 _stage_has, _stage_send = server.fcm.has_tokens, server.fcm.send
 _stage_event, _stage_hits = threading.Event(), []
 server.fcm.has_tokens = lambda c, uid: uid == cid
-def _capture_shop_stage(c, uids, ttl=300, kind="order", target=None):
+def _capture_shop_stage(c, uids, ttl=300, kind="order", target=None, **kw):  # **kw: fcm.send بقى بياخد oid/oid_kind كمان
     if cid in uids:
         _stage_hits.append((kind, target)); _stage_event.set()
     return 1
@@ -179,7 +181,7 @@ ok("courier sees it as shop order", any(a["id"] == oo and a["origin_type"] == "s
 _order_has, _order_send = server.fcm.has_tokens, server.fcm.send
 _order_event, _order_hits = threading.Event(), []
 server.fcm.has_tokens = lambda c, uid: uid == cid
-def _capture_order_update(c, uids, ttl=300, kind="order", target=None):
+def _capture_order_update(c, uids, ttl=300, kind="order", target=None, **kw):  # **kw: fcm.send بقى بياخد oid/oid_kind كمان
     if cid in uids:
         _order_hits.append((kind, target)); _order_event.set()
     return 1
@@ -187,7 +189,7 @@ server.fcm.send = _capture_order_update
 _accept_result = call("POST", f"/courier/orders/{oo}/accept", {}, c1)
 _order_push = _order_event.wait(3) and ("order_update", "/") in _order_hits
 server.fcm.has_tokens, server.fcm.send = _order_has, _order_send
-ok("accept goes to fare draft (not direct)", _accept_result == (200, {"ok": True, "fee": 25, "fare_status": "draft"}))
+ok("accept goes to fare draft (not direct; no default fee — قرار 6:02)", _accept_result == (200, {"ok": True, "fee": None, "fare_status": "draft"}))
 ok("customer receives native push when courier accepts delivery", _order_push)
 ok("cannot start before the customer approves the fare", call("POST", f"/courier/orders/{oo}/status", {"to": "heading_pickup"}, c1)[0] == 409)
 ok("courier proposes 35, customer approves", call("POST", f"/courier/orders/{oo}/fare", {"fee": 35}, c1)[0] == 200 and call("POST", f"/delivery/orders/{oo}/fare/approve", {"fee": 35}, cust)[0] == 200)
@@ -196,7 +198,7 @@ ok("shop sees courier after fare approval", it["courier_name"] and it["courier_p
 ok("normal stages: heading_pickup → picked_up → heading_customer → arrived → awaiting_confirmation", all(call("POST", f"/courier/orders/{oo}/status", {"to": t}, c1)[0] == 200 for t in ("heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation")))
 ok("shop can no longer reject after pickup", call("POST", "/owner/shops/%d/orders/%d/reject" % (S1, oo), {}, own)[0] == 409)
 code = sql("SELECT delivery_code FROM delivery_orders WHERE id=?", oo)[0][0]
-ok("wrong code refused; customer confirms; commission 35→fixed 4 charged once", call("POST", f"/courier/orders/{oo}/handover", {"code": "000000" if code != "000000" else "111111"}, c1)[0] == 403 and call("POST", f"/delivery/orders/{oo}/confirm", {}, cust)[0] == 200 and sql("SELECT COUNT(*),SUM(amount) FROM wallet_entries WHERE kind='commission' AND ref_id=?", oo)[0] == (1, -4.0))
+ok("wrong code refused; customer confirms; zero restaurant commission means no wallet entry at all", call("POST", f"/courier/orders/{oo}/handover", {"code": "000000" if code != "000000" else "111111"}, c1)[0] == 403 and call("POST", f"/delivery/orders/{oo}/confirm", {}, cust)[0] == 200 and sql("SELECT COUNT(*),SUM(amount) FROM wallet_entries WHERE kind='commission' AND ref_id=?", oo)[0] == (0, None))
 
 # ---- 8) رفض المحل قبل الاستلام
 s, r = ordr(**GOOD); o8 = r["id"]
@@ -204,13 +206,13 @@ ok("shop rejects a searching order", call("POST", "/owner/shops/%d/orders/%d/rej
 ok("reject writes an order event by the shop owner", sql("SELECT actor_id,from_status,to_status FROM order_events WHERE order_id=? AND to_status='cancelled'", o8)[0] == (oid_, "searching", "cancelled"))
 ok("rejecting twice is 409", call("POST", "/owner/shops/%d/orders/%d/reject" % (S1, o8), {}, own)[0] == 409)
 s, r = ordr(**GOOD); o9 = r["id"]; call("POST", f"/courier/orders/{o9}/accept", {}, c2)
-ok("shop rejects after a courier accepted (before pickup) and the courier loses it", call("POST", "/owner/shops/%d/orders/%d/reject" % (S1, o9), {}, own)[1] == {"status": "cancelled"} and call("POST", f"/courier/orders/{o9}/status", {"to": "heading_pickup"}, c2)[0] == 409)
+ok("shop rejects after a courier accepted (before pickup) and the courier loses it", call("POST", "/owner/shops/%d/orders/%d/reject" % (S1, o9), {}, own)[1] == {"status": "cancelled"} and call("POST", f"/courier/orders/{o9}/status", {"to": "heading_pickup"}, c2)[0] in (404, 409))  # الطلب اتلغى واتحرر من المندوب (404) أو مرفوض كحالة (409) — الاتنين يعني خسره
 ok("customer sees the cancelled order", [x for x in call("GET", "/delivery/orders", None, cust)[1] if x["id"] == o9][0]["status"] == "cancelled")
 
 # ---- 9) منطقة المحل بلا أجرة: لا طلب
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
 saved = sql("SELECT region_id,fee FROM region_fees"); sql("DELETE FROM region_fees")
-ok("no region fee for the shop's region: order refused (400) and nothing created", ordr(**GOOD)[0] == 400)
+s9, r9 = ordr(**GOOD); ok("no region fee for the shop's region: order created anyway (no default fare — قرار 6:02) and can be cancelled", s9 == 201 and call("POST", f"/delivery/orders/{r9['id']}/cancel", {}, cust)[0] == 200)
 for rid_, fee_ in saved: call("POST", "/admin/region-fees", {"region_id": rid_, "fee": fee_}, at)
 
 # ---- 9b) أحجام وإضافات الصنف: تُسعّر وتُحفظ كنسخة ثابتة داخل الطلب

@@ -34,10 +34,11 @@ ok("...and nothing was created", len(call("GET", "/provider/deliveries", None, t
 call("POST", f"/delivery/orders/{ids[1]}/cancel", {}, cu)
 ok("after a slot frees, pharmacy delivery works", call("POST", "/medical/delivery", dv, cu)[0] == 201)
 # --- inquiries: 10 open
-for i in range(9): call("POST", "/medical/inquiries", {"medicine_name": f"d{i}", "region_id": 3}, cu)  # 1 + 9 = 10 open
+for i in range(10): call("POST", "/medical/inquiries", {"medicine_name": f"d{i}", "region_id": 3}, cu)  # drug-A أُقفل تلقائيًا بعد إنشاء التوصيل منه (سطر 2774) → 10 جديدة = 10 مفتوحة
 ok("11th open inquiry -> 429", call("POST", "/medical/inquiries", {"medicine_name": "d-extra", "region_id": 3}, cu)[0] == 429)
 ok("another customer unaffected (inquiries)", call("POST", "/medical/inquiries", {"medicine_name": "x1", "region_id": 3}, other)[0] == 201)
-ok("cancelling an inquiry frees a slot", call("POST", f"/medical/inquiries/{iid}/cancel", {}, cu)[0] == 200 and call("POST", "/medical/inquiries", {"medicine_name": "d-again", "region_id": 3}, cu)[0] == 201)
+# drug-A (iid) أُقفل بالتوصيل؛ نلغي واحدًا من الـd* المفتوحة بدلًا منه
+ok("cancelling an inquiry frees a slot", call("POST", f"/medical/inquiries/{iid + 1}/cancel", {}, cu)[0] == 200 and call("POST", "/medical/inquiries", {"medicine_name": "d-again", "region_id": 3}, cu)[0] == 201)
 # --- files (20) and prescriptions (5 open)
 png = __import__("imgutil").png()
 fids = []

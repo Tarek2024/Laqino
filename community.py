@@ -15,6 +15,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -67,7 +68,8 @@ FIELD_TYPES = ["text", "textarea", "number", "select"]  # no "image": no request
 REPORT_REASONS = ["fraud", "harassment", "fake_request", "off_app_deal", "unsafe", "medical", "other"]
 GRAVE_REASONS = ["harassment", "unsafe", "fraud"]
 NOTIF_DEFAULTS = {"replies": 1, "accepts": 1, "code": 1, "id_result": 1,
-                  "area_new": 1, "appeals": 1, "admin_news": 0}
+                  "area_new": 1, "appeals": 1, "admin_news": 0,
+                  "joins": 1, "req_status": 1, "moderation": 1}
 FORBIDDEN_WORDS = ["دواء", "ادوية", "أدوية", "روشتة", "روشتات", "علاج", "حقنة", "مضاد حيوي",
                    "تحليل طبي", "دكتور", "عملية جراحية", "medicine", "prescription", "pharmacy",
                    "drug", "antibiotic", "injection", "surgery"]
@@ -558,8 +560,9 @@ def add_trust(c, mid, delta, reason, ref=None):
             c.execute("UPDATE community_members SET title='جدع' WHERE id=?", (mid,))
 
 
-def notify_member(c, notify, member_id, pref_key, payload):
-    """Respects community_notification_prefs, then calls the integrator hook (user_id, kind, payload)."""
+def notify_member(c, notify, member_id, pref_key, payload, kind=None):
+    """Respects community_notification_prefs, then calls the integrator hook (user_id, kind, payload).
+    kind: optional more specific notification kind (text) under the same preference key."""
     if not notify:
         return
     m = row(c, "SELECT user_id FROM community_members WHERE id=?", (member_id,))
@@ -570,7 +573,32 @@ def notify_member(c, notify, member_id, pref_key, payload):
     if val:
         try:  # payload carries only the type and the request id, nothing else
             rid = (payload or {}).get("request_id")
-            notify(m["user_id"], "community." + pref_key, {"request_id": rid} if rid else {})
+            notify(m["user_id"], "community." + (kind or pref_key), {"request_id": rid} if rid else {})
+        except Exception:
+            pass
+
+
+def notify_area_new(c, notify, rid):
+    """طلب جديد مفتوح: إشعار لأعضاء المنطقة النشطين ما عدا صاحبه، بنفس قواعد رؤية الطلب (نسائي/موثق). عام بلا تفاصيل."""
+    if not notify:
+        return
+    r = row(c, "SELECT r.id,r.member_id,r.area_id,r.women_only,t.audience FROM community_requests r JOIN community_templates t ON t.id=r.template_id WHERE r.id=?", (rid,))
+    if not r:
+        return
+    for m in rows(c, "SELECT id,gender,id_status FROM community_members WHERE area_id=? AND status='active' AND id<>? LIMIT 500", (r["area_id"], r["member_id"])):
+        if _viewer_ok_for(m, r["women_only"], r["audience"]):
+            notify_member(c, notify, m["id"], "area_new", {"request_id": r["id"]})
+
+
+def notify_id_reviewers(c, notify):
+    """طلب توثيق جديد: إشعار لمراجعي الهوية والمديرين والأدمن (مستخدمون، فمفيش تفضيلات أعضاء)."""
+    if not notify:
+        return
+    ids = {x["user_id"] for x in rows(c, "SELECT user_id FROM community_team_roles WHERE role IN ('id_reviewer','manager')")}
+    ids |= {x["id"] for x in rows(c, "SELECT id FROM users WHERE role='admin'")}
+    for uid in sorted(ids):
+        try:
+            notify(uid, "community.id_queue", {})
         except Exception:
             pass
 
@@ -789,6 +817,9 @@ def r_join(c, ctx, user, body, q):
                     (user["id"], nick, gender, area["id"], "basic", "جار", "none", "active", inv["inviter_member_id"], _ts()))
     c.execute("UPDATE community_invites SET used_by_member_id=?, code=NULL WHERE id=?", (cur.lastrowid, inv["id"]))
     audit_log(c, ctx["audit"], user, "community.member.join", cur.lastrowid, {"area_id": area["id"], "invite_id": inv["id"]})
+    # إشعار فقط (مفيش موافقة): صاحب الدعوة وقائد المنطقة؛ بدون اسم العضو الجديد
+    for tgt in {x for x in (inv["inviter_member_id"], area["lead_member_id"]) if x and x != cur.lastrowid}:
+        notify_member(c, ctx["notify"], tgt, "joins", {}, kind="member_joined")
     return 201, {"member": {"nickname": nick, "title": "جار", "stage": "basic", "area_id": area["id"], "gender": gender}}
 
 
@@ -857,6 +888,7 @@ def r_id_docs(c, ctx, user, body, q, rid=None):
     cur = c.execute("INSERT INTO community_id_documents(member_id,front_file_id,back_file_id,selfie_file_id,status,created_at) VALUES(?,?,?,?,'pending',?)",
                     (m["id"], toks[0], toks[1], toks[2], _ts()))
     c.execute("UPDATE community_members SET id_status='pending' WHERE id=?", (m["id"],))
+    notify_id_reviewers(c, ctx["notify"])
     return 201, {"id": cur.lastrowid, "id_status": "pending"}
 
 
@@ -922,6 +954,11 @@ def r_request_create(c, ctx, user, body, q):
         budget = None
     # daily limit, enforced server side (stage basic = community_daily_post_limit; id stage: 3x, assumption)
     rkey = body.get("request_key")
+    if rkey in (None, ""):
+        # هيدر Idempotency-Key الموحد (اختياري): نفس المفتاح = نفس الطلب، والحماية الأصلية بالـunique index على (member_id,request_key)
+        rkey = str((ctx.get("headers") or {}).get("Idempotency-Key") or "").strip() or None
+        if rkey and len(rkey) < 8:
+            raise E(400, "Idempotency-Key لازم 8 حروف على الأقل")
     if rkey not in (None, ""):
         rkey = clean_text(rkey, "request_key", 64)
         ex = row(c, "SELECT id,status FROM community_requests WHERE member_id=? AND request_key=?", (m["id"], rkey))
@@ -949,6 +986,8 @@ def r_request_create(c, ctx, user, body, q):
                        women_only,status,review_reason,created_at,request_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (m["id"], t["id"], ver["id"], m["area_id"], t["category"], title, json.dumps(data, ensure_ascii=False),
                      budget, t["women_only"], status, review, _ts(), rkey))
+    if status == "open":
+        notify_area_new(c, ctx["notify"], cur.lastrowid)
     return 201, {"id": cur.lastrowid, "status": status}
 
 
@@ -1126,7 +1165,7 @@ def r_deliver(c, ctx, user, body, q, rid):
         if not transition(c, r["id"], "accepted", "delivered", delivered_at=_ts()):
             raise E(409, "الطلب اتغير")
         c.execute("UPDATE community_deliveries SET delivered_at=? WHERE request_id=?", (_ts(), r["id"]))
-        notify_member(c, ctx["notify"], r["member_id"], "accepts", {"request_id": r["id"]})
+        notify_member(c, ctx["notify"], r["member_id"], "req_status", {"request_id": r["id"]}, kind="req_delivered")
         return 200, {"ok": True, "status": "delivered"}
     # atomic inside the IMMEDIATE transaction: bump counter; third wrong try freezes in the same transaction; COMMIT, then raise
     c.execute("UPDATE community_deliveries SET attempts=attempts+1 WHERE request_id=?", (r["id"],))
@@ -1183,6 +1222,8 @@ def r_confirm(c, ctx, user, body, q, rid):
         raise E(409, "الطلب اتأكد قبل كده")
     _op_trust(c, r["member_id"], r["accepted_by"], r["id"])
     _fee_shadow(c, r)
+    if r["accepted_by"]:
+        notify_member(c, ctx["notify"], r["accepted_by"], "req_status", {"request_id": r["id"]}, kind="req_confirmed")
     return 200, {"ok": True, "status": "confirmed"}
 
 
@@ -1194,6 +1235,9 @@ def r_cancel(c, ctx, user, body, q, rid):
         raise E(403, "الإلغاء لصاحب الطلب بس")
     if r["accepted_by"] is not None or r["status"] not in ("open", "review") or not transition(c, r["id"], r["status"], "cancelled"):
         raise E(409, "مينفعش تلغي بعد القبول")
+    # الطرف التاني: اللي سأل على الطلب قبل الإلغاء (مفيش مقبول قبل القبول)
+    for a in rows(c, "SELECT DISTINCT member_id FROM community_request_messages WHERE request_id=? AND kind='ask' AND member_id<>?", (r["id"], m["id"])):
+        notify_member(c, ctx["notify"], a["member_id"], "req_status", {"request_id": r["id"]}, kind="req_cancelled")
     return 200, {"ok": True, "status": "cancelled"}
 
 
@@ -1606,7 +1650,7 @@ def a_moderate(c, ctx, user, body, q, rid):
     reason = (body.get("reason") or "").strip()
     if act != "approve" and not reason:
         raise E(400, "السبب مطلوب")
-    r = row(c, "SELECT id,status,review_reason,accepted_by FROM community_requests WHERE id=?", (int(rid),))
+    r = row(c, "SELECT id,status,review_reason,accepted_by,member_id FROM community_requests WHERE id=?", (int(rid),))
     if not r:
         raise E(404, "الطلب مش موجود")
     if act == "hide":
@@ -1627,6 +1671,9 @@ def a_moderate(c, ctx, user, body, q, rid):
         c.execute("DELETE FROM community_acceptances WHERE request_id=?", (r["id"],))
         c.execute("DELETE FROM community_deliveries WHERE request_id=?", (r["id"],))
     audit_log(c, ctx["audit"], user, "community.request." + act, r["id"], {"reason": reason, "before": r["status"]})
+    notify_member(c, ctx["notify"], r["member_id"], "moderation", {"request_id": r["id"]}, kind="mod_" + act)
+    if act == "approve" and row(c, "SELECT 1 x FROM community_requests WHERE id=? AND status='open'", (r["id"],)) and r["status"] == "review":
+        notify_area_new(c, ctx["notify"], r["id"])
     return 200, {"ok": True}
 
 
@@ -1717,6 +1764,7 @@ def _apply_penalty(c, ctx, user, mid, kind, days, reason, report_id):
                   (_iso(NOW() + timedelta(days=days)), mid))
     cur = c.execute("INSERT INTO community_penalties(member_id,report_id,kind,days,reason,created_by,created_at) VALUES(?,?,?,?,?,?,?)",
                     (mid, report_id, kind, days, reason, user["id"], _ts()))
+    notify_member(c, ctx["notify"], mid, "moderation", {}, kind="penalty")
     return cur.lastrowid
 
 
@@ -1748,6 +1796,7 @@ def a_report_resolve(c, ctx, user, body, q, rid):
         raise E(400, "مفيش عقوبة مع قرار الرفض")
     c.execute("UPDATE community_reports SET status='resolved', resolution=?, resolved_by=?, resolved_at=? WHERE id=?", (res, user["id"], _ts(), rep["id"]))
     audit_log(c, ctx["audit"], user, "community.report.resolve", rep["id"], {"resolution": res, "penalty_id": pid})
+    notify_member(c, ctx["notify"], rep["reporter_member_id"], "moderation", {"request_id": rep["request_id"]}, kind="report_resolved")
     return 200, {"ok": True, "penalty_id": pid}
 
 
@@ -1863,7 +1912,7 @@ def a_fee_settings(c, ctx, user, body, q):
         fv = float(body.get("fee_value"))
     except (TypeError, ValueError):
         raise E(400, "fee_value رقم")
-    if fv < 0 or (ft == "percent" and fv > 100):
+    if not math.isfinite(fv) or fv < 0 or fv > 1000000 or (ft == "percent" and fv > 100):
         raise E(400, "قيمة غير صالحة")
     before = {"fee_type": setting(c, "community_fee_type"), "fee_value": setting(c, "community_fee_value")}
     for k, v in (("community_fee_type", ft), ("community_fee_value", repr(fv))):
@@ -1898,8 +1947,8 @@ def a_fund_entry(c, ctx, user, body, q):
         amount = float(body.get("amount"))
     except (TypeError, ValueError):
         raise E(400, "المبلغ رقم")
-    if amount <= 0:
-        raise E(400, "المبلغ لازم يكون أكبر من صفر")
+    if not math.isfinite(amount) or amount <= 0 or amount > 100000000:
+        raise E(400, "المبلغ لازم يكون أكبر من صفر وبحد معقول")
     note = clean_text(body.get("note"), "الملاحظة", 300)
     cur = c.execute("INSERT INTO community_fund_ledger(kind,amount,note,ref_id,status,created_by,created_at) VALUES(?,?,?,?,'pending',?,?)",
                     (kind, amount, note, body.get("ref_id"), user["id"], _ts()))
@@ -2238,7 +2287,7 @@ def is_community_path(path):
     return path.startswith("/api/community/") or path.startswith("/api/admin/community/") or path in ("/api/community", "/api/admin/community")
 
 
-def handle(c, method, path, query, body, user, audit=None, notify=None, delete_file=None):
+def handle(c, method, path, query, body, user, audit=None, notify=None, delete_file=None, headers=None):
     """Returns None for non-community paths, else (status, obj). Raises E on errors (after rollback)."""
     path = path.split("?")[0]
     if not is_community_path(path):
@@ -2266,7 +2315,7 @@ def handle(c, method, path, query, body, user, audit=None, notify=None, delete_f
         path_known = True
         if m != method:
             continue
-        ctx = {"method": method, "audit": audit, "notify": notify, "delete_file": delete_file}
+        ctx = {"method": method, "audit": audit, "notify": notify, "delete_file": delete_file, "headers": headers or {}}
         try:
             if c.in_transaction:
                 c.commit()

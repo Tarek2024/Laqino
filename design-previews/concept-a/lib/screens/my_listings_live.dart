@@ -1,0 +1,134 @@
+import '../ui.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../live.dart';
+import '../page.dart';
+import '../theme.dart';
+import 'edit_listing.dart';
+
+String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
+
+/// إعلاناتي (main: GET /my/listings): الحالة، تعديل، حذف، وطريقة التواصل.
+class MyListingsPage extends StatefulWidget {
+  const MyListingsPage({super.key});
+  @override
+  State<MyListingsPage> createState() => _MyListingsPageState();
+}
+
+class _MyListingsPageState extends State<MyListingsPage> {
+  List? _rows;
+  String? _error;
+
+  static const _st = {
+    'pending': 'قيد المراجعة',
+    'approved': 'منشور',
+    'rejected': 'مرفوض',
+    'hidden': 'مخفي بقرار إداري',
+  };
+  static const _modes = {'chat': 'شات فقط', 'phone': 'تليفون', 'both': 'الاتنين'};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await live.client.myListings();
+      if (mounted) setState(() { _rows = r; _error = null; });
+    } catch (e) {
+      if (mounted) setState(() { _error = _err(e); _rows ??= []; });
+    }
+  }
+
+  Future<void> _run(Future<void> Function() f, String ok) async {
+    try {
+      await f();
+      if (mounted) showAppSnack(context, ok);
+      await _load();
+    } catch (e) {
+      if (mounted) showAppSnack(context, _err(e));
+    }
+  }
+
+  Future<void> _delete(Map r) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AppDirectionality(child: AlertDialog(
+          title: Text('حذف الإعلان؟'),
+          content: Text(trArgs('«{0}» هيتشال من السوق.', [r['title']])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
+            TextButton(key: Key('ml_confirm_delete'), onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
+          ],
+        ),
+      ),
+    );
+    if (yes != true) return;
+    await _run(() => live.client.listingDelete((r['id'] as num).toInt()), 'اتحذف الإعلان');
+  }
+
+  Future<void> _edit(Map r) async {
+    final done = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => EditListingScreen(listing: r)));
+    if (done == true) await _load();
+  }
+
+  Future<void> _mode(Map r) async {
+    final m = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => AppDirectionality(child: SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final e in _modes.entries)
+              ListTile(
+                key: Key('ml_mode_${e.key}'),
+                title: Text(e.value),
+                trailing: '${r['contact_mode']}' == e.key ? const Icon(Icons.check, color: AppColors.orange) : null,
+                onTap: () => Navigator.pop(c, e.key),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (m == null || m == '${r['contact_mode']}') return;
+    await _run(() => live.client.listingContactMode((r['id'] as num).toInt(), m), 'اتغيّرت طريقة التواصل');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    return PageScaffold(
+      child: ListView(padding: EdgeInsets.zero, children: [
+        const PageHeader(title: 'إعلاناتي', subtitle: 'إعلاناتك في السوق وحالتها'),
+        if (rows == null)
+          const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+        else ...[
+          if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!, style: caption)),
+          if (rows.isEmpty && _error == null)
+            Padding(padding: const EdgeInsets.all(16), child: Text('لسه منشرتش إعلانات.', key: const Key('ml_empty'), style: caption)),
+          for (final x in rows)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: AppCard(
+                key: Key('ml_row_${(x as Map)['id']}'),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: Text(entityTitle(x), style: titleSm)),
+                    Text(_st['${x['status']}'] ?? '${x['status']}', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+                  ]),
+                  if (x['price'] != null) Text(trArgs('{0} ج', [x['price']]), style: caption),
+                  if ('${x['status']}' == 'rejected' && '${x['reject_reason'] ?? ''}'.isNotEmpty)
+                    Text(trArgs('سبب الرفض: {0}', [x['reject_reason']]), style: t(12, color: AppColors.red)),
+                  Text(trArgs('التواصل: {0}', [_modes['${x['contact_mode']}'] ?? x['contact_mode']]), style: caption),
+                  Wrap(spacing: 4, children: [
+                    TextButton(key: Key('ml_edit_${x['id']}'), onPressed: '${x['status']}' == 'hidden' ? null : () => _edit(x), child: Text('تعديل')),
+                    TextButton(key: Key('ml_modebtn_${x['id']}'), onPressed: () => _mode(x), child: Text('طريقة التواصل')),
+                    TextButton(key: Key('ml_del_${x['id']}'), onPressed: () => _delete(x), child: const Text('حذف')),
+                  ]),
+                ]),
+              ),
+            ),
+        ],
+      ]),
+    );
+  }
+}

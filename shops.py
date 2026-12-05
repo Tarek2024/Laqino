@@ -12,6 +12,8 @@
 # الأسعار في المشروع بالجنيه (REAL) فلا أعمدة سعر هنا؛ جداول الأصناف في م3.
 import os, re, time, sqlite3, json
 import notif
+from core.helpers import geo_pair, haversine_km  # ترتيب المحلات بالمسافة عند تمرير الإحداثيات
+from core import name_en as i18n  # الاسم الإنجليزي (name_en): عرض مع fallback للعربية + قبوله من لوحة الإدارة
 
 MAX_PENDING, MAX_ACTIVE, MAX_TYPES = 3, 5, 50
 MAX_ITEMS, MAX_IMAGES, MAX_PRICE = 300, 5, 1_000_000  # م3: أصناف المحل
@@ -44,10 +46,12 @@ CREATE INDEX IF NOT EXISTS ix_shop_item_images ON shop_item_images(item_id,posit
 _H = {}
 
 
-def bind(audit, up=None):
-    """يُستدعى من server.init: سجل التدقيق ومجلد الرفع (الوحدة لا تستورد server). up اختياري للتوافق مع الاستدعاءات القديمة."""
+def bind(audit, up=None, resolve_region=None):
+    """يُستدعى من server.init: سجل التدقيق ومجلد الرفع (الوحدة لا تستورد server). up اختياري للتوافق مع الاستدعاءات القديمة.
+    resolve_region اختياري: حلّ المنطقة من إحداثيات العميل لفلترة المحلات بالمنطقة الجاية من الـGPS."""
     _H["audit"] = audit
     if up is not None: _H["up"] = up
+    if resolve_region is not None: _H["resolve_region"] = resolve_region
 
 
 def enabled(c):
@@ -61,6 +65,20 @@ def regions_allowed(c):
     try: v = json.loads(r[0]) if r else []
     except (ValueError, TypeError): v = []
     return [x for x in v if isinstance(x, int) and not isinstance(x, bool)] if isinstance(v, list) else []
+
+
+def _related(c, rid):
+    """المنطقة + أسلافها + فروعها (نفس منطق gsearch._related)."""
+    try: rid = int(rid)
+    except (TypeError, ValueError): return []
+    ids, cur, n = {rid}, rid, 0
+    while cur is not None and n < 10:
+        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
+        cur = r["parent_id"] if r else None
+        if cur is not None: ids.add(int(cur))
+        n += 1
+    ids.update(int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
+    return sorted(ids)
 
 
 def region_ok(c, region_id):
@@ -99,6 +117,8 @@ def install(c):
         c.execute("ALTER TABLE shop_items ADD COLUMN category_id INTEGER REFERENCES shop_categories(id)")
     if "is_featured" not in item_cols:
         c.execute("ALTER TABLE shop_items ADD COLUMN is_featured INTEGER NOT NULL DEFAULT 0 CHECK(is_featured IN(0,1))")
+    for tb in ("shops", "shop_items", "shop_categories", "shop_types"):  # الاسم الإنجليزي الاختياري (إضافة فقط، بلا إعادة كتابة صفوف)
+        if "name_en" not in {r[1] for r in c.execute("PRAGMA table_info(%s)" % tb)}: c.execute("ALTER TABLE %s ADD COLUMN name_en TEXT" % tb)
     c.execute("CREATE INDEX IF NOT EXISTS ix_shop_items_browse ON shop_items(shop_id,status,is_available,is_featured,sort,id)")
     c.execute("CREATE INDEX IF NOT EXISTS ix_shop_items_category_browse ON shop_items(shop_id,category_id,status,is_available,is_featured,sort,id)")
     if not c.execute("SELECT 1 FROM shop_types LIMIT 1").fetchone() and not c.execute("SELECT 1 FROM settings WHERE key='shop_types_seeded'").fetchone():
@@ -122,6 +142,25 @@ def _text(v, name, lo, hi):
     t = re.sub(r"\s+", " ", v if isinstance(v, str) else "").strip()
     if not lo <= len(t) <= hi: raise ValueError("%s من %d إلى %d حرفًا" % (name, lo, hi))
     return t
+
+
+def _en(v):
+    """اسم إنجليزي اختياري (nullable): فاضي أو null = مفيش اسم إنجليزي، وإلا نص مشذّب بحد 60 حرفًا.
+    ما يمسش الاسم العربي؛ الواجهة بتقع على العربي لو مفيش إنجليزي."""
+    if v is None: return None
+    t = re.sub(r"\s+", " ", str(v)).strip()
+    if not t: return None
+    if len(t) > 60: raise ValueError("الاسم الإنجليزي: 60 حرفًا كحد أقصى")
+    return t
+
+def _text_opt(v, name, hi):
+    """حقل نصي اختياري (name_en): None/الفارغ يُخزَّن NULL (فيرجع العرض للعربية)، وإلا يُقَصّ ويُتحقق من الطول."""
+    if v in (None, ""): return None
+    if not isinstance(v, str): raise ValueError("%s غير صالح" % name)
+    s2 = re.sub(r"\s+", " ", v).strip()
+    if not s2: return None
+    if len(s2) > hi: raise ValueError("%s أطول من %d حرفًا" % (name, hi))
+    return s2
 
 
 def _phone(v):
@@ -148,12 +187,12 @@ def _int(v):
 
 
 def _shop_row(r):
-    return {"id": r["id"], "name_ar": r["name_ar"], "type_id": r["type_id"], "type_name": r["type_name"], "address": r["address"], "phone": r["phone"],
+    return {**i18n.fields(r), "id": r["id"], "type_id": r["type_id"], "type_name": r["type_name"], "address": r["address"], "phone": r["phone"],
             "region_id": r["region_id"], "region_name": r["region_name"], "lat": r["lat"], "lng": r["lng"], "status": r["status"],
             "review_reason": r["review_reason"], "is_open": bool(r["is_open"]), "created_at": r["created_at"]}
 
 
-SHOP_SEL = ("SELECT s.*,t.name_ar type_name,rg.name_ar region_name FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id ")
+SHOP_SEL = ("SELECT s.*,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id ")
 
 
 def need_shop_owner(c, u, shop_id):
@@ -173,7 +212,7 @@ def _price(v):
 
 
 # الملف يُقبل فقط لو رفعه صاحب المحل عبر /api/files العام ولم يُربط بأي شيء آخر (لا يُستعمل ملف روشتة أو إعلان أو مستند كصورة صنف)
-_LINKED = ("SELECT file_id FROM listing_images UNION SELECT file_id FROM product_images UNION SELECT file_id FROM exchange_images UNION SELECT file_id FROM service_request_images UNION SELECT file_id FROM rx_images "
+_LINKED = ("SELECT file_id FROM listing_images UNION SELECT file_id FROM product_images UNION SELECT file_id FROM exchange_images UNION SELECT file_id FROM rx_images "
            "UNION SELECT file_id FROM courier_documents UNION SELECT file_id FROM market_files UNION SELECT file_id FROM chat_messages WHERE file_id IS NOT NULL UNION SELECT file_id FROM prescriptions WHERE file_id IS NOT NULL "
            "UNION SELECT avatar_file_id FROM couriers WHERE avatar_file_id IS NOT NULL UNION SELECT photo_file_id FROM doctors WHERE photo_file_id IS NOT NULL UNION SELECT photo_file_id FROM labs WHERE photo_file_id IS NOT NULL "
            "UNION SELECT logo_file_id FROM shops WHERE logo_file_id IS NOT NULL UNION SELECT cover_file_id FROM shops WHERE cover_file_id IS NOT NULL")
@@ -236,7 +275,7 @@ def _items(c, shop_id, item_id=None):
     if rows:
         for r in c.execute("SELECT item_id,file_id FROM shop_item_images WHERE item_id IN (%s) ORDER BY item_id,position,id" % ",".join("?" * len(rows)), [x["id"] for x in rows]): imgs.setdefault(r[0], []).append(r[1])
     options = _item_options(c, shop_id, [r["id"] for r in rows]) if rows else {}
-    return [{"id": r["id"], "name_ar": r["name_ar"], "description": r["description"] or "", "price": r["price"], "is_available": bool(r["is_available"]), "sort": r["sort"], "is_featured": bool(r["is_featured"]), "category_id": r["category_id"], "image_ids": imgs.get(r["id"], []), "options": options.get(r["id"], []), "created_at": r["created_at"]} for r in rows]
+    return [{"id": r["id"], **i18n.fields(r), "description": r["description"] or "", "price": r["price"], "is_available": bool(r["is_available"]), "sort": r["sort"], "is_featured": bool(r["is_featured"]), "category_id": r["category_id"], "image_ids": imgs.get(r["id"], []), "options": options.get(r["id"], []), "created_at": r["created_at"]} for r in rows]
 
 
 def _set_images(c, item_id, ids, now):
@@ -256,7 +295,8 @@ def handle(h, c, u, method, path, q):
     # ---- عام
     if (method, path) == ("GET", "/api/shop-types"):
         if not enabled(c): return ok({"enabled": False, "items": []})
-        return ok({"enabled": True, "items": [dict(r) for r in c.execute("SELECT id,slug,name_ar,icon,require_image FROM shop_types WHERE is_active=1 ORDER BY sort,id")]})
+        return ok({"enabled": True, "items": [{**i18n.fields(r), "id": r["id"], "slug": r["slug"], "icon": r["icon"], "require_image": r["require_image"]}
+                                             for r in c.execute("SELECT id,slug,name_ar,name_en,icon,require_image FROM shop_types WHERE is_active=1 ORDER BY sort,id")]})
 
     # ---- phase-82: صورة صنف محل معتمد للعرض العام (بلا تسجيل دخول) مع كاش للمتصفح؛ غير ذلك 404 دون كشف وجود الملف
     mi = re.fullmatch(r"/api/shops/(\d{1,9})/images/(\d{1,9})", path)
@@ -272,9 +312,9 @@ def handle(h, c, u, method, path, q):
     # ---- phase-83: هوية المحل للعرض العام (اسم/نوع/حالة/لوجو/غلاف)؛ المحل غير المعتمد أو خارج المناطق المفعّلة = 404
     mp = re.fullmatch(r"/api/shops/(\d{1,9})/profile", path)
     if mp and method == "GET":
-        r = c.execute("SELECT s.id,s.name_ar,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,t.name_ar type_name,t.icon type_icon,rg.name_ar region_name FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id WHERE s.id=? AND s.status='approved'", (int(mp[1]),)).fetchone() if enabled(c) else None
+        r = c.execute("SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,t.icon type_icon,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id WHERE s.id=? AND s.status='approved'", (int(mp[1]),)).fetchone() if enabled(c) else None
         if not r or not region_ok(c, r["region_id"]): return err(404, "المحل غير موجود")
-        return ok({"id": r["id"], "name_ar": r["name_ar"], "type_id": r["type_id"], "type_name": r["type_name"], "type_icon": r["type_icon"], "region_name": r["region_name"], "address": r["address"],
+        return ok({"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_icon": r["type_icon"], "region_name": r["region_name"], "address": r["address"],
                    "is_open": bool(r["is_open"]), "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"]})
 
     # ---- م5: تصفح المحلات المعتمدة (عام، قراءة فقط). المفتوحة أولًا، حد 60، بحث بالاسم، فلتر منطقة/نوع.
@@ -284,20 +324,48 @@ def handle(h, c, u, method, path, q):
         w, a = ["s.status='approved'"], []
         ra = regions_allowed(c)
         if ra: w.append("s.region_id IN (%s)" % ",".join("?" * len(ra))); a += ra
-        for k, col in (("region_id", "s.region_id"), ("type_id", "s.type_id")):
-            if g(k):
-                v = _int(int(g(k))) if g(k).isdigit() and len(g(k)) <= 9 else None
-                if v is None: return err(400, "قيمة الفلتر غير صالحة")
-                w.append(col + "=?"); a.append(v)
+        if g("type_id"):
+            v = _int(int(g("type_id"))) if g("type_id").isdigit() and len(g("type_id")) <= 9 else None
+            if v is None: return err(400, "قيمة الفلتر غير صالحة")
+            w.append("s.type_id=?"); a.append(v)
         if g("q"):
             w.append("s.name_ar LIKE ? ESCAPE '\\'"); a.append("%" + g("q").strip()[:40].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-        rows = c.execute("SELECT s.id,s.name_ar,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,t.name_ar type_name,r.name_ar region_name,"
+        # فلترة المنطقة: all_regions=1 معناها «بلا فلترة» صراحة (زرار «كل المناطق»)؛ وإلا region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب.
+        allr = (g("all_regions") or "").strip() == "1"
+        la, ln = geo_pair(g("lat"), g("lng"))  # اختياري: عند تمريرهما تُحسب distance_km ويُرتَّب بالأقرب
+        rid = None
+        if allr:
+            pass
+        elif g("region_id"):
+            rid = _int(int(g("region_id"))) if g("region_id").isdigit() and len(g("region_id")) <= 9 else None
+            if rid is None: return err(400, "قيمة الفلتر غير صالحة")
+        elif la is not None and callable(_H.get("resolve_region")):
+            try:
+                _r, _d, _st = _H["resolve_region"](c, la, ln)
+                if _r: rid = int(_r["id"])
+            except Exception: rid = None
+        if not allr and not rid and u and u["region_id"]: rid = int(u["region_id"])
+        if not allr and not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة (أو يفعّل «كل المناطق»)
+            return ok({"enabled": True, "items": [], "needs_region": True, "scope": "none"})
+        if rid is not None:
+            rel = _related(c, rid)
+            w.append("s.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel
+        _orid = int(rid if rid is not None else ((u["region_id"] if u else 0) or 0)) or None  # المنطقة المرجعية للوسم (المطلوبة، وإلا منطقة الحساب)
+        pre = ""
+        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
                          "(SELECT i.file_id FROM shop_item_images i JOIN shop_items x ON x.id=i.item_id WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1 ORDER BY x.sort,x.id,i.rowid LIMIT 1) cover "
                          "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT 60", a).fetchall()
-        return ok({"enabled": True, "items": [{"id": r["id"], "name_ar": r["name_ar"], "type_id": r["type_id"], "type_name": r["type_name"], "region_id": r["region_id"], "region_name": r["region_name"],
-                                                "address": r["address"], "is_open": bool(r["is_open"]), "item_count": r["n"], "logo_file_id": r["logo_file_id"],
-                                                "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows]})
+        items = [{"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_name_en": r["type_name_en"], "region_id": r["region_id"], "region_name": r["region_name"],
+                  "out_of_region": bool(_orid and int(r["region_id"]) != _orid),
+                  "address": r["address"], "is_open": bool(r["is_open"]), "item_count": r["n"], "logo_file_id": r["logo_file_id"],
+                  "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows]
+        if la is not None:  # الحقول الجغرافية تُضاف فقط عندما يطلب العميل الترتيب بالمسافة (الشكل العام الافتراضي لا يتغير)
+            for it, r in zip(items, rows):
+                it["lat"], it["lng"] = r["lat"], r["lng"]
+                it["distance_km"] = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if r["lat"] is not None and r["lng"] is not None else None
+            items.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"]))
+        return ok({"enabled": True, "items": items, "scope": "all"} if allr else {"enabled": True, "items": items})  # scope=all لما «كل المناطق» صريح
 
     # ---- التقديم
     if (method, path) == ("POST", "/api/shops/apply"):
@@ -307,11 +375,11 @@ def handle(h, c, u, method, path, q):
         try:
             tid = _int(d.get("type_id")); rid = _int(d.get("region_id"))
             if tid is None or not c.execute("SELECT 1 FROM shop_types WHERE id=? AND is_active=1", (tid,)).fetchone(): raise ValueError("اختر نوع المحل")
-            nm = _text(d.get("name_ar"), "اسم المحل", 3, 80); ad = _text(d.get("address"), "العنوان", 3, 200); ph = _phone(d.get("phone")); la, ln = _geo(d)
+            nm = _text(d.get("name_ar"), "اسم المحل", 3, 80); en = _en(d.get("name_en")); ad = _text(d.get("address"), "العنوان", 3, 200); ph = _phone(d.get("phone")); la, ln = _geo(d)
             if rid is None or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): raise ValueError("اختر منطقة مفعّلة")
         except ValueError as e: return err(400, str(e))
         now = int(time.time())
-        try: cur = c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_norm,address,phone,region_id,lat,lng,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (u["id"], tid, nm, _norm(nm), ad, ph, rid, la, ln, now, now))
+        try: cur = c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_en,name_norm,address,phone,region_id,lat,lng,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (u["id"], tid, nm, en, _norm(nm), ad, ph, rid, la, ln, now, now))
         except sqlite3.IntegrityError: c.rollback(); return err(409, "لديك محل بنفس الاسم بالفعل")
         # الحد يُفحص بعد الإدراج داخل نفس المعاملة (قفل الكتابة في SQLite يمنع تجاوزه بطلبين متزامنين)
         pend, act = c.execute("SELECT SUM(status='pending'),SUM(status!='rejected') FROM shops WHERE owner_id=?", (u["id"],)).fetchone()
@@ -368,17 +436,31 @@ def handle(h, c, u, method, path, q):
                 w.append("(s.name_ar LIKE ? ESCAPE '\\' OR ow.name LIKE ? ESCAPE '\\' OR ow.phone LIKE ? ESCAPE '\\')"); a += [like, like, like]
             rows = c.execute(SHOP_SEL.replace("FROM shops s", "FROM shops s JOIN users ow ON ow.id=s.owner_id", 1).replace("SELECT s.*,", "SELECT s.*,ow.name owner_name,ow.phone owner_phone,", 1)
                              + "WHERE " + " AND ".join(w) + " ORDER BY s.id DESC LIMIT 200", a).fetchall()
-            return ok([{**_shop_row(r), "owner_id": r["owner_id"], "owner_name": r["owner_name"], "owner_phone": r["owner_phone"]} for r in rows])
+            return ok([{**_shop_row(r), "delivery_enabled": bool(r["delivery_enabled"]), "owner_id": r["owner_id"], "owner_name": r["owner_name"], "owner_phone": r["owner_phone"]} for r in rows])
+        m = re.fullmatch(r"/api/admin/shops/(\d{1,9})/region", path)  # إضافة: نقل محل لمنطقة (كانت المنطقة تُحدَّد مرة واحدة وقت التقديم فقط)
+        if m and method == "POST":
+            sh = c.execute("SELECT id,region_id FROM shops WHERE id=?", (int(m[1]),)).fetchone()
+            if not sh: return err(404, "المحل غير موجود")
+            d = h.body(); v = _int(d.get("region_id"))
+            if v is None or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (v,)).fetchone(): return err(400, "المنطقة غير صالحة أو غير مفعّلة")
+            old = sh["region_id"]
+            if int(old) == int(v): return ok({"id": sh["id"], "region_id": v, "unchanged": True})
+            c.execute("UPDATE shops SET region_id=?,updated_at=? WHERE id=?", (v, int(time.time()), sh["id"]))
+            audit("shop.region", sh["id"], {"from": old, "to": v}); c.commit()
+            return ok({"id": sh["id"], "region_id": v, "previous_region_id": old})
         m = re.fullmatch(r"/api/admin/shops/(\d{1,9})/(review|edit)", path)
         if m and method == "POST":
             s = c.execute("SELECT * FROM shops WHERE id=?", (int(m[1]),)).fetchone()
             if not s: return err(404, "المحل غير موجود")
             d = h.body(); now = int(time.time())
             if m[2] == "edit":
-                tid = _int(d.get("type_id"))
+                if "type_id" not in d and "name_en" not in d: return err(400, "نوع غير صالح")
+                tid = _int(d.get("type_id")) if "type_id" in d else s["type_id"]
                 if tid is None or not c.execute("SELECT 1 FROM shop_types WHERE id=? AND is_active=1", (tid,)).fetchone(): return err(400, "نوع غير صالح")
-                c.execute("UPDATE shops SET type_id=?,updated_at=? WHERE id=?", (tid, now, s["id"])); audit("shop.edit", s["id"], {"type_id": tid}); c.commit()
-                return ok({"id": s["id"], "type_id": tid})
+                try: nen = _text_opt(d.get("name_en"), "اسم المحل بالإنجليزية", 80) if "name_en" in d else s["name_en"]
+                except ValueError as e: return err(400, str(e))
+                c.execute("UPDATE shops SET type_id=?,name_en=?,updated_at=? WHERE id=?", (tid, nen, now, s["id"])); audit("shop.edit", s["id"], {"type_id": tid, "name_en": nen}); c.commit()
+                return ok({"id": s["id"], "type_id": tid, "name_en": nen, "name": nen or s["name_ar"]})
             st = d.get("status")
             if st not in ("approved", "rejected", "suspended"): return err(400, "حالة غير صالحة")
             reason = None
@@ -399,6 +481,7 @@ def handle(h, c, u, method, path, q):
             g = lambda k: d[k] if k in d else (cur[k] if cur else None)
             try:
                 nm = _text(g("name_ar"), "اسم النوع", 2, 40); ic = _text(g("icon") or "", "الأيقونة", 0, 8)
+                nen = _text_opt(g("name_en"), "اسم النوع بالإنجليزية", 40)
                 srt = g("sort"); srt = 0 if srt in (None, "") else _int(srt)
                 if srt is None or not -1000 <= srt <= 1000: raise ValueError("الترتيب غير صالح")
                 fl = {}
@@ -410,13 +493,13 @@ def handle(h, c, u, method, path, q):
             except ValueError as e: return err(400, str(e))
             now = int(time.time())
             if m:
-                c.execute("UPDATE shop_types SET name_ar=?,icon=?,sort=?,is_active=?,require_image=? WHERE id=?", (nm, ic, srt, fl["is_active"], fl["require_image"], cur["id"])); audit("shoptype.edit", cur["id"]); c.commit()
+                c.execute("UPDATE shop_types SET name_ar=?,name_en=?,icon=?,sort=?,is_active=?,require_image=? WHERE id=?", (nm, nen, ic, srt, fl["is_active"], fl["require_image"], cur["id"])); audit("shoptype.edit", cur["id"], {"name_en": nen}); c.commit()
                 return ok({"id": cur["id"]})
             if c.execute("SELECT COUNT(*) FROM shop_types").fetchone()[0] >= MAX_TYPES: return err(429, "وصلت للحد الأقصى لأنواع المحلات")
             sl = d.get("slug")
             if sl in (None, ""): sl = "type-%d" % (c.execute("SELECT COALESCE(MAX(id),0)+1 FROM shop_types").fetchone()[0])
             if not isinstance(sl, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,39}", sl): return err(400, "المعرّف يكون حروفًا إنجليزية صغيرة وأرقامًا وشرطة")
-            try: cu = c.execute("INSERT INTO shop_types(slug,name_ar,icon,sort,is_active,require_image,created_at) VALUES(?,?,?,?,?,?,?)", (sl, nm, ic, srt, fl["is_active"], fl["require_image"], now))
+            try: cu = c.execute("INSERT INTO shop_types(slug,name_ar,name_en,icon,sort,is_active,require_image,created_at) VALUES(?,?,?,?,?,?,?,?)", (sl, nm, nen, ic, srt, fl["is_active"], fl["require_image"], now))
             except sqlite3.IntegrityError: c.rollback(); return err(409, "المعرّف مستخدم من قبل")
             audit("shoptype.create", cu.lastrowid); c.commit(); return ok({"id": cu.lastrowid, "slug": sl}, 201)
         if path == "/api/admin/shops-settings":
@@ -523,21 +606,23 @@ def handle(h, c, u, method, path, q):
         if e: return err(*e)
         cid, act = (int(mcats[2]), mcats[3]) if mcats[2] else (None, None)
         if method == "GET" and not cid:
-            rows = c.execute("SELECT id,name_ar,sort FROM shop_categories WHERE shop_id=? AND is_active=1 ORDER BY sort,id", (shop["id"],)).fetchall()
-            return ok({"items": [dict(r) for r in rows]})
+            rows = c.execute("SELECT id,name_ar,name_en,sort FROM shop_categories WHERE shop_id=? AND is_active=1 ORDER BY sort,id", (shop["id"],)).fetchall()
+            return ok({"items": [{**i18n.fields(r), "id": r["id"], "sort": r["sort"]} for r in rows]})
         if method != "POST": return err(405, "غير مسموح")
         d = h.body(); now = int(time.time())
         if not cid:
-            try: name = _text(d.get("name_ar"), "اسم القسم", 2, 50)
+            try: name = _text(d.get("name_ar"), "اسم القسم", 2, 50); en = _en(d.get("name_en"))
             except ValueError as ex: return err(400, str(ex))
             if c.execute("SELECT 1 FROM shop_categories WHERE shop_id=? AND name_ar=? COLLATE NOCASE AND is_active=1", (shop["id"], name)).fetchone():
                 return err(409, "القسم موجود بالفعل")
             if c.execute("SELECT COUNT(*) FROM shop_categories WHERE shop_id=? AND is_active=1", (shop["id"],)).fetchone()[0] >= 60:
                 return err(429, "وصلت للحد الأقصى للأقسام (60)")
             sort = c.execute("SELECT COALESCE(MAX(sort),0)+1 FROM shop_categories WHERE shop_id=?", (shop["id"],)).fetchone()[0]
-            cur = c.execute("INSERT INTO shop_categories(shop_id,name_ar,sort,created_at,updated_at) VALUES(?,?,?,?,?)", (shop["id"], name, sort, now, now))
-            audit("shopcategory.create", cur.lastrowid, {"shop": shop["id"]}); c.commit()
-            return ok({"id": cur.lastrowid, "name_ar": name}, 201)
+            try: nen = _text_opt(d.get("name_en"), "اسم القسم بالإنجليزية", 50)
+            except ValueError as ex: return err(400, str(ex))
+            cur = c.execute("INSERT INTO shop_categories(shop_id,name_ar,name_en,sort,created_at,updated_at) VALUES(?,?,?,?,?,?)", (shop["id"], name, nen, sort, now, now))
+            audit("shopcategory.create", cur.lastrowid, {"shop": shop["id"], "name_en": nen}); c.commit()
+            return ok({"id": cur.lastrowid, "name_ar": name, "name_en": nen, "name": nen or name}, 201)
         cat = c.execute("SELECT * FROM shop_categories WHERE id=? AND shop_id=? AND is_active=1", (cid, shop["id"])).fetchone()
         if not cat: return err(404, "القسم غير موجود")
         if act == "delete":
@@ -545,13 +630,15 @@ def handle(h, c, u, method, path, q):
             c.execute("UPDATE shop_categories SET is_active=0,updated_at=? WHERE id=?", (now, cid))
             audit("shopcategory.delete", cid, {"shop": shop["id"]}); c.commit()
             return ok({"ok": True})
-        try: name = _text(d.get("name_ar"), "اسم القسم", 2, 50)
+        try:
+            name = _text(d["name_ar"], "اسم القسم", 2, 50) if "name_ar" in d else cat["name_ar"]
+            nen = _text_opt(d["name_en"], "اسم القسم بالإنجليزية", 50) if "name_en" in d else cat["name_en"]
         except ValueError as ex: return err(400, str(ex))
         if c.execute("SELECT 1 FROM shop_categories WHERE shop_id=? AND id!=? AND name_ar=? COLLATE NOCASE AND is_active=1", (shop["id"], cid, name)).fetchone():
             return err(409, "يوجد قسم آخر بنفس الاسم")
-        c.execute("UPDATE shop_categories SET name_ar=?,updated_at=? WHERE id=?", (name, now, cid))
-        audit("shopcategory.edit", cid, {"shop": shop["id"]}); c.commit()
-        return ok({"id": cid, "name_ar": name})
+        c.execute("UPDATE shop_categories SET name_ar=?,name_en=?,updated_at=? WHERE id=?", (name, nen, now, cid))
+        audit("shopcategory.edit", cid, {"shop": shop["id"], "name_en": nen}); c.commit()
+        return ok({"id": cid, "name_ar": name, "name_en": nen, "name": nen or name})
 
     # ---- م3: أصناف المحل (المالك فقط، محله المعتمد)
     m = re.fullmatch(r"/api/owner/shops/(\d+)/items(?:/(\d+)/(edit|delete))?", path)
@@ -568,6 +655,7 @@ def handle(h, c, u, method, path, q):
         if not iid:  # إنشاء
             try:
                 nm = _text(d.get("name_ar"), "اسم الصنف", 2, 80); pr = _price(d.get("price"))
+                nen = _text_opt(d.get("name_en"), "اسم الصنف بالإنجليزية", 80)
                 ds = d.get("description"); ds = "" if ds in (None, "") else _text(ds, "الوصف", 1, 500)
                 av = d.get("is_available", True)
                 if not isinstance(av, bool): raise ValueError("حالة التوفر: true أو false")
@@ -575,8 +663,8 @@ def handle(h, c, u, method, path, q):
                 imgs = _image_ids(c, u["id"], d.get("image_ids", []))
                 if req_img and not imgs: raise ValueError("صورة الصنف مطلوبة لهذا النوع من المحلات")
             except ValueError as e: return err(400, str(e))
-            cur = c.execute("INSERT INTO shop_items(shop_id,name_ar,description,price,is_available,sort,category_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                            (shop["id"], nm, ds or None, pr, int(av), c.execute("SELECT COALESCE(MAX(sort),0)+1 FROM shop_items WHERE shop_id=?", (shop["id"],)).fetchone()[0], category_id, now, now))
+            cur = c.execute("INSERT INTO shop_items(shop_id,name_ar,name_en,description,price,is_available,sort,category_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                            (shop["id"], nm, nen, ds or None, pr, int(av), c.execute("SELECT COALESCE(MAX(sort),0)+1 FROM shop_items WHERE shop_id=?", (shop["id"],)).fetchone()[0], category_id, now, now))
             if c.execute("SELECT COUNT(*) FROM shop_items WHERE shop_id=? AND status='active'", (shop["id"],)).fetchone()[0] > MAX_ITEMS: c.rollback(); return err(429, "وصلت للحد الأقصى من الأصناف (%d)" % MAX_ITEMS)
             try: _set_images(c, cur.lastrowid, imgs, now)
             except sqlite3.IntegrityError: c.rollback(); return err(400, "صورة غير صالحة")
@@ -590,6 +678,7 @@ def handle(h, c, u, method, path, q):
             audit("shopitem.delete", iid, {"shop": shop["id"]}); c.commit(); return ok({"ok": True, "freed_image_ids": fids})
         try:
             nm = _text(d["name_ar"], "اسم الصنف", 2, 80) if "name_ar" in d else it["name_ar"]
+            nen = _text_opt(d["name_en"], "اسم الصنف بالإنجليزية", 80) if "name_en" in d else it["name_en"]
             pr = _price(d["price"]) if "price" in d else it["price"]
             ds = it["description"]
             if "description" in d: ds = None if d["description"] in (None, "") else _text(d["description"], "الوصف", 1, 500)
@@ -601,7 +690,7 @@ def handle(h, c, u, method, path, q):
             category_id = _category_id(c, shop["id"], d["category_id"]) if "category_id" in d else it["category_id"]
             if req_img and not (imgs if imgs is not None else _items(c, shop["id"], iid)[0]["image_ids"]): raise ValueError("صورة الصنف مطلوبة لهذا النوع من المحلات")
         except ValueError as e: return err(400, str(e))
-        c.execute("UPDATE shop_items SET name_ar=?,description=?,price=?,is_available=?,category_id=?,updated_at=? WHERE id=?", (nm, ds, pr, int(av), category_id, now, iid))
+        c.execute("UPDATE shop_items SET name_ar=?,name_en=?,description=?,price=?,is_available=?,category_id=?,updated_at=? WHERE id=?", (nm, nen, ds, pr, int(av), category_id, now, iid))
         if imgs is not None:
             try: _set_images(c, iid, imgs, now)
             except sqlite3.IntegrityError: c.rollback(); return err(400, "صورة غير صالحة")

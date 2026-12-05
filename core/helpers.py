@@ -22,8 +22,19 @@ import re
 from urllib.parse import quote
 
 
+# أكواد أخطاء ثابتة للعميل (machine-readable): العميل يترجم بالكود بدل عرض النص العربي.
+# الرسالة العربية `error` تفضل زي ما هي؛ الكود بيتضاف جنبها فقط.
+ERR_CODES = {400: "bad_request", 401: "unauthorized", 402: "insufficient_balance", 403: "forbidden",
+             404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "payload_too_large",
+             415: "unsupported_media", 422: "invalid", 429: "rate_limited", 500: "server_error",
+             503: "unavailable"}
+def err_code(status):
+    try: return ERR_CODES.get(int(status), "error")
+    except (TypeError, ValueError): return "error"
 class E(Exception):
-    def __init__(s, code, msg): s.code, s.msg = code, msg
+    def __init__(s, code, msg, err=None): s.code, s.msg, s.err = code, msg, err
+    @property
+    def err_code(s): return s.err or err_code(s.code)
 
 WEAK_ADMIN_PW = {"password", "password1", "password123", "admin123", "admin12345", "adminadmin", "12345678", "123456789", "1234567890", "0123456789", "qwertyuiop", "1q2w3e4r5t", "letmein123", "changeme123", "laqino123", "laqino12345"}
 

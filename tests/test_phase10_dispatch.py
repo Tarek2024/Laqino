@@ -44,7 +44,7 @@ ok("offline (never connected) courier C gets no offer", ids(C) == [] and not q("
 ok("unapproved courier D blocked (403)", call("GET", "/courier/available", None, D)[0] == 403 and call("POST", f"/courier/orders/{o1}/accept", None, D)[0] == 403)
 ok("zero-balance courier gets no offer and 402 on accept", ids(E0) == [] and call("POST", f"/courier/orders/{o1}/accept", None, E0)[0] == 402)
 ok("insufficient balance reason shown", "رصيدك غير كافٍ" in " ".join(call("GET", "/courier/status", None, E0)[1]["reasons"]))
-ok("offer carries countdown, no address/customer data", all(set(x) == {"id", "region_id", "region_name", "offer_fee", "created_at", "expires_in", "taken"} and 0 < x["expires_in"] <= 30 for x in call("GET", "/courier/available", None, A)[1]))
+ok("offer carries countdown, no address/customer data", all(set(x) == {"id", "region_id", "region_name", "offer_fee", "created_at", "expires_in", "taken", "vehicle_type"} and 0 < x["expires_in"] <= 30 for x in call("GET", "/courier/available", None, A)[1]))
 
 # --- قبول متزامن: واحد فقط
 res = []

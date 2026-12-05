@@ -145,7 +145,7 @@ check("share preview is cacheable only for a short public window",
       "public, max-age=300" in headers.get("Cache-Control", ""))
 
 # Existing API listing/detail behavior must remain available after share-page creation.
-public_status, public_items = api("GET", "/listings")
+public_status, public_items = api("GET", "/listings?region_id=%d" % region_id)  # بلا منطقة السيرفر يرجّع [] عمدًا (يختار العميل منطقته)
 check("approved listing remains in the existing public marketplace API",
       public_status == 200 and any(x.get("id") == listing_id for x in public_items))
 detail_status, detail = api("GET", "/listings/%d" % listing_id)
@@ -198,7 +198,7 @@ check("app shell does not restore scroll from a stale navigation frame",
       "requestAnimationFrame(function () { if (seq === goSeq) window.scrollTo(0, y); });" in shell_js)
 check("account collapsible sections preserve open state across automatic refreshes",
       "window._laqAccountFolds" in index and "const foldOpen=id=>" in index
-      and all(x in index for x in ["mine-fold-services","mine-fold-pharmacy","mine-fold-archive","mine-fold-market","mine-fold-courier"])
+      and all(x in index for x in ["mine-fold-pharmacy","mine-fold-archive","mine-fold-market","mine-fold-courier"])
       and "const interacting=()=>" in index and "!interacting()" in index)
 check("account auto-refresh pauses while a marketplace edit form is open",
       "!document.querySelector('.market-edit[open]')" in index)
@@ -216,9 +216,9 @@ check("market UI defines dark-mode colors for cards and controls",
       "@media(prefers-color-scheme:dark)" in market_css
       and ".card,.det" in market_css
       and "input,select,textarea" in market_css)
-check("local-services home tile keeps its fixed position and is disabled until published providers load",
+check("home tiles come only from configured sections; local services are gone for good (no svc card)",
       "function homeSectionCards(card,svOn,provided)" in index
-      and "svc:()=>card('svc'" in index
+      and "svc:()=>card('svc'" not in index
       and "cfg.filter(x=>x.visible===true&&defs[x.key])" in index
       and "soon?' disabled aria-disabled=\"true\"'" in index
       and "soon?'<span class=\"soonp\">قريبًا</span>'" in index

@@ -1,0 +1,297 @@
+import '../ui.dart';
+import 'directory_detail_live.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import '../live.dart';
+import '../page.dart';
+import '../theme.dart';
+import 'med_sections.dart';
+import 'region.dart';
+import '../region_badge.dart';
+
+/// دليل الدكاترة / المعامل / الخدمات (وضع متصل): قوائم عامة من السيرفر،
+/// ورقم التواصل بعد تسجيل الدخول فقط (السيرفر بيحدّ عدد الطلبات).
+enum DirectoryKind { doctors, labs }
+
+class DirectoryLivePage extends StatefulWidget {
+  final DirectoryKind kind;
+  const DirectoryLivePage({super.key, required this.kind});
+  @override
+  State<DirectoryLivePage> createState() => _DirectoryLivePageState();
+}
+
+class _DirectoryLivePageState extends State<DirectoryLivePage> {
+  final _q = TextEditingController();
+  List _items = [];
+  bool _loading = true;
+  String? _error;
+  /// مفيش منطقة للعميل: بنعرض حالة اختيار منطقة بدل قايمة كل الدولة.
+  bool _needRegion = false;
+
+  String get _path => const {
+        DirectoryKind.doctors: 'doctors',
+        DirectoryKind.labs: 'labs',
+      }[widget.kind]!;
+  String get _title => const {
+        DirectoryKind.doctors: 'الدكاترة',
+        DirectoryKind.labs: 'المعامل',
+      }[widget.kind]!;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await live.ensureGpsRegion();
+      final rid = live.listRegionId;
+      if (live.active && rid == null) {
+        setState(() {
+          _loading = false;
+          _error = null;
+          _items = const [];
+          _needRegion = true;
+        });
+        return;
+      }
+      setState(() => _needRegion = false);
+      final q = _q.text.trim();
+      final r = switch (widget.kind) {
+        DirectoryKind.doctors => await live.client.doctors(q: q, regionId: rid),
+        DirectoryKind.labs => await live.client.labs(q: q, regionId: rid),
+      };
+      if (!mounted) return;
+      setState(() {
+        _items = r;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
+      });
+    }
+  }
+
+  String _chip = 'الكل';
+
+  String get _subtitle => const {
+        DirectoryKind.doctors: 'أطباء معتمدون في منطقتك',
+        DirectoryKind.labs: 'تحاليل وزيارات منزلية في منطقتك',
+      }[widget.kind]!;
+
+  /// Filter chips come from the server data only: doctor specialties,
+  /// or (labs) the home-visit flag. Services get no chips.
+  List<String> get _chips {
+    if (widget.kind == DirectoryKind.doctors) {
+      final s = <String>{
+        for (final m in _items.whereType<Map>())
+          if (m['specialty'] != null) '${m['specialty']}'
+      };
+      return s.length > 1 ? ['الكل', ...s] : [];
+    }
+    if (widget.kind == DirectoryKind.labs &&
+        _items.whereType<Map>().any((m) => _home(m))) {
+      return ['الكل', 'زيارة منزلية'];
+    }
+    return [];
+  }
+
+  bool _home(Map m) => m['home_visit'] == 1 || m['home_visit'] == true;
+
+  List<Map> get _shown => [
+        for (final m in _items.whereType<Map>())
+          if (_chip == 'الكل' ||
+              (_chip == 'زيارة منزلية' ? _home(m) : '${m['specialty']}' == _chip))
+            m
+      ];
+
+  Widget _chipRow() {
+    final cs = _chips;
+    if (cs.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          for (final c in cs)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ChoiceChip(
+                key: Key('dir_chip_$c'),
+                label: Text(c,
+                    style: t(13,
+                        weight: FontWeight.w800,
+                        color: _chip == c ? Colors.white : AppColors.navy)),
+                selected: _chip == c,
+                showCheckmark: false,
+                selectedColor: AppColors.orange,
+                backgroundColor: AppColors.card,
+                side: BorderSide(
+                    color: _chip == c ? AppColors.orange : AppColors.line),
+                shape: const StadiumBorder(),
+                onSelected: (_) => setState(() => _chip = c),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// كارت الدكتور/المعمل بنفس كارت الرئيسية بالحرف: غلاف مالي للكارت من فوق،
+  /// الاسم، النوع تحته، وفي الآخر سطر العنوان (+ «زيارة منزلية» للمعامل).
+  Widget _card(Map m, double width) {
+    final name = entityName(m);
+    final isLab = widget.kind == DirectoryKind.labs;
+    final line1 = isLab
+        ? '${m['tests'] ?? ''}'
+        : [
+            if (m['specialty'] != null) '${m['specialty']}',
+            if ((m['clinic_name'] ?? '').toString().isNotEmpty)
+              '${m['clinic_name']}',
+          ].join(' — ');
+    final line2 = [
+      if ((m['address'] ?? '').toString().isNotEmpty) '${m['address']}',
+      if (m['region_name'] != null) '${m['region_name']}',
+    ].join(sep());
+    final pu = '${m['photo_url'] ?? ''}';
+    return SizedBox(
+        height: gridCardHeight(),
+        child: PharmacyChip(
+          key: Key('directory_card_${m['id']}'),
+          width: width,
+          name: name,
+          addr: line2,
+          open: true,
+          showStatus: false,
+          icon: isLab ? Icons.science_outlined : Icons.medical_services_outlined,
+          imageUrl: pu.isEmpty
+              ? null
+              : live.client.directoryPhotoUrl(_path, m['id'] as int, pu),
+          category: line1.isEmpty
+              ? (isLab ? 'معامل' : 'دكاترة')
+              : (isLab ? 'معامل' : line1),
+          meta: isLab && _home(m) ? 'زيارة منزلية' : null,
+          badge: outOfRegionBadge(m, compact: true),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => DirectoryDetailPage(
+                  kind: _path, id: m['id'] as int, name: name))),
+        ),
+    );
+  }
+
+  void _pickRegion() => Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => RegionScreen(
+            changeMode: true,
+            onSaved: () {
+              Navigator.of(context).maybePop();
+              _load();
+            },
+            onUnauthorized: () => Navigator.of(context).maybePop(),
+          )));
+
+  @override
+  Widget build(BuildContext context) {
+    return PageScaffold(
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          PageHeader(title: _title, subtitle: _subtitle),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                      color: AppColors.heading.withValues(alpha: 0.10),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6)),
+                ],
+              ),
+              child: TextField(
+                key: const Key('directory_search'),
+                controller: _q,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _load(),
+                decoration: InputDecoration(
+                  hintText: widget.kind == DirectoryKind.labs
+                      ? tr('دوّر باسم المعمل أو التحليل...')
+                      : tr('دوّر باسم الطبيب أو التخصص...'),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  suffixIcon: IconButton(
+                      icon: const Icon(Icons.search), onPressed: _load),
+                ),
+              ),
+            ),
+          ),
+          _chipRow(),
+          const SizedBox(height: 8),
+          if (_loading)
+            const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator())),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(children: [
+                Text(_error!, style: t(13, color: AppColors.muted)),
+                const SizedBox(height: 8),
+                TonalButton(label: 'جرّب تاني', onTap: _load),
+              ]),
+            ),
+          if (!_loading && _error == null && _shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: _needRegion
+                  ? AppCard(
+                      key: const Key('directory_need_region'),
+                      child: Column(children: [
+                        Text(
+                            widget.kind == DirectoryKind.labs
+                                ? 'محتاجين منطقتك عشان نعرض المعامل القريبة منك'
+                                : 'محتاجين منطقتك عشان نعرض الدكاترة القريبين منك',
+                            style: caption,
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 6),
+                        TextButton(
+                          key: const Key('directory_need_region_btn'),
+                          onPressed: _pickRegion,
+                          child: Text('اختار منطقتك',
+                              style: t(12,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ]))
+                  : Center(
+                      child: Text('مفيش نتايج',
+                          style: t(13, color: AppColors.muted))),
+            ),
+          // نفس مقاس كارت الرئيسية بالظبط (150×168) — عمودين.
+          if (_shown.isNotEmpty)
+            LayoutBuilder(builder: (ctx, cs) {
+              final w = gridCardWidth(cs.maxWidth);
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: gridPad),
+                child: Wrap(spacing: gridGap, runSpacing: gridGap, children: [
+                  for (final m in _shown) _card(m, w),
+                ]),
+              );
+            }),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}

@@ -4,7 +4,7 @@ from pagesrc import page_text
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3, re
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8986; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +19,7 @@ def sql(q, *a):
 def user(ph, nm=None):
     call("POST", "/register", {"phone": ph, "name": nm or "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z2 = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}["المجد 55"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 30}, at); call("POST", "/admin/region-fees", {"region_id": Z2, "fee": 25}, at); call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
 own, _ = user("01590000001"); cust, cid = user("01590000003"); other, _ = user("01590000004"); phm, phid = user("01590000008"); c1, u1 = user("01590000005", "أحمد المندوب"); c2, u2 = user("01590000006", "محمود المندوب")
@@ -28,6 +29,8 @@ for tp in call("GET", "/admin/topups", None, at)[1]: call("POST", f"/admin/topup
 for t in (c1, c2): call("POST", "/courier/online", {"online": True}, t)
 P1 = sql("SELECT phone FROM users WHERE id=?", u1)[0][0]; P2 = sql("SELECT phone FROM users WHERE id=?", u2)[0][0]
 call("POST", "/admin/shops-settings", {"enabled": True}, at); call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 2}, at); call("POST", "/admin/provider-delivery", {"enabled": True, "commission": 0}, at)
+sql("UPDATE providers SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
+sql("UPDATE shops SET delivery_enabled=1")  # كيانات قاعدة الاختبار كلها مفعّلة للزر (الافتراضي في الإنتاج مقفول — قرار المالك: التفعيل لكل كيان من الأدمن)
 S = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": Z2}, own)[1]["id"]
 call("POST", "/admin/shops/%d/review" % S, {"status": "approved"}, at); call("POST", "/owner/shops/%d/open" % S, {}, own)
 i1 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "كشري", "price": 35.5}, own)[1]["id"]; i2 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "فول <b>سادة</b>", "price": 10}, own)[1]["id"]

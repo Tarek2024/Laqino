@@ -116,7 +116,8 @@ def _finish_send(c, other, t, now):
         return
     if should_push:
         try:
-            hook(other)
+            try: hook(other, t["id"])  # رقم المحادثة: التطبيق يفتحها هي مش القايمة
+            except TypeError: hook(other)  # هوك قديم بمَعامل واحد
         except Exception as e:
             import sys
             sys.stderr.write("chat wake hook failed: %r\\n" % (e,))

@@ -12,7 +12,7 @@ CURRENT_DOCS = {
     "README.md", "README_UPDATE.md", "STATUS.md",
     "PROJECT_STATE.md", "HANDOFF.md",
 }
-OUT_OF_SCOPE_DOCS = {"android/README_ANDROID.md"}
+OUT_OF_SCOPE_DOCS = {"android/README_ANDROID.md", "testenv/README.txt"}
 ARCHIVE_EXACT = {
     "docs/archive/README_HISTORY.md", "docs/archive/PHASE18_HANDOFF.md", "docs/archive/UPDATE-INSTRUCTIONS.txt",
     "docs/ROADMAP.md", "docs/PROJECT_STATUS.md", "docs/CONSOLIDATED_REPORT.md",
@@ -33,6 +33,9 @@ OPERATIONAL_DOCS = {
     "docs/audit/UNIFICATION-REPORT.md", "docs/audit/OWNER-DECISIONS.md", "docs/audit/INVENTORY-branches.txt",
     "docs/audit/DATA-SAFETY.md", "docs/audit/RESTRUCTURE-PLAN.md", "docs/audit/SCHEMA-REAL.txt", "docs/audit/FINAL-AUDIT-REPORT.md", "docs/audit/ORIGINALS-COMPARISON.md", "docs/audit/FOUNDATION-REPORT.md", "docs/NOTIFICATIONS.md", "docs/TESTING.md", "docs/DEPLOYMENT.md", "docs/ANDROID.md", "docs/SECURITY.md", "docs/MIGRATIONS.md", "docs/REFACTORING_PLAN.md", "docs/audit/STRUCTURE-CHANGELOG.md", "docs/audit/AUDIT-PROGRESS.md", "docs/audit/UNIFICATION-PLAN.md", "docs/audit/UNIFICATION-LOG.md", "docs/audit/BRANCH-MAPPING.md", "docs/audit/S2-VERIFICATION.md", "docs/audit/PROPOSAL-safe-preview-checks.md", "docs/audit/FEATURE-CATALOG.md",
     "docs/ARCHITECTURE.md", "docs/ENVIRONMENT.md", "docs/DATABASE.md", "docs/DEVELOPMENT.md", "docs/NEW_DEVELOPER.md", "docs/DELIVERY-NOTES.md",
+    "docs/DECISIONS.md",  # سجل قرارات الفرع (سطر لكل قرار): مرجع تشغيلي، مش مستند إصدار
+    "docs/FULL-CYCLE-REVIEW.md",  # قاعدة إلزامية: مراجعة دورة الجزء كاملة من الكود قبل أي تعديل — مرجع تشغيلي
+    "docs/provider-delivery-map.md",  # خريطة «طلب المندوب من مؤسسة» في main (قراءة من الكود) — مرجع تشغيلي
 }
 
 def classify_doc(relative):
@@ -50,6 +53,8 @@ def classify_doc(relative):
         return "historical"
     if re.match(r"^(?:PHASE|.*_PHASE)\d", name, re.I):
         return "historical"
+    if relative.startswith("design-previews/"):  # معاينات تصميم Flutter (Concept A/B): مش جزء من التطبيق المنشور ولا من جرد التوثيق
+        return "out-of-scope"
     if name.lower().startswith("readme"):
         return "unclassified"
     if relative.startswith("docs/") and Path(relative).suffix.lower() in {".md", ".txt", ".rst"}:

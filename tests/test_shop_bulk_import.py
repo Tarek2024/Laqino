@@ -4,10 +4,12 @@ from pagesrc import page_text
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3, base64, io, zipfile, re
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db")
 os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
+from testutil import seed_zones
 import server, bulk_import, shop_bulk_import
 from http.server import ThreadingHTTPServer
 
 server.init("01000000000", "AdminPass123")
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 PORT = 8973
 BASE = "http://127.0.0.1:%d" % PORT
 DB = os.environ["LAQINO_DB"]

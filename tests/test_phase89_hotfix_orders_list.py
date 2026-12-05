@@ -8,6 +8,7 @@ sys.path.insert(0, ROOT)
 import server, testutil
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
+testutil.seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
 BASE = "http://127.0.0.1:%d" % srv.server_address[1]
 def call(m, p, d=None, t=None):

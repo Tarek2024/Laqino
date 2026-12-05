@@ -26,8 +26,8 @@ call("POST", "/home-sections", {"sections": secs}, at)
 # --- بدون أي بيانات: الأقسام المستقلة الأربعة، لا محتوى متغير وهمي
 r = page("", [{"js": "go(0)", "snap": "v", "wait": 900}]); v = r["v"]; tiles = r.get("tiles", "")
 heads = re.findall(r'<span class="h">(.*?)</span>', tiles)
-ok("four independent section cards in the required order, no script errors", not r["errs"] and heads == ["الخدمات الطبية", "سوق لاقينو", "الخدمات المحلية", "التوصيل"])
-ok("each card has an icon, a short description and an open indicator (except the disabled one)", tiles.count('class="ti"') == 4 and tiles.count('class="d"') == 4 and tiles.count("svg class=\"i go\"") == 3)
+ok("three independent section cards in the required order, no script errors", not r["errs"] and heads == ["الخدمات الطبية", "سوق لاقينو", "التوصيل"])
+ok("each card has an icon, a short description and an open indicator (except the disabled one)", tiles.count('class="ti"') == 3 and tiles.count('class="d"') == 3 and tiles.count("svg class=\"i go\"") == 3)
 ok("cards route to the right sections", "mt=" in tiles and all(x in tiles for x in ("go(4)", "go(1)", "go(2)")))
 ok("no dynamic section without real content (no ads, no service types)", "خدمات متاحة" not in r.get("services", "") and 'home-latest-empty' in v)
 ok("search first, managed promo second, and section cards after the hero", v.index('id="gq"') < v.index('class="home-promo"') < v.index('class="tiles"') and 'class="home-hero"' in v and "تدور على إيه النهارده؟" not in v)
@@ -42,16 +42,12 @@ call("POST", f"/admin/listings/{lid}/review", {"status": "approved"}, at)
 r = page("", [{"js": "go(0)", "snap": "homeLatestAds", "wait": 1000}])
 ok("approved market ad appears in the latest-ads section with its price", not r["errs"] and "كنبة ثلاثية" in r.get("homeLatestAds", "") and any(x in r.get("homeLatestAds", "") for x in ("3,500", "٣٬٥٠٠", "3٬500", "٣,٥٠٠")))
 ok("promo keeps the managed-campaigns fallback, never user market ads", "كنبة ثلاثية" not in r.get("promo", "") and "منكم وليكم" in r.get("promo", ""))
-t1 = call("POST", "/admin/service-types", {"name_ar": "سباكة"}, at)[1]["id"]
-s1 = call("POST", "/admin/services", {"name_ar": "الأسطى محمود", "type_id": t1, "region_id": 3, "description": "x", "address": "y", "phone": "01012340000"}, at)[1]["id"]
-r = page("", [{"js": "go(0)", "snap": "v", "wait": 2600}]); ok("unpublished provider: services card stays disabled, no chips", "soon" in r.get("tiles","") and "خدمات متاحة" not in r.get("services",""))
-call("POST", f"/admin/services/{s1}/publish", {"published": True}, at)
-r = page("", [{"js": "go(0)", "snap": "v", "wait": 2600}]); v = r["v"]
-ok("published provider: services card becomes a link and a type chip appears", not r["errs"] and "soon" not in r.get("tiles","") and "SV={q:'',t:0};go(6)" in r.get("tiles","") and "خدمات متاحة" in r.get("services","") and f"svt({t1})" in r.get("services","") and "الأسطى محمود" not in v)
-r = page("", [{"js": f"svt({t1})", "snap": "v", "wait": 1000}]); ok("type chip opens the filtered services list", "الأسطى محمود" in r["v"])
+# قسم الخدمات اتشال بالكامل (مسح جداول الخدمات التسعة) — تأكيد إن مفيش أثر للخدمات في الرئيسية
+r = page("", [{"js": "go(0)", "snap": "v", "wait": 2600}])
+ok("services removed: no services card, no services chips on home", "خدمات متاحة" not in r.get("services","") and "svt(" not in r.get("services",""))
 # --- فشل الشبكة لا يكسر الرئيسية
 r = page("", [{"js": "var _f=fetch;fetch=(u,o)=>String(u).includes('/api/listings')||String(u).includes('/service-types')?Promise.reject(new Error('x')):_f(u,o);go(0)", "snap": "v", "wait": 3400}])
-ok("dynamic content failing leaves search, promo, and cards intact and logs the failed API", not r["errs"] and r.get("tiles", "").count('class="ti"') == 4 and 'id="gq"' in r["v"] and 'class="home-promo"' in r["v"] and 'api:market-listings' in str(r.get('diagnostics',[])))
+ok("dynamic content failing leaves search, promo, and cards intact and logs the failed API", not r["errs"] and r.get("tiles", "").count('class="ti"') >= 3 and 'id="gq"' in r["v"] and 'class="home-promo"' in r["v"] and 'api:market-listings' in str(r.get('diagnostics',[])))
 # Product catalogue remains available inside the medical section only.
 source = page_text("index")
 ok("products remain accessible from the medical tabs (only when the admin flag is on)", "MT('pr','prod'" in source and "FT.products" in source and "const tabs=`" in source)

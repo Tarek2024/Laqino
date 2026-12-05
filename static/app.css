@@ -980,3 +980,84 @@ body.app .laq-home-install-actions{display:flex;align-items:center;gap:6px}
 body.app .laq-home-install-link{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:7px 12px;border:0;border-radius:10px;background:#1457a6;color:#fff;text-decoration:none;font:700 .78rem var(--fb);white-space:nowrap}
 body.app .laq-home-install-close{display:grid;place-items:center;width:32px;min-width:32px;height:32px;min-height:32px;margin:0;padding:0;border:0;border-radius:9px;background:transparent;color:#718096;font-size:1.15rem}
 @media(max-width:360px){body.app .laq-home-install{gap:7px;padding:9px}body.app .laq-home-install-link{padding-inline:9px}}
+
+/* الإشعارات (حسابي + صفحة كاملة) */
+body.app .ntf-card{padding:12px 14px;margin:12px 0}
+body.app .ntf-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+body.app .ntf-hd b{font-size:1.05rem;font-weight:800;color:var(--navy)}
+body.app .ntf-all{background:none;border:0;color:var(--orange-d,#e85d00);font-weight:800;font-size:.9rem;padding:6px 4px;min-height:44px;cursor:pointer}
+body.app .ntf-row{display:flex;align-items:flex-start;gap:12px;width:100%;text-align:right;background:none;border:0;border-top:1px solid #eef2f8;padding:12px 2px;color:var(--ink);font:inherit;cursor:pointer}
+body.app .ntf-hd+div .ntf-row:first-child,body.app .ntf-list .ntf-row:first-child{border-top:0}
+body.app .ntf-ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--sky-bg);color:var(--navy)}
+body.app .ntf-ic.med{background:var(--teal-bg);color:var(--teal)}
+body.app .ntf-ic.ord,body.app .ntf-ic.lst,body.app .ntf-ic.gen{background:var(--sand-bg);color:var(--orange-d)}
+body.app .ntf-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+body.app .ntf-tx b{font-size:.95rem;font-weight:800}
+body.app .ntf-tx small{color:#6b7a90}
+body.app .ntf-row:not(.un) .ntf-tx b{font-weight:600}
+body.app .ntf-tm{flex:none;white-space:nowrap;unicode-bidi:isolate;display:flex;align-items:center;gap:6px;color:#6b7a90;font-size:.8rem}
+body.app .ntf-dot{width:8px;height:8px;border-radius:50%;background:var(--orange,#ff6b00);display:inline-block}
+body.app .ntf-none{color:#6b7a90;margin:6px 0}
+body.app .ntf-ph{display:flex;align-items:center;gap:8px}
+body.app .ntf-back{width:44px;height:44px;border:0;background:#fff;border-radius:14px;font-size:1.6rem;color:var(--navy);box-shadow:0 1px 2px #0f2a5c14}
+body.app .ntf-tools{margin:0 0 10px}
+body.app .ntf-list{padding:4px 14px}
+/* ردود على روشتتك (s1..s5) */
+body.app .rrfs{display:flex;gap:8px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
+body.app .rrf{flex:none;min-height:36px;margin:0;padding:0 14px;border-radius:18px;background:#fff;color:#0f2a5c;border:1px solid #e3e8f2;font:700 .82rem var(--fb);box-shadow:none}
+body.app .rrf.on{background:#142f66;color:#fff;border-color:#142f66}
+body.app .rrc{display:block;width:100%;margin:6px 0;padding:14px;border-radius:16px;border:1px solid #e3e8f2;border-inline-start:6px solid #f28c1b;text-align:start;font:inherit}
+body.app .rrc h3{margin:6px 0 8px;font-size:1.05rem;color:#0f2a5c}
+body.app .rrw{background:#fff;border-inline-start-color:#9aa3b5;color:#0f2a5c}
+body.app .rrw b{display:block;margin:6px 0 2px}body.app .rrw small{display:block;color:#5b6577;line-height:1.6}
+body.app .rrh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body.app .rrn{font-size:.78rem;font-weight:800;color:#fff;background:#142f66;border-radius:8px;padding:4px 10px}
+body.app .rri{list-style:none;margin:0 0 8px;padding:0}
+body.app .rri li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #eef1f7;font-size:.9rem}
+body.app .rrm{margin:10px 0;padding:12px;border-radius:14px;background:#fff7ec;border:1px solid #f6d9b0}
+body.app .rrm b{display:block;color:#9a5300;margin-bottom:4px}body.app .rrm small{display:block;color:#5b6577;line-height:1.6}
+body.app .rrb{display:flex;gap:8px;margin-top:10px}body.app .rrb button{flex:1;margin:0}
+
+/* ===== a19 — الرئيسية بتركيبة a19 (هيدر + سيرش + هيرو عروض واحد + الوصول السريع + المحتوى) =====
+   المداخل بقت صفوف كبيرة بعرض الشاشة زي هَب صحة/ماركت في التصميم المعتمد:
+   أيقونة في مربع radius 16، عنوان، سطر تحت، سهم في الآخر، ومسافات واسعة.
+   التغيير هنا عرض فقط: نفس الأقسام ونفس الداتا (home-sections / shop-types / features)
+   ونفس onclick، ومفيش أي عنصر اتشال. */
+body.app .home-hub-head{margin:20px 2px 10px}
+body.app #homeTiles{display:flex;flex-direction:column;gap:12px;margin-bottom:6px}
+body.app #homeTiles .sc{
+  display:grid;grid-template-columns:58px 1fr 20px;
+  grid-template-areas:"ti h go" "ti d go";
+  align-items:center;column-gap:14px;row-gap:2px;
+  min-height:0;padding:16px;border-radius:16px!important;text-align:start}
+body.app #homeTiles .sc .ti{grid-area:ti;width:58px;height:58px;border-radius:16px;margin:0}
+body.app #homeTiles .sc .ti svg.i{width:28px;height:28px}
+body.app #homeTiles .sc .h{grid-area:h;font:800 1.05rem/1.3 var(--fd);margin:0}
+body.app #homeTiles .sc .d{grid-area:d;font-size:.8rem;line-height:1.5;margin:0}
+body.app #homeTiles .sc svg.go{grid-area:go;position:static;width:20px;height:20px;margin:0;color:#9aa8c6}
+body.app #homeTiles .home-config-state,body.app #homeTiles .home-state{margin:0}
+/* الهيرو: كارت واحد عريض بزوايا a19 (20) وظل خفيف — نفس الكامبينات اللي بتجيلها من /home-campaigns */
+body.app .home-promo{border-radius:20px}
+@media(min-width:768px){body.app #homeTiles{gap:14px}body.app #homeTiles .sc{padding:18px}}
+body.app .rrw{cursor:pointer}body.app .rrw .rrh{display:flex;justify-content:space-between;align-items:center}
+body.app .rre{border-inline-start-color:#c0392b}
+
+/* ---- task/polish-2: توازن كروت الخدمات + عناصر الحساب + الإشعارات ---- */
+.msgrid>*:last-child:nth-child(odd){grid-column:1/-1}
+.home-hub-head[hidden],#homeTiles[hidden]{display:none!important}
+.acct-logout{display:block;width:100%;min-height:46px;margin:4px 0 10px;border:1px solid var(--line)!important;border-radius:12px;background:#fff!important;color:var(--navy)!important;box-shadow:none!important;font:inherit;font-weight:800;cursor:pointer}
+.acct-logout:active{background:#f1f5fb}
+.acct-links{display:grid;gap:0;margin:6px 0 10px;border-top:1px solid var(--line)}
+.card .acct-item,.acct-guest .acct-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;padding:0 4px;background:transparent!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;font:inherit;font-weight:700;text-align:right;text-decoration:none;cursor:pointer}
+.acct-item:active{background:#f4f7fb}
+.acct-item .i{width:18px;height:18px;color:var(--muted);flex:none}
+.card .acct-item.danger,.acct-guest .acct-item.danger{color:#c0392b!important}
+.acct-guest b{display:block;margin-bottom:4px}
+.acct-guest-note{display:block;margin-top:10px;color:var(--muted);font-size:.82rem;line-height:1.6}
+button.ntf-all-btn,.ntf-tools .ntf-all-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border:1px solid var(--line)!important;border-radius:12px;background:#fff!important;color:var(--navy)!important;box-shadow:none!important;font:inherit;font-weight:800;font-size:.88rem;cursor:pointer}
+.ntf-all-btn:active{background:#f1f5fb}
+.ntf-go{display:flex;align-items:center;color:var(--muted);flex:none}
+.ntf-row:active{background:#f6f9fd}
+
+/* polish-3: إخفاء سطر الـsummary لما نموذج الدخول مفتوح (منع التكرار) */
+details.home-auth[open]>summary{display:none}

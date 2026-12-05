@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS exchange_reports(id INTEGER PRIMARY KEY, deal_id INTE
 def install(c):
     """جداول جديدة فقط (إضافة؛ آمنة للتكرار) + إشعارات (triggers بادئة ntf_exch_ فتُحذف مع الإشعارات إن أُزيلت)."""
     c.executescript(SCHEMA)
+    _cols = {r[1] for r in c.execute("PRAGMA table_info(exchange_deals)")}
+    if "title_en" not in _cols: c.execute("ALTER TABLE exchange_deals ADD COLUMN title_en TEXT")  # إنجليزي اختياري (إضافة فقط)
+    if "details_en" not in _cols: c.execute("ALTER TABLE exchange_deals ADD COLUMN details_en TEXT")
     for n, in c.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'ntf_exch_%'").fetchall(): c.execute("DROP TRIGGER IF EXISTS " + n)
     adm = lambda title, ref="NEW.id", body="NEW.title": notif._ins("(users.id)", "admin.exchange", title, body=body, link="admin:exchange", ref_type="exchange", ref_id=ref, frm="FROM users", where="WHERE users.role IN ('admin','staff')")
     me = lambda uid, kind, title, body="NEW.title": notif._ins(uid, kind, title, body=body, link="pharmacy", ref_type="exchange", ref_id="NEW.id")
@@ -163,7 +166,7 @@ def _row(r, me):
     return d
 
 
-SEL = ("SELECT d.id,d.title,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reserved_by,d.created_at,p.user_id pharmacy_id,p.name_ar pharmacy,p.address,g.name_ar region_name "
+SEL = ("SELECT d.id,d.title,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reserved_by,d.created_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,COALESCE(NULLIF(p.address_en,''),p.address) address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
        "FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id JOIN regions g ON g.id=p.region_id ")
 
 
@@ -181,7 +184,7 @@ def board(c, me, qtext, rid, limit, offset):
 
 
 def _contact(c, uid):
-    r = c.execute("SELECT u.phone,p.name_ar FROM users u JOIN providers p ON p.user_id=u.id WHERE u.id=?", (uid,)).fetchone()
+    r = c.execute("SELECT u.phone,COALESCE(NULLIF(p.name_en,''),p.name_ar) name_ar FROM users u JOIN providers p ON p.user_id=u.id WHERE u.id=?", (uid,)).fetchone()
     return {"pharmacy": r["name_ar"], "phone": r["phone"]} if r else None
 
 
@@ -206,12 +209,12 @@ def handle(h, c, u, method, path, q):
         if method == "GET" and path == "/api/admin/exchange":
             st = q.get("status", ["pending"])[0]
             if st not in ("pending", "approved", "rejected", "reserved", "sold"): return err(400, "حالة غير صالحة")
-            rows = [dict(r) for r in c.execute("SELECT d.id,d.title,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reject_reason,d.created_at,p.name_ar pharmacy,p.status pharmacy_status FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id WHERE d.status=? ORDER BY d.id LIMIT 200", (st,))]
+            rows = [dict(r) for r in c.execute("SELECT d.id,d.title,d.title_en,d.details,d.details_en,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reject_reason,d.created_at,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.status pharmacy_status FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id WHERE d.status=? ORDER BY d.id LIMIT 200", (st,))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
             h.send(200, rows); return True
         if method == "GET" and path == "/api/admin/exchange/reports":
-            h.send(200, [dict(r) for r in c.execute("SELECT x.id,x.deal_id,x.reason,x.status,x.created_at,d.title,d.status deal_status,pr.name_ar reporter,po.name_ar pharmacy FROM exchange_reports x JOIN exchange_deals d ON d.id=x.deal_id JOIN providers pr ON pr.user_id=x.reporter_id JOIN providers po ON po.user_id=d.provider_id WHERE x.status='open' ORDER BY x.id LIMIT 200")]); return True
+            h.send(200, [dict(r) for r in c.execute("SELECT x.id,x.deal_id,x.reason,x.status,x.created_at,d.title,d.status deal_status,COALESCE(NULLIF(pr.name_en,''),pr.name_ar) reporter,COALESCE(NULLIF(po.name_en,''),po.name_ar) pharmacy FROM exchange_reports x JOIN exchange_deals d ON d.id=x.deal_id JOIN providers pr ON pr.user_id=x.reporter_id JOIN providers po ON po.user_id=d.provider_id WHERE x.status='open' ORDER BY x.id LIMIT 200")]); return True
         if method == "POST":
             d = h.body()
             m = re.fullmatch(r"/api/admin/exchange/(\d+)/review", path)
@@ -222,6 +225,21 @@ def handle(h, c, u, method, path, q):
                 n = c.execute("UPDATE exchange_deals SET status=?,reject_reason=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status='pending'", (st, reason or None, u["id"], now, now, int(m[1]))).rowcount
                 if not n: return err(409, "الإعلان غير موجود أو سبقت مراجعته")
                 c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "exchange." + st, m[1], json.dumps(d, ensure_ascii=False), now)); c.commit(); h.send(200, {"ok": True}); return True
+            m = re.fullmatch(r"/api/admin/exchange/(\d+)/en", path)
+            if m:  # الحقول الإنجليزية للإعلان: أدمن فقط، بلا تغيير status (النص الإنجليزي ثانوي)، مع audit
+                sets, vals = [], []
+                if "title_en" in d:
+                    _t = re.sub(r"\s+", " ", str(d.get("title_en") or "")).strip()
+                    if len(_t) > 160: return err(400, "الاسم الإنجليزي: 160 حرفًا كحد أقصى")
+                    sets.append("title_en=?"); vals.append(_t or None)  # نص فاضي = مسح (NULL)
+                if "details_en" in d:
+                    _s2 = str(d.get("details_en") or "").strip()
+                    if len(_s2) > 1000: return err(400, "التفاصيل الإنجليزية: 1000 حرف كحد أقصى")
+                    sets.append("details_en=?"); vals.append(_s2 or None)
+                if not sets: return err(400, "لا يوجد ما يُحفظ")
+                if not c.execute("SELECT 1 FROM exchange_deals WHERE id=?", (int(m[1]),)).fetchone(): return err(404, "غير موجود")
+                c.execute("UPDATE exchange_deals SET " + ",".join(sets) + ",updated_at=? WHERE id=?", tuple(vals) + (now, int(m[1])))
+                c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "exchange.en_fields", m[1], json.dumps({k: d.get(k) for k in ("title_en", "details_en") if k in d}, ensure_ascii=False), now)); c.commit(); h.send(200, {"ok": True}); return True
             m = re.fullmatch(r"/api/admin/exchange/(\d+)/takedown", path)
             if m:  # إيقاف إعلان منشور/محجوز (يُرفض بسبب)
                 reason = str(d.get("reason") or "").strip()[:300]

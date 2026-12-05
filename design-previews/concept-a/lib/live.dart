@@ -1,0 +1,828 @@
+import 'dart:convert';
+
+import './ui.dart';
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'data.dart';
+import 'region_api.dart';
+import 'push.dart';
+
+/// Live connection to a Laqino test server (Ahmed). The URL comes from
+/// --dart-define=API_BASE and can be changed inside the app (long-press the
+/// logo on the login screen), so the APK does not need a rebuild when the
+/// test server address changes.
+class Live extends ChangeNotifier {
+  api.LaqinoApi client = api.LaqinoApi();
+  bool active = false; // true after a successful real login
+  /// فتح التطبيق والنت مقطوع: التوكن بيفضل والمستخدم جوه حسابه،
+  /// والشاشة الرئيسية بتعرض «مفيش نت» بزرار إعادة محاولة.
+  bool sessionOffline = false;
+  // a6b — الدايرة (community circle): NOT adopted yet. Mirrors the
+  // server-side `community_enabled` flag (default "0" — off). The home
+  // sections grid shows a reserved الدايرة tile only while this is
+  // true.
+  // asm2 — test builds show the circle by default (TEST_BUILD=true);
+  // a production build hides it with --dart-define=TEST_BUILD=false.
+  static const bool _testBuild =
+      bool.fromEnvironment('TEST_BUILD', defaultValue: true);
+  bool communityEnabled = _testBuild;
+  String? userName;
+  String? userPhone;
+  String? userRole;
+  int? userRegionId;
+  // لوحاتك (وضع متصل): تظهر اللوحة فقط لو الحساب مؤهل لها فعلًا
+  // (قرار الـ user: مرايا للنسخة الحقيقية — عميل عادي يشوف شاشات العميل بس).
+  bool canCourier = false;
+  // طلب مندوب لسه تحت المراجعة (من /api/courier/status بالتوكن).
+  bool courierPending = false;
+  /// حساب مندوب: معتمد من /courier/status أو دوره في /me = courier. أي واجهة/إشعار خاص بالمندوبين لازم يعدّي من هنا.
+  bool get isCourierAccount => canCourier || userRole == 'courier';
+  // طلب صيدلية لسه تحت المراجعة (من /my/applications).
+  bool pharmacyPending = false;
+  bool canPharmacy = false;
+  bool canShop = false;
+  // محل لسه تحت المراجعة: نعرض كارت «طلبك تحت المراجعة» بدل ما تبان فاضية.
+  bool shopPending = false;
+  String baseUrl = api.kApiBase;
+  static const _kUrl = 'api_base_override';
+  static const _kTok = 'auth_token'; // جلسة محفوظة: تبقى بعد غلق التطبيق
+
+  // a7 — region ------------------------------------------------------------
+  /// «المنطقة الحالية» — القيمة الوحيدة اللي بتحكم كل حاجة تنفيذية: القوايم،
+  /// الهيدر، الروشتة، استفسار الدوا، الدليفري، الصيدلية. مفيش منطقة حساب
+  /// منفصلة بتحكم التنفيذ، ومفيش region_id للقوايم مختلف عن منطقة الهيدر.
+  Region? activeRegion;
+
+  /// توافق قديم: نفس القيمة بالظبط (كل الشاشات بتقرا منها).
+  Region? get currentRegion => activeRegion;
+
+  /// توافق قديم للاختبارات/الشاشات القديمة: بيكتب على نفس القيمة.
+  set currentRegion(Region? r) => activeRegion = r;
+
+  /// عدد الإشعارات غير المقروءة (الجرس). 0 لو مش مسجّل أو حصل خطأ.
+  final ValueNotifier<int> notifUnread = ValueNotifier<int>(0);
+  Future<void> refreshNotifCount() async {
+    if (!active || userPhone == null) {
+      notifUnread.value = 0;
+      return;
+    }
+    try {
+      notifUnread.value = await client.notificationsUnread();
+    } catch (_) {}
+  }
+
+  /// Last GPS fix we saw (set by the region screen on first open).
+  double? gpsLat;
+  double? gpsLng;
+  /// منطقة الـGPS الحالية (مش منطقة الحساب). بتتحل مرة واحدة في الجلسة.
+  int? gpsRegionId;
+  bool gpsRegionTried = false;
+  /// مفيش منطقة نعرض بيها: الشاشات بتقول للعميل يختار منطقته.
+  bool shopsNeedRegion = false;
+  bool pharmaciesNeedRegion = false;
+  /// السوق: region_id اختياري، ولو مفيش منطقة بيرجع كل الإعلانات مع needs_region.
+  bool marketNeedsRegion = false;
+
+  // a15 — «صيدليات قريبة منك» (connected mode): real approved
+  // pharmacies from GET /api/medical/pharmacies, nearest first.
+  List<Map> nearbyPharmacies = [];
+  bool nearbyLoading = false;
+
+  /// Loads the nearby pharmacies. Uses the stored GPS fix; when none
+  /// exists it quietly tries the OS last-known position (no prompt).
+  /// المنطقة اللي القوايم بتتفلتر بيها: GPS الأول، وبعده المنطقة اللي
+  /// العميل اختارها بنفسه. منطقة الحساب لوحدها مش كفاية.
+  int? get activeRegionId => activeRegion?.id;
+
+  /// القوايم بتفلتر بالمنطقة الحالية بس — الـGPS بيقترح مش بيفلتر.
+  int? get listRegionId => activeRegionId;
+
+  /// بيحل منطقة الـGPS مرة واحدة (من غير ما يطلب صلاحية لو مش ممنوحة).
+  DateTime? _gpsTriedAt;
+
+  Future<void> ensureGpsRegion() async {
+    if (!active) return;
+    // جرّبنا قبل كده؟ نعيد المحاولة بعد 30 ثانية — يمكن العميل سمح بالموقع
+    // بعد أول محاولة، أو المنقطة بقت متاحة.
+    final now = DateTime.now();
+    if (gpsRegionTried &&
+        _gpsTriedAt != null &&
+        now.difference(_gpsTriedAt!) < const Duration(seconds: 30)) {
+      return;
+    }
+    gpsRegionTried = true;
+    _gpsTriedAt = now;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        // لسه ممنوحة؟ نسيب المحاولة مفتوحة: أول ما العميل يسمح من الإعدادات
+        // أو من البرومبت، القراءة الجاية بتحل المنطقة. الفاصل الزمني فوق
+        // بيمنع النداء المتكرر على طول.
+        gpsRegionTried = false;
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.low,
+        timeLimit: Duration(seconds: 8),
+      ));
+      gpsLat = pos.latitude;
+      gpsLng = pos.longitude;
+      final r = await resolveGps(pos.latitude, pos.longitude);
+      if (r.state == 'clear' && r.region != null) {
+        gpsRegionId = r.region!.id;
+        _noteGpsRegion(r.region!);
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// منطقة الـGPS المستقرة (نفس المنطقة 3 دقايق على الأقل) ومختلفة عن
+  /// الحالية — للعرض بس. ممنوع التحويل التلقائي: التحويل بيحصل لما العميل
+  /// يضغط، وبيتحفظ.
+  Region? regionSuggestion;
+  /// مدة الاستقرار المطلوبة قبل ما نعرض الاقتراح (قابلة للتغيير في التستات).
+  Duration gpsStableFor = const Duration(minutes: 3);
+
+  @visibleForTesting
+  void debugNoteGpsRegionForTest(Region r) => _noteGpsRegion(r);
+  int? _gpsCandidateId;
+  DateTime? _gpsCandidateSince;
+  /// مقترحات اترفضت («ابقَ على Y») — ما تتكررش لنفس المنطقة في الجلسة.
+  final Set<int> _dismissedSuggestions = {};
+  /// المنطقة اللي كان فيها قبل آخر تحويل — زرار «رجّعني لـ».
+  Region? regionRevertTo;
+
+  void _noteGpsRegion(Region r) {
+    final now = DateTime.now();
+    if (_gpsCandidateId != r.id) {
+      _gpsCandidateId = r.id;
+      _gpsCandidateSince = now;
+    }
+    final since = _gpsCandidateSince;
+    final stable = since != null && now.difference(since) >= gpsStableFor;
+    final different = activeRegion?.id != r.id;
+    final dismissed = _dismissedSuggestions.contains(r.id);
+    regionSuggestion = (stable && different && !dismissed) ? r : null;
+  }
+
+  /// العميل قبل الاقتراح: بنحوّل المنطقة الحالية وبنحفظها.
+  Future<void> applyRegionSuggestion() async {
+    final r = regionSuggestion;
+    if (r == null) return;
+    final previous = activeRegion;
+    regionSuggestion = null;
+    await saveRegion(r);
+    // بعد التحويل: زرار «رجّعني لـ<المنطقة السابقة>».
+    if (previous != null && previous.id != r.id) {
+      regionRevertTo = previous;
+      notifyListeners();
+    }
+  }
+
+  /// «رجّعني لـ<السابقة>»: رجوع بضغطة للمنطقة اللي كان فيها قبل التحويل.
+  Future<void> revertRegion() async {
+    final back = regionRevertTo;
+    if (back == null) return;
+    regionRevertTo = null;
+    await saveRegion(back);
+  }
+
+  /// العميل رفض الاقتراح: الحالية زي ما هي، والعدّاد بيبدأ من جديد.
+  void dismissRegionSuggestion() {
+    final s = regionSuggestion;
+    if (s != null) _dismissedSuggestions.add(s.id);
+    regionSuggestion = null;
+    _gpsCandidateId = null;
+    _gpsCandidateSince = null;
+    notifyListeners();
+  }
+
+  Future<void> loadNearbyPharmacies() async {
+    if (!active) return;
+    nearbyLoading = true;
+    notifyListeners();
+    try {
+      // ensureGpsRegion بتحل الإحداثيات والمنطقة مع بعض (من غير برومبت).
+      await ensureGpsRegion();
+      final rid = listRegionId;
+      if (rid == null) {
+        // مفيش منطقة: قايمة فاضية وحالة واضحة، مش كل الصيدليات ومش سبينر.
+        nearbyPharmacies = const [];
+        pharmaciesNeedRegion = true;
+        return;
+      }
+      final rows = (await client.nearbyPharmacies(
+              lat: gpsLat, lng: gpsLng, regionId: rid))
+          .whereType<Map>()
+          .toList();
+      // السيرفر ممكن يقول needs_region مع with_meta=1 (المنطقة اتشالت من
+      // النص أو مش مفعّلة): بنعرض حالة اختيار المنطقة بقايمة فاضية، مش نتايج
+      // نصها صح — نفس سلوك المحلات.
+      final needs = client.lastPharmaciesNeedsRegion;
+      pharmaciesNeedRegion = needs;
+      nearbyPharmacies = needs ? const [] : rows;
+    } finally {
+      nearbyLoading = false;
+      notifyListeners();
+    }
+  }
+
+
+  /// True once a region is known (saved locally or resolved from /me).
+  bool get hasRegion => currentRegion != null;
+
+  /// Header text: full region path, or the previous static text
+  /// while no region is saved yet.
+  String get regionDisplay => currentRegion?.path ?? tr('اختر منطقتك');
+
+  /// City/center name for the delivery map fallback (regionCenterFor
+  /// in data.dart). The path is «governorate — city — district», so
+  /// the level-1 segment is parts[1]; a district resolves to its
+  /// parent city, a bare governorate to itself. Empty when nothing is
+  /// saved: the map then centres on the country, never on an invented
+  /// district.
+  /// مفتاح مركز الخريطة: أقرب سلف على مستوى المدينة/المركز — بالاسم العربي
+  /// لأنه مفتاح regionCenters، مش بنص المسار المعروض (اللي بيتغير مع اللغة).
+  /// [regionCenterSlug] هو المفتاح الثابت اللي بيتقرا الأول في regionCenterFor.
+  Map<String, dynamic>? get _regionCenterNode {
+    final r = currentRegion;
+    if (r == null) return null;
+    final chain = <Map<String, dynamic>>[...r.ancestors, r.ancestorMap];
+    if (chain.isEmpty) return null;
+    return chain.length > 1 ? chain[1] : chain.first;
+  }
+
+  String get regionCenterName {
+    final node = _regionCenterNode;
+    if (node == null) return '';
+    final ar = '${node['name_ar'] ?? ''}'.trim();
+    if (ar.isNotEmpty) return ar;
+    return '${node['name_en'] ?? ''}'.trim();
+  }
+
+  String? get regionCenterSlug {
+    final node = _regionCenterNode;
+    final slug = '${node?['slug'] ?? ''}'.trim();
+    return slug.isEmpty ? null : slug;
+  }
+
+  static const _kRegionId = 'saved_region_id';
+  static const _kRegionPath = 'saved_region_path';
+  static const _kRegionAnc = 'saved_region_ancestors';
+  static const _kRegionNameAr = 'saved_region_name_ar';
+  static const _kRegionNameEn = 'saved_region_name_en';
+  int? _savedRegionId;
+  /// المنطقة المحفوظة من غير سيرفر (نفس الشكل اللي اتخزن: أسلاف + الاسم
+  /// بالعربي والإنجليزي) — بترجّع الهيدر بالمسار الصح حتى بدون نت، وبتتبني
+  /// باللغة الحالية وقت العرض.
+  Region? _savedRegionFallback;
+
+  Future<List<Region>> loadRegions({int? parentId}) async {
+    if (!active) return demoChildRegions(parentId: parentId);
+    return RegionApi(client).regions(parentId: parentId);
+  }
+
+  /// a7b — real GPS resolve (POST /api/location/resolve, public).
+  /// Returns the parsed ResolveResult; ApiError propagates to the
+  /// caller (the region screen maps state → clear/ambiguous/
+  /// unspecified and falls back to manual on failure).
+  Future<ResolveResult> resolveGps(double lat, double lng) =>
+      RegionApi(client).resolve(lat, lng);
+
+  /// Returns null on success; on a 400 the server message verbatim
+  /// (expected «المنطقة غير مفعّلة»); on a 401 signs out and returns
+  /// the sentinel '__unauthorized__' so the caller routes to login.
+  Future<String?> saveRegion(Region r) async {
+    if (active) {
+      try {
+        await RegionApi(client).saveRegion(r.id);
+      } on api.ApiError catch (e) {
+        if (e.status == 401) {
+          await signOut();
+          return '__unauthorized__';
+        }
+        return e.message;
+      } catch (e) {
+        return _err(e);
+      }
+    }
+    activeRegion = r;
+    userRegionId = r.id;
+    // الاختيار اليدوي دايمًا يكسب: بنصفّر مرشّح الـGPS عشان ما يقترحش
+    // نفس المنطقة اللي العميل لسه مختارها، وبنشيل زرار الرجوع.
+    regionSuggestion = null;
+    regionRevertTo = null;
+    _gpsCandidateId = null;
+    _gpsCandidateSince = null;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setInt(_kRegionId, r.id);
+      await p.setString(_kRegionPath, r.path);
+      // الأسلاف + الاسمين بالعربي والإنجليزي: تبديل اللغة بيبني المسار من
+      // جديد، فمفيش نص عربي محفوظ بيتعرض في واجهة إنجليزية.
+      await p.setString(_kRegionAnc, jsonEncode(r.ancestors));
+      await p.setString(_kRegionNameAr, r.nameAr ?? r.name);
+      await p.setString(_kRegionNameEn, r.nameEn ?? '');
+    } catch (_) {}
+    notifyListeners();
+    return null;
+  }
+
+  /// Resolve a region id to a Region and set it as current. Demo
+  /// mode looks the id up in the demo tree; live mode walks the
+  /// /regions tree so the full path (governorate — city — district)
+  /// is built from the server's own names.
+  Future<void> resolveRegion(int? id) async {
+    if (id == null) return;
+    try {
+      Region? found;
+      if (!active) {
+        found = demoRegionById[id];
+      } else {
+        found = await _findRegion(id);
+      }
+      found ??= _savedRegionFallback;
+      if (found != null) {
+        activeRegion = found;
+        userRegionId = found.id;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// بيرجّع المنطقة بالـid من شجرة السيرفر (أو شجرة الديمو) من غير ما يغيّر
+  /// المنطقة الحالية — بيستخدمه حوار OUT_OF_REGION قبل التحويل.
+  Future<Region?> lookupRegion(int id) async {
+    try {
+      return active ? await _findRegion(id) : demoRegionById[id];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Region?> _findRegion(int id,
+      {int? parentId, List<Map<String, dynamic>> ancestors = const []}) async {
+    final list = await loadRegions(parentId: parentId);
+    for (final r in list) {
+      if (r.id == id) return r.copyWith(ancestors: ancestors);
+      if (r.hasChildren) {
+        final found = await _findRegion(id,
+            parentId: r.id, ancestors: [...ancestors, r.ancestorMap]);
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  Future<void> init() async {
+    String? savedTok;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final saved = p.getString(_kUrl);
+      if (saved != null && saved.isNotEmpty) baseUrl = saved;
+      _savedRegionId = p.getInt(_kRegionId);
+      _savedRegionFallback = _regionFromPrefs(p);
+      savedTok = p.getString(_kTok);
+    } catch (_) {}
+    client = api.LaqinoApi(base: baseUrl);
+    // استرجاع الجلسة: 401 = توكن غلط → خروج ومسح. أي فشل تاني (شبكة أو
+    // سيرفر واقع) مش سبب نطلّع بيه العميل من حسابه — نسيب التوكن ونعرض
+    // حالة «مفيش نت» بزرار إعادة محاولة.
+    if (savedTok != null && savedTok.isNotEmpty) {
+      client.token = savedTok;
+      await _restoreSession(savedTok);
+    }
+    // a7 — region: restore a previously saved region (demo tree
+    // until a live login resolves it from /me).
+    if (_savedRegionId != null) await resolveRegion(_savedRegionId);
+  }
+
+  /// المنطقة المحفوظة من الـprefs كأسلاف + الاسم بالعربي والإنجليزي (مش نص
+  /// مسار جاهز)، فالمسار بيتبني وقت العرض باللغة الحالية.
+  Region? _regionFromPrefs(SharedPreferences p) {
+    final id = p.getInt(_kRegionId);
+    if (id == null) return null;
+    final nameAr = p.getString(_kRegionNameAr) ?? '';
+    final nameEn = p.getString(_kRegionNameEn) ?? '';
+    final anc = <Map<String, dynamic>>[];
+    final ancRaw = p.getString(_kRegionAnc);
+    if (ancRaw != null && ancRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(ancRaw);
+        if (decoded is List) {
+          for (final e in decoded) {
+            if (e is Map) anc.add(Map<String, dynamic>.from(e));
+          }
+        }
+      } catch (_) {}
+    }
+    final legacy = p.getString(_kRegionPath) ?? '';
+    return Region(id, nameAr,
+        level: 0,
+        nameAr: nameAr.isEmpty ? null : nameAr,
+        nameEn: nameEn.isEmpty ? null : nameEn,
+        ancestors: anc,
+        pathOverride: anc.isEmpty && legacy.isNotEmpty ? legacy : null);
+  }
+
+  /// للاختبارات: نفس المنطقة اللي init بيسترجعها من الـprefs.
+  Future<Region?> debugRegionFromPrefsForTest() async =>
+      _regionFromPrefs(await SharedPreferences.getInstance());
+
+  /// بيجرّب يرجّع الجلسة بالتوكن المحفوظ.
+  /// 401 → التوكن غلط/منتهي: خروج ومسح (زي الأول بالظبط).
+  /// أي فشل تاني → نفضل داخلين، sessionOffline = true.
+  Future<void> _restoreSession(String tok) async {
+    try {
+      await client.me();
+      await _loadAfterAuth();
+      sessionOffline = false;
+    } on api.ApiError catch (e) {
+      if (e.status == 401) {
+        await _dropSession();
+        return;
+      }
+      // رد سيرفر مش 401 (500/502/503): مشكلة مؤقتة، مش توكن غلط
+      client.token = tok;
+      active = true;
+      sessionOffline = true;
+    } catch (_) {
+      // شبكة مقطوعة أو timeout: نفس السلوك — نفضل جوه الحساب
+      client.token = tok;
+      active = true;
+      sessionOffline = true;
+    }
+    notifyListeners();
+  }
+
+  /// خروج حقيقي: التوكن يتشال من الذاكرة ومن الجهاز.
+  Future<void> _dropSession() async {
+    client.token = null;
+    active = false;
+    sessionOffline = false;
+    try {
+      (await SharedPreferences.getInstance()).remove(_kTok);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// زرار «إعادة المحاولة» في حالة «مفيش نت».
+  Future<void> retrySession() async {
+    final tok = client.token;
+    if (tok == null || tok.isEmpty) return;
+    sessionOffline = false;
+    notifyListeners();
+    await _restoreSession(tok);
+  }
+
+  Future<void> setBase(String url) async {
+    var u = url.trim();
+    if (u.isEmpty) return;
+    if (!u.startsWith('http')) u = 'https://$u';
+    baseUrl = u.replaceFirst(RegExp(r'/+$'), '');
+    client = api.LaqinoApi(base: baseUrl);
+    active = false;
+    try {
+      (await SharedPreferences.getInstance()).setString(_kUrl, baseUrl);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
+
+  /// Returns null on success, else an Arabic message to show.
+  Future<String?> login(String phone, String password) async {
+    try {
+      await client.login(phone.trim(), password);
+      try {
+        final t = client.token;
+        if (t != null) {
+          (await SharedPreferences.getInstance()).setString(_kTok, t);
+        }
+      } catch (_) {}
+      await _loadAfterAuth();
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return _err(e);
+    }
+  }
+
+  /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوائم الحية.
+  Future<void> _loadAfterAuth() async {
+    active = true;
+    await refreshAccount();
+    await loadShops();
+    try {
+      await loadMarket();
+    } catch (_) {}
+    try {
+      await loadPharmacy();
+    } catch (_) {}
+    try {
+      await loadProfile();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// تحديث بيانات الحساب والصلاحيات (مندوب/صيدلية/محل) من السيرفر.
+  /// بتتنادى عند الدخول، وكل ما تفتح «حسابي» — عشان موافقة الأدمن
+  /// على طلب مندوب/صيدلية/محل تظهر فورًا من غير تسجيل خروج ودخول.
+  Future<void> refreshAccount() async {
+    if (!active) return;
+    try {
+      final me = await client.me();
+      userName = me['name'] as String?;
+      userPhone = me['phone'] as String?;
+      userRole = me['role'] as String?;
+      userRegionId = me['region_id'] as int?;
+      // a7 — region: /me returns only region_id, no name — resolve
+      // it to a Region so the header can show the name. This closes
+      // the a5 honest limit (id without a name).
+      if (userRegionId != null) await resolveRegion(userRegionId);
+      // الدايرة في الوضع المتصل: تظهر بس لو السيرفر مفعّلها فعلًا
+      try {
+        communityEnabled = await client.communityEnabledOnServer();
+      } catch (_) {
+        communityEnabled = false;
+      }
+      // شاشات المندوب بتتفتح على «مندوب معتمد» من /courier/status (بالتوكن)،
+      // مش على الدور. /push/state بيقرا endpoint الجهاز من البودي وبيرجّع
+      // courier:false لأي طلب من غيره، فمايصحّش نبني عليه صلاحية.
+      // ملاحظة: مابنصفّرش الصلاحية قبل النداء. فشل الشبكة أو خطأ 5xx مش
+      // إجابة من السيرفر، فبنسيب آخر حالة معروفة زي ما هي؛ الرفض الحقيقي
+      // (4xx أو حالة غير approved) هو اللي بيقفل اللوحة.
+      try {
+        final cs = await client.courierStatus();
+        canCourier = cs['status'] == 'approved';
+        courierPending = cs['status'] == 'pending';
+      } on api.ApiError catch (e) {
+        if (e.status >= 400 && e.status < 500) {
+          canCourier = false;
+          courierPending = false;
+        }
+      } catch (_) {
+        // فشل الشبكة: آخر حالة معروفة تفضل زي ما هي.
+      }
+      // الصيدلية: /my/applications بيرجّع صف providers نفسه وحالته، فالدور
+      // مش شرط — صيدلية معتمدة ممكن يكون دور حسابها مش medical_provider.
+      try {
+        final apps = await client.myApplications();
+        canPharmacy = (apps['pharmacy'] as Map?)?['status'] == 'approved';
+        pharmacyPending = (apps['pharmacy'] as Map?)?['status'] == 'pending';
+      } on api.ApiError catch (e) {
+        if (e.status >= 400 && e.status < 500) {
+          canPharmacy = false;
+          pharmacyPending = false;
+        }
+      } catch (_) {}
+      try {
+        final shops = await client.ownerShops();
+        canShop = shops.any((s) => s is Map && s['status'] == 'approved');
+        shopPending = shops.any((s) => s is Map && s['status'] == 'pending');
+      } on api.ApiError catch (e) {
+        if (e.status >= 400 && e.status < 500) {
+          canShop = false;
+          shopPending = false;
+        }
+      } catch (_) {}
+    } catch (_) {}
+    Push.register(client); // لا ننتظره: فشله ما يعطّلش الدخول — ويحاول تاني لو فشل قبل كده
+    notifyListeners();
+  }
+
+  // ---- WhatsApp verification + password reset (same endpoints as the web)
+  Future<Map?> verifyStart(String phone, String purpose, void Function(String) onErr) async {
+    try {
+      final r = await client.verifyStart(phone.trim(), purpose);
+      if (!RegExp(r'^https://wa\.me/').hasMatch('${r['wa_link']}')) {
+        onErr('تعذّر تجهيز رابط واتساب');
+        return null;
+      }
+      return r;
+    } catch (e) {
+      onErr(_err(e));
+      return null;
+    }
+  }
+
+  /// null = request failed (keep polling), else verified or not.
+  Future<bool?> verifyStatus(String phone, String purpose) async {
+    try {
+      return await client.verifyStatus(phone.trim(), purpose);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Returns null on success, else an Arabic message.
+  Future<String?> resetPassword(String phone, String newPassword, {String? code}) async {
+    try {
+      if (code == null) {
+        await client.resetPasswordWa(phone.trim(), newPassword);
+      } else {
+        await client.resetPasswordCode(phone.trim(), code.trim(), newPassword);
+      }
+      return null;
+    } catch (e) {
+      return _err(e);
+    }
+  }
+
+  Future<String?> register(String phone, String name, String password) async {
+    try {
+      try {
+        await client.register(phone.trim(), name.trim(), password);
+      } on api.ApiError catch (e) {
+        // same as the web: if the number is already registered (retry after verify), just log in
+        if (!RegExp('الرقم مسجّل بالفعل|الرقم مسجل بالفعل').hasMatch(e.message)) rethrow;
+      }
+      return await login(phone, password);
+    } catch (e) {
+      return _err(e);
+    }
+  }
+
+  static const _palette = [
+    (Color(0xFFFF6B00), Color(0xFFC2410C)),
+    (Color(0xFF7C3AED), Color(0xFF4C1D95)),
+    (Color(0xFF0EA5E9), Color(0xFF0369A1)),
+    (Color(0xFFEC4899), Color(0xFF9D174D)),
+    (Color(0xFF00B15E), Color(0xFF065F46)),
+  ];
+
+  /// أنواع المحلات من GET /shop-types بترتيب main (id, slug, name_ar).
+  List<Map> shopTypeList = [];
+
+  Future<void> loadShops() async {
+    await ensureGpsRegion();
+    final rid = listRegionId;
+    if (rid == null) {
+      // مفيش منطقة نفلتر بيها: منعرضش كل المحلات.
+      restaurants = [];
+      shopsNeedRegion = true;
+      notifyListeners();
+      return;
+    }
+    shopsNeedRegion = false;
+    final shops = await client.shops(regionId: rid);
+    // slug هو المفتاح الثابت للنوع (الإدارة ممكن تغيّر الاسم).
+    final slugById = <int, String>{};
+    try {
+      final ts = await client.shopTypes();
+      shopTypeList = [for (final t in ts) if (t is Map && t['id'] is num) t];
+      for (final t in shopTypeList) {
+        slugById[(t['id'] as num).toInt()] = '${t['slug'] ?? ''}';
+      }
+    } catch (_) {}
+    var i = 0;
+    restaurants = [
+      for (final s in shops)
+        () {
+          final c = _palette[i++ % _palette.length];
+          return Restaurant(s.name, s.typeName, s.regionName, s.address,
+              s.itemCount, Icons.restaurant_outlined, c.$1, c.$2,
+              id: s.id,
+              typeId: s.typeId,
+              typeSlug: slugById[s.typeId] ?? '',
+              open: s.isOpen,
+              outOfRegion: s.outOfRegion,
+              outOfRegionName: s.outOfRegionName,
+              coverImage: s.coverFileId == null
+                  ? null
+                  : client.shopImageUrl(s.id, s.coverFileId!));
+        }()
+    ];
+    notifyListeners();
+  }
+
+  static const _adColors = [
+    (Color(0xFF0C1A30), Color(0xFF1D3A6E)),
+    (Color(0xFFEC4899), Color(0xFF9D174D)),
+    (Color(0xFF7C3AED), Color(0xFF4C1D95)),
+    (Color(0xFF0EA5E9), Color(0xFF0369A1)),
+    (Color(0xFFB45309), Color(0xFF78350F)),
+  ];
+
+  /// Souq listings (approved only) + the server's souq categories as chips.
+  Future<void> loadMarket() async {
+    final cats = await client.categories();
+    final souq = cats.where((c) => c.section == 'souq' && c.parentId != null).toList();
+    final names = {for (final c in souq) c.id: c.name};
+    final ls = await client.listings(regionId: listRegionId);
+    marketNeedsRegion = client.lastListingsNeedsRegion;
+    // Featured listings (المرحلة 30) for the مميز strip on top of the
+    // market — same endpoint with featured=1, like the web market.
+    List<api.Listing> feat = const [];
+    try {
+      feat = await client.listings(featured: true, regionId: listRegionId);
+    } catch (_) {}
+    var i = 0;
+    marketChips = ['الكل', for (final c in souq) c.name];
+    MarketAd toAd(api.Listing l) {
+      final c = _adColors[i++ % _adColors.length];
+      // Server fields only: title, category, price, seller,
+      // description, images. No area/region name comes back, so
+      // `area` stays empty and the UI shows the seller instead.
+      return MarketAd(l.title, names[l.categoryId] ?? 'أخرى', (l.price ?? 0).round(),
+          '', Icons.sell_outlined, c.$1, c.$2,
+          seller: l.seller,
+          listingId: l.id,
+          desc: l.description.isEmpty ? null : l.description,
+          featured: l.featured,
+          outOfRegion: l.outOfRegion,
+          regionName: l.regionName,
+          photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
+    }
+    marketAds = [for (final l in ls) toAd(l)];
+    featuredAds = [for (final l in feat) toAd(l)];
+    notifyListeners();
+  }
+
+  /// Featured market listings (admin-highlighted), live mode only.
+  List<MarketAd> featuredAds = [];
+
+  /// The customer's own prescriptions with admin-approved pharmacy offers.
+  List<api.Prescription> prescriptions = [];
+
+  Future<void> loadPharmacy() async {
+    prescriptions = await client.prescriptions();
+    notifyListeners();
+  }
+
+  /// Real order count for the profile stats row.
+  int? orderCount;
+
+  Future<void> loadProfile() async {
+    // عدد الطلبات من مسار main نفسه (delivery_orders) — مش من موديول السلة الجديد
+    try {
+      orderCount = (await client.deliveryOrders()).length;
+    } catch (_) {
+      orderCount = null;
+    }
+    notifyListeners();
+  }
+
+  /// Server logout + back to demo mode.
+  Future<void> signOut() async {
+    try {
+      await Push.unregister(client);
+    } catch (_) {}
+    try {
+      await client.logout();
+    } catch (_) {}
+    client.token = null;
+    active = false;
+    userName = null;
+    userPhone = null;
+    userRole = null;
+    userRegionId = null;
+    canCourier = false;
+    courierPending = false;
+    canPharmacy = false;
+    pharmacyPending = false;
+    canShop = false;
+    shopPending = false;
+    communityEnabled = _testBuild;
+    // a7 — region: clear the saved region too.
+    activeRegion = null;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_kRegionId);
+      await p.remove(_kRegionPath);
+      await p.remove(_kRegionAnc);
+      await p.remove(_kRegionNameAr);
+      await p.remove(_kRegionNameEn);
+      _savedRegionFallback = null;
+      await p.remove(_kTok);
+    } catch (_) {}
+    orderCount = null;
+    prescriptions = [];
+    notifyListeners();
+  }
+
+  Future<List<MenuItem>> menu(int shopId) async {
+    final items = await client.menu(shopId);
+    return [
+      for (final m in items)
+        MenuItem(m.name, m.description, m.price.round(),
+            Icons.restaurant_outlined, const Color(0xFFFF6B00),
+            const Color(0xFFC2410C),
+            id: m.id,
+            groups: m.groups,
+            images: [for (final f in m.imageIds) client.shopImageUrl(shopId, f)])
+    ];
+  }
+}
+
+final live = Live();
+
+/// نبضة تحديث الطلبات: أي بوش بيخص طلب بيزوّد الرقم ده، وكل شاشة بتعرض طلبات
+/// بتسمعه وتعمل refresh فورًا بدل ما تستنى التايمر (10 ثواني/5 ثواني).
+final ValueNotifier<int> ordersTick = ValueNotifier<int>(0);
+void bumpOrders() => ordersTick.value++;

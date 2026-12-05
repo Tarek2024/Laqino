@@ -4,6 +4,7 @@ from pagesrc import page_text
 import os, json, threading, urllib.request, urllib.error, tempfile, time, subprocess, sqlite3, re
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
+from testutil import seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8967; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -22,6 +23,7 @@ def ui(token, steps):
     return json.loads(r.stdout)
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
+seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 o1, o1id = user("01070000001"); stf, sid = user("01070000002"); cust, cid = user("01070000003")
 sql("UPDATE users SET role='staff' WHERE id=?", sid)
@@ -98,6 +100,6 @@ ok("UI: empty search shows the empty message", "لا توجد محلات مطا�
 # ---- 8) ثوابت ثابتة في الملفات
 s = page_text("admin")
 tabs = re.search(r"const TABS=\{(.*?)\};", s, re.S).group(1)
-ok("admin.html declares the shops tab (at least the original 25 sections, including Firebase)", "shops:'المحلات'" in tabs and "fcm:'حالة Firebase'" in tabs and len(re.findall(r"(\w+):'", tabs)) >= 25)
+ok("admin.html declares the shops tab (at least 24 sections after the services removal, including Firebase)", "shops:'المحلات'" in tabs and "fcm:'حالة Firebase'" in tabs and len(re.findall(r"(\w+):'", tabs)) >= 24)
 ok("admin.html never uses innerHTML with raw shop fields (all via esc)", "${x.name_ar}" not in s and "${x.address}" not in s)
 print("ALL PASS")

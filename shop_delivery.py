@@ -26,22 +26,50 @@ CREATE INDEX IF NOT EXISTS ix_sdl_shop ON shop_delivery_links(shop_id,kind,order
 """
 
 
-def bind(push, push_stop, audit, region, count_sql, region_fee, commission_for, cust_limit, owner_push=None, customer_push=None):
-    """يُستدعى من server.init: دفع الطلب للمناديب، إيقاف تكرار الدفع، سجل التدقيق، منطقة افتراضية، عدّ الطلبات المفتوحة، أجرة المنطقة، حساب العمولة، سقف طلبات العميل."""
-    _H.update(push=push, push_stop=push_stop, audit=audit, region=region, count_sql=count_sql, region_fee=region_fee, commission_for=commission_for, cust_limit=cust_limit, owner_push=owner_push, customer_push=customer_push)
+def bind(push, push_stop, audit, region, count_sql, region_fee, commission_for, cust_limit, owner_push=None, customer_push=None, wallet_free=None, courier_push=None):
+    """يُستدعى من server.init: دفع الطلب للمناديب، إيقاف تكرار الدفع، سجل التدقيق، عدّ الطلبات المفتوحة، أجرة المنطقة، حساب العمولة، سقف طلبات العميل. لا منطقة افتراضية إطلاقًا (قرار المالك). wallet_free غير مستخدم: قبول القاومة بلا حاجز رصيد. courier_push لإيقاظ المندوب عند قاومة جديدة."""
+    _H.update(push=push, push_stop=push_stop, audit=audit, region=region, count_sql=count_sql, region_fee=region_fee, commission_for=commission_for, cust_limit=cust_limit, owner_push=owner_push, customer_push=customer_push, wallet_free=wallet_free, courier_push=courier_push)
 
 
-def _best_effort_push(key, uid):
+def _best_effort_push(key, uid, oid=None):
+    """oid اختياري: رقم الطلب عشان التطبيق يفتح الطلب نفسه من الإشعار (زي باقي مسارات الطلب)."""
     try:
         callback = _H.get(key)
-        if callback: callback(int(uid))
+        if not callback: return
+        if oid is not None:
+            try: callback(int(uid), int(oid))
+            except TypeError: callback(int(uid))  # هوك قديم بمَعامل واحد
+        else: callback(int(uid))
     except Exception:
         pass  # الإشعار لا يجوز أن يفشل عملية الطلب الأصلية
+
+
+def _int_setting(c, k, d, lo, hi):
+    try: return max(lo, min(hi, int(float((c.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchone() or [d])[0]))))
+    except (TypeError, ValueError, OverflowError): return d
+
+
+def counter_minutes(c): return _int_setting(c, "cart_counter_minutes", 10, 1, 60)  # قرار المالك: مهلة القاومة 10 دقائق — نفس مفتاح السلة حتى تبقى قاعدة واحدة للنوعين
+
+
+def _expire_counters(c, now):
+    """مهلة القاومة: pending ينتهي بعد counter_minutes. Lazy مثل cart._expire_counters — لا مجدول."""
+    c.execute("UPDATE fare_counters SET status='expired' WHERE kind='delivery' AND status='pending' AND expires_at<=?", (now,))
+
+
+def _note(c, uid, kind, title, body=None, link=None, oid=None):
+    """إشعار داخل التطبيق (best effort: لا يفشل العملية الأصلية) — مرآة cart._note بـ ref_type الطلب العادي."""
+    if not uid: return
+    try: c.execute("INSERT OR IGNORE INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?,?,?)", (uid, kind, title, body, link, "order", oid, int(time.time())))
+    except sqlite3.Error: pass
 
 
 def install(c):
     """جدول الربط + إشعار المحل بطلب العميل. آمن للتكرار؛ يُستدعى بعد shops.install (الذي يعيد كتابة triggers ntf_shop_)."""
     c.executescript(SCHEMA)
+    try: c.execute("ALTER TABLE shops ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 1")  # زر «اطلب مندوب» لكل محل على حدة: مفتوح افتراضيًا (سلوك الإنتاج) ويقدر الأدمن يقفله
+    except sqlite3.OperationalError as e:
+        if "duplicate column name" not in str(e).lower(): raise
     cols = {r[1] for r in c.execute("PRAGMA table_info(shop_delivery_links)")}  # م85 (phase-85): دورة المحل (new→accepted→ready) في أعمدة جديدة هنا فقط؛ حالات delivery_orders لا تتغيّر. ترحيل idempotent بلا حذف شيء
     for col, ddl in (("shop_status", "TEXT NOT NULL DEFAULT 'new'"), ("shop_accepted_at", "INTEGER"), ("shop_ready_at", "INTEGER")):
         if col not in cols: c.execute("ALTER TABLE shop_delivery_links ADD COLUMN %s %s" % (col, ddl))
@@ -59,6 +87,23 @@ def settings(c):
     try: comm = max(0.0, float(g("shop_delivery_commission") or 0))
     except (TypeError, ValueError): comm = 0.0
     return str(g("shop_delivery_enabled") or "0") == "1" and shops.enabled(c), str(g("shop_delivery_enabled") or "0") == "1", comm
+
+
+RC_TYPE, RC_VALUE = "restaurant_delivery_commission_type", "restaurant_delivery_commission_value"
+def restaurant_commission(c):
+    """(type, value) of the courier commission for customer orders from restaurant-type shops, or None when not set (restaurant orders then carry 0 commission)."""
+    g = lambda k: (c.execute("SELECT value FROM settings WHERE key=?", (k,)).fetchone() or [None])[0]
+    t, v = g(RC_TYPE), g(RC_VALUE)
+    if t not in ("fixed", "percent") or v is None: return None
+    try: v = float(v)
+    except (TypeError, ValueError): return None
+    return (t, v) if v >= 0 and (t != "percent" or v <= 100) else None
+
+def is_restaurant(c, type_id):
+    return bool(c.execute("SELECT 1 FROM shop_types WHERE id=? AND slug='restaurants'", (type_id,)).fetchone())
+
+def rest_settings(c):
+    rc = restaurant_commission(c); return {"restaurant_commission_type": rc[0], "restaurant_commission_value": rc[1]} if rc else {}  # keys appear only when set (default response shape unchanged)
 
 
 def late_minutes(c):
@@ -89,7 +134,10 @@ def handle(h, c, u, method, path, q):
     mo = re.fullmatch(r"/api/owner/shops/(\d{1,9})/(delivery-request|delivery-requests|orders)(?:/(\d{1,9})/(reject|accept|ready))?", path)
     mc = re.fullmatch(r"/api/shops/(\d{1,9})/(menu|order)", path)
     md = re.fullmatch(r"/api/owner/shops/(\d{1,9})/delivery-requests/(\d{1,9})/delivered", path)  # م79: «تم التسليم» يدويًا من المحل (مثل الصيدلية)
-    if path != "/api/admin/shop-delivery" and not mo and not mc and not md: return False
+    ts = re.fullmatch(r"/api/admin/shop-delivery/(\d{1,9})/toggle", path)  # تفعيل الزر لكل محل على حدة (قرار المالك)
+    mfc = re.fullmatch(r"/api/shop-delivery/orders/(\d{1,9})/(fare/counter|counter)", path)  # قاومة العميل على أجرة طلب المحل + عرض القاومة للطرفين
+    mcr = re.fullmatch(r"/api/shop-delivery/courier/(\d{1,9})/counter/(accept|decline)", path)  # رد المندوب على القاومة
+    if path != "/api/admin/shop-delivery" and not ts and not mo and not mc and not md and not mfc and not mcr: return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
     audit = lambda act, tgt, det=None: _H["audit"](c, u["id"], act, tgt, det)
@@ -100,7 +148,7 @@ def handle(h, c, u, method, path, q):
         if not u: return err(401, "سجّل الدخول أولًا")
         if u["role"] not in ("admin", "staff") or (method == "POST" and u["role"] != "admin"): return err(403, "ليس لديك صلاحية")  # القراءة للموظف أيضًا (تبويب المحلات في الإدارة يفتح له)؛ الكتابة للمدير فقط
         if method == "GET":
-            _, en, comm = settings(c); return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c)})
+            _, en, comm = settings(c); return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c), **rest_settings(c)})
         d = h.body(); en = d.get("enabled")
         if not isinstance(en, bool): return err(400, "قيمة التفعيل غير صالحة")
         try: comm = round(float(d.get("commission", 0) or 0), 2)
@@ -112,10 +160,32 @@ def handle(h, c, u, method, path, q):
             except (TypeError, ValueError, OverflowError): return err(400, "حد التأخير غير صالح")
             if not (0 <= lm <= 1440): return err(400, "حد التأخير غير صالح")
             kv.append(("shop_delivery_late_minutes", str(lm)))
+        rc_clear = False
+        if "restaurant_commission_type" in d or "restaurant_commission_value" in d:  # optional: absent keeps the current value; empty value clears it (general commission applies again)
+            rt, rv = d.get("restaurant_commission_type"), d.get("restaurant_commission_value")
+            if rv is None or str(rv).strip() == "": rc_clear = True
+            else:
+                if rt not in ("fixed", "percent"): return err(400, "نوع العمولة غير صالح")
+                try: rv = round(float(str(rv).translate(pd._AR)), 2)
+                except (TypeError, ValueError): return err(400, "قيمة العمولة غير صالحة")
+                if rv < 0 or (rt == "percent" and rv > 100) or rv > 100000: return err(400, "قيمة العمولة غير صالحة")  # same rule as the general commission; rejects NaN/inf/negative
+                kv += [(RC_TYPE, rt), (RC_VALUE, str(rv))]
         for k, x in kv:
             c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, x))
-        audit("settings.shop_delivery", None, {"enabled": en, "commission": comm, "late_minutes": late_minutes(c)}); c.commit()
-        return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c)})
+        if rc_clear: c.execute("DELETE FROM settings WHERE key IN (?,?)", (RC_TYPE, RC_VALUE))
+        audit("settings.shop_delivery", None, {"enabled": en, "commission": comm, "late_minutes": late_minutes(c), **rest_settings(c)}); c.commit()
+        return ok({"enabled": en, "commission": comm, "late_minutes": late_minutes(c), **rest_settings(c)})
+
+    # ---- الإدارة: تفعيل الزر لكل محل على حدة؛ المفتاح العام يظل سيد الموقف
+    if ts:
+        if method != "POST": return False
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
+        en = h.body().get("enabled")
+        if not isinstance(en, bool): return err(400, "قيمة التفعيل غير صالحة")
+        if not c.execute("UPDATE shops SET delivery_enabled=? WHERE id=?", (1 if en else 0, int(ts[1]))).rowcount: return err(404, "غير موجود")
+        audit("shop.delivery_toggle", ts[1], {"enabled": en}); c.commit()
+        return ok({"ok": True, "delivery_enabled": en})
 
     # ---- العميل: قائمة أصناف المحل (نص فقط) وطلب من المحل
     if mc:
@@ -123,7 +193,7 @@ def handle(h, c, u, method, path, q):
         if (method, what) not in (("GET", "menu"), ("POST", "order")): return False
         if what == "menu":
             if not shops.enabled(c): return ok({"enabled": False, "shop": None, "items": []})
-            s = c.execute("SELECT s.id,s.name_ar,s.region_id,s.is_open,t.name_ar type_name FROM shops s JOIN shop_types t ON t.id=s.type_id WHERE s.id=? AND s.status='approved'", (sid,)).fetchone()
+            s = c.execute("SELECT s.id,s.name_ar,s.name_en,s.region_id,s.is_open,t.name_ar type_name FROM shops s JOIN shop_types t ON t.id=s.type_id WHERE s.id=? AND s.status='approved'", (sid,)).fetchone()
             if not s or not shops.region_ok(c, s["region_id"]): return err(404, "المحل غير موجود")
             # تحميل تدريجي: لا نرسل كل أصناف المحل وصورها واختياراتها في أول زيارة.
             # حد الصفحة مضبوط من الخادم حتى لو أرسل العميل قيمة أكبر.
@@ -153,7 +223,7 @@ def handle(h, c, u, method, path, q):
             where = " AND ".join(filters)
             total_items = c.execute("SELECT COUNT(*) FROM shop_items WHERE " + where, args).fetchone()[0]
             rows = c.execute(
-                "SELECT id,name_ar,description,price,category_id,is_featured FROM shop_items WHERE " + where +
+                "SELECT id,name_ar,name_en,description,price,category_id,is_featured FROM shop_items WHERE " + where +
                 " ORDER BY is_featured DESC,sort,id LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
             item_ids = [r["id"] for r in rows]
             imgs = {}
@@ -161,8 +231,8 @@ def handle(h, c, u, method, path, q):
                 marks = ",".join("?" * len(item_ids))
                 for r in c.execute("SELECT item_id,file_id FROM shop_item_images WHERE item_id IN (" + marks + ") ORDER BY item_id,position,id", item_ids):
                     imgs.setdefault(r["item_id"], []).append(r["file_id"])
-            cats = [dict(r) for r in c.execute("SELECT id,name_ar,sort FROM shop_categories WHERE shop_id=? AND is_active=1 ORDER BY sort,id", (sid,))]
-            its = [{"id": r["id"], "name_ar": r["name_ar"], "description": r["description"] or "", "price": r["price"],
+            cats = [dict(r) for r in c.execute("SELECT id,name_ar,name_en,sort FROM shop_categories WHERE shop_id=? AND is_active=1 ORDER BY sort,id", (sid,))]
+            its = [{"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "description": r["description"] or "", "price": r["price"],
                     "category_id": r["category_id"], "is_featured": bool(r["is_featured"]), "image_ids": imgs.get(r["id"], [])}
                    for r in rows]
             opts = shops._item_options(c, sid, item_ids) if item_ids else {}
@@ -181,7 +251,8 @@ def handle(h, c, u, method, path, q):
                 item["options"] = opts.get(item["id"], [])
                 item["orders_count"] = len(popularity.get(item["id"], set()))
             return ok({"enabled": True, "order_enabled": settings(c)[0],
-                       "shop": {"id": s["id"], "name_ar": s["name_ar"], "type_name": s["type_name"], "region_id": s["region_id"], "is_open": bool(s["is_open"])},
+                       # اسم المحل بنفس شكل قائمة المحلات والسلة: name_ar كما هو، name_en الخام (NULL لو مفيش)، وname المترجَم مع fallback
+                       "shop": {"id": s["id"], "name_ar": s["name_ar"], "name_en": s["name_en"], "name": (s["name_en"] or s["name_ar"]), "type_name": s["type_name"], "region_id": s["region_id"], "is_open": bool(s["is_open"])},
                        "categories": cats, "items": its, "total_items": total_items, "limit": limit,
                        "offset": offset, "has_more": offset + len(its) < total_items})
         if not u: return err(401, "سجّل الدخول أولًا")
@@ -243,21 +314,26 @@ def handle(h, c, u, method, path, q):
         if len(dr) < 3: return err(400, "عنوان التسليم مطلوب")
         try: dla, dln = shops._geo({"lat": d.get("dropoff_lat"), "lng": d.get("dropoff_lng")})
         except ValueError as e: return err(400, str(e))
-        f = _H["region_fee"](c, s["region_id"])
-        if not f: return err(400, "الدليفري غير متاح في منطقة المحل")
-        rk = str(d.get("request_key", "")).strip()[:64] or None
+        # قرار 6:02: التوصيل متاح بلا أجرة منطقة افتراضية — المندوب يقترح والعميل يوافق
+        _hk = (h.headers.get("Idempotency-Key") or "").strip()
+        if _hk and len(_hk) < 8: return err(400, "Idempotency-Key لازم 8 حروف على الأقل")
+        rk = str(d.get("request_key") or _hk or "").strip()[:64] or None
         if rk:
             dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
             if dup: return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
         if c.execute("SELECT COUNT(*) FROM shop_delivery_links l JOIN delivery_orders o ON o.id=l.order_id WHERE o.customer_id=? AND l.kind=? AND l.created_at>?", (u["id"], ORDER, int(time.time()) - 3600)).fetchone()[0] >= MAX_PER_HOUR: return err(429, "طلبات كثيرة من المحلات في ساعة، حاول لاحقًا")  # م6: سقف إساءة الاستخدام
         if c.execute(_H["count_sql"], (u["id"],)).fetchone()[0] >= _H["cust_limit"]: return err(429, "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
-        comm = _H["commission_for"](c, f["fee"], ct, cv); now = int(time.time()); code = "%06d" % secrets.randbelow(10 ** 6)
+        if is_restaurant(c, s["type_id"]):  # restaurant orders: own commission (type+value) when the owner set one; snapshotted on the order below as comm_type/comm_value
+            ct, cv = restaurant_commission(c) or ("fixed", 0.0)  # owner decision: unset = no commission for restaurants (not the general commission)
+        comm = _H["commission_for"](c, 0, ct, cv); now = int(time.time()); code = "%06d" % secrets.randbelow(10 ** 6)  # قرار 6:02: بلا أجرة افتراضية — الثابتة تُحتسب من الآن والنسبية عند اقتراح الأجرة
+        vt = str(d.get("vehicle_type") or "motorcycle").strip()
+        if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
         pk = ("محل " + s["name_ar"] + (" — " + s["address"] if s["address"] else ""))[:300]
         det = "\n".join("%d× %s%s" % (x["qty"], x["name"], (" (" + "، ".join(o["name"] for o in x.get("options", [])) + ")") if x.get("options") else "") for x in lines) + ("\nملاحظة: " + note if note else "")
         try:
-            cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?,?,?)",
-                            (u["id"], s["region_id"], pk, dr[:300], "", f["fee"], round(comm, 2), now, now, now, code, rk, dla, dln, ORDER, ct, cv))
+            cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,origin_type,comm_type,comm_value,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?,?,?,?)",
+                            (u["id"], s["region_id"], pk, dr[:300], "", 0, round(comm, 2), now, now, now, code, rk, dla, dln, ORDER, ct, cv, vt))
         except sqlite3.IntegrityError:  # م6: سباق مفتاح الطلب المكرر (طلبان متزامنان) ← نُرجع الأول
             c.rollback(); dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
             if dup: return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
@@ -285,6 +361,66 @@ def handle(h, c, u, method, path, q):
         audit("shop.delivery_confirm", str(oid), {"shop": sid}); c.commit()
         return ok({"id": oid, "status": "completed"})
 
+    # ---- قاومة العميل على أجرة طلب المحل (قرار المالك 14:14): مرآة منطق cart.py بـ kind='delivery' على نفس جدول fare_counters
+    if mfc:
+        oid, what = int(mfc[1]), mfc[2]
+        if (method, what) not in (("POST", "fare/counter"), ("GET", "counter")): return False
+        if not u: return err(401, "سجّل الدخول أولًا")
+        now = int(time.time()); c.commit(); _expire_counters(c, now); c.commit()
+        o = c.execute("SELECT o.* FROM delivery_orders o JOIN shop_delivery_links l ON l.order_id=o.id AND l.kind=? WHERE o.id=?", (ORDER, oid)).fetchone()
+        if not o: return err(404, "غير موجود")
+        if u["id"] not in (o["customer_id"], o["courier_id"]): return err(404, "غير موجود")  # إخفاء الوجود عن الغرباء مثل cart
+        if what == "counter":  # عرض القاومة المفتوحة للطرفين (العميل في شاشة الطلب والمندوب في شاشته)
+            ctr = c.execute("SELECT amount,expires_at FROM fare_counters WHERE kind='delivery' AND order_id=? AND status='pending'", (oid,)).fetchone()
+            return ok({"counter": {"amount": ctr["amount"], "expires_at": ctr["expires_at"]} if ctr else None,
+                       "fare_status": o["fare_status"], "fee": o["fee"] if o["fare_status"] in ("proposed", "approved") else None})
+        if u["id"] != o["customer_id"]: return err(403, "القاومة للعميل صاحب الطلب فقط")
+        d = h.body(); c.execute("BEGIN IMMEDIATE")
+        try: amt = round(float(d.get("amount")), 2)
+        except (TypeError, ValueError): c.rollback(); return err(400, "مبلغ غير صالح")
+        if not 0 < amt <= 100000: c.rollback(); return err(400, "مبلغ غير صالح")  # يرفض NaN/inf/صفر/سالب
+        if o["status"] != "assigned" or o["fare_status"] != "proposed": c.rollback(); return err(409, "القاومة متاحة فقط على أجرة مقترحة بانتظار ردّك")
+        exp = now + counter_minutes(c) * 60
+        try:
+            c.execute("INSERT INTO fare_counters(kind,order_id,customer_id,courier_id,amount,created_at,expires_at) VALUES('delivery',?,?,?,?,?,?)", (oid, u["id"], o["courier_id"], amt, now, exp))
+        except sqlite3.IntegrityError: c.rollback(); return err(409, "لديك قاومة مفتوحة على هذا الطلب بالفعل")
+        audit("shop.fare_counter", str(oid), {"amount": amt, "courier_id": o["courier_id"]})
+        _note(c, o["courier_id"], "shop.fare_counter", "العميل قاوم على أجرة التوصيل", "راجع المبلغ واقبل أو اعتذر", "courier", oid); c.commit()
+        _best_effort_push("courier_push", o["courier_id"], oid)
+        return ok({"ok": True, "counter": {"amount": amt, "expires_at": exp}}, 201)
+
+    if mcr:
+        if method != "POST": return False
+        if not u: return err(401, "سجّل الدخول أولًا")
+        oid, act = int(mcr[1]), mcr[2]; now = int(time.time()); c.commit(); _expire_counters(c, now); c.commit(); c.execute("BEGIN IMMEDIATE")
+        o = c.execute("SELECT o.* FROM delivery_orders o JOIN shop_delivery_links l ON l.order_id=o.id AND l.kind=? WHERE o.id=?", (ORDER, oid)).fetchone()
+        if not o or o["courier_id"] != u["id"]: c.rollback(); return err(404, "غير موجود")
+        ctr = c.execute("SELECT * FROM fare_counters WHERE kind='delivery' AND order_id=? AND courier_id=? AND status='pending'", (oid, u["id"])).fetchone()
+        if not ctr:
+            c.rollback()
+            if o["fare_status"] == "approved": return err(409, "العميل وافق على الأجرة الأصلية (%s ج)، فالقاومة اتقفلت؛ حدّث الصفحة" % (("%.2f" % float(o["fee"] or 0)).rstrip("0").rstrip(".")))  # بلاغ QA: الرسالة القديمة «لا توجد قاومة مفتوحة» ما كانتش بتقول السبب
+            return err(404, "لا توجد قاومة مفتوحة")
+        if o["status"] != "assigned": c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+        if act == "accept":
+            comm = _H["commission_for"](c, ctr["amount"], o["comm_type"], o["comm_value"])
+            if not c.execute("UPDATE delivery_orders SET fee=?,commission=?,fare_status='approved',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='proposed'", (ctr["amount"], comm, now, oid, u["id"])).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+            c.execute("UPDATE fare_counters SET status='accepted' WHERE id=?", (ctr["id"],))
+            audit("shop.fare_counter_accept", str(oid), {"fee": ctr["amount"]})
+            _note(c, o["customer_id"], "shop.fare_counter_accepted", "المندوب قبل قاومتك على الأجرة", None, "orders", oid); c.commit()
+            _best_effort_push("customer_push", o["customer_id"])
+            return ok({"fare_status": "approved", "fee": ctr["amount"]})
+        # اعتذار المندوب = نفس منطق رفض العميل للأجرة في server.py: يعود الطلب بحثًا ويُستبعد هذا المندوب من العروض
+        cid = o["courier_id"]
+        if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? WHERE id=? AND status='assigned' AND fare_status='proposed'", (now, now, oid)).rowcount: c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+        c.execute("UPDATE fare_counters SET status='declined' WHERE id=?", (ctr["id"],))
+        c.execute("UPDATE order_offers SET status='rejected',responded_at=? WHERE order_id=? AND courier_id=?", (now, oid, cid))
+        c.execute("DELETE FROM order_offers WHERE order_id=? AND courier_id!=? AND status IN('lost','offered','expired')", (oid, cid))
+        c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,?,'assigned','searching',?)", (oid, u["id"], now))
+        audit("shop.fare_counter_decline", str(oid), {"amount": ctr["amount"], "courier_id": cid})
+        _note(c, o["customer_id"], "shop.fare_counter_declined", "المندوب اعتذر عن القاومة", "نجهز لك مندوبًا آخر", "orders", oid); c.commit()
+        _H["push"](oid); _best_effort_push("customer_push", o["customer_id"])
+        return ok({"status": "searching"})
+
     # ---- مالك المحل (محله المعتمد فقط)
     sid, what = int(mo[1]), mo[2]
     if (method, what, bool(mo[4])) not in (("POST", "delivery-request", False), ("GET", "delivery-requests", False), ("GET", "orders", False), ("POST", "orders", True)): return False
@@ -301,7 +437,7 @@ def handle(h, c, u, method, path, q):
             r = pd.timing(dict(r), now, lm, s["owner_id"])
             if r.get("delivered_by") == "pharmacy": r["delivered_by"] = "shop"
             rows.append(r)
-        return ok({"enabled": on, "late_minutes": lm, "items": rows})
+        return ok({"enabled": on and bool(s["delivery_enabled"]), "late_minutes": lm, "items": rows})  # الزر يظهر فقط لو المفتاح العام وعلم المحل مفعّلان معًا
     if what == "orders" and not mo[4]:
         rows = []  # م84: اسم/رقم المندوب يظهران للمحل فور القبول (قبل موافقة العميل على الأجرة)
         for r in c.execute(
@@ -329,18 +465,25 @@ def handle(h, c, u, method, path, q):
         oid = int(mo[3])
         l = c.execute("SELECT 1 FROM shop_delivery_links WHERE order_id=? AND shop_id=? AND kind=?", (oid, sid, ORDER)).fetchone()
         if not l: return err(404, "الطلب غير موجود")
-        o = c.execute("SELECT status,customer_id FROM delivery_orders WHERE id=?", (oid,)).fetchone(); now = int(time.time())
-        if not c.execute("UPDATE delivery_orders SET status='cancelled',updated_at=? WHERE id=? AND status IN ('searching','assigned','heading_pickup')", (now, oid)).rowcount: return err(409, "لا يمكن رفض الطلب في حالته الحالية")
+        o = c.execute("SELECT status,customer_id,courier_id FROM delivery_orders WHERE id=?", (oid,)).fetchone(); now = int(time.time())
+        if not c.execute("UPDATE delivery_orders SET status='cancelled',courier_id=NULL,updated_at=? WHERE id=? AND status IN ('searching','assigned','heading_pickup')", (now, oid)).rowcount: return err(409, "لا يمكن رفض الطلب في حالته الحالية")
         c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,?,?,?,?)", (oid, u["id"], o["status"], "cancelled", now))
-        audit("shop.order_reject", str(oid), {"shop": sid}); c.commit(); _H["push_stop"](oid)
+        if o["courier_id"]:  # سباق: المحل رفض بعد ما مندوب قبل ← المندوب يتحرر فورًا وبلا عمولة ويوصله تنبيه
+            c.execute("UPDATE order_offers SET status='lost',responded_at=? WHERE order_id=? AND status IN('offered','expired')", (now, oid))
+            _note(c, o["courier_id"], "order.cancelled_by_shop", "طلب المحل اتلغى", "المحل رفض الطلب — مش محتاج توصله", "courier", oid)
+        audit("shop.order_reject", str(oid), {"shop": sid, "released_courier": o["courier_id"]}); c.commit(); _H["push_stop"](oid)
         _best_effort_push("customer_push", o["customer_id"])
+        if o["courier_id"]: _best_effort_push("courier_push", o["courier_id"], oid)
         return ok({"status": "cancelled"})
     # POST delivery-request: ضغطة واحدة — بلا أجرة ولا تفاصيل؛ عنوان العميل اختياري (نفس منطق الصيدلية)
     if not on: return err(403, "طلب المندوب من المحل غير مفعّل حاليًا")
+    if not s["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لهذا المحل — راجع الإدارة لتفعيله")  # الأدمن يقدر يقفل الزر لكل محل على حدة (الافتراضي مفتوح)
     d = h.body(); rid = s["region_id"]
-    if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)
-    if not rid: return err(400, "الدليفري غير متاح حاليًا")
-    rk = str(d.get("request_key", "")).strip()[:64] or None
+    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)  # احتياطي الإنتاج
+    if not rid: return err(400, "الدليفري غير متاح حاليًا — لا توجد منطقة مفعّلة، راجع الإدارة")
+    _hk = (h.headers.get("Idempotency-Key") or "").strip()
+    if _hk and len(_hk) < 8: return err(400, "Idempotency-Key لازم 8 حروف على الأقل")
+    rk = str(d.get("request_key") or _hk or "").strip()[:64] or None
     if rk:
         dup = c.execute("SELECT id,status FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
         if dup: return ok({"id": dup["id"], "status": dup["status"], "duplicate": True})
@@ -356,9 +499,11 @@ def handle(h, c, u, method, path, q):
         except (TypeError, ValueError): return err(400, "السعر غير صالح")
         if not (0 <= pr <= 1000000): return err(400, "السعر غير صالح")  # يرفض NaN/inf/سالب
     else: pr = None
+    vt = str(d.get("vehicle_type") or "motorcycle").strip()
+    if not c.execute("SELECT 1 FROM vehicle_types WHERE key=? AND is_active=1", (vt,)).fetchone(): return err(400, "نوع المركبة غير صالح أو غير مفعّل")
     pk = ("محل " + s["name_ar"] + (" — " + s["address"] if s["address"] else ""))[:300]
-    cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,'approved',?,'fixed',?)",
-                    (u["id"], rid, pk, dr, "طلب استلام من محل", comm, now, now, now, "%06d" % secrets.randbelow(10 ** 6), rk, PICKUP, comm))
+    cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,fare_status,origin_type,comm_type,comm_value,vehicle_type) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,'approved',?,'fixed',?,?)",
+                    (u["id"], rid, pk, dr, "طلب استلام من محل", comm, now, now, now, "%06d" % secrets.randbelow(10 ** 6), rk, PICKUP, comm, vt))
     oid = cur.lastrowid
     if cn or pr is not None or pnote: c.execute("UPDATE delivery_orders SET pd_cust_phone=?,pd_cust_norm=?,pd_price=?,pd_note=? WHERE id=?", (cn, cn, pr, pnote or None, oid))
     c.execute("INSERT INTO shop_delivery_links(order_id,shop_id,kind,created_at) VALUES(?,?,?,?)", (oid, sid, PICKUP, now))

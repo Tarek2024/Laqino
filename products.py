@@ -7,6 +7,27 @@
 # لا تُرجع أي رقم هاتف أبدًا. إضافة فقط: جدول جديد + تصنيفات فرعية للقسم الطبي؛ لا تعديل على جداول قائمة.
 import re, json, time, os
 import market, gsearch, notif
+
+_H = {}  # دوال server المحقونة (bind) — الوحدة لا تستورد server
+
+
+def bind(resolve_region=None):
+    """يحقن server.init حلّ المنطقة من الإحداثيات (resolve_region) لتستخدمه فلترة الصيدليات بالمنطقة."""
+    if resolve_region is not None: _H["resolve_region"] = resolve_region
+
+
+def related_regions(c, rid):
+    """المنطقة + أسلافها + فروعها (نفس منطق gsearch._related) — تُستخدم لفلترة الصيدليات/المحلات بالمنطقة."""
+    try: rid = int(rid)
+    except (TypeError, ValueError): return []
+    ids, cur, n = {rid}, rid, 0
+    while cur is not None and n < 10:
+        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
+        cur = r["parent_id"] if r else None
+        if cur is not None: ids.add(int(cur))
+        n += 1
+    ids.update(int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
+    return sorted(ids)
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")  # نفس مجلد server.py
 
 MAX_LIMIT, SCAN, MAX_PER_PHARMACY, MAX_PRICE, MAX_IMAGES = 50, 1000, 200, 1_000_000, 3
@@ -34,6 +55,14 @@ def enabled(c):
     return bool(r) and str(r[0]) == "1"
 
 
+def global_list_enabled(c):
+    """القايمة العامة لكل منتجات الصيدليات (GET /api/medical/products). الافتراضي مطفي (قرار المالك على فرع التطبيق):
+    المنتجات بتتعرض جوه صفحة كل صيدلية بس. تتشغّل من الإعدادات بدون كود: settings.products_global_list=1
+    (أو POST /api/admin/features {"products_global_list": true}). مابتأثرش على صفحة الصيدلية ولا مسارات المالك/الأدمن."""
+    r = c.execute("SELECT value FROM settings WHERE key='products_global_list'").fetchone()
+    return bool(r) and str(r[0]) == "1"
+
+
 def autoseed(c):
     """بذر تلقائي لتصنيفات المنتجات: بدونها تظهر قائمة التصنيف فارغة في لوحة الصيدلية فيفشل نشر أي منتج («تصنيف غير صالح»).
     يعمل فقط حين يكون القسم الطبي مفعّلًا (حتى لا تظهر تصنيفات قبل تفعيل الإدارة للقسم) وحين لا يوجد أي تصنيف فرعي له (فلا يعيد إنشاء ما حذفته الإدارة)."""
@@ -47,6 +76,10 @@ def install(c):
     """جدول العروض فقط (إضافة؛ آمنة للتكرار). التصنيفات الفرعية تُنشأ بقرار الإدارة عبر POST /api/admin/products/seed-categories."""
     c.executescript(SCHEMA)
     autoseed(c)
+    if "title_en" not in {r[1] for r in c.execute("PRAGMA table_info(product_offers)")}:
+        c.execute("ALTER TABLE product_offers ADD COLUMN title_en TEXT")  # الاسم الإنجليزي الاختياري (إضافة فقط، بلا إعادة كتابة صفوف)
+    if "description_en" not in {r[1] for r in c.execute("PRAGMA table_info(product_offers)")}:
+        c.execute("ALTER TABLE product_offers ADD COLUMN description_en TEXT")  # الوصف الإنجليزي الاختياري (إضافة فقط)
     # إشعارات (triggers بنفس بادئة notif.py `ntf_` فتُحذف معها عند إزالة الإشعارات): للإدارة عند عرض جديد/معدَّل، وللصيدلية عند النشر/الرفض.
     for n, in c.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'ntf_prod_%'").fetchall(): c.execute("DROP TRIGGER IF EXISTS " + n)
     adm = lambda title: notif._ins("(users.id)", "admin.product", title, body="NEW.title", link="admin:products", ref_type="product", ref_id="NEW.id", frm="FROM users", where="WHERE users.role IN ('admin','staff')")
@@ -58,10 +91,27 @@ def install(c):
     c.commit()
 
 
+def _en_name(v):
+    """اسم إنجليزي اختياري: null أو فاضي = مفيش، وإلا نص مشذّب بحد 60 حرفًا."""
+    if v is None: return None
+    t = re.sub(r"\s+", " ", str(v)).strip()
+    if not t: return None
+    if len(t) > 60: raise ValueError("الاسم الإنجليزي: 60 حرفًا كحد أقصى")
+    return t
+
+
 def _fresh_cut(c):
     try: d = float((c.execute("SELECT value FROM settings WHERE key='product_fresh_days'").fetchone() or {"value": FRESH_DAYS_DEFAULT})["value"])
     except (TypeError, ValueError): d = FRESH_DAYS_DEFAULT
     return int(time.time() - max(d, 1) * 86400)
+
+
+def pickup_label(name_ar, address=""):
+    """عنوان الاستلام لطلب توصيل من صيدلية: «صيدلية <الاسم>» — بلا تكرار كلمة «صيدلية» لو الاسم نفسه بيبدأ بها
+    (كان بيطلع «صيدلية صيدلية الرياض»)، ومقصوص على 300 حرف زي القيد في delivery_orders.pickup_text."""
+    nm = str(name_ar or "").strip()
+    label = nm if nm.startswith(("صيدلية", "صيدليه", "صيدليّة")) else "صيدلية " + nm
+    return (label + (" — " + str(address) if address else ""))[:300]
 
 
 def _med_category(c, cid):
@@ -88,6 +138,9 @@ def _clean(c, d, cur=None):
     t = re.sub(r"\s+", " ", str(pick("title") or "")).strip()
     if not 3 <= len(t) <= 120: raise ValueError("اسم المنتج من 3 إلى 120 حرفًا")
     out["title"] = t
+    en = re.sub(r"\s+", " ", str(pick("title_en") or "")).strip()
+    if len(en) > 60: raise ValueError("الاسم الإنجليزي: 60 حرفًا كحد أقصى")
+    out["title_en"] = en or None
     out["brand"] = (str(pick("brand") or "").strip()[:60]) or None
     out["description"] = (str(pick("description") or "").strip()[:1000]) or None
     try: cid = int(pick("category_id"))
@@ -136,7 +189,7 @@ def _rm(paths):
 
 
 def _pub(r):
-    return {k: r[k] for k in ("id", "title", "brand", "description", "price", "old_price", "category", "category_id", "pharmacy_id", "pharmacy", "address", "region_name", "confirmed_at")}
+    return {k: r[k] for k in ("id", "title", "title_en", "brand", "description", "price", "old_price", "category", "category_id", "pharmacy_id", "pharmacy", "address", "region_name", "confirmed_at")}
 
 
 def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
@@ -149,7 +202,7 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
     if pharmacy_id: w.append("o.provider_id=?"); a.append(pharmacy_id)
     if cid:
         sub = market.subtree_ids(c, cid); w.append("o.category_id IN (%s)" % ",".join("?" * len(sub))); a += sub
-    rows = c.execute("SELECT o.id,o.title,o.brand,o.description,o.price,o.old_price,o.category_id,k.name_ar category,o.confirmed_at,p.user_id pharmacy_id,p.name_ar pharmacy,p.address,g.name_ar region_name "
+    rows = c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.category_id,COALESCE(NULLIF(k.name_en,''),k.name_ar) category,k.name_en category_en,o.confirmed_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
                      "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id "
                      "WHERE " + " AND ".join(w) + " ORDER BY o.confirmed_at DESC,o.id DESC LIMIT ?", (*a, SCAN)).fetchall()
     toks = gsearch.norm(qtext).split()
@@ -160,21 +213,129 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
 
 
 from core.helpers import clamp_int as _int  # restructure D2
+from core.helpers import geo_pair, haversine_km  # صيدليات قريبة منك
+
+# ---- صورة الصيدلية (لوجو/غلاف): نفس عقد ونفس أسماء حقول هوية المحل في shops.py — أعمدة جديدة اختيارية على providers، لا تعديل على عمود قائم.
+# الصور تُرفع عبر POST /api/files ثم تُربط هنا، وتُخدم عامة من GET /api/medical/pharmacies/<id>/images/<fid> مع fallback في الواجهة.
+_LINKED = ("SELECT file_id FROM listing_images UNION SELECT file_id FROM product_images UNION SELECT file_id FROM exchange_images "
+           "UNION SELECT file_id FROM rx_images UNION SELECT file_id FROM courier_documents "
+           "UNION SELECT file_id FROM market_files UNION SELECT file_id FROM chat_messages WHERE file_id IS NOT NULL UNION SELECT file_id FROM prescriptions WHERE file_id IS NOT NULL "
+           "UNION SELECT avatar_file_id FROM couriers WHERE avatar_file_id IS NOT NULL UNION SELECT photo_file_id FROM doctors WHERE photo_file_id IS NOT NULL "
+           "UNION SELECT photo_file_id FROM labs WHERE photo_file_id IS NOT NULL UNION SELECT logo_file_id FROM shops WHERE logo_file_id IS NOT NULL "
+           "UNION SELECT cover_file_id FROM shops WHERE cover_file_id IS NOT NULL UNION SELECT logo_file_id FROM providers WHERE logo_file_id IS NOT NULL "
+           "UNION SELECT cover_file_id FROM providers WHERE cover_file_id IS NOT NULL")
+
+
+def _identity_file(c, fid, current):
+    """ملف لوجو/غلاف الصيدلية: صورة موجودة ولم تُربط بأي شيء آخر (إلا نفس خانتها الحالية)."""
+    if isinstance(fid, bool) or not isinstance(fid, int): raise ValueError("صورة غير صالحة")
+    r = c.execute("SELECT mime,(SELECT 1 WHERE f.id IN (%s)) lk FROM files f WHERE f.id=?" % _LINKED, (fid,)).fetchone()
+    if not r or not str(r["mime"]).startswith("image/"): raise ValueError("صورة غير صالحة")
+    if r["lk"] and current != fid: raise ValueError("صورة غير صالحة")
+    return fid
+
+
+def set_pharmacy_identity(c, provider_id, d):
+    """لوجو/غلاف الصيدلية (اختياريان): المفتاح الغائب لا يتغير، وnull يمسح. تُستدعى من /api/admin/providers/<id>/identity."""
+    if not isinstance(d, dict) or not any(k in d for k in ("logo_file_id", "cover_file_id")): raise ValueError("حدّد اللوجو أو الغلاف")
+    row = c.execute("SELECT logo_file_id,cover_file_id FROM providers WHERE user_id=?", (provider_id,)).fetchone()
+    if not row: raise ValueError("الصيدلية غير موجودة")
+    new = {}
+    for k in ("logo_file_id", "cover_file_id"):
+        if k in d: new[k] = None if d[k] is None else _identity_file(c, d[k], row[k])
+    lg, cv = new.get("logo_file_id", row["logo_file_id"]), new.get("cover_file_id", row["cover_file_id"])
+    if lg is not None and lg == cv: raise ValueError("اللوجو والغلاف لازم يكونوا صورتين مختلفتين")
+    c.execute("UPDATE providers SET logo_file_id=?,cover_file_id=? WHERE user_id=?", (lg, cv, provider_id))
+    return {"id": provider_id, "logo_file_id": lg, "cover_file_id": cv}
+
+
+def pharmacy_image_file(c, provider_id, file_id):
+    """صورة (لوجو/غلاف) لصيدلية معتمدة بعينها → (path, mime) وإلا None. تخدم GET /api/medical/pharmacies/<id>/images/<fid>."""
+    r = c.execute("SELECT f.path,f.mime FROM providers p JOIN files f ON f.id IN (p.logo_file_id,p.cover_file_id) WHERE p.user_id=? AND p.status='approved' AND f.id=?", (provider_id, file_id)).fetchone()
+    return (r["path"], r["mime"]) if r else None
+
+
+def pharmacy_public_image(c, file_id):
+    """هل الملف لوجو/غلاف صيدلية معتمدة؟ (للعرض العام عبر /api/files/<id>، نفس نمط shops.public_image)."""
+    return bool(c.execute("SELECT 1 FROM providers WHERE status='approved' AND (logo_file_id=? OR cover_file_id=?)", (file_id, file_id)).fetchone())
 
 
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
-    if not path.startswith(("/api/medical/product", "/api/medical/pharmacies/", "/api/provider/products", "/api/admin/products")): return False
+    if not path.startswith(("/api/medical/product", "/api/medical/pharmacies", "/api/provider/products", "/api/provider/open", "/api/provider/name", "/api/provider/identity", "/api/admin/products")): return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     if method == "GET" and path == "/api/medical/product-categories":
         if not enabled(c): h.send(200, []); return True
         autoseed(c)
         rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62)
-        cats = c.execute("SELECT k.id,k.name_ar FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
-        h.send(200, [{"id": k["id"], "name": k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
+        if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
+        cats = c.execute("SELECT k.id,k.name_ar,k.name_en FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
+        # بلا منطقة معروفة: التصنيفات تظهر بعدد صفر (بلا أي أعداد من مناطق تانية)، والواجهة تطلب اختيار المنطقة
+        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1] if rid else 0} for k in cats],
+               extra={"X-Laqino-Scope": "region" if rid else "none", "X-Laqino-Region": str(rid or "none")}); return True
+    if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
+        la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
+        # فلترة بالمنطقة: region_id صريح، وإلا من الإحداثيات؛ وبلا أي منهما تُرجَع كل الصيدليات مع scope='all'
+        _rs = (q.get("region_id") or [""])[0]
+        if _rs not in (None, ""):
+            if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: return err(400, "قيمة الفلتر غير صالحة")
+            rid = int(_rs)
+        else: rid = 0
+        if not rid and la is not None and callable(_H.get("resolve_region")):
+            try:
+                _r, _d, _st = _H["resolve_region"](c, la, ln)
+                if _r: rid = int(_r["id"])
+            except Exception: rid = 0
+        if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر والإحداثيات
+        if not rid:  # بلا منطقة معروفة: ما نرجّعش كل الدولة — العميل يختار منطقته
+            if str((q.get("with_meta", ["0"])[0] or "0")) == "1":
+                h.send(200, {"items": [], "scope": "none", "region_id": None, "region_name": None, "needs_region": True}); return True
+            h.send(200, [], extra={"X-Laqino-Scope": "none", "X-Laqino-Region": "none"}); return True
+        w, args = ["p.status='approved'"], []
+        rname = None
+        if rid:
+            rel = related_regions(c, rid)
+            w.append("p.region_id IN (%s)" % ",".join("?" * len(rel))); args += rel
+            rr = c.execute("SELECT name_ar FROM regions WHERE id=?", (rid,)).fetchone()
+            rname = rr[0] if rr else None
+        rows = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,p.logo_file_id,p.cover_file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE " + " AND ".join(w) + " ORDER BY p.user_id", args).fetchall()
+        out = []
+        for r in rows:
+            dk = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if la is not None and r["lat"] is not None and r["lng"] is not None else None
+            out.append({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "name": r["name_en"] or r["name_ar"], "address": r["address"], "region_id": r["region_id"], "region_name": r["region_name"],
+                        "lat": r["lat"], "lng": r["lng"], "distribution_enabled": bool(r["distribution_enabled"]), "is_open": bool(r["is_open"]),
+                        "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"], "distance_km": dk})
+        out.sort(key=(lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"])) if la is not None else (lambda x: x["name_ar"]))  # المسافة ترتيب داخل النتيجة المفلترة
+        if str((q.get("with_meta", ["0"])[0] or "0")) == "1":  # الشكل الموسّع الاختياري: القايمة + نطاق الفلترة
+            h.send(200, {"items": out, "scope": "region" if rid else "all", "region_id": rid or None, "region_name": rname, "needs_region": not rid}); return True
+        h.send(200, out, extra={"X-Laqino-Scope": "region" if rid else "all", "X-Laqino-Region": str(rid or "none")}); return True
+    m = re.fullmatch(r"/api/medical/pharmacies/(\d{1,9})/images/(\d{1,9})", path)
+    if method == "GET" and m:  # صورة صيدلية معتمدة (لوجو/غلاف): عامة ومخزَّنة في المتصفح، مثل /api/shops/<id>/images/<fid>
+        pid, fid = int(m[1]), int(m[2]); r = pharmacy_image_file(c, pid, fid); public = bool(r)
+        if not r:  # غير معتمدة بعد: الصيدلية صاحبة الصورة والإدارة فقط (معاينة قبل الاعتماد) — بلا تخزين في المتصفح
+            if not (u and (u["id"] == pid or u["role"] in ("admin", "staff"))): return err(404, "غير موجود")
+            r = c.execute("SELECT f.path,f.mime FROM providers p JOIN files f ON f.id IN (p.logo_file_id,p.cover_file_id) WHERE p.user_id=? AND f.id=?", (pid, fid)).fetchone()
+            if not r: return err(404, "غير موجود")
+        try:
+            with open(os.path.join(UP, r[0]), "rb") as fh: raw = fh.read()
+        except OSError: return err(404, "غير موجود")
+        h.send(200, None, r[1], raw, {"Cache-Control": "public, max-age=3600" if public else "private, no-store"}); return True
+    if method == "POST" and path == "/api/provider/open":  # الصيدلية تفتح/تقفل نفسها (نفس نمط صاحب المحل في shops.py)
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone(): return err(403, "حساب صيدلية معتمد مطلوب")
+        v = 1 if (h.body() or {}).get("is_open") else 0
+        c.execute("UPDATE providers SET is_open=? WHERE user_id=?", (v, u["id"])); c.commit()
+        h.send(200, {"id": u["id"], "is_open": bool(v)}); return True
+    if method == "POST" and path == "/api/provider/name":  # الصيدلية تعدّل اسمها الإنجليزي الاختياري بنفسها؛ الاسم العربي يفضل قرار الإدارة
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if not c.execute("SELECT 1 FROM providers WHERE user_id=?", (u["id"],)).fetchone(): return err(403, "حساب صيدلية مطلوب")
+        try: en = _en_name((h.body() or {}).get("name_en"))
+        except ValueError as e: return err(400, str(e))
+        c.execute("UPDATE providers SET name_en=? WHERE user_id=?", (en, u["id"])); c.commit()
+        h.send(200, {"name_en": en}); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d+)", path)
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
-        p = c.execute("SELECT p.user_id id,p.name_ar,p.address,g.name_ar region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
+        p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
         if not p: return err(404, "غير موجود")
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, "", 0, 0, lim, off, p["id"])
@@ -190,8 +351,11 @@ def handle(h, c, u, method, path, q):
         except OSError: return err(404, "غير موجود")
         h.send(200, None, r["mime"], raw, {"Cache-Control": "public, max-age=3600" if public else "private, no-store"}); return True
     if method == "GET" and path == "/api/medical/products":
+        if not global_list_enabled(c): h.send(200, {"items": [], "total": 0}); return True
         qt = (q.get("q", [""])[0] or "").strip()[:80]
         rid, cid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62), _int(q.get("category_id", [0])[0], 0, 0, 2 ** 62)
+        if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
+        if not rid: h.send(200, {"items": [], "total": 0, "needs_region": True}); return True  # بلا منطقة: ما نعرضش منتجات كل الدولة
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, qt, rid, cid, lim, off)
         h.send(200, {"items": items, "total": total}); return True
@@ -202,7 +366,7 @@ def handle(h, c, u, method, path, q):
         if method == "GET" and path == "/api/admin/products":
             st = q.get("status", ["pending"])[0]
             if st not in ("pending", "approved", "rejected"): return err(400, "حالة غير صالحة")
-            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.brand,o.description,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,k.name_ar category,p.name_ar pharmacy,p.status pharmacy_status "
+            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.description,o.description_en,o.brand,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,k.name_ar category,k.name_en category_en,p.name_ar pharmacy,p.name_en pharmacy_en,p.status pharmacy_status "
                                                "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id WHERE o.status=? ORDER BY o.id LIMIT 200", (st,))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
@@ -223,8 +387,52 @@ def handle(h, c, u, method, path, q):
             if not n: return err(409, "الطلب غير موجود أو سبقت مراجعته")
             c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "product." + st, m[1], json.dumps(d, ensure_ascii=False), int(time.time())))
             c.commit(); h.send(200, {"ok": True}); return True
+        m = re.fullmatch(r"/api/admin/products/(\d+)/en", path)
+        if method == "POST" and m:  # الحقول الإنجليزية للمنتج: أدمن فقط، بلا تغيير status (النص الإنجليزي ثانوي)، مع audit
+            d = h.body()
+            if "title_en" not in d and "description_en" not in d: return err(400, "لا يوجد ما يُحفظ")
+            sets, vals = [], []
+            if "title_en" in d:
+                t = re.sub(r"\s+", " ", str(d.get("title_en") or "")).strip()
+                if len(t) > 160: return err(400, "الاسم الإنجليزي: 160 حرفًا كحد أقصى")
+                sets.append("title_en=?"); vals.append(t or None)  # نص فاضي = مسح (NULL)
+            if "description_en" in d:
+                s = str(d.get("description_en") or "").strip()
+                if len(s) > 1000: return err(400, "الوصف الإنجليزي: 1000 حرف كحد أقصى")
+                sets.append("description_en=?"); vals.append(s or None)
+            if not c.execute("SELECT 1 FROM product_offers WHERE id=?", (int(m[1]),)).fetchone(): return err(404, "غير موجود")
+            c.execute("UPDATE product_offers SET " + ",".join(sets) + ",updated_at=? WHERE id=?", tuple(vals) + (int(time.time()), int(m[1])))
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "product.en_fields", m[1], json.dumps({k: d.get(k) for k in ("title_en", "description_en") if k in d}, ensure_ascii=False), int(time.time())))
+            c.commit(); h.send(200, {"ok": True}); return True
         return err(404, "غير موجود")
 
+    m = re.fullmatch(r"/api/provider/identity/images/(\d{1,9})", path)
+    if method == "GET" and m:  # معاينة الصيدلية لصورتها هي قبل الاعتماد — المسار العام يشترط approved
+        if not u: return err(401, "سجّل الدخول أولًا")
+        r = c.execute("SELECT f.path,f.mime FROM providers p JOIN files f ON f.id IN (p.logo_file_id,p.cover_file_id) WHERE p.user_id=? AND f.id=?", (u["id"], int(m[1]))).fetchone()
+        if not r: return err(404, "غير موجود")
+        try:
+            with open(os.path.join(UP, r[0]), "rb") as fh: raw = fh.read()
+        except OSError: return err(404, "غير موجود")
+        h.send(200, None, r[1], raw, {"Cache-Control": "private, no-store"}); return True
+    if path == "/api/provider/identity":  # هوية الصيدلية من الصيدلية نفسها: لوجو/غلاف (نفس عقد هوية المحل في shops.py:363)
+        if not u: return err(401, "سجّل الدخول أولًا")
+        pv = c.execute("SELECT status,logo_file_id,cover_file_id FROM providers WHERE user_id=?", (u["id"],)).fetchone()
+        if not pv: return err(403, "حساب صيدلية مطلوب")  # الصيدلية ترفع هويتها وهي بانتظار الاعتماد؛ الظهور العام يظل للمعتمدة فقط
+        if method == "GET":
+            h.send(200, {"id": u["id"], "logo_file_id": pv["logo_file_id"], "cover_file_id": pv["cover_file_id"]}); return True
+        if method == "POST":
+            d = h.body()
+            if not isinstance(d, dict): return err(400, "حدّد اللوجو أو الغلاف")
+            for k in ("logo_file_id", "cover_file_id"):  # الصيدلية تربط صورًا تملكها هي فقط (الأدمن يربط أي صورة غير مستخدمة عبر مساره)
+                fid = d.get(k)
+                if fid is not None and (not isinstance(fid, int) or isinstance(fid, bool) or not c.execute("SELECT 1 FROM files WHERE id=? AND owner_id=?", (fid, u["id"])).fetchone()):
+                    return err(400, "صورة غير صالحة")
+            try: res = set_pharmacy_identity(c, u["id"], d)
+            except ValueError as e: return err(400, str(e))
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "provider.identity", str(u["id"]), json.dumps(res), int(time.time())))
+            c.commit(); h.send(200, res); return True
+        return err(404, "غير موجود")
     if path.startswith("/api/provider/products"):
         if not u: return err(401, "سجّل الدخول أولًا")
         pv = c.execute("SELECT * FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone()
@@ -232,7 +440,7 @@ def handle(h, c, u, method, path, q):
         pid, now = u["id"], int(time.time())
         if method == "GET" and path == "/api/provider/products":
             autoseed(c)
-            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.brand,o.description,o.price,o.old_price,o.available,o.status,o.reject_reason,o.category_id,k.name_ar category,o.confirmed_at "
+            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.available,o.status,o.reject_reason,o.category_id,k.name_ar category,k.name_en category_en,o.confirmed_at "
                                                "FROM product_offers o JOIN categories k ON k.id=o.category_id WHERE o.provider_id=? AND o.status!='deleted' ORDER BY o.id DESC LIMIT ?", (pid, MAX_PER_PHARMACY + 50))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
@@ -242,8 +450,8 @@ def handle(h, c, u, method, path, q):
             d = h.body()
             try: f = _clean(c, d); imgs = _check_images(c, pid, d.get("image_file_ids"))
             except ValueError as e: return err(400, str(e))
-            cur = c.execute("INSERT INTO product_offers(provider_id,category_id,title,brand,description,price,old_price,available,created_at,updated_at,confirmed_at) VALUES(?,?,?,?,?,?,?,1,?,?,?)",
-                            (pid, f["category_id"], f["title"], f["brand"], f["description"], f["price"], f["old_price"], now, now, now))
+            cur = c.execute("INSERT INTO product_offers(provider_id,category_id,title,title_en,brand,description,price,old_price,available,created_at,updated_at,confirmed_at) VALUES(?,?,?,?,?,?,?,?,1,?,?,?)",
+                            (pid, f["category_id"], f["title"], f["title_en"], f["brand"], f["description"], f["price"], f["old_price"], now, now, now))
             if imgs: _set_images(c, cur.lastrowid, pid, imgs, now)
             c.commit(); h.send(200, {"ok": True, "id": cur.lastrowid, "status": "pending"}); return True
         m = re.fullmatch(r"/api/provider/products/(\d+)/(edit|confirm|delete)", path)
@@ -267,9 +475,9 @@ def handle(h, c, u, method, path, q):
             try: f = _clean(c, d, cur); new_imgs = _check_images(c, pid, d.get("image_file_ids") if "image_file_ids" in d else None, cur["id"])
             except ValueError as e: return err(400, str(e))
             old_imgs = images_for(c, [cur["id"]])[cur["id"]]
-            if (f["title"], f["brand"], f["description"], f["category_id"]) != (cur["title"], cur["brand"], cur["description"], cur["category_id"]) or (new_imgs is not None and new_imgs != old_imgs):
-                c.execute("UPDATE product_offers SET title=?,brand=?,description=?,category_id=?,price=?,old_price=?,status='pending',reject_reason=NULL,reviewed_by=NULL,reviewed_at=NULL,confirmed_at=?,updated_at=? WHERE id=?",
-                          (f["title"], f["brand"], f["description"], f["category_id"], f["price"], f["old_price"], now, now, cur["id"])); st = "pending"
+            if (f["title"], f["title_en"], f["brand"], f["description"], f["category_id"]) != (cur["title"], cur["title_en"], cur["brand"], cur["description"], cur["category_id"]) or (new_imgs is not None and new_imgs != old_imgs):
+                c.execute("UPDATE product_offers SET title=?,title_en=?,brand=?,description=?,category_id=?,price=?,old_price=?,status='pending',reject_reason=NULL,reviewed_by=NULL,reviewed_at=NULL,confirmed_at=?,updated_at=? WHERE id=?",
+                          (f["title"], f["title_en"], f["brand"], f["description"], f["category_id"], f["price"], f["old_price"], now, now, cur["id"])); st = "pending"
             else:
                 c.execute("UPDATE product_offers SET price=?,old_price=?,confirmed_at=?,updated_at=? WHERE id=?", (f["price"], f["old_price"], now, now, cur["id"])); st = cur["status"]
             drop = _set_images(c, cur["id"], pid, new_imgs, now) if new_imgs is not None and new_imgs != old_imgs else []

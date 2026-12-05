@@ -1,0 +1,29 @@
+/* مولَّد بـ tools/gen_dark.py — لا تعدّله يدويًا. التعديلات اليدوية في static/dark-extra.css */
+html[data-theme=dark] .cmn a{color:#a9c4f5}
+html[data-theme=dark] .crd{border:1px solid #303a4a}
+html[data-theme=dark] .crd.flat{background:#1f2e47}
+html[data-theme=dark] .crd h2,html[data-theme=dark] .crd h3{color:#cfe0ff}
+html[data-theme=dark] .req-head .tt b{color:#cfe0ff}
+html[data-theme=dark] .req-desc{color:#bdc6db}
+html[data-theme=dark] .tag{color:#a9c4f5}
+html[data-theme=dark] .tag.warn{background:#47371f}
+html[data-theme=dark] .tag.gray{background:#202d44}
+html[data-theme=dark] .btn-ghost{color:#a9c4f5}
+html[data-theme=dark] .inp,html[data-theme=dark] .sel,html[data-theme=dark] textarea.inp{background:#172033}
+html[data-theme=dark] .inp::placeholder{color:#98a2b9}
+html[data-theme=dark] .upl{background:#1f2947}
+html[data-theme=dark] .qa .a{background:#47371f;color:#eed2aa;border:1px solid #4a3e30}
+html[data-theme=dark] .qa b{color:#cfe0ff}
+html[data-theme=dark] .skl{border:1px solid #303a4a}
+html[data-theme=dark] .skl .ln{background:linear-gradient(90deg,#202e46 25%,#1f2a47 50%,#202e46 75%)}
+html[data-theme=dark] .skl .circ{background:linear-gradient(90deg,#202e46 25%,#1f2a47 50%,#202e46 75%)}
+html[data-theme=dark] .sheet{background:#172033}
+html[data-theme=dark] .sheet h3{color:#cfe0ff}
+html[data-theme=dark] .trust-ring .num{color:#cfe0ff}
+html[data-theme=dark] .code-box .dg{color:#cfe0ff}
+html[data-theme=dark] .steps .st.cur{color:#cfe0ff}
+html[data-theme=dark] .tgl .tr{background:#262f40}
+html[data-theme=dark] .tgl .tr::after{background:#172033}
+html[data-theme=dark] .bdg{color:#a9c4f5}
+html[data-theme=dark] .stat-row .stc b{color:#cfe0ff}
+html[data-theme=dark] .note-dashed{color:#9bb1d4;background:#1f2e47}
