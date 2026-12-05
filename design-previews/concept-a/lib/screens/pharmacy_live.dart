@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../polling.dart';
 import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -270,7 +271,8 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
   bool _loading = true;
   String? _error;
 
-  Timer? _poll;
+  AdaptivePoller? _poll;
+  bool _lastOk = true;
   // مرحلة كل طلب زي ما شفناها آخر مرة: لما تتغير من السيرفر بنبرز الكارت.
   final Map<int, String> _seenStage = {};
   int? _litId;
@@ -280,14 +282,20 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
   void initState() {
     super.initState();
     _load();
-    // حالة الطلب بتتغير من السيرفر (الصيدلية قبلت/جهّزت/سلّمت): بنقراها كل
-    // ثانية بدل ما نستنى المستخدم يسحب لتحديث.
-    _poll = Timer.periodic(const Duration(seconds: 1), (_) => _load());
+    // حالة الطلب بتتغير من السيرفر (الصيدلية قبلت/جهّزت/سلّمت): قراءة متكيّفة
+    // كل ثانيتين، بتقف لما مفيش طلب لايف، وبتتباطأ بعد الأخطاء.
+    _poll = AdaptivePoller(
+      tick: () async {
+        await _load();
+        return _lastOk;
+      },
+      hasLive: _hasLiveOrder,
+    )..start();
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _poll?.dispose();
     _litTimer?.cancel();
     super.dispose();
   }
@@ -311,6 +319,8 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
         _error = null;
         if (changed.isNotEmpty) _litId = changed.last;
       });
+      _lastOk = true;
+      if (_hasLiveOrder()) _poll?.kick();
       if (changed.isNotEmpty) {
         _litTimer?.cancel();
         _litTimer = Timer(const Duration(milliseconds: 2500), () {
@@ -319,6 +329,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
       }
       _ensureFocus();
     } catch (e) {
+      _lastOk = false;
       if (!mounted) return;
       setState(() { _loading = false; _error = _errText(e); });
     }
@@ -333,6 +344,12 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
     'delivering': 'في التوصيل',
     'completed': 'اتسلّم',
   };
+
+  static const _liveStages = {'new', 'accepted', 'ready', 'delivering'};
+
+  /// فيه طلب منتجات لسه في مرحلة شغالة؟ لو لأ المؤقت بيقف.
+  bool _hasLiveOrder() =>
+      _items.whereType<Map>().any((o) => _liveStages.contains('${o['status']}'));
 
   /// لو الطلب المستهدف مش في أول رد: نعيد القراءة 4 مرات بفاصل ثانية.
   Future<void> _ensureFocus() async {

@@ -78,13 +78,13 @@ void main() {
     final before = f.calls;
     // السيرفر قبل الطلب — من غير أي لمسة من المستخدم.
     f.status = 'accepted';
-    await t.pump(const Duration(seconds: 1));
-    await t.pump(const Duration(milliseconds: 200));
+    await t.pump(const Duration(seconds: 2));
+    await t.pump(const Duration(milliseconds: 300));
 
     expect(f.calls, greaterThan(before),
         reason: 'فيه قراءة دورية كل ثانية');
     expect(find.text('الصيدلية قبلت'), findsOneWidget,
-        reason: 'الحالة الجديدة ظهرت لوحدها في أقل من ثانيتين');
+        reason: 'الحالة الجديدة ظهرت لوحدها خلال ثانيتين');
     expect(find.byKey(const Key('product_order_stage_lit')), findsOneWidget,
         reason: 'الكارت اللي مرحلته اتغيرت مبروز');
 
@@ -119,10 +119,10 @@ void main() {
 
     final before = f.calls;
     f.status = 'picked_up';
-    await t.pump(const Duration(seconds: 1));
-    await t.pump(const Duration(milliseconds: 200));
+    await t.pump(const Duration(seconds: 2));
+    await t.pump(const Duration(milliseconds: 300));
 
-    expect(f.calls, greaterThan(before), reason: 'قراءة كل ثانية');
+    expect(f.calls, greaterThan(before), reason: 'فيه قراءة دورية');
     expect(find.byKey(const Key('orders_stage_lit')), findsOneWidget,
         reason: 'الطلب اللي مرحلته اتغيرت ابرز');
 

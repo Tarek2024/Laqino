@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import '../polling.dart';
 import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -24,7 +26,8 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
   List<api.CartOrder> _cartOrders = const [];
   String? _err;
   bool _loading = true;
-  Timer? _timer;
+  AdaptivePoller? _poll;
+  bool _lastOk = true;
   final GlobalKey _focusKey = GlobalKey();
   bool _focusLit = false;
   bool _focusChased = false;
@@ -51,13 +54,20 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
       return;
     }
     _load();
-    // زي main: القايمة بتتحدث تلقائيًا كل 4 ثواني طالما الصفحة مفتوحة.
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _load(silent: true));
+    // تحديث تلقائي متكيّف: ثانيتين، بيقف لما مفيش طلب لايف، وبيبطّأ بعد
+    // الأخطاء المتتالية (polling.dart).
+    _poll = AdaptivePoller(
+      tick: () async {
+        await _load(silent: true);
+        return _lastOk;
+      },
+      hasLive: _hasLiveOrders,
+    )..start();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _poll?.dispose();
     _litTimer?.cancel();
     super.dispose();
   }
@@ -94,6 +104,8 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
           _err = null;
           if (changed.isNotEmpty) _litId = changed.last;
         });
+        _lastOk = true;
+        if (_hasLiveOrders()) _poll?.kick();
         if (changed.isNotEmpty) {
           _litTimer?.cancel();
           _litTimer = Timer(const Duration(milliseconds: 2500), () {
@@ -103,6 +115,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
         _ensureFocus();
       }
     } catch (e) {
+      _lastOk = false;
       // التحديث الصامت ما يمسحش القايمة المعروضة ولا يطلع خطأ كل مرة.
       if (mounted && !silent) {
         setState(() {
@@ -230,6 +243,20 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
     }
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     if (mounted) setState(() => _focusLit = false);
+  }
+
+  static const _done = {
+    'completed',
+    'cancelled',
+    'canceled',
+    'rejected',
+    'expired',
+  };
+
+  /// فيه أي طلب لسه شغال على الشاشة؟ لو لأ المؤقت بيقف.
+  bool _hasLiveOrders() {
+    if (_orders.any((o) => !_done.contains('${o['status']}'))) return true;
+    return _cartOrders.any((c) => !_done.contains('${c.status}'));
   }
 
   Widget _focusWrapId(int id, Widget child) {

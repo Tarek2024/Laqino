@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../polling.dart';
 import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../cart.dart';
@@ -534,7 +535,8 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
   late final AnimationController _pulse;
   api.CartOrder? _o;
   String? _err;
-  Timer? _timer;
+  AdaptivePoller? _poll;
+  bool _lastOk = true;
   bool _busy = false;
   /// خطأ نهائي (404/403): وقفنا التحديث الدوري، فالرسالة متوعدش بتحديث تلقائي.
   bool _terminalError = false;
@@ -564,13 +566,18 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
   /// تحديث دوري معقول: كل 5 ثواني (الويب بيسأل كل 8). المؤقت بيقف لما
   /// الطلب يخلص أو يتلغي، ولما التطبيق يروح الخلفية، وبيرجع لما يرجع.
   void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _refresh());
+    _poll?.dispose();
+    _poll = AdaptivePoller(
+      tick: () async {
+        await _refresh();
+        return _lastOk;
+      },
+      hasLive: () => _o != null && !_terminal(_o!.status),
+    )..start();
   }
 
   void _stopTimer() {
-    _timer?.cancel();
-    _timer = null;
+    _poll?.pause();
   }
 
   static bool _terminal(String? s) =>
@@ -595,7 +602,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
     WidgetsBinding.instance.removeObserver(this);
     ordersTick.removeListener(_refresh);
     _pulse.dispose();
-    _stopTimer();
+    _poll?.dispose();
     _rateComment.dispose();
     _fareCtl.dispose();
     super.dispose();

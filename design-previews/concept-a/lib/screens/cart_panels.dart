@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../polling.dart';
 import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -321,16 +322,23 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   bool _busy = false;
   final Map<int, TextEditingController> _fare = {};
   final Map<int, TextEditingController> _code = {};
-  Timer? _timer;
+  AdaptivePoller? _poll;
+  bool _lastOk = true;
 
   @override
   void initState() {
     super.initState();
     _load();
-    // تحديث دوري: الطلبات الجديدة تظهر من غير ما المندوب يقفل الشاشة ويفتحها.
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_busy) _load();
-    });
+    // تحديث دوري متكيّف: الطلبات الجديدة تظهر من غير ما المندوب يقفل الشاشة،
+    // والمؤقت بيقف لما مفيش طلب لايف وبيبطّأ بعد الأخطاء.
+    _poll = AdaptivePoller(
+      tick: () async {
+        if (_busy) return true;
+        await _load();
+        return _lastOk;
+      },
+      hasLive: _hasLiveOrder,
+    )..start();
     // قبول الطلب/تغيير الحالة بيوصل بوش: نحدّث فورًا مش بعد التايمر.
     ordersTick.addListener(_onTick);
   }
@@ -353,7 +361,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   @override
   void dispose() {
     ordersTick.removeListener(_onTick);
-    _timer?.cancel();
+    _poll?.dispose();
     for (final c in _fare.values) {
       c.dispose();
     }
@@ -370,10 +378,25 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
           ? await live.client.cartCourierMine()
           : await live.client.cartCourierAvailable();
       if (mounted) setState(() => _orders = rows.whereType<Map>().toList());
+      _lastOk = true;
+      if (_hasLiveOrder()) _poll?.kick();
     } catch (_) {
+      _lastOk = false;
       if (mounted && _orders.isNotEmpty) setState(() => _orders = const []);
     }
   }
+
+  static const _done = {
+    'completed',
+    'cancelled',
+    'canceled',
+    'rejected',
+    'expired',
+  };
+
+  /// فيه طلب لسه شغال على اللوحة؟ لو لأ المؤقت بيقف.
+  bool _hasLiveOrder() =>
+      _orders.any((o) => !_done.contains('${o['status']}'));
 
   Future<void> _run(Future<void> Function() f, String ok) async {
     if (_busy) return;

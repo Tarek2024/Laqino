@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../polling.dart';
 import '../ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
@@ -52,7 +53,8 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   Map? _o;
   Map? _loc;
   String? _err;
-  Timer? _timer;
+  AdaptivePoller? _poll;
+  bool _lastOk = true;
   bool _busy = false;
   // كام مرة الطلب مش لاقي نفسه في لستة السيرفر: بعد الإشعار الطلب ممكن
   // يتأخر ثواني في الظهور، فمنقولش «مش موجود» من أول محاولة.
@@ -75,8 +77,21 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   }
 
   void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _refresh());
+    _poll?.dispose();
+    _poll = AdaptivePoller(
+      tick: () async {
+        await _refresh();
+        return _lastOk;
+      },
+      hasLive: _hasLive,
+    )..start();
+  }
+
+  /// الطلب خلص/اتلغى: مفيش حاجة تتجاب كل شوية.
+  bool _hasLive() {
+    final st = '${_o?['status']}';
+    return _o != null &&
+        !const {'completed', 'cancelled', 'canceled'}.contains(st);
   }
 
   // التطبيق في الخلفية: وقّف الاستعلام الدوري، وارجع فورًا لما يرجع قدّام.
@@ -86,7 +101,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
       _refresh();
       _startTimer();
     } else {
-      _timer?.cancel();
+      _poll?.pause();
     }
   }
 
@@ -94,7 +109,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ordersTick.removeListener(_refresh);
-    _timer?.cancel();
+    _poll?.dispose();
     _pulse.dispose();
     _rateComment.dispose();
     super.dispose();
@@ -129,12 +144,13 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
           _err = null;
           _misses = o == null ? _misses + 1 : 0;
         });
-        // الطلب خلص أو اتلغى: مفيش جديد يتجاب كل 5 ثواني.
-        if (o != null && const {'completed', 'cancelled', 'canceled'}.contains(st)) _timer?.cancel();
+        _lastOk = true;
+        if (_hasLive()) _poll?.kick();
         final la = (loc?['lat'] as num?)?.toDouble(), ln = (loc?['lng'] as num?)?.toDouble();
         if (la != null && ln != null && _mapReady) _map.move(LatLng(la, ln), _map.camera.zoom);  // الكاميرا تتبع المندوب
       }
     } catch (e) {
+      _lastOk = false;
       if (mounted) setState(() => _err = 'اتأكد من الاتصال');
     }
   }

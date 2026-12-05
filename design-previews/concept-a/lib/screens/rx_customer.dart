@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import '../polling.dart';
 import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
@@ -286,21 +287,33 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
   String? _loadErr;
   String _msg = '';
   bool _loading = true;
-  Timer? _timer;
+  AdaptivePoller? _poll;
+  bool _lastOk = true;
 
   @override
   void initState() {
     super.initState();
     _load();
-    // web refreshes every 15s while open
-    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _load(silent: true));
+    // الروشتة المفتوحة بس هي اللي بتتسأل: ثانيتين، وبطء بعد الأخطاء.
+    _poll = AdaptivePoller(
+      tick: () async {
+        await _load(silent: true);
+        return _lastOk;
+      },
+      hasLive: _hasLive,
+    )..start();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _poll?.dispose();
     super.dispose();
   }
+
+  static const _doneStages = {'closed', 'expired', 'cancelled', 'canceled'};
+
+  /// الروشتة لسه مفتوحة؟ لو اتقفلت مفيش داعي نسأل كل شوية.
+  bool _hasLive() => _rx != null && !_doneStages.contains(_rx!.status);
 
   Future<void> _load({bool silent = false}) async {
     try {
@@ -322,7 +335,10 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
         _loadErr = rx == null ? 'غير موجود' : null;
         _loading = false;
       });
+      _lastOk = true;
+      if (_hasLive()) _poll?.kick();
     } catch (e) {
+      _lastOk = false;
       if (mounted && !silent) setState(() {
         _loadErr = _err(e);
         _loading = false;
