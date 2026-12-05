@@ -36,6 +36,7 @@ import 'screens/shop_dashboard.dart';
 import 'push.dart';
 import 'theme.dart';
 import 'flavor.dart';
+import 'region_suggestion_bar.dart';
 
 void main() {
   // كل خطأ في أي zone بيتسجل في «تقرير مشكلة» والتطبيق بيفضل شغال.
@@ -392,6 +393,39 @@ class _RootShellState extends State<RootShell> {
                             ),
                           ),
                         ),
+                ),
+              ),
+              // اقتراح المنطقة من الـGPS: بيظهر بس لما القراءة تبقى مستقرة
+              // ومختلفة عن الحالية، والتحويل بالضغط مش لوحده.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ListenableBuilder(
+                  listenable: live,
+                  builder: (_, __) {
+                    final s = live.regionSuggestion;
+                    if (s == null || live.sessionOffline) {
+                      return const SizedBox.shrink();
+                    }
+                    return RegionSuggestionBar(suggested: s.name);
+                  },
+                ),
+              ),
+              // بعد التحويل باقتراح الـGPS: رجوع للمنطقة السابقة بضغطة.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ListenableBuilder(
+                  listenable: live,
+                  builder: (_, __) {
+                    final back = live.regionRevertTo;
+                    if (back == null || live.sessionOffline) {
+                      return const SizedBox.shrink();
+                    }
+                    return RegionRevertBar(previous: back.name);
+                  },
                 ),
               ),
               // Floating cart bar with live count badge (tabs 0-2 only)

@@ -1,4 +1,5 @@
 import './ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -142,9 +143,17 @@ class Live extends ChangeNotifier {
   /// الحالية — للعرض بس. ممنوع التحويل التلقائي: التحويل بيحصل لما العميل
   /// يضغط، وبيتحفظ.
   Region? regionSuggestion;
-  static const _gpsStableFor = Duration(minutes: 3);
+  /// مدة الاستقرار المطلوبة قبل ما نعرض الاقتراح (قابلة للتغيير في التستات).
+  Duration gpsStableFor = const Duration(minutes: 3);
+
+  @visibleForTesting
+  void debugNoteGpsRegionForTest(Region r) => _noteGpsRegion(r);
   int? _gpsCandidateId;
   DateTime? _gpsCandidateSince;
+  /// مقترحات اترفضت («ابقَ على Y») — ما تتكررش لنفس المنطقة في الجلسة.
+  final Set<int> _dismissedSuggestions = {};
+  /// المنطقة اللي كان فيها قبل آخر تحويل — زرار «رجّعني لـ».
+  Region? regionRevertTo;
 
   void _noteGpsRegion(Region r) {
     final now = DateTime.now();
@@ -153,21 +162,38 @@ class Live extends ChangeNotifier {
       _gpsCandidateSince = now;
     }
     final since = _gpsCandidateSince;
-    final stable = since != null && now.difference(since) >= _gpsStableFor;
-    regionSuggestion =
-        (stable && activeRegion?.id != r.id) ? r : null;
+    final stable = since != null && now.difference(since) >= gpsStableFor;
+    final different = activeRegion?.id != r.id;
+    final dismissed = _dismissedSuggestions.contains(r.id);
+    regionSuggestion = (stable && different && !dismissed) ? r : null;
   }
 
   /// العميل قبل الاقتراح: بنحوّل المنطقة الحالية وبنحفظها.
   Future<void> applyRegionSuggestion() async {
     final r = regionSuggestion;
     if (r == null) return;
+    final previous = activeRegion;
     regionSuggestion = null;
     await saveRegion(r);
+    // بعد التحويل: زرار «رجّعني لـ<المنطقة السابقة>».
+    if (previous != null && previous.id != r.id) {
+      regionRevertTo = previous;
+      notifyListeners();
+    }
+  }
+
+  /// «رجّعني لـ<السابقة>»: رجوع بضغطة للمنطقة اللي كان فيها قبل التحويل.
+  Future<void> revertRegion() async {
+    final back = regionRevertTo;
+    if (back == null) return;
+    regionRevertTo = null;
+    await saveRegion(back);
   }
 
   /// العميل رفض الاقتراح: الحالية زي ما هي، والعدّاد بيبدأ من جديد.
   void dismissRegionSuggestion() {
+    final s = regionSuggestion;
+    if (s != null) _dismissedSuggestions.add(s.id);
     regionSuggestion = null;
     _gpsCandidateId = null;
     _gpsCandidateSince = null;
@@ -261,8 +287,9 @@ class Live extends ChangeNotifier {
     activeRegion = r;
     userRegionId = r.id;
     // الاختيار اليدوي دايمًا يكسب: بنصفّر مرشّح الـGPS عشان ما يقترحش
-    // نفس المنطقة اللي العميل لسه مختارها.
+    // نفس المنطقة اللي العميل لسه مختارها، وبنشيل زرار الرجوع.
     regionSuggestion = null;
+    regionRevertTo = null;
     _gpsCandidateId = null;
     _gpsCandidateSince = null;
     try {

@@ -2175,4 +2175,9 @@ const Map<String, String> enStrings = {
   'حسنًا': 'OK',
   'من {0}': 'from {0}',
   'شوف الأقدم': 'Show older',
+  'انت في {0}، شغالين على {1}': 'You are in {0}, we are set to {1}',
+  'حوّلني لـ{0}': 'Switch me to {0}',
+  'ابقَ على {0}': 'Stay on {0}',
+  'شغالين على {0}': 'Set to {0}',
+  'رجّعني لـ{0}': 'Take me back to {0}',
 };
