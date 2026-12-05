@@ -91,6 +91,8 @@ class Live extends ChangeNotifier {
   bool nearbyLoading = false;
   /// آخر تحميل للصيدليات القريبة فشل (شبكة/سيرفر): الشاشة تعرض خطأ وإعادة محاولة.
   bool nearbyFailed = false;
+  /// خلصت أول محاولة تحميل (نجحت أو فشلت): قبلها الشاشة بتعرض تحميل مش «مفيش».
+  bool nearbyLoaded = false;
   /// حالة تحميل المحلات (للتابات والاختصارات: تحميل واضح، وخطأ بإعادة محاولة).
   bool shopsLoading = false;
   bool shopsFailed = false;
@@ -240,6 +242,7 @@ class Live extends ChangeNotifier {
       rethrow;
     } finally {
       nearbyLoading = false;
+      nearbyLoaded = true;
       notifyListeners();
     }
   }

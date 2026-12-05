@@ -45,6 +45,7 @@ const Map<String, String> enStrings = {
   'نتيجة التوثيق': "Verification result",
   'محتاجين منطقتك عشان نعرض الدكاترة القريبين منك': 'We need your region to show doctors near you',
   'محتاجين منطقتك عشان نعرض المعامل القريبة منك': 'We need your region to show labs near you',
+  'محتاجين منطقتك عشان نعرض الصيدليات القريبة منك': 'We need your region to show pharmacies near you',
   'محتاجين منطقتك عشان نعرض سوق التبادل الخاص بمنطقتك': 'We need your region to show the exchange board for it',
   'جاري رفع الصورة...': 'Uploading the image...',
   'مش عارفين نفتح صور الموبايل — اسمح للتطبيق بالصور وجرّب تاني': "Can't open your photos — allow photo access and try again",

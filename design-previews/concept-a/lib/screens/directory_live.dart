@@ -36,11 +36,30 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
         DirectoryKind.labs: 'المعامل',
       }[widget.kind]!;
 
+  /// أول تحميل خلص؟ قبل كده الشاشة بتعرض تحميل مش «مفيش نتايج».
+  bool _loaded = false;
+  int? _loadedRegion;
+
   @override
   void initState() {
     super.initState();
     // من غير force: ensureGpsRegion مش بتغيّر listRegionId (اقتراح للعرض بس) وبتأخّر الرسم
+    live.addListener(_onLiveChanged);
     _load();
+  }
+
+  /// المنطقة اتغيّرت بعد ما الصفحة فتحت (حل GPS أو اختيار من شاشة تانية): نعيد التحميل
+  /// بدل ما نفضل على «مفيش نتايج» لحد ما المستخدم يخرج ويرجع.
+  void _onLiveChanged() {
+    if (!mounted || _loading) return;
+    final rid = live.listRegionId;
+    if (rid != null && rid != _loadedRegion) _load();
+  }
+
+  @override
+  void dispose() {
+    live.removeListener(_onLiveChanged);
+    super.dispose();
   }
 
   /// مفيش forceRegion: [Live.ensureGpsRegion] مش بتغيّر listRegionId (بتبني اقتراح
@@ -79,6 +98,9 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
         _loading = false;
         _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
       });
+    } finally {
+      _loaded = true;
+      _loadedRegion = live.listRegionId;
     }
   }
 
@@ -241,7 +263,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
           ),
           _chipRow(),
           const SizedBox(height: 8),
-          if (_loading)
+          if (_loading || !_loaded)
             const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator())),
