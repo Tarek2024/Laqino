@@ -985,9 +985,9 @@ class ProductPage extends StatelessWidget {
                       top: 48,
                       start: 16,
                       child: IconButton(
-                        icon: Icon(AppSettings.instance.isArabic
-                            ? Icons.arrow_forward_outlined
-                            : Icons.arrow_back_outlined),
+                        // arrow_back_outlined بيتقلب لوحده في RTL فبيشاور صح
+                        // في العربي (يمين) والإنجليزي (شمال).
+                        icon: const Icon(Icons.arrow_back_outlined),
                         color: Colors.white,
                         style: IconButton.styleFrom(
                           backgroundColor:
