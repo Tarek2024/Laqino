@@ -78,7 +78,6 @@ flutter:
     - assets/fonts/
     - assets/logo.jpg
     - assets/logo-mark.jpg
-    - assets/img/
 
   fonts:
     - family: Cairo
