@@ -46,6 +46,16 @@ def delete_account(c, uid, upload_dir):
         _x(c, "UPDATE labs SET photo_file_id=NULL WHERE photo_file_id=?", fid)
         _x(c, "UPDATE couriers SET avatar_file_id=NULL WHERE avatar_file_id=?", fid)  # صورة بروفايل المندوب (المرحلة 38)
         c.execute("DELETE FROM files WHERE id=?", (fid,))
+    # 1.5) المحتوى الطبي: أسماء الأدوية والكميات وردود الصيدليات وأسعارها بتتمسح مع الحساب (وعد سياسة الخصوصية).
+    # محصور في الروشتات والاستفسارات اللي المستخدم عميل فيها، عشان حذف حساب صيدلية/مزوّد
+    # ما يمسحش ردوده على روشتات عملاء تانيين — دي سجلات بتاعة الطرف التاني مش بتاعته.
+    own_rx = "SELECT id FROM prescriptions WHERE customer_id=?"
+    for t in ("rx_prescription_items", "rx_quote_items", "rx_quote_item_status", "rx_claim_items", "prescription_responses",
+              "prescription_access", "rx_seen", "rx_claims", "rx_claim_attempts", "rx_offers", "rx_partial_accepts", "rx_completed"):
+        _x(c, "DELETE FROM %s WHERE prescription_id IN (%s)" % (t, own_rx), uid)
+    _x(c, "DELETE FROM rx_search_links WHERE parent_prescription_id IN (%s) OR child_prescription_id IN (%s)" % (own_rx, own_rx), uid, uid)
+    _x(c, "DELETE FROM inquiry_responses WHERE inquiry_id IN (SELECT id FROM medicine_inquiries WHERE customer_id=?)", uid)
+    _x(c, "UPDATE medicine_inquiries SET medicine_name=?, note=NULL, status='cancelled' WHERE customer_id=?", TXT, uid)
     # 2) بيانات الدخول والتنبيهات
     for t in ("sessions", "push_subs", "password_resets", "notifications", "listing_favorites"):
         _x(c, "DELETE FROM %s WHERE user_id=?" % t, uid)
