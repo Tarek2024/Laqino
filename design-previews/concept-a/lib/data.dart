@@ -577,14 +577,7 @@ abstract final class DemoOrder {
   static const demoShopTotals = <String, int>{};
 }
 
-const pizzaKing = Restaurant('بيتزا كينج', 'بيتزا • فطير • فراخ', 'مدينة نصر',
-    'شارع عباس العقاد', 66, Icons.local_pizza_outlined,
-    Color(0xFFFF6B00), Color(0xFFC2410C),
-    coverImage: 'assets/img/pizza.jpg');
-
 List<Restaurant> restaurants = <Restaurant>[];
-
-const pizzaMenu = <MenuItem>[];
 
 /// Market chips (live mode replaces them with the server's souq categories).
 List<String> marketChips = ['الكل', 'سيارات', 'ملابس', 'موبايلات', 'أثاث', 'عقارات'];
