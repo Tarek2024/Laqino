@@ -2167,6 +2167,10 @@ const Map<String, String> enStrings = {
   'مش مسموح': 'Not allowed',
   'العنوان ده مش متاح من الإصدار الحالي. اكتب عنوان السيرفر الصح.':
       'That address is not available in this build. Enter the correct server address.',
+  'رفع الصور من الموبايل مش متاح في النسخة دي': 'Uploading photos from your phone is not available in this version',
+  'تقدر تنشر الإعلان من غير صور دلوقتي، والصور هتتضاف أول ما الرفع يتفعّل.': 'You can publish the listing without photos now. Photos will be added once uploading is enabled.',
+  'الإعلان ده مالوش صورة': 'This listing has no photo',
+  'محتاج اتصال بالسيرفر عشان تنضم للدايرة.': 'You need a server connection to join the circle.',
   'حسنًا': 'OK',
   'من {0}': 'From {0}',
   'الطلب ده بيتنفذ دلوقتي على السيرفر — استنى لحظة وحدّث، وما تعملوش تاني.':

@@ -108,7 +108,18 @@ class RootShell extends StatefulWidget {
 
 class _RootShellState extends State<RootShell> {
   bool _loggedIn = false;
-  bool _regionGate = false; // a7 — location-first gate after a real login
+  // اختيار المنطقة إجباري: البوابة مشتقة من الحالة (مفيش منطقة = شاشة الاختيار)،
+  // مش علم بيتظبط مرة واحدة وقت الدخول، فأي مسار يوصل لمنطقة فاضية بيقع عليها.
+  bool get _regionGate => _loggedIn && !live.hasRegion;
+  bool _hadRegion = live.hasRegion;
+
+  void _onLive() {
+    final has = live.hasRegion;
+    if (has != _hadRegion) {
+      _hadRegion = has;
+      if (mounted) setState(() {});
+    }
+  }
   int _tab = 0;
   // التابات اللي اتفتحت مرة: الباقي مبنتبنيهوش، فالتبديل بين اللغة/الوضع
   // مش بيعيد بناء الخمس تابات مرة واحدة (IndexedStack بيبني كل الأبناء).
@@ -139,12 +150,12 @@ class _RootShellState extends State<RootShell> {
   void initState() {
     super.initState();
     AppSettings.instance.addListener(_onSettings);
+    live.addListener(_onLive);
     // Preview deep links (dev only): ?tab=2&page=cart
     final qp = Uri.base.queryParameters;
     // جلسة اتسترجعت في live.init (توكن محفوظ + /me نجح) → ندخل على طول من غير شاشة الدخول
     if (live.active && live.client.token != null) {
       _loggedIn = true;
-      _regionGate = !live.hasRegion;
     }
     final tab = int.tryParse(qp['tab'] ?? '');
     if (tab != null && tab >= 0 && tab <= 4) {
@@ -266,6 +277,7 @@ class _RootShellState extends State<RootShell> {
   @override
   void dispose() {
     AppSettings.instance.removeListener(_onSettings);
+    live.removeListener(_onLive);
     _cart.dispose();
     super.dispose();
   }
@@ -284,10 +296,8 @@ class _RootShellState extends State<RootShell> {
         _cart.dropDemoLines(); // demo lines (itemId 0) must not reach live checkout
         setState(() {
           _loggedIn = true;
-          // a7 — location-first: a login with no saved region opens
-          // the region screen before the tabs (no skip). The region
-          // screen is also reachable via the ?page=region deep link.
-          _regionGate = !live.hasRegion;
+          // a7 — location-first: no region = the region screen before
+          // the tabs (see _regionGate), no skip.
         });
       });
     }
@@ -296,11 +306,10 @@ class _RootShellState extends State<RootShell> {
     // tabs, no skip) until onSaved fires.
     if (_regionGate) {
       return RegionScreen(
-        onSaved: () => setState(() => _regionGate = false),
+        onSaved: () => setState(() {}),
         onUnauthorized: () => setState(() {
           live.signOut();
           _loggedIn = false;
-          _regionGate = false;
         }),
       );
     }

@@ -330,7 +330,25 @@ class Live extends ChangeNotifier {
       await p.setString(_kRegionNameEn, r.nameEn ?? '');
     } catch (_) {}
     notifyListeners();
+    // الاختيار هو الفلتر على كل القوايم: أي قايمة اتحمّلت قبل الاختيار
+    // (مثلًا المحلات وقت الدخول، والمنطقة لسه فاضية) بتتحمّل تاني فورًا.
+    reloadRegionData();
     return null;
+  }
+
+  /// بيعيد تحميل القوايم المتفلترة بالمنطقة بعد أي تغيير فيها. الفشل صامت:
+  /// كل شاشة بتعرض حالتها وبتعيد المحاولة من عندها.
+  Future<void> reloadRegionData() async {
+    if (!active) return;
+    for (final job in <Future<void> Function()>[
+      loadShops,
+      loadNearbyPharmacies,
+      loadMarket,
+    ]) {
+      try {
+        await job();
+      } catch (_) {}
+    }
   }
 
   /// Resolve a region id to a Region and set it as current. Demo
