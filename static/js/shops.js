@@ -27,12 +27,12 @@ window.shopApplyToggle=async()=>{const box=$('shop-apply-form');if(!box)return;i
 window.shopApplySubmit=async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button[type="submit"]');if(!form||!b)return;b.disabled=true;try{const d=Object.fromEntries(new FormData(form).entries());d.type_id=+d.type_id;d.region_id=+d.region_id;const r=await api('/shops/apply',d);form.innerHTML=`<p class="okm"><b>تم إرسال طلبك بنجاح ✓</b></p><p>رقم الطلب #${esc(r.id)} — طلبك قيد مراجعة الإدارة.</p>`; }catch(err){alert(err.message||'تعذّر إرسال الطلب');b.disabled=false}};
 async function list(){
  try{const t=await api('/shop-types');if(!t.enabled){m.innerHTML='<div class="card"><b>قسم المحلات غير متاح حاليًا.</b><br><small>هيظهر هنا أول ما يتفعّل في منطقتك.</small></div>';return}TYPES=t.items;
- const qs=[];if(R&&!ALL)qs.push('region_id='+R);if(TY)qs.push('type_id='+TY);if(Q.trim())qs.push('q='+encodeURIComponent(Q.trim()));
- const l=await api('/shops'+(qs.length?'?'+qs.join('&'):''));
+ const qs=[];if(ALL)qs.push('all_regions=1');else if(R)qs.push('region_id='+R);if(TY)qs.push('type_id='+TY);if(Q.trim())qs.push('q='+encodeURIComponent(Q.trim()));
+ const l=await api('/shops'+(qs.length?'?'+qs.join('&'):''));const NEEDS=!!l.needs_region;
  const act=document.activeElement&&document.activeElement.id=='sqi';
  m.innerHTML=`<input id="sqi" value="${esc(Q)}" placeholder="ابحث باسم المحل" aria-label="بحث" oninput="sq(this.value)"><div class="chips" role="group" aria-label="نوع المحل"><button class="${TY?'':'on'}" onclick="sty(0)">الكل</button>${TYPES.map(x=>`<button class="${TY==x.id?'on':''}" onclick="sty(${x.id})">${esc(x.name_ar)}</button>`).join('')}</div>`
   +(R?`<label class="n"><input type="checkbox" ${ALL?'checked':''} onchange="sall(this.checked)"> كل المناطق</label>`:'<p class="n">اختار منطقتك من <a href="/">الصفحة الرئيسية</a> عشان تشوف محلات منطقتك.</p>')
-  +(l.items.length?l.items.map((s,i)=>shopCard(s,i)).join(''):'<div class="card"><small>لا توجد محلات مطابقة حاليًا.</small></div>')+shopApplyCard();
+  +(NEEDS?'<div class="card"><b>اختار منطقتك الأول</b><br><small>عشان نوريك محلات منطقتك. اختار المنطقة من الصفحة الرئيسية، أو فعّل «كل المناطق» لو حابب تشوف الكل.</small><br><a class="full" href="/">اختار منطقتك</a></div>':(l.items.length?l.items.map((s,i)=>shopCard(s,i)).join(''):'<div class="card"><small>لا توجد محلات مطابقة حاليًا.</small></div>'))+shopApplyCard();
  if(act){const e=$('sqi');e.focus();e.setSelectionRange(e.value.length,e.value.length)}}
  catch(e){m.innerHTML=`<div class="card"><p class="e">${esc(e&&e.message?e.message:e)}</p></div>`}}
 let MENU_CAT=0,MENU_Q='',MENU_OFFSET=0,MENU_TOTAL=0,MENU_PAGE_INDEX=0,MENU_HAS_MORE=false,MENU_LOADING=false,MENU_TIMER=0,MENU_PAGE=40,MENU_ITEM_CACHE={},MENU_REQUEST_ID=0;

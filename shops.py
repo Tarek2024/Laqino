@@ -330,10 +330,13 @@ def handle(h, c, u, method, path, q):
             w.append("s.type_id=?"); a.append(v)
         if g("q"):
             w.append("s.name_ar LIKE ? ESCAPE '\\'"); a.append("%" + g("q").strip()[:40].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-        # فلترة المنطقة: region_id صريح، وإلا من الإحداثيات (GPS)؛ وإلا منطقة الحساب كحل مؤقت حتى يبعت التطبيق الموقع.
+        # فلترة المنطقة: all_regions=1 معناها «بلا فلترة» صراحة (زرار «كل المناطق»)؛ وإلا region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب.
+        allr = (g("all_regions") or "").strip() == "1"
         la, ln = geo_pair(g("lat"), g("lng"))  # اختياري: عند تمريرهما تُحسب distance_km ويُرتَّب بالأقرب
         rid = None
-        if g("region_id"):
+        if allr:
+            pass
+        elif g("region_id"):
             rid = _int(int(g("region_id"))) if g("region_id").isdigit() and len(g("region_id")) <= 9 else None
             if rid is None: return err(400, "قيمة الفلتر غير صالحة")
         elif la is not None and callable(_H.get("resolve_region")):
@@ -341,11 +344,12 @@ def handle(h, c, u, method, path, q):
                 _r, _d, _st = _H["resolve_region"](c, la, ln)
                 if _r: rid = int(_r["id"])
             except Exception: rid = None
-        if not rid and u and u["region_id"]: rid = int(u["region_id"])
-        if not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة
+        if not allr and not rid and u and u["region_id"]: rid = int(u["region_id"])
+        if not allr and not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة (أو يفعّل «كل المناطق»)
             return ok({"enabled": True, "items": [], "needs_region": True, "scope": "none"})
-        rel = _related(c, rid)
-        w.append("s.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel
+        if rid is not None:
+            rel = _related(c, rid)
+            w.append("s.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel
         pre = ""
         rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
@@ -359,7 +363,7 @@ def handle(h, c, u, method, path, q):
                 it["lat"], it["lng"] = r["lat"], r["lng"]
                 it["distance_km"] = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if r["lat"] is not None and r["lng"] is not None else None
             items.sort(key=lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"]))
-        return ok({"enabled": True, "items": items})
+        return ok({"enabled": True, "items": items, "scope": "all"} if allr else {"enabled": True, "items": items})  # scope=all لما «كل المناطق» صريح
 
     # ---- التقديم
     if (method, path) == ("POST", "/api/shops/apply"):
