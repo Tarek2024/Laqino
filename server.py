@@ -3,7 +3,7 @@ import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
-import notif, account, client_extras, errorlog
+import notif, account, client_extras, errorlog, staffperms
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -476,6 +476,7 @@ def init(admin_phone=None, admin_pw=None):
     c.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))  # purge expired sessions at startup
     account.ensure_column(c)  # حذف الحساب (Google Play): users.deleted_at
     notif.install(c)
+    staffperms.install(c)  # صلاحيات الموظفين لكل موظف (جدول جديد فقط؛ بدون صفوف = السلوك الحالي)
     errorlog.install(c)  # سجل الأخطاء (جدول جديد فقط)
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
     provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"], push_completed=_delivery_completed_push); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
@@ -1017,6 +1018,14 @@ class H(BaseHTTPRequestHandler):
         if extra:
             for k, v in extra.items(): self.send_header(k, v)
         self.end_headers(); self.wfile.write(b)
+        _a = getattr(self, "_aud", None)
+        if _a and code < 400 and _a[1] not in ("GET", "HEAD"):  # سجل عام لتعديلات الأدمن/الستاف (إضافة للتسجيل المتخصص)
+            try:
+                _c = db()
+                try: staffperms.log_action(_c, _a[0], _a[1], _a[2], code, getattr(self, "_aud_body", None))
+                finally: _c.close()
+            except Exception: pass
+            self._aud = None
         if ACCESS_LOG:  # لوج وصول اختياري (LAQINO_ACCESS_LOG=1): مسار + IP + UA + user id، بلا body ولا توكن
             try:
                 ua = re.sub(r"\s+", " ", str(self.headers.get("User-Agent") or ""))[:120]
@@ -1042,6 +1051,7 @@ class H(BaseHTTPRequestHandler):
         if n > lim: raise E(413, "الطلب كبير جدًا")
         try: d = json.loads(self.rfile.read(n) or b"{}")
         except Exception: raise E(400, "بيانات غير صالحة")
+        self._aud_body = d
         if not isinstance(d, dict): raise E(400, "بيانات غير صالحة")  # قائمة/نص/null كانت تسبب خطأ 500 داخل المسارات
         return d
     def user(self, c):
@@ -1160,7 +1170,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, None, MIME.get(os.path.splitext(f)[1]) or mimetypes.guess_type(f)[0] or "application/octet-stream", open(f, "rb").read(), {"Cache-Control": cc})
         c = db()
         try:
-            u = self.user(c)
+            u = self.user(c); _u0 = u
+            u = staffperms.apply(c, u, method, path, E); self._aud = (_u0, method, path); self._aud_body = None  # فتح/قفل تبويب لموظف معيّن (بدون صف = بلا تغيير)
+            if staffperms.handle(self, c, u, method, path, q, E, audit) is not False: return
             if push_broadcast.handle(self, c, u, method, path, q): return  # «إشعار عرض»: مسارات البث الإداري + صورة الإشعار العامة
             if client_extras.handle(self, c, u, method, path, q): return  # إضافات تطبيق Flutter (مخزون/موقع مندوب/حجز روشتة): مسارات جديدة فقط
             if notif.handle(self, c, u, method, path, q): return

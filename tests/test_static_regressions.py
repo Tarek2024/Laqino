@@ -14,4 +14,5 @@ assert line.index("sec('o',")<line.index('enCard'), 'enCard لازم يجي بع
 ad=js['static/js/admin.js']
 assert re.search(r"V\.enmissing=",ad) and "enmissing:'" in ad and re.search(r"STAFF_DENY=new Set\([^)]*'enmissing'",ad)
 assert re.search(r"V\.errlog=",ad) and "errlog:'" in ad and not re.search(r"STAFF_DENY=new Set\([^)]*'errlog'",ad), 'errlog tab'
+assert re.search(r"V\.staffperms=",ad) and re.search(r"STAFF_DENY=new Set\([^)]*'staffperms'",ad) and 'PERMS[k].read' in ad, 'staffperms tab'
 print('ALL OK')
