@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 import market
 import community
 
-import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import
+import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import, push_broadcast
 from core.helpers import (
     E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
@@ -482,6 +482,7 @@ def init(admin_phone=None, admin_pw=None):
     shops.bind(audit, UP, resolve_region=resolve_region); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)
     shop_delivery.bind(push_new_order, push_stop_order, audit, default_delivery_region, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push, wallet_free=wallet_free, courier_push=courier_order_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
     cart.bind(db, audit, commission_for, region_fee, _push_to_users, lambda cc, uid: bool(cc.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone()) or fcm.has_tokens(cc, uid), throttled, note_fail, COVER, COVER_REV, is_online, wallet_free); cart.install(c)  # السلة متعددة المحلات (وحدة مستقلة، مطفية افتراضيًا) — wallet_free لفحص تغطية العمولة عند قبول القاومة
+    push_broadcast.bind(db, audit, fcm.send_custom, push_send, vapid_keys, HOME_CAMPAIGN_SCREENS, market, UP); push_broadcast.install(c)  # «إشعار عرض»: بث إداري لكل المستخدمين (additive، أدمن فقط)
     products.bind(resolve_region=resolve_region); products.install(c)  # Phase 2: product_offers + medical sub-categories (idempotent)
     name_en.ensure(c)  # الأسماء الإنجليزية: عمود name_en اختياري (nullable) على كل جدول اسمه يظهر للمستخدم — إضافي فقط، idempotent، بلا مساس بأي عمود قائم
     for _vk, _ven in (("motorcycle", "Motorcycle"), ("tuk-tuk", "Tuk-tuk"), ("sedan", "Private car"), ("half-truck", "Light truck")):  # بذرة إنجليزية للأنواع الأربعة (قائمة ثابتة يملكها الأدمن) — بعد ضمان العمود، وبتمس الصفوف الفاضية بس
@@ -1160,6 +1161,7 @@ class H(BaseHTTPRequestHandler):
         c = db()
         try:
             u = self.user(c)
+            if push_broadcast.handle(self, c, u, method, path, q): return  # «إشعار عرض»: مسارات البث الإداري + صورة الإشعار العامة
             if client_extras.handle(self, c, u, method, path, q): return  # إضافات تطبيق Flutter (مخزون/موقع مندوب/حجز روشتة): مسارات جديدة فقط
             if notif.handle(self, c, u, method, path, q): return
             if gsearch.handle(self, c, u, method, path, q): return

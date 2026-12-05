@@ -214,6 +214,68 @@ def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
         return 0
 
 
+def build_broadcast(token, title, body, image_url=None, url=None, bid=None, ttl=86400):
+    """إشعار «عرض» إداري: العنوان والنص والصورة من إدخال الأدمن بعد التحقق في push_broadcast.py — مش من TEXTS."""
+    data = {"kind": "broadcast"}
+    if bid is not None:
+        data["broadcast_id"] = str(bid)
+    if url:
+        data["url"] = url
+    notif = {"title": title, "body": body}
+    if image_url:
+        notif["image"] = image_url
+    tag = "broadcast_%s" % (bid if bid is not None else "")
+    return {"message": {"token": token, "notification": notif, "data": data,
+                        "android": {"priority": "HIGH", "ttl": "%ds" % max(30, min(int(ttl), 86400)), "collapse_key": tag,
+                                    "notification": {"tag": tag, "channel_id": CHANNEL}}}}
+
+
+def _deliver(sa, payload):
+    """يبعت رسالة واحدة لـFCM ويرجع (status, dead). لا يرمي. منفصل عشان الاختبار يستبدله بلا شبكة."""
+    try:
+        at = access_token(sa)
+        rq = urllib.request.Request("%s/v1/projects/%s/messages:send" % (_base(), urllib.parse.quote(sa["project_id"], safe="")),
+                                    json.dumps(payload).encode(),
+                                    {"Authorization": "Bearer " + at, "Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(rq, timeout=10) as r:
+            return r.status, False
+    except urllib.error.HTTPError as e:
+        dead = e.code == 404
+        try:
+            _b = e.read().decode("utf8", "ignore")
+            if "UNREGISTERED" in _b or (e.code == 403 and "SENDER_ID_MISMATCH" in _b):
+                dead = True
+        except Exception:
+            pass
+        return e.code, dead
+    except Exception:
+        return 0, False
+
+
+def send_custom(c, uids, ttl, title, body, image_url=None, url=None, bid=None):
+    """بث إشعار بعنوان/نص/صورة للعُدد دي من المستخدمين. يرجع (sent, failed) على مستوى التوكن. لا يرمي أبدًا."""
+    sent = failed = 0
+    try:
+        sa = service_account()
+        if not sa:
+            return 0, 0
+        for uid in uids:
+            for tok in tokens_of(c, uid):
+                st, dead = _deliver(sa, build_broadcast(tok, title, body, image_url, url, bid, ttl))
+                if dead:  # توكن ميت: يتحذف للحساب ده في الجدولين
+                    c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id=?", (tok, uid))
+                    c.execute("DELETE FROM fcm_tokens WHERE token=? AND user_id=?", (tok, uid)); c.commit()
+                    failed += 1
+                elif 200 <= st < 300:
+                    sent += 1
+                else:
+                    failed += 1
+        return sent, failed
+    except Exception as e:
+        sys.stderr.write("fcm broadcast failed: %r\n" % (e,))
+        return sent, failed
+
+
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب."""
     if path not in ("/api/fcm/register", "/api/fcm/unregister", "/api/admin/fcm/status"):
