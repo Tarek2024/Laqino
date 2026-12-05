@@ -46,10 +46,12 @@ CREATE INDEX IF NOT EXISTS ix_shop_item_images ON shop_item_images(item_id,posit
 _H = {}
 
 
-def bind(audit, up=None):
-    """يُستدعى من server.init: سجل التدقيق ومجلد الرفع (الوحدة لا تستورد server). up اختياري للتوافق مع الاستدعاءات القديمة."""
+def bind(audit, up=None, resolve_region=None):
+    """يُستدعى من server.init: سجل التدقيق ومجلد الرفع (الوحدة لا تستورد server). up اختياري للتوافق مع الاستدعاءات القديمة.
+    resolve_region اختياري: حلّ المنطقة من إحداثيات العميل لفلترة المحلات بالمنطقة الجاية من الـGPS."""
     _H["audit"] = audit
     if up is not None: _H["up"] = up
+    if resolve_region is not None: _H["resolve_region"] = resolve_region
 
 
 def enabled(c):
@@ -63,6 +65,20 @@ def regions_allowed(c):
     try: v = json.loads(r[0]) if r else []
     except (ValueError, TypeError): v = []
     return [x for x in v if isinstance(x, int) and not isinstance(x, bool)] if isinstance(v, list) else []
+
+
+def _related(c, rid):
+    """المنطقة + أسلافها + فروعها (نفس منطق gsearch._related)."""
+    try: rid = int(rid)
+    except (TypeError, ValueError): return []
+    ids, cur, n = {rid}, rid, 0
+    while cur is not None and n < 10:
+        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
+        cur = r["parent_id"] if r else None
+        if cur is not None: ids.add(int(cur))
+        n += 1
+    ids.update(int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
+    return sorted(ids)
 
 
 def region_ok(c, region_id):
@@ -308,18 +324,29 @@ def handle(h, c, u, method, path, q):
         w, a = ["s.status='approved'"], []
         ra = regions_allowed(c)
         if ra: w.append("s.region_id IN (%s)" % ",".join("?" * len(ra))); a += ra
-        for k, col in (("region_id", "s.region_id"), ("type_id", "s.type_id")):
-            if g(k):
-                v = _int(int(g(k))) if g(k).isdigit() and len(g(k)) <= 9 else None
-                if v is None: return err(400, "قيمة الفلتر غير صالحة")
-                w.append(col + "=?"); a.append(v)
+        if g("type_id"):
+            v = _int(int(g("type_id"))) if g("type_id").isdigit() and len(g("type_id")) <= 9 else None
+            if v is None: return err(400, "قيمة الفلتر غير صالحة")
+            w.append("s.type_id=?"); a.append(v)
         if g("q"):
             w.append("s.name_ar LIKE ? ESCAPE '\\'"); a.append("%" + g("q").strip()[:40].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-        pre = ""
-        if not g("region_id") and u and u["region_id"]:  # a7 groundwork: عند غياب ?region_id= نستنتج منطقة العميل من حسابه (هي وأحفادها)؛ بلا منطقة حساب يبقى السلوك الحالي
-            pre = "WITH ur(id) AS (SELECT ? UNION SELECT g2.id FROM regions g2 JOIN ur ON g2.parent_id=ur.id) "
-            w.append("s.region_id IN (SELECT id FROM ur)"); a = [u["region_id"]] + a
+        # فلترة المنطقة: region_id صريح، وإلا من الإحداثيات (GPS)؛ وإلا منطقة الحساب كحل مؤقت حتى يبعت التطبيق الموقع.
         la, ln = geo_pair(g("lat"), g("lng"))  # اختياري: عند تمريرهما تُحسب distance_km ويُرتَّب بالأقرب
+        rid = None
+        if g("region_id"):
+            rid = _int(int(g("region_id"))) if g("region_id").isdigit() and len(g("region_id")) <= 9 else None
+            if rid is None: return err(400, "قيمة الفلتر غير صالحة")
+        elif la is not None and callable(_H.get("resolve_region")):
+            try:
+                _r, _d, _st = _H["resolve_region"](c, la, ln)
+                if _r: rid = int(_r["id"])
+            except Exception: rid = None
+        if not rid and u and u["region_id"]: rid = int(u["region_id"])
+        if not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة
+            return ok({"enabled": True, "items": [], "needs_region": True, "scope": "none"})
+        rel = _related(c, rid)
+        w.append("s.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel
+        pre = ""
         rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
                          "(SELECT i.file_id FROM shop_item_images i JOIN shop_items x ON x.id=i.item_id WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1 ORDER BY x.sort,x.id,i.rowid LIMIT 1) cover "
@@ -404,6 +431,17 @@ def handle(h, c, u, method, path, q):
             rows = c.execute(SHOP_SEL.replace("FROM shops s", "FROM shops s JOIN users ow ON ow.id=s.owner_id", 1).replace("SELECT s.*,", "SELECT s.*,ow.name owner_name,ow.phone owner_phone,", 1)
                              + "WHERE " + " AND ".join(w) + " ORDER BY s.id DESC LIMIT 200", a).fetchall()
             return ok([{**_shop_row(r), "delivery_enabled": bool(r["delivery_enabled"]), "owner_id": r["owner_id"], "owner_name": r["owner_name"], "owner_phone": r["owner_phone"]} for r in rows])
+        m = re.fullmatch(r"/api/admin/shops/(\d{1,9})/region", path)  # إضافة: نقل محل لمنطقة (كانت المنطقة تُحدَّد مرة واحدة وقت التقديم فقط)
+        if m and method == "POST":
+            sh = c.execute("SELECT id,region_id FROM shops WHERE id=?", (int(m[1]),)).fetchone()
+            if not sh: return err(404, "المحل غير موجود")
+            d = h.body(); v = _int(d.get("region_id"))
+            if v is None or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (v,)).fetchone(): return err(400, "المنطقة غير صالحة أو غير مفعّلة")
+            old = sh["region_id"]
+            if int(old) == int(v): return ok({"id": sh["id"], "region_id": v, "unchanged": True})
+            c.execute("UPDATE shops SET region_id=?,updated_at=? WHERE id=?", (v, int(time.time()), sh["id"]))
+            audit("shop.region", sh["id"], {"from": old, "to": v}); c.commit()
+            return ok({"id": sh["id"], "region_id": v, "previous_region_id": old})
         m = re.fullmatch(r"/api/admin/shops/(\d{1,9})/(review|edit)", path)
         if m and method == "POST":
             s = c.execute("SELECT * FROM shops WHERE id=?", (int(m[1]),)).fetchone()

@@ -466,10 +466,10 @@ def init(admin_phone=None, admin_pw=None):
     notif.install(c)
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
     provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"], push_completed=_delivery_completed_push); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
-    shops.bind(audit, UP); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)
+    shops.bind(audit, UP, resolve_region=resolve_region); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)
     shop_delivery.bind(push_new_order, push_stop_order, audit, default_delivery_region, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push, wallet_free=wallet_free, courier_push=courier_order_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
     cart.bind(db, audit, commission_for, region_fee, _push_to_users, lambda cc, uid: bool(cc.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone()) or fcm.has_tokens(cc, uid), throttled, note_fail, COVER, COVER_REV, is_online, wallet_free); cart.install(c)  # السلة متعددة المحلات (وحدة مستقلة، مطفية افتراضيًا) — wallet_free لفحص تغطية العمولة عند قبول القاومة
-    products.install(c)  # Phase 2: product_offers + medical sub-categories (idempotent)
+    products.bind(resolve_region=resolve_region); products.install(c)  # Phase 2: product_offers + medical sub-categories (idempotent)
     name_en.ensure(c)  # الأسماء الإنجليزية: عمود name_en اختياري (nullable) على كل جدول اسمه يظهر للمستخدم — إضافي فقط، idempotent، بلا مساس بأي عمود قائم
     for _vk, _ven in (("motorcycle", "Motorcycle"), ("tuk-tuk", "Tuk-tuk"), ("sedan", "Private car"), ("half-truck", "Light truck")):  # بذرة إنجليزية للأنواع الأربعة (قائمة ثابتة يملكها الأدمن) — بعد ضمان العمود، وبتمس الصفوف الفاضية بس
         c.execute("UPDATE vehicle_types SET name_en=? WHERE key=? AND name_en IS NULL", (_ven, _vk))
@@ -1462,10 +1462,23 @@ class H(BaseHTTPRequestHandler):
                     return v
                 if q.get("category_id"):  # التصنيف الأب يشمل فروعه
                     ctes.append("s(id) AS (SELECT ? UNION SELECT k.id FROM categories k JOIN s ON k.parent_id=s.id)"); cargs.append(toint(q["category_id"][0])); sql_w.append("l.category_id IN (SELECT id FROM s)")
+                # فلترة المنطقة: region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب؛ وبلا أي منها بلا فلتر (scope=all)
+                lrid, lscope = None, "all"
                 if q.get("region_id"):
-                    ctes.append("r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id)"); cargs.append(toint(q["region_id"][0])); sql_w.append("l.region_id IN (SELECT id FROM r)")
-                elif u and u["region_id"]:  # a7 groundwork: عند غياب ?region_id= نستنتج منطقة العميل من حسابه (هي وأحفادها)؛ بلا منطقة حساب يبقى السلوك الحالي
-                    ctes.append("r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id)"); cargs.append(toint(u["region_id"])); sql_w.append("l.region_id IN (SELECT id FROM r)")
+                    _rs = (q["region_id"] or [""])[0]
+                    if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: raise E(400, "قيمة الفلتر غير صالحة")
+                    lrid = int(_rs)
+                else:
+                    _la, _ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
+                    if _la is not None:
+                        try:
+                            _r, _d, _st = resolve_region(c, _la, _ln)
+                            if _r: lrid = int(_r["id"])
+                        except Exception: lrid = None
+                    if not lrid and u and u["region_id"]: lrid = int(u["region_id"])
+                if lrid:  # العلاقة: المنطقة + أسلافها + فروعها (نفس منطق الصيدليات والمحلات)
+                    _rel = products.related_regions(c, lrid)
+                    sql_w.append("l.region_id IN (%s)" % ",".join("?" * len(_rel))); args += _rel; lscope = "region"
                 if q.get("q") and q["q"][0].strip():
                     qt = q["q"][0].strip()[:100]
                     if FTS_OK and len(qt) >= 3: sql_w.append("l.id IN (SELECT rowid FROM listings_fts WHERE listings_fts MATCH ?)"); args.append('"' + qt.replace('"', '""') + '"')  # indexed substring match (trigram), same results as the LIKE below
@@ -1499,7 +1512,10 @@ class H(BaseHTTPRequestHandler):
                 rows = [dict(r) for r in c.execute(pre + "SELECT l.id,l.title,l.title_en,l.description,l.price,l.data,l.category_id,l.region_id,l.condition,l.negotiable,l.contact_mode,l.closed_kind,l.created_at,l.anonymous,CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 1 ELSE 0 END featured,CASE WHEN COALESCE(l.anonymous,0)=1 THEN 'مستخدم مجهول' ELSE u.name END seller FROM listings l JOIN users u ON u.id=l.user_id WHERE " + where + " ORDER BY " + ("l.featured_until DESC,l.id DESC" if only_feat else "CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 0 ELSE 1 END," + SORTS[srt]) + " LIMIT ? OFFSET ?", (*cargs, *args, lim, off)).fetchall()]
                 imgs = market.images_for(c, [r["id"] for r in rows])
                 for r in rows: r["images"] = imgs[r["id"]]
-                return self.send(200, rows, extra={"X-Total-Count": str(total)})
+                if str((q.get("with_meta", ["0"])[0] or "0")) == "1":  # الشكل الموسّع الاختياري: القايمة + نطاق الفلترة
+                    _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (lrid,)).fetchone() if lrid else None
+                    return self.send(200, {"items": rows, "total": total, "scope": lscope, "region_id": lrid, "region_name": (_rn[0] if _rn else None), "needs_region": not lrid}, extra={"X-Total-Count": str(total)})
+                return self.send(200, rows, extra={"X-Total-Count": str(total), "X-Laqino-Scope": lscope, "X-Laqino-Region": str(lrid or "none")})
             m = re.fullmatch(r"/api/listings/(\d+)", path)
             if method == "GET" and m:  # تفاصيل إعلان: عام للمنشور فقط؛ غير ذلك لصاحبه (غير المحذوف) والإدارة؛ 404 لغيرهم
                 r = c.execute("SELECT l.*,u.name seller FROM listings l JOIN users u ON u.id=l.user_id WHERE l.id=?", (int(m[1]),)).fetchone()

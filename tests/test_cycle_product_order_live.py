@@ -44,7 +44,7 @@ cat = sqlite3.connect(os.environ["LAQINO_DB"]).execute(
     "SELECT id FROM categories WHERE section='medical' AND parent_id IS NOT NULL ORDER BY id").fetchone()[0]
 call("POST", "/admin/features", {"products": True}, at)
 
-cust, cid = user("01550000001", "عميل الدورة")
+cust, cid = user("01550000001", "عميل الدورة"); call("POST", "/me/region", {"region_id": 3}, cust)  # شرط جديد: العميل له منطقة داخل علاقة منطقة الصيدلية
 ph, phid = user("01550000002", "صيدلية الدورة")
 cr, crid = user("01550000003", "مندوب الدورة")
 

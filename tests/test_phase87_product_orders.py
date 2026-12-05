@@ -21,7 +21,9 @@ def user(ph, nm=None):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 Z2 = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}["المجد 55"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 30}, at); call("POST", "/admin/region-fees", {"region_id": Z2, "fee": 25}, at); call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
-cust, cid = user("01298700003"); other, oid_u = user("01298700004"); phm, phid = user("01298700008"); ph2, ph2id = user("01298700009"); c1, u1 = user("01298700005", "أحمد المندوب")
+cust, cid = user("01298700003"); other, oid_u = user("01298700004")
+call("POST", "/me/region", {"region_id": Z2}, cust); call("POST", "/me/region", {"region_id": Z2}, other)  # شرط جديد: العميل لازم تكون له منطقة داخل علاقة منطقة الصيدلية
+phm, phid = user("01298700008"); ph2, ph2id = user("01298700009"); c1, u1 = user("01298700005", "أحمد المندوب")
 apply_docs(call, c1); call("POST", f"/admin/couriers/{u1}/review", {"status": "approved"}, at); call("POST", "/courier/topups", {"amount": 300, "transfer_ref": "REF0001"}, c1)
 for tp in call("GET", "/admin/topups", None, at)[1]: call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
 call("POST", "/courier/online", {"online": True}, c1)

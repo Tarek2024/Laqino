@@ -35,11 +35,11 @@ ok("empty body rejected", call("POST", "/admin/shops-settings", {}, at)[0] == 40
 ok("regions only (no enabled) keeps the switch on", call("POST", "/admin/shops-settings", {"regions": [3]}, at)[1] == {"enabled": True, "regions": [3]})
 
 # 2) التفعيل التدريجي: منطقة 3 فقط
-ok("list only shows region 3", [x["id"] for x in call("GET", "/shops")[1]["items"]] == [S3])
+ok("list only shows region 3", [x["id"] for x in call("GET", "/shops?region_id=3")[1]["items"]] == [S3] and call("GET", "/shops")[1]["items"] == [])
 ok("menu of an out-of-region shop is 404", call("GET", "/shops/%d/menu" % S4)[0] == 404 and call("GET", "/shops/%d/menu" % S3)[0] == 200)
 ok("order from an out-of-region shop is 404", call("POST", "/shops/%d/order" % S4, {"items": [{"item_id": 1, "qty": 1}], "dropoff_text": "شارع الجمهورية 5"}, cu)[0] == 404)
 call("POST", "/admin/shops-settings", {"regions": []}, at)
-ok("empty list = all regions again", len(call("GET", "/shops")[1]["items"]) == 2 and call("GET", "/shops/%d/menu" % S4)[0] == 200)
+ok("empty list = all regions again", len(call("GET", "/shops?region_id=3")[1]["items"]) == 2 and call("GET", "/shops/%d/menu" % S4)[0] == 200)
 
 # 3) الطلب: سباق المفتاح المتكرر (8 خيوط بنفس المفتاح) → طلب واحد فقط
 res = []

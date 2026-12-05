@@ -364,6 +364,14 @@ def _region_pharmacies(c, region_id, limit=None):
     return [r[0] for r in c.execute(sql, args)]
 
 
+def _distribution_regions(c):
+    """المراكز المسموح بالتوزيع فيها (settings.rx_distribution_regions، JSON list). فاضي/غير موجود = كل المناطق."""
+    r = c.execute("SELECT value FROM settings WHERE key='rx_distribution_regions'").fetchone()
+    try: v = json.loads(r[0]) if r else []
+    except (ValueError, TypeError): v = []
+    return {int(x) for x in v if isinstance(x, int) and not isinstance(x, bool)} if isinstance(v, list) else set()
+
+
 def _claim_candidates(c, rx_id):
     row = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND status!='closed' AND (file_id IS NOT NULL OR (kind='item' AND EXISTS (SELECT 1 FROM rx_prescription_items i WHERE i.prescription_id=prescriptions.id)))", (rx_id,)).fetchone()
     if not row: return []
@@ -371,6 +379,8 @@ def _claim_candidates(c, rx_id):
         # الوضع التلقائي: كل الصيدليات المعتمدة والمشاركة في منطقة العميل (وما يتداخل معها) بلا سقف عددي.
         rel = gsearch._related(c, row['region_id'])
         if not rel: return []
+        allowed = _distribution_regions(c)  # المراكز المسموح بالتوزيع فيها (settings.rx_distribution_regions): تُقارن بعلاقة منطقة الروشتة (سلف/فرع)
+        if allowed and not (allowed & set(rel)): return []
         return [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel)), tuple(rel))]
     # مفتاح التحويل التلقائي العام يوجّه الروشتات الجديدة لصيدليات المنطقة المشاركة،
     # بصرف النظر عن وضع التوجيه اليدوي القديم. كل طلب يظل محجوزًا لصيدلية واحدة فقط.

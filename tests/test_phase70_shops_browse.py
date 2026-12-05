@@ -27,25 +27,27 @@ def upload(t): SEED[0] += 1; s, r = call("POST", "/files", {"data": base64.b64en
 # 1) المفتاح مطفي: القائمة فارغة و«enabled:false»
 c, r = call("GET", "/shops"); ok("off: public list is empty and says disabled", c == 200 and r == {"enabled": False, "items": []})
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
+ok("no region -> empty list with needs_region", call("GET", "/shops")[1] == {"enabled": True, "items": [], "needs_region": True, "scope": "none"})
 S = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": 3}, own)[1]["id"]
 S2 = call("POST", "/shops/apply", {"type_id": 2, "name_ar": "سوبر الخير", "address": "شارع السلام", "phone": "01012345679", "region_id": 4}, user("01080000004"))[1]["id"]
-c, r = call("GET", "/shops"); ok("pending shops are not listed", c == 200 and r["enabled"] and r["items"] == [])
+c, r = call("GET", "/shops?region_id=3"); ok("pending shops are not listed", c == 200 and r["enabled"] and r["items"] == [])
 for i in (S, S2): call("POST", "/admin/shops/%d/review" % i, {"status": "approved"}, at)
 call("POST", "/owner/shops/%d/open" % S, {}, own)
 
 # 2) الفلاتر والترتيب (المفتوح أولًا)
-c, r = call("GET", "/shops"); ok("approved shops listed, open first", c == 200 and [x["id"] for x in r["items"]] == [S, S2] and r["items"][0]["is_open"] and not r["items"][1]["is_open"])
-ok("region filter", [x["id"] for x in call("GET", "/shops?region_id=4")[1]["items"]] == [S2])
-ok("type filter", [x["id"] for x in call("GET", "/shops?type_id=1")[1]["items"]] == [S])
-ok("name search, and LIKE wildcards are escaped", [x["id"] for x in call("GET", "/shops?q=" + urllib.request.quote("الأمل"))[1]["items"]] == [S] and call("GET", "/shops?q=%25")[1]["items"] == [] and call("GET", "/shops?q=_")[1]["items"] == [])
+c, r = call("GET", "/shops?region_id=3"); ok("approved shops listed, open first", c == 200 and [x["id"] for x in r["items"]] == [S, S2] and r["items"][0]["is_open"] and not r["items"][1]["is_open"])
+_r4 = [x["id"] for x in call("GET", "/shops?region_id=4")[1]["items"]]; _r5 = call("GET", "/shops?region_id=5")[1]["items"]
+ok("region filter: قرية داخل المركز -> محلها + محل المركز (سلف) (%s / %s) S=%s S2=%s" % (_r4, _r5, S, S2), _r4 == [S, S2] and call("GET", "/shops?region_id=999")[1]["items"] == [])
+ok("type filter", [x["id"] for x in call("GET", "/shops?region_id=3&type_id=1")[1]["items"]] == [S])
+ok("name search, and LIKE wildcards are escaped", [x["id"] for x in call("GET", "/shops?region_id=3&q=" + urllib.request.quote("الأمل"))[1]["items"]] == [S] and call("GET", "/shops?region_id=3&q=%25")[1]["items"] == [] and call("GET", "/shops?region_id=3&q=_")[1]["items"] == [])
 ok("bad filters are 400", call("GET", "/shops?region_id=abc")[0] == 400 and call("GET", "/shops?type_id=" + "9" * 12)[0] == 400)
-ok("no private fields leak", all(set(x) == {"id", "name_ar", "name_en", "name", "type_id", "type_name", "type_name_en", "region_id", "region_name", "address", "is_open", "item_count", "cover_file_id", "logo_file_id", "has_own_cover"} for x in call("GET", "/shops")[1]["items"]))
+ok("no private fields leak", all(set(x) == {"id", "name_ar", "name_en", "name", "type_id", "type_name", "type_name_en", "region_id", "region_name", "address", "is_open", "item_count", "cover_file_id", "logo_file_id", "has_own_cover"} for x in call("GET", "/shops?region_id=3")[1]["items"]))
 
 # 3) الأصناف والصور
 f1 = upload(own)[1]["id"]; f2 = upload(own)[1]["id"]
 it = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "كشري", "price": 35.5, "image_ids": [f1, f2]}, own)[1]["id"]
 it2 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "شاي", "price": 5}, own)[1]["id"]
-r = call("GET", "/shops")[1]["items"][0]; ok("item_count and cover image", r["item_count"] == 2 and r["cover_file_id"] == f1)
+r = call("GET", "/shops?region_id=3")[1]["items"][0]; ok("item_count and cover image", r["item_count"] == 2 and r["cover_file_id"] == f1)
 m = call("GET", "/shops/%d/menu" % S)[1]
 ok("menu carries image_ids and order_enabled=false while delivery is off", m["items"][0]["image_ids"] == [f1, f2] and m["items"][1]["image_ids"] == [] and m["order_enabled"] is False)
 call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0}, at)

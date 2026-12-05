@@ -82,7 +82,12 @@ def handle(h, c, u, method, path, q):
         pv = c.execute("SELECT user_id,name_ar,address,region_id FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone()
         if not pv or not shops.region_ok(c, pv["region_id"]): return err(404, "الصيدلية غير موجودة")
         if pid == u["id"]: return err(403, "لا يمكنك الطلب من صيدليتك")
-        d = h.body(); raw = d.get("items")
+        d = h.body()
+        # المنطقة: الطلب مسموح بس لصيدلية داخل علاقة منطقة العميل (منطقته أو أصلها أو فروعها)
+        crid = _int(d.get("region_id")) or int(u["region_id"] or 0)
+        if not crid: return err(403, "اختار منطقتك الأول من شاشة المنطقة، وبعدها تقدر تطلب من صيدلية")
+        if int(pv["region_id"]) not in products.related_regions(c, crid): return err(403, "الصيدلية دي في منطقة تانية — اطلب من صيدلية في منطقتك")
+        raw = d.get("items")
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_LINES: return err(400, "اختر من 1 إلى %d منتجات" % MAX_LINES)
         want = {}
         for x in raw:

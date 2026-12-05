@@ -7,6 +7,27 @@
 # لا تُرجع أي رقم هاتف أبدًا. إضافة فقط: جدول جديد + تصنيفات فرعية للقسم الطبي؛ لا تعديل على جداول قائمة.
 import re, json, time, os
 import market, gsearch, notif
+
+_H = {}  # دوال server المحقونة (bind) — الوحدة لا تستورد server
+
+
+def bind(resolve_region=None):
+    """يحقن server.init حلّ المنطقة من الإحداثيات (resolve_region) لتستخدمه فلترة الصيدليات بالمنطقة."""
+    if resolve_region is not None: _H["resolve_region"] = resolve_region
+
+
+def related_regions(c, rid):
+    """المنطقة + أسلافها + فروعها (نفس منطق gsearch._related) — تُستخدم لفلترة الصيدليات/المحلات بالمنطقة."""
+    try: rid = int(rid)
+    except (TypeError, ValueError): return []
+    ids, cur, n = {rid}, rid, 0
+    while cur is not None and n < 10:
+        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
+        cur = r["parent_id"] if r else None
+        if cur is not None: ids.add(int(cur))
+        n += 1
+    ids.update(int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
+    return sorted(ids)
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")  # نفس مجلد server.py
 
 MAX_LIMIT, SCAN, MAX_PER_PHARMACY, MAX_PRICE, MAX_IMAGES = 50, 1000, 200, 1_000_000, 3
@@ -250,15 +271,35 @@ def handle(h, c, u, method, path, q):
         h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1]} for k in cats]); return True
     if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
         la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
-        rows = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,p.logo_file_id,p.cover_file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.status='approved'").fetchall()
+        # فلترة بالمنطقة: region_id صريح، وإلا من الإحداثيات؛ وبلا أي منهما تُرجَع كل الصيدليات مع scope='all'
+        _rs = (q.get("region_id") or [""])[0]
+        if _rs not in (None, ""):
+            if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: return err(400, "قيمة الفلتر غير صالحة")
+            rid = int(_rs)
+        else: rid = 0
+        if not rid and la is not None and callable(_H.get("resolve_region")):
+            try:
+                _r, _d, _st = _H["resolve_region"](c, la, ln)
+                if _r: rid = int(_r["id"])
+            except Exception: rid = 0
+        w, args = ["p.status='approved'"], []
+        rname = None
+        if rid:
+            rel = related_regions(c, rid)
+            w.append("p.region_id IN (%s)" % ",".join("?" * len(rel))); args += rel
+            rr = c.execute("SELECT name_ar FROM regions WHERE id=?", (rid,)).fetchone()
+            rname = rr[0] if rr else None
+        rows = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.region_id,p.lat,p.lng,p.distribution_enabled,p.is_open,p.logo_file_id,p.cover_file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE " + " AND ".join(w) + " ORDER BY p.user_id", args).fetchall()
         out = []
         for r in rows:
             dk = round(haversine_km(la, ln, r["lat"], r["lng"]), 2) if la is not None and r["lat"] is not None and r["lng"] is not None else None
             out.append({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "name": r["name_en"] or r["name_ar"], "address": r["address"], "region_id": r["region_id"], "region_name": r["region_name"],
                         "lat": r["lat"], "lng": r["lng"], "distribution_enabled": bool(r["distribution_enabled"]), "is_open": bool(r["is_open"]),
                         "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"], "distance_km": dk})
-        out.sort(key=(lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"])) if la is not None else (lambda x: x["name_ar"]))
-        h.send(200, out); return True
+        out.sort(key=(lambda x: (x["distance_km"] is None, x["distance_km"] or 0, x["name_ar"])) if la is not None else (lambda x: x["name_ar"]))  # المسافة ترتيب داخل النتيجة المفلترة
+        if str((q.get("with_meta", ["0"])[0] or "0")) == "1":  # الشكل الموسّع الاختياري: القايمة + نطاق الفلترة
+            h.send(200, {"items": out, "scope": "region" if rid else "all", "region_id": rid or None, "region_name": rname, "needs_region": not rid}); return True
+        h.send(200, out, extra={"X-Laqino-Scope": "region" if rid else "all", "X-Laqino-Region": str(rid or "none")}); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d{1,9})/images/(\d{1,9})", path)
     if method == "GET" and m:  # صورة صيدلية معتمدة (لوجو/غلاف): عامة ومخزَّنة في المتصفح، مثل /api/shops/<id>/images/<fid>
         pid, fid = int(m[1]), int(m[2]); r = pharmacy_image_file(c, pid, fid); public = bool(r)
