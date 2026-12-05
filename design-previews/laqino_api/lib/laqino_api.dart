@@ -632,6 +632,10 @@ class LaqinoApi {
   // Pharmacy logo/cover (task/pharmacy-image): same public, cacheable pattern
   // as shops, but served from the medical namespace.
   String pharmacyImageUrl(int pharmacyId, int fileId) => '$base/api/medical/pharmacies/$pharmacyId/images/$fileId';
+  /// معاينة اللوجو/الغلاف لصاحب الصيدلية نفسه: مسار المزوّد بيخدم قبل الاعتماد
+  /// (products.py:331)، عكس المسار العام اللي بيتطلب status='approved'.
+  String providerIdentityImageUrl(int fileId) =>
+      '$base/api/provider/identity/images/$fileId';
 
   /// لوجو/غلاف الصيدلية: القراءة والكتابة من حساب الصيدلية نفسه.
   /// GET بيرجّع {id, logo_file_id, cover_file_id}، وPOST بيغيّر المفتاح اللي

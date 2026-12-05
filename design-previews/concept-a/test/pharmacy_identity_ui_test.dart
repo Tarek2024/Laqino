@@ -118,4 +118,37 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
+
+  testWidgets('الصورة بتتعرض من مسار معاينة المزوّد مش المسار العام اللي بيتطلب اعتماد',
+      (t) async {
+    await setup(t);
+    await t.pumpWidget(host(const PharmacyDashboardScreen()));
+    await settle(t);
+
+    final avatar = t.widget<Image>(find.byKey(const Key('pharmacy_logo_avatar')));
+    final url = (avatar.image as NetworkImage).url;
+    expect(url, contains('/api/provider/identity/images/40'),
+        reason: 'الهيدر بيستخدم معاينة المزوّد (بتخدم قبل الاعتماد)');
+    expect(url.contains('/api/medical/pharmacies/'), isFalse,
+        reason: 'المسار العام بيتطلب status=approved فمينفعش هنا');
+
+    await t.tap(find.byKey(const Key('pharmacy_identity_btn')));
+    await settle(t);
+    final preview = t.widget<Image>(find.byKey(const Key('pharmacy_logo_preview')));
+    expect((preview.image as NetworkImage).url,
+        contains('/api/provider/identity/images/40'),
+        reason: 'نفس المسار في شيت «صورة الصيدلية»');
+
+    pickIdentityImage =
+        () async => XFile.fromData(Uint8List.fromList([1, 2, 3]), name: 'new.png');
+    await t.tap(find.byKey(const Key('pharmacy_logo_change')));
+    await settle(t);
+    final after = t.widget<Image>(find.byKey(const Key('pharmacy_logo_preview')));
+    expect((after.image as NetworkImage).url,
+        contains('/api/provider/identity/images/701'),
+        reason: 'الصورة الجديدة بتظهر فورًا من غير انتظار الاعتماد');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
 }

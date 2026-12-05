@@ -559,8 +559,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         onTap: _identitySheet,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(14),
-          child: _logoFid != null && _providerId != null
-              ? Image.network(live.client.pharmacyImageUrl(_providerId!, _logoFid!),
+          child: _logoFid != null
+              ? Image.network(live.client.providerIdentityImageUrl(_logoFid!),
                   key: const Key('pharmacy_logo_avatar'),
                   width: 44,
                   height: 44,
@@ -615,8 +615,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         Row(children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: fid != null && _providerId != null
-                ? Image.network(live.client.pharmacyImageUrl(_providerId!, fid),
+            child: fid != null
+                ? Image.network(live.client.providerIdentityImageUrl(fid),
                     key: Key('pharmacy_${kind}_preview'),
                     width: w,
                     height: h,
