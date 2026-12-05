@@ -109,6 +109,17 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     super.initState();
     _tab = widget.initialTab.clamp(0, 4);
     _load();
+    // إشعار دليفري لصيدلية معيّنة: بنفتح لوحة الدليفري على نفس الطلب فورًا،
+    // مش نسيب المستخدم يدوّر عليه في التاب.
+    if (widget.focusDeliveryId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => DeliveryDashboardPage(
+                base: '/provider',
+                focusOrderId: widget.focusDeliveryId)));
+      });
+    }
   }
 
   @override

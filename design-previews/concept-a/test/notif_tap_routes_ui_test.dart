@@ -8,6 +8,7 @@ import 'package:concept_a/live.dart';
 import 'package:concept_a/push.dart';
 import 'package:concept_a/screens/chat_list.dart';
 import 'package:concept_a/screens/courier_dashboard.dart';
+import 'package:concept_a/screens/delivery_dashboard_live.dart';
 import 'package:concept_a/screens/join.dart';
 import 'package:concept_a/screens/notifications.dart';
 import 'package:concept_a/screens/pharmacy_dashboard.dart';
@@ -123,11 +124,17 @@ void main() {
     });
   });
 
-  testWidgets('delivery_order: تابات الدليفري في لوحة الصيدلية', (t) async {
+  testWidgets('delivery_order: يفتح لوحة الدليفري على نفس الطلب مباشرة', (t) async {
     await tapOpens(t, item(11, 'طلب دليفري جديد', 'delivery_order', 77), () {
-      expect(find.byType(PharmacyDashboardScreen), findsOneWidget,
-          reason: 'نوع delivery_order كان مالوش case فالسطر مكانش بيعمل حاجة');
-      expect(t.widget<PharmacyDashboardScreen>(find.byType(PharmacyDashboardScreen)).initialTab, 3);
+      // النوع ده كان مالوش case، وبعدها بقى يفتح تاب الدليفري بس. دلوقتي بيفتح
+      // لوحة الدليفري نفسها على الطلب المستهدف عشان مايحسّش إنه اختفى.
+      expect(find.byType(DeliveryDashboardPage), findsOneWidget,
+          reason: 'لوحة الدليفري اتفتحت على طول من غير ضغطة زيادة');
+      expect(
+          t
+              .widget<DeliveryDashboardPage>(find.byType(DeliveryDashboardPage))
+              .focusOrderId,
+          77);
     });
   });
 
