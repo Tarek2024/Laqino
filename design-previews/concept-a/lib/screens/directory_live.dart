@@ -196,6 +196,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
           addr: line2,
           open: true,
           showStatus: false,
+          photoViewer: true,
           icon: isLab ? Icons.science_outlined : Icons.medical_services_outlined,
           imageUrl: pu.isEmpty
               ? null
