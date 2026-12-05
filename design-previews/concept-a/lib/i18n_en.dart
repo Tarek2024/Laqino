@@ -1,6 +1,11 @@
 /// قاموس الترجمة: المفتاح هو النص العربي زي ما هو في الكود، والقيمة الإنجليزي.
 /// بيتولّد من ملفات الترجمة (/tmp/tr) — متعدّلوش بإيدك.
 const Map<String, String> enStrings = {
+  'المفتاح اتجدد — اضغط إرسال تاني لو عايز طلب جديد': 'The key was renewed - press send again if you want a new order',
+  'ابعت طلب جديد بدل ده': 'Send a new order instead',
+  'افتح الطلب': 'Open the order',
+  'الطلب رقم #{0}': 'Order #{0}',
+  'الطلب ده اتبعت خلاص': 'This order was already sent',
   'أخبار الإدارة': "Admin news",
   'أعضاء جدد': "New members",
   'إبلاغاتي': "My reports",
@@ -389,6 +394,7 @@ const Map<String, String> enStrings = {
   'اختار منطقة مفعّلة': 'Choose an active area',
   'اختار منطقتك': 'Choose your area',
   'طلب {0} ما اتبعتش: {1} — السلة زي ما هي': 'The order for {0} was not sent: {1} - your cart is unchanged',
+  'الطلب ما اتبعتش: {0} — السلة زي ما هي': 'The order was not sent: {0} - your cart is unchanged',
   'اختار منطقتك الأول': 'Choose your area first',
   'اختار منطقتك بنفسك': 'Choose your area manually',
   'اختار منطقتك عشان نتائج الأدوية والصيدليات تبقى دقيقة': 'Choose your area so medicine and pharmacy results are accurate',

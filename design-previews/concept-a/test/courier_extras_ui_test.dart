@@ -15,7 +15,11 @@ const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDw
 void main() {
   final url = Platform.environment['API_URL'];
   testWidgets('المندوب: التخلي عن طلب + صورة + تقييمات + بروفايل', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')
       ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))

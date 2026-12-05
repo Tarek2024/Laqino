@@ -433,33 +433,20 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                     _deliveryStateCard(),
                     const SizedBox(height: 8),
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                            child: _tabButton(
-                                0, 'مخزون', Icons.inventory_2_outlined)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: _tabButton(
-                                1, 'استفسارات', Icons.help_outline)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: _tabButton(2, 'روشتات',
-                                Icons.description_outlined)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: _tabButton(3, 'توصيلات',
-                                Icons.local_shipping_outlined)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: _tabButton(
-                                4, 'السوق', Icons.swap_horiz)),
-                        if (_liveMode) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                              child: _tabButton(
-                                  5, 'منتجاتي', Icons.inventory_outlined)),
-                        ],
+                    PhTabStrip(
+                      selected: _tab,
+                      onSelect: (i) {
+                        setState(() => _tab = i);
+                        if (i == 4 && !_xLoaded) _loadExchange();
+                      },
+                      tabs: [
+                        (index: 0, label: 'مخزون', icon: Icons.inventory_2_outlined),
+                        (index: 1, label: 'استفسارات', icon: Icons.help_outline),
+                        (index: 2, label: 'روشتات', icon: Icons.description_outlined),
+                        (index: 3, label: 'توصيلات', icon: Icons.local_shipping_outlined),
+                        (index: 4, label: 'السوق', icon: Icons.swap_horiz),
+                        if (_liveMode)
+                          (index: 5, label: 'منتجاتي', icon: Icons.inventory_outlined),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -750,40 +737,6 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     } finally {
       if (mounted) { setState(() => _idBusy = false); setSheet(() {}); }
     }
-  }
-
-  Widget _tabButton(int index, String label, IconData icon) {
-    final selected = _tab == index;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          setState(() => _tab = index);
-          if (index == 4 && !_xLoaded) _loadExchange();
-        },
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.orange : AppColors.card,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-                color: selected ? AppColors.orange : AppColors.line),
-          ),
-          child: Column(
-            children: [
-              Icon(icon,
-                  color: selected ? Colors.white : AppColors.muted, size: 20),
-              const SizedBox(height: 4),
-              Text(label,
-                  style: t(12,
-                      weight: FontWeight.w800,
-                      color: selected ? Colors.white : AppColors.ink)),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   Widget _stockTab() {
@@ -2444,4 +2397,93 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       ),
     );
   }
+}
+
+/// تاب واحد في لوحة الصيدلية: عرض ثابت، والأيقونة فوق النص.
+class PhTabChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  const PhTabChip(
+      {super.key,
+      required this.label,
+      required this.icon,
+      required this.selected,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.orange : AppColors.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                  color: selected ? AppColors.orange : AppColors.line),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon,
+                    color: selected ? Colors.white : AppColors.muted, size: 20),
+                const SizedBox(height: 4),
+                Text(label,
+                    textAlign: TextAlign.center,
+                    style: t(12,
+                        weight: FontWeight.w800,
+                        color: selected ? Colors.white : AppColors.ink)),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// شريط تابات بيلف على أكتر من سطر بدل ما يتزنق: كل تاب بياخد عرض محسوب
+/// من عدد التابات اللي بتدخل في السطر، فأي عدد يفضل مقروء ومفيش تاب مخفي.
+class PhTabStrip extends StatelessWidget {
+  final List<({int index, String label, IconData icon})> tabs;
+  final int selected;
+  final void Function(int) onSelect;
+  const PhTabStrip(
+      {super.key,
+      required this.tabs,
+      required this.selected,
+      required this.onSelect});
+
+  /// أقل عرض مقبول للتاب الواحد (النص + الحشو).
+  static const double minChipWidth = 86;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (ctx, cs) {
+          final w = cs.maxWidth;
+          var perRow = ((w + 8) / (minChipWidth + 8)).floor();
+          if (perRow < 1) perRow = 1;
+          if (perRow > tabs.length) perRow = tabs.length;
+          final chipW = (w - (perRow - 1) * 8) / perRow;
+          return Wrap(
+            key: const Key('ph_tabs_strip'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final tb in tabs)
+                SizedBox(
+                  width: chipW,
+                  child: PhTabChip(
+                      key: ValueKey('ph_tab_${tb.index}'),
+                      label: tb.label,
+                      icon: tb.icon,
+                      selected: selected == tb.index,
+                      onTap: () => onSelect(tb.index)),
+                ),
+            ],
+          );
+        },
+      );
 }

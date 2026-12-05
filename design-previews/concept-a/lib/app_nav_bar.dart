@@ -78,6 +78,7 @@ class AppNavBar extends StatelessWidget {
                   top: 2,
                   left: 2,
                   child: Container(
+                    key: const Key('nav_cart_badge'),
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       color: AppColors.orange,

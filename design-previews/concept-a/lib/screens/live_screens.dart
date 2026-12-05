@@ -8,6 +8,7 @@ import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
 import 'delivery_live.dart';
+import 'pharmacy_live.dart';
 import 'login.dart';
 import 'tracking.dart';
 import '../page.dart';
@@ -44,6 +45,109 @@ String orderStatusLabel(String s) => switch (s) {
 
 OrderStatus _stopStatus(String s) => OrderStatus.values
     .firstWhere((o) => o.apiValue == s, orElse: () => OrderStatus.newOrder);
+
+/// الطلب اللي اتعمل فعلاً، جاي من جسم رد الـ409 بتاع السيرفر.
+/// بنقرا الحقول اللي السيرفر بيبعتها بس — لو مفيش رقم طلب بنقول للمستخدم
+/// نص السيرفر زي ما هو ومبنخترعش طلب.
+class ExistingOrder {
+  final int? id;
+  final String? status;
+  final num? total;
+  // كود التسليم بتاع طلبات الدليفري (existing.delivery_code).
+  final String? code;
+  const ExistingOrder({this.id, this.status, this.total, this.code});
+}
+
+ExistingOrder existingOrderFrom409(Map? data) {
+  if (data == null) return const ExistingOrder();
+  // عقد السيرفر: 409 وفيه existing: {id, status, items_total} (صيدلية)
+  // أو {id, status, delivery_code} (دليفري).
+  final m = data['existing'] is Map
+      ? (data['existing'] as Map)
+      : (data['order'] is Map ? (data['order'] as Map) : data);
+  final raw = m['id'] ?? m['order_id'];
+  int? id;
+  if (raw is num) id = raw.toInt();
+  if (id == null && raw is String) id = int.tryParse(raw);
+  final st = m['status']?.toString();
+  final t = m['total'] ?? m['items_total'] ?? m['amount'];
+  final dc = m['delivery_code']?.toString();
+  return ExistingOrder(
+      id: id,
+      status: (st == null || st.isEmpty) ? null : st,
+      total: t is num ? t : num.tryParse('${t ?? ''}'),
+      code: (dc == null || dc.isEmpty) ? null : dc);
+}
+
+String pharmacyOrderStatusLabel(String s) => const {
+      'new': 'جديد',
+      'accepted': 'مقبول',
+      'ready': 'جاهز',
+      'delivered': 'اتسلّم',
+      'canceled': 'ملغي',
+      'cancelled': 'ملغي',
+    }[s] ??
+    s;
+
+/// «الطلب ده اتبعت خلاص»: بنوري العميل الحقيقة (رقم الطلب وحالته وإجماليه
+/// من السيرفر) وطريق يفتحه بيه، والمفتاح ما بيتغيّرش غير لو اختار بنفسه
+/// إنه يبعت طلب جديد.
+Future<void> showAlreadySentDialog(BuildContext context,
+    {required CartModel cart,
+    int? providerId,
+    String? providerName,
+    required ExistingOrder existing,
+    required String serverMessage,
+    bool delivery = false}) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: const Key('dup_order_dialog'),
+      title: Text('الطلب ده اتبعت خلاص'),
+      content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // نص السيرفر مكتوب للعميل، بنعرضه زي ما هو من غير أي بادئة.
+            Text(serverMessage),
+            if (existing.id != null)
+              Text(trArgs('الطلب رقم #{0}', ['${existing.id}'])),
+            if (existing.status != null)
+              Text(trArgs('الحالة: {0}', [pharmacyOrderStatusLabel(existing.status!)])),
+            if (existing.total != null)
+              Text(trArgs('الإجمالي: {0} ج', ['${existing.total}'])),
+            if (existing.code != null)
+              Text(trArgs('كود التسليم: {0}', [existing.code!])),
+          ]),
+      actions: [
+        if (existing.id != null)
+          TextButton(
+              key: const Key('dup_order_open'),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => delivery
+                        ? DeliveryLiveTrackingPage(orderId: existing.id!)
+                        : const MyProductOrdersPage()));
+              },
+              child: Text('افتح الطلب')),
+        if (providerId != null)
+          TextButton(
+            key: const Key('dup_order_new'),
+            onPressed: () {
+              cart.clearPharmacyRequestKey(providerId);
+              Navigator.of(ctx).pop();
+              showAppSnack(
+                  context, 'المفتاح اتجدد — اضغط إرسال تاني لو عايز طلب جديد',
+                  icon: Icons.info_outline);
+            },
+            child: Text('ابعت طلب جديد بدل ده')),
+        TextButton(
+            onPressed: () => Navigator.of(ctx).pop(), child: Text('تمام')),
+      ],
+    ),
+  );
+}
 
 class LiveCartPage extends StatefulWidget {
   final CartModel cart;
@@ -135,9 +239,10 @@ class _LiveCartPageState extends State<LiveCartPage> {
     return _requestKey!;
   }
 
-  /// سلة فيها صيدلية بس: بتتبعت على مسار الصيدلية الحالي (طلب لكل صيدلية،
-  /// سطر لكل منتج). السلة المختلطة (محل + صيدلية) مستنية عقد الـendpoint
-  /// الموحد، فسطور الصيدلية بتفضل في السلة ومش بتتبعت على مسار المحل.
+  /// احتياطي لما السلة الموحّدة تكون مقفولة على السيرفر (404): سلة فيها
+  /// صيدلية بس بتتبعت على مسار الصيدلية المباشر (طلب لكل صيدلية، سطر لكل
+  /// منتج). الحالة العادية (محل + صيدلية أو صيدلية بس) بقت بتمر على
+  /// POST /cart/pharmacy-items + /cart/checkout فوق، فمفيش سطور بتفضل ورا.
   Future<void> _sendPharmacyOnly(CartModel cart, List<CartLine> lines) async {
     final byProvider = <int, List<CartLine>>{};
     for (final l in lines) {
@@ -161,15 +266,19 @@ class _LiveCartPageState extends State<LiveCartPage> {
         );
       } on api.ApiError catch (err) {
         if (err.status == 409) {
-          // تعارض: الطلب ما اتعملش. السطور بتفضل في السلة، والمفتاح بيتشال
-          // عشان المحاولة الجاية تبقى بمفتاح جديد.
-          cart.clearPharmacyRequestKey(e.key);
+          // 409 هنا معناه إن الطلب ده اتعمل فعلاً على السيرفر والرد ضاع، أو إن
+          // المفتاح اتحرق على طلب تاني. في الحالتين المفتاح بيفضل زي ما هو:
+          // إعادة الإرسال بنفس المفتاح مش بتعمل طلب تاني (كان بيفضل يمسح
+          // المفتاح، فأول إعادة محاولة بتعمل طلب تاني وأجرة توصيل تانية).
+          // المفتاح بيتغيّر بس لما العميل يختار صراحةً «ابعت طلب جديد بدل ده».
+          final ex = existingOrderFrom409(err.data);
           if (mounted) {
-            showAppSnack(
-                context,
-                trArgs('طلب {0} ما اتبعتش: {1} — السلة زي ما هي',
-                    [e.value.first.providerName, err.message]),
-                icon: Icons.error_outline);
+            await showAlreadySentDialog(context,
+                cart: cart,
+                providerId: e.key,
+                providerName: e.value.first.providerName,
+                existing: ex,
+                serverMessage: err.message);
           }
           return;
         }
@@ -198,11 +307,6 @@ class _LiveCartPageState extends State<LiveCartPage> {
     }
     setState(() => _busy = true);
     try {
-      // صيدلية بس (من غير أي سطر محل): مسار الصيدلية الحالي.
-      if (cart.shopLines.isEmpty && cart.pharmacyLines.isNotEmpty) {
-        await _sendPharmacyOnly(cart, cart.pharmacyLines);
-        return;
-      }
       for (final l in cart.shopLines) {
         if (l.shopId == 0 || l.itemId == 0) {
           throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.name]));
@@ -229,6 +333,14 @@ class _LiveCartPageState extends State<LiveCartPage> {
               optionIds: l.optionIds,
               regionId: live.activeRegionId);
         }
+        // منتجات الصيدلية بتتحط في نفس السلة الموحّدة (محطة صيدلية لكل صيدلية)،
+        // فالطلب بيطلع واحد بمحطتين: محل + صيدلية. قبل كده كانت سطور الصيدلية
+        // بتفضل في السلة المحلية لوحدها فما كانتش بتتبعت خالص.
+        final phIds = <int>{for (final l in cart.pharmacyLines) l.providerId};
+        for (final l in cart.pharmacyLines) {
+          await live.client.cartPharmacyItem(l.providerId, l.offerId,
+              qty: l.qty, regionId: live.activeRegionId);
+        }
         for (final rx in rxKeep) {
           final rid = (rx['prescription_id'] as num?)?.toInt();
           final pid = (rx['provider_id'] as num?)?.toInt();
@@ -243,6 +355,10 @@ class _LiveCartPageState extends State<LiveCartPage> {
         _requestKey = null;
         _requestKeyFp = null;
         cart.clearShopLines();
+        for (final pid in phIds) {
+          cart.clearPharmacy(pid);
+          cart.clearPharmacyRequestKey(pid);
+        }
         if (!mounted) return;
         Navigator.of(context).pushReplacement(MaterialPageRoute(
             builder: (_) => LiveTrackingPage(orderId: r['id'] as int)));
@@ -258,8 +374,38 @@ class _LiveCartPageState extends State<LiveCartPage> {
           }
           rethrow;
         }
-        // 404 = مفتاح السلة مطفي على السيرفر: محل واحد يرجع لمسار main نفسه.
-        if (e.status != 404 || shopIds.length != 1) rethrow;
+        // 409 نوعين: (1) الطلب ده اتعمل فعلاً والرد ضاع — السيرفر بيرجّع
+        // existing بالطلب؛ بنوريه للعميل ونفتحه، ومبنقولش «ما اتبعتش».
+        // (2) تعارض حقيقي (محل مقفول/حد المحطات/سعر اتغيّر) — ساعتها بس
+        // الجملة دي صح، والسطور بتفضل في السلة.
+        if (e.status == 409) {
+          final ex = existingOrderFrom409(e.data);
+          if (ex.id != null) {
+            if (mounted) {
+              await showAlreadySentDialog(context,
+                  cart: cart,
+                  existing: ex,
+                  serverMessage: e.message,
+                  delivery: true);
+            }
+            return;
+          }
+          if (mounted) {
+            showAppSnack(
+                context,
+                trArgs('الطلب ما اتبعتش: {0} — السلة زي ما هي', [e.message]),
+                icon: Icons.error_outline);
+          }
+          return;
+        }
+        // 404 = مفتاح السلة مطفي على السيرفر: محل واحد يرجع لمسار main نفسه،
+        // وسلة صيدلية بس ترجع لمسار الصيدلية المباشر بمفتاح لكل صيدلية.
+        if (e.status != 404) rethrow;
+        if (shopIds.isEmpty && cart.pharmacyLines.isNotEmpty) {
+          await _sendPharmacyOnly(cart, cart.pharmacyLines);
+          return;
+        }
+        if (shopIds.length != 1) rethrow;
       }
       final r = await live.client.orderFromShop(
         shopIds.first,

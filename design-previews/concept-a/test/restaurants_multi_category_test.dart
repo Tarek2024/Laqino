@@ -56,9 +56,18 @@ void main() {
       final d = (e.widget as dynamic).data;
       if (d is String) seen.add(d);
     }
-    // الافتراضي «الكل»: كل التصنيفات ظاهرة، ومفيش تصنيف مخفي بالافتراض
+    // الافتراضي: نوع التاب نفسه (مطاعم) — التاب بيفتح على المطاعم مش على كل الأنواع
     expect(find.byKey(const Key('shop_chip_all'), skipOffstage: false),
         findsOneWidget);
+    expect(
+        t.widget<ChoiceChip>(
+            find.byKey(const Key('shop_chip_type:1'), skipOffstage: false)).selected,
+        isTrue,
+        reason: 'الافتراضي شريحة نوع التاب (مطاعم)');
+    expect(
+        t.widget<ChoiceChip>(
+            find.byKey(const Key('shop_chip_all'), skipOffstage: false)).selected,
+        isFalse);
     expect(find.byKey(const Key('shop_chip_restaurants'), skipOffstage: false),
         findsNothing,
         reason: 'مفيش شريحة مبنية على السلَج «restaurants»');
@@ -66,8 +75,9 @@ void main() {
         findsNothing,
         reason: 'مفيش شريحة «محلات» = كل اللي مش مطاعم');
     expect(find.text('مطعم الأمل', skipOffstage: false), findsWidgets);
-    expect(find.text('سوبر النور', skipOffstage: false), findsWidgets);
-    expect(find.text('بيت الأدوات', skipOffstage: false), findsWidgets);
+    expect(find.text('سوبر النور', skipOffstage: false), findsNothing,
+        reason: 'التاب بيفتح على المطاعم بس');
+    expect(find.text('بيت الأدوات', skipOffstage: false), findsNothing);
 
     // سوبر ماركت (نوع تاني، مش مطاعم)
     await t.ensureVisible(
@@ -118,6 +128,9 @@ void main() {
     expect(find.byKey(const Key('shop_type_bar'), skipOffstage: false),
         findsOneWidget,
         reason: 'أكتر من نوع موجود = الشريط يظهر، من غير أي شرط على سلَج restaurants');
+    // مفيش نوع اسمه مطاعم: الافتراضي بيرجع لـ«الكل» بدل قايمة فاضية
+    expect(find.text('سوبر النور', skipOffstage: false), findsWidgets);
+    expect(find.text('بيت الأدوات', skipOffstage: false), findsWidgets);
     await t.tap(find.byKey(const Key('shop_chip_type:8'), skipOffstage: false));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('بيت الأدوات', skipOffstage: false), findsWidgets);
