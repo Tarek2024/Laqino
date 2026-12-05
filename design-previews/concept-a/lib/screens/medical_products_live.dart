@@ -33,8 +33,8 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
   Future<void> _load({bool cats = false}) async {
     setState(() => _loading = true);
     try {
-      if (cats) _cats = await live.client.productCategories(regionId: live.userRegionId);
-      final r = await live.client.medicalProducts(q: _q.text.trim(), categoryId: _cat, regionId: live.userRegionId, limit: _limit);
+      if (cats) _cats = await live.client.productCategories(regionId: live.listRegionId);
+      final r = await live.client.medicalProducts(q: _q.text.trim(), categoryId: _cat, regionId: live.listRegionId, limit: _limit);
       _items = (r['items'] as List?) ?? const [];
       _total = ((r['total'] as num?) ?? _items.length).toInt();
       _error = null;

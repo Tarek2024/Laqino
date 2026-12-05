@@ -549,8 +549,13 @@ class LaqinoApi {
 
   /// «صيدليات قريبة منك»: approved pharmacies, distance_km when
   /// lat/lng are passed (public endpoint, sorted by distance).
-  Future<List> nearbyPharmacies({double? lat, double? lng}) {
-    final qs = (lat != null && lng != null) ? '?lat=$lat&lng=$lng' : '';
+  Future<List> nearbyPharmacies({double? lat, double? lng, int? regionId}) {
+    final q = <String, String>{
+      if (lat != null && lng != null) 'lat': '$lat',
+      if (lat != null && lng != null) 'lng': '$lng',
+      if (regionId != null) 'region_id': '$regionId',
+    };
+    final qs = q.isEmpty ? '' : '?${Uri(queryParameters: q).query}';
     return _call('GET', '/medical/pharmacies$qs').then((r) => r as List);
   }
 
@@ -652,8 +657,9 @@ class LaqinoApi {
     };
     return (await _call('POST', '/api/provider/identity', body)) as Map;
   }
-  Future<List<Shop>> shops({int? typeId, String? q}) async {
-    final qs = <String, String>{if (typeId != null) 'type_id': '$typeId', if (q != null && q.isNotEmpty) 'q': q};
+  Future<List<Shop>> shops({int? typeId, String? q, int? regionId}) async {
+    // region_id: السيرفر بيفلتر بيه على منطقة العميل الحالية (مش منطقة الحساب).
+    final qs = <String, String>{if (typeId != null) 'type_id': '$typeId', if (q != null && q.isNotEmpty) 'q': q, if (regionId != null) 'region_id': '$regionId'};
     final r = await _call('GET', '/shops${qs.isEmpty ? '' : '?${Uri(queryParameters: qs).query}'}');
     return [for (final j in (r['items'] as List)) Shop.fromJson(j)];
   }

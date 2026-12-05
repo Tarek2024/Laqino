@@ -1,4 +1,5 @@
 import '../ui.dart';
+import 'region.dart';
 import 'item_options_sheet.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -284,7 +285,35 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                       Icon(Icons.restaurant_menu_outlined,
                           size: 48, color: AppColors.muted),
                       const SizedBox(height: 8),
-                      Text('مفيش مطاعم في القسم ده دلوقتي', style: bodyBold),
+                      // القوايم بتتفلتر بمنطقة العميل: من غير منطقة مفيش قايمة.
+                      Text(
+                          (live.active && live.shopsNeedRegion)
+                              ? 'محتاجين منطقتك عشان نعرض المحلات القريبة منك'
+                              : 'مفيش مطاعم في القسم ده دلوقتي',
+                          style: bodyBold,
+                          textAlign: TextAlign.center,
+                          key: const Key('shops_empty_state')),
+                      if (live.active && live.shopsNeedRegion) ...[
+                        const SizedBox(height: 8),
+                        TextButton(
+                          key: const Key('shops_need_region_btn'),
+                          onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => RegionScreen(
+                                        changeMode: true,
+                                        onSaved: () {
+                                          Navigator.of(context).maybePop();
+                                          live.loadShops();
+                                        },
+                                        onUnauthorized: () =>
+                                            Navigator.of(context).maybePop(),
+                                      ))),
+                          child: Text('اختار منطقتك',
+                              style: t(13,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ],
                     ],
                   ),
                 )

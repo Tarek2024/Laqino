@@ -1,4 +1,5 @@
 import '../ui.dart';
+import 'region.dart';
 import 'pharmacy_live.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -233,6 +234,38 @@ class MedTopSections extends StatelessWidget {
               );
             }
             if (items.isEmpty) {
+              // مفيش منطقة نعرض بيها: نقول للعميل يختار منطقته بدل ما نعرض
+              // كل الصيدليات أو نسبته في سبينر.
+              if (live.active && live.pharmaciesNeedRegion) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: AppCard(
+                    key: const Key('pharmacies_need_region'),
+                    child: Column(children: [
+                      Text('محتاجين منطقتك عشان نعرض صيدليات قريبة منك',
+                          style: caption, textAlign: TextAlign.center),
+                      const SizedBox(height: 6),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => RegionScreen(
+                                      changeMode: true,
+                                      onSaved: () {
+                                        Navigator.of(context).maybePop();
+                                        live.loadNearbyPharmacies();
+                                      },
+                                      onUnauthorized: () =>
+                                          Navigator.of(context).maybePop(),
+                                    ))),
+                        child: Text('اختار منطقتك',
+                            style: t(12,
+                                weight: FontWeight.w800,
+                                color: AppColors.orange)),
+                      ),
+                    ]),
+                  ),
+                );
+              }
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: AppCard(

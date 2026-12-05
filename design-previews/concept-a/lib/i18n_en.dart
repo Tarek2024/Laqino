@@ -2101,4 +2101,6 @@ const Map<String, String> enStrings = {
   'صور المنتج الحالية': 'Current product photos',
   'مفيش صور هتتبعت': 'No photos will be sent',
   '{0} صورة محفوظة': '{0} saved photos',
+  'محتاجين منطقتك عشان نعرض صيدليات قريبة منك': 'We need your area to show pharmacies near you',
+  'محتاجين منطقتك عشان نعرض المحلات القريبة منك': 'We need your area to show nearby shops',
 };

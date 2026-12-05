@@ -22,7 +22,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
   /// مفيش دوا بالاسم ده: ابعت استفسار للصيدليات (POST /medical/inquiries) بالاسم اللي اتكتب، بزرار مش تلقائي.
   Future<void> _sendInquiry() async {
     final q = _q.text.trim();
-    final rid = live.currentRegion?.id ?? live.userRegionId;
+    final rid = live.listRegionId;
     if (rid == null) { showAppSnack(context, 'اختار منطقتك الأول'); return; }
     setState(() => _sending = true);
     try {
@@ -44,7 +44,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
     }
     setState(() { _loading = true; _error = null; });
     try {
-      final r = await live.client.globalSearch(q, regionId: live.currentRegion?.id ?? live.userRegionId);
+      final r = await live.client.globalSearch(q, regionId: live.listRegionId);
       if (mounted) setState(() { _r = r; _loading = false; });
     } catch (e) {
       if (mounted) setState(() { _loading = false; _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'); });

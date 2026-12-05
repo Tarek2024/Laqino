@@ -1,0 +1,71 @@
+// القوايم بتتفلتر بمنطقة العميل الحالية (GPS) مش منطقة حسابه، ومن غير منطقة
+// مفيش قايمة ومفيش نداء أصلاً.
+//   flutter test test/region_filter_test.dart
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/data.dart';
+import 'package:concept_a/live.dart';
+
+class FakeShopsApi extends api.LaqinoApi {
+  FakeShopsApi() : super(base: 'http://127.0.0.1:9');
+  final calls = <String>[];
+
+  @override
+  Future<List<api.Shop>> shops({int? typeId, String? q, int? regionId}) async {
+    calls.add('shops:$regionId');
+    return const [];
+  }
+
+  @override
+  Future<List> nearbyPharmacies({double? lat, double? lng, int? regionId}) async {
+    calls.add('pharmacies:$regionId');
+    return const [];
+  }
+}
+
+void main() {
+  test('النداءين بيبعتوا region_id', () async {
+    final seen = <Uri>[];
+    final client = MockClient((req) async {
+      seen.add(req.url);
+      // /shops بيرجّع {items:[]}، والصيدليات بترجّع ليستة.
+      final body =
+          req.url.path.contains('/medical/pharmacies') ? '[]' : '{"items":[]}';
+      return http.Response(body, 200);
+    });
+    final a = api.LaqinoApi(base: 'http://127.0.0.1:9', client: client);
+
+    await a.shops(regionId: 12);
+    await a.nearbyPharmacies(lat: 30.01, lng: 31.2, regionId: 12);
+
+    expect(seen[0].path, endsWith('/shops'));
+    expect(seen[0].queryParameters['region_id'], '12',
+        reason: 'قايمة المحلات بتتفلتر بمنطقة العميل');
+    expect(seen[1].path, endsWith('/medical/pharmacies'));
+    expect(seen[1].queryParameters['region_id'], '12',
+        reason: 'الصيدليات بنفس المنطقة');
+    expect(seen[1].queryParameters['lat'], '30.01');
+  });
+
+  test('من غير منطقة: مفيش نداء ومفيش قايمة، والحالة بتتعلّم', () async {
+    final f = FakeShopsApi();
+    live.client = f;
+    live.active = true;
+    live.gpsRegionId = null;
+    live.gpsRegionTried = true; // من غير GPS في التست
+    live.currentRegion = null;
+    live.userRegionId = 99; // منطقة الحساب: مش المفروض تتستخدم
+
+    await live.loadShops();
+    await live.loadNearbyPharmacies();
+
+    expect(f.calls, isEmpty,
+        reason: 'مفيش نداء أصلاً بدل ما نجيب كل المحلات');
+    expect(restaurants, isEmpty);
+    expect(live.nearbyPharmacies, isEmpty);
+    expect(live.shopsNeedRegion, isTrue);
+    expect(live.pharmaciesNeedRegion, isTrue);
+  });
+}

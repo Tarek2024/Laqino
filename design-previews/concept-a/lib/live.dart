@@ -61,6 +61,12 @@ class Live extends ChangeNotifier {
   /// Last GPS fix we saw (set by the region screen on first open).
   double? gpsLat;
   double? gpsLng;
+  /// منطقة الـGPS الحالية (مش منطقة الحساب). بتتحل مرة واحدة في الجلسة.
+  int? gpsRegionId;
+  bool gpsRegionTried = false;
+  /// مفيش منطقة نعرض بيها: الشاشات بتقول للعميل يختار منطقته.
+  bool shopsNeedRegion = false;
+  bool pharmaciesNeedRegion = false;
 
   // a15 — «صيدليات قريبة منك» (connected mode): real approved
   // pharmacies from GET /api/medical/pharmacies, nearest first.
@@ -69,6 +75,36 @@ class Live extends ChangeNotifier {
 
   /// Loads the nearby pharmacies. Uses the stored GPS fix; when none
   /// exists it quietly tries the OS last-known position (no prompt).
+  /// المنطقة اللي القوايم بتتفلتر بيها: GPS الأول، وبعده المنطقة اللي
+  /// العميل اختارها بنفسه. منطقة الحساب لوحدها مش كفاية.
+  int? get listRegionId => gpsRegionId ?? currentRegion?.id;
+
+  /// بيحل منطقة الـGPS مرة واحدة (من غير ما يطلب صلاحية لو مش ممنوحة).
+  Future<void> ensureGpsRegion() async {
+    if (!active || gpsRegionTried) return;
+    gpsRegionTried = true;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.low,
+        timeLimit: Duration(seconds: 8),
+      ));
+      gpsLat = pos.latitude;
+      gpsLng = pos.longitude;
+      final r = await resolveGps(pos.latitude, pos.longitude);
+      if (r.state == 'clear' && r.region != null) {
+        gpsRegionId = r.region!.id;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   Future<void> loadNearbyPharmacies() async {
     if (!active) return;
     nearbyLoading = true;
@@ -83,8 +119,17 @@ class Live extends ChangeNotifier {
           }
         } catch (_) {}
       }
+      await ensureGpsRegion();
+      final rid = listRegionId;
+      if (rid == null) {
+        // مفيش منطقة: قايمة فاضية وحالة واضحة، مش كل الصيدليات ومش سبينر.
+        nearbyPharmacies = const [];
+        pharmaciesNeedRegion = true;
+        return;
+      }
+      pharmaciesNeedRegion = false;
       nearbyPharmacies = (await client.nearbyPharmacies(
-              lat: gpsLat, lng: gpsLng))
+              lat: gpsLat, lng: gpsLng, regionId: rid))
           .whereType<Map>()
           .toList();
     } finally {
@@ -410,7 +455,17 @@ class Live extends ChangeNotifier {
   List<Map> shopTypeList = [];
 
   Future<void> loadShops() async {
-    final shops = await client.shops();
+    await ensureGpsRegion();
+    final rid = listRegionId;
+    if (rid == null) {
+      // مفيش منطقة نفلتر بيها: منعرضش كل المحلات.
+      restaurants = [];
+      shopsNeedRegion = true;
+      notifyListeners();
+      return;
+    }
+    shopsNeedRegion = false;
+    final shops = await client.shops(regionId: rid);
     // slug هو المفتاح الثابت للنوع (الإدارة ممكن تغيّر الاسم).
     final slugById = <int, String>{};
     try {
