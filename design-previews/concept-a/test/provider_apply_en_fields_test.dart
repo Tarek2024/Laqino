@@ -19,6 +19,8 @@ class FakeApplyApi extends api.LaqinoApi {
   Future<dynamic> raw(String method, String path,
       [dynamic body, Map<String, String>? headers]) async {
     if (path.startsWith('/regions')) {
+      // أبناء المحافظة: مفيش، فالشيت بيعرض تاب «اختر «القاهرة»».
+      if (path.contains('parent_id')) return <Map<String, dynamic>>[];
       return [
         {
           'id': 5,
@@ -52,6 +54,9 @@ void main() {
   testWidgets('الحقلين الإنجليزي بيوصلوا للسيرفر، وaddress_en بس لو مكتوب',
       (t) async {
     SharedPreferences.setMockInitialValues({});
+    t.view.physicalSize = const Size(430, 1400);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.resetPhysicalSize);
     final fake = FakeApplyApi();
     live.client = fake;
     live.active = true;
@@ -81,10 +86,35 @@ void main() {
       expect(f.textDirection, TextDirection.ltr, reason: label);
       expect(f.maxLength, label.contains('العنوان') ? 200 : 80, reason: label);
     }
+
+    await t.enterText(find.widgetWithText(TextField, 'اسم الصيدلية'), 'صيدلية النور');
+    // المحافظة عندها أبناء: التاب الأول بيدخل جواها، والتاني بيختارها نفسها —
+    // نفس مسار العميل الحقيقي.
+    await t.tap(find.byType(RegionPickerField));
+    await t.pumpAndSettle();
+    expect(find.byType(ListTile), findsWidgets, reason: 'الشيت فتح وفيه مناطق');
+    await t.tap(find.widgetWithText(ListTile, 'القاهرة'));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('اختر «القاهرة»'));
+    await t.pumpAndSettle();
+    expect(find.text('القاهرة'), findsWidgets, reason: 'المنطقة اتاختارت');
+
+    await t.enterText(
+        find.widgetWithText(TextField, 'الاسم بالإنجليزي (اختياري)'),
+        'Nour Pharmacy');
     await t.enterText(
         find.widgetWithText(TextField, 'العنوان بالإنجليزي (اختياري)'),
         '12 Tahrir St, Cairo');
     await t.pump();
-    expect(find.text('12 Tahrir St, Cairo'), findsOneWidget);
+
+    await t.ensureVisible(find.text('قدّم طلب انضمام'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('قدّم طلب انضمام'));
+    await t.pumpAndSettle();
+
+    expect(fake.nameAr, 'صيدلية النور');
+    expect(fake.regionId, 5);
+    expect(fake.nameEn, 'Nour Pharmacy');
+    expect(fake.addressEn, '12 Tahrir St, Cairo');
   });
 }
