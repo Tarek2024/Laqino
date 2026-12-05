@@ -11,6 +11,7 @@ import 'chat_thread.dart';
 import '../cart.dart';
 import 'restaurants.dart';
 import '../i18n.dart';
+import '../region_badge.dart';
 
 /// a15 — market "contact seller": opens the in-app chat thread for the
 /// ad. WhatsApp is cancelled — the number is never opened in any
@@ -868,6 +869,18 @@ class _MarketTabState extends State<MarketTab> {
                                         style: t(13, weight: FontWeight.w800),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis),
+                                    if (ad.outOfRegion &&
+                                        (ad.regionName ?? '').isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 3),
+                                        child: Align(
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
+                                          child: RegionBadge(
+                                              name: ad.regionName!,
+                                              compact: true),
+                                        ),
+                                      ),
                                     const SizedBox(height: 2),
                                     // Live listings carry the seller
                                     // name (no area comes back from the
@@ -994,7 +1007,20 @@ class ProductPage extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text(ad.title, style: titleXl)),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(ad.title, style: titleXl),
+                          if (ad.outOfRegion &&
+                              (ad.regionName ?? '').isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: RegionBadge(name: ad.regionName!),
+                            ),
+                        ],
+                      ),
+                    ),
                     priceText(ad.price, size: 20, color: AppColors.orange),
                   ],
                 ),

@@ -128,9 +128,14 @@ class MarketAd {
   // Featured listing (المرحلة 30): the admin highlighted it — the
   // market shows it with a gold frame/badge like the web version.
   final bool featured;
+  /// جاي من محافظة تانية (out_of_region من السيرفر) + اسم منطقته.
+  final bool outOfRegion;
+  final String? regionName;
   const MarketAd(this.title, this.cat, this.price, this.area, this.icon,
       this.from, this.to,
       {this.badge,
+      this.outOfRegion = false,
+      this.regionName,
       String? photo,
       List<String>? photos,
       this.seller,

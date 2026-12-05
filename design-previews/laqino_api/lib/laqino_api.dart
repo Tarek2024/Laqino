@@ -189,10 +189,16 @@ class Listing {
   // المرحلة 30: إعلان مميز (featured_until لسه ساري على السيرفر) —
   // يرجع في قائمة وتفاصيل /listings.
   final bool featured;
-  Listing(this.id, this.title, this.description, this.price, this.categoryId, this.regionId, this.seller, this.imageIds, {this.featured = false});
+  /// العنصر جاي من محافظة تانية (منطقة الأب) مش من منطقة العميل، واسمها.
+  /// نسخة سيرفر قديمة مش بتبعتهم → false / null والشارة ما تظهرش.
+  final bool outOfRegion;
+  final String? regionName;
+  Listing(this.id, this.title, this.description, this.price, this.categoryId, this.regionId, this.seller, this.imageIds, {this.featured = false, this.outOfRegion = false, this.regionName});
   factory Listing.fromJson(Map j) => Listing(j['id'], j['title'] ?? '', j['description'] ?? '', (j['price'] as num?)?.toDouble(),
       j['category_id'], j['region_id'], j['seller'] ?? '', [for (final x in (j['images'] ?? [])) x as int],
-      featured: j['featured'] == true || j['featured'] == 1);
+      featured: j['featured'] == true || j['featured'] == 1,
+      outOfRegion: j['out_of_region'] == true || j['out_of_region'] == 1,
+      regionName: j['region_name'] == null ? null : '${j['region_name']}');
 }
 
 class RxOffer {

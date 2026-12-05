@@ -657,6 +657,8 @@ class Live extends ChangeNotifier {
           listingId: l.id,
           desc: l.description.isEmpty ? null : l.description,
           featured: l.featured,
+          outOfRegion: l.outOfRegion,
+          regionName: l.regionName,
           photo: l.imageIds.isEmpty ? null : client.listingImageUrl(l.id, l.imageIds.first));
     }
     marketAds = [for (final l in ls) toAd(l)];
