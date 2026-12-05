@@ -9,6 +9,7 @@ import '../page.dart';
 import '../theme.dart';
 import 'delivery_live.dart';
 import 'my_delivery_orders.dart';
+import '../out_of_region.dart';
 
 /// الوضع الليلي للخريطة: فلتر واحد على حاوية البلاطات (أسرع) بدل فلتر لكل
 /// بلاطة. flutter_map 8.3.2 مابتاخدش container builder على TileLayer،
@@ -271,6 +272,21 @@ class _DeliveryPageState extends State<DeliveryPage> {
         confirmMismatch: confirmMismatch,
       );
     } on api.ApiError catch (e) {
+      // OUT_OF_REGION (403): الطلب من منطقة تانية — حوار فيه زرار يحوّل
+      // منطقة العميل لمنطقة المحل وبعدها بنعيد المحاولة مرة واحدة.
+      // الشرط متزامن عشان المسار العادي (مش 403) ما ياخدش أي gap.
+      if (e.status == 403 && e.data != null) {
+        if (!mounted) return null;
+        if (await showOutOfRegionDialog(context, e)) {
+          if (!mounted) return null;
+          return _createOrder(
+              rid: live.activeRegionId ?? rid,
+              fare: fare,
+              confirmMismatch: confirmMismatch,
+              dropPin: dropPin);
+        }
+        if (!mounted) return null;
+      }
       final parts = e.message.split('|');
       if (parts.length < 5 || parts[0] != 'REGION_MISMATCH') rethrow;
       final selectedId = int.tryParse(parts[1]) ?? rid;

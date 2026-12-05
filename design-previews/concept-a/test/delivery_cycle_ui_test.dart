@@ -306,6 +306,8 @@ void main() {
     live.client = fake;
     live.active = true;
     live.userRegionId = 3;
+    // المنطقة الحالية هي اللي بتحكم التنفيذ (مش منطقة الحساب)
+    live.activeRegion = const Region(3, 'الرياض', level: 1);
     await t.pumpWidget(wrap(const DeliveryPage(forceCanvas: true)));
     await settle(t);
     await t.enterText(find.byKey(const Key('delivery_pickup')), 'شارع الجمهورية 5');
