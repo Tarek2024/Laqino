@@ -1,4 +1,5 @@
 import 'rx_pharmacy.dart';
+import 'region.dart';
 import 'delivery_dashboard_live.dart';
 import 'cart_panels.dart';
 import 'courier_request_widgets.dart';
@@ -91,6 +92,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
 
   // ---- سوق الصيدليات (الرواكد): بيع بخصم بين الصيدليات المعتمدة فقط ----
   bool _xLoaded = false;
+  /// مفيش منطقة للعميل: سوق التبادل بيتفلتر بالمنطقة، فبنعرض حالة اختيار.
+  bool _xNeedRegion = false;
   List<dynamic> _xBoard = [];
   List<dynamic> _xMine = [];
   List<dynamic> _xRes = [];
@@ -1944,8 +1947,14 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   Future<void> _loadExchange({String? q}) async {
     if (!_liveMode) return;
     try {
+      await live.ensureGpsRegion();
+      final rid = live.listRegionId;
       final r = await Future.wait([
-        live.client.exchangeBoard(q: q),
+        // السوق بيتفلتر بمنطقة العميل: من غير منطقة مفيش لوحة، بس
+        // إعلاناتي وحجوزاتي بتفضل تظهر عشان مش فلترة.
+        rid == null
+            ? Future<Map>.value(<String, dynamic>{'items': const []})
+            : live.client.exchangeBoard(q: q, regionId: rid),
         live.client.exchangeMine(),
         live.client.exchangeReservations(),
       ]);
@@ -1955,6 +1964,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         _xMine = r[1] as List;
         _xRes = r[2] as List;
         _xLoaded = true;
+        _xNeedRegion = rid == null;
       });
     } on api.ApiError catch (e) {
       if (mounted) showAppSnack(context, e.message);
@@ -2361,7 +2371,30 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         const SizedBox(height: 8),
         const SectionHeader(title: 'السوق'),
         const SizedBox(height: 8),
-        if (_xBoard.isEmpty)
+        if (_xBoard.isEmpty && _xNeedRegion)
+          AppCard(
+            key: const Key('exchange_need_region'),
+            child: Column(children: [
+              Text('محتاجين منطقتك عشان نعرض سوق التبادل الخاص بمنطقتك',
+                  style: caption, textAlign: TextAlign.center),
+              const SizedBox(height: 6),
+              TextButton(
+                key: const Key('exchange_need_region_btn'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => RegionScreen(
+                          changeMode: true,
+                          onSaved: () {
+                            Navigator.of(context).maybePop();
+                            _loadExchange();
+                          },
+                          onUnauthorized: () => Navigator.of(context).maybePop(),
+                        ))),
+                child: Text('اختار منطقتك',
+                    style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+              ),
+            ]),
+          )
+        else if (_xBoard.isEmpty)
           AppCard(
               child: Text('مفيش إعلانات في السوق دلوقتي.', style: caption))
         else

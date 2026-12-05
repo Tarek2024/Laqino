@@ -5,6 +5,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'med_sections.dart';
+import 'region.dart';
 
 /// دليل الدكاترة / المعامل / الخدمات (وضع متصل): قوائم عامة من السيرفر،
 /// ورقم التواصل بعد تسجيل الدخول فقط (السيرفر بيحدّ عدد الطلبات).
@@ -22,6 +23,8 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   List _items = [];
   bool _loading = true;
   String? _error;
+  /// مفيش منطقة للعميل: بنعرض حالة اختيار منطقة بدل قايمة كل الدولة.
+  bool _needRegion = false;
 
   String get _path => const {
         DirectoryKind.doctors: 'doctors',
@@ -44,10 +47,22 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       _error = null;
     });
     try {
+      await live.ensureGpsRegion();
+      final rid = live.listRegionId;
+      if (live.active && rid == null) {
+        setState(() {
+          _loading = false;
+          _error = null;
+          _items = const [];
+          _needRegion = true;
+        });
+        return;
+      }
+      setState(() => _needRegion = false);
       final q = _q.text.trim();
       final r = switch (widget.kind) {
-        DirectoryKind.doctors => await live.client.doctors(q: q),
-        DirectoryKind.labs => await live.client.labs(q: q),
+        DirectoryKind.doctors => await live.client.doctors(q: q, regionId: rid),
+        DirectoryKind.labs => await live.client.labs(q: q, regionId: rid),
       };
       if (!mounted) return;
       setState(() {
@@ -170,6 +185,16 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     );
   }
 
+  void _pickRegion() => Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => RegionScreen(
+            changeMode: true,
+            onSaved: () {
+              Navigator.of(context).maybePop();
+              _load();
+            },
+            onUnauthorized: () => Navigator.of(context).maybePop(),
+          )));
+
   @override
   Widget build(BuildContext context) {
     return PageScaffold(
@@ -226,10 +251,31 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
             ),
           if (!_loading && _error == null && _shown.isEmpty)
             Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                    child: Text('مفيش نتايج',
-                        style: t(13, color: AppColors.muted)))),
+              padding: const EdgeInsets.all(16),
+              child: _needRegion
+                  ? AppCard(
+                      key: const Key('directory_need_region'),
+                      child: Column(children: [
+                        Text(
+                            widget.kind == DirectoryKind.labs
+                                ? 'محتاجين منطقتك عشان نعرض المعامل القريبة منك'
+                                : 'محتاجين منطقتك عشان نعرض الدكاترة القريبين منك',
+                            style: caption,
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 6),
+                        TextButton(
+                          key: const Key('directory_need_region_btn'),
+                          onPressed: _pickRegion,
+                          child: Text('اختار منطقتك',
+                              style: t(12,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ]))
+                  : Center(
+                      child: Text('مفيش نتايج',
+                          style: t(13, color: AppColors.muted))),
+            ),
           // نفس مقاس كارت الرئيسية بالظبط (150×168) — عمودين.
           if (_shown.isNotEmpty)
             LayoutBuilder(builder: (ctx, cs) {

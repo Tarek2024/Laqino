@@ -318,8 +318,8 @@ class LaqinoApi {
 
   // ---- سوق الصيدليات (الرواكد): بيع بخصم بين الصيدليات المعتمدة فقط ----
   /// السوق: {items, total}. بحث اختياري بـ q.
-  Future<Map> exchangeBoard({String? q}) async => (await _call('GET',
-      '/provider/exchange?limit=50${q != null && q.isNotEmpty ? '&q=${Uri.encodeQueryComponent(q)}' : ''}')) as Map;
+  Future<Map> exchangeBoard({String? q, int? regionId}) async => (await _call('GET',
+      '/provider/exchange?limit=50${q != null && q.isNotEmpty ? '&q=${Uri.encodeQueryComponent(q)}' : ''}${regionId != null ? '&region_id=$regionId' : ''}')) as Map;
 
   /// إعلاناتي (أي حالة غير محذوفة؛ المشتري يظهر بعد الحجز في buyer).
   Future<List> exchangeMine() async => (await _call('GET', '/provider/exchange/mine')) as List;

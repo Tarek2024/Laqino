@@ -591,6 +591,8 @@ class _DirStrip extends StatefulWidget {
 class _DirStripState extends State<_DirStrip> {
   List _items = const [];
   bool _loading = true;
+  /// مفيش منطقة: حالة اختيار منطقة، مش قايمة كل الدولة.
+  bool _needRegion = false;
 
   @override
   void initState() {
@@ -600,9 +602,19 @@ class _DirStripState extends State<_DirStrip> {
 
   Future<void> _load() async {
     try {
-      final r = widget.kind == DirectoryKind.doctors ? await live.client.doctors() : await live.client.labs();
+      await live.ensureGpsRegion();
+      final rid = live.listRegionId;
+      if (live.active && rid == null) {
+        if (mounted) {
+          setState(() { _items = const []; _loading = false; _needRegion = true; });
+        }
+        return;
+      }
+      final r = widget.kind == DirectoryKind.doctors
+          ? await live.client.doctors(regionId: rid)
+          : await live.client.labs(regionId: rid);
       if (!mounted) return;
-      setState(() { _items = r; _loading = false; });
+      setState(() { _items = r; _loading = false; _needRegion = false; });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -622,6 +634,36 @@ class _DirStripState extends State<_DirStrip> {
       ),
       if (_loading)
         const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+      else if (_items.isEmpty && _needRegion)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppCard(
+            key: const Key('dir_strip_need_region'),
+            child: Column(children: [
+              Text(
+                  isDoc
+                      ? 'محتاجين منطقتك عشان نعرض الدكاترة القريبين منك'
+                      : 'محتاجين منطقتك عشان نعرض المعامل القريبة منك',
+                  style: caption,
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 6),
+              TextButton(
+                key: const Key('dir_strip_need_region_btn'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => RegionScreen(
+                          changeMode: true,
+                          onSaved: () {
+                            Navigator.of(context).maybePop();
+                            _load();
+                          },
+                          onUnauthorized: () => Navigator.of(context).maybePop(),
+                        ))),
+                child: Text('اختار منطقتك',
+                    style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
+              ),
+            ]),
+          ),
+        )
       else if (_items.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
