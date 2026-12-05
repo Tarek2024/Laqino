@@ -3,7 +3,7 @@ import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
-import notif, account, client_extras
+import notif, account, client_extras, errorlog
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -476,6 +476,7 @@ def init(admin_phone=None, admin_pw=None):
     c.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))  # purge expired sessions at startup
     account.ensure_column(c)  # حذف الحساب (Google Play): users.deleted_at
     notif.install(c)
+    errorlog.install(c)  # سجل الأخطاء (جدول جديد فقط)
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
     provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"], push_completed=_delivery_completed_push); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
     shops.bind(audit, UP, resolve_region=resolve_region); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)
@@ -3064,9 +3065,36 @@ class H(BaseHTTPRequestHandler):
                         r["items"] = [{"name": x["name"], "qty": x["qty"], "price": x["unit_price"]} for x in its if x["available"]]
                         r["items_total"] = round(sum((x["unit_price"] or 0) * x["qty"] for x in its if x["available"]), 2)
                 return self.send(200, rows)
+            if method == "POST" and path == "/api/app/error":  # أخطاء التطبيق: بلا تسجيل دخول، بحد حجم وحد معدل لكل IP
+                d = self.body()
+                _rip = self.real_ip() or self.lip()
+                if throttled(c, "apperr|" + str(_rip), 30, 3600): raise E(429, "محاولات كثيرة، حاول لاحقًا")
+                _msg = str(d.get("message") or "")[:500]
+                if not _msg.strip(): raise E(400, "الرسالة مطلوبة")
+                _eid = errorlog.record(c, "app", path=d.get("screen"), kind=d.get("kind"), message=_msg, stack=d.get("stack"),
+                                       app_version=d.get("app_version"), region_id=d.get("region_id"), user_id=(u["id"] if u else None))
+                c.commit(); return self.send(201, {"ok": True, "id": _eid})
+            if method == "GET" and path == "/api/admin/errors":  # قراءة فقط للأدمن/الستاف
+                self.need(u, "admin", "staff")
+                rows, total = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
+                                               since=(q.get("since", [None])[0]), until=(q.get("until", [None])[0]), limit=(q.get("limit", [50])[0]), offset=(q.get("offset", [0])[0]))
+                return self.send(200, {"items": rows, "total": total})
             raise E(404, "غير موجود")
         except E as e: self.send(e.code, {"error": e.msg, "code": e.err_code})
-        except Exception as e: print("ERR", e, file=sys.stderr); self.send(500, {"error": "حدث خطأ غير متوقع"})
+        except Exception as e:
+            print("ERR", e, file=sys.stderr)
+            try:  # سجل الأخطاء: كل عطل غير متوقع يتجمّع ببصمة واحدة (best effort، لا يكسر الرد)
+                import traceback as _tb
+                _uid = None
+                try: _uid = (u["id"] if u else None)
+                except Exception: _uid = None
+                _ec = db()
+                try:
+                    errorlog.record(_ec, "server", path=getattr(self, "path", None) or "", kind=type(e).__name__, message=str(e), stack=_tb.format_exc(), user_id=_uid, region_id=(u["region_id"] if u else None))
+                    _ec.commit()
+                finally: _ec.close()
+            except Exception: pass
+            self.send(500, {"error": "حدث خطأ غير متوقع"})
         finally: c.close()
     def do_GET(self): self.route("GET")
     def do_POST(self): self.route("POST")
