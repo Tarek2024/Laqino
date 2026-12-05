@@ -64,7 +64,8 @@ Future<void> fonts(WidgetTester t) async {
 
 /// محاولة طلب كاملة: زوّد الكمية، افتح شيت الطلب، اكتب العنوان، ابعت.
 Future<void> attempt(WidgetTester t) async {
-  await t.tap(find.byIcon(Icons.add_circle_outline).first);
+  // كارت المنتج في الشبكة الجديدة: زر «+» بمفتاح ph_qty_add_<id>.
+  await t.tap(find.byKey(const Key('ph_qty_add_11')));
   await t.pump();
   await t.tap(find.byKey(const Key('pharmacy_order_btn')));
   await settle(t);
