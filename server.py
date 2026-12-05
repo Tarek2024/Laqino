@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS throttle(k TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_throttle_k ON throttle(k,ts);
 CREATE INDEX IF NOT EXISTS ix_throttle_ts ON throttle(ts);
 CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, actor_id INTEGER, action TEXT NOT NULL, target TEXT, detail TEXT, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_audit_action_target ON audit_log(action,target,at);
 CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id),
  section TEXT NOT NULL CHECK(section IN('medical','souq','delivery','services')), slug TEXT UNIQUE NOT NULL, name_ar TEXT NOT NULL,
  sort INTEGER DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 0);
