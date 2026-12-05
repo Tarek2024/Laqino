@@ -114,9 +114,12 @@ class Push {
         // تحديث في «الدايرة» → صفحة الدايرة.
         push(const CircleHomePage());
       case 'shop_update':
+        // تحديث طلب محل: بيتحوّل لطلب توصيل، فمكانه «طلباتي» (الدليفري) وعلى
+        // الطلب نفسه لما الرقم موجود.
+        push(MyDeliveryOrdersPage(
+            focusOrderId: (oid != null && oid > 0) ? oid : null));
       case 'product_update':
-        // تحديث طلب منتجات: نفس اللي الإشعار المخزّن بيفتحه (طلبات المنتجات)
-        // وعلى الطلب نفسه لما الرقم موجود.
+        // تحديث طلب منتجات: نفس اللي الإشعار المخزّن بيفتحه (طلبات المنتجات).
         push(MyProductOrdersPage(
             focusOrderId: (oid != null && oid > 0) ? oid : null));
       case 'product':

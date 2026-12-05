@@ -140,9 +140,12 @@ class Live extends ChangeNotifier {
               lat: gpsLat, lng: gpsLng, regionId: rid))
           .whereType<Map>()
           .toList();
-      // السيرفر ممكن يقول needs_region مع with_meta=1: نفس حالة المحلات.
-      pharmaciesNeedRegion = client.lastPharmaciesNeedsRegion;
-      nearbyPharmacies = rows;
+      // السيرفر ممكن يقول needs_region مع with_meta=1 (المنطقة اتشالت من
+      // النص أو مش مفعّلة): بنعرض حالة اختيار المنطقة بقايمة فاضية، مش نتايج
+      // نصها صح — نفس سلوك المحلات.
+      final needs = client.lastPharmaciesNeedsRegion;
+      pharmaciesNeedRegion = needs;
+      nearbyPharmacies = needs ? const [] : rows;
     } finally {
       nearbyLoading = false;
       notifyListeners();

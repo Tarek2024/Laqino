@@ -80,7 +80,7 @@ void main() {
   });
 
   testWidgets('shop_update / product_update: يفتحوا طلباتي', (t) async {
-    await expectOpens(t, {'kind': 'shop_update'}, MyProductOrdersPage);
+    await expectOpens(t, {'kind': 'shop_update'}, MyDeliveryOrdersPage);
     await expectOpens(t, {'kind': 'product_update'}, MyProductOrdersPage);
   });
 
