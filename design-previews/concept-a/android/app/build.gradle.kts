@@ -22,7 +22,7 @@ if (file("src/$flavorName/google-services.json").exists()) {
 }
 
 android {
-    namespace = "com.example.concept_a"
+    namespace = "com.tarekmarket.laqino"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

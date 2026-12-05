@@ -1,4 +1,4 @@
-package com.example.concept_a
+package com.tarekmarket.laqino
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,6 +18,9 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "createChannels") {
                     createChannels()
                     result.success(true)
+                } else if (call.method == "appId") {
+                    // نسخة التطبيق (preview / app) من الـapplicationId الحقيقي.
+                    result.success(packageName)
                 } else {
                     result.notImplemented()
                 }
