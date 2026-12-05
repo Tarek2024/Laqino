@@ -11,9 +11,8 @@ on:
   workflow_dispatch:
     inputs:
       api_base:
-        description: "عنوان الـAPI المحفوظ في البناء (يمكن تغييره داخل التطبيق بعد التثبيت)"
-        required: false
-        default: "https://laqino-test-production.up.railway.app"
+        description: "عنوان الـAPI المحفوظ في البناء (إجباري — عنوان سيرفر اختبار، مش الإنتاج)"
+        required: true
       flutter_version:
         description: "إصدار Flutter (3.35.7 هو المتوافق مع Gradle 8.12 المثبّت في المستودع)"
         required: false
@@ -108,8 +107,12 @@ jobs:
           MODE="${{ inputs.build_mode || 'release' }}"
           echo "build mode: $MODE"
           echo "abi: ${{ matrix.abi }} (flutter target ${{ matrix.flutter_target }})"
+          if [ -z "${{ inputs.api_base }}" ]; then
+            echo "::error::api_base فاضي — لازم تحدد عنوان سيرفر اختبار عند التشغيل (مفيش عنوان افتراضي، وممنوع الإنتاج)."
+            exit 1
+          fi
           flutter build apk --$MODE --flavor preview --target-platform ${{ matrix.flutter_target }} --split-per-abi \
-            --dart-define=API_BASE="${{ inputs.api_base || 'https://laqino-test-production.up.railway.app' }}"
+            --dart-define=API_BASE="${{ inputs.api_base }}"
 
       - name: Show the built APKs
         working-directory: design-previews/concept-a

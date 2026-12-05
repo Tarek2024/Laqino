@@ -2,10 +2,8 @@
 // goes through the cart. One shop or several = ONE order, one delivery, one
 // courier, one fare (a stop per shop).
 //
-// Needs the TEST server with cart_enabled=1 and seeded data:
-//   python3 /tmp/seed_cart.py https://laqino-test-production.up.railway.app
-//   API_URL=https://laqino-test-production.up.railway.app CART_SEED=/tmp/cartseed.json \
-//     flutter test --update-goldens test/cart_cycle_ui_test.dart
+// Needs a TEST server with cart_enabled=1 and seeded data, passed at run time
+// (API_URL + CART_SEED); no default server is baked in.
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
