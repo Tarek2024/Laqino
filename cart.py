@@ -338,7 +338,7 @@ def handle(h, c, u, method, path, q):
 
     # ---- الدفع (checkout)
     if path == "/api/cart/checkout" and method == "POST":
-        d = h.body(); rk = str(d.get("request_key", "")).strip()[:64] or None
+        d = h.body(); rk = str(d.get("request_key") or h.headers.get("Idempotency-Key") or "").strip()[:64] or None  # كمان هيدر Idempotency-Key الموحد
         if rk:
             dup = c.execute("SELECT id,status,delivery_code FROM cart_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
             if dup: return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
