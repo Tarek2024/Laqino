@@ -689,12 +689,12 @@ class Live extends ChangeNotifier {
   /// أنواع المحلات من GET /shop-types بترتيب main (id, slug, name_ar).
   List<Map> shopTypeList = [];
 
-  Future<void> loadShops() async {
+  Future<void> loadShops({bool forceRegion = false}) async {
     shopsLoading = true;
     shopsFailed = false;
     notifyListeners();
     try {
-      await _loadShopsImpl();
+      await _loadShopsImpl(forceRegion);
     } catch (_) {
       shopsFailed = true;
       rethrow;
@@ -704,9 +704,9 @@ class Live extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadShopsImpl() async {
-    await ensureGpsRegion();
-    final rid = listRegionId;
+  Future<void> _loadShopsImpl([bool forceRegion = false]) async {
+    await ensureGpsRegion(force: forceRegion);
+    var rid = listRegionId;
     if (rid == null) {
       // مفيش منطقة نفلتر بيها: منعرضش كل المحلات.
       restaurants = [];
@@ -716,6 +716,18 @@ class Live extends ChangeNotifier {
     }
     shopsNeedRegion = false;
     final shops = await client.shops(regionId: rid);
+    // السيرفر بيرجع needs_region=true (items فاضية) لما المنطقة اللي بعتناها
+    // مش بتغطي حاجة: محاولة واحدة بـforce، وبعدها حالة «محتاجين منطقتك».
+    if (client.lastShopsNeedsRegion) {
+      await ensureGpsRegion(force: true);
+      rid = listRegionId;
+      if (rid == null) {
+        restaurants = [];
+        shopsNeedRegion = true;
+        notifyListeners();
+        return;
+      }
+    }
     // slug هو المفتاح الثابت للنوع (الإدارة ممكن تغيّر الاسم).
     final slugById = <int, String>{};
     try {

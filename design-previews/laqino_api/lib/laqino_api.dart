@@ -729,10 +729,16 @@ class LaqinoApi {
     };
     return (await _call('POST', '/provider/identity', body)) as Map;
   }
+  /// آخر رد من /api/shops كان فيه needs_region=true؟ (السيرفر بيرجع
+  /// {"items":[],"needs_region":true,"scope":"none"} لما مفيش منطقة، ومش
+  /// معنى إن مفيش محلات فعلًا). الواجهة بتستخدمها تعرض حالة «محتاجين منطقتك».
+  bool lastShopsNeedsRegion = false;
+
   Future<List<Shop>> shops({int? typeId, String? q, int? regionId}) async {
     // region_id: السيرفر بيفلتر بيه على منطقة العميل الحالية (مش منطقة الحساب).
     final qs = <String, String>{if (typeId != null) 'type_id': '$typeId', if (q != null && q.isNotEmpty) 'q': q, if (regionId != null) 'region_id': '$regionId'};
     final r = await _call('GET', '/shops${qs.isEmpty ? '' : '?${Uri(queryParameters: qs).query}'}');
+    lastShopsNeedsRegion = r is Map && r['needs_region'] == true;
     return [for (final j in (r['items'] as List)) Shop.fromJson(j)];
   }
   /// main: GET /shops/<id>/profile (public، المحل المعتمد فقط): الاسم/النوع/المنطقة/العنوان/مفتوح/لوجو/غلاف.

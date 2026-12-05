@@ -31,13 +31,24 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
     super.initState();
     restaurantsChipReset.addListener(_resetChip);
     // التاب بيحمّل المحلات بنفسه لو فاضية، مش بيفترض إن الرئيسية أو الدخول حمّلوها.
-    if (live.active && restaurants.isEmpty && !live.shopsLoading) _load();
+    // أول فتح للتاب: بنحاول نحل المنطقة فورًا (force) — نفس سبب تاب المعامل:
+    // المنطقة لو مش متحلّة السيرفر بيرجع /api/shops فاضي.
+    if (live.active && restaurants.isEmpty && !live.shopsLoading) {
+      _load(forceRegion: true);
+    }
   }
 
-  Future<void> _load() async {
+  /// [forceRegion] على أول فتح بس، و[retry] محاولة تانية واحدة لو الشبكة
+  /// قطعت — بعدها بنعرض رسالة واضحة بدل تاب فاضي.
+  Future<void> _load({bool forceRegion = false, bool retry = true}) async {
     try {
-      await live.loadShops();
-    } catch (_) {}
+      await live.loadShops(forceRegion: forceRegion);
+    } catch (_) {
+      if (!retry) return;
+      try {
+        await live.loadShops();
+      } catch (_) {}
+    }
   }
 
   @override
@@ -315,6 +326,42 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                                 weight: FontWeight.w800,
                                 color: AppColors.orange))),
                   ]))
+              : list.isEmpty && live.active && live.shopsNeedRegion
+              ? Center(
+                  key: const Key('shops_need_region'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 44, color: AppColors.orange),
+                        const SizedBox(height: 8),
+                        Text('محتاجين منطقتك عشان نعرض المحلات القريبة منك',
+                            style: bodyBold, textAlign: TextAlign.center),
+                        const SizedBox(height: 10),
+                        TextButton(
+                          key: const Key('shops_need_region_btn'),
+                          onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => RegionScreen(
+                                        changeMode: true,
+                                        onSaved: () {
+                                          Navigator.of(context).maybePop();
+                                          _load(forceRegion: true);
+                                        },
+                                        onUnauthorized: () =>
+                                            Navigator.of(context).maybePop(),
+                                      ))),
+                          child: Text('اختار منطقتك',
+                              style: t(13,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               : list.isEmpty
               ? Center(
                   child: Column(
@@ -323,7 +370,6 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                       Icon(Icons.restaurant_menu_outlined,
                           size: 48, color: AppColors.muted),
                       const SizedBox(height: 8),
-                      // المنطقة اتختارت إجباريًا في أول فتح، فمفيش رسالة «اختار منطقتك» هنا.
                       Text('مفيش مطاعم في القسم ده دلوقتي',
                           style: bodyBold,
                           textAlign: TextAlign.center,
