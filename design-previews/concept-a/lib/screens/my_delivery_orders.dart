@@ -28,6 +28,10 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
   final GlobalKey _focusKey = GlobalKey();
   bool _focusLit = false;
   bool _focusChased = false;
+  // مرحلة كل طلب زي ما شفناها آخر مرة: لما تتغير من السيرفر بنبرز الكارت.
+  final Map<int, String> _seenStage = {};
+  int? _litId;
+  Timer? _litTimer;
 
   static const _active = {
     'searching',
@@ -54,6 +58,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _litTimer?.cancel();
     super.dispose();
   }
 
@@ -67,12 +72,34 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
         // السلة مقفولة على السيرفر (404): طلبات main زي ما هي.
       }
       if (mounted) {
+        final changed = <int>[];
+        for (final o in rows) {
+          final id = (o['id'] as num?)?.toInt();
+          final st = '${o['status']}';
+          if (id == null) continue;
+          final before = _seenStage[id];
+          if (before != null && before != st) changed.add(id);
+          _seenStage[id] = st;
+        }
+        for (final c in cart) {
+          final st = '${c.status}';
+          final before = _seenStage[c.id];
+          if (before != null && before != st) changed.add(c.id);
+          _seenStage[c.id] = st;
+        }
         setState(() {
           _orders = rows;
           _cartOrders = cart;
           _loading = false;
           _err = null;
+          if (changed.isNotEmpty) _litId = changed.last;
         });
+        if (changed.isNotEmpty) {
+          _litTimer?.cancel();
+          _litTimer = Timer(const Duration(milliseconds: 2500), () {
+            if (mounted) setState(() => _litId = null);
+          });
+        }
         _ensureFocus();
       }
     } catch (e) {
@@ -206,15 +233,22 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
   }
 
   Widget _focusWrapId(int id, Widget child) {
-    if (widget.focusOrderId != id) return child;
+    final isFocus = widget.focusOrderId == id;
+    final isStageLit = _litId == id;
+    if (!isFocus && !isStageLit) return child;
     return KeyedSubtree(
-      key: _focusKey,
+      key: isFocus ? _focusKey : null,
       child: Container(
-        key: const Key('orders_focus_card'),
+        key: isStageLit
+            ? const Key('orders_stage_lit')
+            : const Key('orders_focus_card'),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: _focusLit ? AppColors.orange : Colors.transparent, width: 2),
+              color: (isStageLit || (isFocus && _focusLit))
+                  ? AppColors.orange
+                  : Colors.transparent,
+              width: 2),
         ),
         child: child,
       ),
