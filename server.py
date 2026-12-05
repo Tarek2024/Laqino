@@ -3074,6 +3074,11 @@ class H(BaseHTTPRequestHandler):
                 _eid = errorlog.record(c, "app", path=d.get("screen"), kind=d.get("kind"), message=_msg, stack=d.get("stack"),
                                        app_version=d.get("app_version"), region_id=d.get("region_id"), user_id=(u["id"] if u else None))
                 c.commit(); return self.send(201, {"ok": True, "id": _eid})
+            if method == "GET" and path == "/api/admin/en-missing":  # «ناقص إنجليزي»: قراءة فقط، أدمن فقط
+                self.need(u, "admin")
+                import enmissing
+                return self.send(200, enmissing.listing(c, typ=q.get("type", [None])[0], status=q.get("status", ["missing"])[0], q=q.get("q", [None])[0],
+                                                        limit=q.get("limit", [50])[0], offset=q.get("offset", [0])[0]))
             if method == "GET" and path == "/api/admin/errors":  # قراءة فقط للأدمن/الستاف
                 self.need(u, "admin", "staff")
                 rows, total = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),

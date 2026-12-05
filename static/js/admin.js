@@ -1,12 +1,12 @@
 
 let T=sessionStorage.getItem('at')||'',tab='overview',openF=0,OV=null,ROLE=null,CROLE=null;
 /* الواجهة تتفق مع السيرفر: الموظف (staff) ما يشوفش تبويبات الأدمن فقط. القائمة من اختبار فعلي للـAPIs اللي بترجّع «ليس لديك صلاحية» للموظف. تبويبات الدايرة (c_*) تظهر حسب دور الدايرة نفسه. */
-const STAFF_DENY=new Set(['couriers','topups','dispatch','users','homecampaigns','broadcast','settings','reports','audit']);
+const STAFF_DENY=new Set(['couriers','topups','dispatch','users','homecampaigns','broadcast','settings','reports','audit','enmissing']);
 const tabOk=k=>{if(ROLE!=='staff')return true;if(/^c_/.test(k)){const C=window.LaqinoCommunityAdmin;return !!(C&&C.canRead&&CROLE&&C.canRead(k.slice(2)))}return !STAFF_DENY.has(k)};const A=document.getElementById('app');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=async(p,body)=>{const r=await fetch('/api'+p,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(T?{Authorization:'Bearer '+T}:{})},body:body===undefined?undefined:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw j.error;return j};
 const fail=e=>{const x=document.getElementById('err');x.className='';x.textContent=e};const okm=m=>{const x=document.getElementById('err');x.className='good';x.textContent=m};const dt=t=>new Date(t*1000).toLocaleString('ar-EG');
-const TABS={overview:'نظرة عامة',couriers:'المندوبون',topups:'الشحن',listings:'الإعلانات',chats:'بلاغات المحادثات',products:'منتجات الصيدليات',exchange:'سوق الصيدليات',orders:'الطلبات',users:'المستخدمون',providers:'الصيدليات',rx:'الروشتات',reports:'التقارير',audit:'السجل',regions:'المناطق',cats:'التصنيفات',settings:'العمولة والرسوم',dispatch:'التوزيع والاتصال',doctors:'الأطباء والتخصصات',labs:'المعامل',wa:'تأكيد واتساب',homeui:'الأقسام والواجهة',homecampaigns:'إعلانات الرئيسية',broadcast:'إشعار عرض',shops:'المحلات',fcm:'حالة Firebase'};
+const TABS={overview:'نظرة عامة',couriers:'المندوبون',topups:'الشحن',listings:'الإعلانات',chats:'بلاغات المحادثات',products:'منتجات الصيدليات',exchange:'سوق الصيدليات',orders:'الطلبات',users:'المستخدمون',providers:'الصيدليات',rx:'الروشتات',reports:'التقارير',audit:'السجل',regions:'المناطق',cats:'التصنيفات',settings:'العمولة والرسوم',dispatch:'التوزيع والاتصال',doctors:'الأطباء والتخصصات',labs:'المعامل',wa:'تأكيد واتساب',homeui:'الأقسام والواجهة',homecampaigns:'إعلانات الرئيسية',broadcast:'إشعار عرض',enmissing:'ناقص إنجليزي',shops:'المحلات',fcm:'حالة Firebase'};
 function login(){A.innerHTML='<main><div class="card"><b>دخول الإدارة</b><br><input id="p" placeholder="رقم الهاتف"><input id="w" type="password" placeholder="كلمة المرور"><br><button onclick="doLogin()">دخول</button><div id="err"></div></div></main>'}
 async function doLogin(){try{T=(await api('/login',{phone:p.value,password:w.value})).token;const m=await api('/me');if(m.role!='admin'&&m.role!='staff'){T='';throw 'هذا الحساب ليس من الإدارة'}sessionStorage.setItem('at',T);ROLE=m.role;CROLE=null;if(ROLE==='staff')await staffCommunity();shell()}catch(e){fail(e)}}
 function logout(){if(T)api('/logout',{}).catch(()=>{});sessionStorage.removeItem('at');T='';OV=null;ROLE=null;CROLE=null;try{window.LaqinoCommunityAdmin&&window.LaqinoCommunityAdmin.reset()}catch(e){}document.getElementById('out').hidden=true;document.body&&document.body.classList&&document.body.classList.remove('adm');login()}
@@ -19,7 +19,7 @@ const NAV_GROUPS=[
 ['مقدمو الخدمات',['providers','doctors','labs','shops']],
 ['التوصيل والمندوبون',['couriers','topups','dispatch','regions']],
 ['المستخدمون والحسابات',['users']],
-['تنظيم الموقع',['cats','homeui','homecampaigns']],
+['تنظيم الموقع',['cats','homeui','homecampaigns','enmissing']],
 ['النظام والتقارير',['settings','wa','reports','audit','fcm']]
 ];
 async function staffCommunity(){try{const C=window.LaqinoCommunityAdmin;if(C&&C.detect){C.reset();CROLE=await C.detect()}}catch(e){CROLE=null}}
@@ -295,6 +295,20 @@ v(`<div class="card"><b>التخصصات</b>${sp.map(x=>`<p>${esc(x.name_ar)} <s
 window.sd=async id=>{const g=i=>document.getElementById(i).value,b={name_ar:g('dn'),specialty_id:+g('dsp'),region_id:+g('drg'),clinic_name:g('dcl'),address:g('dad'),schedule:g('dsc'),phone:g('dph'),whatsapp:g('dwa'),bio:g('dbi'),...enPick(id?EDD:null,{name_en:'dne',clinic_name_en:'dcle',address_en:'dade'})};try{const f=await phSend('d');if(f!==undefined)b.photo_file_id=f;await api(id?'/admin/doctors/'+id:'/admin/doctors',b);EDD=null;shell();okm(id?'تم حفظ بيانات الطبيب بنجاح.':'تمت إضافة الطبيب بنجاح، وهو غير منشور حتى تضغط «نشر».')}catch(e){await phUndo('d');fail(e)}};
 window.ed=async id=>{try{EDD=(await api('/admin/doctors')).find(x=>x.id==id);shell()}catch(e){fail(e)}};
 /* إشعار عرض: بث من الإدارة فقط لكل المستخدمين. العقد في docs/PUSH_BROADCAST_API.md */
+V.enmissing=async()=>{
+const EMP={providers:id=>'/admin/providers/'+id+'/settings',doctors:id=>'/admin/doctors/'+id,labs:id=>'/admin/labs/'+id,shops:id=>'/admin/shops/'+id+'/edit',products:id=>'/admin/products/'+id+'/en',exchange:id=>'/admin/exchange/'+id+'/en',categories:id=>'/admin/categories/'+id,regions:id=>'/admin/regions/'+id};
+const st=window.__enm=window.__enm||{type:'',status:'missing',q:'',off:0};
+const qs='?status='+st.status+(st.type?'&type='+st.type:'')+(st.q?'&q='+encodeURIComponent(st.q):'')+'&limit=50&offset='+st.off;
+const r=await api('/admin/en-missing'+qs),C=r.counts||{},L=r.labels||{};
+const sum=Object.values(C).reduce((a,x)=>({m:a.m+x.missing,d:a.d+x.done}),{m:0,d:0});
+const opts='<option value="">كل الأنواع</option>'+Object.keys(L).map(k=>`<option value="${k}"${st.type===k?' selected':''}>${esc(L[k])} (${(C[k]||{}).missing||0} ناقص)</option>`).join('');
+const stOpt=[['missing','الناقص فقط'],['done','المكتمل'],['all','الكل']].map(([k,t])=>`<option value="${k}"${st.status===k?' selected':''}>${t}</option>`).join('');
+const cards=(r.items||[]).map(it=>`<div class="card" data-enrow="${it.type}:${it.id}"><div class="row"><b>${esc(L[it.type]||it.type)} #${it.id}</b></div>`+it.fields.map(f=>`<div class="lb">${esc(f.label)}</div><div><small>${esc(f.ar)}</small></div><input dir="ltr" maxlength="600" data-k="${f.key}" value="${esc(f.en)}" placeholder="English">`).join('')+`<div class="row"><button type="button" onclick="enmSave('${it.type}',${it.id},this)">حفظ</button><small class="enm-m"></small></div></div>`).join('');
+v(`<h2 class="sec">ناقص إنجليزي</h2><div class="card"><b>ناقص: <span id="enm-miss">${sum.m}</span></b> · <b>مكتمل: <span id="enm-done">${sum.d}</span></b><small> (حقول عربية مكتوبة وإنجليزيها فارغ)</small><div class="row"><select id="enm-t" onchange="enmF()">${opts}</select><select id="enm-s" onchange="enmF()">${stOpt}</select><input id="enm-q" placeholder="بحث بالعربي" value="${esc(st.q)}" onkeydown="if(event.key==='Enter')enmF()"><button type="button" onclick="enmF()">بحث</button></div></div>`+(cards||empty(st.status==='missing'?'مفيش ناقص ✅':'لا توجد نتائج'))+`<div class="row"><small>${r.total} نتيجة</small>`+(st.off>0?`<button type="button" onclick="enmPg(-50)">السابق</button>`:'')+(st.off+50<r.total?`<button type="button" onclick="enmPg(50)">التالي</button>`:'')+'</div>');
+window.enmF=()=>{st.type=document.getElementById('enm-t').value;st.status=document.getElementById('enm-s').value;st.q=document.getElementById('enm-q').value.trim();st.off=0;shell()};
+window.enmPg=d=>{st.off=Math.max(0,st.off+d);shell()};
+window.enmSave=async(t,id,b)=>{const row=b.closest('[data-enrow]'),m=row.querySelector('.enm-m'),body={};row.querySelectorAll('input[data-k]').forEach(i=>{const x=i.value.trim();if(x!=='')body[i.dataset.k]=x});if(!Object.keys(body).length){m.textContent='اكتب الترجمة أولًا';return}try{b.disabled=true;await api(EMP[t](id),body);m.textContent='تم الحفظ ✓';row.dataset.saved='1'}catch(e){m.textContent=String(e&&e.message||e)}finally{b.disabled=false}};
+};
 V.broadcast=async()=>{
 const BC_DEST={none:'بدون وجهة (يفتح التطبيق)',screen:'شاشة داخل التطبيق',listing:'إعلان محدد في السوق'};
 let targets=[],aud=null,hist=[];
