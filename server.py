@@ -2977,26 +2977,39 @@ class H(BaseHTTPRequestHandler):
                 return respond("inquiry_responses", "inquiry_id", int(m[1]))
             if method == "POST" and path == "/api/medical/prescriptions":
                 self.need(u); d = self.body()
-                raw_ids = d.get("file_ids") if d.get("file_ids") is not None else [d.get("file_id")]  # file_id القديم ما زال مقبولًا
-                if not isinstance(raw_ids, list) or not raw_ids: raise E(400, "ارفع صورة الروشتة أولًا")
-                if len(raw_ids) > rx.MAX_IMAGES: raise E(400, "الحد الأقصى %d صور للروشتة" % rx.MAX_IMAGES)
-                fids = []
-                for x in raw_ids:
-                    try: x = int(x) if not isinstance(x, bool) else None
-                    except (TypeError, ValueError): x = None
-                    if x is None or x in fids: raise E(400, "صور الروشتة غير صالحة")
-                    fids.append(x)
-                for x in fids:
-                    if not c.execute("SELECT 1 FROM files WHERE id=? AND owner_id=?", (x, u["id"])).fetchone(): raise E(400, "ارفع صورة الروشتة أولًا")
-                    if c.execute("SELECT 1 FROM courier_documents WHERE file_id=?", (x,)).fetchone(): raise E(400, "هذه الصورة ليست روشتة")
-                    if c.execute("SELECT 1 FROM prescriptions WHERE file_id=? UNION SELECT 1 FROM rx_images WHERE file_id=?", (x, x)).fetchone(): raise E(409, "هذه الصورة مستخدمة في روشتة أخرى")
-                # المنطقة الحاكمة = اللي التطبيق بيبعتها مع الطلب (منطقة العميل الحالية)؛ ولو مش مبعوتة (ويب) نرجع لمنطقة الحساب.
-                _rid = d.get("region_id") if d.get("region_id") not in (None, "") else u["region_id"]
-                if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (_rid,)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
-                check_limit(c, "prescriptions", u["id"], "لديك روشتات مفتوحة كثيرة، احذف صورة روشتة منتهية أولًا")
-                kind = str(d.get("kind", "rx"));
-                if kind not in ("rx", "item"): raise E(400, "نوع الطلب غير صالح")
-                cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,created_at,kind) VALUES(?,?,?,?,?,?)", (u["id"], _rid, fids[0], str(d.get("note", ""))[:300], int(time.time()), kind)); rx.set_images(c, cur.lastrowid, fids); c.commit(); rx.auto_forward(c, cur.lastrowid); notif.prescription_pending(c, cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "pending"})
+                _ik, _src = idempotency.key_of(self, d)  # مفتاح اختياري: نفس المفتاح = نفس الرد بلا روشتة جديدة
+                if _ik and len(_ik) < idempotency.MIN_KEY: raise E(400, "Idempotency-Key لازم 8 حروف على الأقل")
+                _k, _saved = idempotency.begin(c, u, "/api/medical/prescriptions", _ik, idempotency.body_hash(d))
+                if _k == "replay": return self.send(_saved[0], _saved[1])
+                if _k == "busy": raise E(409, "الروشتة دي بتتسجل، استنى لحظة")
+                if _k == "mismatch": raise E(422, "نفس المفتاح اتستخدم قبل كده ببيانات مختلفة")
+                try:  # أي رفض بعد begin يحرر الحجز فورًا
+                    raw_ids = d.get("file_ids") if d.get("file_ids") is not None else [d.get("file_id")]  # file_id القديم ما زال مقبولًا
+                    if not isinstance(raw_ids, list) or not raw_ids: raise E(400, "ارفع صورة الروشتة أولًا")
+                    if len(raw_ids) > rx.MAX_IMAGES: raise E(400, "الحد الأقصى %d صور للروشتة" % rx.MAX_IMAGES)
+                    fids = []
+                    for x in raw_ids:
+                        try: x = int(x) if not isinstance(x, bool) else None
+                        except (TypeError, ValueError): x = None
+                        if x is None or x in fids: raise E(400, "صور الروشتة غير صالحة")
+                        fids.append(x)
+                    for x in fids:
+                        if not c.execute("SELECT 1 FROM files WHERE id=? AND owner_id=?", (x, u["id"])).fetchone(): raise E(400, "ارفع صورة الروشتة أولًا")
+                        if c.execute("SELECT 1 FROM courier_documents WHERE file_id=?", (x,)).fetchone(): raise E(400, "هذه الصورة ليست روشتة")
+                        if c.execute("SELECT 1 FROM prescriptions WHERE file_id=? UNION SELECT 1 FROM rx_images WHERE file_id=?", (x, x)).fetchone(): raise E(409, "هذه الصورة مستخدمة في روشتة أخرى")
+                    # المنطقة الحاكمة = اللي التطبيق بيبعتها مع الطلب (منطقة العميل الحالية)؛ ولو مش مبعوتة (ويب) نرجع لمنطقة الحساب.
+                    _rid = d.get("region_id") if d.get("region_id") not in (None, "") else u["region_id"]
+                    if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (_rid,)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
+                    check_limit(c, "prescriptions", u["id"], "لديك روشتات مفتوحة كثيرة، احذف صورة روشتة منتهية أولًا")
+                    kind = str(d.get("kind", "rx"));
+                    if kind not in ("rx", "item"): raise E(400, "نوع الطلب غير صالح")
+                    cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,created_at,kind) VALUES(?,?,?,?,?,?)", (u["id"], _rid, fids[0], str(d.get("note", ""))[:300], int(time.time()), kind)); rx.set_images(c, cur.lastrowid, fids); c.commit(); rx.auto_forward(c, cur.lastrowid); notif.prescription_pending(c, cur.lastrowid)
+                    _body = {"id": cur.lastrowid, "status": "pending"}
+                    idempotency.finish(c, u, "/api/medical/prescriptions", _ik, 201, _body)
+                    return self.send(201, _body)
+                except Exception:
+                    idempotency.release(c, u, "/api/medical/prescriptions", _ik)
+                    raise
             if method == "GET" and path == "/api/medical/prescriptions":
                 self.need(u); out=[]
                 for r in c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? ORDER BY id DESC", (u["id"],)).fetchall():

@@ -110,4 +110,25 @@ assert st12 == 400, (st12, r12)
 st13, r13 = call('POST', '/api/delivery/orders', {'pickup_text': 'شارع أ 1', 'dropoff_text': 'شارع ب 2', 'region_id': rid}, tok=cust, headers={'Idempotency-Key': 'tiny'})
 assert st13 == 400, (st13, r13)
 
+# ---- 9) روشتة: نفس المفتاح = روشتة واحدة، ونفس المفتاح بجسم مختلف = 422 ----
+def mkfile(owner_id, name, mime, data):
+    open(os.path.join(UP, name), 'wb').write(data)
+    c = server.db(); fid = c.execute("INSERT INTO files(owner_id,path,mime,size,created_at) VALUES(?,?,?,?,?)",
+                                     (owner_id, name, mime, len(data), int(time.time()))).lastrowid
+    c.commit(); c.close(); return fid
+
+
+f1 = mkfile(cust_uid, 'rx1.png', 'image/png', b'\x89PNG\r\n\x1a\n' + b'1' * 100)
+f2 = mkfile(cust_uid, 'rx2.png', 'image/png', b'\x89PNG\r\n\x1a\n' + b'2' * 100)
+RX = {'file_ids': [f1], 'region_id': rid, 'note': 'روشتة اختبار'}
+HR = {'Idempotency-Key': 'rx-key-0001'}
+st14, r14 = call('POST', '/api/medical/prescriptions', RX, tok=cust, headers=HR)
+assert st14 == 201 and r14['id'], (st14, r14)
+st15, r15 = call('POST', '/api/medical/prescriptions', RX, tok=cust, headers=HR)
+assert st15 == 201 and r15 == r14, ("الروشتة اتكررت", st15, r15, r14)
+assert count("SELECT COUNT(*) FROM prescriptions") == 1
+st16, r16 = call('POST', '/api/medical/prescriptions', {'file_ids': [f2], 'region_id': rid, 'note': 'تاني'}, tok=cust, headers=HR)
+assert st16 == 422, (st16, r16)
+assert count("SELECT COUNT(*) FROM prescriptions") == 1
+
 print("ALL IDEMPOTENCY TESTS PASSED")
