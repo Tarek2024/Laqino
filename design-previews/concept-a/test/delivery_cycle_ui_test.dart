@@ -832,11 +832,21 @@ void main() {
   testWidgets('اطلب مندوب من لوحة المحل: زر بمفتاح المحل ← طلب ← قبول مباشر ← استلام ← «تم التسليم»', (t) async {
     late int shopB2;
     late api.LaqinoApi shopB2Client;
+    // محل خاص بالتست ده (مش المحل المشترك) — مفيش طلبات من تستات قبله تظهر في اللوحة أو الذهبية
+    late int mySid;
+    late api.LaqinoApi myShop;
     await t.runAsync(() async {
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
       await _raw(url, 'POST', '/admin/shop-delivery', token: adm.token, body: {'enabled': true, 'commission': 0});
-      await _raw(url, 'POST', '/admin/shop-delivery/$shopSid/toggle', token: adm.token, body: {'enabled': true});
+      final st2 = DateTime.now().millisecondsSinceEpoch % 10000000;
+      myShop = api.LaqinoApi(base: url);
+      await myShop.register('0116$st2', 'محل لوحة المندوب', 'password1');
+      await myShop.login('0116$st2', 'password1');
+      mySid = (await myShop.shopApply(typeId: 1, nameAr: 'محل لوحة المندوب', address: 'شارع التحرير 7', phone: '01011113333', regionId: 3))['id'] as int;
+      await _raw(url, 'POST', '/admin/shops/$mySid/review', token: adm.token, body: {'status': 'approved'});
+      await myShop.ownerShopSetOpen(mySid, true);
+      await _raw(url, 'POST', '/admin/shop-delivery/$mySid/toggle', token: adm.token, body: {'enabled': true});
       // محل تاني مقفول للمقارنة
       final sb = api.LaqinoApi(base: url);
       shopB2Client = sb;
@@ -849,7 +859,7 @@ void main() {
       await cour.courierSetOnline(true);
     });
     // المحل المفتوح: الزر ظاهر والطلب بيتعمل من الواجهة
-    live.client = shop; live.active = true;
+    live.client = myShop; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 2600));
     await t.pumpWidget(wrapPage(const ShopDashboardScreen()));
     await settle(t);
@@ -869,7 +879,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 800));
     await settle(t);
     final reqs = (await t.runAsync(() async =>
-        await _raw(url!, 'GET', '/owner/shops/$shopSid/delivery-requests', token: shop.token))) as Map;
+        await _raw(url!, 'GET', '/owner/shops/$mySid/delivery-requests', token: myShop.token))) as Map;
     final row = (reqs['items'] as List).cast<Map>().firstWhere(
         (x) => '${x['dropoff_text'] ?? ''}'.contains('شارع الهرم 20'),
         orElse: () => {});
@@ -888,7 +898,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 800));
     await settle(t);
     final cx = (await t.runAsync(() async =>
-        await _raw(url!, 'GET', '/owner/shops/$shopSid/delivery-requests', token: shop.token))) as Map;
+        await _raw(url!, 'GET', '/owner/shops/$mySid/delivery-requests', token: myShop.token))) as Map;
     expect((cx['items'] as List).cast<Map>().firstWhere((x) => x['id'] == oid)['status'], 'cancelled',
         reason: 'الإلغاء أثناء البحث لازم يوصل للسيرفر');
     expect(find.byKey(Key('shop_pd_cancel_$oid'), skipOffstage: false), findsNothing);
@@ -896,7 +906,7 @@ void main() {
     await unpump(t);
     // طلب تاني (من الـAPI) يكمل بيه المسار
     final oid2 = await t.runAsync(() async {
-      final r = await shop.ownerShopDeliveryRequest(shopSid, dropoffText: 'شارع الهرم 21', requestKey: 'k2${DateTime.now().microsecondsSinceEpoch}');
+      final r = await myShop.ownerShopDeliveryRequest(mySid, dropoffText: 'شارع الهرم 21', requestKey: 'k2${DateTime.now().microsecondsSinceEpoch}');
       return (r['id'] as num).toInt();
     }) as int;
     // المندوب: قبول مباشر ثم الحالات (بلا أجرة ولا تفاوض)
@@ -907,7 +917,7 @@ void main() {
       await cour.courierAdvanceOrder(oid2, 'heading_customer');
     });
     // المحل: يرى المندوب والأوقات ويقفل الطلب «تم التسليم»
-    live.client = shop; live.active = true;
+    live.client = myShop; live.active = true;
     await t.pumpWidget(wrapPage(const ShopDashboardScreen()));
     await settle(t);
     await t.tap(find.text('توصيل', skipOffstage: false));
@@ -920,7 +930,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 800));
     await settle(t);
     final done = (await t.runAsync(() async =>
-        await _raw(url!, 'GET', '/owner/shops/$shopSid/delivery-requests', token: shop.token))) as Map;
+        await _raw(url!, 'GET', '/owner/shops/$mySid/delivery-requests', token: myShop.token))) as Map;
     expect((done['items'] as List).cast<Map>().firstWhere((x) => x['id'] == oid2, orElse: () => {})['status'],
         'completed', reason: '«تم التسليم» من لوحة المحل لازم يقفل الطلب');
     await unpump(t);

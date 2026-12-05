@@ -24,12 +24,14 @@ ok(){ printf 'PASS  %s\n' "$*"; }
 bad(){ printf 'FAIL  %s\n' "$*"; FAILED+=("$1"); }
 
 SRV=""
-start_server(){ # $1 = LAQINO_WA_VERIFY
-  local wa="$1"
+start_server(){ # $1 = LAQINO_WA_VERIFY  $2 = كلمة سر الأدمن (افتراضي ADMIN_PASS)
+  local wa="$1" ap="${2:-$ADMIN_PASS}"
   stop_server
+  # قاعدة بيانات جديدة لكل مجموعة: مفيش حالة بتتسرّب من ملف لملف
+  rm -f "$DB" "$DB"-wal "$DB"-shm
   ( cd "$REPO" && LAQINO_DB="$DB" LAQINO_UPLOADS="$UPLOADS" \
       PORT="$PORT" HOST=127.0.0.1 \
-      LAQINO_ADMIN_PHONE="$ADMIN_PHONE" LAQINO_ADMIN_PASSWORD="$ADMIN_PASS" \
+      LAQINO_ADMIN_PHONE="$ADMIN_PHONE" LAQINO_ADMIN_PASSWORD="$ap" \
       LAQINO_WA_VERIFY="$wa" exec python3 server.py ) >/tmp/laqino-test-server.log 2>&1 &
   SRV=$!
   for _ in $(seq 1 40); do
@@ -60,11 +62,11 @@ connected(){
 
   say "cart_cycle (سيرفر + تهيئة سلة)"
   if start_server 0 \
-     && API_URL="$API" "$FLUTTER" test test/seed_cart_env_test.dart \
+     && API_URL="$API" CART_SEED="$SEED" "$FLUTTER" test test/seed_cart_env_test.dart \
      && API_URL="$API" CART_SEED="$SEED" "$FLUTTER" test test/cart_cycle_ui_test.dart; then ok cart_cycle; else bad cart_cycle; fi
 
-  say "circle (نفس قاعدة بيانات السيرفر)"
-  if start_server 0 && API_URL="$API" CIRCLE_DB="$DB" "$FLUTTER" test test/circle_ui_test.dart; then ok circle; else bad circle; fi
+  say "circle (نفس قاعدة بيانات السيرفر، كلمة سر الأدمن اللي بيستخدمها circle_seed.py)"
+  if start_server 0 AdminPass123 && API_URL="$API" CIRCLE_DB="$DB" "$FLUTTER" test test/circle_ui_test.dart; then ok circle; else bad circle; fi
 
   say "auth_verify (سيرفر WA_VERIFY=1)"
   if start_server 1 && API_URL="$API" ADMIN_PHONE="$ADMIN_PHONE" ADMIN_PASS="$ADMIN_PASS" \
