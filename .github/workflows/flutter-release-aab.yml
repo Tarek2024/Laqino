@@ -156,10 +156,35 @@ jobs:
           print("PASS: AAB signing certificate SHA-256 matches the Play upload key (%s)" % expected)
           PY
 
-      - name: Upload the release AAB
+      - name: Build release APK for the app flavor (same signing, same Firebase)
+        working-directory: design-previews/concept-a
+        run: |
+          flutter build apk --flavor app --release
+
+      - name: Verify APK identity (package + versionCode)
+        working-directory: design-previews/concept-a
+        run: |
+          set -eu
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -s "$APK" ]; then
+            echo "::error::APK not found at $APK"
+            find build/app/outputs -name '*.apk' || true
+            exit 1
+          fi
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | head -1
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.tarekmarket.app'" || {
+            echo "::error::APK package is not com.tarekmarket.app"; exit 1; }
+          printf '%s\n' "$BADGING" | grep -F "versionCode='200'" || {
+            echo "::error::APK versionCode is not 200"; exit 1; }
+          echo "PASS: APK identity is com.tarekmarket.app / versionCode 200"
+
+      - name: Upload the release AAB and APK
         uses: actions/upload-artifact@v4
         with:
-          name: laqino-flutter-release-aab
-          path: design-previews/concept-a/build/app/outputs/bundle/appRelease/app-release.aab
+          name: laqino-flutter-release
+          path: |
+            design-previews/concept-a/build/app/outputs/bundle/appRelease/app-release.aab
+            design-previews/concept-a/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
