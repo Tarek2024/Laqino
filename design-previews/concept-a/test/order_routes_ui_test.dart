@@ -1,6 +1,6 @@
-// المسارات التلاتة منفصلة: محل بس، صيدلية بس، ومختلط — كل واحد بيروح
-// للـendpoint الصح بالـpayload الصح، ومفيش سطر صيدلية بيتحاول يتبعت على
-// endpoint المحل ولا العكس.
+// السلة الموحّدة: محل وصيدلية بيروحوا نفس السلة على السيرفر (addToCart /
+// cartPharmacyItem) وبعدها checkout واحد — طلب واحد بمحطتين. مفيش سطر بيتسيب
+// في السلة المحلية ومفيش مسار صيدلية مباشر غير كـfallback لما السلة تكون مقفولة.
 //   flutter test test/order_routes_ui_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +33,14 @@ class FakeRoutesApi extends api.LaqinoApi {
   Future<void> addToCart(int shopId, int itemId,
       {int qty = 1, List<int> optionIds = const [], int? regionId}) async {
     calls.add('addToCart:$shopId:$itemId:$qty');
+  }
+
+  @override
+  Future<Map> cartPharmacyItem(int providerId, int offerId,
+      {required int qty, int? regionId}) async {
+    calls.add('cartPharmacyItem:$providerId:$offerId:$qty');
+    pharmacyItems.add({'offer_id': offerId, 'qty': qty});
+    return {'ok': true};
   }
 
   @override
@@ -148,7 +156,7 @@ void main() {
     expect(CartModel.shared.count, 0);
   });
 
-  testWidgets('صيدلية بس: الطلب بيروح على /medical/pharmacies/<id>/order بس',
+  testWidgets('صيدلية بس: بتتحط في السلة الموحّدة وبعدها checkout واحد',
       (t) async {
     await fonts(t);
     final fake = FakeRoutesApi();
@@ -162,15 +170,16 @@ void main() {
     await t.tap(find.text('اطلب توصيل'));
     await settle(t);
 
-    expect(fake.calls.where((c) => c.startsWith('orderFromPharmacy:5')).length,
-        1);
-    expect(fake.calls.where((c) => c.startsWith('checkout')), isEmpty);
-    expect(fake.calls.where((c) => c.startsWith('addToCart')), isEmpty);
-    expect(fake.calls.where((c) => c.startsWith('orderFromShop')), isEmpty);
-    expect(fake.pharmacyItems.single['offer_id'], 101);
+    expect(fake.calls, contains('cartPharmacyItem:5:101:1'),
+        reason: 'منتج الصيدلية بيتحط في السلة الموحّدة على السيرفر');
+    expect(fake.calls.where((c) => c.startsWith('checkout')).length, 1,
+        reason: 'طلب واحد');
+    expect(fake.calls.where((c) => c.startsWith('orderFromPharmacy')), isEmpty,
+        reason: 'المسار المباشر بقى fallback بس');
+    expect(CartModel.shared.count, 0, reason: 'مفيش سطور بتفضل في السلة');
   });
 
-  testWidgets('مختلط: المحل على checkout والصيدلية ما بتتبعتش على مسار المحل',
+  testWidgets('مختلط: محل + صيدلية = سلة واحدة وcheckout واحد وطلب بمحطتين',
       (t) async {
     await fonts(t);
     final fake = FakeRoutesApi();
@@ -186,16 +195,21 @@ void main() {
     await t.tap(find.text('اطلب توصيل'));
     await settle(t);
 
-    // مسار المحل اتنادى بسطر المحل وحده.
-    expect(fake.calls.where((c) => c.startsWith('addToCart')).toList(),
-        ['addToCart:9:7:1']);
-    expect(fake.calls.where((c) => c.startsWith('checkout')).length, 1);
-    // ولا سطر صيدلية اتحاول يتبعت على مسار المحل، ولا العكس.
+    // السلة على السيرفر اتبنت بسطر المحل ومحطة الصيدلية، وبعدها checkout واحد.
+    expect(fake.calls, contains('addToCart:9:7:1'));
+    expect(fake.calls, contains('cartPharmacyItem:5:101:1'));
+    expect(fake.calls.where((c) => c.startsWith('checkout')).length, 1,
+        reason: 'طلب واحد بس');
     expect(fake.calls.where((c) => c.startsWith('orderFromPharmacy')), isEmpty);
-    expect(fake.pharmacyItems, isEmpty);
-    expect(fake.shopItems, isEmpty);
-    // وسطر الصيدلية لسه في السلة (مستني عقد الـendpoint الجديد).
-    expect(CartModel.shared.pharmacyLines.length, 1);
-    expect(CartModel.shared.pharmacyLines.single.offerId, 101);
+    expect(fake.calls.where((c) => c.startsWith('orderFromShop')), isEmpty);
+    final ci = fake.calls.indexWhere((c) => c.startsWith('checkout'));
+    expect(fake.calls.indexOf('addToCart:9:7:1'), lessThan(ci),
+        reason: 'سطر المحل بيتحط قبل الـcheckout');
+    expect(fake.calls.indexOf('cartPharmacyItem:5:101:1'), lessThan(ci),
+        reason: 'سطر الصيدلية بيتحط قبل الـcheckout');
+    // ومفيش حاجة بتفضل في السلة
+    expect(CartModel.shared.count, 0);
+    expect(CartModel.shared.pharmacyLines, isEmpty,
+        reason: 'سطور الصيدلية ما بتفضلش ورا');
   });
 }

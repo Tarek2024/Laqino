@@ -40,6 +40,20 @@ class _FakeApi extends api.LaqinoApi {
   Future<api.Cart> cart() async => throw api.ApiError(404, 'no cart');
 
   @override
+  Future<void> clearCart() async {}
+
+  @override
+  Future<void> addToCart(int shopId, int itemId,
+      {int qty = 1, List<int> optionIds = const [], int? regionId}) async {}
+
+  /// السلة الموحّدة مقفولة على السيرفر (404) => التطبيق بيرجع لمسار الصيدلية
+  /// المباشر بمفتاح لكل صيدلية. ده اللي التستات دي بتحميه.
+  @override
+  Future<Map> cartPharmacyItem(int providerId, int offerId,
+          {required int qty, int? regionId}) async =>
+      throw api.ApiError(404, 'السلة مقفولة');
+
+  @override
   Future<Map> orderFromPharmacy(int providerId,
       {required List<Map<String, dynamic>> items,
       required String dropoffText,

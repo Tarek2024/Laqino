@@ -135,9 +135,10 @@ class _LiveCartPageState extends State<LiveCartPage> {
     return _requestKey!;
   }
 
-  /// سلة فيها صيدلية بس: بتتبعت على مسار الصيدلية الحالي (طلب لكل صيدلية،
-  /// سطر لكل منتج). السلة المختلطة (محل + صيدلية) مستنية عقد الـendpoint
-  /// الموحد، فسطور الصيدلية بتفضل في السلة ومش بتتبعت على مسار المحل.
+  /// احتياطي لما السلة الموحّدة تكون مقفولة على السيرفر (404): سلة فيها
+  /// صيدلية بس بتتبعت على مسار الصيدلية المباشر (طلب لكل صيدلية، سطر لكل
+  /// منتج). الحالة العادية (محل + صيدلية أو صيدلية بس) بقت بتمر على
+  /// POST /cart/pharmacy-items + /cart/checkout فوق، فمفيش سطور بتفضل ورا.
   Future<void> _sendPharmacyOnly(CartModel cart, List<CartLine> lines) async {
     final byProvider = <int, List<CartLine>>{};
     for (final l in lines) {
@@ -198,11 +199,6 @@ class _LiveCartPageState extends State<LiveCartPage> {
     }
     setState(() => _busy = true);
     try {
-      // صيدلية بس (من غير أي سطر محل): مسار الصيدلية الحالي.
-      if (cart.shopLines.isEmpty && cart.pharmacyLines.isNotEmpty) {
-        await _sendPharmacyOnly(cart, cart.pharmacyLines);
-        return;
-      }
       for (final l in cart.shopLines) {
         if (l.shopId == 0 || l.itemId == 0) {
           throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.name]));
@@ -229,6 +225,14 @@ class _LiveCartPageState extends State<LiveCartPage> {
               optionIds: l.optionIds,
               regionId: live.activeRegionId);
         }
+        // منتجات الصيدلية بتتحط في نفس السلة الموحّدة (محطة صيدلية لكل صيدلية)،
+        // فالطلب بيطلع واحد بمحطتين: محل + صيدلية. قبل كده كانت سطور الصيدلية
+        // بتفضل في السلة المحلية لوحدها فما كانتش بتتبعت خالص.
+        final phIds = <int>{for (final l in cart.pharmacyLines) l.providerId};
+        for (final l in cart.pharmacyLines) {
+          await live.client.cartPharmacyItem(l.providerId, l.offerId,
+              qty: l.qty, regionId: live.activeRegionId);
+        }
         for (final rx in rxKeep) {
           final rid = (rx['prescription_id'] as num?)?.toInt();
           final pid = (rx['provider_id'] as num?)?.toInt();
@@ -243,6 +247,10 @@ class _LiveCartPageState extends State<LiveCartPage> {
         _requestKey = null;
         _requestKeyFp = null;
         cart.clearShopLines();
+        for (final pid in phIds) {
+          cart.clearPharmacy(pid);
+          cart.clearPharmacyRequestKey(pid);
+        }
         if (!mounted) return;
         Navigator.of(context).pushReplacement(MaterialPageRoute(
             builder: (_) => LiveTrackingPage(orderId: r['id'] as int)));
@@ -258,8 +266,14 @@ class _LiveCartPageState extends State<LiveCartPage> {
           }
           rethrow;
         }
-        // 404 = مفتاح السلة مطفي على السيرفر: محل واحد يرجع لمسار main نفسه.
-        if (e.status != 404 || shopIds.length != 1) rethrow;
+        // 404 = مفتاح السلة مطفي على السيرفر: محل واحد يرجع لمسار main نفسه،
+        // وسلة صيدلية بس ترجع لمسار الصيدلية المباشر بمفتاح لكل صيدلية.
+        if (e.status != 404) rethrow;
+        if (shopIds.isEmpty && cart.pharmacyLines.isNotEmpty) {
+          await _sendPharmacyOnly(cart, cart.pharmacyLines);
+          return;
+        }
+        if (shopIds.length != 1) rethrow;
       }
       final r = await live.client.orderFromShop(
         shopIds.first,

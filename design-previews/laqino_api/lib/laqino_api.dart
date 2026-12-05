@@ -815,6 +815,16 @@ class LaqinoApi {
         // مع الطلب، والسيرفر بيرجع 403 OUT_OF_REGION لو المحل برّاها.
         if (regionId != null) 'region_id': regionId,
       });
+  /// منتج صيدلية في نفس السلة الموحّدة على السيرفر: بيتحوّل لمحطة صيدلية جوه
+  /// الطلب الواحد. qty = 0 بيشيل السطر.
+  Future<Map> cartPharmacyItem(int providerId, int offerId,
+          {required int qty, int? regionId}) =>
+      _call('POST', '/cart/pharmacy-items', {
+        'provider_id': providerId,
+        'offer_id': offerId,
+        'qty': qty,
+        if (regionId != null) 'region_id': regionId,
+      }).then((r) => r as Map);
   Future<void> clearCart() => _call('POST', '/cart/clear', {});
   // طلب من محل واحد على مسار main نفسه (shop_delivery.py): POST /shops/<id>/order
   // items = [{'item_id': id, 'qty': n, 'option_ids': [...]}] — بيرجع {id, status, delivery_code, items_total}
