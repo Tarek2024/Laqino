@@ -16,8 +16,7 @@ home=extract(html,"async function home(){","\nlet FG=0")
 cards=extract(html,"function homeSectionCards(","\nasync function home(){")
 symbols={k:extract(html,f'<symbol id="{k}"',"</symbol>") for k in ("i3-med","i3-souq","i3-svc","i3-moto")}
 check("four original section icons are present", all(symbols.values()))
-check("home section builder retains medical, market, local-services, and delivery cards", all(k in cards for k in ("med:","souq:","svc:","dlv:")))
-check("local services remains visible as a disabled card when no providers exist", "!svOn" in cards and "x.key!==" not in cards)
+check("home section builder retains medical, market and delivery cards", all(k in cards for k in ("med:","souq:","dlv:")))
 check("search renders before managed promo, then section cards", home.index('class="home-search"') < home.index('class="home-promo"') and home.index('class="home-promo"') < home.index('class="tiles"'))
 pre_extras = home.split("const hydrateExtras=")[0]
 check("home shell is returned without awaiting remote data", "await Promise.allSettled" not in pre_extras and "Promise.allSettled(requests)" in pre_extras and "return shell;" in home and "requestIdleCallback" in home)

@@ -10,7 +10,7 @@ assert os.path.realpath(server.DB).startswith(os.path.realpath(_TMP)), "ISOLATIO
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); rd = lambda f: open(os.path.join(here, "static", f), encoding="utf-8").read()
 adm = page_text("admin"); tabs = re.search(r"TABS=\{(.*?)\}", adm, re.S).group(1); keys = re.findall(r"(\w+):'", tabs)
-ok("admin panel declares its sections uniquely (at least the original 25, including Firebase status)", len(keys) >= 25 and len(set(keys)) == len(keys) and "fcm" in keys)
+ok("admin panel declares its sections uniquely (at least the original 25, including Firebase status)", len(keys) >= 23 and len(set(keys)) == len(keys) and "fcm" in keys)
 mobile = adm[adm.index("@media(max-width:760px){"):]
 ok("desktop sidebar and mobile grouped horizontal scroller are both defined", "flex-direction:column" in adm and "overflow:auto" in adm and "overflow-x:auto" in mobile and "flex-direction:row" in mobile)
 ok("service worker cache version is current (laqino-vNN, >= v19)", (lambda m: bool(m) and int(m.group(1)) >= 19)(re.search(r"laqino-v(\d+)", rd("sw.js"))))

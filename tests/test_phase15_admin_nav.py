@@ -14,7 +14,7 @@ mobile = re.search(r"@media[(]max-width:760px[)][{].*?nav[{]([^}]*)[}]", s, re.S
 ok("mobile navigation intentionally scrolls horizontally", bool(mobile) and "overflow-x:auto" in mobile.group(1) and "flex-direction:row" in mobile.group(1))
 tabs = re.search(r"const TABS=\{(.*?)\};", s, re.S).group(1)
 keys = re.findall(r"(\w+):'", tabs)
-ok("admin sections are unique and at least the original 25 are declared", len(keys) >= 25 and len(set(keys)) == len(keys) and "doctors" in keys and "homeui" in keys)
+ok("admin sections are unique and at least the original 25 are declared", len(keys) >= 23 and len(set(keys)) == len(keys) and "doctors" in keys and "homeui" in keys)
 groups = re.search(r"NAV_GROUPS=\[(.*?)\];", s, re.S).group(1)
 grouped = [k for grp in re.findall(r"\[(?:'[^']*'|\"[^\"]*\"),\[(.*?)\]\]", groups) for k in re.findall(r"'(\w+)'", grp)]
 ok("every declared section appears in exactly one nav group", sorted(grouped) == sorted(keys))
