@@ -239,12 +239,20 @@ def resolve_region(c, lat, lng):
     return None, None, 'unspecified'
 
 def region_path(c, rid):
+    """مسار المنطقة من الجذر (بلا الدولة) — أسماء عربية (الشكل القديم)."""
+    return [x["name_ar"] for x in region_path_objects(c, rid)]
+
+
+def region_path_objects(c, rid):
+    """نفس المسار ككائنات {id,name_ar,name_en,name} — إضافة فقط؛ name = الإنجليزي إن وُجد وإلا العربي."""
     out, seen = [], set()
     while rid and rid not in seen:
-        seen.add(rid); r = c.execute("SELECT parent_id,name_ar,level FROM regions WHERE id=?", (rid,)).fetchone()
+        seen.add(rid); r = c.execute("SELECT id,parent_id,name_ar,COALESCE(NULLIF(name_en,''),name_ar) name_en,level FROM regions WHERE id=?", (rid,)).fetchone()
         if not r: break
-        if r["level"] != "country": out.append(r["name_ar"])
+        if r["level"] != "country": out.append({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "name": r["name_en"]})
         rid = r["parent_id"]
+    out.reverse()
+    return out
     return list(reversed(out))
 # مناطق مركز الرياض الثابتة (المرحلة 25): (slug, الاسم، الأجرة الافتراضية، الحد الأدنى، الحد الأقصى). الإدارة تعدّل الأسعار والحدود من لوحة التحكم.
 RIYAD_ZONES = (("fargh-kobra-koum", "فرج الكبرى / الكوم", 15, 10, 20), ("mothalath-bariya", "المثلث / البرية (عزبة البط)", 25, 20, 30),
@@ -1273,12 +1281,13 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/me/region":
                 self.need(u); rid = self.body().get("region_id")
-                if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
+                if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone():
+                    return self.send(400, {"error": "المنطقة غير مفعّلة", "code": "REGION_INACTIVE"})  # كود ثابت للتطبيق
                 c.execute("UPDATE users SET region_id=? WHERE id=?", (rid, u["id"])); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/location/resolve":  # بلا تسجيل دخول (التطبيق يطلب الموقع عند الفتح)؛ لا يُخزَّن شيء ولا يُسجَّل في audit_log
                 d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"), required=True)
                 r, dist, state = resolve_region(c, la, ln)
-                return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"])} if r else None), "distance_km": dist, "state": state})
+                return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"]), "path_objects": region_path_objects(c, r["id"]), "path_en": [x["name_en"] for x in region_path_objects(c, r["id"])]} if r else None), "distance_km": dist, "state": state})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/coords", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))  # null/null = مسح الإحداثيات
                 if not c.execute("SELECT 1 FROM regions WHERE id=?", (rid,)).fetchone(): raise E(404, "غير موجود")
@@ -1763,8 +1772,8 @@ class H(BaseHTTPRequestHandler):
                 # تحذير مش مانع (قرار المالك): الطلب يمشي بمنطقة العميل المختارة، والفرق مع GPS يرجع في الرد والتطبيق يعرضه/يحلّه.
                 region_warning = None
                 if gps_region and selected_region_valid and int(rid) != int(gps_region["id"]) and not confirmed_mismatch:
-                    selected_name = c.execute("SELECT name_ar FROM regions WHERE id=?", (rid,)).fetchone()[0]
-                    region_warning = {"code": "REGION_MISMATCH", "selected_region_id": int(rid), "selected_region_name": selected_name, "gps_region_id": int(gps_region["id"]), "gps_region_name": gps_region["name_ar"]}
+                    selected_name = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (rid,)).fetchone()[0]
+                    region_warning = {"code": "REGION_MISMATCH", "selected_region_id": int(rid), "selected_region_name": selected_name, "gps_region_id": int(gps_region["id"]), "gps_region_name": (c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (gps_region["id"],)).fetchone() or [gps_region["name_ar"]])[0]}
                 # عند التأكيد نلتزم بالمنطقة التي اختارها العميل. إذا لم يختر منطقة صالحة، يمكن استخدام GPS كاقتراح تلقائي.
                 if not selected_region_valid and gps_region:
                     rid = gps_region["id"]

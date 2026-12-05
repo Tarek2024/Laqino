@@ -71,10 +71,11 @@ def handle(h, c, u, method, path, q):
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
     def ooreg(target, active):  # عقد OUT_OF_REGION الموحد (نفس شكل عقد السلة/المحلات)
-        tn = c.execute("SELECT name_ar FROM regions WHERE id=?", (target,)).fetchone()
-        an = c.execute("SELECT name_ar FROM regions WHERE id=?", (active,)).fetchone()
+        tn = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (target,)).fetchone()
+        an = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (active,)).fetchone()
         t_name, a_name = (tn[0] if tn else None), (an[0] if an else None)
-        return (h.send(403, {"code": "OUT_OF_REGION", "error": "الصيدلية دي في منطقة %s، وانت شغال على %s. حوّل منطقتك الأول" % (t_name or "—", a_name or "—"), "shop_region_id": int(target), "shop_region_name": t_name, "active_region_id": int(active)}), True)[1]
+        t_en, a_en = (tn[1] if tn else None), (an[1] if an else None)
+        return (h.send(403, {"code": "OUT_OF_REGION", "error": "الصيدلية دي في منطقة %s، وانت شغال على %s. حوّل منطقتك الأول" % (t_name or "—", a_name or "—"), "shop_region_id": int(target), "shop_region_name": t_name, "region_name_en": t_en, "active_region_id": int(active), "active_region_name": a_name, "active_region_name_en": a_en}), True)[1]
     if not u: return err(401, "سجّل الدخول أولًا")
     audit = lambda act, tgt, det=None: _H["audit"](c, u["id"], act, tgt, det)
     now = int(time.time())
