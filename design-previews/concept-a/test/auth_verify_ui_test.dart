@@ -89,7 +89,9 @@ void main() {
     await t.tap(find.byKey(const Key('open')));
     await t.pump();
     await wait(t, 1500);
-    final code = (t.widget(find.byKey(const Key('verify-code'))) as Text).data!;
+    // الشاشة بتستخدم Text بتاع concept_a/ui.dart مش بتاع material، فالcast
+    // المباشر بيرمي TypeError — بنقرا .data ديناميكيًا.
+    final code = (t.widget(find.byKey(const Key('verify-code'))) as dynamic).data as String;
     expect(code, matches(r'^\d{6}$'));
     expect(find.textContaining('01017011170'), findsOneWidget); // wa_number from server
     expect(await t.runAsync(() => anon.verifyStatus(phone, 'register')), false);
@@ -115,7 +117,7 @@ void main() {
     await t.tap(find.byKey(const Key('reset-wa')));
     await t.pump();
     await wait(t, 1500);
-    final c2 = (t.widget(find.byKey(const Key('verify-code'))) as Text).data!;
+    final c2 = (t.widget(find.byKey(const Key('verify-code'))) as dynamic).data as String;
     await t.runAsync(() => admin.raw('POST', '/admin/verifications/confirm',
         {'phone': phone, 'code': c2, 'purpose': 'reset'}));
     await poll(t);

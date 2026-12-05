@@ -117,6 +117,9 @@ void main() {
     // المحلات الحقيقية زي ما التطبيق بيحمّلها بعد الدخول
     live.client = cust;
     live.active = true;
+    // المنطقة زي ما التطبيق بيحلها بعد الدخول (من /me) — من غيرها loadShops
+    // بيرجع قايمة فاضية والشاشة ما بتلاقيش المحلات.
+    await live.resolveRegion(3);
     await live.loadShops();
     shopAObj = restaurants.firstWhere((r) => r.id == shopAId);
     shopBObj = restaurants.firstWhere((r) => r.id == shopBId);

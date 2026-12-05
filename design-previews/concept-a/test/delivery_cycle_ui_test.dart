@@ -770,8 +770,8 @@ void main() {
           return 201;
         } catch (e) {
           // _raw يرمي StateError برسالة فيها كود الحالة: "POST <path> -> 403: ..."
-          final m = RegExp(r'-> (\d{3})').firstMatch(e.toString());
-          return m == null ? 0 : int.parse(m.group(1)!);
+          final m = RegExp(r'-> (\d{3})|ApiError\((\d{3})').firstMatch(e.toString());
+          return m == null ? 0 : int.parse(m.group(1) ?? m.group(2)!);
         }
       }
       expect(await code(pharmacy, '/provider/delivery-request'), 201, reason: 'صيدلية مفتوحة: الطلب يُنشأ');
@@ -916,7 +916,8 @@ void main() {
             dropoffText: 'عنوان تجربة', requestKey: 'k${DateTime.now().microsecondsSinceEpoch}');
         code = 201;
       } catch (e) {
-        final m = RegExp(r'-> (\d{3})|ApiError\((\d{3})\)').firstMatch(e.toString());
+        // ApiError(403/forbidden) — الكود قبل الشرطة، مش قبل قوس قافل.
+        final m = RegExp(r'-> (\d{3})|ApiError\((\d{3})').firstMatch(e.toString());
         code = m == null ? 0 : int.parse(m.group(1) ?? m.group(2)!);
         if (code == 0) print('CLOSED-SHOP ERR: $e');
       }
