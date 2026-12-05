@@ -42,7 +42,7 @@ def page(steps):
     if o.returncode != 0: print(o.stdout[-800:], o.stderr[-800:], flush=True)
     return json.loads(o.stdout)
 fill = ("document.getElementById('vt').value='motorcycle';document.getElementById('pk').value='شارع الاستلام';"
-        "document.getElementById('dr').value='عنوان التسليم';crypto={randomUUID:()=>'rk-wr-web'};")
+        "document.getElementById('dr').value='عنوان التسليم';crypto={randomUUID:()=>'rk-wr-web-'+Math.random()};")
 withgps = page([{"js": "go(2)", "wait": 700},
                 {"js": fill + "window.LaqLoc={pinFields:()=>({dropoff_lat:30.9,dropoff_lng:31.9})};", "wait": 200},
                 {"js": "order()", "wait": 2500, "snap": "v"}])
