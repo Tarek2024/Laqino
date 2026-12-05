@@ -118,10 +118,8 @@ with sync_playwright() as playwright:
         completedHas3D: !!completed?.querySelector('.sc3d[data-st="completed"]'),
         completedCanRate: !!completed?.querySelector('button[onclick^="rt("]'),
         cancelledInPrevious: (previous?.textContent || '').includes('ملغي'),
-        servicesFolded: byTitle('طلبات الخدمات')?.open === false,
         pharmacyProductsFolded: byTitle('طلبات منتجات الصيدليات')?.open === false,
         adsFolded: byTitle('إعلاناتي وإدارة السوق')?.open === false,
-        serviceIcon: !!byTitle('طلبات الخدمات')?.querySelector('summary .account-fold-icon.services svg'),
         pharmacyIcon: !!byTitle('طلبات منتجات الصيدليات')?.querySelector('summary .account-fold-icon.pharmacy svg'),
         archiveIcon: !!previous?.querySelector('summary .account-fold-icon.archive svg'),
         adsIcon: !!byTitle('إعلاناتي وإدارة السوق')?.querySelector('summary .account-fold-icon.market svg'),
@@ -169,9 +167,8 @@ with sync_playwright() as playwright:
     check("newly completed archived orders remain rateable",
           transition is not None and transition["completedRateable"] == 2)
 
-    check("service, pharmacy-product and marketplace sections are folded",
-          state["servicesFolded"] and state["pharmacyProductsFolded"] and state["adsFolded"])
-    check("service requests section renders its SVG icon", state["serviceIcon"])
+    check("pharmacy-product and marketplace sections are folded; local services fold is gone",
+          not page.evaluate("!!document.querySelector('#mine-fold-services')") and state["pharmacyProductsFolded"] and state["adsFolded"])
     check("pharmacy product orders section renders its SVG icon", state["pharmacyIcon"])
     check("previous orders section renders its SVG icon", state["archiveIcon"])
     check("market management section renders its SVG icon", state["adsIcon"])
@@ -187,7 +184,7 @@ with sync_playwright() as playwright:
 
     # Exercise the actual account accordion state across a full account re-render.
     # This catches regressions that source-only checks cannot see.
-    for title in ("طلبات الخدمات", "طلبات منتجات الصيدليات", "إعلاناتي وإدارة السوق"):
+    for title in ("طلبات منتجات الصيدليات", "إعلاناتي وإدارة السوق"):
         fold = page.locator("#v details.account-fold").filter(has=page.locator("summary").filter(has_text=title))
         if fold.count():
             if not fold.evaluate("(el) => el.open"):
@@ -196,7 +193,7 @@ with sync_playwright() as playwright:
 
     page.evaluate("go(3)")
     page.wait_for_function("""() => {
-      const titles = ["طلبات الخدمات", "طلبات منتجات الصيدليات", "إعلاناتي وإدارة السوق", "الطلبات السابقة"];
+      const titles = ["طلبات منتجات الصيدليات", "إعلاناتي وإدارة السوق", "الطلبات السابقة"];
       const all = [...document.querySelectorAll("#v details.account-fold")];
       return titles.every(title => all.some(el =>
         (el.querySelector(":scope > summary")?.textContent || "").includes(title) && el.open));
@@ -229,8 +226,8 @@ with sync_playwright() as playwright:
           page.locator("#mine-fold-archive").evaluate("(el) => el.open"))
     check("automatic delivery refresh keeps the same accordion DOM nodes",
           page.evaluate("window.__accountFoldNodes.every(el => el.isConnected && document.getElementById(el.id) === el) && window.__archiveSummaryNode === document.querySelector('#mine-fold-archive > summary')"))
-    check("service, pharmacy and market sections remain open after the 8-second refresh",
-          page.evaluate("['#mine-fold-services','#mine-fold-pharmacy','#mine-fold-market'].every(id => document.querySelector(id)?.open === true)"))
+    check("pharmacy and market sections remain open after the 8-second refresh",
+          page.evaluate("['#mine-fold-pharmacy','#mine-fold-market'].every(id => document.querySelector(id)?.open === true)"))
     check("delivery status refreshes while an accordion summary keeps keyboard focus",
           page.evaluate("document.querySelectorAll('#mine-active-orders > .card.od').length === 0 && document.querySelectorAll('#mine-archive-orders > .card.od').length === 4"))
     check("keyboard focus remains on the same archive summary after delivery data changes",
