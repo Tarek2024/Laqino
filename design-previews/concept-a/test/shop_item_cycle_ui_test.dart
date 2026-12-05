@@ -29,7 +29,11 @@ Future<dynamic> raw(String url, String m, String p, {String? token, Map? body}) 
 void main() {
   final url = Platform.environment['API_URL'];
   testWidgets('محل جديد من غير أقسام: إضافة صنف من الزر العلوي، ظهوره، تعديله، وإخفاؤه بزر التوفر', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
     await fl.load();

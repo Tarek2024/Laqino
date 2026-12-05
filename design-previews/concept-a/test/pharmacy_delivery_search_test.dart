@@ -10,7 +10,11 @@ import 'package:concept_a/screens/pharmacy_dashboard.dart';
 void main() {
   final url = Platform.environment['API_URL'];
   testWidgets('لوحة الصيدلية: البحث برقم عميل في طلبات المندوب', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
     await fl.load();
