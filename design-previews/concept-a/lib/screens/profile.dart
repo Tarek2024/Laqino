@@ -1,5 +1,6 @@
 import '../ui.dart';
 import '../i18n.dart';
+import 'about_page.dart';
 import 'my_delivery_orders.dart';
 import 'my_listings_live.dart';
 import 'favorites.dart';
@@ -603,7 +604,16 @@ class _ProfileTabState extends State<ProfileTab> {
                   ),
                 ),
                 _divider(),
-                _setting(Icons.info_outlined, 'عن التطبيق', 'لاقينو • الإصدار 1.0.0'),
+                // «عن التطبيق»: الصفحة الكاملة (الوصف + الدعم + الروابط
+                // القانونية + رقم الإصدار الحقيقي). العنوان الفرعي المختصر
+                // بدل الرقم الثابت القديم؛ الرقم الحقيقي في الصفحة نفسها.
+                _setting(
+                  Icons.info_outlined,
+                  'عن التطبيق',
+                  'معلومات التطبيق والتواصل معنا',
+                  onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const AboutPage())),
+                ),
                 _divider(),
                 // تقرير مشكلة: آخر الأخطاء اللي اتسجلت على الجهاز.
                 _setting(
