@@ -31,7 +31,10 @@ Future<XFile?> Function() pickIdentityImage =
 class PharmacyDashboardScreen extends StatefulWidget {
   /// التاب اللي اللوحة بتتفتح عليه (3 = توصيلات، 4 = سوق الصيدليات).
   final int initialTab;
-  const PharmacyDashboardScreen({super.key, this.initialTab = 0});
+  /// دليفري معيّن نفتح عليه لوحة الدليفري (إشعار delivery_order).
+  final int? focusDeliveryId;
+  const PharmacyDashboardScreen(
+      {super.key, this.initialTab = 0, this.focusDeliveryId});
 
   @override
   State<PharmacyDashboardScreen> createState() =>
@@ -1657,7 +1660,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           padding: EdgeInsets.only(bottom: 12),
           child: OutlinedButton.icon(
             key: Key('open_delivery_dash'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeliveryDashboardPage(base: '/provider'))),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => DeliveryDashboardPage(
+                    base: '/provider',
+                    focusOrderId: widget.focusDeliveryId))),
             icon: Icon(Icons.insights_outlined, size: 20),
             label: const Text('لوحة الدليفري'),
           ),

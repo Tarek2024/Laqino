@@ -34,7 +34,11 @@ String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال ب
 class DeliveryDashboardPage extends StatefulWidget {
   final String base;
   final bool shop;
-  const DeliveryDashboardPage({super.key, required this.base, this.shop = false});
+  /// دليفري معيّن نفتح عليه اللوحة (من إشعار/من مسار الروشتة): بنستناه لو لسه
+  /// مش في أول رد، وبنعمل scroll ونبرزه.
+  final int? focusOrderId;
+  const DeliveryDashboardPage(
+      {super.key, required this.base, this.shop = false, this.focusOrderId});
   @override
   State<DeliveryDashboardPage> createState() => _DeliveryDashboardPageState();
 }
@@ -49,6 +53,9 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
   String _kind = 'phone';
   final _q = TextEditingController();
   final Map<int, Map?> _open = {};
+  final GlobalKey _focusKey = GlobalKey();
+  bool _focusLit = false;
+  bool _focusDone = false;
 
   Map<String, String> get _rangeQs => (_from != null || _to != null)
       ? {if (_from != null) 'from': _ymd(_from!), if (_to != null) 'to': _ymd(_to!)}
@@ -70,7 +77,39 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load().then((_) => _ensureFocus());
+  }
+
+  bool get _focusPresent => widget.focusOrderId != null &&
+      _items.whereType<Map>().any((m) => (m['id'] as num?)?.toInt() == widget.focusOrderId);
+
+  /// الدليفري اللي جيت من إشعاره: 4 محاولات كل ثانية بدل ما نستنى المستخدم يعمل refresh.
+  Future<void> _ensureFocus() async {
+    if (widget.focusOrderId == null || _focusDone) return;
+    for (var i = 0; i < 4; i++) {
+      if (!mounted) return;
+      if (_focusPresent) {
+        _focusDone = true;
+        setState(() => _focusLit = true);
+        BuildContext? ctx = _focusKey.currentContext;
+        for (var k = 0; k < 6 && ctx == null; k++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          if (!mounted) return;
+          ctx = _focusKey.currentContext;
+        }
+        if (ctx != null && ctx.mounted) {
+          await Scrollable.ensureVisible(ctx,
+              duration: const Duration(milliseconds: 300), alignment: 0.2);
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
+        if (mounted) setState(() => _focusLit = false);
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+      await _load();
+    }
+    if (mounted) _focusDone = true;
   }
 
   Future<void> _load({bool more = false}) async {
@@ -188,10 +227,13 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
     final late = x['late'] == true, fast = x['fast'] == true;
     final ab = (x['abandons'] as num?)?.toInt() ?? 0;
     final det = _open[id];
+    final focus = widget.focusOrderId == id;
     return Padding(
+      key: focus ? _focusKey : null,
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
         key: Key('dd_row_$id'),
+        borderColor: focus && _focusLit ? AppColors.orange : null,
         child: InkWell(
           onTap: () => _toggle(id),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
