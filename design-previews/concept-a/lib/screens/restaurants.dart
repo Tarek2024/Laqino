@@ -26,7 +26,7 @@ final ValueNotifier<int> restaurantsChipReset = ValueNotifier<int>(0);
 
 class _RestaurantsTabState extends State<RestaurantsTab> {
   void _resetChip() {
-    if (mounted) setState(() => _sel = 'all');
+    if (mounted) setState(() => _sel = '');
   }
 
   @override
@@ -67,7 +67,26 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   // وضع متصل: أنواع المحلات الحقيقية من السيرفر بدل الأنواع الثابتة.
   // شريط فلتر بالأنواع: «الكل» + نوع نوع بالـid. مفيش أي ربط باسم أو سلَج نوع معيّن،
   // فأي تصنيف جديد يتضاف من الإدارة بيظهر كشريحة ويفلتر من غير أي كود جديد.
-  String _sel = 'all'; // all | type:<id>
+  /// '' = الافتراضي: نوع التاب نفسه (مطاعم في تاب المطاعم). أي قيمة = اختيار
+  /// المستخدم من الشريط (all | type:<id>).
+  String _sel = '';
+  /// نوع التاب نفسه: بنفتح عليه افتراضي عشان التاب ما يفتحش على كل الأنواع مخلوطة.
+  String get _tabTypeKey {
+    for (final ty in live.shopTypeList) {
+      if ('${ty['slug'] ?? ''}' == 'restaurants' && ty['id'] is num) {
+        return 'type:${(ty['id'] as num).toInt()}';
+      }
+    }
+    return 'all';
+  }
+
+  /// الاختيار الفعلي: لو المستخدم لمس الشريط نستخدم اختياره، وإلا الافتراضي —
+  /// ولو النوع الافتراضي مش موجود في القايمة الحالية نرجع لـ«الكل» بدل قايمة فاضية.
+  String get _selNow {
+    if (_sel.isNotEmpty) return _sel;
+    final def = _tabTypeKey;
+    return _barChips.any((c) => c.key == def) ? def : 'all';
+  }
   /// الشريط بيظهر لما يكون فيه أكتر من نوع واحد فعليًا في النتايج.
   bool get _bar {
     if (!live.active) return false;
@@ -75,8 +94,9 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
     return ids.length > 1;
   }
   bool _inSel(Restaurant r) {
-    if (!_bar || _sel == 'all') return true;
-    return 'type:${r.typeId}' == _sel;
+    final sel = _selNow;
+    if (!_bar || sel == 'all') return true;
+    return 'type:${r.typeId}' == sel;
   }
   List<({String key, String label})> get _barChips {
     final byId = <int, String>{
@@ -286,7 +306,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (_, i) {
                       final c = _barChips[i];
-                      final selected = _sel == c.key;
+                      final selected = _selNow == c.key;
                       return ChoiceChip(
                         key: Key('shop_chip_${c.key}'),
                         label: Text(c.label, style: t(13, weight: FontWeight.w700, color: selected ? Colors.white : AppColors.ink)),
