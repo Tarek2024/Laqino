@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
+import '../region_badge.dart';
 
 String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
@@ -138,6 +139,11 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(widget.name, style: titleMd),
+                            if (outOfRegionBadge(d) != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: outOfRegionBadge(d)!,
+                              ),
                             if ('${d['clinic_name'] ?? ''}'.isNotEmpty) Text('${d['clinic_name']}', style: caption),
                             if (_ratings != null && (_ratings!['count'] as num? ?? 0) > 0)
                               Row(children: [

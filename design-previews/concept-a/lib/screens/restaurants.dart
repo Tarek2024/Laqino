@@ -7,6 +7,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'cart_page.dart';
+import '../region_badge.dart';
 
 /// Screen 3a — Restaurants list tab.
 class RestaurantsTab extends StatefulWidget {
@@ -366,6 +367,14 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                                   ],
                                 ),
                                 Text(r.type, style: caption),
+                                if (r.outOfRegion &&
+                                    (r.outOfRegionName ?? '').isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: RegionBadge(
+                                        name: r.outOfRegionName!,
+                                        compact: true),
+                                  ),
                                 const SizedBox(height: 6),
                                 Row(
                                   children: [

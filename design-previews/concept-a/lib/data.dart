@@ -69,9 +69,13 @@ class Restaurant {
   final int id; // server shop id (0 = demo)
   final int typeId; // server shop type id (0 = demo)
   final String typeSlug; // stable key from /shop-types ('restaurants', ...)
+  /// جاي من محافظة تانية (out_of_region) واسم منطقته.
+  final bool outOfRegion;
+  final String? outOfRegionName;
   const Restaurant(this.name, this.type, this.region, this.address,
       this.itemCount, this.icon, this.from, this.to,
-      {this.open = true, this.coverImage, this.id = 0, this.typeId = 0, this.typeSlug = ''});
+      {this.open = true, this.coverImage, this.id = 0, this.typeId = 0, this.typeSlug = '',
+      this.outOfRegion = false, this.outOfRegionName});
 }
 
 /// a15 — how the buyer reaches the seller for one listing.

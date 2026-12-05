@@ -625,6 +625,8 @@ class Live extends ChangeNotifier {
               typeId: s.typeId,
               typeSlug: slugById[s.typeId] ?? '',
               open: s.isOpen,
+              outOfRegion: s.outOfRegion,
+              outOfRegionName: s.outOfRegionName,
               coverImage: s.coverFileId == null
                   ? null
                   : client.shopImageUrl(s.id, s.coverFileId!));

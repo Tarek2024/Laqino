@@ -18,6 +18,7 @@ import 'restaurants.dart';
 import 'market.dart';
 import 'pharmacy_live.dart';
 import '../net_image.dart';
+import '../region_badge.dart';
 
 /// a19 — Home tab, rebuilt to the approved a19 composition.
 ///
@@ -243,6 +244,9 @@ class _HomeTabState extends State<HomeTab> {
                   imageUrl: r.coverImage,
                   category: 'مطاعم',
                   meta: r.itemCount > 0 ? trArgs('{0} صنف', [r.itemCount]) : null,
+                  badge: r.outOfRegion && (r.outOfRegionName ?? '').isNotEmpty
+                      ? RegionBadge(name: r.outOfRegionName!, compact: true)
+                      : null,
                   onTap: () => _push(RestaurantPage(cart: widget.cart, restaurant: r)),
                 )
             ],
@@ -749,6 +753,11 @@ class _HomeTabState extends State<HomeTab> {
                 padding: const EdgeInsets.all(10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${c['title'] ?? ''}', style: bodyBold, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (outOfRegionBadge(c, compact: true) != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: outOfRegionBadge(c, compact: true)!,
+                    ),
                   if ('${c['description'] ?? ''}'.isNotEmpty)
                     Text('${c['description']}', style: caption, maxLines: 2, overflow: TextOverflow.ellipsis),
                 ]),

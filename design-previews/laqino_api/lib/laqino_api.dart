@@ -50,9 +50,14 @@ class Shop {
   final int itemCount;
   final int? logoFileId, coverFileId;
   final int typeId;
-  Shop(this.id, this.name, this.typeName, this.regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId, {this.typeId = 0});
+  /// المحل جاي من محافظة تانية (out_of_region) واسمها — للشارة في الواجهة.
+  final bool outOfRegion;
+  final String? outOfRegionName;
+  Shop(this.id, this.name, this.typeName, this.regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId, {this.typeId = 0, this.outOfRegion = false, this.outOfRegionName});
   factory Shop.fromJson(Map j) => Shop(j['id'], _nm(j), j['type_name'] ?? '', j['region_name'] ?? '', j['address'] ?? '',
-      j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id'], typeId: (j['type_id'] as num?)?.toInt() ?? 0);
+      j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id'], typeId: (j['type_id'] as num?)?.toInt() ?? 0,
+      outOfRegion: j['out_of_region'] == true || j['out_of_region'] == 1,
+      outOfRegionName: j['region_name'] == null ? null : '${j['region_name']}');
 }
 
 /// مجموعة اختيارات صنف (main: shop_item_options): kind = variant (إلزامي: مقاس...) أو addon (إضافات).
