@@ -24,7 +24,7 @@ def png(seed=0):
 SEED = [0]
 def upload(t): SEED[0] += 1; return call("POST", "/files", {"data": base64.b64encode(png(SEED[0])).decode()}, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
-RID = sql("SELECT id FROM regions WHERE is_active=1 ORDER BY id LIMIT 1")[0][0]
+RID = sql("SELECT id FROM regions WHERE slug='eg-kfs-riyad'")[0][0]  # المركز المطلوب في القوائم (region_id=3)؛ صف الدولة خارج نطاق العرض بقرار المالك
 ph1, ph2, cust = user("01091000001"), user("01091000002"), user("01091000003")
 P1 = sql("SELECT id FROM users WHERE phone='01091000001'")[0][0]
 P2 = sql("SELECT id FROM users WHERE phone='01091000002'")[0][0]
