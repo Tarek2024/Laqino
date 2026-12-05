@@ -38,6 +38,34 @@ Future<void> settle(WidgetTester t) async {
   }
 }
 
+/// محل خاص بتست واحد: مالك جديد + محل مقبول ومفتوح + صنف واحد.
+/// العزل مقصود: التستات كانت بتشترك في نفس shopSid و shopOrderId،
+/// فتست كان بياخد طلب التست اللي بعده.
+class _OwnShop {
+  final int sid;
+  final api.LaqinoApi client;
+  final int itemId;
+  _OwnShop(this.sid, this.client, this.itemId);
+}
+
+Future<_OwnShop> _ownShop(String url, String prefix, String name) async {
+  final adm = api.LaqinoApi(base: url);
+  await adm.login('01000000001', 'adminpass1');
+  final st = DateTime.now().millisecondsSinceEpoch % 10000000;
+  final c = api.LaqinoApi(base: url);
+  final phone = '$prefix${st.toString().padLeft(7, '0')}';
+  await c.register(phone, name, 'password1');
+  await c.login(phone, 'password1');
+  final sid = (await c.shopApply(
+      typeId: 1, nameAr: name, address: 'شارع الاختبار 1', phone: '01012345000', regionId: 3))['id'] as int;
+  await adm.raw('POST', '/admin/shops/$sid/review', {'status': 'approved'});
+  await c.ownerShopSetOpen(sid, true);
+  // الدليفري لازم يتفتح للمحل الجديد نفسه، وإلا السلة بترفض الـcheckout ليه.
+  await adm.raw('POST', '/admin/shop-delivery/$sid/toggle', {'enabled': true});
+  final iid = (await c.ownerShopAddItem(sid, nameAr: 'صنف $name', price: 90))['id'] as int;
+  return _OwnShop(sid, c, iid);
+}
+
 /// يقدّم وقت الاختبار فوق فترة الاستعلام (5ث/4ث) عشان الصفحة تعمل refresh فعلي.
 Future<void> settleLong(WidgetTester t) async {
   for (var i = 0; i < 4; i++) {
@@ -442,14 +470,17 @@ void main() {
 
 
   testWidgets('دورة المحل كاملة من التطبيق: عميل يطلب بيتزا ← المحل يقبل ← جاهز ← مندوب ← تسليم', (t) async {
+    // محل خاص بالتست ده: مفيش طلب من تست تاني يظهر في لوحته أو ياخد دوره
+    late _OwnShop own;
+    await t.runAsync(() async => own = await _ownShop(url!, '0117', 'مطعم دورة المحل'));
     live.client = cust; live.active = true;
     // 1) العميل يجهّز سلة فيها صنف واحد من المحل (بيتزا 90) ويكمل من شاشة السلة الحقيقية
     final cart = CartModel();
     cart.add(
         MenuItem('بيتزا', '', 90, Icons.local_pizza_outlined,
             const Color(0xFFFF6B00), const Color(0xFFC2410C),
-            id: shopItemId),
-        shop: 'مطعم الواجهة', shopId: shopSid);
+            id: own.itemId),
+        shop: 'مطعم دورة المحل', shopId: own.sid);
     await t.binding.setSurfaceSize(const Size(430, 1600));
     await t.pumpWidget(wrapPage(LiveCartPage(cart: cart)));
     await settle(t);
@@ -466,14 +497,14 @@ void main() {
     // في الزون الحقيقي، وبعدها بنكمّل الدورة على الشاشات الحقيقية.
     final checkoutRes = await t.runAsync(() async {
       await cust.clearCart();
-      await cust.addToCart(shopSid, shopItemId, qty: 1, regionId: 3);
+      await cust.addToCart(own.sid, own.itemId, qty: 1, regionId: 3);
       return cust.checkout('شارع سعد 5 — الدور التاني',
           'cycle-${DateTime.now().microsecondsSinceEpoch}',
           regionId: 3);
     });
     final cycleOid = (checkoutRes! as Map)['id'] as int;
     final shopOrders = await t.runAsync(() async =>
-        ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
+        ((await _raw(url!, 'GET', '/owner/shops/${own.sid}/orders', token: own.client.token)) as Map)['items'] as List);
     expect(shopOrders!.any((x) => x['id'] == cycleOid && x['shop_status'] == 'new'), isTrue,
         reason: 'الطلب لازم يوصل للمحل على مسار main');
     // شاشة التتبع الحقيقية بتاعة طلب السلة بتفتح بالطلب اللي اتعمل.
@@ -482,7 +513,7 @@ void main() {
     expect(find.byType(LiveTrackingPage), findsOneWidget);
     await unpump(t);
     // 3) المحل يقبل ويجهّز من لوحته الحقيقية
-    live.client = shop; live.active = true;
+    live.client = own.client; live.active = true;
     await t.pumpWidget(wrapPage(const ShopDashboardScreen()));
     await settle(t);
     await t.tap(find.text('الطلبات', skipOffstage: false));
@@ -492,7 +523,7 @@ void main() {
     await t.tap(find.text('تم التجهيز للاستلام', skipOffstage: false).first);
     await settle(t);
     final afterShop = await t.runAsync(() async =>
-        ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
+        ((await _raw(url!, 'GET', '/owner/shops/${own.sid}/orders', token: own.client.token)) as Map)['items'] as List);
     expect(afterShop!.any((x) => x['id'] == cycleOid && x['shop_status'] == 'ready'), isTrue);
     await unpump(t);
     // 4) المندوب يستلم ويمشي بالطلب لحد التسليم — على مسار طلبات السلة
@@ -503,7 +534,7 @@ void main() {
       await cour.cartCourierAccept(cycleOid);
       await cour.cartCourierFare(cycleOid, 25);
       await cust.approveFare(cycleOid, seenFee: 25);
-      final stops = await shop.cartShopStops(shopSid);
+      final stops = await own.client.cartShopStops(own.sid);
       final stop = stops.firstWhere((x) => (x as Map)['order_id'] == cycleOid);
       await cour.cartCourierPicked(cycleOid, stop['stop_id'] as int);
       await cour.cartCourierAdvance(cycleOid, 'heading_customer');
@@ -963,7 +994,20 @@ void main() {
   }, skip: skip);
 
   testWidgets('لوحة المحل: قبول الطلب ثم «تم التجهيز» من الواجهة الحقيقية', (t) async {
-    live.client = shop; live.active = true;
+    // محل وطلب خاصين بالتست ده (كان بياخد طلب التست اللي قبله وكان بيفشل بعديه)
+    late _OwnShop own;
+    late int myOrder;
+    await t.runAsync(() async {
+      own = await _ownShop(url!, '0118', 'محل القبول');
+      final sc = api.LaqinoApi(base: url);
+      final st = DateTime.now().millisecondsSinceEpoch % 10000000;
+      await sc.register('0119${st.toString().padLeft(7, '0')}', 'عميل القبول', 'password1');
+      await sc.login('0119${st.toString().padLeft(7, '0')}', 'password1');
+      final o = await _raw(url, 'POST', '/shops/${own.sid}/order', token: sc.token,
+          body: {'items': [{'item_id': own.itemId, 'qty': 1}], 'dropoff_text': 'شارع القبول 5'}) as Map;
+      myOrder = o['id'] as int;
+    });
+    live.client = own.client; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 1600)); // صفحة طويلة: الأزرار تحتاج مساحة ظاهرة للتحقق
     await t.pumpWidget(wrap(const ShopDashboardScreen()));
     await settle(t);
@@ -972,13 +1016,13 @@ void main() {
       // ignore: avoid_print
       print('SHOP_DEBUG_TEXTS: $texts');
       // ignore: avoid_print
-      print('SHOP_DEBUG_SHOPS: ${(await t.runAsync(() async { try { return await shop.ownerShops(); } catch (e) { return 'ERR $e'; } }))}');
+      print('SHOP_DEBUG_SHOPS: ${(await t.runAsync(() async { try { return await own.client.ownerShops(); } catch (e) { return 'ERR $e'; } }))}');
       await t.runAsync(() async {
-        print('SHOP_DEBUG_ACTIVE: ${live.active} sid=$shopSid tok=${shop.token != null}');
-        try { print('SHOP_OK cats ${await shop.ownerShopCategories(shopSid)}'); } catch (e) { print('SHOP_ERR cats $e'); }
-        try { print('SHOP_OK items ${(await shop.ownerShopItems(shopSid)).length}'); } catch (e) { print('SHOP_ERR items $e'); }
-        try { print('SHOP_OK orders ${await shop.ownerShopOrders(shopSid)}'); } catch (e) { print('SHOP_ERR orders $e'); }
-        try { print('SHOP_OK deliv ${await shop.ownerShopDeliveryRequests(shopSid)}'); } catch (e) { print('SHOP_ERR deliv $e'); }
+        print('SHOP_DEBUG_ACTIVE: ${live.active} sid=${own.sid} tok=${own.client.token != null}');
+        try { print('SHOP_OK cats ${await own.client.ownerShopCategories(own.sid)}'); } catch (e) { print('SHOP_ERR cats $e'); }
+        try { print('SHOP_OK items ${(await own.client.ownerShopItems(own.sid)).length}'); } catch (e) { print('SHOP_ERR items $e'); }
+        try { print('SHOP_OK orders ${await own.client.ownerShopOrders(own.sid)}'); } catch (e) { print('SHOP_ERR orders $e'); }
+        try { print('SHOP_OK deliv ${await own.client.ownerShopDeliveryRequests(own.sid)}'); } catch (e) { print('SHOP_ERR deliv $e'); }
       });
     }
     await t.tap(find.text('الطلبات', skipOffstage: false));
@@ -987,13 +1031,13 @@ void main() {
     await expectLater(find.byType(ShopDashboardScreen), matchesGoldenFile('goldens/s1_shop_new_order.png'));
     await t.tap(find.text('قبول الطلب', skipOffstage: false).first);
     await settle(t);
-    final st1 = await t.runAsync(() async => ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
-    expect(st1!.any((x) => x['id'] == shopOrderId && x['shop_status'] == 'accepted'), isTrue);
+    final st1 = await t.runAsync(() async => ((await _raw(url!, 'GET', '/owner/shops/${own.sid}/orders', token: own.client.token)) as Map)['items'] as List);
+    expect(st1!.any((x) => x['id'] == myOrder && x['shop_status'] == 'accepted'), isTrue);
     expect(find.text('تم التجهيز للاستلام', skipOffstage: false), findsWidgets);
     await t.tap(find.text('تم التجهيز للاستلام', skipOffstage: false).first);
     await settle(t);
-    final st2 = await t.runAsync(() async => ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
-    expect(st2!.any((x) => x['id'] == shopOrderId && x['shop_status'] == 'ready'), isTrue);
+    final st2 = await t.runAsync(() async => ((await _raw(url!, 'GET', '/owner/shops/${own.sid}/orders', token: own.client.token)) as Map)['items'] as List);
+    expect(st2!.any((x) => x['id'] == myOrder && x['shop_status'] == 'ready'), isTrue);
     await expectLater(find.byType(ShopDashboardScreen), matchesGoldenFile('goldens/s2_shop_ready.png'));
     await unpump(t);
     await t.binding.setSurfaceSize(null);
