@@ -130,8 +130,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                         ? Icons.arrow_forward_outlined
                         : Icons.arrow_back_outlined),
                     color: Colors.white,
+                    // خلفية غامقة ثابتة + ظل: السهم بيبان على أي صورة فاتحة
+                    // أو غامقة (كان أبيض على شفافية 0.2 فيختفي على صورة فاتحة).
                     style: IconButton.styleFrom(
-                      backgroundColor: AppColors.card.withValues(alpha: 0.2),
+                      backgroundColor: Colors.black.withValues(alpha: 0.6),
+                      elevation: 3,
+                      shadowColor: Colors.black54,
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
