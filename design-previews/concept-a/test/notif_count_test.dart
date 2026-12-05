@@ -8,7 +8,11 @@ import 'package:concept_a/live.dart';
 void main() {
   final url = Platform.environment['API_URL'];
   test('عدّاد الجرس من السيرفر وبيصفّر بعد قراءة الكل', () async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final c = api.LaqinoApi(base: url);
     await c.login('01199200001', 'password1');
