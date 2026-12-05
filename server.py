@@ -973,11 +973,35 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "
        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 LEGAL_PAGES = {"/privacy": "privacy.html", "/terms": "terms.html", "/delete-account": "delete-account.html", "/contact": "contact.html"}
-def LEGAL_VARS():
+# تاريخ «آخر تحديث»: مصدره وسم <!-- updated: YYYY-MM-DD --> جوه الصفحة نفسها، مش نص ثابت في الكود،
+# فمستحيل يتفرّق عن نص الصفحة. لو الوسم مش موجود بنرجع لتاريخ تعديل الملف على القرص.
+LEGAL_UPDATED_RE = re.compile(r"<!--\s*updated:\s*(\d{4})-(\d{2})-(\d{2})\s*-->")
+AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+AR_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+_LEGAL_UPDATED = {}
+def ar_date(d, mo, y): return "%s %s %s" % (str(d).translate(AR_DIGITS), AR_MONTHS[mo - 1], str(y).translate(AR_DIGITS))
+def legal_updated(fname):
+    """تاريخ آخر تحديث لصفحة قانونية بالعربي، من الوسم اللي جوه الملف، وإلا من تاريخ تعديل الملف.
+    الكاش مفتاحه (الملف، وقت التعديل) عشان ما نقراش الملف كل طلب وما نعرضش تاريخ قديم بعد تعديل."""
+    path = os.path.join(ROOT, fname)
+    try: stamp = os.path.getmtime(path)
+    except OSError: return ""
+    key = (fname, stamp)
+    if key in _LEGAL_UPDATED: return _LEGAL_UPDATED[key]
+    out = ""
+    try:
+        m = LEGAL_UPDATED_RE.search(open(path, encoding="utf-8").read())
+        if m and 1 <= int(m.group(2)) <= 12: out = ar_date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    except OSError: pass
+    if not out:
+        t = time.localtime(stamp); out = ar_date(t.tm_mday, t.tm_mon, t.tm_year)
+    _LEGAL_UPDATED[key] = out
+    return out
+def LEGAL_VARS(page="privacy.html"):
     digits = re.sub(r"\D", "", WA_NUMBER)
     national = digits[2:] if digits.startswith("20") and len(digits) == 12 else digits.lstrip("0")
     display = "+20 " + (national[:2] + " " + national[2:6] + " " + national[6:] if len(national) == 10 else national)
-    return {"CONTACT_NAME": os.environ.get("LAQINO_CONTACT_NAME", "Laqino"), "SUPPORT_EMAIL": os.environ.get("LAQINO_SUPPORT_EMAIL", "Laqino100@gmail.com"), "SUPPORT_WA": WA_NUMBER, "SUPPORT_WA_LINK": "20" + national, "SUPPORT_WA_INTL": display, "UPDATED": "نوفمبر 2026"}
+    return {"CONTACT_NAME": os.environ.get("LAQINO_CONTACT_NAME", "Laqino"), "SUPPORT_EMAIL": os.environ.get("LAQINO_SUPPORT_EMAIL", "Laqino100@gmail.com"), "SUPPORT_WA": WA_NUMBER, "SUPPORT_WA_LINK": "20" + national, "SUPPORT_WA_INTL": display, "UPDATED": legal_updated(page)}
 def _en_name(v):
     """اسم إنجليزي اختياري (nullable) للكيانات: null أو فاضي = مفيش اسم إنجليزي، وإلا نص مشذّب بحد 60 حرفًا.
     ما يمسش الاسم العربي؛ التطبيق بيقع على العربي لو مفيش إنجليزي."""
@@ -1149,7 +1173,7 @@ class H(BaseHTTPRequestHandler):
             if path in LEGAL_PAGES:  # صفحات قانونية عامة (Google Play): تُقدَّم بدون تسجيل دخول مع استبدال اسم/إيميل التواصل من الإعدادات
                 try: html = open(os.path.join(ROOT, LEGAL_PAGES[path]), encoding="utf-8").read()
                 except OSError: return self.send(404, {"error": "غير موجود"})
-                for k, v in LEGAL_VARS().items(): html = html.replace("{{" + k + "}}", v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+                for k, v in LEGAL_VARS(LEGAL_PAGES[path]).items(): html = html.replace("{{" + k + "}}", v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
                 return self.send(200, None, "text/html", html.encode("utf-8"), {"Cache-Control": "no-cache"})
             f = os.path.realpath(os.path.join(ROOT, "index.html" if path == "/" else path.lstrip("/")))
             if os.path.commonpath([f, ROOT]) != ROOT or not os.path.isfile(f): return self.send(404, {"error": "غير موجود"})
