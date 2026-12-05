@@ -104,7 +104,7 @@ def admin(h, c, u, method, path, err, ok, audit):
 
 def handle(h, c, u, method, path, err, ok, audit, now):
     """مسارات العميل والصيدلية. يرجع None لو المسار مش بتاعها."""
-    import cart
+    import cart, cart_products
     mine = path in ("/api/cart/rx-reply", "/api/cart/rx-reply/remove") or path.startswith("/api/cart/provider/")
     if not mine: return None
     if not enabled(c): return err(404, "غير موجود")
@@ -125,9 +125,9 @@ def handle(h, c, u, method, path, err, ok, audit, now):
         cr = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
         have = {r[0] for r in c.execute("SELECT DISTINCT source_id FROM cart_items WHERE cart_id=? AND kind='shop'", (cr["id"],))}
         mine_rows = rx_rows(c, cr["id"]); exists = any(r["prescription_id"] == rid and r["provider_id"] == pid for r in mine_rows)
-        if cr["region_id"] and (have or mine_rows) and cr["region_id"] != s["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
+        if cr["region_id"] and (have or mine_rows or cart_products.count_stops(c, cr["id"])) and cr["region_id"] != s["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
         if not exists:
-            if len(have) + len(mine_rows) >= cart.max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % cart.max_stops(c))
+            if len(have) + len(mine_rows) + cart_products.count_stops(c, cr["id"]) >= cart.max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % cart.max_stops(c))
             if len(mine_rows) >= MAX_RX_REPLIES: return err(409, "الحد الأقصى %d ردود صيدليات في السلة" % MAX_RX_REPLIES)
             if any(r["prescription_id"] == rid and r["provider_id"] != pid and (r["complete"] or s["complete"]) for r in mine_rows): return err(409, "الروشتة دي فيها رد صيدلية تانية في السلة")
         c.execute("INSERT INTO cart_rx_items(cart_id,prescription_id,provider_id,quoted_total,complete,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(cart_id,prescription_id,provider_id) DO UPDATE SET quoted_total=excluded.quoted_total,complete=excluded.complete",
