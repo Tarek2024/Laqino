@@ -36,6 +36,9 @@ OPERATIONAL_DOCS = {
     "docs/DECISIONS.md",  # سجل قرارات الفرع (سطر لكل قرار): مرجع تشغيلي، مش مستند إصدار
     "docs/FULL-CYCLE-REVIEW.md",  # قاعدة إلزامية: مراجعة دورة الجزء كاملة من الكود قبل أي تعديل — مرجع تشغيلي
     "docs/provider-delivery-map.md",  # خريطة «طلب المندوب من مؤسسة» في main (قراءة من الكود) — مرجع تشغيلي
+    "docs/ADMIN_EN_FIELDS.md",  # حقول الاسم الإنجليزي (اختياري) في لوحة الإدارة — مرجع تشغيلي للواجهة/الـAPI
+    "docs/PUSH_BROADCAST_API.md",  # عقد API إشعار العرض (رفع صورة + إرسال) — مرجع تشغيلي
+    "docs/REGION-GOVERNANCE.md",  # قواعد حوكمة المنطقة (region_id الحاكم، ممنوع التغيير من GPS) — مرجع تشغيلي
 }
 
 def classify_doc(relative):
