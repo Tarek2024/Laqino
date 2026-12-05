@@ -90,4 +90,24 @@ assert count("SELECT COUNT(*) FROM delivery_orders") == 1
 st8, o3 = call('POST', '/api/delivery/orders', D, tok=cust)
 assert st8 == 201 and o3['id'] != o1['id'], (st8, o3)
 
+# ---- 6) رفض بعد begin يحرر الحجز فورًا (مش 409 مضللة) ----
+cour3_uid = mkuser('01000000055', 'مندوب٣', 'courier', rid); cour3 = login('01000000055', 'password1')
+HK = {'Idempotency-Key': 'topup-release-1'}
+st9, r9 = call('POST', '/api/courier/topups', {'amount': 100, 'transfer_ref': 'ab'}, tok=cour3, headers=HK)  # مرجع قصير → 400
+assert st9 == 400, (st9, r9)
+st10, r10 = call('POST', '/api/courier/topups', {'amount': 100, 'transfer_ref': 'REF-9001'}, tok=cour3, headers=HK)
+assert st10 == 201, ("الحجز ما اتحررش بعد الرفض", st10, r10)
+assert count("SELECT COUNT(*) FROM topup_requests WHERE courier_id=?", (cour3_uid,)) == 1
+
+# ---- 7) نفس المفتاح بجسم مختلف = 422 (مش رد قديم) ----
+st11, r11 = call('POST', '/api/courier/topups', {'amount': 999, 'transfer_ref': 'REF-9001'}, tok=cour3, headers=HK)
+assert st11 == 422, (st11, r11)
+assert count("SELECT COUNT(*) FROM topup_requests WHERE courier_id=?", (cour3_uid,)) == 1
+
+# ---- 8) مفتاح أقصر من 8 حروف = 400 على الأسطح الجديدة ----
+st12, r12 = call('POST', '/api/courier/topups', {'amount': 10, 'transfer_ref': 'REF-9002'}, tok=cour3, headers={'Idempotency-Key': 'short'})
+assert st12 == 400, (st12, r12)
+st13, r13 = call('POST', '/api/delivery/orders', {'pickup_text': 'شارع أ 1', 'dropoff_text': 'شارع ب 2', 'region_id': rid}, tok=cust, headers={'Idempotency-Key': 'tiny'})
+assert st13 == 400, (st13, r13)
+
 print("ALL IDEMPOTENCY TESTS PASSED")

@@ -338,7 +338,9 @@ def handle(h, c, u, method, path, q):
 
     # ---- الدفع (checkout)
     if path == "/api/cart/checkout" and method == "POST":
-        d = h.body(); rk = str(d.get("request_key") or h.headers.get("Idempotency-Key") or "").strip()[:64] or None  # كمان هيدر Idempotency-Key الموحد
+        d = h.body(); _hk = (h.headers.get("Idempotency-Key") or "").strip()
+        if _hk and len(_hk) < 8: return err(400, "Idempotency-Key لازم 8 حروف على الأقل")  # نفس حد idempotency.MIN_KEY
+        rk = str(d.get("request_key") or _hk or "").strip()[:64] or None  # كمان هيدر Idempotency-Key الموحد
         if rk:
             dup = c.execute("SELECT id,status,delivery_code FROM cart_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
             if dup: return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})

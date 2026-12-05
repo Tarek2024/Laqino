@@ -1822,7 +1822,9 @@ class H(BaseHTTPRequestHandler):
                     if not (0 < of <= 100000): raise E(400, "أجرة غير صالحة")  # يرفض NaN/inf/صفر/سالب/مبالغ فيه
                 now = int(time.time()); cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; comm = float(cm.get("commission_value", 0)) * ((of if of is not None else 0) / 100 if cm.get("commission_type") == "percent" else 1)  # بلا أجرة افتراضية: العمولة النسبية تُحسب عند اقتراح الأجرة
                 det = str(d.get("details", ""))[:1000]
-                rk = str(d.get("request_key") or self.headers.get("Idempotency-Key") or "").strip()[:64] or None  # client-generated per form submit: a retry or double-tap with the same key returns the same order (كمان هيدر Idempotency-Key الموحد)
+                _hk = (self.headers.get("Idempotency-Key") or "").strip()
+                if _hk and len(_hk) < idempotency.MIN_KEY: raise E(400, "Idempotency-Key لازم 8 حروف على الأقل")
+                rk = str(d.get("request_key") or _hk or "").strip()[:64] or None  # client-generated per form submit: a retry or double-tap with the same key returns the same order (كمان هيدر Idempotency-Key الموحد)
                 if rk:
                     dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
                     if dup: return self.send(200, {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
@@ -2258,20 +2260,28 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "settings.commission", None, d); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/courier/topups":
                 courier(); d = self.body(); ref = str(d.get("transfer_ref", "")).strip()
-                _ik = idempotency.key_of(self, d)  # مفتاح اختياري: نفس المفتاح = نفس الرد بلا طلب شحن جديد
-                _k, _saved = idempotency.begin(c, u, "/api/courier/topups", _ik)
+                _ik, _src = idempotency.key_of(self, d)  # مفتاح اختياري: نفس المفتاح = نفس الرد بلا طلب شحن جديد
+                if _ik and len(_ik) < idempotency.MIN_KEY: raise E(400, "Idempotency-Key لازم 8 حروف على الأقل")
+                _k, _saved = idempotency.begin(c, u, "/api/courier/topups", _ik, idempotency.body_hash(d))
                 if _k == "replay": return self.send(_saved[0], _saved[1])
                 if _k == "busy": raise E(409, "طلب الشحن ده بيتنفذ، استنى لحظة")
-                try: amt = float(d.get("amount"))
-                except (TypeError, ValueError): amt = 0
-                if not math.isfinite(amt) or amt <= 0 or amt > 1000000 or len(ref) < 4: raise E(400, "المبلغ ومرجع التحويل مطلوبان")
-                if c.execute("SELECT COUNT(*) FROM topup_requests WHERE courier_id=? AND status='pending'", (u["id"],)).fetchone()[0] >= int(cfg(c, "topup_max_pending", 3)): raise E(429, "لديك طلبات شحن قيد المراجعة كثيرة، انتظر مراجعتها أولًا")
-                tk = "topup|%d" % u["id"]
-                if throttled(c, tk, 10, 3600): raise E(429, "محاولات شحن كثيرة، حاول لاحقًا")
-                note_fail(c, tk)
-                try: cur = c.execute("INSERT INTO topup_requests(courier_id,amount,transfer_ref,note,created_at) VALUES(?,?,?,?,?)", (u["id"], amt, ref, str(d.get("note", ""))[:300], int(time.time())))
-                except sqlite3.IntegrityError: raise E(409, "مرجع التحويل مستخدم من قبل")
-                c.commit(); _body = {"id": cur.lastrowid, "status": "pending"}; idempotency.finish(c, u, "/api/courier/topups", _ik, 201, _body); return self.send(201, _body)
+                if _k == "mismatch": raise E(422, "نفس المفتاح اتستخدم قبل كده ببيانات مختلفة")
+                try:  # أي رفض بعد begin يحرر الحجز فورًا، فالمندوب يصحح ويعيد بدون 409 مضللة
+                    try: amt = float(d.get("amount"))
+                    except (TypeError, ValueError): amt = 0
+                    if not math.isfinite(amt) or amt <= 0 or amt > 1000000 or len(ref) < 4: raise E(400, "المبلغ ومرجع التحويل مطلوبان")
+                    if c.execute("SELECT COUNT(*) FROM topup_requests WHERE courier_id=? AND status='pending'", (u["id"],)).fetchone()[0] >= int(cfg(c, "topup_max_pending", 3)): raise E(429, "لديك طلبات شحن قيد المراجعة كثيرة، انتظر مراجعتها أولًا")
+                    tk = "topup|%d" % u["id"]
+                    if throttled(c, tk, 10, 3600): raise E(429, "محاولات شحن كثيرة، حاول لاحقًا")
+                    note_fail(c, tk)
+                    try: cur = c.execute("INSERT INTO topup_requests(courier_id,amount,transfer_ref,note,created_at) VALUES(?,?,?,?,?)", (u["id"], amt, ref, str(d.get("note", ""))[:300], int(time.time())))
+                    except sqlite3.IntegrityError: raise E(409, "مرجع التحويل مستخدم من قبل")
+                    c.commit(); _body = {"id": cur.lastrowid, "status": "pending"}
+                    idempotency.finish(c, u, "/api/courier/topups", _ik, 201, _body)
+                    return self.send(201, _body)
+                except Exception:
+                    idempotency.release(c, u, "/api/courier/topups", _ik)
+                    raise
             if method == "GET" and path == "/api/courier/wallet":
                 courier(); _bal, _free = wallet_free(c, u["id"]); return self.send(200, {"balance": _bal, "available": _free, "held": round(_bal - _free, 2),
                     "entries": [dict(r) for r in c.execute(LEDGER_SQL % 50, (u["id"], u["id"]))],
