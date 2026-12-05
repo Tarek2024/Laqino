@@ -39,7 +39,8 @@ class AddListingScreen extends StatefulWidget {
 }
 
 class _AddListingScreenState extends State<AddListingScreen> {
-  static const _maxPhotos = 3;
+  // سقف صور الإعلان في التطبيق = سقف السيرفر نفسه (market.MAX_LISTING_IMAGES = 8).
+  static const _maxPhotos = 8;
 
   // Category icon + colors, matching the existing demo ads.
   static const _catStyle = {
@@ -146,9 +147,16 @@ class _AddListingScreenState extends State<AddListingScreen> {
   /// on the listing as image_file_ids.
   Future<void> _pickLivePhoto() async {
     final remain = _maxPhotos - _livePhotos.length;
-    if (remain <= 0) return;
+    if (remain <= 0) {
+      showAppSnack(context, trArgs('الحد الأقصى {0} صور للإعلان', [_maxPhotos]));
+      return;
+    }
     final picked = await ImagePicker().pickMultiImage(maxWidth: 1200);
     if (picked.isEmpty || !mounted) return;
+    // اختار أكتر من الفاضي: بناخد الأول بالعدد الباقي ونقول الحد.
+    if (picked.length > remain) {
+      showAppSnack(context, trArgs('الحد الأقصى {0} صور للإعلان', [_maxPhotos]));
+    }
     setState(() => _publishing = true);
     try {
       for (final f in picked.take(remain)) {
@@ -277,7 +285,10 @@ class _AddListingScreenState extends State<AddListingScreen> {
       _pickLivePhoto();
       return;
     }
-    if (_photos.length >= _maxPhotos) return;
+    if (_photos.length >= _maxPhotos) {
+      showAppSnack(context, trArgs('الحد الأقصى {0} صور للإعلان', [_maxPhotos]));
+      return;
+    }
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
