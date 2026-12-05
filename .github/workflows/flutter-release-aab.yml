@@ -119,8 +119,8 @@ jobs:
         working-directory: design-previews/concept-a
         run: |
           set -eu
-          AAB="build/app/outputs/bundle/appRelease/app-release.aab"
-          if [ ! -s "$AAB" ]; then
+          AAB="$(ls build/app/outputs/bundle/*/app-*release*.aab 2>/dev/null | head -1)"
+          if [ -z "$AAB" ] || [ ! -s "$AAB" ]; then
             echo "::error::AAB not found at $AAB"
             find build/app/outputs -name '*.aab' || true
             exit 1
@@ -141,7 +141,9 @@ jobs:
         working-directory: design-previews/concept-a
         run: |
           set -eu
-          AAB="build/app/outputs/bundle/appRelease/app-release.aab"
+          AAB="$(ls build/app/outputs/bundle/*/app-*release*.aab 2>/dev/null | head -1)"
+          test -s "$AAB"
+          echo "AAB: $AAB"
           VERIFY_OUTPUT="$(jarsigner -verify "$AAB" 2>&1)"
           case "$VERIFY_OUTPUT" in *"jar verified"*) ;; *) echo "::error::AAB signature verification failed"; printf '%s\n' "$VERIFY_OUTPUT"; exit 1 ;; esac
           keytool -printcert -jarfile "$AAB" > "$RUNNER_TEMP/cert.txt"
@@ -169,8 +171,8 @@ jobs:
         working-directory: design-previews/concept-a
         run: |
           set -eu
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          if [ ! -s "$APK" ]; then
+          APK="$(ls build/app/outputs/flutter-apk/app-*release*.apk 2>/dev/null | head -1)"
+          if [ -z "$APK" ] || [ ! -s "$APK" ]; then
             echo "::error::APK not found at $APK"
             find build/app/outputs -name '*.apk' || true
             exit 1
@@ -197,7 +199,7 @@ jobs:
         with:
           name: laqino-flutter-release
           path: |
-            design-previews/concept-a/build/app/outputs/bundle/appRelease/app-release.aab
-            design-previews/concept-a/build/app/outputs/flutter-apk/app-release.apk
+            design-previews/concept-a/build/app/outputs/bundle/*/app-*release*.aab
+            design-previews/concept-a/build/app/outputs/flutter-apk/app-*release*.apk
           if-no-files-found: error
           retention-days: 14
