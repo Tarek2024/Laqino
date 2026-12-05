@@ -635,6 +635,20 @@ def commission_for(c, fee, ct=None, cv=None):
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type"), cm.get("commission_value", 0)
     return round(float(cv) * (fee / 100 if ct == "percent" else 1), 2)
 COVER = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id) SELECT id FROM r)"
+_ORDER_STATUS_AR = {"searching": "بندور على مندوب", "assigned": "مندوب قبل الطلب", "picked_up": "المندوب استلم",
+                    "awaiting_confirmation": "مستني تأكيدك", "completed": "خلص", "delivered": "اتسلّم", "cancelled": "ملغي"}
+
+
+def _delivery_sig(pickup, dropoff, details, offer_fee, vehicle, lat, lng):
+    """بصمة محتوى طلب التوصيل: نفس المفتاح + نفس البصمة = إعادة محاولة (نرجّع نفس الطلب)،
+    بصمة مختلفة = تعديل حقيقي لازم يبان (409 يحمل الطلب الأول) — نفس قاعدة طلبات الصيدلية."""
+    def num(v):
+        try: return None if v is None else round(float(v), 2)
+        except (TypeError, ValueError): return None
+    return json.dumps([str(pickup or ""), str(dropoff or ""), str(details or ""), num(offer_fee),
+                       str(vehicle or ""), num(lat), num(lng)], ensure_ascii=False, sort_keys=True)
+
+
 def region_scope_governorate(c, rid):
     """نطاق فلترة المعامل بالمنطقة: المنطقة + فروعها + أسلافها حتى المحافظة (بلا صف الدولة).
     الصيدليات بتستعمل products.related_regions اللي بيصعد لكل الأسلاف؛ المعامل بتقف عند المحافظة
@@ -1374,7 +1388,8 @@ class H(BaseHTTPRequestHandler):
                 rows = [dict(r) for r in c.execute(sql, (sec,))]
                 if q.get("browse", ["0"])[0] == "1" and not allv:  # browsing view: hide categories with no approved listing (in the user's region if given); posting still sees every active category
                     rid = toint(q.get("region_id", [0])[0])
-                    have = {r[0] for r in c.execute("SELECT DISTINCT l.category_id FROM listings l JOIN regions rg ON rg.id=l.region_id WHERE l.status='approved' AND rg.is_active=1" + (" AND l.region_id IN " + COVER if rid else ""), (rid,) if rid else ())}
+                    _cscope = region_scope_governorate(c, rid) if rid else []  # كان COVER (نزول فقط): تصنيف إعلاناته على المركز كان بيختفي عن ساكن الحي
+                    have = {r[0] for r in c.execute("SELECT DISTINCT l.category_id FROM listings l JOIN regions rg ON rg.id=l.region_id WHERE l.status='approved' AND rg.is_active=1" + (" AND l.region_id IN (%s)" % ",".join("?" * len(_cscope)) if _cscope else ""), tuple(_cscope))}
                     rows = [r for r in rows if r["parent_id"] is None or r["id"] in have]
                 return self.send(200, rows)
             m = re.fullmatch(r"/api/categories/(\d+)/fields", path)
@@ -1853,10 +1868,14 @@ class H(BaseHTTPRequestHandler):
                 _hk = (self.headers.get("Idempotency-Key") or "").strip()
                 if _hk and len(_hk) < idempotency.MIN_KEY: raise E(400, "Idempotency-Key لازم 8 حروف على الأقل")
                 rk = str(d.get("request_key") or _hk or "").strip()[:64] or None  # client-generated per form submit: a retry or double-tap with the same key returns the same order (كمان هيدر Idempotency-Key الموحد)
-                if rk:
-                    dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
-                    if dup: return self.send(200, {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
                 code = "%06d" % secrets.randbelow(10 ** 6); dla, dln = geo_pair(d.get("dropoff_lat"), d.get("dropoff_lng"))  # موقع التسليم اختياري (من GPS)؛ يراه المندوب بعد قبول الطلب فقط
+                if rk:
+                    dup = c.execute("SELECT id,status,delivery_code,pickup_text,dropoff_text,details,offer_fee,vehicle_type,dropoff_lat,dropoff_lng FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
+                    if dup:
+                        # نفس القاعدة في كل مسارات الإنشاء: نفس المحتوى = نفس الطلب، محتوى مختلف = 409 يحمل الطلب الأول
+                        if _delivery_sig(pk, dr, det, of, vt, dla, dln) != _delivery_sig(dup["pickup_text"], dup["dropoff_text"], dup["details"], dup["offer_fee"], dup["vehicle_type"], dup["dropoff_lat"], dup["dropoff_lng"]):
+                            return self.send(409, {"error": "طلبك الأول اتبعت فعلًا برقم %d (الحالة: %s). التفاصيل اللي بعتها دلوقتي مختلفة عنه، فماعملناش طلب جديد. لو عايز تعدّل، افتح الطلب رقم %d." % (dup["id"], _ORDER_STATUS_AR.get(dup["status"], dup["status"]), dup["id"]), "existing": {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"]}})
+                        return self.send(200, {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], rid, pk, dr, det, of if of is not None else 0, round(comm, 2), now, now, now, code, rk, dla, dln, vt))
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=?,offer_fee=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), of, cur.lastrowid))
                 ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code, **({"region_mismatch": region_warning} if region_warning else {})})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
