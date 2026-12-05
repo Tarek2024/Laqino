@@ -197,12 +197,16 @@ def sweep(c):
     """Lazy auto-confirm: orders left in awaiting_confirmation longer than auto_confirm_hours (default 24) complete and the commission is charged once."""
     try:
         hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("auto_confirm_hours", 24)); now = int(time.time()); cut = now - int(hrs * 3600)
+        done = []
         for r in c.execute("SELECT id FROM delivery_orders WHERE status='awaiting_confirmation' AND updated_at<=?", (cut,)).fetchall():
             if c.execute("UPDATE delivery_orders SET status='completed',updated_at=? WHERE id=? AND status='awaiting_confirmation' AND updated_at<=?", (now, r["id"], cut)).rowcount:
                 c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,NULL,'awaiting_confirmation','completed',?)", (r["id"], now))
                 charge_commission(c, r["id"]); audit(c, None, "order.auto_confirm", str(r["id"]), {"hours": hrs})
+                pid_ = provider_delivery.on_completed(c, r["id"], now)  # إشعار الصيدلية صاحبة الطلب + إغلاق الروشتة المرتبطة
+                if pid_: done.append((pid_, r["id"]))
         community.cleanup_orphan_uploads(c)  # «الدايرة»: حذف رفوع لم تُقدَّم بعد 48 ساعة (المرفوعات المقدَّمة لا يحذفها إلا المالك)
         c.commit()
+        for pid_, oid_ in done: provider_delivery.after_completed(pid_, oid_)
     except (sqlite3.Error, ValueError): c.rollback()
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
@@ -461,7 +465,7 @@ def init(admin_phone=None, admin_pw=None):
     account.ensure_column(c)  # حذف الحساب (Google Play): users.deleted_at
     notif.install(c)
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
-    provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"]); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
+    provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"], push_completed=_delivery_completed_push); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
     shops.bind(audit, UP); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)
     shop_delivery.bind(push_new_order, push_stop_order, audit, default_delivery_region, COUNT_SQL["orders"], region_fee, commission_for, LIMITS["orders"], shop_order_push, shop_customer_push, wallet_free=wallet_free, courier_push=courier_order_push); shop_delivery.install(c)  # Phase 69 (م4 المحلات): المحل يطلب مندوب + العميل يطلب من المحل (بعد shops.install لأنه يعيد كتابة triggers ntf_shop_)
     cart.bind(db, audit, commission_for, region_fee, _push_to_users, lambda cc, uid: bool(cc.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone()) or fcm.has_tokens(cc, uid), throttled, note_fail, COVER, COVER_REV, is_online, wallet_free); cart.install(c)  # السلة متعددة المحلات (وحدة مستقلة، مطفية افتراضيًا) — wallet_free لفحص تغطية العمولة عند قبول القاومة
@@ -756,6 +760,11 @@ def _push_to_users(c, uids, ttl, native=True, kind="order", target=None, oid=Non
         except Exception as e:
             print("native FCM push failed:", e, file=sys.stderr)
     return n
+def _delivery_completed_push(pid, oid):
+    """إشعار الصيدلية على أجهزتها إن التوصيل اكتمل: لوحة الصيدلية + رقم الطلب (نفس نمط _user_event_push)."""
+    _user_event_push(pid, "medical", "/pharmacy.html", oid=oid)
+
+
 def _user_event_push(uid, kind, target="/", oid=None, oid_kind=None):
     """إشعار عام آمن للمستخدم بعد حفظ الحدث؛ لا يحمل بيانات الطلب.
 
@@ -1790,8 +1799,10 @@ class H(BaseHTTPRequestHandler):
                 if not c.execute("UPDATE delivery_orders SET status=?,updated_at=? WHERE id=? AND status IN (%s)" % ",".join("?" * len(ok_from)), (to, int(time.time()), oid, *ok_from)).rowcount: raise E(409, "لا يمكن تنفيذ ذلك في الحالة الحالية")
                 ev(oid, o["status"], to)
                 if act == "confirm" and o["commission"] > 0: c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (o["courier_id"], "commission", -o["commission"], "order", oid, int(time.time())))
+                pid_ = provider_delivery.on_completed(c, oid) if act == "confirm" else None  # إشعار الصيدلية صاحبة الطلب + إغلاق الروشتة (كل مسارات الإتمام)
                 c.commit();
                 if act == "cancel": push_stop_order(oid)
+                elif pid_: provider_delivery.after_completed(pid_, oid)
                 return self.send(200, {"status": to})
             if method == "POST" and path in ("/api/courier/heartbeat", "/api/courier/online"):
                 cr = courier(); now = int(time.time()); bd = self.body(); on = bd.get("online") if path.endswith("online") else None
@@ -1909,7 +1920,7 @@ class H(BaseHTTPRequestHandler):
                 if throttled(c, key, 5, 900): raise E(429, "محاولات كثيرة، اطلب من العميل التأكيد من تطبيقه")
                 if not o["delivery_code"] or not secrets.compare_digest(str(self.body().get("code", "")).strip(), o["delivery_code"]): note_fail(c, key); raise E(403, "رمز التسليم غير صحيح")
                 if not c.execute("UPDATE delivery_orders SET status='completed',updated_at=? WHERE id=? AND status='awaiting_confirmation'", (int(time.time()), oid)).rowcount: raise E(409, "تم إغلاق الطلب")
-                ev(oid, "awaiting_confirmation", "completed"); charge_commission(c, oid); audit(c, u["id"], "order.otp_complete", str(oid)); c.commit(); order_update_push(o["customer_id"], oid); return self.send(200, {"status": "completed"})
+                ev(oid, "awaiting_confirmation", "completed"); charge_commission(c, oid); audit(c, u["id"], "order.otp_complete", str(oid)); pid_ = provider_delivery.on_completed(c, oid); c.commit(); order_update_push(o["customer_id"], oid); provider_delivery.after_completed(pid_, oid); return self.send(200, {"status": "completed"})
             m = re.fullmatch(r"/api/delivery/orders/(\d+)/retry", path)
             if method == "POST" and m:
                 self.need(u); oid = int(m[1]); now = int(time.time())
@@ -2665,7 +2676,7 @@ class H(BaseHTTPRequestHandler):
                 if not o: raise E(404, "غير موجود")
                 if m[2] == "complete":
                     if not c.execute("UPDATE delivery_orders SET status='completed',updated_at=? WHERE id=? AND status IN('awaiting_confirmation','disputed')", (int(time.time()), oid)).rowcount: raise E(409, "لا يمكن الإكمال في الحالة الحالية")
-                    ev(oid, o["status"], "completed"); charge_commission(c, oid); audit(c, u["id"], "order.admin_complete", str(oid), {"reason": why[:500]}); c.commit(); return self.send(200, {"status": "completed"})
+                    ev(oid, o["status"], "completed"); charge_commission(c, oid); audit(c, u["id"], "order.admin_complete", str(oid), {"reason": why[:500]}); pid_ = provider_delivery.on_completed(c, oid); c.commit(); provider_delivery.after_completed(pid_, oid); return self.send(200, {"status": "completed"})
                 ent = c.execute("SELECT user_id,amount FROM wallet_entries WHERE kind='commission' AND ref_type='order' AND ref_id=?", (oid,)).fetchone()
                 if o["status"] not in ("completed", "awaiting_confirmation", "disputed", "cancelled") or not ent: raise E(409, "لا توجد عمولة مخصومة لهذا الطلب")
                 try: c.execute("INSERT INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (ent["user_id"], "reversal", -ent["amount"], "order", oid, int(time.time())))
@@ -2987,7 +2998,7 @@ class H(BaseHTTPRequestHandler):
                 # the courier sees only a reference code: never the medicine name or the prescription
                 code = "%06d" % secrets.randbelow(10 ** 6)  # كان ناقصًا: بدون رمز لا يستطيع المندوب إنهاء التسليم بالرمز ولا يراه العميل
                 # TODO(مراجعة كريم، مسجّلة بلا تنفيذ الآن): التوصيل الجزئي يُرسل كطلب استلام عام — لا الكورير ولا العميل يرى أي الأصناف داخلة في الطلب؛ يحتاج قائمة الأصناف المؤكدة في تفاصيل الطلب وإشعار الكورير.
-                cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], pv["region_id"], ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300], dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), 0, round(comm, 2), now, now, now, code, dla, dln, vt))
+                cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], pv["region_id"], products.pickup_label(pv["name_ar"], pv["address"]), dr[:300], "طلب من صيدلية — المرجع %s%d" % (tag, sid), 0, round(comm, 2), now, now, now, code, dla, dln, vt))
                 c.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (cur.lastrowid, st, sid, pid_, now))
                 if st == "prescription":  # إضافة: إشعار الصيدلية أن العميل طلب توصيل من ردّها (على نمط cart.stop_new) + أثر في السجل
                     try:
@@ -3001,7 +3012,7 @@ class H(BaseHTTPRequestHandler):
                 if st == "prescription": _user_event_push(pid_, "order_update", "/pharmacy.html", oid=cur.lastrowid, oid_kind="delivery")  # بند 2/5: نوع يعرفه التطبيق + رقم الطلب ونوعه، فيفتح شاشة تتبع الطلب مش شاشة فاضية  # إضافة: إيقاظ أجهزة الصيدلية بلا بيانات، نفس أسلوب مسار السلة
                 return self.send(201, {"id": cur.lastrowid, "status": "searching", "reference": "%s%d" % (tag, sid)})
             if method == "GET" and path == "/api/provider/deliveries":
-                prov(); rows = [dict(r) for r in c.execute("SELECT o.id order_id,l.source_type,l.source_id,o.status,CASE WHEN o.status IN " + ACTIVE + " THEN cu.name END courier_name,i.medicine_name FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN medicine_inquiries i ON l.source_type='inquiry' AND i.id=l.source_id WHERE l.provider_id=? ORDER BY l.order_id DESC LIMIT 50", (u["id"],))]
+                prov(); rows = [dict(r) for r in c.execute("SELECT o.id order_id,l.source_type,l.source_id,o.status,cu.name courier_name,i.medicine_name FROM medical_delivery_links l JOIN delivery_orders o ON o.id=l.order_id LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN medicine_inquiries i ON l.source_type='inquiry' AND i.id=l.source_id WHERE l.provider_id=? ORDER BY l.order_id DESC LIMIT 50", (u["id"],))]
                 for r in rows:  # إضافة: الصيدلية تشوف روشتتها والأصناف اللي عرضتها (حقول زائدة فقط؛ لا يمس عرض المندوب)
                     if r.get("source_type") == "prescription":
                         its = [dict(x) for x in c.execute("SELECT name,qty,unit_price,available FROM rx_quote_items WHERE prescription_id=? AND provider_id=? ORDER BY line_no", (r["source_id"], u["id"]))]

@@ -159,7 +159,7 @@ def handle(h, c, u, method, path, q):
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
         comm = _H["commission_for"](c, 0, ct, cv)  # قرار 6:02: بلا أجرة افتراضية — الثابتة تُحتسب من الآن والنسبية عند اقتراح الأجرة
         code = "%06d" % secrets.randbelow(10 ** 6)
-        pk = ("صيدلية " + pv["name_ar"] + (" — " + pv["address"] if pv["address"] else ""))[:300]
+        pk = products.pickup_label(pv["name_ar"], pv["address"])
         lines = json.loads(po["items_json"]); det = "\n".join("%d× %s" % (x["qty"], x["name"]) for x in lines) + ("\nملاحظة: " + po["note"] if po["note"] else "")
         if not c.execute("UPDATE product_orders SET status='accepted',accepted_at=?,updated_at=? WHERE id=? AND status='new'", (now, now, oid)).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")  # القفل قبل إنشاء الطلب فلا يتكرر مع نقرتين
         cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,dropoff_lat,dropoff_lng,fare_status,origin_type,comm_type,comm_value) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?,?,?)",

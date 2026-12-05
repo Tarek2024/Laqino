@@ -189,6 +189,7 @@ def _order_view(c, o, for_role, uid=None):
         if o["courier_id"]:
             cu = c.execute("SELECT name,phone FROM users WHERE id=?", (o["courier_id"],)).fetchone()
             out["courier"] = {"name": cu["name"], "phone": cu["phone"]} if cu else None
+            out["courier_name"] = cu["name"] if cu else None  # إضافة آمنة: العميل يشوف اسم المندوب مباشرة من غير ما يفتح courier
     ctr = c.execute("SELECT amount,expires_at FROM fare_counters WHERE kind='cart' AND order_id=? AND status='pending'", (o["id"],)).fetchone()
     if ctr: out["counter"] = {"amount": ctr["amount"], "expires_at": ctr["expires_at"]}  # قاومة مفتوحة — الطرفان يشوفانها
     return out

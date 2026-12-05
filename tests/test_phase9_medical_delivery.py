@@ -73,7 +73,8 @@ fare_ok(oid)
 for to in ("heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation"): call("POST", f"/courier/orders/{oid}/status", {"to": to}, tk[CR])
 call("POST", f"/delivery/orders/{oid}/confirm", None, tk[CU]); call("POST", f"/delivery/orders/{oid}/confirm", None, tk[CU])
 ok("medical order completes with exactly one commission (-4)", sql("select count(*),sum(amount) from wallet_entries where kind='commission' and ref_id=?", oid)[0] == (1, -4.0))
-ok("pharmacy sees completed, courier name hidden after end", call("GET", "/provider/deliveries", None, tk[P1])[1][0]["status"] == "completed" and call("GET", "/provider/deliveries", None, tk[P1])[1][0]["courier_name"] is None)
+_pd = call("GET", "/provider/deliveries", None, tk[P1])[1][0]
+ok("pharmacy sees completed with the courier name kept (2026-12-05: الاسم يفضل بعد التسليم)", _pd["status"] == "completed" and _pd["courier_name"] == "u05")
 ok("completed delivery still blocks a second order for same answer", dl(0, inq, uid(P1))[0] == 409)
 # ---------- إلغاء ثم إعادة الطلب + سباق
 inq2 = call("POST", "/medical/inquiries", {"medicine_name": "دواء2", "region_id": 3}, tk[CU])[1]["id"]; resp(inq2, P1, "available", 10)
