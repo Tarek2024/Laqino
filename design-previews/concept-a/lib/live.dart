@@ -31,7 +31,10 @@ class Live extends ChangeNotifier {
   String? userName;
   String? userPhone;
   String? userRole;
-  int? userRegionId;
+  /// منطقة الحساب = نفس المصدر الوحيد للمنطقة: [activeRegion].
+  /// قبل كده كان حقل تاني بيتزامن يدويًا مع activeRegion، وأي مكان ينسى
+  /// التزامن بيفتح شاشة بمنطقة غير اللي العميل اختارها.
+  int? get userRegionId => activeRegion?.id;
   // لوحاتك (وضع متصل): تظهر اللوحة فقط لو الحساب مؤهل لها فعلًا
   // (قرار الـ user: مرايا للنسخة الحقيقية — عميل عادي يشوف شاشات العميل بس).
   bool canCourier = false;
@@ -327,7 +330,6 @@ class Live extends ChangeNotifier {
       }
     }
     activeRegion = r;
-    userRegionId = r.id;
     // الاختيار اليدوي دايمًا يكسب: بنصفّر مرشّح الـGPS عشان ما يقترحش
     // نفس المنطقة اللي العميل لسه مختارها، وبنشيل زرار الرجوع.
     regionSuggestion = null;
@@ -382,7 +384,6 @@ class Live extends ChangeNotifier {
       found ??= _savedRegionFallback;
       if (found != null) {
         activeRegion = found;
-        userRegionId = found.id;
         notifyListeners();
       }
     } catch (_) {}
@@ -573,11 +574,11 @@ class Live extends ChangeNotifier {
       userName = me['name'] as String?;
       userPhone = me['phone'] as String?;
       userRole = me['role'] as String?;
-      userRegionId = me['region_id'] as int?;
+      final meRegion = me['region_id'] as int?;
       // a7 — region: /me returns only region_id, no name — resolve
       // it to a Region so the header can show the name. This closes
       // the a5 honest limit (id without a name).
-      if (userRegionId != null) await resolveRegion(userRegionId);
+      if (meRegion != null) await resolveRegion(meRegion);
       // الدايرة في الوضع المتصل: تظهر بس لو السيرفر مفعّلها فعلًا
       try {
         communityEnabled = await client.communityEnabledOnServer();
@@ -847,7 +848,7 @@ class Live extends ChangeNotifier {
     userName = null;
     userPhone = null;
     userRole = null;
-    userRegionId = null;
+    // activeRegion بتتصفّر تحت في نفس دالة الخروج.
     canCourier = false;
     courierPending = false;
     canPharmacy = false;
