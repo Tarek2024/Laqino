@@ -1353,7 +1353,7 @@ def handle(h, c, u, method, path, q):
         if method == "POST" and m:
             rid = int(m[1]); d = h.body()
             if _setting(c, "rx_claim_mode", 0) == 1:  # وضع الحجز: توزيع متعدد على أكتر من صيدلية ممنوع (مفيش access جديد)
-                h.send(409, {"code": "CLAIM_MODE_ACTIVE", "error": "وضع الحجز مفعّل — مينفعش توزيع على أكتر من صيدلية. حوّل لوضع التوزيع أو ابعت العرض لصيدلية واحدة"})
+                h.send(409, {"code": "CLAIM_MODE_ACTIVE", "error": "وضع الحجز مفعّل — الروشتة بتتعرض تلقائيًا على صيدليات المنطقة، ومحتاج تحوّل لوضع التوزيع بس لو عايز تختار أكتر من صيدلية"})
                 return True
             rx = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (rid,)).fetchone()
             if not rx: return err(400, "روشتة متاحة مطلوبة")

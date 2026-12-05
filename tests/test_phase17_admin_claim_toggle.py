@@ -51,6 +51,8 @@ st,r=call('GET','/api/provider/prescriptions/%d/quote'%rxid,token=t2)
 assert st==409 and r.get('code')=='CLAIM_REQUIRED', (st,r)
 st,r=call('POST','/api/admin/prescriptions/%d/forward-many'%rxid,{'provider_ids':[p2,pid]},token=token)
 assert st==409 and r.get('code')=='CLAIM_MODE_ACTIVE', (st,r)
+msg = r.get('error','')
+assert 'تلقائي' in msg and 'صيدلية واحدة' not in msg, msg  # الرسالة بتشرح إن العرض تلقائي في وضع الحجز، ومش بتوجّه لعمل مش موجود
 c=server.db()
 try: n=c.execute("SELECT COUNT(*) FROM prescription_access WHERE prescription_id=?",(rxid,)).fetchone()[0]
 finally:c.close()
