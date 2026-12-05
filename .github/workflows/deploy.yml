@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # تاريخ كامل: فحص «تاريخ الكوميت» في tests/test_legal_pages_updated.py بيتخطى نفسه على clone ضحل
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

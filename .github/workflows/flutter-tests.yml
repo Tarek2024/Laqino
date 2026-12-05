@@ -6,7 +6,7 @@ name: Flutter tests
 # (سيرفر تجريبي + تهيئة سلة + كل ملف بالبيئة اللي محتاجها، وبعده باقي السويت).
 on:
   push:
-    branches: [fix/restaurants-labs, main]
+    branches: [fix/restaurants-labs, main, 'release/**']
     paths:
       - 'design-previews/concept-a/**'
       - 'design-previews/laqino_api/**'
