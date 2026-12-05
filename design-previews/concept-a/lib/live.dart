@@ -107,12 +107,15 @@ class Live extends ChangeNotifier {
   /// بيحل منطقة الـGPS مرة واحدة (من غير ما يطلب صلاحية لو مش ممنوحة).
   DateTime? _gpsTriedAt;
 
-  Future<void> ensureGpsRegion() async {
+  /// [force] = المستخدم فتح شاشة محتاجة المنطقة بنفسه (دليل/معامل/محلات):
+  /// بنحاول من جديد فورًا بدل ما نستنى الـ30 ثانية. من غير كده أول محاولة
+  /// فاشلة عند فتح التطبيق كانت بتخلي الشاشة تقول «محتاجين منطقتك» لحد ما
+  /// يعدّي الوقت أو المستخدم يدخل تاب تاني ويرجع.
+  Future<void> ensureGpsRegion({bool force = false}) async {
     if (!active) return;
-    // جرّبنا قبل كده؟ نعيد المحاولة بعد 30 ثانية — يمكن العميل سمح بالموقع
-    // بعد أول محاولة، أو المنقطة بقت متاحة.
     final now = DateTime.now();
-    if (gpsRegionTried &&
+    if (!force &&
+        gpsRegionTried &&
         _gpsTriedAt != null &&
         now.difference(_gpsTriedAt!) < const Duration(seconds: 30)) {
       return;

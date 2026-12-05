@@ -53,7 +53,13 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   // شريط فلتر: مطاعم (slug=restaurants) | محلات (كل الأنواع التانية) | نوع نوع بترتيب /shop-types.
   // المفتاح الثابت = slug؛ الاسم بيتقرا من السيرفر فأي نوع جديد أو متغيّر اسمه بيظهر لوحده.
   String _sel = 'restaurants'; // restaurants | shops | type:<id>
-  bool get _bar => live.active && restaurants.any((r) => r.typeSlug.isNotEmpty);
+  /// شريط الفلتر بيظهر بس لو السيرفر فعلاً فيه نوع slug='restaurants'.
+  /// لو النوع مش موجود (اسم/سلَج مختلف عند الإدارة) الشريط بيختفي والتاب
+  /// بيعرض المحلات كلها — أحسن من تاب فاضي على «مفيش مطاعم».
+  bool get _hasRestaurantsSlug =>
+      live.shopTypeList.any((t) => '${t['slug']}' == 'restaurants');
+  bool get _bar =>
+      live.active && _hasRestaurantsSlug && restaurants.any((r) => r.typeSlug.isNotEmpty);
   bool _inSel(Restaurant r) {
     if (!_bar) return true;
     if (_sel == 'restaurants') return r.typeSlug == 'restaurants';

@@ -39,16 +39,18 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(forceRegion: true);
   }
 
-  Future<void> _load() async {
+  /// [forceRegion] على أول فتح بس: المستخدم دخل الدليل بنفسه، فبنحاول نحدّد
+  /// المنطقة فورًا بدل ما نستنى قفل الـ30 ثانية في [Live.ensureGpsRegion].
+  Future<void> _load({bool forceRegion = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      await live.ensureGpsRegion();
+      await live.ensureGpsRegion(force: forceRegion);
       final rid = live.listRegionId;
       if (live.active && rid == null) {
         setState(() {
