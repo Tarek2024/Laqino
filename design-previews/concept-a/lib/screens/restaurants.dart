@@ -1,4 +1,7 @@
 import '../ui.dart';
+import '../photo_viewer.dart';
+import '../cart_bar.dart';
+import '../app_nav_bar.dart';
 import 'region.dart';
 import 'item_options_sheet.dart';
 import '../cart.dart';
@@ -31,13 +34,25 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
     super.initState();
     restaurantsChipReset.addListener(_resetChip);
     // التاب بيحمّل المحلات بنفسه لو فاضية، مش بيفترض إن الرئيسية أو الدخول حمّلوها.
-    if (live.active && restaurants.isEmpty && !live.shopsLoading) _load();
+    // أول فتح للتاب: بنحاول نحل المنطقة فورًا (force) — نفس سبب تاب المعامل:
+    // المنطقة لو مش متحلّة السيرفر بيرجع /api/shops فاضي.
+    if (live.active && restaurants.isEmpty && !live.shopsLoading) {
+      // من غير force: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر — القايمة بتترسم فورًا
+      _load();
+    }
   }
 
-  Future<void> _load() async {
+  /// [retry] محاولة تانية واحدة لو الشبكة قطعت — بعدها بنعرض رسالة واضحة بدل تاب فاضي.
+  /// مفيش forceRegion: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر، فالتاب بيرسم فورًا.
+  Future<void> _load({bool retry = true}) async {
     try {
       await live.loadShops();
-    } catch (_) {}
+    } catch (_) {
+      if (!retry) return;
+      try {
+        await live.loadShops();
+      } catch (_) {}
+    }
   }
 
   @override
@@ -53,7 +68,13 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   // شريط فلتر: مطاعم (slug=restaurants) | محلات (كل الأنواع التانية) | نوع نوع بترتيب /shop-types.
   // المفتاح الثابت = slug؛ الاسم بيتقرا من السيرفر فأي نوع جديد أو متغيّر اسمه بيظهر لوحده.
   String _sel = 'restaurants'; // restaurants | shops | type:<id>
-  bool get _bar => live.active && restaurants.any((r) => r.typeSlug.isNotEmpty);
+  /// شريط الفلتر بيظهر بس لو السيرفر فعلاً فيه نوع slug='restaurants'.
+  /// لو النوع مش موجود (اسم/سلَج مختلف عند الإدارة) الشريط بيختفي والتاب
+  /// بيعرض المحلات كلها — أحسن من تاب فاضي على «مفيش مطاعم».
+  bool get _hasRestaurantsSlug =>
+      live.shopTypeList.any((t) => '${t['slug']}' == 'restaurants');
+  bool get _bar =>
+      live.active && _hasRestaurantsSlug && restaurants.any((r) => r.typeSlug.isNotEmpty);
   bool _inSel(Restaurant r) {
     if (!_bar) return true;
     if (_sel == 'restaurants') return r.typeSlug == 'restaurants';
@@ -309,6 +330,43 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                                 weight: FontWeight.w800,
                                 color: AppColors.orange))),
                   ]))
+              : list.isEmpty && live.active && live.shopsNeedRegion
+              ? Center(
+                  key: const Key('shops_need_region'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 44, color: AppColors.orange),
+                        const SizedBox(height: 8),
+                        Text('محتاجين منطقتك عشان نعرض المحلات القريبة منك',
+                            style: bodyBold, textAlign: TextAlign.center),
+                        const SizedBox(height: 10),
+                        TextButton(
+                          key: const Key('shops_need_region_btn'),
+                          onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => RegionScreen(
+                                        changeMode: true,
+                                        onSaved: () {
+                                          Navigator.of(context).maybePop();
+                                          // من غير force: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر — القايمة بتترسم فورًا
+      _load();
+                                        },
+                                        onUnauthorized: () =>
+                                            Navigator.of(context).maybePop(),
+                                      ))),
+                          child: Text('اختار منطقتك',
+                              style: t(13,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               : list.isEmpty
               ? Center(
                   child: Column(
@@ -317,7 +375,6 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                       Icon(Icons.restaurant_menu_outlined,
                           size: 48, color: AppColors.muted),
                       const SizedBox(height: 8),
-                      // المنطقة اتختارت إجباريًا في أول فتح، فمفيش رسالة «اختار منطقتك» هنا.
                       Text('مفيش مطاعم في القسم ده دلوقتي',
                           style: bodyBold,
                           textAlign: TextAlign.center,
@@ -636,137 +693,13 @@ class _RestaurantPageState extends State<RestaurantPage> {
     );
   }
 
-  Widget _pillBar() {
-    return Container(
-      height: 60,
-      decoration: BoxDecoration(
-        color: AppColors.navy,
-        borderRadius: BorderRadius.circular(33),
-        boxShadow: [
-          BoxShadow(
-            color: (AppColors.isDark ? Colors.black : AppColors.navy).withValues(alpha: 0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _pillItem(Icons.home_outlined, true,
-              () => Navigator.of(context).popUntil((r) => r.isFirst)),
-          _pillItem(
-              Icons.search_outlined,
-              false,
-              () => showAppSnack(context, 'دوّر في المنيو',
-                  icon: Icons.search_outlined)),
-          ListenableBuilder(
-            listenable: widget.cart,
-            builder: (_, __) => _pillItem(
-                Icons.shopping_cart_outlined,
-                false,
-                () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => CartPage(cart: widget.cart))),
-                badge: widget.cart.count),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _pillBar() => AppNavBar(
+        cart: widget.cart,
+        onSearch: () =>
+            showAppSnack(context, 'دوّر في المنيو', icon: Icons.search_outlined),
+      );
 
-  Widget _pillItem(IconData icon, bool active, VoidCallback onTap,
-      {int badge = 0}) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: active ? AppColors.orange : Colors.transparent,
-            shape: BoxShape.circle,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Center(child: Icon(icon, color: Colors.white, size: 22)),
-              if (badge > 0)
-                Positioned(
-                  top: 2,
-                  left: 2,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppColors.orange,
-                      shape: BoxShape.circle,
-                      border:
-                          Border.all(color: AppColors.navy, width: 1.5),
-                    ),
-                    child: Text('$badge',
-                        style: t(9,
-                            weight: FontWeight.w800, color: Colors.white)),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _cartBar() {
-    return ListenableBuilder(
-      listenable: widget.cart,
-      builder: (_, __) {
-        if (widget.cart.count == 0) return const SizedBox.shrink();
-        return Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => CartPage(cart: widget.cart))),
-            borderRadius: BorderRadius.circular(12),
-            child: Ink(
-              height: 56,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: AppColors.orange,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.orange.withValues(alpha: 0.4),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Badge.count(
-                    count: widget.cart.count,
-                    backgroundColor: AppColors.card,
-                    textColor: AppColors.orange,
-                    textStyle: t(11,
-                        weight: FontWeight.w800, color: AppColors.orange),
-                    child: const Icon(Icons.shopping_cart_outlined,
-                        color: Colors.white, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Text('عرض السلة',
-                      style: t(15,
-                          weight: FontWeight.w800, color: Colors.white)),
-                  const Spacer(),
-                  priceText(widget.cart.payableProductsTotal,
-                      size: 15, color: Colors.white),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget _cartBar() => CartBar(cart: widget.cart);
 
   @override
   Widget build(BuildContext context) {
@@ -1022,13 +955,29 @@ class _RestaurantPageState extends State<RestaurantPage> {
                                 left: 0,
                                 right: 0,
                                 height: 96,
-                                child: FoodPhoto(
-                                    asset: m.images.isEmpty
-                                        ? null
-                                        : m.images.first,
-                                    seed: m.name,
-                                    icon: m.icon,
-                                    iconSize: 30),
+                                // ضغطة على صورة الصنف تفتح العارض ملء الشاشة
+                                // على صور الصنف كلها (نفس عارض السوق).
+                                child: GestureDetector(
+                                  key: Key('menu_photo_${m.id}'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: m.images.isEmpty
+                                      ? null
+                                      : () => Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                              fullscreenDialog: true,
+                                              builder: (_) => PhotoViewerPage(
+                                                    photos: m.images,
+                                                    seed: m.name,
+                                                    icon: m.icon,
+                                                  ))),
+                                  child: FoodPhoto(
+                                      asset: m.images.isEmpty
+                                          ? null
+                                          : m.images.first,
+                                      seed: m.name,
+                                      icon: m.icon,
+                                      iconSize: 30),
+                                ),
                               ),
                               Positioned(
                                 bottom: 0,

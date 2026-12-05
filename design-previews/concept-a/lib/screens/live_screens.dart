@@ -90,6 +90,8 @@ class _LiveCartPageState extends State<LiveCartPage> {
   Future<void> _loadServerCart() async {
     try {
       final c = await live.client.cart();
+      // مرآة محطات الروشتات في السلة المحلية عشان شريط السلة العايم يعدّها.
+      widget.cart.setRxReplies(c.rxReplies);
       if (mounted) setState(() => _serverCart = c);
     } catch (_) {/* السلة على السيرفر مش متاحة: بنكمل بالسلة المحلية */}
   }
@@ -133,6 +135,36 @@ class _LiveCartPageState extends State<LiveCartPage> {
     return _requestKey!;
   }
 
+  /// سلة فيها صيدلية بس: بتتبعت على مسار الصيدلية الحالي (طلب لكل صيدلية،
+  /// سطر لكل منتج). السلة المختلطة (محل + صيدلية) مستنية عقد الـendpoint
+  /// الموحد، فسطور الصيدلية بتفضل في السلة ومش بتتبعت على مسار المحل.
+  Future<void> _sendPharmacyOnly(CartModel cart, List<CartLine> lines) async {
+    final byProvider = <int, List<CartLine>>{};
+    for (final l in lines) {
+      byProvider.putIfAbsent(l.providerId, () => []).add(l);
+    }
+    var sent = 0;
+    for (final e in byProvider.entries) {
+      await live.client.orderFromPharmacy(
+        e.key,
+        items: [
+          for (final l in e.value) {'offer_id': l.offerId, 'qty': l.qty}
+        ],
+        dropoffText: _addr.text.trim(),
+        requestKey: cart.pharmacyRequestKey ??=
+            'ph-${DateTime.now().microsecondsSinceEpoch}',
+        regionId: live.activeRegionId,
+      );
+      cart.clearPharmacy(e.key);
+      sent++;
+    }
+    cart.pharmacyRequestKey = null; // نجحت: مفتاح جديد للطلب الجاي.
+    if (!mounted) return;
+    showAppSnack(
+        context, trArgs('الطلب اتسجل ({0}) — الصيدلية هترد', [sent]),
+        icon: Icons.check_circle_outline);
+  }
+
   Future<void> _checkout() async {
     final cart = widget.cart;
     if (_busy) return;
@@ -146,7 +178,12 @@ class _LiveCartPageState extends State<LiveCartPage> {
     }
     setState(() => _busy = true);
     try {
-      for (final l in cart.lines) {
+      // صيدلية بس (من غير أي سطر محل): مسار الصيدلية الحالي.
+      if (cart.shopLines.isEmpty && cart.pharmacyLines.isNotEmpty) {
+        await _sendPharmacyOnly(cart, cart.pharmacyLines);
+        return;
+      }
+      for (final l in cart.shopLines) {
         if (l.shopId == 0 || l.itemId == 0) {
           throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.name]));
         }
@@ -155,7 +192,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
       // طلب واحد بتوصيلة واحدة ومندوب واحد وأجرة واحدة (محطة لكل محل).
       // مسار main (POST /shops/<id>/order) بيفضل زي ما هو على السيرفر ويُستعمل
       // احتياطيًا لما ميزة السلة تكون مقفولة (404) والطلب من محل واحد بس.
-      final shopIds = cart.lines.map((l) => l.shopId).toSet();
+      final shopIds = cart.shopLines.map((l) => l.shopId).toSet();
       final requestKey = _keyFor(cart.lines);
       // /cart/clear بيمسح cart_items وcart_rx_items مع بعض، فلو نضّفنا السلة
       // قبل الطلب لازم نرجّع ردود الصيدليات بعدها، وإلا محطة الصيدلية تضيع
@@ -166,7 +203,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
       } catch (_) {/* السلة على السيرفر مش متاحة: بنكمل باللي في الحالة */}
       try {
         await live.client.clearCart();
-        for (final l in cart.lines) {
+        for (final l in cart.shopLines) {
           await live.client.addToCart(l.shopId, l.itemId,
               qty: l.qty,
               optionIds: l.optionIds,
@@ -185,7 +222,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         // نجح: المحاولة خلصت، فمفتاح جديد للطلب الجاي.
         _requestKey = null;
         _requestKeyFp = null;
-        cart.clear();
+        cart.clearShopLines();
         if (!mounted) return;
         Navigator.of(context).pushReplacement(MaterialPageRoute(
             builder: (_) => LiveTrackingPage(orderId: r['id'] as int)));
@@ -207,14 +244,14 @@ class _LiveCartPageState extends State<LiveCartPage> {
       final r = await live.client.orderFromShop(
         shopIds.first,
         items: [
-          for (final l in cart.lines)
+          for (final l in cart.shopLines)
             {'item_id': l.itemId, 'qty': l.qty, 'option_ids': l.optionIds}
         ],
         dropoffText: _addr.text.trim(),
         requestKey: requestKey,
         regionId: live.activeRegionId,
       );
-      cart.clear();
+      cart.clearShopLines();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(MaterialPageRoute(
           builder: (_) =>
@@ -227,6 +264,127 @@ class _LiveCartPageState extends State<LiveCartPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// مجموعة «صيدلية [الاسم]» جوه نفس السلة: نفس شكل مجموعة المحل، والكمية
+  /// والحذف شغالين على سطور الصيدلية زي المحلات.
+  Widget _pharmacyGroup(CartModel cart, int providerId) {
+    final lines = cart.pharmacyLinesFor(providerId);
+    if (lines.isEmpty) return const SizedBox.shrink();
+    final n = lines.first.providerName.trim();
+    final title = n.startsWith('صيدلية') ? n : trArgs('صيدلية {0}', [n]);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(Icons.medication_outlined,
+                  size: 18, color: AppColors.orange),
+              const SizedBox(width: 6),
+              Expanded(
+                  child: Text(title,
+                      key: Key('cart_ph_group_$providerId'),
+                      style: t(15,
+                          weight: FontWeight.w800,
+                          color: AppColors.heading))),
+            ]),
+            const SizedBox(height: 10),
+            ...lines.map((l) => Padding(
+                  key: Key('cart_ph_line_${l.offerId}'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(children: [
+                    FoodPhoto(
+                        asset: l.photo,
+                        seed: l.name,
+                        icon: l.icon,
+                        height: 64,
+                        width: 64,
+                        radius:
+                            const BorderRadius.all(Radius.circular(12))),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l.name,
+                                style: t(14, weight: FontWeight.w800)),
+                            const SizedBox(height: 4),
+                            Text(trArgs('{0} ج', [l.price]),
+                                style: t(14,
+                                    weight: FontWeight.w800,
+                                    color: AppColors.orange)),
+                          ]),
+                    ),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.cream,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: AppColors.orange.withValues(alpha: 0.4)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _stepBtn(Icons.add_outlined, () {
+                            cart.setPharmacyQty(
+                                providerId: providerId,
+                                providerName: l.providerName,
+                                offerId: l.offerId,
+                                name: l.name,
+                                price: l.price,
+                                photo: l.photo,
+                                qty: l.qty + 1);
+                          }),
+                          Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text('${l.qty}',
+                                key: Key('cart_ph_qty_${l.offerId}'),
+                                style: t(14, weight: FontWeight.w800)),
+                          ),
+                          _stepBtn(Icons.remove_outlined, () {
+                            cart.setPharmacyQty(
+                                providerId: providerId,
+                                providerName: l.providerName,
+                                offerId: l.offerId,
+                                name: l.name,
+                                price: l.price,
+                                photo: l.photo,
+                                qty: l.qty - 1);
+                          }),
+                          IconButton(
+                            key: Key('cart_ph_del_${l.offerId}'),
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            color: AppColors.red,
+                            onPressed: () => cart.setPharmacyQty(
+                                providerId: providerId,
+                                providerName: l.providerName,
+                                offerId: l.offerId,
+                                name: l.name,
+                                price: l.price,
+                                photo: l.photo,
+                                qty: 0),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ]),
+                )),
+            const Divider(height: 12),
+            Row(children: [
+              Text(tr('إجمالي الصيدلية'),
+                  style: t(13, color: AppColors.muted)),
+              const Spacer(),
+              Text(trArgs('{0} ج', [cart.pharmacySubtotalById(providerId)]),
+                  key: Key('cart_ph_total_$providerId'),
+                  style: t(13, weight: FontWeight.w800)),
+            ]),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _group(CartModel cart, String shop) {
@@ -446,6 +604,8 @@ class _LiveCartPageState extends State<LiveCartPage> {
                     ])
                   : ListView(padding: const EdgeInsets.all(16), children: [
                       ...cart.shops.map((s) => _group(cart, s)),
+                      ...cart.pharmacyProviderIds
+                          .map((id) => _pharmacyGroup(cart, id)),
                       ..._rxReplies.map(_rxGroup),
                       // Fee explanation (shared FeeExplainCard) + the
                       // live fee value row as its footer.

@@ -107,12 +107,15 @@ class Live extends ChangeNotifier {
   /// بيحل منطقة الـGPS مرة واحدة (من غير ما يطلب صلاحية لو مش ممنوحة).
   DateTime? _gpsTriedAt;
 
-  Future<void> ensureGpsRegion() async {
+  /// [force] = المستخدم فتح شاشة محتاجة المنطقة بنفسه (دليل/معامل/محلات):
+  /// بنحاول من جديد فورًا بدل ما نستنى الـ30 ثانية. من غير كده أول محاولة
+  /// فاشلة عند فتح التطبيق كانت بتخلي الشاشة تقول «محتاجين منطقتك» لحد ما
+  /// يعدّي الوقت أو المستخدم يدخل تاب تاني ويرجع.
+  Future<void> ensureGpsRegion({bool force = false}) async {
     if (!active) return;
-    // جرّبنا قبل كده؟ نعيد المحاولة بعد 30 ثانية — يمكن العميل سمح بالموقع
-    // بعد أول محاولة، أو المنقطة بقت متاحة.
     final now = DateTime.now();
-    if (gpsRegionTried &&
+    if (!force &&
+        gpsRegionTried &&
         _gpsTriedAt != null &&
         now.difference(_gpsTriedAt!) < const Duration(seconds: 30)) {
       return;
@@ -686,12 +689,12 @@ class Live extends ChangeNotifier {
   /// أنواع المحلات من GET /shop-types بترتيب main (id, slug, name_ar).
   List<Map> shopTypeList = [];
 
-  Future<void> loadShops() async {
+  Future<void> loadShops({bool forceRegion = false}) async {
     shopsLoading = true;
     shopsFailed = false;
     notifyListeners();
     try {
-      await _loadShopsImpl();
+      await _loadShopsImpl(forceRegion);
     } catch (_) {
       shopsFailed = true;
       rethrow;
@@ -701,9 +704,9 @@ class Live extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadShopsImpl() async {
-    await ensureGpsRegion();
-    final rid = listRegionId;
+  Future<void> _loadShopsImpl([bool forceRegion = false]) async {
+    await ensureGpsRegion(force: forceRegion);
+    var rid = listRegionId;
     if (rid == null) {
       // مفيش منطقة نفلتر بيها: منعرضش كل المحلات.
       restaurants = [];
@@ -713,6 +716,16 @@ class Live extends ChangeNotifier {
     }
     shopsNeedRegion = false;
     final shops = await client.shops(regionId: rid);
+    // السيرفر بيرجع needs_region=true (items فاضية) لما المنطقة اللي بعتناها
+    // مش بتغطي حاجة: محاولة واحدة بـforce، وبعدها حالة «محتاجين منطقتك».
+    if (client.lastShopsNeedsRegion) {
+      // مفيش ريتري بـGPS هنا: ensureGpsRegion مش بتغيّر listRegionId (بتبني اقتراح للعرض بس)،
+      // فإعادة القراية كانت كود ميت. بنعرض حالة «محتاجين منطقتك» على طول.
+      restaurants = [];
+      shopsNeedRegion = true;
+      notifyListeners();
+      return;
+    }
     // slug هو المفتاح الثابت للنوع (الإدارة ممكن تغيّر الاسم).
     final slugById = <int, String>{};
     try {

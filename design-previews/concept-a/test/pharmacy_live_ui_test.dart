@@ -80,11 +80,12 @@ void main() {
     expect(find.text('بانادول ٥٠٠ مجم'), findsWidgets);
     await t.tap(find.byIcon(Icons.add_circle_outline).first);
     await t.pump();
-    await t.tap(find.byKey(const Key('pharmacy_order_btn')));
+    await t.tap(find.byKey(const Key('nav_cart')));
     await t.pumpAndSettle();
-    await t.enterText(find.byKey(const Key('pharmacy_dropoff')), 'شارع الاختبار 12');
+    await t.enterText(
+        find.byKey(const Key('cart_delivery_address')), 'شارع الاختبار 12');
     await t.pump();
-    await t.tap(find.byKey(const Key('pharmacy_order_send')));
+    await t.tap(find.text('اطلب توصيل'));
     for (var i = 0; i < 12; i++) {
       await t.runAsync(() => Future.delayed(const Duration(milliseconds: 250)));
       await t.pump(const Duration(milliseconds: 100));

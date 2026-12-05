@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:concept_a/live.dart';
+import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/pharmacy_live.dart';
 
 class FakePharmacyApi extends api.LaqinoApi {
@@ -67,12 +68,19 @@ Future<void> attempt(WidgetTester t) async {
   // كارت المنتج في الشبكة الجديدة: زر «+» بمفتاح ph_qty_add_<id>.
   await t.tap(find.byKey(const Key('ph_qty_add_11')));
   await t.pump();
-  await t.tap(find.byKey(const Key('pharmacy_order_btn')));
+  await t.tap(find.byKey(const Key('nav_cart')));
   await settle(t);
-  await t.enterText(find.byKey(const Key('pharmacy_dropoff')), 'شارع الهرم 15، الجيزة');
+  await t.enterText(
+      find.byKey(const Key('cart_delivery_address')), 'شارع الهرم 15، الجيزة');
   await t.pump();
-  await t.tap(find.byKey(const Key('pharmacy_order_send')));
+  await t.tap(find.text('اطلب توصيل'));
   await settle(t);
+  // رجوع لصفحة الصيدلية للمحاولة اللي بعدها.
+  final cartPage = find.byType(LiveCartPage);
+  if (cartPage.evaluate().isNotEmpty) {
+    Navigator.of(t.element(cartPage)).pop();
+    await settle(t);
+  }
 }
 
 void main() {

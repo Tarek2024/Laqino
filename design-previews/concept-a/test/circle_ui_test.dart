@@ -13,8 +13,10 @@ import 'package:concept_a/screens/circle/penalties.dart';
 
 Widget wrap(Widget w) => MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: w));
 
+/// نداءات «الدايرة» الحقيقية على السيرفر المحلي بتحتاج أكتر من ثانيتين أول مرة،
+/// فبنستنى 4 ثواني حقيقية بدل 2 (كانت بتخلي الصفحة في حالة التحميل).
 Future<void> settle(WidgetTester t) async {
-  for (var i = 0; i < 8; i++) {
+  for (var i = 0; i < 16; i++) {
     await t.runAsync(() => Future.delayed(const Duration(milliseconds: 250)));
     await t.pump(const Duration(milliseconds: 50));
   }

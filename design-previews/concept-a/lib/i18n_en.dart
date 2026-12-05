@@ -183,6 +183,8 @@ const Map<String, String> enStrings = {
   'أضف قسم': 'Add category',
   'أضف للسلة': 'Add to cart',
   'أضف للطلب': 'Add to order',
+  'الطلب اتسجل ({0}) — الصيدلية هترد':
+      'Order placed ({0}) — the pharmacy will reply',
   'أضف للطلب · {0} ج': 'Add to order · {0} EGP',
   'أضف للسلة · {0} ج': 'Add to cart · {0} EGP',
   'أضف مجموعة اختيارات': 'Add an options group',
@@ -1525,6 +1527,7 @@ const Map<String, String> enStrings = {
   'عرض': 'View',
   'عرض التفاصيل الكاملة': 'View full details',
   'عرض السلة': 'View cart',
+  'إجمالي الصيدلية': 'Pharmacy total',
   'عرض الكل': 'View all',
   'عرض المزيد': 'Show more',
   'عروض': 'Offers',
