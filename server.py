@@ -635,6 +635,22 @@ def commission_for(c, fee, ct=None, cv=None):
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type"), cm.get("commission_value", 0)
     return round(float(cv) * (fee / 100 if ct == "percent" else 1), 2)
 COVER = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id) SELECT id FROM r)"
+def region_scope_governorate(c, rid):
+    """نطاق فلترة المعامل بالمنطقة: المنطقة + فروعها + أسلافها حتى المحافظة (بلا صف الدولة).
+    الصيدليات بتستعمل products.related_regions اللي بيصعد لكل الأسلاف؛ المعامل بتقف عند المحافظة
+    عشان مستخدم في مركز/حي تحت محافظة يشوف معامل محافظته، من غير ما صف الدولة يفتح كل الدولة للكل."""
+    try: rid = int(rid)
+    except (TypeError, ValueError): return []
+    ids, cur, n = {rid}, rid, 0
+    while cur is not None and n < 10:
+        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
+        if not r or r["parent_id"] is None: break
+        cur = int(r["parent_id"])
+        lvl = c.execute("SELECT level FROM regions WHERE id=?", (cur,)).fetchone()
+        if not lvl or lvl["level"] == "country": break  # سقف المحافظة: صف الدولة ما بيتضافش
+        ids.add(cur); n += 1
+    ids.update(int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
+    return sorted(ids)
 LEDGER_SQL = ("SELECT kind,amount,ref_type,ref_id,created_at,NULL reason FROM wallet_entries WHERE user_id=? UNION ALL SELECT 'adjustment',amount,'adjustment',id,created_at,reason FROM wallet_adjustments WHERE user_id=? "
               "ORDER BY created_at DESC, ref_id DESC LIMIT %d")  # one merged ledger: ordinary entries + admin adjustments
 def wallet_free(c, uid):
@@ -2593,7 +2609,9 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/labs":
                 toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
-                if rid: sql += " AND l.region_id IN " + COVER; args.append(rid)
+                if rid:
+                    scope = region_scope_governorate(c, rid)
+                    sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["tests"])))
