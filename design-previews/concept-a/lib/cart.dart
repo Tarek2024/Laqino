@@ -79,6 +79,10 @@ class CartModel extends ChangeNotifier {
   /// (0 = not replied yet).
   int replyMinutesOf(String shop) => _replyMinutes[shop] ?? 0;
 
+  /// مفتاح إرسال طلب الصيدلية: بيفضل نفسه على إعادة المحاولة بعد رد ضايع،
+  /// وبيتجدد بعد النجاح بس (نفس قاعدة مفتاح طلب المحل في شاشة السلة).
+  String? pharmacyRequestKey;
+
   /// True once the customer has accepted the captain's suggested fee.
   /// The order cannot be confirmed before this.
   bool feeAccepted = false;

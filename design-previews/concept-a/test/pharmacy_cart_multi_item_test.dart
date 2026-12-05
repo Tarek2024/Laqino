@@ -113,9 +113,11 @@ void main() {
 
     // نفس شريط السلة العايم بتاع المطاعم: بيظهر أول ما يتحط منتج، وبيفتح
     // نفس شاشة السلة. ومفيش زرار سلة تاني في الهيدر.
-    expect(find.byKey(const Key('cart_bar')), findsOneWidget);
+    // مفيش شريط سلة عايم في صفحة الصيدلية — مدخل السلة الوحيد هو أيقونة
+    // السلة في شريط التنقل.
+    expect(find.byKey(const Key('cart_bar')), findsNothing);
     expect(find.byKey(const Key('pharmacy_cart_btn')), findsNothing);
-    expect(find.text('عرض السلة'), findsOneWidget);
+    expect(find.text('عرض السلة'), findsNothing);
     // ونفس شريط التنقل السفلي بتاع المطعم موجود، وأيقونة السلة فيه شغالة.
     expect(find.byKey(const Key('nav_home')), findsOneWidget);
     expect(find.byKey(const Key('nav_search')), findsOneWidget);
@@ -191,11 +193,14 @@ void main() {
     await settle(t);
     expect(CartModel.shared.pharmacyLines.length, 2);
 
-    await t.tap(find.byKey(const Key('pharmacy_order_btn')));
+    // الطلب كله من جوه السلة: أيقونة السلة في شريط التنقل.
+    live.active = true; // شاشة السلة بتعرض زرار الإرسال في الوضع المتصل بس
+    await t.tap(find.byKey(const Key('nav_cart')));
     await settle(t);
-    await t.enterText(find.byKey(const Key('pharmacy_dropoff')), 'شارع النصر 10');
+    await t.enterText(
+        find.byKey(const Key('cart_delivery_address')), 'شارع النصر 10');
     await t.pump();
-    await t.tap(find.byKey(const Key('pharmacy_order_send')));
+    await t.tap(find.text('اطلب توصيل'));
     await settle(t);
 
     expect(fake.orders.length, 1, reason: 'لازم يكون طلب واحد مش طلب لكل منتج');

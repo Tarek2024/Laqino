@@ -135,6 +135,36 @@ class _LiveCartPageState extends State<LiveCartPage> {
     return _requestKey!;
   }
 
+  /// سلة فيها صيدلية بس: بتتبعت على مسار الصيدلية الحالي (طلب لكل صيدلية،
+  /// سطر لكل منتج). السلة المختلطة (محل + صيدلية) مستنية عقد الـendpoint
+  /// الموحد، فسطور الصيدلية بتفضل في السلة ومش بتتبعت على مسار المحل.
+  Future<void> _sendPharmacyOnly(CartModel cart, List<CartLine> lines) async {
+    final byProvider = <int, List<CartLine>>{};
+    for (final l in lines) {
+      byProvider.putIfAbsent(l.providerId, () => []).add(l);
+    }
+    var sent = 0;
+    for (final e in byProvider.entries) {
+      await live.client.orderFromPharmacy(
+        e.key,
+        items: [
+          for (final l in e.value) {'offer_id': l.offerId, 'qty': l.qty}
+        ],
+        dropoffText: _addr.text.trim(),
+        requestKey: cart.pharmacyRequestKey ??=
+            'ph-${DateTime.now().microsecondsSinceEpoch}',
+        regionId: live.activeRegionId,
+      );
+      cart.clearPharmacy(e.key);
+      sent++;
+    }
+    cart.pharmacyRequestKey = null; // نجحت: مفتاح جديد للطلب الجاي.
+    if (!mounted) return;
+    showAppSnack(
+        context, trArgs('الطلب اتسجل ({0}) — الصيدلية هترد', [sent]),
+        icon: Icons.check_circle_outline);
+  }
+
   Future<void> _checkout() async {
     final cart = widget.cart;
     if (_busy) return;
@@ -148,6 +178,11 @@ class _LiveCartPageState extends State<LiveCartPage> {
     }
     setState(() => _busy = true);
     try {
+      // صيدلية بس (من غير أي سطر محل): مسار الصيدلية الحالي.
+      if (cart.shopLines.isEmpty && cart.pharmacyLines.isNotEmpty) {
+        await _sendPharmacyOnly(cart, cart.pharmacyLines);
+        return;
+      }
       for (final l in cart.shopLines) {
         if (l.shopId == 0 || l.itemId == 0) {
           throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.name]));

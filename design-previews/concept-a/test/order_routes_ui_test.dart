@@ -153,16 +153,13 @@ void main() {
     await fonts(t);
     final fake = FakeRoutesApi();
     live.client = fake;
-    await t.pumpWidget(
-        wrap(const LivePharmacyPage(pharmacyId: 5, name: 'صيدلية النور')));
+    pharmacyLine(CartModel.shared);
+    await t.pumpWidget(wrap(LiveCartPage(cart: CartModel.shared)));
     await settle(t);
-    await t.tap(find.byKey(const Key('ph_qty_add_101')));
-    await settle(t);
-    await t.tap(find.byKey(const Key('pharmacy_order_btn')));
-    await settle(t);
-    await t.enterText(find.byKey(const Key('pharmacy_dropoff')), 'شارع النصر 10');
+    await t.enterText(
+        find.byKey(const Key('cart_delivery_address')), 'شارع النصر 10 جيزة');
     await t.pump();
-    await t.tap(find.byKey(const Key('pharmacy_order_send')));
+    await t.tap(find.text('اطلب توصيل'));
     await settle(t);
 
     expect(fake.calls.where((c) => c.startsWith('orderFromPharmacy:5')).length,
