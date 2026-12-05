@@ -33,10 +33,6 @@ def _related(c, rid):
     return sorted(ids)
 
 
-def _subtree(c, rid):
-    return [r[0] for r in c.execute("WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id) SELECT id FROM r", (rid,))]
-
-
 def search(c, qtext, rid, limit):
     toks = norm(qtext).split()
     out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "medicines": [], "pharmacies": [], "listings": [], "specialties": [], "products": []}
@@ -57,7 +53,7 @@ def search(c, qtext, rid, limit):
         _p["out_of_region"] = bool(rid and _p.get("region_id") and int(_p["region_id"]) != int(rid))
     w, a = ["l.status='approved'", "l.category_id IN " + market.VISIBLE_CATEGORIES], []
     if rid:
-        sub = _subtree(c, rid); w.append("l.region_id IN (%s)" % ph(sub)); a += sub
+        rel_l = _related(c, rid); w.append("l.region_id IN (%s)" % ph(rel_l)); a += rel_l  # نفس منطق السوق /api/listings: المنطقة + أسلافها + فروعها
     lrows = c.execute("SELECT l.id,l.title,l.description,l.price,l.created_at,l.region_id,rg.name_ar region_name,u.name seller,k.name_ar category FROM listings l JOIN users u ON u.id=l.user_id "
                       "JOIN categories k ON k.id=l.category_id LEFT JOIN regions rg ON rg.id=l.region_id WHERE " + " AND ".join(w) + " ORDER BY l.created_at DESC,l.id DESC LIMIT ?", (*a, SCAN_LISTINGS)).fetchall()
     hit = [dict(r) for r in lrows if _match(toks, r["title"], r["description"], r["category"])][:limit]
