@@ -176,15 +176,48 @@ def cands(rxid):
 R1 = mk_rx(V1, C1); R2 = mk_rx(M, C1)
 ok("بلا قايمة مناطق: المرشحون = صيدليات علاقة منطقة الروشتة (%s)" % cands(R1), cands(R1) == [PA, PC])
 sql("INSERT OR REPLACE INTO settings VALUES('rx_distribution_regions',?)", json.dumps([V2]))
+sql("DELETE FROM audit_log WHERE action='rx.distribution_region_blocked'")
+ok("قبل أي محاولة: مفيش صفوف إيقاف توزيع", len(sql("SELECT 1 FROM audit_log WHERE action='rx.distribution_region_blocked'")) == 0)
 ok("قايمة المناطق=[القرية 2] -> روشتة القرية 1 بلا مرشحين", cands(R1) == [])
+def blocked_rows():
+    return sql("SELECT target,detail,at FROM audit_log WHERE action='rx.distribution_region_blocked' ORDER BY at DESC")
+_b = [x for x in blocked_rows() if x["target"] == str(V1)]  # صفوف منطقتنا بس (ممكن يكون فيه صفوف من مناطق تانية من دورات الشغل)
+_d = json.loads(_b[0]["detail"]) if _b else {}
+ok("اتسجل صف إيقاف واحد للقرية 1 باسمها وقايمة المناطق المفعّلة (%s)" % [(x["target"], x["detail"]) for x in _b],
+   len(_b) == 1 and _d.get("region_name") == "قرية أولى" and _d.get("allowed_regions") == [V2] and _d.get("reason") == "region_not_in_distribution_regions")
+cands(R1); cands(R1)
+ok("النداءات المتكررة ما بتكررش الصف (throttle 6 ساعات) -> %d" % len([x for x in blocked_rows() if x["target"] == str(V1)]), len([x for x in blocked_rows() if x["target"] == str(V1)]) == 1)
+_s, _rs = call("GET", "/admin/rx/routing-settings", None, at)
+_br = (_rs.get("blocked_regions") or []) if isinstance(_rs, dict) else []
+ok("اللوحة: routing-settings بيرجع blocked_regions فيها القرية 1 (%s)" % _br,
+   _s == 200 and any(int(b.get("region_id") or 0) == V1 and b.get("region_name") == "قرية أولى" for b in _br))
+_aj = open("static/js/admin.js", encoding="utf-8").read()
+ok("admin.js: اللوحة بتحذّر «التوزيع متوقف في منطقة … لأن مناطق التوزيع المفعّلة لا تشملها»",
+   "rt.blocked_regions" in _aj and "التوزيع متوقف في منطقة" in _aj and "لأن مناطق التوزيع المفعّلة لا تشملها" in _aj)
 sql("INSERT OR REPLACE INTO settings VALUES('rx_distribution_regions',?)", json.dumps([M]))
 ok("قايمة المناطق=[المركز] -> روشتة القرية 1 تُوزَّع (المركز سلف) (%s)" % cands(R1), cands(R1) == [PA, PC])
+_t = [x["target"] for x in blocked_rows()]
+ok("منطقة مسموحة (المركز سلف) ما بتسجلش إيقاف جديد (%s)" % _t, _t.count(str(V1)) == 1 and str(M) not in _t)
 ok("قايمة المناطق=[المركز] -> روشتة المركز تُوزَّع (%s)" % cands(R2), cands(R2) == [PA, PB, PC])
 sql("UPDATE providers SET distribution_enabled=0 WHERE user_id=?", PA)
 ok("صيدلية مش مشاركة (distribution_enabled=0) تُستبعد (%s)" % cands(R2), cands(R2) == [PB, PC])
 sql("UPDATE providers SET distribution_enabled=1 WHERE user_id=?", PA)
 sql("INSERT OR REPLACE INTO settings VALUES('rx_distribution_regions','[]')")
 ok("قايمة فاضية -> كل المناطق (المرشحون رجعوا) (%s)" % cands(R2), cands(R2) == [PA, PB, PC])
+_t = [x["target"] for x in blocked_rows()]
+ok("قايمة فاضية -> مفيش صفوف إيقاف جديدة (%s)" % _t, str(M) not in _t and str(V2) not in _t)
+# مسار التوجيه اليدوي القديم (rx_routing_mode=automatic بلا broadcast) بيسجل نفس الأثر
+sql("INSERT OR REPLACE INTO settings VALUES('rx_distribution_mode','manual')")
+sql("INSERT OR REPLACE INTO settings VALUES('rx_claim_mode','0')")
+sql("INSERT OR REPLACE INTO settings VALUES('rx_routing_mode','automatic')")
+sql("DELETE FROM audit_log WHERE action='rx.distribution_region_blocked'")
+sql("INSERT OR REPLACE INTO settings VALUES('rx_distribution_regions',?)", json.dumps([V2]))
+ok("المسار القديم: روشتة القرية 1 بلا مرشحين", cands(R1) == [])
+_t = [x["target"] for x in blocked_rows()]
+ok("المسار القديم: اتسجل صف إيقاف للقرية 1 (%s)" % _t, _t.count(str(V1)) == 1)
+sql("INSERT OR REPLACE INTO settings VALUES('rx_distribution_mode','auto')")
+sql("INSERT OR REPLACE INTO settings VALUES('rx_claim_mode','1')")
+sql("DELETE FROM audit_log WHERE action='rx.distribution_region_blocked'")
 
 # ===== السوق (listings): نفس فلترة المنطقة بالعلاقة + فلاج النطاق
 _cs, _cr = call("POST", "/admin/categories", {"parent_id": 2, "section": "souq", "slug": "tst-cat", "name_ar": "تصنيف اختبار", "is_active": True}, at)

@@ -2770,7 +2770,11 @@ class H(BaseHTTPRequestHandler):
                     pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,p.is_open,rg.name_ar region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
                     try: selected_regions = json.loads(settings.get('rx_distribution_regions','[]'))
                     except Exception: selected_regions = []
-                    return self.send(200, {"settings":settings,"regions":regions,"pharmacies":pharmacies,"distribution_regions":selected_regions,"distribution_provider_ids":[x['id'] for x in pharmacies if x['distribution_enabled']]})
+                    blocked = [dict(r) for r in c.execute("SELECT target region_id,detail,at FROM audit_log WHERE action='rx.distribution_region_blocked' AND at>? ORDER BY at DESC LIMIT 20", (int(time.time()) - 7 * 86400,))]
+                    for b in blocked:
+                        try: b["region_name"] = (json.loads(b.get("detail") or "{}") or {}).get("region_name")
+                        except Exception: b["region_name"] = None
+                    return self.send(200, {"settings":settings,"regions":regions,"pharmacies":pharmacies,"distribution_regions":selected_regions,"distribution_provider_ids":[x['id'] for x in pharmacies if x['distribution_enabled']],"blocked_regions":blocked})
                 if method == "POST":
                     d = self.body()
                     mode = str(d.get('routing_mode','direct'))

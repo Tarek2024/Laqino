@@ -372,6 +372,36 @@ def _distribution_regions(c):
     return {int(x) for x in v if isinstance(x, int) and not isinstance(x, bool)} if isinstance(v, list) else set()
 
 
+def _note_region_blocked(c, region_id, allowed):
+    """توزيع متوقف في منطقة: مناطق التوزيع المفعّلة (rx_distribution_regions) لا تشملها ولا أي سلف/فرع ليها.
+    لوج واضح + صف audit_log واحد لكل منطقة كل 6 ساعات. ما بيغيّرش أي سلوك توزيع، وأي خطأ في التسجيل بيتجاهَل."""
+    try:
+        now = int(time.time())
+        if not region_id: return
+        region_id = int(region_id)
+        r = c.execute("SELECT name_ar FROM regions WHERE id=?", (region_id,)).fetchone()
+        name = r[0] if r else None
+        print("[RX-DISTRIBUTION] توزيع متوقف في المنطقة %s (%s): مناطق التوزيع المفعّلة %s لا تشملها ولا أي سلف/فرع ليها"
+              % (region_id, name, sorted(allowed)), flush=True)
+        path = None
+        try:
+            for row in c.execute("PRAGMA database_list"):
+                if row[1] == "main": path = row[2]
+        except Exception: path = None
+        a = sqlite3.connect(path or ":memory:", timeout=5)  # اتصال منفصل: ما بيلمسش معاملة المستدعي
+        try:
+            last = a.execute("SELECT MAX(at) FROM audit_log WHERE action='rx.distribution_region_blocked' AND target=?", (str(region_id),)).fetchone()[0]
+            if not last or now - int(last) >= 6 * 3600:
+                a.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(NULL,'rx.distribution_region_blocked',?,?,?)",
+                          (str(region_id), json.dumps({"region_id": int(region_id), "region_name": name, "allowed_regions": sorted(allowed),
+                                                        "reason": "region_not_in_distribution_regions"}, ensure_ascii=False), now))
+                a.commit()
+        finally:
+            a.close()
+    except Exception:
+        pass
+
+
 def _claim_candidates(c, rx_id):
     row = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND status!='closed' AND (file_id IS NOT NULL OR (kind='item' AND EXISTS (SELECT 1 FROM rx_prescription_items i WHERE i.prescription_id=prescriptions.id)))", (rx_id,)).fetchone()
     if not row: return []
@@ -380,7 +410,9 @@ def _claim_candidates(c, rx_id):
         rel = gsearch._related(c, row['region_id'])
         if not rel: return []
         allowed = _distribution_regions(c)  # المراكز المسموح بالتوزيع فيها (settings.rx_distribution_regions): تُقارن بعلاقة منطقة الروشتة (سلف/فرع)
-        if allowed and not (allowed & set(rel)): return []
+        if allowed and not (allowed & set(rel)):
+            _note_region_blocked(c, row['region_id'], allowed)  # أثر واضح للأدمن بدل الصمت (بلا تغيير سلوك)
+            return []
         return [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel)), tuple(rel))]
     # مفتاح التحويل التلقائي العام يوجّه الروشتات الجديدة لصيدليات المنطقة المشاركة،
     # بصرف النظر عن وضع التوجيه اليدوي القديم. كل طلب يظل محجوزًا لصيدلية واحدة فقط.
@@ -400,7 +432,10 @@ def _claim_candidates(c, rx_id):
     reg = c.execute("SELECT value FROM settings WHERE key='rx_distribution_regions'").fetchone()
     try: selected = [int(x) for x in json.loads(reg[0])] if reg else []
     except Exception: selected = []
-    if not selected or not any(row['region_id'] in gsearch._related(c, x) for x in selected): return []
+    if not selected: return []
+    if not any(row['region_id'] in gsearch._related(c, x) for x in selected):
+        _note_region_blocked(c, row['region_id'], selected)  # نفس الأثر في مسار التوجيه اليدوي القديم (بلا تغيير سلوك)
+        return []
     rel = gsearch._related(c, row['region_id'])
     if not rel: return []
     # لا نختصر البحث لأول 8 صيدليات؛ نمرّ على كل الصيدليات المشاركة المؤهلة بالتتابع.
