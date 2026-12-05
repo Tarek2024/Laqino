@@ -60,7 +60,10 @@ class _DeliveryPageState extends State<DeliveryPage> {
   final MapController _mapCtl = MapController();
   final _address = TextEditingController();
   final _pickup = TextEditingController();
-  final _requestKey = 'd${DateTime.now().microsecondsSinceEpoch}';
+  /// مفتاح العملية (body request_key + هيدر Idempotency-Key): ثابت على إعادة
+  /// المحاولة، وبيتجدد بعد نجاح الطلب — الشاشة بتفضل في الستاك، فطلب تاني
+  /// منها لازم ياخد مفتاح جديد وإلا السيرفر يرجّع رد الطلب الأول.
+  String _requestKey = 'd${DateTime.now().microsecondsSinceEpoch}';
   bool _sending = false;
   final _details = TextEditingController();
   final _fare = TextEditingController();
@@ -251,6 +254,8 @@ class _DeliveryPageState extends State<DeliveryPage> {
     try {
       final r = await _createOrder(rid: rid, fare: fare);
       if (!mounted || r == null) return;
+      // الطلب اتعمل: مفتاح جديد لأي طلب جاي من نفس الشاشة.
+      _requestKey = 'd${DateTime.now().microsecondsSinceEpoch}';
       Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => DeliveryLiveTrackingPage(orderId: r['id'] as int)));
     } catch (e) {
