@@ -17,17 +17,11 @@ def bind(resolve_region=None):
 
 
 def related_regions(c, rid):
-    """المنطقة + أسلافها + فروعها (نفس منطق gsearch._related) — تُستخدم لفلترة الصيدليات/المحلات بالمنطقة."""
-    try: rid = int(rid)
-    except (TypeError, ValueError): return []
-    ids, cur, n = {rid}, rid, 0
-    while cur is not None and n < 10:
-        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
-        cur = r["parent_id"] if r else None
-        if cur is not None: ids.add(int(cur))
-        n += 1
-    ids.update(int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
-    return sorted(ids)
+    """المنطقة + أسلافها حتى المحافظة + فروعها — بتفوّض للدالة الوحيدة region_scope.scope."""
+    import region_scope
+    return region_scope.scope(c, rid)
+
+
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")  # نفس مجلد server.py
 
 MAX_LIMIT, SCAN, MAX_PER_PHARMACY, MAX_PRICE, MAX_IMAGES = 50, 1000, 200, 1_000_000, 3
