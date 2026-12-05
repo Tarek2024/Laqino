@@ -168,7 +168,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
       showAppSnack(context, 'اختر صورة أولًا', icon: Icons.info_outline);
       return;
     }
-    final region = live.currentRegion?.id;
+    final region = live.activeRegionId;
     if (region == null) {
       showAppSnack(context, 'اختر منطقتك من الصفحة الرئيسية أولًا', icon: Icons.info_outline);
       return;

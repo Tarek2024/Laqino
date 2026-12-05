@@ -36,7 +36,7 @@ class _MedicineInquiriesPageState extends State<MedicineInquiriesPage> {
   }
 
   Future<void> _send() async {
-    final rid = live.currentRegion?.id ?? live.userRegionId;
+    final rid = live.activeRegionId;
     if (_name.text.trim().length < 2) { setState(() => _error = 'اكتب اسم الدوا'); return; }
     if (rid == null) { setState(() => _error = 'اختار منطقتك الأول'); return; }
     setState(() { _busy = true; _error = null; });

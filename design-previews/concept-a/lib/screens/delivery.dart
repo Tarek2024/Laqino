@@ -197,7 +197,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
           icon: Icons.info_outline);
       return;
     }
-    final rid = live.currentRegion?.id ?? live.userRegionId;
+    final rid = live.activeRegionId;
     if (rid == null) {
       showAppSnack(context, 'اختار منطقتك الأول', icon: Icons.info_outline);
       return;

@@ -59,7 +59,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
   Future<void> _search(String q) async {
     setState(() { _searching = true; _searchErr = null; _inqSent = false; });
     try {
-      final r = await live.client.medicalSearch(q, regionId: live.currentRegion?.id ?? live.userRegionId);
+      final r = await live.client.medicalSearch(q, regionId: live.activeRegionId);
       if (!mounted || _q.text.trim() != q) return;
       setState(() { _found = r; _searchedQ = q; _searching = false; });
     } catch (e) {
@@ -73,7 +73,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
   }
 
   Future<void> _askPharmacies(String q) async {
-    final rid = live.currentRegion?.id ?? live.userRegionId;
+    final rid = live.activeRegionId;
     if (rid == null) { showAppSnack(context, 'اختار منطقتك الأول'); return; }
     setState(() => _inqBusy = true);
     try {

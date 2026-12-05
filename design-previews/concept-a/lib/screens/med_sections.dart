@@ -627,7 +627,14 @@ class _DirStripState extends State<_DirStrip> {
       if (!mounted) return;
       setState(() { _items = r; _loading = false; _needRegion = false; });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      // مسار الخطأ بيصفّر «مفيش منطقة»: رسالة الخطأ هي اللي تظهر،
+      // مش حالة المنطقة القديمة.
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _needRegion = false;
+        });
+      }
     }
   }
 

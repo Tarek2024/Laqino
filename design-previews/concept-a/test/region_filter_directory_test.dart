@@ -1,5 +1,6 @@
 // الأطباء والمعامل ولوحة تبادل الصيدليات: نفس قاعدة باقي القوايم — بتتفلتر
-// بمنطقة العميل الحالية (GPS)، ومن غير منطقة مفيش نداء ومفيش قايمة كل الدولة.
+// بالمنطقة الحالية (activeRegion)، ومن غير منطقة مفيش نداء ومفيش قايمة كل
+// الدولة. قراءة الـGPS لوحدها بتقترح بس — مش بتحوّل ومش بتفلتر.
 //   flutter test test/region_filter_directory_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/directory_live.dart';
 
@@ -104,13 +106,14 @@ void main() {
     final f = FakeDirApi();
     live.client = f;
     live.active = true;
-    live.gpsRegionId = 12;
-    live.currentRegion = null;
+    live.gpsRegionId = 99; // قراءة GPS لوحدها مش بتغيّر المنطقة الحالية
+    live.currentRegion = const Region(12, 'الرياض', level: 1);
 
     await t.pumpWidget(host(const DirectoryLivePage(kind: DirectoryKind.labs)));
     await settle(t);
 
-    expect(f.calls, ['labs:12'], reason: 'منطقة الـGPS مش منطقة الحساب');
+    expect(f.calls, ['labs:12'],
+        reason: 'الفلترة بالمنطقة الحالية، مش بقراءة الـGPS');
 
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));

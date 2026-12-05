@@ -47,7 +47,16 @@ class Live extends ChangeNotifier {
   static const _kTok = 'auth_token'; // جلسة محفوظة: تبقى بعد غلق التطبيق
 
   // a7 — region ------------------------------------------------------------
-  Region? currentRegion;
+  /// «المنطقة الحالية» — القيمة الوحيدة اللي بتحكم كل حاجة تنفيذية: القوايم،
+  /// الهيدر، الروشتة، استفسار الدوا، الدليفري، الصيدلية. مفيش منطقة حساب
+  /// منفصلة بتحكم التنفيذ، ومفيش region_id للقوايم مختلف عن منطقة الهيدر.
+  Region? activeRegion;
+
+  /// توافق قديم: نفس القيمة بالظبط (كل الشاشات بتقرا منها).
+  Region? get currentRegion => activeRegion;
+
+  /// توافق قديم للاختبارات/الشاشات القديمة: بيكتب على نفس القيمة.
+  set currentRegion(Region? r) => activeRegion = r;
 
   /// عدد الإشعارات غير المقروءة (الجرس). 0 لو مش مسجّل أو حصل خطأ.
   final ValueNotifier<int> notifUnread = ValueNotifier<int>(0);
@@ -82,13 +91,16 @@ class Live extends ChangeNotifier {
   /// exists it quietly tries the OS last-known position (no prompt).
   /// المنطقة اللي القوايم بتتفلتر بيها: GPS الأول، وبعده المنطقة اللي
   /// العميل اختارها بنفسه. منطقة الحساب لوحدها مش كفاية.
-  int? get listRegionId => gpsRegionId ?? currentRegion?.id;
+  int? get activeRegionId => activeRegion?.id;
+
+  /// القوايم بتفلتر بالمنطقة الحالية بس — الـGPS بيقترح مش بيفلتر.
+  int? get listRegionId => activeRegionId;
 
   /// بيحل منطقة الـGPS مرة واحدة (من غير ما يطلب صلاحية لو مش ممنوحة).
   DateTime? _gpsTriedAt;
 
   Future<void> ensureGpsRegion() async {
-    if (!active || gpsRegionId != null) return;
+    if (!active) return;
     // جرّبنا قبل كده؟ نعيد المحاولة بعد 30 ثانية — يمكن العميل سمح بالموقع
     // بعد أول محاولة، أو المنقطة بقت متاحة.
     final now = DateTime.now();
@@ -120,9 +132,46 @@ class Live extends ChangeNotifier {
       final r = await resolveGps(pos.latitude, pos.longitude);
       if (r.state == 'clear' && r.region != null) {
         gpsRegionId = r.region!.id;
+        _noteGpsRegion(r.region!);
         notifyListeners();
       }
     } catch (_) {}
+  }
+
+  /// منطقة الـGPS المستقرة (نفس المنطقة 3 دقايق على الأقل) ومختلفة عن
+  /// الحالية — للعرض بس. ممنوع التحويل التلقائي: التحويل بيحصل لما العميل
+  /// يضغط، وبيتحفظ.
+  Region? regionSuggestion;
+  static const _gpsStableFor = Duration(minutes: 3);
+  int? _gpsCandidateId;
+  DateTime? _gpsCandidateSince;
+
+  void _noteGpsRegion(Region r) {
+    final now = DateTime.now();
+    if (_gpsCandidateId != r.id) {
+      _gpsCandidateId = r.id;
+      _gpsCandidateSince = now;
+    }
+    final since = _gpsCandidateSince;
+    final stable = since != null && now.difference(since) >= _gpsStableFor;
+    regionSuggestion =
+        (stable && activeRegion?.id != r.id) ? r : null;
+  }
+
+  /// العميل قبل الاقتراح: بنحوّل المنطقة الحالية وبنحفظها.
+  Future<void> applyRegionSuggestion() async {
+    final r = regionSuggestion;
+    if (r == null) return;
+    regionSuggestion = null;
+    await saveRegion(r);
+  }
+
+  /// العميل رفض الاقتراح: الحالية زي ما هي، والعدّاد بيبدأ من جديد.
+  void dismissRegionSuggestion() {
+    regionSuggestion = null;
+    _gpsCandidateId = null;
+    _gpsCandidateSince = null;
+    notifyListeners();
   }
 
   Future<void> loadNearbyPharmacies() async {
@@ -209,8 +258,13 @@ class Live extends ChangeNotifier {
         return _err(e);
       }
     }
-    currentRegion = r;
+    activeRegion = r;
     userRegionId = r.id;
+    // الاختيار اليدوي دايمًا يكسب: بنصفّر مرشّح الـGPS عشان ما يقترحش
+    // نفس المنطقة اللي العميل لسه مختارها.
+    regionSuggestion = null;
+    _gpsCandidateId = null;
+    _gpsCandidateSince = null;
     try {
       final p = await SharedPreferences.getInstance();
       await p.setInt(_kRegionId, r.id);
@@ -234,7 +288,7 @@ class Live extends ChangeNotifier {
         found = await _findRegion(id);
       }
       if (found != null) {
-        currentRegion = found;
+        activeRegion = found;
         userRegionId = found.id;
         notifyListeners();
       }
@@ -629,7 +683,7 @@ class Live extends ChangeNotifier {
     shopPending = false;
     communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.
-    currentRegion = null;
+    activeRegion = null;
     try {
       final p = await SharedPreferences.getInstance();
       await p.remove(_kRegionId);

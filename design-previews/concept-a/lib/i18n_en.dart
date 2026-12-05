@@ -2174,4 +2174,5 @@ const Map<String, String> enStrings = {
       'The test build cannot point at the production server. Use the test server address.',
   'حسنًا': 'OK',
   'من {0}': 'from {0}',
+  'شوف الأقدم': 'Show older',
 };

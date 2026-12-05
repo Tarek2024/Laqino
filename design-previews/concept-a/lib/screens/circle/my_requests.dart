@@ -17,6 +17,10 @@ class _MyCircleRequestsPageState extends State<MyCircleRequestsPage> {
   bool _loading = true;
   String? _error;
   List<Map> _rows = const [];
+  // صفحة أقدم: السيرفر بيرجّع 30 طلب، والزر بيجيب اللي قبلهم بـbefore_id.
+  bool _more = false;
+  bool _loadingMore = false;
+  int? _oldestId;
 
   @override
   void initState() {
@@ -32,8 +36,11 @@ class _MyCircleRequestsPageState extends State<MyCircleRequestsPage> {
     try {
       final r = await live.client.circleRequests(mine: true, limit: 30);
       if (!mounted) return;
+      final rows = r.whereType<Map>().toList();
       setState(() {
-        _rows = r.whereType<Map>().toList();
+        _rows = rows;
+        _oldestId = rows.isEmpty ? null : (rows.last['id'] as num?)?.toInt();
+        _more = rows.length >= 30;
         _loading = false;
       });
     } catch (e) {
@@ -41,6 +48,26 @@ class _MyCircleRequestsPageState extends State<MyCircleRequestsPage> {
         _loading = false;
         _error = circleErr(e);
       });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || _oldestId == null) return;
+    setState(() => _loadingMore = true);
+    try {
+      final r = (await live.client
+              .circleRequests(mine: true, limit: 30, beforeId: _oldestId))
+          .whereType<Map>()
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _rows = [..._rows, ...r];
+        _oldestId = r.isEmpty ? null : (r.last['id'] as num?)?.toInt();
+        _more = r.length >= 30;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -113,6 +140,18 @@ class _MyCircleRequestsPageState extends State<MyCircleRequestsPage> {
                   ]),
                 ),
               ),
+          if (_more)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              child: TonalButton(
+                key: const Key('my_circle_requests_older'),
+                label: 'شوف الأقدم',
+                icon: Icons.expand_more,
+                onTap: () {
+                  if (!_loadingMore) _loadMore();
+                },
+              ),
+            ),
         ],
       ),
     );
