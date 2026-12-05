@@ -166,7 +166,7 @@ def _row(r, me):
     return d
 
 
-SEL = ("SELECT d.id,d.title,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reserved_by,d.created_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,COALESCE(NULLIF(p.address_en,''),p.address) address,g.name_ar region_name "
+SEL = ("SELECT d.id,d.title,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reserved_by,d.created_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,COALESCE(NULLIF(p.address_en,''),p.address) address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
        "FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id JOIN regions g ON g.id=p.region_id ")
 
 

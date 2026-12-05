@@ -1692,7 +1692,7 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin")
                 status = q.get("status", ["pending"])[0]
                 term = str(q.get("q", [""])[0]).strip().casefold()
-                sql = "SELECT c.*,u.name,u.phone,r.name_ar AS region_name FROM couriers c JOIN users u ON u.id=c.user_id LEFT JOIN regions r ON r.id=c.region_id"
+                sql = "SELECT c.*,u.name,u.phone,COALESCE(NULLIF(r.name_en,''),r.name_ar) AS region_name FROM couriers c JOIN users u ON u.id=c.user_id LEFT JOIN regions r ON r.id=c.region_id"
                 params = ()
                 if status != "all":
                     sql += " WHERE c.status=?"; params = (status,)
@@ -1956,10 +1956,10 @@ class H(BaseHTTPRequestHandler):
                 _cov = {r[0] for r in c.execute("SELECT id FROM " + COVER, (cr["region_id"],))} | {r[0] for r in c.execute("SELECT id FROM " + COVER_REV, (cr["region_id"],))}
                 def _in_scope(o): return o["region_id"] in _cov or can_extend(c, cr["region_id"], o, now)
                 rows = []
-                for _r in [dict(r) for r in c.execute("SELECT o.id,o.origin_type,o.region_id,rg.name_ar region_name,o.offer_fee,o.created_at,o.vehicle_type,o.search_started_at,f.offered_at+? - ? expires_in,0 taken FROM order_offers f JOIN delivery_orders o ON o.id=f.order_id JOIN regions rg ON rg.id=o.region_id WHERE f.courier_id=? AND f.status='offered' AND o.status='searching' ORDER BY o.id", (ttl, now, u["id"]))]:
+                for _r in [dict(r) for r in c.execute("SELECT o.id,o.origin_type,o.region_id,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name,o.offer_fee,o.created_at,o.vehicle_type,o.search_started_at,f.offered_at+? - ? expires_in,0 taken FROM order_offers f JOIN delivery_orders o ON o.id=f.order_id JOIN regions rg ON rg.id=o.region_id WHERE f.courier_id=? AND f.status='offered' AND o.status='searching' ORDER BY o.id", (ttl, now, u["id"]))]:
                     if not _in_scope(_r): continue  # عرض من منطقة المندوب سابها: ما يظهرش أصلًا بدل ما القبول يفشل بـ409
                     _r.pop("search_started_at", None); rows.append(_r)
-                for _r in [dict(r) for r in c.execute("SELECT o.id,o.region_id,rg.name_ar region_name,NULL offer_fee,o.created_at,o.search_started_at,0 expires_in,1 taken FROM order_offers f JOIN delivery_orders o ON o.id=f.order_id JOIN regions rg ON rg.id=o.region_id WHERE f.courier_id=? AND f.status='lost' AND f.responded_at>?", (u["id"], now - 60))]:
+                for _r in [dict(r) for r in c.execute("SELECT o.id,o.region_id,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name,NULL offer_fee,o.created_at,o.search_started_at,0 expires_in,1 taken FROM order_offers f JOIN delivery_orders o ON o.id=f.order_id JOIN regions rg ON rg.id=o.region_id WHERE f.courier_id=? AND f.status='lost' AND f.responded_at>?", (u["id"], now - 60))]:
                     if not _in_scope(_r): continue  # «اتأخد» لعرض خارج تغطيته الحالية = معلومة غلط
                     _r.pop("search_started_at", None); rows.append(_r)
                 for r in rows:
@@ -2399,7 +2399,7 @@ class H(BaseHTTPRequestHandler):
                     "fees": [dict(r) for r in c.execute("SELECT f.region_id,r.name_ar,f.fee FROM region_fees f JOIN regions r ON r.id=f.region_id ORDER BY r.parent_id,r.sort,r.id")]})
             if path == "/api/admin/region-neighbors":  # المرحلة 64: ربط المناطق المجاورة لتوسّع طلبات الدليفري (ثنائي الاتجاه)
                 self.need(u, "admin")
-                if method == "GET": return self.send(200, [dict(r) for r in c.execute("SELECT a.region_id,a.neighbor_id,x.name_ar region_name,y.name_ar neighbor_name FROM region_neighbors a JOIN regions x ON x.id=a.region_id JOIN regions y ON y.id=a.neighbor_id WHERE a.region_id<a.neighbor_id ORDER BY x.name_ar,y.name_ar")])
+                if method == "GET": return self.send(200, [dict(r) for r in c.execute("SELECT a.region_id,a.neighbor_id,COALESCE(NULLIF(x.name_en,''),x.name_ar) region_name,COALESCE(NULLIF(y.name_en,''),y.name_ar) neighbor_name FROM region_neighbors a JOIN regions x ON x.id=a.region_id JOIN regions y ON y.id=a.neighbor_id WHERE a.region_id<a.neighbor_id ORDER BY x.name_ar,y.name_ar")])
                 if method == "POST":
                     d = self.body(); a_, b_ = toint(d.get("region_id")), toint(d.get("neighbor_id")); linked = d.get("linked", True)
                     if not a_ or not b_ or a_ == b_ or not isinstance(linked, bool): raise E(400, "بيانات غير صالحة")
@@ -2804,7 +2804,7 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/admin/providers":
                 self.need(u, "admin", "staff")
                 st = q.get("status", ["pending"])[0]
-                sql = "SELECT p.*,u.name,u.phone,rg.name_ar region_name,par.name_ar parent_region_name FROM providers p JOIN users u ON u.id=p.user_id JOIN regions rg ON rg.id=p.region_id LEFT JOIN regions par ON par.id=rg.parent_id WHERE (?='all' OR p.status=?) ORDER BY p.name_ar"
+                sql = "SELECT p.*,u.name,u.phone,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name,COALESCE(NULLIF(par.name_en,''),par.name_ar) parent_region_name FROM providers p JOIN users u ON u.id=p.user_id JOIN regions rg ON rg.id=p.region_id LEFT JOIN regions par ON par.id=rg.parent_id WHERE (?='all' OR p.status=?) ORDER BY p.name_ar"
                 return self.send(200, [dict(r) for r in c.execute(sql, (st, st))])
             if path == "/api/admin/rx/routing-settings":
                 self.need(u, "admin")
@@ -2815,7 +2815,7 @@ class H(BaseHTTPRequestHandler):
                     _dp = str(settings.get('rx_direct_provider_id') or '').strip()
                     settings['rx_direct_provider_id'] = int(_dp) if _dp.isdigit() and int(_dp) > 0 else None
                     regions = [dict(r) for r in c.execute("SELECT id,name_ar,parent_id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY name_ar")]
-                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,p.is_open,rg.name_ar region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
+                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,p.is_open,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
                     try: selected_regions = json.loads(settings.get('rx_distribution_regions','[]'))
                     except Exception: selected_regions = []
                     blocked = [dict(r) for r in c.execute("SELECT target region_id,detail,at FROM audit_log WHERE action='rx.distribution_region_blocked' AND at>? ORDER BY at DESC LIMIT 20", (int(time.time()) - 7 * 86400,))]
