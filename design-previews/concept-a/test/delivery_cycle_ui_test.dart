@@ -668,6 +668,12 @@ void main() {
     expect(row['id'], isNotNull, reason: 'طلب المندوب لازم يتسجل من الواجهة');
     final oid = (row['id'] as num).toInt();
     expect(row['status'], 'searching');
+    // اللوحة اتحمّلت قبل ما الطلب يتعمل، فبنعيد بناءها عشان كارت الطلب يظهر.
+    await unpump(t);
+    await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
+    await settle(t);
+    await t.tap(find.text('توصيلات', skipOffstage: false));
+    await settle(t);
     expect(find.byKey(Key('pd_status_$oid'), skipOffstage: false), findsOneWidget);
     expect(find.text('بانتظار مندوب', skipOffstage: false), findsWidgets);
     // المندوب: قبول مباشر (main: طلبات المؤسسات بلا أجرة وقبول فوري)
