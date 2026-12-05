@@ -163,4 +163,11 @@ ok("round3: c3 sees it open and accepts", [x["taken"] for x in call("GET", "/cou
 ok("c3 proposes 45, customer approves, order continues", call("POST", f"/courier/orders/{oid6}/fare", {"fee": 45}, c3)[0] == 200 and call("POST", f"/delivery/orders/{oid6}/fare/approve", {"fee": 45}, cust)[0] == 200 and cord(c3, oid6)["fare_status"] == "approved")
 ok("two rejection audits recorded", sql("SELECT COUNT(*) FROM audit_log WHERE action='order.fare_rejected' AND target=?", str(oid6))[0][0] == 2)
 ok("c3 completes the cycle with one commission", walk(c3, oid6) and call("POST", f"/courier/orders/{oid6}/handover", {"code": sql("SELECT delivery_code FROM delivery_orders WHERE id=?", oid6)[0][0]}, c3)[0] == 200 and comm_rows(oid6) == [(u3, -4.0)])
+# ---- عرض أجرة العميل المقترحة للمندوب (قبل كده كان الرقم بيتخفي فيظهر «أجرة العميل المقترحة: ج» بلا رقم)
+st7, o7 = order(offer_fee=30); oid7 = o7["id"]
+ok("customer-offered order keeps offer_fee", st7 == 201 and sql("SELECT offer_fee FROM delivery_orders WHERE id=?", oid7)[0][0] == 30)
+acc7 = call("POST", f"/courier/orders/{oid7}/accept", None, c1)
+ok("courier accepts the offered order", acc7[0] == 200)
+v7 = cord(c1, oid7)
+ok("courier sees a number for the customer-offered order (offer_fee honoured on accept)", v7["fee"] == 30 and v7["fare_status"] in ("draft", "approved"))
 print("ALL PASS")

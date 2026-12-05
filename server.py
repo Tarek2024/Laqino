@@ -2008,7 +2008,7 @@ class H(BaseHTTPRequestHandler):
                     for k_ in ("pd_cust_phone", "pd_price", "pd_note"):
                         if r.get(k_) is None: r.pop(k_, None)  # الطلبات العادية والبيانات الفارغة: نفس شكل الاستجابة القديم
                     f = region_fee(c, r.pop("region_id"))
-                    if r["fare_status"] not in ("proposed", "approved"): r["fee"] = None  # قرار 6:02: لا أجرة افتراضية تظهر للمندوب — يراها فقط بعد اقتراحها/اعتمادها
+                    if r["fare_status"] not in ("proposed", "approved"): r["fee"] = r["offer_fee"]  # أجرة العميل المقترحة تظهر للمندوب كمرجع (offer_fee)؛ وبلا اقتراح = بلا رقم (قرار 6:02: لا أجرة افتراضية)
                     if r["fare_status"] != "approved": r["customer_name"] = r["customer_phone"] = r["dropoff_lat"] = r["dropoff_lng"] = None  # بيانات العميل لا تُكشف قبل موافقته على الأجرة
                 return self.send(200, rows)
             m = re.fullmatch(r"/api/courier/orders/(\d+)/fare", path)
