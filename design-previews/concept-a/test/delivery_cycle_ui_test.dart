@@ -201,6 +201,26 @@ void main() {
     }
   });
 
+  // عزل: كل تست يبدأ من نفس الحالة — مفيش live.* ولا سلة مشتركة تتسرّب من تست للتاني
+  setUp(() {
+    if (skip) return;
+    live.client = api.LaqinoApi(base: url!);
+    live.active = false;
+    live.sessionOffline = false;
+    live.activeRegion = null;
+    live.userName = null;
+    live.userPhone = null;
+    live.userRole = null;
+    live.userRegionId = null;
+    live.canCourier = false;
+    live.courierPending = false;
+    live.canPharmacy = false;
+    live.pharmacyPending = false;
+    live.canShop = false;
+    live.shopPending = false;
+    CartModel.shared.clear();
+  });
+
   testWidgets('delivery cycle: confirm/dispute/profile/rate + orders list + searching', (t) async {
     live.client = cust;
     live.active = true;
