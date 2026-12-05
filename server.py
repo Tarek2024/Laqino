@@ -2564,7 +2564,9 @@ class H(BaseHTTPRequestHandler):
                 qq = norm_ar(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
-                if rid: sql += " AND d.region_id IN " + COVER; args.append(rid)
+                if rid:
+                    scope = region_scope_governorate(c, rid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة — كان COVER (نزول فقط) فساكن الحي كان بيشوف صفر أطباء
+                    sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["specialty"]), norm_ar(r["clinic_name"])))
