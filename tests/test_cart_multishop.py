@@ -41,7 +41,7 @@ def notifs(t):
     r = call("GET", "/notifications", None, t)[1]; return r["items"] if isinstance(r, dict) and "items" in r else (r.get("notifications") if isinstance(r, dict) else r)
 
 # ---- 1) الفلاج مطفي افتراضيًا
-ok("cart is off by default: 404", call("GET", "/cart", None, cust)[0] == 404 and add(cust, A)[0] == 404 and call("POST", "/cart/checkout", GOODAD, cust)[0] == 404)
+ok("settings.cart_enabled=0 no longer closes the cart while shops are on (owner decision)", call("GET", "/cart", None, cust)[0] == 200)
 ok("admin settings default off, max 3, 30 min", call("GET", "/admin/cart", None, at)[1] == {"enabled": False, "max_stops": 3, "stop_reply_minutes": 30, "shops_enabled": True})
 ok("customer cannot read/write admin settings", call("GET", "/admin/cart", None, cust)[0] == 403 and call("POST", "/admin/cart", {"enabled": True}, cust)[0] == 403 and call("GET", "/admin/cart")[0] == 401)
 for bad in ({"enabled": "yes"}, {"max_stops": 0}, {"max_stops": 21}, {"stop_reply_minutes": "x"}): ok("invalid admin cart settings %s rejected" % bad, call("POST", "/admin/cart", bad, at)[0] == 400)
@@ -153,5 +153,6 @@ extra = [mkshop("010900001%02d" % i, 1, "محل %d" % i) for i in range(10)]
 ok("ten shops fit when the limit is 10", all(add(cust2, s)[0] == 200 for s in extra) and len(call("GET", "/cart", None, cust2)[1]["shops"]) == 10)
 st, o10 = call("POST", "/cart/checkout", {"dropoff_text": "حي الزهور", "request_key": "rk-10"}, cust2)
 ok("ten stops, all ten owners notified at once, ONE trip", st == 201 and o10["stops"] == 10 and all(any(n.get("kind") == "cart.stop_new" for n in notifs(s["t"])) for s in extra) and sqlv("SELECT COUNT(*) FROM cart_orders WHERE id=?", o10["id"])[0][0] == 1 and len(call("GET", "/cart/courier/available", None, c1)[1][0]["stops"]) == 10)
-ok("flag off again hides everything (404) without deleting data", call("POST", "/admin/cart", {"enabled": False}, at)[0] == 200 and call("GET", "/cart/orders", None, cust)[0] == 404 and sqlv("SELECT COUNT(*) FROM cart_orders")[0][0] >= 5)
+ok("cart flag off again: the cart stays live and nothing is deleted", call("POST", "/admin/cart", {"enabled": False}, at)[0] == 200 and call("GET", "/cart/orders", None, cust)[0] == 200 and sqlv("SELECT COUNT(*) FROM cart_orders")[0][0] >= 5)
+ok("turning shops off closes the cart (404) without deleting data", call("POST", "/admin/shops-settings", {"enabled": False}, at)[0] == 200 and call("GET", "/cart/orders", None, cust)[0] == 404 and sqlv("SELECT COUNT(*) FROM cart_orders")[0][0] >= 5)
 print("ALL CART TESTS PASSED")

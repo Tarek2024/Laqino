@@ -1,5 +1,5 @@
 # لاقينو: السلة متعددة المحلات (مندوب واحد لعدة محطات). وحدة مستقلة بنمط shop_delivery.py: لا تستورد server.py ولا تلمس delivery_orders ولا كود الأجرة أو المحفظة الموجود.
-# عالم منفصل بجداوله (cart_*) وحالاته ودورته وكود تسليمه. الفلاج settings.cart_enabled (مطفي افتراضيًا): مطفي = كل مسارات /api/cart* ترجع 404.
+# عالم منفصل بجداوله (cart_*) وحالاته ودورته وكود تسليمه. التفعيل مربوط بمحلات shops_enabled: السلة شغالة طول ما المحلات شغالة (قرار المالك 5 ديسمبر 2026). settings.cart_enabled يفضل في اللوحة لكنه مش بيقفل المسارات.
 # الاستخدام الوحيد لما هو موجود: commission_for (قراءة الإعداد نفسه) والكتابة في wallet_entries بنفس الشكل بـ ref_type='cart_order' عند التسليم بالكود.
 # المسارات:
 #   عميل:   GET /api/cart | POST /api/cart/items | POST /api/cart/clear | POST /api/cart/checkout | GET /api/cart/orders | GET /api/cart/orders/<id>
@@ -71,7 +71,9 @@ def _int_setting(c, k, d, lo, hi):
     except (TypeError, ValueError, OverflowError): return d
 
 
-def enabled(c): return str(_g(c, "cart_enabled", "0")) == "1" and shops.enabled(c)
+def enabled(c):  # قرار المالك (5 ديسمبر 2026): السلة شغالة طول ما المحلات شغالة.
+    # settings.cart_enabled يفضل موجود ويتقرأ ويتكتب من اللوحة زي ما هو، لكنه مش بيقفل الخدمة.
+    return shops.enabled(c)
 def max_stops(c): return _int_setting(c, "cart_max_stops", 3, 1, 20)
 def reply_minutes(c): return _int_setting(c, "cart_stop_reply_minutes", 30, 1, 1440)
 def counter_minutes(c): return _int_setting(c, "cart_counter_minutes", 10, 1, 60)  # قرار المالك: مهلة القاومة 10 دقائق
