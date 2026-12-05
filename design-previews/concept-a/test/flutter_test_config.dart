@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:concept_a/net_image.dart';
 
 class _TolerantComparator extends GoldenFileComparator {
   _TolerantComparator(this._delegate);
@@ -39,5 +40,8 @@ class _TolerantComparator extends GoldenFileComparator {
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   goldenFileComparator = _TolerantComparator(goldenFileComparator);
+  // كاش الصور على الدسك بيحتاج path_provider/sqflite (مش موجودين في التست):
+  // بنرجّع NetworkImage العادي، فالتستات بتشتغل زي الأول.
+  netImageDiskCache = false;
   await testMain();
 }

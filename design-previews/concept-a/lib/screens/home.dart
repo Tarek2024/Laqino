@@ -17,6 +17,7 @@ import 'region.dart';
 import 'restaurants.dart';
 import 'market.dart';
 import 'pharmacy_live.dart';
+import '../net_image.dart';
 
 /// a19 — Home tab, rebuilt to the approved a19 composition.
 ///
@@ -737,7 +738,9 @@ class _HomeTabState extends State<HomeTab> {
             clipBehavior: Clip.antiAlias,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (c['image_url'] != null && id > 0)
-                Image.network(live.client.campaignImageUrl(id),
+                Image(
+                    image: netImage(live.client.campaignImageUrl(id),
+                        cacheWidth: 1080),
                     height: 92, width: double.infinity, fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(height: 92, color: AppColors.cream))
               else

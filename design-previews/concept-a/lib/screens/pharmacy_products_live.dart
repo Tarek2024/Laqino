@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../theme.dart';
+import '../net_image.dart';
 
 String _e(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
@@ -77,8 +78,9 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(11),
-      child: Image.network(
-        live.client.productImageUrl(id, fileId),
+      child: Image(
+        image: netImage(live.client.productImageUrl(id, fileId),
+            cacheWidth: 192),
         key: Key('pp_thumb_$id'),
         width: 48,
         height: 48,
@@ -97,8 +99,9 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
         opacity: on ? 1 : .35,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          child: Image.network(
-            live.client.productImageUrl(productId, fileId),
+          child: Image(
+            image: netImage(live.client.productImageUrl(productId, fileId),
+                cacheWidth: 288),
             key: Key('pp_img_$fileId'),
             width: 72,
             height: 72,

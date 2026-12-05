@@ -10,6 +10,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'tracking.dart';
+import '../net_image.dart';
 
 /// الوضع الليلي للخريطة: فلتر واحد على حاوية البلاطات (أسرع) بدل فلتر لكل
 /// بلاطة. flutter_map 8.3.2 مابتاخدش container builder على TileLayer،
@@ -691,8 +692,10 @@ class _FareCourierCardState extends State<FareCourierCard> {
             width: 52,
             height: 52,
             child: hasPhoto
-                ? Image.network(
-                    live.client.courierPhotoUrl(widget.courierId),
+                ? Image(
+                    image: netImage(
+                        live.client.courierPhotoUrl(widget.courierId),
+                        cacheWidth: 240),
                     key: const Key('fare_courier_photo'),
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => _fallback(initial),

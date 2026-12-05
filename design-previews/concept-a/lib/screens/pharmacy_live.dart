@@ -6,6 +6,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'my_delivery_orders.dart';
+import '../net_image.dart';
 
 String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
@@ -82,8 +83,9 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     if (id <= 0 || fileId == null) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(11),
-      child: Image.network(
-        live.client.productImageUrl(id, fileId),
+      child: Image(
+        image:
+            netImage(live.client.productImageUrl(id, fileId), cacheWidth: 208),
         key: Key('ph_item_thumb_$id'),
         width: 52,
         height: 52,
@@ -174,8 +176,9 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     if (fid == null) return null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: Image.network(
-        live.client.pharmacyImageUrl(widget.pharmacyId, fid),
+      child: Image(
+        image: netImage(live.client.pharmacyImageUrl(widget.pharmacyId, fid),
+            cacheWidth: 176),
         key: const Key('pharmacy_page_logo'),
         width: 44,
         height: 44,

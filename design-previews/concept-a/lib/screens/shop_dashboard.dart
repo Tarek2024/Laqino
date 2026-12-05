@@ -13,6 +13,7 @@ import '../theme.dart';
 import 'cart_panels.dart';
 import 'delivery_dashboard_live.dart';
 import 'courier_request_widgets.dart';
+import '../net_image.dart';
 
 /// لوحة المحل — شاشة صاحب المحل.
 /// a13 (ديمو) + phase 2 wiring: لو الحساب مسجل دخول ومالك محل معتمد، اللوحة
@@ -593,7 +594,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                     Stack(children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.network(imgs[i].$2, width: 64, height: 64, fit: BoxFit.cover,
+                        child: Image(image: netImage(imgs[i].$2, cacheWidth: 256), width: 64, height: 64, fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => Container(width: 64, height: 64, color: AppColors.bg, child: const Icon(Icons.image_outlined))),
                       ),
                       PositionedDirectional(
@@ -2028,8 +2029,8 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       return ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: network
-            ? Image.network(
-                p.image!,
+            ? Image(
+                image: netImage(p.image!, cacheWidth: 176),
                 width: 44,
                 height: 44,
                 fit: BoxFit.cover,

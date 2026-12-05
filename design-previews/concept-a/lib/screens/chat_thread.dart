@@ -7,6 +7,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'market.dart' show ProductPage;
+import '../net_image.dart';
 
 /// a15 — chat thread (demo only, no network).
 /// My messages on one side, the other's on the other, bubbles in the
@@ -306,7 +307,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: _thread.listingPhotoLive != null
-                  ? Image.network(_thread.listingPhotoLive!,
+                  ? Image(
+                      image: netImage(_thread.listingPhotoLive!,
+                          cacheWidth: 224),
                       width: 56,
                       height: 56,
                       fit: BoxFit.cover,

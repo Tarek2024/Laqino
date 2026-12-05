@@ -8,6 +8,7 @@ import '../live.dart';
 import '../page.dart';
 import '../region_api.dart';
 import '../theme.dart';
+import '../net_image.dart';
 
 String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
@@ -246,7 +247,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
             borderRadius: BorderRadius.circular(10),
             child: im.bytes != null
                 ? Image.memory(im.bytes!, width: 92, height: 92, fit: BoxFit.cover)
-                : Image.network(im.url!, width: 92, height: 92, fit: BoxFit.cover,
+                : Image(image: netImage(im.url!, cacheWidth: 368), width: 92, height: 92, fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(width: 92, height: 92, color: AppColors.cream, child: const Icon(Icons.image_outlined))),
           ),
           PositionedDirectional(

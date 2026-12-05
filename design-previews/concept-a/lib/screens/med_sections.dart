@@ -11,6 +11,7 @@ import 'drug_search.dart';
 import 'pharmacy_storefront.dart';
 import 'search_live.dart';
 import 'rx_customer.dart';
+import '../net_image.dart';
 
 /// a19 medical top sections shared by the home tab and the health tab
 /// (home_final): two cards overlapping the hero edge, an optional
@@ -406,7 +407,8 @@ class PharmacyChip extends StatelessWidget {
     if (u == null || u.isEmpty) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(11),
-      child: Image.network(u,
+      child: Image(
+          image: netImage(u, cacheWidth: 136),
           key: const Key('chip_image'),
           width: 34,
           height: 34,
@@ -424,7 +426,8 @@ class PharmacyChip extends StatelessWidget {
     );
     final u = imageUrl;
     if (u == null || u.isEmpty) return fallback;
-    return Image.network(u,
+    return Image(
+        image: netImage(u, cacheWidth: 720),
         key: const Key('chip_image'),
         width: double.infinity,
         height: double.infinity,

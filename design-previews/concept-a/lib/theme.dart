@@ -1,6 +1,7 @@
 import './ui.dart';
 import 'i18n.dart';
 import 'live.dart';
+import 'net_image.dart';
 
 /// Laqino Concept A — "سوق جريء" (Bold Market) design tokens.
 ///
@@ -816,7 +817,8 @@ class _GoogleGPainter extends CustomPainter {
 /// Asset path or (live mode) full http(s) URL from the test server.
 Widget netOrAsset(String path, {BoxFit fit = BoxFit.cover}) {
   if (path.startsWith('http')) {
-    return Image.network(path,
+    return Image(
+        image: netImage(path),
         fit: fit,
         errorBuilder: (_, __, ___) =>
             Container(color: AppColors.line, child: Icon(Icons.image_not_supported_outlined, color: AppColors.card)));
