@@ -41,7 +41,7 @@ ok("API: listing 1 carries 3 images", len(call("GET", "/listings/%d" % lids[0])[
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, service_workers="block")
-    pg = ctx.new_page(); errs = []
+    ctx.add_init_script("localStorage.setItem('rg','3')"); pg = ctx.new_page(); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(BASE + "/"); pg.wait_for_timeout(800)
     pg.evaluate("go(1)"); pg.wait_for_selector(".card.ad", timeout=8000)

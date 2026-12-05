@@ -79,7 +79,7 @@ try:
     with sync_playwright() as p:
         br = p.chromium.launch(); res = {}
         for who, tok in (("guest", None), ("customer", cust)):
-            ctx = br.new_context(viewport={"width": 390, "height": 800}); pg = ctx.new_page()
+            ctx = br.new_context(viewport={"width": 390, "height": 800}); pg = ctx.new_page(); pg.add_init_script("localStorage.setItem('rg','3')")
             if tok: pg.add_init_script("localStorage.setItem('t','%s')" % tok)
             pg.goto(BASE + "/shops.html"); pg.wait_for_selector(".shc", timeout=8000); pg.wait_for_timeout(700)
             cards = pg.evaluate("[...document.querySelectorAll('.shc')].map(c=>{const i=c.querySelector('.cv img');return {img:!!i,ok:i?(i.complete&&i.naturalWidth>0):false,ph:!!c.querySelector('.cv .imph'),name:c.querySelector('b').textContent}})")
@@ -90,7 +90,7 @@ try:
             ctx.close()
         # الفشل ← أيقونة بدل الصورة المكسورة
         os.remove(os.path.join(UPD, sql("SELECT path FROM files WHERE id=?", f1)[0][0]))
-        ctx = br.new_context(); pg = ctx.new_page(); pg.goto(BASE + "/shops.html#s%d" % S); pg.wait_for_selector("#m .gi", timeout=8000); pg.wait_for_timeout(900)
+        ctx = br.new_context(); pg = ctx.new_page(); pg.add_init_script("localStorage.setItem('rg','3')"); pg.goto(BASE + "/shops.html#s%d" % S); pg.wait_for_selector("#m .gi", timeout=8000); pg.wait_for_timeout(900)
         res["fallback"] = pg.evaluate("({broken:document.querySelectorAll('.gi .zb img').length,ph:document.querySelectorAll('.gi .imph').length})")
         res["fallback_card"] = None
         pg.goto(BASE + "/shops.html"); pg.wait_for_selector(".shc", timeout=8000); pg.wait_for_timeout(900)

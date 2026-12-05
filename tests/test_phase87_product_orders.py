@@ -47,7 +47,7 @@ call("POST", "/admin/products/seed-categories", {}, at); CAT = call("GET", "/med
 cat = sql("SELECT id FROM categories WHERE section='medical' AND parent_id IS NOT NULL ORDER BY id")[0][0]
 def offer(t, title, price):
     r = call("POST", "/provider/products", {"title": title, "category_id": cat, "price": price}, t)[1]; call("POST", f"/admin/products/{r['id']}/review", {"status": "approved"}, at); return r["id"]
-sql("INSERT OR REPLACE INTO settings VALUES('products_enabled','1')")
+sql("INSERT OR REPLACE INTO settings VALUES('products_enabled','1')"); sql("INSERT OR REPLACE INTO settings VALUES('products_global_list','1')")  # the public all-pharmacies grid is off by default on this branch
 o1 = offer(phm, "كريم مرطب للبشرة", 120); o2 = offer(phm, "شامبو أطفال", 45.5); o3 = offer(ph2, "منتج صيدلية تانية", 10)
 PO = lambda pid, body, t=None: call("POST", "/medical/pharmacies/%d/order" % pid, body, cust if t is None else t)
 GOOD = {"items": [{"offer_id": o1, "qty": 2}, {"offer_id": o2, "qty": 1}], "dropoff_text": "عمارة 5 شقة 3", "note": "بعد المغرب", "request_key": "k1"}

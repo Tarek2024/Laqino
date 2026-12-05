@@ -94,9 +94,9 @@ ok("unattached private file is 404", call("GET", IMG(S, priv), None, None, True)
 pr = call("GET", "/shops/%d/profile" % S)[1]
 ok("public profile: name/type/open/logo/cover (no auth)", pr["name_ar"] == "مطعم الأمل" and pr["is_open"] and pr["logo_file_id"] == lg and pr["cover_file_id"] == cv and pr["type_icon"])
 ok("profile of unapproved/unknown shop is 404", call("GET", "/shops/%d/profile" % SP)[0] == 404 and call("GET", "/shops/99999/profile")[0] == 404)
-L = {x["id"]: x for x in call("GET", "/shops")[1]["items"]}
+L = {x["id"]: x for x in call("GET", "/shops?region_id=3")[1]["items"]}
 ok("list card carries logo + own cover", L[S]["logo_file_id"] == lg and L[S]["cover_file_id"] == cv and L[S]["has_own_cover"])
-ok("shop without cover falls back to its first item picture", ID(S, {"cover_file_id": None}, own)[0] == 200 and {x["id"]: x for x in call("GET", "/shops")[1]["items"]}[S]["cover_file_id"] == p1)
+ok("shop without cover falls back to its first item picture", ID(S, {"cover_file_id": None}, own)[0] == 200 and {x["id"]: x for x in call("GET", "/shops?region_id=3")[1]["items"]}[S]["cover_file_id"] == p1)
 ID(S, {"cover_file_id": cv}, own)
 sql("UPDATE shops SET status='suspended' WHERE id=?", S); ok("suspended shop: logo hidden + profile 404", call("GET", IMG(S, lg), None, None, True)[0] == 404 and call("GET", "/shops/%d/profile" % S)[0] == 404); sql("UPDATE shops SET status='approved' WHERE id=?", S)
 call("POST", "/admin/shops-settings", {"enabled": False}, at); ok("switch off: logo 404", call("GET", IMG(S, lg), None, None, True)[0] == 404); call("POST", "/admin/shops-settings", {"enabled": True}, at)
@@ -123,7 +123,7 @@ try:
     with sync_playwright() as p:
         br = p.chromium.launch(); errs = []
         # 5a) زائر: كارت + صفحة المحل + المعاينة المكبّرة
-        ctx = br.new_context(viewport={"width": 390, "height": 800}); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        ctx = br.new_context(viewport={"width": 390, "height": 800}); ctx.add_init_script("localStorage.setItem('rg','3')"); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(BASE + "/shops.html"); pg.wait_for_selector(".shc", timeout=8000); pg.wait_for_timeout(800)
         card = pg.evaluate("(()=>{const c=[...document.querySelectorAll('.shc')].find(x=>x.textContent.includes('مطعم الأمل'));const cv=c.querySelector('.cv img'),lg=c.querySelector('.lgw img');return {cv:!!cv&&cv.naturalWidth>0,lg:!!lg&&lg.naturalWidth>0,cvPriority:!!cv&&cv.loading==='eager'&&cv.fetchPriority==='high',lgPriority:!!lg&&lg.loading==='eager'&&lg.fetchPriority==='high',name:c.textContent.includes('مطعم الأمل'),type:c.textContent.includes('مطاعم'),open:c.textContent.includes('مفتوح الآن')}})()")
         ok("card: cover + logo + name + type + open badge", card["cv"] and card["lg"] and card["name"] and card["type"] and card["open"])
@@ -169,7 +169,7 @@ try:
         ok("item without pictures has no zoom (icon tile only)", pg.locator(".gi:has-text('شوربة') button.zb").count() == 0 and pg.locator(".gi:has-text('شوربة') .imph").count() == 1)
         ctx.close()
         # 5b) عميل مسجَّل: +/−
-        ctx = br.new_context(viewport={"width": 390, "height": 800}); ctx.add_init_script("localStorage.setItem('t','%s')" % cust); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        ctx = br.new_context(viewport={"width": 390, "height": 800}); ctx.add_init_script("localStorage.setItem('t','%s');localStorage.setItem('rg','3')" % cust); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(BASE + "/shops.html#s%d" % S); pg.wait_for_selector(".gi", timeout=8000)
         pg.click(".gi:has-text('كشري') button[aria-label='أكثر']"); pg.wait_for_selector("#opt-modal", timeout=3000)
         pg.check("#opt-modal input[value='%d']" % OPT_LARGE); pg.check("#opt-modal input[value='%d']" % OPT_CHEESE)
@@ -184,7 +184,7 @@ try:
         ok("customer can remove an accidentally added item directly from the cart", pg.locator("#cart-lines .cart-line").count() == 0 and "0 ج" in pg.inner_text("#ct") and pg.locator("#ob").is_disabled())
         ctx.close()
         # 5c) صاحب المحل: ودجت الهوية + تنبيه + تصغير ومعاينة قبل الرفع
-        ctx = br.new_context(viewport={"width": 390, "height": 800}); ctx.add_init_script("localStorage.setItem('t','%s')" % own); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        ctx = br.new_context(viewport={"width": 390, "height": 800}); ctx.add_init_script("localStorage.setItem('t','%s');localStorage.setItem('rg','3')" % own); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(BASE + "/shop.html"); pg.wait_for_selector(".lqid", timeout=8000); pg.wait_for_timeout(800)
         ok("owner tab 'المحل' shows identity card + missing-pictures alert", "هوية المحل" in pg.inner_text(".lqid") and "2 أصناف من غير صور" in pg.inner_text(".lqid"))
         ok("existing logo preview loads for the owner", pg.evaluate("(()=>{const i=document.querySelector('#lqid-lg img');return !!i&&i.complete&&i.naturalWidth>0})()"))
@@ -226,7 +226,7 @@ try:
             c.execute("INSERT INTO shop_items(shop_id,name_ar,description,price,is_available,sort,is_featured,status,created_at,updated_at,category_id) VALUES(?,?,?,?,1,?,0,'active',?,?,?)",
                       (S, "عنصر أداء %03d" % n, "اختبار تحميل تدريجي", 5, 20000 + n, now, now, MENU_CAT))
         c.commit(); c.close()
-        ctx = br.new_context(viewport={"width": 390, "height": 800}); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        ctx = br.new_context(viewport={"width": 390, "height": 800}); ctx.add_init_script("localStorage.setItem('rg','3')"); pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(BASE + "/shops.html#s%d" % S); expect(pg.locator(".gi")).to_have_count(40, timeout=10000)
         state = pg.evaluate("({items:document.querySelectorAll('.gi').length,more:document.querySelectorAll('#menu-more').length,total:window.MENU&&window.MENU.total_items,apiHasMore:window.MENU&&window.MENU.has_more})")
         print("LARGE_MENU_INITIAL_STATE:", json.dumps(state, ensure_ascii=False))

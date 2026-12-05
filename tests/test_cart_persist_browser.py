@@ -33,7 +33,7 @@ rs = call("POST", "/owner/shops/%d/items/%d/options" % (sid, i2), {"groups": [{"
 ok("setup: shop with a plain item and an item with options", rs[0] == 200)
 call("POST", "/providers/apply", {"name_ar": "صيدلية النور", "region_id": Z2, "address": "شارع البحر"}, phm); call("POST", f"/admin/providers/{phid}/review", {"status": "approved"}, at)
 call("POST", "/admin/products/seed-categories", {}, at); cat = sql("SELECT id FROM categories WHERE section='medical' AND parent_id IS NOT NULL ORDER BY id")[0][0]
-sql("INSERT OR REPLACE INTO settings VALUES('products_enabled','1')")
+sql("INSERT OR REPLACE INTO settings VALUES('products_enabled','1')"); sql("INSERT OR REPLACE INTO settings VALUES('products_global_list','1')")  # the public all-pharmacies grid is off by default on this branch
 def offer(title, price):
     r = call("POST", "/provider/products", {"title": title, "category_id": cat, "price": price}, phm)[1]; call("POST", f"/admin/products/{r['id']}/review", {"status": "approved"}, at); return r["id"]
 offer("كريم مرطب للبشرة", 120); offer("شامبو أطفال", 45.5)
