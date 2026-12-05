@@ -1716,10 +1716,7 @@ const Map<String, String> enStrings = {
   'لسه مفيش طلبات': 'No orders yet',
   'لسه منشرتش إعلانات.': 'You haven\'t posted any listings yet.',
   'لقبك الحالي': 'your current title',
-  'للتجربة: 4F2A9C71 يقبلك، 77777777 عضو بالفعل، 55555555 طلب معلّق، A1B2C3D4 مستخدم قبل كده، C0FFEE00 المنطقة مقفولة.': 'For testing: 4F2A9C71 gets you in, 77777777 is already a member, 55555555 is a pending request, A1B2C3D4 was used before, C0FFEE00 is a locked area.',
-  'للتجربة: أضف ?demo=error للرابط لعرض حالة الخطأ، و?demo=empty للقوائم الفاضية.': 'Demo: add ?demo=error to the link to see the error state, and ?demo=empty for empty lists.',
-  'للتجربة: الكود الصح {0}.': 'For testing: the correct code is {0}.',
-  'للتجربة: كود التسليم الديمو {0}.': 'For testing: the demo delivery code is {0}.',
+  'الكود الصح: {0}.': 'Correct code: {0}.',
   'لم أستلم / اعتراض': 'I didn\'t receive it / Dispute',
   'لم تقدّم بعد': 'Not submitted yet',
   'لم تُحسم حالته (يحتاج مراجعة): {0}': 'Not yet determined (needs review): {0}',
@@ -2110,7 +2107,6 @@ const Map<String, String> enStrings = {
   'اختر منطقتك': 'Choose your region',
   'طلب المحل وصل للإدارة — لوحة المحل بتتفتح بعد الاعتماد.': 'Your shop application reached the admin. The shop dashboard opens after approval.',
   'مفيش عنوان محفوظ — هتحدده وقت الطلب': 'No saved address. You set it when you order',
-  'كود تجريبي للعرض — مفيش طلب حقيقي': 'Demo code for display only. There is no real order.',
   '0 ج': '0 EGP',
   'مفيش طلبات أقدم': 'No older requests',
   'الجارية': 'Active',
@@ -2168,11 +2164,9 @@ const Map<String, String> enStrings = {
   'نسخ التقرير': 'Copy report',
   'مسح السجل': 'Clear log',
   'التقرير اتنسخ': 'Report copied',
-  'نسخة تجربة — متوصّلة بسيرفر الاختبار بس':
-      'Test build — connected to the test server only',
   'مش مسموح': 'Not allowed',
-  'نسخة التجربة ممنوعة تتوجّه لسيرفر الإنتاج. غيّر العنوان لسيرفر الاختبار.':
-      'The test build cannot point at the production server. Use the test server address.',
+  'العنوان ده مش متاح من الإصدار الحالي. اكتب عنوان السيرفر الصح.':
+      'That address is not available in this build. Enter the correct server address.',
   'حسنًا': 'OK',
   'من {0}': 'From {0}',
   'الطلب ده بيتنفذ دلوقتي على السيرفر — استنى لحظة وحدّث، وما تعملوش تاني.':

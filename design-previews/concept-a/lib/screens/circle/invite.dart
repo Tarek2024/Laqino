@@ -196,11 +196,6 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
                 ),
                 const SizedBox(height: 4),
                 Text('الكود 8 حروف', style: caption),
-                const SizedBox(height: 8),
-                Text(
-                  'للتجربة: 4F2A9C71 يقبلك، 77777777 عضو بالفعل، 55555555 طلب معلّق، A1B2C3D4 مستخدم قبل كده، C0FFEE00 المنطقة مقفولة.',
-                  style: caption,
-                ),
                 const SizedBox(height: 16),
                 const SectionHeader(title: 'النِك نيم'),
                 const SizedBox(height: 12),

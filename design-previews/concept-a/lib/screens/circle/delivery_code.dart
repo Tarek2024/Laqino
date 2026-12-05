@@ -110,7 +110,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                   ),
                   child: Column(
                     children: [
-                      Text('كود تجريبي للعرض — مفيش طلب حقيقي',
+                      Text(tr('كود التسليم'),
                           style: t(13,
                               weight: FontWeight.w600,
                               color: Colors.white70)),
@@ -186,7 +186,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(trArgs('للتجربة: الكود الصح {0}.', [_currentCode]), style: caption),
+                Text(trArgs('الكود الصح: {0}.', [_currentCode]), style: caption),
                 const SizedBox(height: 16),
                 OrangeButton(
                   label: 'تأكيد الاستلام',
