@@ -84,8 +84,10 @@ def handle(h, c, u, method, path, q):
         if pid == u["id"]: return err(403, "لا يمكنك الطلب من صيدليتك")
         d = h.body()
         # المنطقة: الطلب مسموح بس لصيدلية داخل علاقة منطقة العميل (منطقته أو أصلها أو فروعها)
-        crid = _int(d.get("region_id")) or int(u["region_id"] or 0)
-        if not crid: return err(403, "اختار منطقتك الأول من شاشة المنطقة، وبعدها تقدر تطلب من صيدلية")
+        _rv = d.get("region_id")  # region_id في البودي: رقم (أو نص رقمي) — وإلا منطقة الحساب
+        if isinstance(_rv, str) and _rv.strip().isdigit(): _rv = int(_rv.strip())
+        crid = _int(_rv) or int(u["region_id"] or 0)
+        if not crid: return err(403, "اختار منطقتك الأول من شاشة المنطقة، وبعدها تقدر تطلب من صيدلية")  # العميل نفسه بلا منطقة (مش صيدلية في منطقة تانية)
         if int(pv["region_id"]) not in products.related_regions(c, crid): return err(403, "الصيدلية دي في منطقة تانية — اطلب من صيدلية في منطقتك")
         raw = d.get("items")
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_LINES: return err(400, "اختر من 1 إلى %d منتجات" % MAX_LINES)

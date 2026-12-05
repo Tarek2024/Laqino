@@ -100,14 +100,21 @@ body = lambda o, k="k": {"items": [{"offer_id": o, "qty": 1}], "dropoff_text": "
 s, r = call("POST", "/medical/pharmacies/%d/order" % PA, body(oA, "r1"), c1)
 ok("عميل القرية 1 يطلب من صيدلية قريته (201) (%s %s)" % (s, r if s != 201 else ""), s == 201)
 s, r = call("POST", "/medical/pharmacies/%d/order" % PB, body(oB, "r2"), c1)
-ok("نفس العميل يطلب من صيدلية قرية تانية -> 403 برسالة عربية (%s %s)" % (s, r.get("error") if isinstance(r, dict) else r),
-   s == 403 and isinstance(r, dict) and "منطقة" in r.get("error", ""))
+ok("نفس العميل يطلب من صيدلية قرية تانية -> 403 «الصيدلية دي في منطقة تانية» (%s %s)" % (s, r.get("error") if isinstance(r, dict) else r),
+   s == 403 and r.get("error") == "الصيدلية دي في منطقة تانية — اطلب من صيدلية في منطقتك")
 s, r = call("POST", "/medical/pharmacies/%d/order" % PA, body(oA, "r3"), c3)
-ok("عميل بلا منطقة -> 403 يطلب اختيار المنطقة (%s %s)" % (s, r.get("error") if isinstance(r, dict) else r),
-   s == 403 and isinstance(r, dict) and "منطقة" in r.get("error", ""))
+ok("عميل بلا منطقة -> 403 «اختار منطقتك الأول» بالتحديد (مش رسالة المنطقة التانية) (%s %s)" % (s, r.get("error") if isinstance(r, dict) else r),
+   s == 403 and r.get("error") == "اختار منطقتك الأول من شاشة المنطقة، وبعدها تقدر تطلب من صيدلية")
+s, r = call("POST", "/medical/pharmacies/%d/order" % PA, {**body(oA, "r3b"), "region_id": V1}, c3)
+ok("عميل بلا منطقة يبعت region_id رقم -> 201 (بيتحدد من البودي) (%s %s)" % (s, r if s != 201 else ""), s == 201)
+s, r = call("POST", "/medical/pharmacies/%d/order" % PA, {**body(oA, "r3c"), "region_id": str(V1)}, c3)
+ok("نفس الحالة وregion_id كنص رقمي -> 201 كمان (مش بيرجع للحساب) (%s %s)" % (s, r if s != 201 else ""), s == 201)
+s, r = call("POST", "/medical/pharmacies/%d/order" % PB, {**body(oB, "r3d"), "region_id": str(V1)}, c1)
+ok("region_id نص بيخضع لنفس الفحص: صيدلية قرية 2 مرفوضة (403) (%s %s)" % (s, r.get("error") if isinstance(r, dict) else r),
+   s == 403 and r.get("error") == "الصيدلية دي في منطقة تانية — اطلب من صيدلية في منطقتك")
 s, r = call("POST", "/medical/pharmacies/%d/order" % PC, body(oC, "r4"), c1)
 ok("صيدلية المركز (سلف) مقبولة من عميل القرية 1 (201) (%s %s)" % (s, r if s != 201 else ""), s == 201)
-ok("مفيش أوردر اتسجل من المحاولات المرفوضة", sql("SELECT COUNT(*) FROM product_orders")[0][0] == 2)
+ok("الأوردرات المسجلة = الناجحة بس (2 + 2 بالبودي) بلا أي محاولة مرفوضة", sql("SELECT COUNT(*) FROM product_orders")[0][0] == 4)
 
 # ===== البند 3: GET /api/shops بالمنطقة الجاية من GPS/العميل، وبلا منطقة = قايمة فاضية + فلاج
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
