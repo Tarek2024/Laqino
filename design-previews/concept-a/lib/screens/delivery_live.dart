@@ -109,6 +109,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ordersTick.removeListener(_refresh);
+    _firstTimer?.cancel();
     _poll?.dispose();
     _pulse.dispose();
     _rateComment.dispose();
@@ -117,11 +118,20 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
 
   /// أول قراءة بعد الفتح من إشعار: بنحاول كل ثانية (بدل 5) لحد ما الطلب
   /// يظهر، لأن سباق الإنشاء بيخلّي أول رد من غير الطلب.
+  Timer? _firstTimer;
+
+  /// ثانية قابلة للإلغاء: لو الشاشة اتقفلت، المؤقت بيتلغي بدل ما يفضل معلّق.
+  Future<void> _waitASecond() {
+    final c = Completer<void>();
+    _firstTimer = Timer(const Duration(seconds: 1), c.complete);
+    return c.future;
+  }
+
   Future<void> _firstLoad() async {
     for (var i = 0; i < 4; i++) {
       await _refresh();
       if (!mounted || _o != null) return;
-      await Future<void>.delayed(const Duration(seconds: 1));
+      await _waitASecond();
       if (!mounted) return;
     }
   }
@@ -145,6 +155,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
           _misses = o == null ? _misses + 1 : 0;
         });
         _lastOk = true;
+        // البيانات دي طازة: القرار منها، مش من حالة قديمة.
         if (_hasLive()) _poll?.kick();
         final la = (loc?['lat'] as num?)?.toDouble(), ln = (loc?['lng'] as num?)?.toDouble();
         if (la != null && ln != null && _mapReady) _map.move(LatLng(la, ln), _map.camera.zoom);  // الكاميرا تتبع المندوب

@@ -1,6 +1,11 @@
 /// قاموس الترجمة: المفتاح هو النص العربي زي ما هو في الكود، والقيمة الإنجليزي.
 /// بيتولّد من ملفات الترجمة (/tmp/tr) — متعدّلوش بإيدك.
 const Map<String, String> enStrings = {
+  'جاري رفع الصورة...': 'Uploading the image...',
+  'مش عارفين نفتح صور الموبايل — اسمح للتطبيق بالصور وجرّب تاني': "Can't open your photos — allow photo access and try again",
+  'مش عارفين نقرا الصورة دي — جرّب صورة تانية': "Can't read this image — try another one",
+  'الملف فاضي — جرّب صورة تانية': 'The file is empty — try another image',
+  'الصورة اترفعت بس السيرفر ماسجلهاش — جرّب تاني': "The image uploaded but the server didn't save it — try again",
   '  سريع جدًا': '  Very fast',
   '  ⚠ متأخر': '  ⚠ Late',
   ' ({0} طلبات)': ' ({0} orders)',

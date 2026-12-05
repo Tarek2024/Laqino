@@ -2,7 +2,6 @@ import 'dart:async';
 
 import '../polling.dart';
 import '../ui.dart';
-import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -29,6 +28,9 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   String? _error;
   final Map<int, int> _qty = {}; // offer id -> qty
   bool _busy = false;
+  /// مفتاح ثابت لمحاولة الطلب: بيتغيّر بعد نجاح الطلب بس، عشان إعادة الضغط
+  /// بعد timeout ما تعملش طلب وأجرة تانية.
+  String _requestKey = 'ph-${DateTime.now().microsecondsSinceEpoch}';
 
   @override
   void initState() {
@@ -64,6 +66,38 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         final price = ((it['price'] as num?) ?? 0);
         return s + (price * e.value).round();
       });
+
+  /// صورة المنتج في القايمة: أول صورة من `images`، وأيقونة بديلة لما مفيش.
+  Widget _itemThumb(Map x) {
+    final id = (x['id'] as num?)?.toInt() ?? 0;
+    final imgs = (x['images'] as List?) ?? const [];
+    final fileId = imgs.isEmpty ? null : (imgs.first as num?)?.toInt();
+    final fallback = Container(
+      key: Key('ph_item_thumb_empty_$id'),
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(color: AppColors.greenSoft, borderRadius: BorderRadius.circular(11)),
+      child: Icon(Icons.medication_outlined, color: AppColors.green, size: 22),
+    );
+    if (id <= 0 || fileId == null) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(11),
+      child: Image.network(
+        live.client.productImageUrl(id, fileId),
+        key: Key('ph_item_thumb_$id'),
+        width: 52,
+        height: 52,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          key: Key('ph_item_thumb_fallback_$id'),
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(color: AppColors.greenSoft, borderRadius: BorderRadius.circular(11)),
+          child: Icon(Icons.medication_outlined, color: AppColors.green, size: 22),
+        ),
+      ),
+    );
+  }
 
   Future<void> _order() async {
     final lines = [
@@ -119,10 +153,12 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
           items: lines,
           dropoffText: addr.text.trim(),
           note: note.text.trim(),
-          requestKey: 'ph-${DateTime.now().microsecondsSinceEpoch}',
+          requestKey: _requestKey,
           regionId: live.listRegionId);
       if (!mounted) return;
       setState(() => _qty.clear());
+      // مفتاح ثابت للمحاولة: الضغط التاني بعد timeout ميعملش طلب وأجرة تانية.
+      _requestKey = 'ph-${DateTime.now().microsecondsSinceEpoch}';
       showAppSnack(context, trArgs('الطلب اتسجل (رقم {0}) — الصيدلية هترد', [r['id']]));
     } catch (e) {
       if (mounted) showAppSnack(context, _errText(e));
@@ -203,6 +239,10 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                         for (final x in items) ...[
                           AppCard(
                             child: Row(children: [
+                              // صورة المنتج: نفس سكيمة medical_products_live
+                              // (images -> productImageUrl(offerId, fileId)).
+                              _itemThumb(x),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text(entityTitle(x), style: bodyBold),
@@ -292,10 +332,20 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
       },
       hasLive: _hasLiveOrder,
     )..start();
+    // بوش السيرفر (الصيدلية قبلت/جهّزت): نوقّظ المؤقت حتى لو القايمة القديمة
+    // فاضية أو خلصت.
+    ordersTick.addListener(_onPush);
+  }
+
+  void _onPush() {
+    if (!mounted) return;
+    _poll?.kick();
+    _load();
   }
 
   @override
   void dispose() {
+    ordersTick.removeListener(_onPush);
     _poll?.dispose();
     _litTimer?.cancel();
     super.dispose();
@@ -321,6 +371,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
         if (changed.isNotEmpty) _litId = changed.last;
       });
       _lastOk = true;
+      // البيانات دي طازة: القرار منها (البوش بيكسب المؤقت من _onPush).
       if (_hasLiveOrder()) _poll?.kick();
       if (changed.isNotEmpty) {
         _litTimer?.cancel();

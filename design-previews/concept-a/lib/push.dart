@@ -13,6 +13,7 @@ import 'screens/my_listings_live.dart';
 import 'screens/notifications.dart';
 import 'screens/order_router.dart';
 import 'screens/pharmacy_dashboard.dart';
+import 'screens/pharmacy_live.dart';
 import 'screens/rx_router.dart';
 import 'screens/shop_dashboard.dart';
 import 'theme.dart';
@@ -114,8 +115,10 @@ class Push {
         push(const CircleHomePage());
       case 'shop_update':
       case 'product_update':
-        // تحديث طلب منتجات/محل → طلباتي على الطلب نفسه لما الرقم موجود.
-        push(MyDeliveryOrdersPage(focusOrderId: (oid != null && oid > 0) ? oid : null));
+        // تحديث طلب منتجات: نفس اللي الإشعار المخزّن بيفتحه (طلبات المنتجات)
+        // وعلى الطلب نفسه لما الرقم موجود.
+        push(MyProductOrdersPage(
+            focusOrderId: (oid != null && oid > 0) ? oid : null));
       case 'product':
         // طلب منتجات جديد → الصيدلية تقبله من لوحتها (تاب المنتجات)
         push(const PharmacyDashboardScreen());

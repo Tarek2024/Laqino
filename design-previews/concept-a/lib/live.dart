@@ -82,14 +82,29 @@ class Live extends ChangeNotifier {
   int? get listRegionId => gpsRegionId ?? currentRegion?.id;
 
   /// بيحل منطقة الـGPS مرة واحدة (من غير ما يطلب صلاحية لو مش ممنوحة).
+  DateTime? _gpsTriedAt;
+
   Future<void> ensureGpsRegion() async {
-    if (!active || gpsRegionTried) return;
+    if (!active || gpsRegionId != null) return;
+    // جرّبنا قبل كده؟ نعيد المحاولة بعد 30 ثانية — يمكن العميل سمح بالموقع
+    // بعد أول محاولة، أو المنقطة بقت متاحة.
+    final now = DateTime.now();
+    if (gpsRegionTried &&
+        _gpsTriedAt != null &&
+        now.difference(_gpsTriedAt!) < const Duration(seconds: 30)) {
+      return;
+    }
     gpsRegionTried = true;
+    _gpsTriedAt = now;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return;
       final perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
+        // لسه ممنوحة؟ نسيب المحاولة مفتوحة: أول ما العميل يسمح من الإعدادات
+        // أو من البرومبت، القراءة الجاية بتحل المنطقة. الفاصل الزمني فوق
+        // بيمنع النداء المتكرر على طول.
+        gpsRegionTried = false;
         return;
       }
       final pos = await Geolocator.getCurrentPosition(
@@ -112,15 +127,7 @@ class Live extends ChangeNotifier {
     nearbyLoading = true;
     notifyListeners();
     try {
-      if (gpsLat == null || gpsLng == null) {
-        try {
-          final pos = await Geolocator.getLastKnownPosition();
-          if (pos != null) {
-            gpsLat = pos.latitude;
-            gpsLng = pos.longitude;
-          }
-        } catch (_) {}
-      }
+      // ensureGpsRegion بتحل الإحداثيات والمنطقة مع بعض (من غير برومبت).
       await ensureGpsRegion();
       final rid = listRegionId;
       if (rid == null) {

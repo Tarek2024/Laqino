@@ -63,10 +63,19 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
       },
       hasLive: _hasLiveOrders,
     )..start();
+    // بوش السيرفر: بنوقّظ المؤقت حتى لو البيانات القديمة بتقول مفيش لايف.
+    ordersTick.addListener(_onPush);
   }
 
   @override
+  void _onPush() {
+    if (!mounted) return;
+    _poll?.kick();
+    _load(silent: true);
+  }
+
   void dispose() {
+    ordersTick.removeListener(_onPush);
     _poll?.dispose();
     _litTimer?.cancel();
     super.dispose();
@@ -105,6 +114,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
           if (changed.isNotEmpty) _litId = changed.last;
         });
         _lastOk = true;
+        // البيانات دي طازة: القرار منها (البوش بيكسب المؤقت من _onPush).
         if (_hasLiveOrders()) _poll?.kick();
         if (changed.isNotEmpty) {
           _litTimer?.cancel();

@@ -62,4 +62,32 @@ void main() {
     expect(p.consecutiveErrors, 0);
     p.dispose();
   });
+
+  test('المؤقت واقف والبيانات القديمة بتقول مفيش لايف: إشارة بوش بتقرا تاني', () async {
+    // المشكلة اللي التست ده بيحرسها: القرار «فيه لايف؟» كان بيتاخد من بيانات
+    // مخزّنة بايتة، فالبوش بيوصل والشاشة نايمة لأن الحالة القديمة بتقول مفيش
+    // حاجة لايف.
+    var live = false; // البيانات المخزّنة (قديمة): مفيش حاجة لايف
+    var calls = 0;
+    final p = AdaptivePoller(
+      tick: () async {
+        calls++;
+        return true;
+      },
+      hasLive: () => live,
+      base: const Duration(milliseconds: 20),
+    )..start();
+
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(calls, 0);
+    expect(p.running, isFalse, reason: 'المؤقت واقف خلاص');
+
+    // بوش وصل: بنوقّظ المؤقت من غير ما نستنى الحالة القديمة تتغيّر.
+    p.kick();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(calls, 1, reason: 'قرأ مرة رغم إن الحالة القديمة بتقول مفيش لايف');
+    expect(p.running, isFalse,
+        reason: 'القراءة رجعت نفس الحالة (مفيش لايف): المؤقت بيقف تاني');
+    p.dispose();
+  });
 }

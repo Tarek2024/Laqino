@@ -355,7 +355,10 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   }
 
   void _onTick() {
-    if (!_busy && mounted) _load();
+    if (!_busy && mounted) {
+      _poll?.kick(); // إشارة خارجية: المؤقت يرجع حتى لو كان واقف
+      _load();
+    }
   }
 
   @override

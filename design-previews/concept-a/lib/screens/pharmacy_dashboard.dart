@@ -636,6 +636,15 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   child: Text(fid == null ? 'ارفع صورة' : 'تغيير', style: t(12, weight: FontWeight.w800)),
                 ),
               ),
+              if (_idBusy) ...[
+                const SizedBox(height: 8),
+                Row(key: Key('pharmacy_${kind}_progress'), children: [
+                  const SizedBox(
+                      width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: 8),
+                  Text('جاري رفع الصورة...', style: t(12, weight: FontWeight.w700)),
+                ]),
+              ],
               if (fid != null) ...[
                 const SizedBox(height: 6),
                 SizedBox(
@@ -663,9 +672,28 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       );
 
   Future<void> _pickIdentity(String kind, void Function(void Function()) setSheet) async {
-    final picked = await pickIdentityImage();
-    if (picked == null || !mounted) return;
-    final bytes = await picked.readAsBytes();
+    // أي مسار هنا لازم ينتهي بحاجة يشوفها المستخدم: تقدم، نجاح، أو سبب فشل.
+    XFile? picked;
+    try {
+      picked = await pickIdentityImage();
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, 'مش عارفين نفتح صور الموبايل — اسمح للتطبيق بالصور وجرّب تاني');
+      }
+      return;
+    }
+    if (picked == null) return; // المستخدم قفل المنتقي بنفسه
+    List<int> bytes;
+    try {
+      bytes = await picked.readAsBytes();
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'مش عارفين نقرا الصورة دي — جرّب صورة تانية');
+      return;
+    }
+    if (bytes.isEmpty) {
+      if (mounted) showAppSnack(context, 'الملف فاضي — جرّب صورة تانية');
+      return;
+    }
     if (bytes.length > 4000000) {
       if (mounted) showAppSnack(context, 'الصورة كبيرة (الحد 4 ميجابايت)');
       return;
@@ -680,7 +708,13 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       if (!mounted) return;
       setState(() => _identityFrom(r));
       setSheet(() {});
-      showAppSnack(context, kind == 'logo' ? 'اللوجو اتغير' : 'الغلاف اتغير');
+      // من غير كدب: لو السيرفر رجّع المفتاح فاضي، الصورة مااتحفظتش.
+      final saved = (r[kind == 'logo' ? 'logo_file_id' : 'cover_file_id'] as num?)?.toInt();
+      if (saved == null) {
+        showAppSnack(context, 'الصورة اترفعت بس السيرفر ماسجلهاش — جرّب تاني');
+      } else {
+        showAppSnack(context, kind == 'logo' ? 'اللوجو اتغير' : 'الغلاف اتغير');
+      }
     } on api.ApiError catch (e) {
       if (mounted) showAppSnack(context, e.message);
     } catch (_) {

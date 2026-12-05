@@ -32,6 +32,9 @@ class AdaptivePoller {
   int _errors = 0;
   bool _busy = false;
   bool _disposed = false;
+  /// إشارة خارجية (بوش/بانر/إجراء) بتحط دي عشان القراءة الجاية تحصل حتى لو
+  /// البيانات القديمة بتقول مفيش لايف — القرار بعدها من بيانات جديدة.
+  bool _forced = false;
 
   bool get running => _t != null;
 
@@ -53,7 +56,8 @@ class AdaptivePoller {
 
   /// فيه لايف جديد (بوش/إجراء) والمؤقت واقف: شغّله من جديد.
   void kick() {
-    if (_disposed || _t != null) return;
+    if (_disposed) return;
+    _forced = true;
     _schedule(base);
   }
 
@@ -77,11 +81,14 @@ class AdaptivePoller {
   Future<void> _fire() async {
     if (_disposed) return;
     _t = null;
-    if (!hasLive()) return; // خلص كله: مفيش قراءة غير لما ييجي لايف جديد
+    // القرار من الحالة المخزّنة مقبول بس لو مفيش إشارة خارجية جديدة.
+    if (!_forced && !hasLive()) return; // خلص كله: مفيش قراءة غير لما ييجي لايف جديد
     if (_busy) {
+      // قراءة شغالة بالفعل: نسيب الإشارة (forced) عشان القراءة الجاية تحصل.
       _schedule(delay);
       return;
     }
+    _forced = false;
     _busy = true;
     var ok = false;
     try {

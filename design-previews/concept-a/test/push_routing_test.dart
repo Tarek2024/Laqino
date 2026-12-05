@@ -10,6 +10,7 @@ import 'package:concept_a/screens/delivery_live.dart';
 import 'package:concept_a/screens/inquiries_live.dart';
 import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/my_delivery_orders.dart';
+import 'package:concept_a/screens/pharmacy_live.dart';
 import 'package:concept_a/screens/my_listings_live.dart';
 import 'package:concept_a/screens/notifications.dart';
 import 'package:concept_a/screens/pharmacy_dashboard.dart';
@@ -79,8 +80,8 @@ void main() {
   });
 
   testWidgets('shop_update / product_update: يفتحوا طلباتي', (t) async {
-    await expectOpens(t, {'kind': 'shop_update'}, MyDeliveryOrdersPage);
-    await expectOpens(t, {'kind': 'product_update'}, MyDeliveryOrdersPage);
+    await expectOpens(t, {'kind': 'shop_update'}, MyProductOrdersPage);
+    await expectOpens(t, {'kind': 'product_update'}, MyProductOrdersPage);
   });
 
   testWidgets('product: طلب منتجات جديد يفتح لوحة الصيدلية', (t) async {

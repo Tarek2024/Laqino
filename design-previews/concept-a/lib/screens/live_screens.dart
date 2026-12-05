@@ -601,6 +601,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ordersTick.removeListener(_refresh);
+    _firstTimer?.cancel();
     _pulse.dispose();
     _poll?.dispose();
     _rateComment.dispose();
@@ -610,11 +611,20 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
 
   /// أول قراءة بعد الفتح من إشعار: لو السيرفر لسه مابيرجّعش الطلب (سباق
   /// إنشاء) بنعيد 3 مرات بفاصل ثانية بدل ما نعرض خطأ في وش المستخدم.
+  Timer? _firstTimer;
+
+  /// ثانية قابلة للإلغاء: لو الشاشة اتقفلت المؤقت بيتلغي بدل ما يفضل معلّق.
+  Future<void> _waitASecond() {
+    final c = Completer<void>();
+    _firstTimer = Timer(const Duration(seconds: 1), c.complete);
+    return c.future;
+  }
+
   Future<void> _firstLoad() async {
     for (var i = 0; i < 4; i++) {
       await _refresh();
       if (!mounted || _o != null || _terminalError) return;
-      await Future<void>.delayed(const Duration(seconds: 1));
+      await _waitASecond();
       if (!mounted) return;
     }
   }
