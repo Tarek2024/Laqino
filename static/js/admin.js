@@ -6,7 +6,7 @@ const tabOk=k=>{if(ROLE!=='staff')return true;if(/^c_/.test(k)){const C=window.L
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=async(p,body)=>{const r=await fetch('/api'+p,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(T?{Authorization:'Bearer '+T}:{})},body:body===undefined?undefined:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw j.error;return j};
 const fail=e=>{const x=document.getElementById('err');x.className='';x.textContent=e};const okm=m=>{const x=document.getElementById('err');x.className='good';x.textContent=m};const dt=t=>new Date(t*1000).toLocaleString('ar-EG');
-const TABS={overview:'نظرة عامة',couriers:'المندوبون',topups:'الشحن',listings:'الإعلانات',chats:'بلاغات المحادثات',products:'منتجات الصيدليات',exchange:'سوق الصيدليات',orders:'الطلبات',users:'المستخدمون',providers:'الصيدليات',rx:'الروشتات',reports:'التقارير',audit:'السجل',regions:'المناطق',cats:'التصنيفات',settings:'العمولة والرسوم',dispatch:'التوزيع والاتصال',doctors:'الأطباء والتخصصات',labs:'المعامل',wa:'تأكيد واتساب',homeui:'الأقسام والواجهة',homecampaigns:'إعلانات الرئيسية',broadcast:'إشعار عرض',enmissing:'ناقص إنجليزي',shops:'المحلات',fcm:'حالة Firebase'};
+const TABS={overview:'نظرة عامة',couriers:'المندوبون',topups:'الشحن',listings:'الإعلانات',chats:'بلاغات المحادثات',products:'منتجات الصيدليات',exchange:'سوق الصيدليات',orders:'الطلبات',users:'المستخدمون',providers:'الصيدليات',rx:'الروشتات',reports:'التقارير',audit:'السجل',regions:'المناطق',cats:'التصنيفات',settings:'العمولة والرسوم',dispatch:'التوزيع والاتصال',doctors:'الأطباء والتخصصات',labs:'المعامل',wa:'تأكيد واتساب',homeui:'الأقسام والواجهة',homecampaigns:'إعلانات الرئيسية',broadcast:'إشعار عرض',enmissing:'ناقص إنجليزي',errlog:'سجل الأخطاء',shops:'المحلات',fcm:'حالة Firebase'};
 function login(){A.innerHTML='<main><div class="card"><b>دخول الإدارة</b><br><input id="p" placeholder="رقم الهاتف"><input id="w" type="password" placeholder="كلمة المرور"><br><button onclick="doLogin()">دخول</button><div id="err"></div></div></main>'}
 async function doLogin(){try{T=(await api('/login',{phone:p.value,password:w.value})).token;const m=await api('/me');if(m.role!='admin'&&m.role!='staff'){T='';throw 'هذا الحساب ليس من الإدارة'}sessionStorage.setItem('at',T);ROLE=m.role;CROLE=null;if(ROLE==='staff')await staffCommunity();shell()}catch(e){fail(e)}}
 function logout(){if(T)api('/logout',{}).catch(()=>{});sessionStorage.removeItem('at');T='';OV=null;ROLE=null;CROLE=null;try{window.LaqinoCommunityAdmin&&window.LaqinoCommunityAdmin.reset()}catch(e){}document.getElementById('out').hidden=true;document.body&&document.body.classList&&document.body.classList.remove('adm');login()}
@@ -20,7 +20,7 @@ const NAV_GROUPS=[
 ['التوصيل والمندوبون',['couriers','topups','dispatch','regions']],
 ['المستخدمون والحسابات',['users']],
 ['تنظيم الموقع',['cats','homeui','homecampaigns','enmissing']],
-['النظام والتقارير',['settings','wa','reports','audit','fcm']]
+['النظام والتقارير',['settings','wa','reports','audit','fcm','errlog']]
 ];
 async function staffCommunity(){try{const C=window.LaqinoCommunityAdmin;if(C&&C.detect){C.reset();CROLE=await C.detect()}}catch(e){CROLE=null}}
 function gotoTab(k){if(!tabOk(k))k='overview';window.__admPick=1;if(k!==tab){try{history.pushState({lqA:k},'')}catch(e){}}tab=k;shell()}
@@ -308,6 +308,19 @@ v(`<h2 class="sec">ناقص إنجليزي</h2><div class="card"><b>ناقص: <s
 window.enmF=()=>{st.type=document.getElementById('enm-t').value;st.status=document.getElementById('enm-s').value;st.q=document.getElementById('enm-q').value.trim();st.off=0;shell()};
 window.enmPg=d=>{st.off=Math.max(0,st.off+d);shell()};
 window.enmSave=async(t,id,b)=>{const row=b.closest('[data-enrow]'),m=row.querySelector('.enm-m'),body={};row.querySelectorAll('input[data-k]').forEach(i=>{const x=i.value.trim();if(x!=='')body[i.dataset.k]=x});if(!Object.keys(body).length){m.textContent='اكتب الترجمة أولًا';return}try{b.disabled=true;await api(EMP[t](id),body);m.textContent='تم الحفظ ✓';row.dataset.saved='1'}catch(e){m.textContent=String(e&&e.message||e)}finally{b.disabled=false}};
+};
+V.errlog=async()=>{
+const st=window.__erl=window.__erl||{source:'',status:'',q:'',off:0};
+const qs='?limit=50&offset='+st.off+(st.source?'&source='+st.source:'')+(st.status?'&status='+st.status:'')+(st.q?'&q='+encodeURIComponent(st.q):'');
+const r=await api('/admin/errors'+qs),it=r.items||[];
+const dt=t=>t?new Date(t*1000).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):'';
+const so=[['','كل المصادر'],['server','السيرفر'],['app','التطبيق']].map(([k,t])=>`<option value="${k}"${st.source===k?' selected':''}>${t}</option>`).join('');
+const ss=[['','كل الحالات'],['new','جديد'],['seen','مُطّلع عليه'],['fixed','اتصلّح']].map(([k,t])=>`<option value="${k}"${st.status===k?' selected':''}>${t}</option>`).join('');
+const SL={server:'السيرفر',app:'التطبيق'},STL={new:'جديد',seen:'مُطّلع عليه',fixed:'اتصلّح'};
+const cards=it.map(e=>`<div class="card" data-err="${e.id}"><div class="row"><b>${esc(SL[e.source]||e.source)}</b><span>${esc(STL[e.status]||e.status)}</span><b>×${e.count}</b></div><div class="lb">المكان</div><div dir="ltr">${esc(e.path||'—')}</div><div class="lb">النوع</div><div dir="ltr">${esc(e.kind||'—')}</div><div class="lb">الرسالة</div><div dir="ltr">${esc(e.message)}</div><small>آخر ظهور: ${esc(dt(e.last_seen))} · أول ظهور: ${esc(dt(e.first_seen))}${e.app_version?' · الإصدار '+esc(e.app_version):''}</small>`+(e.stack?`<details><summary>تفاصيل (stack)</summary><pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:260px">${esc(e.stack)}</pre></details>`:'')+'</div>').join('');
+v(`<h2 class="sec">سجل الأخطاء</h2><div class="card"><b>الإجمالي: ${r.total}</b><small> (مجمّعة بالبصمة، الأحدث ظهورًا أولًا)</small><div class="row"><select id="erl-s" onchange="erlF()">${so}</select><select id="erl-t" onchange="erlF()">${ss}</select><input id="erl-q" placeholder="بحث في الرسالة/المكان" value="${esc(st.q)}" onkeydown="if(event.key==='Enter')erlF()"><button type="button" onclick="erlF()">بحث</button></div></div>`+(cards||empty('مفيش أخطاء مسجّلة ✅'))+'<div class="row">'+(st.off>0?`<button type="button" onclick="erlPg(-50)">السابق</button>`:'')+(st.off+50<r.total?`<button type="button" onclick="erlPg(50)">التالي</button>`:'')+'</div>');
+window.erlF=()=>{st.source=document.getElementById('erl-s').value;st.status=document.getElementById('erl-t').value;st.q=document.getElementById('erl-q').value.trim();st.off=0;shell()};
+window.erlPg=d=>{st.off=Math.max(0,st.off+d);shell()};
 };
 V.broadcast=async()=>{
 const BC_DEST={none:'بدون وجهة (يفتح التطبيق)',screen:'شاشة داخل التطبيق',listing:'إعلان محدد في السوق'};

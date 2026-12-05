@@ -13,4 +13,5 @@ i=ph.index("m.innerHTML=(msg?"); line=ph[i:ph.index('\n',i)]
 assert line.index("sec('o',")<line.index('enCard'), 'enCard لازم يجي بعد قسم الطلبات'
 ad=js['static/js/admin.js']
 assert re.search(r"V\.enmissing=",ad) and "enmissing:'" in ad and re.search(r"STAFF_DENY=new Set\([^)]*'enmissing'",ad)
+assert re.search(r"V\.errlog=",ad) and "errlog:'" in ad and not re.search(r"STAFF_DENY=new Set\([^)]*'errlog'",ad), 'errlog tab'
 print('ALL OK')
