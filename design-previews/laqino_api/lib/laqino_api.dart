@@ -23,7 +23,9 @@ class ApiError implements Exception {
   final String? code;
   /// نص السيرفر العربي زي ما هو.
   final String serverMessage;
-  ApiError(this.status, this.serverMessage, [this.code]);
+  /// جسم الرد كامل لما يكون Map (فيه حقول زيادة زي shop_region_name).
+  final Map? data;
+  ApiError(this.status, this.serverMessage, [this.code, this.data]);
   /// التطبيق بيحط هنا مترجم الأكواد: في الإنجليزي بنترجم بالـ code، وفي
   /// العربي (أو لو الكود مش معروف) بنرجّع نص السيرفر زي ما هو.
   static String Function(int status, String? code, String ar)? localizer;
@@ -244,7 +246,8 @@ class LaqinoApi {
     final data = text.isEmpty ? null : jsonDecode(text);
     if (res.statusCode >= 300) {
       final code = data is Map && data['code'] is String ? data['code'] as String : null;
-      throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}', code);
+      throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}', code,
+          data is Map ? data : null);
     }
     return data;
   }

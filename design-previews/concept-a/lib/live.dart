@@ -322,6 +322,16 @@ class Live extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// بيرجّع المنطقة بالـid من شجرة السيرفر (أو شجرة الديمو) من غير ما يغيّر
+  /// المنطقة الحالية — بيستخدمه حوار OUT_OF_REGION قبل التحويل.
+  Future<Region?> lookupRegion(int id) async {
+    try {
+      return active ? await _findRegion(id) : demoRegionById[id];
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Region?> _findRegion(int id,
       {int? parentId, String parentPath = ''}) async {
     final list = await loadRegions(parentId: parentId);

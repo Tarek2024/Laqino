@@ -5,7 +5,7 @@ import '../theme.dart';
 import 'inquiries_live.dart';
 import '../region_badge.dart';
 
-/// البحث الشامل (وضع متصل): GET /api/search، أدوية وصيدليات وإعلانات وتخصصات وأنواع خدمات.
+/// البحث الشامل (وضع متصل): GET /api/search، أدوية وصيدليات وإعلانات وتخصصات.
 class SearchLivePage extends StatefulWidget {
   const SearchLivePage({super.key});
   @override
@@ -81,7 +81,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
 
   @override
   Widget build(BuildContext context) {
-    final empty = _r != null && const ['medicines', 'pharmacies', 'listings', 'specialties', 'service_types', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
+    final empty = _r != null && const ['medicines', 'pharmacies', 'listings', 'specialties', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
         const PageHeader(title: 'بحث'),
@@ -136,7 +136,6 @@ class _SearchLivePageState extends State<SearchLivePage> {
         ..._section('صيدليات', 'pharmacies', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
         ..._section('إعلانات', 'listings', (m) => trArgs('{0} • {1} ج • {2}', [entityTitle(m), m['price'] ?? '', m['category'] ?? ''])),
         ..._section('تخصصات', 'specialties', (m) => entityName(m).isEmpty ? '$m' : entityName(m)),
-        ..._section('أنواع خدمات', 'service_types', (m) => '${m['name_ar'] ?? m}'),
       ]),
     );
   }
