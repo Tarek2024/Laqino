@@ -58,6 +58,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   // مؤقت بيطفي بعد ثانيتين ونص.
   final GlobalKey _focusKey = GlobalKey();
   bool _focusLit = false;
+  // الطلب اللي لسه اتحوّل لـ«طلبي الحالي» (قبول/تعيين): بننقّل التاب له
+  // ونبرزه، عشان المندوب مايحسّش إن الطلب اختفى من «متاح».
+  int? _highlightId;
+  bool _highlightLit = false;
+  bool _liveLoaded = false;
   Timer? _pollTimer; // تحديث دوري خفيف للوحة (يقف في الخلفية)
   bool _refreshing = false; // في تحديث شغّال — مانبدأش واحد تاني فوقه
   bool _refreshAgain = false; // جه حدث أثناء التحديث: نعيد بعد ما يخلص
@@ -353,6 +358,30 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     if (mounted) setState(() => _focusLit = false);
   }
 
+  /// الطلب اتحوّل من «متاح» لـ«طلبي الحالي» (قبول/تعيين/إلغاء): ننقل التاب
+  /// ونبرز الطلب فورًا بدل ما نسيبه على «متاح» كأنه اختفى.
+  Future<void> _jumpToCurrentOrder(int id) async {
+    if (!mounted) return;
+    setState(() {
+      _tab = 1;
+      _highlightId = id;
+      _highlightLit = true;
+      _badgeCurrent = false;
+    });
+    BuildContext? ctx = _focusKey.currentContext;
+    for (var i = 0; i < 6 && ctx == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+      ctx = _focusKey.currentContext;
+    }
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 300), alignment: 0.2);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    if (mounted) setState(() => _highlightLit = false);
+  }
+
   Future<void> _refreshLive() async {
     if (_refreshing) return;
     _refreshing = true;
@@ -378,6 +407,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         safe(() => live.client.courierStatus(), 'الحالة'),
       ]);
       if (!mounted) return;
+      final prevCurrent = _liveCurrentId;
+      final firstLoad = !_liveLoaded;
       setState(() {
         if (res[0] is List) _liveAvailable = res[0] as List;
         if (res[1] is List) _liveOrders = res[1] as List;
@@ -391,6 +422,15 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         _balance = ((_wallet?['balance'] ?? 0) as num).round();
         _liveCurrentId = _pickActiveOrderId();
       });
+      _liveLoaded = true;
+      // تغيّر الحالة من السيرفر (قبول/تعيين/إلغاء) والطلب دخل «طلبي الحالي»:
+      // ننقل التاب ونبرزه بدل ما الشاشة تفضل على «متاح». مش على أول تحميل.
+      if (!firstLoad &&
+          prevCurrent == null &&
+          _liveCurrentId != null &&
+          _tab == 0) {
+        await _jumpToCurrentOrder(_liveCurrentId!);
+      }
     } finally {
       _refreshing = false;
       if (_refreshAgain && mounted) {
@@ -1209,8 +1249,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       await live.client.courierProposeFare(id, fee);
       if (mounted) showAppSnack(context, trArgs('قبلت الطلب #{0} وبعتّ الأجرة للعميل', [id]));
       await _refreshLive();
-      // مفيش تنقيل تلقائي: بنعلّم التبويب بس عشان يبان إن الطلب اتنقل.
-      if (mounted) setState(() => _badgeCurrent = true);
+      // الطلب بقى «طلبي الحالي»: ننقل التاب معاه ونبرزه.
+      await _jumpToCurrentOrder(id);
     });
   }
 
@@ -1343,9 +1383,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                                             trArgs('قبلت الطلب #{0}', [id]));
                                       }
                                       await _refreshLive();
-                                      if (mounted) {
-                                        setState(() => _badgeCurrent = true);
-                                      }
+                                      await _jumpToCurrentOrder(id);
                                     }),
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.orange,
@@ -1417,9 +1455,25 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     if (_liveMode) {
       final w = _liveCurrentTab();
       // الطلب المستهدف في تاب «طلبي الحالي»: نفس مفتاح الـscroll.
-      return (widget.focusOrderId != null && _liveCurrentId == widget.focusOrderId)
-          ? KeyedSubtree(key: _focusKey, child: w)
-          : w;
+      final target = _liveCurrentId;
+      final hit = target != null &&
+          (target == widget.focusOrderId || target == _highlightId);
+      if (!hit) return w;
+      return KeyedSubtree(
+        key: _focusKey,
+        child: Container(
+          key: const Key('courier_current_focus'),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+                color: (_focusLit || _highlightLit)
+                    ? AppColors.orange
+                    : Colors.transparent,
+                width: 2),
+          ),
+          child: w,
+        ),
+      );
     }
     final order = _current;
     if (order == null) {
