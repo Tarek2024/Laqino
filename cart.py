@@ -578,7 +578,7 @@ def handle(h, c, u, method, path, q):
                 ctr = c.execute("SELECT * FROM fare_counters WHERE kind='cart' AND order_id=? AND courier_id=? AND status='pending'", (oid, u["id"])).fetchone()
                 if not ctr:
                     c.rollback()
-                    if o["fare_status"] == "approved": return err(409, "العميل وافق على الأجرة الأصلية، فالقاومة اتقفلت؛ حدّث الصفحة")  # بلاغ QA: الرسالة القديمة «لا توجد قاومة مفتوحة» ما كانتش بتقول السبب
+                    if o["fare_status"] == "approved": return err(409, "العميل وافق على الأجرة الأصلية (%s ج)، فالقاومة اتقفلت؛ حدّث الصفحة" % (("%.2f" % float(o["fee"] or 0)).rstrip("0").rstrip(".")))  # بلاغ QA: الرسالة القديمة «لا توجد قاومة مفتوحة» ما كانتش بتقول السبب
                     return err(404, "لا توجد قاومة مفتوحة")
                 if o["status"] != "assigned": c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 if act == "counter/accept":

@@ -117,6 +117,6 @@ ok("customer approves the original fare while the counter is open: 200", call("P
 ok("approved at the original fare, not the counter amount", sql("SELECT fee,fare_status FROM cart_orders WHERE id=?", OID7)[0] == (40, "approved"))
 ok("open counter closed as declined", sql("SELECT status FROM fare_counters WHERE order_id=?", OID7)[0][0] == "declined")
 s, r = call("POST", f"/cart/courier/{OID7}/counter/accept", None, c1)
-ok("courier counter accept refused with the real reason (409 + approved message)", s == 409 and "الأجرة الأصلية" in r.get("error", ""))
+ok("courier counter accept refused with the real reason (409 + approved message + final fare)", s == 409 and "الأجرة الأصلية" in r.get("error", "") and "40" in r.get("error", ""))
 
 print("ALL CART FARE COUNTER TESTS PASSED")
