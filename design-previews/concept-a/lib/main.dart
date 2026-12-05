@@ -11,7 +11,6 @@ import 'screens/chat_thread.dart';
 import 'screens/circle/circle_home.dart';
 import 'screens/circle/delivery_code.dart';
 import 'screens/circle/invite.dart';
-import 'screens/circle/members.dart';
 import 'screens/circle/new_request.dart';
 import 'screens/circle/penalties.dart';
 import 'screens/circle/request_detail.dart';
@@ -188,12 +187,9 @@ class _RootShellState extends State<RootShell> {
           case 'circle-code':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const CircleDeliveryCodePage()));
-          // asm2 deep links (dev only): the 4 a10 circle screens
-          // (?page=circle-members | circle-penalties |
-          //  circle-trust | circle-verify).
-          case 'circle-members':
-            Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const MembersScreen()));
+          // asm2 deep links (dev only): (?page=circle-penalties |
+          //  circle-trust | circle-verify). «circle-members» اتشال: كان
+          // بينادي GET /community/members اللي مش موجود على السيرفر.
           case 'circle-penalties':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const PenaltiesScreen()));

@@ -5,8 +5,9 @@ import '../../page.dart';
 import 'circle_live.dart';
 import '../../theme.dart';
 import 'invite.dart';
-import 'members.dart';
+import 'my_requests.dart';
 import 'new_request.dart';
+import 'notif_prefs.dart';
 import 'penalties.dart';
 import 'request_detail.dart';
 import 'trust_points.dart';
@@ -111,6 +112,9 @@ class _CircleHomePageState extends State<CircleHomePage> {
   String? _error;
   Map? _me;
   List<_DemoRequest> _live = [];
+  /// اسم المنطقة من /community/areas (بيرجّع collecting/active بس)،
+  /// والحالة نفسها جاية جوه /community/me (area_status).
+  Map<int, String> _areaNames = {};
 
   // صفحات طلبات الجيران: السيرفر بيعمل paging بـlimit + before_id بس
   // (community.py)، فبنطلب الأقدم من آخر id وصلنا — مفيش باراميتر page.
@@ -133,6 +137,15 @@ class _CircleHomePageState extends State<CircleHomePage> {
     });
     try {
       _me = await live.client.circleMe();
+      try {
+        final areas = await live.client.circleAreas();
+        _areaNames = {
+          for (final a in areas.whereType<Map>())
+            if (a['id'] != null) (a['id'] as num).toInt(): '${a['name'] ?? ''}'
+        };
+      } catch (_) {
+        // أسماء المناطق مش أساسية للشاشة؛ الحالة جاية من /community/me.
+      }
       final items = await live.client.circleRequests(limit: _pageSize);
       final rows = items.whereType<Map>().toList();
       _before = rows.isEmpty ? null : (rows.last['id'] as int?);
@@ -192,6 +205,23 @@ class _CircleHomePageState extends State<CircleHomePage> {
           )
       ];
 
+  /// حالة منطقة العضو: collecting بتقفل زرار القبول (زي community.js:260).
+  String get _areaStatus => '${_me?['area_status'] ?? ''}';
+  bool get _areaCollecting => live.active && _areaStatus == 'collecting';
+  String get _areaName {
+    final id = (_me?['area_id'] as num?)?.toInt();
+    final n = id == null ? null : _areaNames[id];
+    return (n == null || n.isEmpty) ? 'منطقتك' : n;
+  }
+
+  String get _areaStatusAr => switch (_areaStatus) {
+        'collecting' => 'بتتجمع — القبول مقفول لحد ما تفتح',
+        'active' => 'مفتوحة',
+        'frozen' => 'متوقفة مؤقتًا',
+        'locked' => 'مقفولة',
+        _ => '',
+      };
+
   @override
   Widget build(BuildContext context) {
     return PageScaffold(
@@ -202,7 +232,9 @@ class _CircleHomePageState extends State<CircleHomePage> {
         children: [
           PageHeader(
             title: 'الدايرة',
-            subtitle: live.active ? null : 'مركز الرياض — كفر الشيخ',
+            subtitle: live.active
+                ? '$_areaName${_areaStatusAr.isEmpty ? '' : ' — $_areaStatusAr'}'
+                : 'مركز الرياض — كفر الشيخ',
             action: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -245,6 +277,33 @@ class _CircleHomePageState extends State<CircleHomePage> {
                     ],
                   ),
                 ),
+                if (live.active && _areaStatusAr.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  AppCard(
+                    key: const Key('circle_area_status'),
+                    child: Row(children: [
+                      Icon(
+                          _areaCollecting
+                              ? Icons.hourglass_top_outlined
+                              : Icons.place_outlined,
+                          color: _areaCollecting
+                              ? AppColors.orange
+                              : AppColors.green),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(trArgs('المنطقة: {0}', [_areaName]),
+                                  style: titleSm),
+                              const SizedBox(height: 2),
+                              Text(_areaStatusAr,
+                                  style: t(12, color: AppColors.muted)),
+                            ]),
+                      ),
+                    ]),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
@@ -261,11 +320,19 @@ class _CircleHomePageState extends State<CircleHomePage> {
                 const SectionHeader(title: 'أقسام الدايرة'),
                 const SizedBox(height: 12),
                 _circleRow(
-                  Icons.group_outlined,
-                  'أعضاء الدايرة',
-                  'شوف مين في دايرتك وادعُ جيران جدد',
+                  Icons.assignment_outlined,
+                  'طلباتي',
+                  'الطلبات اللي انت صاحبها وحالتها',
                   () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const MembersScreen())),
+                      builder: (_) => const MyCircleRequestsPage())),
+                ),
+                const SizedBox(height: 10),
+                _circleRow(
+                  Icons.notifications_active_outlined,
+                  'إعدادات الإشعارات',
+                  'اختار اللي يوصلك منه إشعار',
+                  () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const CircleNotifPrefsScreen())),
                 ),
                 const SizedBox(height: 10),
                 _circleRow(
@@ -297,10 +364,14 @@ class _CircleHomePageState extends State<CircleHomePage> {
                     Expanded(
                         child: _tabButton(
                             0, 'طلبات الجيران', Icons.handshake_outlined)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: _tabButton(
-                            1, 'أخبار المنطقة', Icons.newspaper_outlined)),
+                    // تاب الأخبار مالوش مصدر لايف: في الوضع المتصل مايظهرش
+                    // وهو فاضي (نسخة الديمو بس هي اللي بتعرضه).
+                    if (!live.active) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: _tabButton(
+                              1, 'أخبار المنطقة', Icons.newspaper_outlined)),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 16),

@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:image_picker/image_picker.dart';
 import '../../ui.dart';
 import '../../live.dart';
 import '../../page.dart';
@@ -31,6 +34,11 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
   final _msg = TextEditingController();
   Timer? _poll;
   Map<String, String> _labels = {};
+  /// /community/me: بنستخدم id_status (مستندات الهوية) وarea_status (القبول).
+  Map? _me;
+  /// توكِنات صور البطاقة المربوطة بالطلب ده (front/back/selfie).
+  final Map<String, String> _idToks = {};
+  bool _idBusy = false;
 
   @override
   void initState() {
@@ -58,7 +66,9 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
   Future<void> _load() async {
     try {
       final r = await live.client.circleRequest(widget.requestId);
-      if (mounted) setState(() { _r = r; _error = null; });
+      Map? me;
+      try { me = await live.client.circleMe(); } catch (_) {}
+      if (mounted) setState(() { _r = r; _me = me; _error = null; });
     } catch (e) {
       if (mounted) setState(() => _error = circleErr(e));
     }
@@ -73,6 +83,65 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
       if (ok != null) showAppSnack(context, ok);
       await _load();
     }
+  }
+
+  String? _reportTok;
+  bool _reportUpBusy = false;
+
+  /// رفع صورة البلاغ: picker → base64 → /community/report-upload → token.
+  Future<void> _pickReportImage(void Function(void Function()) set) async {
+    XFile? f;
+    try {
+      f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'مش عارفين نفتح الصور — اسمح للتطبيق بالصور وجرّب تاني');
+      return;
+    }
+    if (f == null) return;
+    setState(() => _reportUpBusy = true);
+    set(() {});
+    try {
+      final bytes = await f.readAsBytes();
+      final tok = await live.client.circleUploadReportImage(base64Encode(bytes));
+      _reportTok = tok;
+      if (mounted) showAppSnack(context, 'الصورة اترفعت');
+    } catch (e) {
+      if (mounted) showAppSnack(context, circleErr(e));
+    } finally {
+      if (mounted) { setState(() => _reportUpBusy = false); set(() {}); }
+    }
+  }
+
+  /// مستندات الهوية مربوطة بالطلب: 3 صور → POST /requests/<id>/id-docs.
+  Future<void> _pickIdDoc(String kind) async {
+    XFile? f;
+    try {
+      f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'مش عارفين نفتح الصور — اسمح للتطبيق بالصور وجرّب تاني');
+      return;
+    }
+    if (f == null) return;
+    setState(() => _idBusy = true);
+    try {
+      final bytes = await f.readAsBytes();
+      final tok = await live.client.circleUploadIdImage(base64Encode(bytes));
+      if (mounted) setState(() => _idToks[kind] = tok);
+      if (mounted) showAppSnack(context, 'الصورة اترفعت');
+    } catch (e) {
+      if (mounted) showAppSnack(context, circleErr(e));
+    } finally {
+      if (mounted) setState(() => _idBusy = false);
+    }
+  }
+
+  Future<void> _submitIdDocs() async {
+    final ok = await circleConfirm(context, 'تبعت مستندات الهوية مربوطة بالطلب ده؟');
+    if (!ok) return;
+    await _act(() => live.client.circleRequestIdDocs(widget.requestId,
+            front: _idToks['front']!, back: _idToks['back']!, selfie: _idToks['selfie']!),
+        ok: 'مستندات الهوية اتبعتت للمراجعة');
+    _idToks.clear();
   }
 
   Future<void> _report() async {
@@ -99,6 +168,14 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
                   ]),
                 ),
                 TextField(controller: text, maxLines: 3, decoration: InputDecoration(labelText: tr('تفاصيل البلاغ'))),
+                const SizedBox(height: 8),
+                // صورة البلاغ اختيارية: بتترفع على /community/report-upload
+                // وبيرجع توكِن هو اللي بيتبعت مع البلاغ (image_token).
+                TonalButton(
+                  label: _reportTok == null ? 'أضف صورة (اختياري)' : 'الصورة اتضافت ✓',
+                  icon: Icons.image_outlined,
+                  onTap: _reportUpBusy ? null : () => _pickReportImage(set),
+                ),
                 const SizedBox(height: 10),
                 OrangeButton(label: 'أرسل البلاغ', onTap: picked == null ? null : () => Navigator.pop(ctx, true)),
               ]),
@@ -108,8 +185,20 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
       ),
     );
     if (go == true && picked != null) {
-      await _act(() => live.client.circleReport(widget.requestId, picked!, text.text.trim()), ok: 'تم إرسال البلاغ');
+      final tok = _reportTok;
+      _reportTok = null;
+      await _act(() => live.client.circleReport(widget.requestId, picked!, text.text.trim(), imageToken: tok), ok: 'تم إرسال البلاغ');
     }
+  }
+
+  bool get _areaCollecting => live.active && '${_me?['area_status']}' == 'collecting';
+
+  /// مستندات الهوية للطلب بتظهر بس لما يكون مطلوب إعادة رفع (retry/rejected):
+  /// السيرفر بيرد 409 لو التوثيق قيد المراجعة أو مقبول.
+  bool get _idDocsNeeded {
+    if (!live.active) return false;
+    final st = '${_me?['id_status'] ?? ''}';
+    return st == 'retry' || st == 'rejected';
   }
 
   @override
@@ -169,7 +258,13 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (!mine && status == 'open')
+              if (!mine && status == 'open' && _areaCollecting)
+                AppCard(
+                  key: const Key('circle_accept_blocked'),
+                  child: Text('منطقتك لسه بتتجمع — القبول بيفتح لما المنطقة تتفعّل.',
+                      style: caption, textAlign: TextAlign.center),
+                ),
+              if (!mine && status == 'open' && !_areaCollecting)
                 OrangeButton(label: 'اقبل الطلب', icon: Icons.check_outlined, onTap: _busy ? null : () => _act(() => live.client.circleAccept(widget.requestId), ok: 'قبلت الطلب')),
               if (mine && status == 'open')
                 TonalButton(label: 'إلغاء الطلب', icon: Icons.cancel_outlined, onTap: _busy ? null : () async { if (await circleConfirm(context, 'تلغي الطلب؟')) await _act(() => live.client.circleCancel(widget.requestId), ok: 'الطلب اتلغى'); }),
@@ -182,6 +277,39 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
                     _load();
                   },
                 ),
+              if (_idDocsNeeded) ...[
+                const SizedBox(height: 12),
+                AppCard(
+                  key: const Key('circle_id_docs_for_request'),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('مستندات الهوية للطلب ده', style: titleSm),
+                    const SizedBox(height: 4),
+                    Text('التوثيق محتاج إعادة رفع — الصور دي هتتربط بالطلب نفسه.',
+                        style: caption),
+                    const SizedBox(height: 8),
+                    for (final k in const ['front', 'back', 'selfie'])
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: TonalButton(
+                          label: switch (k) {
+                            'front' => 'وش البطاقة',
+                            'back' => 'ضهر البطاقة',
+                            _ => 'سيلفي',
+                          },
+                          icon: _idToks[k] == null
+                              ? Icons.upload_outlined
+                              : Icons.check_circle_outline,
+                          onTap: _idBusy ? null : () => _pickIdDoc(k),
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    OrangeButton(
+                      label: _idBusy ? 'بيتحفظ...' : 'ابعت المستندات',
+                      onTap: (_idBusy || _idToks.length < 3) ? null : _submitIdDocs,
+                    ),
+                  ]),
+                ),
+              ],
               const SizedBox(height: 12),
               TonalButton(label: 'بلّغ عن الطلب', icon: Icons.flag_outlined, onTap: _busy ? null : _report),
             ]),

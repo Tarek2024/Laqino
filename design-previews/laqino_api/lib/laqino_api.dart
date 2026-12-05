@@ -450,8 +450,32 @@ class LaqinoApi {
   Future<Map> circleDeliver(int id, String code) async => (await _call('POST', '/community/requests/$id/deliver', {'code': code})) as Map;
   Future<Map> circleConfirm(int id) async => (await _call('POST', '/community/requests/$id/confirm', {})) as Map;
   Future<Map> circleCancel(int id) async => (await _call('POST', '/community/requests/$id/cancel', {})) as Map;
-  Future<Map> circleReport(int id, String reason, String body) async =>
-      (await _call('POST', '/community/requests/$id/report', {'reason': reason, 'body': body})) as Map;
+  /// بلاغ عن طلب؛ `imageToken` اختياري من [circleUploadReportImage].
+  Future<Map> circleReport(int id, String reason, String body, {String? imageToken}) async =>
+      (await _call('POST', '/community/requests/$id/report', {
+        'reason': reason,
+        'body': body,
+        if (imageToken != null) 'image_token': imageToken,
+      })) as Map;
+
+  /// صور البلاغات: POST /community/report-upload {data} -> {token}
+  /// (منفصل عن id-docs-upload اللي بيرد 409 للموثقين).
+  Future<String> circleUploadReportImage(String base64Data) async =>
+      '${((await _call('POST', '/community/report-upload', {'data': base64Data})) as Map)['token']}';
+
+  /// إعدادات إشعارات الدايرة: GET بيرجّع المفاتيح العشرة بقيمها،
+  /// وPOST بياخد أي مجموعة منها (0/1) وبيرجّع الحالة بعد الحفظ.
+  Future<Map> circleNotifPrefs() async =>
+      (await _call('GET', '/community/notif-prefs')) as Map;
+  Future<Map> circleSetNotifPrefs(Map<String, int> prefs) async =>
+      (await _call('POST', '/community/notif-prefs', prefs)) as Map;
+
+  /// مستندات الهوية مربوطة بطلب معين (إعادة الرفع بعد retry):
+  /// POST /community/requests/<id>/id-docs بنفس التوكِنات التلاتة.
+  Future<Map> circleRequestIdDocs(int requestId,
+          {required String front, required String back, required String selfie}) async =>
+      (await _call('POST', '/community/requests/$requestId/id-docs',
+          {'id_front_token': front, 'id_back_token': back, 'selfie_token': selfie})) as Map;
   Future<Map> circleTrust() async => (await _call('GET', '/community/trust')) as Map;
   Future<List> circlePenalties() async => (await _call('GET', '/community/penalties/mine')) as List;
   Future<Map> circleAppeal(int penaltyId, String body) async => (await _call('POST', '/community/penalties/$penaltyId/appeal', {'body': body})) as Map;
@@ -462,7 +486,6 @@ class LaqinoApi {
       '${((await _call('POST', '/community/id-docs-upload', {'data': base64Data})) as Map)['token']}';
   Future<Map> circleSubmitIdDocs(String front, String back, String selfie) async =>
       (await _call('POST', '/community/id-docs', {'id_front_token': front, 'id_back_token': back, 'selfie_token': selfie})) as Map;
-  Future<List> circleMembers() async => ((await _call('GET', '/community/members')) as Map)['items'] as List;
   Future<List> circleInvites() async => (await _call('GET', '/community/invites')) as List;
   Future<Map> circleCreateInvite() async => (await _call('POST', '/community/invites', {})) as Map;
 

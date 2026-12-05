@@ -25,6 +25,8 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
 
   List<Map> _liveRows = [];
   List<Map> _appeals = [];
+  /// «إبلاغاتي»: GET /community/reports/mine (circleReports).
+  List<Map> _reports = [];
   String? _error;
 
   @override
@@ -38,7 +40,9 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
       final r = await live.client.circlePenalties();
       List<Map> ap = const [];
       try { ap = (await live.client.circleAppeals()).cast<Map>(); } catch (_) {}
-      if (mounted) setState(() { _liveRows = r.cast<Map>(); _appeals = ap; _error = null; });
+      List<Map> rp = const [];
+      try { rp = (await live.client.circleReports()).cast<Map>(); } catch (_) {}
+      if (mounted) setState(() { _liveRows = r.cast<Map>(); _appeals = ap; _reports = rp; _error = null; });
     } catch (e) {
       if (mounted) setState(() => _error = circleErr(e));
     }
@@ -153,6 +157,30 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                   ),
                 ),
               const SizedBox(height: 8),
+            ],
+            if (live.active) ...[
+              Text('إبلاغاتي', style: titleSm, key: const Key('circle_my_reports_title')),
+              const SizedBox(height: 6),
+              if (_reports.isEmpty)
+                Text('ما بلّغتش عن حاجة لسه.',
+                    key: const Key('circle_my_reports_empty'),
+                    style: t(13, color: AppColors.muted))
+              else
+                for (final r in _reports)
+                  Padding(
+                    key: Key('circle_my_report_${r['id']}'),
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: AppCard(
+                      child: Text(
+                        '${tr(const {'fraud': 'نصب أو احتيال', 'harassment': 'مضايقة', 'fake_request': 'طلب وهمي', 'off_app_deal': 'اتفاق بره التطبيق', 'unsafe': 'غير آمن', 'medical': 'طلب طبي مخالف', 'other': 'سبب آخر'}['${r['reason']}'] ?? '${r['reason']}')}'
+                        '${'${r['body'] ?? ''}'.isNotEmpty ? ' — ${r['body']}' : ''}'
+                        ' — ${tr(const {'open': 'قيد المراجعة', 'resolved': 'اتحل', 'rejected': 'اترفض'}['${r['status']}'] ?? '${r['status']}')}'
+                        ' — ${circleAgo(r['created_at'])}',
+                        style: caption,
+                      ),
+                    ),
+                  ),
+              const SizedBox(height: 12),
             ],
             ..._rows.map(
               (p) => Padding(
