@@ -81,3 +81,6 @@ html[data-theme=dark] [style*="background:#fff7ec!important;"],html[data-theme=d
 html[data-theme=dark] [style*="background:#eef2f8!important;"],html[data-theme=dark] [style$="background:#eef2f8!important"]{background:#223044!important!important}
 html[data-theme=dark] [style*="color:#5b6783;"],html[data-theme=dark] [style$="color:#5b6783"]{color:#abb2c4!important}
 html[data-theme=dark] [style*="color:#8a94ab;"],html[data-theme=dark] [style$="color:#8a94ab"]{color:#9aa3b7!important}
+/* admin-redesign.css colors `.card b` navy; keep titles readable on the dark card (region names, region panel lists, etc.) */
+html[data-theme=dark] .card b,html[data-theme=dark] .rgk b,html[data-theme=dark] .rgk li{color:#e6edf8}
+html[data-theme=dark] .rgp{border-color:#3a4660}
