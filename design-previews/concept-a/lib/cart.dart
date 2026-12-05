@@ -27,6 +27,12 @@ class CartLine {
   final int itemId;
   /// اختيارات الصنف (ids من السيرفر) — بتتبعت مع السلة والطلب. السعر فيه فروق الاختيارات.
   final List<int> optionIds;
+  /// نوع المزوّد: 'shop' (الافتراضي) أو 'pharmacy'. سطور المحلات زي ما هي.
+  final String kind;
+  /// سطور الصيدلية بس: عرض الصيدلية (offer) وصاحبها.
+  final int offerId;
+  final int providerId;
+  final String providerName;
   int qty;
   // icon/colors are presentation fallbacks (used only when a line has no
   // photo); demo lines from DemoOrder rely on the defaults.
@@ -39,6 +45,10 @@ class CartLine {
       this.shopId = 0,
       this.itemId = 0,
       this.optionIds = const [],
+      this.kind = 'shop',
+      this.offerId = 0,
+      this.providerId = 0,
+      this.providerName = '',
       required this.shop});
 
   String get key => CartModel._k(shopId, name, optionIds);
@@ -79,6 +89,7 @@ class CartModel extends ChangeNotifier {
   List<String> get shops {
     final seen = <String>[];
     for (final l in _lines.values) {
+      if (l.kind != 'shop') continue;
       if (!seen.contains(l.shop)) seen.add(l.shop);
     }
     return seen;
@@ -118,12 +129,15 @@ class CartModel extends ChangeNotifier {
   }
 
   /// كمية الصنف في السلة (مجموع كل اختياراته).
-  int qtyOf(String name, {int shopId = 0}) =>
-      _lines.values.where((l) => l.shopId == shopId && l.name == name).fold(0, (s, l) => s + l.qty);
+  int qtyOf(String name, {int shopId = 0}) => _lines.values
+      .where((l) => l.kind == 'shop' && l.shopId == shopId && l.name == name)
+      .fold(0, (s, l) => s + l.qty);
 
   /// ينقص واحد من آخر سطر اتضاف للصنف ده (لما الصنف له اختيارات متعددة).
   void decItem(String name, {int shopId = 0}) {
-    final ls = _lines.values.where((l) => l.shopId == shopId && l.name == name).toList();
+    final ls = _lines.values
+        .where((l) => l.kind == 'shop' && l.shopId == shopId && l.name == name)
+        .toList();
     if (ls.isEmpty) return;
     setQtyLine(ls.last, ls.last.qty - 1);
   }
@@ -190,6 +204,81 @@ class CartModel extends ChangeNotifier {
   /// so the live checkout never sends a line the server does not know.
   void dropDemoLines() {
     _lines.removeWhere((_, l) => l.itemId == 0);
+    notifyListeners();
+  }
+
+  // ---- سطور الصيدلية: نفس السلة المشتركة، نوع المزوّد بيفرّقها عن المحلات.
+  static String _phK(int providerId, int offerId) => 'ph|$providerId|$offerId';
+
+  List<CartLine> get shopLines =>
+      _lines.values.where((l) => l.kind == 'shop').toList();
+
+  List<CartLine> get pharmacyLines =>
+      _lines.values.where((l) => l.kind == 'pharmacy').toList();
+
+  /// الصيدليات اللي ليها سطور، بترتيب أول إضافة.
+  List<int> get pharmacyProviderIds {
+    final seen = <int>[];
+    for (final l in _lines.values) {
+      if (l.kind == 'pharmacy' && !seen.contains(l.providerId)) {
+        seen.add(l.providerId);
+      }
+    }
+    return seen;
+  }
+
+  List<CartLine> pharmacyLinesFor(int providerId) => _lines.values
+      .where((l) => l.kind == 'pharmacy' && l.providerId == providerId)
+      .toList();
+
+  int pharmacyQtyOf(int providerId, int offerId) =>
+      _lines[_phK(providerId, offerId)]?.qty ?? 0;
+
+  int pharmacySubtotalById(int providerId) =>
+      pharmacyLinesFor(providerId).fold(0, (s, l) => s + l.price * l.qty);
+
+  /// إضافة/تعديل كمية منتج صيدلية في نفس سلة التطبيق. qty <= 0 بيشيل السطر.
+  void setPharmacyQty(
+      {required int providerId,
+      required String providerName,
+      required int offerId,
+      required String name,
+      required int price,
+      String? photo,
+      String desc = '',
+      int qty = 1}) {
+    final k = _phK(providerId, offerId);
+    if (qty <= 0) {
+      _lines.remove(k);
+    } else {
+      final line = _lines[k];
+      if (line == null) {
+        _lines[k] = CartLine(name, desc, price,
+            kind: 'pharmacy',
+            offerId: offerId,
+            providerId: providerId,
+            providerName: providerName,
+            photo: photo,
+            qty: qty,
+            icon: Icons.medication_outlined,
+            from: const Color(0xFF0E9F6E),
+            to: const Color(0xFF047857),
+            shop: providerName.trim().startsWith('صيدلية')
+                ? providerName.trim()
+                : 'صيدلية ${providerName.trim()}',
+            shopId: providerId,
+            itemId: offerId);
+      } else {
+        line.qty = qty;
+      }
+    }
+    notifyListeners();
+  }
+
+  void clearPharmacy(int providerId) {
+    for (final l in pharmacyLinesFor(providerId)) {
+      _lines.remove(_phK(providerId, l.offerId));
+    }
     notifyListeners();
   }
 

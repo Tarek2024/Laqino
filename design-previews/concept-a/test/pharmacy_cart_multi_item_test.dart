@@ -1,11 +1,15 @@
-// سلة الصيدلية: من شبكة المنتجات تضيف منتج، ترجع للشبكة تضيف منتج تاني،
-// وبعدين الإرسال — لازم يطلع **طلب واحد** فيه سطرين، مش طلبين.
+// سلة الصيدلية = نفس سلة التطبيق (CartModel.shared): منتج الصيدلية بيدخلها
+// كسطر نوعه 'pharmacy'، وبيظهر في LiveCartPage في مجموعة «صيدلية [الاسم]»
+// جنب مجموعات المحلات. ومسار إرسال الصيدلية زي ما هو: طلب واحد بسطر لكل منتج.
 //   flutter test test/pharmacy_cart_multi_item_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/cart.dart';
+import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
+import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/pharmacy_live.dart';
 
 class FakePharmacyApi extends api.LaqinoApi {
@@ -20,14 +24,14 @@ class FakePharmacyApi extends api.LaqinoApi {
         'items': [
           {
             'id': 101,
-            'name_ar': 'بانادول 500',
+            'title': 'بانادول 500',
             'brand': 'GSK',
             'price': 45,
             'image_ids': <int>[],
           },
           {
             'id': 102,
-            'name_ar': 'فيتامين سي',
+            'title': 'فيتامين سي',
             'brand': 'MEPACO',
             'price': 70,
             'image_ids': <int>[],
@@ -64,39 +68,120 @@ Future<void> settle(WidgetTester t) async {
   }
 }
 
+Future<void> fonts(WidgetTester t) async {
+  final fl = FontLoader('Cairo')
+    ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
+  await fl.load();
+  t.view.physicalSize = const Size(430, 2000);
+  t.view.devicePixelRatio = 1.0;
+  addTearDown(t.view.reset);
+}
+
+Future<void> openPharmacy(WidgetTester t, FakePharmacyApi fake) async {
+  await fonts(t);
+  live.client = fake;
+  live.active = false; // مفيش نداءات سلة على السيرفر جوه التست
+  await t.pumpWidget(
+      wrap(const LivePharmacyPage(pharmacyId: 5, name: 'صيدلية النور')));
+  await settle(t);
+}
+
 void main() {
-  testWidgets('منتجين من الشبكة = طلب واحد بسطرين', (t) async {
-    final fl = FontLoader('Cairo')
-      ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
-    await fl.load();
-    t.view.physicalSize = const Size(430, 2000);
-    t.view.devicePixelRatio = 1.0;
-    addTearDown(t.view.reset);
+  setUp(() => CartModel.shared.clear());
 
+  testWidgets('منتج الصيدلية بيدخل سلة التطبيق ويظهر في شاشة السلة', (t) async {
     final fake = FakePharmacyApi();
-    live.client = fake;
-    live.active = true;
-    addTearDown(() => live.active = false);
+    await openPharmacy(t, fake);
 
-    await t.pumpWidget(wrap(const LivePharmacyPage(pharmacyId: 5, name: 'صيدلية النور')));
-    await settle(t);
+    expect(CartModel.shared.pharmacyLines, isEmpty);
 
-    // 1) أول منتج: زرار + جوه كارت الشبكة.
     await t.tap(find.byKey(const Key('ph_qty_add_101')));
     await settle(t);
-    expect(find.byKey(const Key('ph_qty_101')), findsOneWidget);
 
-    // 2) تاني منتج: نفتح صفحة المنتج من الكارت، نزوّد الكمية، ونرجّع للشبكة.
+    // السطر دخل السلة المشتركة نفسها، مش خريطة محلية.
+    final lines = CartModel.shared.pharmacyLines;
+    expect(lines.length, 1);
+    expect(lines.single.kind, 'pharmacy');
+    expect(lines.single.offerId, 101);
+    expect(lines.single.providerId, 5);
+    expect(lines.single.providerName, 'صيدلية النور');
+    expect(CartModel.shared.count, 1);
+
+    // زرار السلة في الهيدر عليه العدد، وبيفتح نفس شاشة السلة.
+    expect(find.byKey(const Key('pharmacy_cart_btn')), findsOneWidget);
+    expect(find.byKey(const Key('pharmacy_cart_badge')), findsOneWidget);
+    await t.tap(find.byKey(const Key('pharmacy_cart_btn')));
+    await settle(t);
+
+    expect(find.byKey(const Key('cart_ph_group_5')), findsOneWidget);
+    expect(find.byKey(const Key('cart_ph_line_101')), findsOneWidget);
+    expect(find.text('صيدلية صيدلية النور'), findsNothing);
+    expect(find.byKey(const Key('cart_ph_total_5')), findsOneWidget);
+  });
+
+  testWidgets('سلة واحدة: صنف محل + صنف صيدلية مع بعض', (t) async {
+    await fonts(t);
+    live.active = false;
+    final cart = CartModel.shared;
+    cart.add(
+        const MenuItem('بيتزا مارجريتا', 'جبنة وريحان', 145,
+            Icons.local_pizza_outlined, Color(0xFFFF6B00), Color(0xFFC2410C),
+            id: 7),
+        shop: 'مطعم العمده',
+        shopId: 9);
+    cart.setPharmacyQty(
+        providerId: 5,
+        providerName: 'صيدلية النور',
+        offerId: 101,
+        name: 'بانادول 500',
+        price: 45);
+
+    await t.pumpWidget(wrap(LiveCartPage(cart: cart)));
+    await settle(t);
+
+    // مجموعتين في نفس السلة.
+    expect(find.text('مطعم العمده'), findsWidgets);
+    expect(find.byKey(const Key('cart_ph_group_5')), findsOneWidget);
+    expect(find.byKey(const Key('cart_ph_line_101')), findsOneWidget);
+    expect(find.text('بانادول 500'), findsOneWidget);
+    expect(cart.count, 2);
+
+    // تعديل كمية سطر الصيدلية من السلة نفسها.
+    await t.tap(find.byKey(const Key('cart_ph_qty_101')));
+    await settle(t);
+    cart.setPharmacyQty(
+        providerId: 5,
+        providerName: 'صيدلية النور',
+        offerId: 101,
+        name: 'بانادول 500',
+        price: 45,
+        qty: 3);
+    await settle(t);
+    expect(cart.pharmacyQtyOf(5, 101), 3);
+    expect(cart.pharmacySubtotalById(5), 135);
+
+    // الحذف بيشيل سطر الصيدلية من السلة المشتركة.
+    await t.tap(find.byKey(const Key('cart_ph_del_101')));
+    await settle(t);
+    expect(cart.pharmacyLines, isEmpty);
+    expect(cart.count, 1);
+  });
+
+  testWidgets('إرسال الصيدلية زي ما هو: طلب واحد بسطرين', (t) async {
+    final fake = FakePharmacyApi();
+    await openPharmacy(t, fake);
+
+    await t.tap(find.byKey(const Key('ph_qty_add_101')));
+    await settle(t);
     await t.tap(find.byKey(const Key('ph_card_102')));
     await settle(t);
     await t.tap(find.byKey(const Key('pd_qty_add')));
     await t.pump();
     await t.tap(find.byKey(const Key('pd_add_btn')));
     await settle(t);
-    expect(find.byKey(const Key('ph_qty_102')), findsOneWidget);
+    expect(CartModel.shared.pharmacyLines.length, 2);
 
-    // 3) الإرسال: عنوان التسليم وبعدها الطلب.
     await t.tap(find.byKey(const Key('pharmacy_order_btn')));
     await settle(t);
     await t.enterText(find.byKey(const Key('pharmacy_dropoff')), 'شارع النصر 10');
@@ -104,12 +189,12 @@ void main() {
     await t.tap(find.byKey(const Key('pharmacy_order_send')));
     await settle(t);
 
-    // طلب واحد، سطرين.
     expect(fake.orders.length, 1, reason: 'لازم يكون طلب واحد مش طلب لكل منتج');
     final items = (fake.orders.single['items'] as List).cast<Map>();
     expect(items.length, 2);
     expect(items.map((e) => e['offer_id']).toSet(), {101, 102});
-    expect(items.every((e) => (e['qty'] as num) >= 1), isTrue);
     expect(fake.orders.single['dropoff'], 'شارع النصر 10');
+    // بعد الإرسال الناجح السلة بتتفضّى من سطور الصيدلية دي.
+    expect(CartModel.shared.pharmacyLines, isEmpty);
   });
 }

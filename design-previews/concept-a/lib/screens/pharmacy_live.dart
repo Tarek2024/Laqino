@@ -9,6 +9,8 @@ import 'my_delivery_orders.dart';
 import '../net_image.dart';
 import '../out_of_region.dart';
 import 'product_details_page.dart';
+import 'cart_page.dart';
+import '../cart.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
 String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
@@ -30,7 +32,88 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   List _items = [];
   bool _loading = true;
   String? _error;
-  final Map<int, int> _qty = {}; // offer id -> qty
+  /// الكميات بقت في سلة التطبيق نفسها (CartModel.shared) — سطور نوعها
+  /// 'pharmacy'، عشان منتج الصيدلية يظهر في نفس شاشة السلة مع المحلات.
+  Map<int, int> get _qty => {
+        for (final l in CartModel.shared.pharmacyLinesFor(widget.pharmacyId))
+          l.offerId: l.qty
+      };
+  int _qtyOf(int offerId) => _qty[offerId] ?? 0;
+
+  String get _providerName =>
+      entityName(_ph).isEmpty ? widget.name : entityName(_ph);
+
+  /// صورة المنتج (نفس مسار الصور العام) — بتتخزن على السطر عشان السلة تعرضها.
+  String? _photoOf(Map x) {
+    final imgs = (x['images'] as List?) ?? const [];
+    if (imgs.isEmpty) return null;
+    final fid = (imgs.first as num?)?.toInt();
+    if (fid == null) return null;
+    final id = (x['id'] as num?)?.toInt() ?? 0;
+    return live.client.productImageUrl(id, fid);
+  }
+
+  void _setQty(Map x, int q) {
+    final id = (x['id'] as num?)?.toInt() ?? 0;
+    if (id == 0) return;
+    CartModel.shared.setPharmacyQty(
+      providerId: widget.pharmacyId,
+      providerName: _providerName,
+      offerId: id,
+      name: entityTitle(x),
+      price: ((x['price'] as num?) ?? 0).round(),
+      photo: _photoOf(x),
+      qty: q,
+    );
+  }
+
+  void _onCart() {
+    if (mounted) setState(() {});
+  }
+
+  /// زرار السلة في الهيدر: بيفتح **نفس** شاشة سلة التطبيق.
+  Widget get _cartButton => Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: Material(
+          color: AppColors.card.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            key: const Key('pharmacy_cart_btn'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => CartPage(cart: CartModel.shared))),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.shopping_cart_outlined,
+                      size: 22, color: Colors.white),
+                  if (_qty.isNotEmpty)
+                    PositionedDirectional(
+                      top: -6,
+                      end: -6,
+                      child: Container(
+                        key: const Key('pharmacy_cart_badge'),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                            color: AppColors.orange,
+                            borderRadius: BorderRadius.circular(99)),
+                        child: Text('${_qty.values.fold(0, (a, b) => a + b)}',
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
   bool _busy = false;
   /// مفتاح ثابت لمحاولة الطلب: بيتغيّر بعد نجاح الطلب بس، عشان إعادة الضغط
   /// بعد timeout ما تعملش طلب وأجرة تانية.
@@ -39,11 +122,13 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   @override
   void initState() {
     super.initState();
+    CartModel.shared.addListener(_onCart);
     _load();
   }
 
   @override
   void dispose() {
+    CartModel.shared.removeListener(_onCart);
     _search.dispose();
     super.dispose();
   }
@@ -64,12 +149,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     }
   }
 
-  int get _total => _qty.entries.fold(0, (s, e) {
-        final it = _items.whereType<Map>().firstWhere((x) => (x['id'] as num?)?.toInt() == e.key,
-            orElse: () => const {});
-        final price = ((it['price'] as num?) ?? 0);
-        return s + (price * e.value).round();
-      });
+  int get _total => CartModel.shared.pharmacySubtotalById(widget.pharmacyId);
 
   /// غلاف كارت المنتج: أول صورة من `images` بتملا الكارت، وأيقونة بديلة لما مفيش.
   Widget _cover(Map x) {
@@ -141,7 +221,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                         child: priceText(((x['price'] as num?) ?? 0).round(),
                             size: 15, color: AppColors.orange),
                       ),
-                      _qtyStepper(id, qty),
+                      _qtyStepper(x, qty),
                     ],
                   ),
                 ],
@@ -154,7 +234,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   }
 
   /// عدّاد الكمية جوه الكارت: «+» لو الكمية صفر، و«- عدد +» لو اتضاف.
-  Widget _qtyStepper(int id, int qty) {
+  Widget _qtyStepper(Map x, int qty) {
+    final id = (x['id'] as num?)?.toInt() ?? 0;
     if (qty <= 0) {
       return Material(
         color: AppColors.orange,
@@ -162,7 +243,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         child: InkWell(
           key: Key('ph_qty_add_$id'),
           customBorder: const CircleBorder(),
-          onTap: () => setState(() => _qty[id] = 1),
+          onTap: () => setState(() => _setQty(x, 1)),
           child: const SizedBox(
             width: 30,
             height: 30,
@@ -175,10 +256,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _stepBtn(Key('ph_qty_rm_$id'), Icons.remove, () {
-          setState(() {
-            final v = (_qty[id] ?? 0) - 1;
-            v <= 0 ? _qty.remove(id) : _qty[id] = v;
-          });
+          setState(() => _setQty(x, qty - 1));
         }),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -186,7 +264,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
               key: Key('ph_qty_$id'), style: t(13, weight: FontWeight.w800)),
         ),
         _stepBtn(Key('ph_qty_add_$id'), Icons.add,
-            () => setState(() => _qty[id] = (_qty[id] ?? 0) + 1)),
+            () => setState(() => _setQty(x, qty + 1))),
       ],
     );
   }
@@ -215,16 +293,10 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
               pharmacyId: widget.pharmacyId,
               pharmacyName: entityName(_ph).isEmpty ? widget.name : entityName(_ph),
               pharmacyAddress: '${_ph?['address'] ?? ''}',
-              initialQty: _qty[id] ?? 0,
+              initialQty: _qtyOf(id),
             )));
     if (q == null || !mounted) return;
-    setState(() {
-      if (q <= 0) {
-        _qty.remove(id);
-      } else {
-        _qty[id] = q;
-      }
-    });
+    setState(() => _setQty(x, q));
   }
 
   Future<void> _order() async {
@@ -284,7 +356,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
           requestKey: _requestKey,
           regionId: live.listRegionId);
       if (!mounted) return;
-      setState(() => _qty.clear());
+      setState(() => CartModel.shared.clearPharmacy(widget.pharmacyId));
       // مفتاح ثابت للمحاولة: الضغط التاني بعد timeout ميعملش طلب وأجرة تانية.
       _requestKey = 'ph-${DateTime.now().microsecondsSinceEpoch}';
       showAppSnack(context, trArgs('الطلب اتسجل (رقم {0}) — الصيدلية هترد', [r['id']]));
@@ -337,7 +409,15 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         .toList();
     return PageScaffold(
       child: Column(children: [
-        PageHeader(title: entityName(_ph).isEmpty ? widget.name : entityName(_ph), subtitle: '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}', action: _logoAction),
+        PageHeader(
+          title: entityName(_ph).isEmpty ? widget.name : entityName(_ph),
+          subtitle:
+              '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}',
+          action: Row(mainAxisSize: MainAxisSize.min, children: [
+            _cartButton,
+            if (_logoAction != null) _logoAction!,
+          ]),
+        ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator(color: AppColors.orange))
