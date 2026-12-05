@@ -266,6 +266,17 @@ class _LiveCartPageState extends State<LiveCartPage> {
           }
           rethrow;
         }
+        // 409 = الطلب ما اتعملش (محل مقفول، حد المحطات، تغيّر سعر/منطقة).
+        // السطور بتفضل في السلة زي ما هي ورسالة السيرفر بتظهر زي ما هي.
+        if (e.status == 409) {
+          if (mounted) {
+            showAppSnack(
+                context,
+                trArgs('الطلب ما اتبعتش: {0} — السلة زي ما هي', [e.message]),
+                icon: Icons.error_outline);
+          }
+          return;
+        }
         // 404 = مفتاح السلة مطفي على السيرفر: محل واحد يرجع لمسار main نفسه،
         // وسلة صيدلية بس ترجع لمسار الصيدلية المباشر بمفتاح لكل صيدلية.
         if (e.status != 404) rethrow;

@@ -17,6 +17,8 @@ class FakeRoutesApi extends api.LaqinoApi {
   final calls = <String>[];
   final shopItems = <Map>[];
   final pharmacyItems = <Map>[];
+  /// لما تبقى true الـcheckout بيرد 409 (محل مقفول / حد المحطات / تغيّر سعر).
+  bool checkout409 = false;
 
   @override
   Future<List<api.CartOrder>> cartOrders() async => [];
@@ -47,6 +49,9 @@ class FakeRoutesApi extends api.LaqinoApi {
   Future<Map> checkout(String dropoffText, String requestKey,
       {String? note, int? regionId, String? idempotencyKey}) async {
     calls.add('checkout:$dropoffText');
+    if (checkout409) {
+      throw api.ApiError(409, 'المحل «مطعم العمده» مقفول حاليًا');
+    }
     return {'id': 42};
   }
 
@@ -211,5 +216,34 @@ void main() {
     expect(CartModel.shared.count, 0);
     expect(CartModel.shared.pharmacyLines, isEmpty,
         reason: 'سطور الصيدلية ما بتفضلش ورا');
+  });
+
+  testWidgets('409: رسالة واضحة والسطور بتفضل في السلة', (t) async {
+    await fonts(t);
+    final fake = FakeRoutesApi()..checkout409 = true;
+    live.client = fake;
+    shopLine(CartModel.shared);
+    pharmacyLine(CartModel.shared);
+
+    await t.pumpWidget(wrap(LiveCartPage(cart: CartModel.shared)));
+    await settle(t);
+    await t.enterText(
+        find.byKey(const Key('cart_delivery_address')), 'شارع النصر 10 جيزة');
+    await t.pump();
+    await t.tap(find.text('اطلب توصيل'));
+    await settle(t);
+
+    expect(fake.calls.where((c) => c.startsWith('checkout')).length, 1);
+    // رسالة واضحة: سبب السيرفر + إن السلة زي ما هي (مش رسالة عامة).
+    expect(find.textContaining('الطلب ما اتبعتش'), findsOneWidget,
+        reason: 'المستخدم لازم يعرف إن الطلب ما اتبعتش والسلة زي ما هي');
+    expect(find.textContaining('مقفول حاليًا'), findsOneWidget,
+        reason: 'سبب الرفض من السيرفر لازم يبان');
+    // ومفيش طلب اتعمل ولا سطر ضاع.
+    expect(fake.calls.where((c) => c.startsWith('orderFromShop')), isEmpty);
+    expect(fake.calls.where((c) => c.startsWith('orderFromPharmacy')), isEmpty);
+    expect(CartModel.shared.shopLines.length, 1, reason: 'سطر المحل لسه في السلة');
+    expect(CartModel.shared.pharmacyLines.length, 1,
+        reason: 'سطر الصيدلية لسه في السلة');
   });
 }
