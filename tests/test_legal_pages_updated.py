@@ -23,7 +23,7 @@ def marker(name):
 
 
 def ar(y, mo, d):
-    return "%s %s %s" % (str(d).translate(server.AR_DIGITS), server.AR_MONTHS[mo - 1], str(y).translate(server.AR_DIGITS))
+    return "%s %s %s" % (str(d).translate(server.AR_DIGITS_OUT), server.AR_MONTHS[mo - 1], str(y).translate(server.AR_DIGITS_OUT))
 
 
 today = tuple(int(x) for x in time.strftime("%Y-%m-%d").split("-"))

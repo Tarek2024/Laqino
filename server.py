@@ -977,9 +977,10 @@ LEGAL_PAGES = {"/privacy": "privacy.html", "/terms": "terms.html", "/delete-acco
 # فمستحيل يتفرّق عن نص الصفحة. لو الوسم مش موجود بنرجع لتاريخ تعديل الملف على القرص.
 LEGAL_UPDATED_RE = re.compile(r"<!--\s*updated:\s*(\d{4})-(\d{2})-(\d{2})\s*-->")
 AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
-AR_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+# اسم منفصل عن AR_DIGITS المستورد من core/helpers (اللي بيحوّل العربي لإنجليزي) — ده الاتجاه العكسي للعرض بس.
+AR_DIGITS_OUT = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 _LEGAL_UPDATED = {}
-def ar_date(d, mo, y): return "%s %s %s" % (str(d).translate(AR_DIGITS), AR_MONTHS[mo - 1], str(y).translate(AR_DIGITS))
+def ar_date(d, mo, y): return "%s %s %s" % (str(d).translate(AR_DIGITS_OUT), AR_MONTHS[mo - 1], str(y).translate(AR_DIGITS_OUT))
 def legal_updated(fname):
     """تاريخ آخر تحديث لصفحة قانونية بالعربي، من الوسم اللي جوه الملف، وإلا من تاريخ تعديل الملف.
     الكاش مفتاحه (الملف، وقت التعديل) عشان ما نقراش الملف كل طلب وما نعرضش تاريخ قديم بعد تعديل."""
