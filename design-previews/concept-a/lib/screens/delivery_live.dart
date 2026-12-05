@@ -76,7 +76,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
 
   void _startTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _refresh());
   }
 
   // التطبيق في الخلفية: وقّف الاستعلام الدوري، وارجع فورًا لما يرجع قدّام.

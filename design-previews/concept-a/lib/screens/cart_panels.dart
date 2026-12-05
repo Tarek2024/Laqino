@@ -328,7 +328,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
     super.initState();
     _load();
     // تحديث دوري: الطلبات الجديدة تظهر من غير ما المندوب يقفل الشاشة ويفتحها.
-    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!_busy) _load();
     });
     // قبول الطلب/تغيير الحالة بيوصل بوش: نحدّث فورًا مش بعد التايمر.

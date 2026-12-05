@@ -293,7 +293,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
     super.initState();
     _load();
     // web refreshes every 15s while open
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load(silent: true));
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _load(silent: true));
   }
 
   @override

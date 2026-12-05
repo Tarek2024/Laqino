@@ -565,7 +565,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
   /// الطلب يخلص أو يتلغي، ولما التطبيق يروح الخلفية، وبيرجع لما يرجع.
   void _startTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _refresh());
   }
 
   void _stopTimer() {

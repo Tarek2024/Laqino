@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -268,10 +270,21 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
   bool _loading = true;
   String? _error;
 
+  Timer? _poll;
+
   @override
   void initState() {
     super.initState();
     _load();
+    // حالة الطلب بتتغير من السيرفر (الصيدلية قبلت/جهّزت/سلّمت): بنقراها كل
+    // ثانية بدل ما نستنى المستخدم يسحب لتحديث.
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {

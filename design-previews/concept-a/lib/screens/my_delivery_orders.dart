@@ -48,7 +48,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
     }
     _load();
     // زي main: القايمة بتتحدث تلقائيًا كل 4 ثواني طالما الصفحة مفتوحة.
-    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _load(silent: true));
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _load(silent: true));
   }
 
   @override
