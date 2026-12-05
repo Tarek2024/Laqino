@@ -186,6 +186,17 @@ _d = json.loads(_b[0]["detail"]) if _b else {}
 ok("اتسجل صف إيقاف واحد للقرية 1 باسمها وقايمة المناطق المفعّلة (%s)" % [(x["target"], x["detail"]) for x in _b],
    len(_b) == 1 and _d.get("region_name") == "قرية أولى" and _d.get("allowed_regions") == [V2] and _d.get("reason") == "region_not_in_distribution_regions")
 cands(R1); cands(R1)
+# الصف بيتكتب على اتصال المستدعي: جوّه معاملته، مش على كاتب تاني
+sql("DELETE FROM audit_log WHERE action='rx.distribution_region_blocked'")
+_c = sqlite3.connect(DB, timeout=5); _c.row_factory = sqlite3.Row; _c.execute("BEGIN IMMEDIATE")
+_v = rx._claim_candidates(_c, R1)
+_o = sqlite3.connect(DB, timeout=5)
+try: _before = _o.execute("SELECT COUNT(*) FROM audit_log WHERE action='rx.distribution_region_blocked'").fetchone()[0]
+except Exception as _e: _before = -1
+_o.close(); _c.commit(); _c.close()
+_o = sqlite3.connect(DB, timeout=5); _after = _o.execute("SELECT COUNT(*) FROM audit_log WHERE action='rx.distribution_region_blocked'").fetchone()[0]; _o.close()
+ok("صف الأثر بيتكتب على اتصال المستدعي (معاملته): قبل commit=%d بعد commit=%d (%s)" % (_before, _after, _v),
+   _v == [] and _before == 0 and _after == 1)
 ok("النداءات المتكررة ما بتكررش الصف (throttle 6 ساعات) -> %d" % len([x for x in blocked_rows() if x["target"] == str(V1)]), len([x for x in blocked_rows() if x["target"] == str(V1)]) == 1)
 _s, _rs = call("GET", "/admin/rx/routing-settings", None, at)
 _br = (_rs.get("blocked_regions") or []) if isinstance(_rs, dict) else []

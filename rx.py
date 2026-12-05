@@ -374,30 +374,23 @@ def _distribution_regions(c):
 
 def _note_region_blocked(c, region_id, allowed):
     """توزيع متوقف في منطقة: مناطق التوزيع المفعّلة (rx_distribution_regions) لا تشملها ولا أي سلف/فرع ليها.
-    لوج واضح + صف audit_log واحد لكل منطقة كل 6 ساعات. ما بيغيّرش أي سلوك توزيع، وأي خطأ في التسجيل بيتجاهَل."""
+    صف audit_log + سطر لوج، مرة واحدة لكل منطقة كل 6 ساعات. بيتكتب على اتصال المستدعي نفسه (نفس معاملته،
+    بلا كاتب تاني ولا انتظار قفل)، وما بيغيّرش أي سلوك توزيع، وأي خطأ في التسجيل بيتجاهَل."""
     try:
-        now = int(time.time())
         if not region_id: return
         region_id = int(region_id)
+        now = int(time.time())
+        last = c.execute("SELECT MAX(at) FROM audit_log WHERE action='rx.distribution_region_blocked' AND target=?", (str(region_id),)).fetchone()[0]
+        if last and now - int(last) < 6 * 3600: return  # نفس النافذة للّوج وللصف: مفيش سطر لكل محاولة
         r = c.execute("SELECT name_ar FROM regions WHERE id=?", (region_id,)).fetchone()
         name = r[0] if r else None
+        own = not c.in_transaction  # لو المستدعي فاتح معاملة، الصف بيتنفذ جواها وبيتسجل معاها
+        c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(NULL,'rx.distribution_region_blocked',?,?,?)",
+                  (str(region_id), json.dumps({"region_id": region_id, "region_name": name, "allowed_regions": sorted(allowed),
+                                                "reason": "region_not_in_distribution_regions"}, ensure_ascii=False), now))
+        if own: c.commit()
         print("[RX-DISTRIBUTION] توزيع متوقف في المنطقة %s (%s): مناطق التوزيع المفعّلة %s لا تشملها ولا أي سلف/فرع ليها"
               % (region_id, name, sorted(allowed)), flush=True)
-        path = None
-        try:
-            for row in c.execute("PRAGMA database_list"):
-                if row[1] == "main": path = row[2]
-        except Exception: path = None
-        a = sqlite3.connect(path or ":memory:", timeout=5)  # اتصال منفصل: ما بيلمسش معاملة المستدعي
-        try:
-            last = a.execute("SELECT MAX(at) FROM audit_log WHERE action='rx.distribution_region_blocked' AND target=?", (str(region_id),)).fetchone()[0]
-            if not last or now - int(last) >= 6 * 3600:
-                a.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(NULL,'rx.distribution_region_blocked',?,?,?)",
-                          (str(region_id), json.dumps({"region_id": int(region_id), "region_name": name, "allowed_regions": sorted(allowed),
-                                                        "reason": "region_not_in_distribution_regions"}, ensure_ascii=False), now))
-                a.commit()
-        finally:
-            a.close()
     except Exception:
         pass
 
