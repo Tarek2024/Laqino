@@ -34,7 +34,7 @@ pub = call("GET", "/listings?region_id=3")[1]
 ok("approved is public, phone hidden", len(pub) == 1 and "phone" not in json.dumps(pub) and pub[0]["seller"])
 ok("search by text hit", len(call("GET", "/listings?region_id=3&q=" + urllib.parse.quote("كنبة"))[1]) == 1)
 ok("search miss returns empty", call("GET", "/listings?q=" + urllib.parse.quote("سيارة"))[1] == [])
-ok("price filter", len(call("GET", "/listings?max_price=1000")[1]) == 0 and len(call("GET", "/listings?min_price=3000&max_price=4000")[1]) == 1)
+ok("price filter", len(call("GET", "/listings?region_id=3&max_price=1000")[1]) == 0 and len(call("GET", "/listings?region_id=3&min_price=3000&max_price=4000")[1]) == 1)
 ok("region filter includes children", len(call("GET", "/listings?region_id=2")[1]) == 1 and len(call("GET", "/listings?region_id=3")[1]) == 1)
 ok("other user cannot delete", call("POST", f"/listings/{lid}/delete", {}, b)[0] == 404)
 ok("my listings isolated", len(call("GET", "/my/listings", None, a)[1]) == 1 and call("GET", "/my/listings", None, b)[1] == [])
