@@ -1,6 +1,7 @@
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../page.dart';
 import '../theme.dart';
 import '../ui.dart';
 
@@ -84,6 +85,12 @@ class _LegalWebPageState extends State<LegalWebPage> {
         appBar: AppBar(
           backgroundColor: AppColors.navy,
           foregroundColor: AppColors.card,
+          automaticallyImplyLeading: false,
+          leadingWidth: 64,
+          leading: const Padding(
+            padding: EdgeInsetsDirectional.only(start: 8),
+            child: DarkBackButton(),
+          ),
           title: Text(widget.title,
               style: t(18, weight: FontWeight.w800, color: Colors.white)),
         ),

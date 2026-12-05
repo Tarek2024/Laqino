@@ -1,6 +1,7 @@
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_version.dart';
+import '../page.dart';
 import '../theme.dart';
 import '../ui.dart';
 import 'legal_web_page.dart';
@@ -57,6 +58,12 @@ class _AboutPageState extends State<AboutPage> {
         appBar: AppBar(
           backgroundColor: AppColors.navy,
           foregroundColor: AppColors.card,
+          automaticallyImplyLeading: false,
+          leadingWidth: 64,
+          leading: const Padding(
+            padding: EdgeInsetsDirectional.only(start: 8),
+            child: DarkBackButton(),
+          ),
           title: Text('عن التطبيق',
               style: t(18, weight: FontWeight.w800, color: Colors.white)),
         ),

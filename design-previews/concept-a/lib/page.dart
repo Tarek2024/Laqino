@@ -91,3 +91,27 @@ class PageHeader extends StatelessWidget {
     );
   }
 }
+
+/// زر رجوع غامق بسهم أبيض — نفس زر صفحة المنتج (دايرة/مربع غامق + ظل) عشان
+/// يبان على أي خلفية، والصفحات اللي هيدرها كحلي تاخده كـleading.
+class DarkBackButton extends StatelessWidget {
+  const DarkBackButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      // arrow_back_outlined بيتقلب لوحده في RTL (matchTextDirection)،
+      // فسهم الرجوع بيشاور صح في العربي والإنجليزي من غير شرط لغة.
+      icon: const Icon(Icons.arrow_back_outlined),
+      color: Colors.white,
+      tooltip: tr('رجوع'),
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.black.withValues(alpha: 0.6),
+        elevation: 3,
+        shadowColor: Colors.black54,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      onPressed: () => Navigator.of(context).maybePop(),
+    );
+  }
+}
