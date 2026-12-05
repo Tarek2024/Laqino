@@ -83,6 +83,14 @@ def _fresh_cut(c):
     return int(time.time() - max(d, 1) * 86400)
 
 
+def pickup_label(name_ar, address=""):
+    """عنوان الاستلام لطلب توصيل من صيدلية: «صيدلية <الاسم>» — بلا تكرار كلمة «صيدلية» لو الاسم نفسه بيبدأ بها
+    (كان بيطلع «صيدلية صيدلية الرياض»)، ومقصوص على 300 حرف زي القيد في delivery_orders.pickup_text."""
+    nm = str(name_ar or "").strip()
+    label = nm if nm.startswith(("صيدلية", "صيدليه", "صيدليّة")) else "صيدلية " + nm
+    return (label + (" — " + str(address) if address else ""))[:300]
+
+
 def _med_category(c, cid):
     """تصنيف فرعي نشط تحت القسم الطبي (وكل أسلافه نشطة)."""
     r = c.execute("SELECT 1 FROM categories WHERE id=? AND section='medical' AND parent_id IS NOT NULL", (cid,)).fetchone()
@@ -231,7 +239,7 @@ def pharmacy_public_image(c, file_id):
 
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
-    if not path.startswith(("/api/medical/product", "/api/medical/pharmacies", "/api/provider/products", "/api/provider/open", "/api/provider/name", "/api/admin/products")): return False
+    if not path.startswith(("/api/medical/product", "/api/medical/pharmacies", "/api/provider/products", "/api/provider/open", "/api/provider/name", "/api/provider/identity", "/api/admin/products")): return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     if method == "GET" and path == "/api/medical/product-categories":
         if not enabled(c): h.send(200, []); return True
@@ -253,12 +261,15 @@ def handle(h, c, u, method, path, q):
         h.send(200, out); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d{1,9})/images/(\d{1,9})", path)
     if method == "GET" and m:  # صورة صيدلية معتمدة (لوجو/غلاف): عامة ومخزَّنة في المتصفح، مثل /api/shops/<id>/images/<fid>
-        r = pharmacy_image_file(c, int(m[1]), int(m[2]))
-        if not r: return err(404, "غير موجود")
+        pid, fid = int(m[1]), int(m[2]); r = pharmacy_image_file(c, pid, fid); public = bool(r)
+        if not r:  # غير معتمدة بعد: الصيدلية صاحبة الصورة والإدارة فقط (معاينة قبل الاعتماد) — بلا تخزين في المتصفح
+            if not (u and (u["id"] == pid or u["role"] in ("admin", "staff"))): return err(404, "غير موجود")
+            r = c.execute("SELECT f.path,f.mime FROM providers p JOIN files f ON f.id IN (p.logo_file_id,p.cover_file_id) WHERE p.user_id=? AND f.id=?", (pid, fid)).fetchone()
+            if not r: return err(404, "غير موجود")
         try:
             with open(os.path.join(UP, r[0]), "rb") as fh: raw = fh.read()
         except OSError: return err(404, "غير موجود")
-        h.send(200, None, r[1], raw, {"Cache-Control": "public, max-age=3600"}); return True
+        h.send(200, None, r[1], raw, {"Cache-Control": "public, max-age=3600" if public else "private, no-store"}); return True
     if method == "POST" and path == "/api/provider/open":  # الصيدلية تفتح/تقفل نفسها (نفس نمط صاحب المحل في shops.py)
         if not u: return err(401, "سجّل الدخول أولًا")
         if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone(): return err(403, "حساب صيدلية معتمد مطلوب")
@@ -327,6 +338,33 @@ def handle(h, c, u, method, path, q):
             c.commit(); h.send(200, {"ok": True}); return True
         return err(404, "غير موجود")
 
+    m = re.fullmatch(r"/api/provider/identity/images/(\d{1,9})", path)
+    if method == "GET" and m:  # معاينة الصيدلية لصورتها هي قبل الاعتماد — المسار العام يشترط approved
+        if not u: return err(401, "سجّل الدخول أولًا")
+        r = c.execute("SELECT f.path,f.mime FROM providers p JOIN files f ON f.id IN (p.logo_file_id,p.cover_file_id) WHERE p.user_id=? AND f.id=?", (u["id"], int(m[1]))).fetchone()
+        if not r: return err(404, "غير موجود")
+        try:
+            with open(os.path.join(UP, r[0]), "rb") as fh: raw = fh.read()
+        except OSError: return err(404, "غير موجود")
+        h.send(200, None, r[1], raw, {"Cache-Control": "private, no-store"}); return True
+    if path == "/api/provider/identity":  # هوية الصيدلية من الصيدلية نفسها: لوجو/غلاف (نفس عقد هوية المحل في shops.py:363)
+        if not u: return err(401, "سجّل الدخول أولًا")
+        pv = c.execute("SELECT status,logo_file_id,cover_file_id FROM providers WHERE user_id=?", (u["id"],)).fetchone()
+        if not pv: return err(403, "حساب صيدلية مطلوب")  # الصيدلية ترفع هويتها وهي بانتظار الاعتماد؛ الظهور العام يظل للمعتمدة فقط
+        if method == "GET":
+            h.send(200, {"id": u["id"], "logo_file_id": pv["logo_file_id"], "cover_file_id": pv["cover_file_id"]}); return True
+        if method == "POST":
+            d = h.body()
+            if not isinstance(d, dict): return err(400, "حدّد اللوجو أو الغلاف")
+            for k in ("logo_file_id", "cover_file_id"):  # الصيدلية تربط صورًا تملكها هي فقط (الأدمن يربط أي صورة غير مستخدمة عبر مساره)
+                fid = d.get(k)
+                if fid is not None and (not isinstance(fid, int) or isinstance(fid, bool) or not c.execute("SELECT 1 FROM files WHERE id=? AND owner_id=?", (fid, u["id"])).fetchone()):
+                    return err(400, "صورة غير صالحة")
+            try: res = set_pharmacy_identity(c, u["id"], d)
+            except ValueError as e: return err(400, str(e))
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "provider.identity", str(u["id"]), json.dumps(res), int(time.time())))
+            c.commit(); h.send(200, res); return True
+        return err(404, "غير موجود")
     if path.startswith("/api/provider/products"):
         if not u: return err(401, "سجّل الدخول أولًا")
         pv = c.execute("SELECT * FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone()
