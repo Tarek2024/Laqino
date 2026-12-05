@@ -58,6 +58,9 @@ android {
         create("app") {
             dimension = "env"
             applicationId = "com.tarekmarket.app"
+            // إصدار Play: أرقام صريحة، مستقلة عن pubspec (versionCode 200 أول إصدار من فلاتر).
+            versionCode = 200
+            versionName = "1.0.0"
             resValue("string", "app_label", "لاقينو")
         }
     }
