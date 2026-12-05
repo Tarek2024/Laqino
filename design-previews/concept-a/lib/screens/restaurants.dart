@@ -1,4 +1,5 @@
 import '../ui.dart';
+import '../photo_viewer.dart';
 import 'region.dart';
 import 'item_options_sheet.dart';
 import '../cart.dart';
@@ -1074,13 +1075,29 @@ class _RestaurantPageState extends State<RestaurantPage> {
                                 left: 0,
                                 right: 0,
                                 height: 96,
-                                child: FoodPhoto(
-                                    asset: m.images.isEmpty
-                                        ? null
-                                        : m.images.first,
-                                    seed: m.name,
-                                    icon: m.icon,
-                                    iconSize: 30),
+                                // ضغطة على صورة الصنف تفتح العارض ملء الشاشة
+                                // على صور الصنف كلها (نفس عارض السوق).
+                                child: GestureDetector(
+                                  key: Key('menu_photo_${m.id}'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: m.images.isEmpty
+                                      ? null
+                                      : () => Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                              fullscreenDialog: true,
+                                              builder: (_) => PhotoViewerPage(
+                                                    photos: m.images,
+                                                    seed: m.name,
+                                                    icon: m.icon,
+                                                  ))),
+                                  child: FoodPhoto(
+                                      asset: m.images.isEmpty
+                                          ? null
+                                          : m.images.first,
+                                      seed: m.name,
+                                      icon: m.icon,
+                                      iconSize: 30),
+                                ),
                               ),
                               Positioned(
                                 bottom: 0,
