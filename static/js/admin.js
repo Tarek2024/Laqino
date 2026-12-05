@@ -1,12 +1,12 @@
 
 let T=sessionStorage.getItem('at')||'',tab='overview',openF=0,OV=null,ROLE=null,CROLE=null;
 /* الواجهة تتفق مع السيرفر: الموظف (staff) ما يشوفش تبويبات الأدمن فقط. القائمة من اختبار فعلي للـAPIs اللي بترجّع «ليس لديك صلاحية» للموظف. تبويبات الدايرة (c_*) تظهر حسب دور الدايرة نفسه. */
-const STAFF_DENY=new Set(['couriers','topups','dispatch','users','homecampaigns','settings','reports','audit']);
+const STAFF_DENY=new Set(['couriers','topups','dispatch','users','homecampaigns','broadcast','settings','reports','audit']);
 const tabOk=k=>{if(ROLE!=='staff')return true;if(/^c_/.test(k)){const C=window.LaqinoCommunityAdmin;return !!(C&&C.canRead&&CROLE&&C.canRead(k.slice(2)))}return !STAFF_DENY.has(k)};const A=document.getElementById('app');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=async(p,body)=>{const r=await fetch('/api'+p,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(T?{Authorization:'Bearer '+T}:{})},body:body===undefined?undefined:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw j.error;return j};
 const fail=e=>{const x=document.getElementById('err');x.className='';x.textContent=e};const okm=m=>{const x=document.getElementById('err');x.className='good';x.textContent=m};const dt=t=>new Date(t*1000).toLocaleString('ar-EG');
-const TABS={overview:'نظرة عامة',couriers:'المندوبون',topups:'الشحن',listings:'الإعلانات',chats:'بلاغات المحادثات',products:'منتجات الصيدليات',exchange:'سوق الصيدليات',orders:'الطلبات',users:'المستخدمون',providers:'الصيدليات',rx:'الروشتات',reports:'التقارير',audit:'السجل',regions:'المناطق',cats:'التصنيفات',settings:'العمولة والرسوم',dispatch:'التوزيع والاتصال',doctors:'الأطباء والتخصصات',labs:'المعامل',wa:'تأكيد واتساب',homeui:'الأقسام والواجهة',homecampaigns:'إعلانات الرئيسية',shops:'المحلات',fcm:'حالة Firebase'};
+const TABS={overview:'نظرة عامة',couriers:'المندوبون',topups:'الشحن',listings:'الإعلانات',chats:'بلاغات المحادثات',products:'منتجات الصيدليات',exchange:'سوق الصيدليات',orders:'الطلبات',users:'المستخدمون',providers:'الصيدليات',rx:'الروشتات',reports:'التقارير',audit:'السجل',regions:'المناطق',cats:'التصنيفات',settings:'العمولة والرسوم',dispatch:'التوزيع والاتصال',doctors:'الأطباء والتخصصات',labs:'المعامل',wa:'تأكيد واتساب',homeui:'الأقسام والواجهة',homecampaigns:'إعلانات الرئيسية',broadcast:'إشعار عرض',shops:'المحلات',fcm:'حالة Firebase'};
 function login(){A.innerHTML='<main><div class="card"><b>دخول الإدارة</b><br><input id="p" placeholder="رقم الهاتف"><input id="w" type="password" placeholder="كلمة المرور"><br><button onclick="doLogin()">دخول</button><div id="err"></div></div></main>'}
 async function doLogin(){try{T=(await api('/login',{phone:p.value,password:w.value})).token;const m=await api('/me');if(m.role!='admin'&&m.role!='staff'){T='';throw 'هذا الحساب ليس من الإدارة'}sessionStorage.setItem('at',T);ROLE=m.role;CROLE=null;if(ROLE==='staff')await staffCommunity();shell()}catch(e){fail(e)}}
 function logout(){if(T)api('/logout',{}).catch(()=>{});sessionStorage.removeItem('at');T='';OV=null;ROLE=null;CROLE=null;try{window.LaqinoCommunityAdmin&&window.LaqinoCommunityAdmin.reset()}catch(e){}document.getElementById('out').hidden=true;document.body&&document.body.classList&&document.body.classList.remove('adm');login()}
@@ -15,7 +15,7 @@ async function badges(){try{OV=await api('/admin/overview');document.querySelect
 const NAV_GROUPS=[
 ['الرئيسية',['overview']],
 ['الطلبات والتشغيل',['orders','rx']],
-['السوق والعروض',['listings','products','exchange','chats']],
+['السوق والعروض',['listings','products','exchange','chats','broadcast']],
 ['مقدمو الخدمات',['providers','doctors','labs','shops']],
 ['التوصيل والمندوبون',['couriers','topups','dispatch','regions']],
 ['المستخدمون والحسابات',['users']],
@@ -294,6 +294,46 @@ v(`<div class="card"><b>التخصصات</b>${sp.map(x=>`<p>${esc(x.name_ar)} <s
 <div class="card"><b>الأطباء</b>${dl.length?dl.map(x=>`<p>${x.photo_file_id?`<img class="th" data-fid="${x.photo_file_id}" alt="">`:''}<b>${esc(x.name_ar)}</b> — ${esc(x.specialty)} — ${esc(x.region_name)} <small>${x.is_published?'منشور':'غير منشور'}</small><br><button class="s" onclick="ed(${x.id})">تعديل</button> <button onclick="go('/admin/doctors/${x.id}/publish',{published:${x.is_published?'false':'true'}})">${x.is_published?'إخفاء':'نشر'}</button></p>`).join(''):'<small>لا يوجد أطباء.</small>'}</div>`);phInit('d',EDD)};
 window.sd=async id=>{const g=i=>document.getElementById(i).value,b={name_ar:g('dn'),specialty_id:+g('dsp'),region_id:+g('drg'),clinic_name:g('dcl'),address:g('dad'),schedule:g('dsc'),phone:g('dph'),whatsapp:g('dwa'),bio:g('dbi')};try{const f=await phSend('d');if(f!==undefined)b.photo_file_id=f;await api(id?'/admin/doctors/'+id:'/admin/doctors',b);EDD=null;shell();okm(id?'تم حفظ بيانات الطبيب بنجاح.':'تمت إضافة الطبيب بنجاح، وهو غير منشور حتى تضغط «نشر».')}catch(e){await phUndo('d');fail(e)}};
 window.ed=async id=>{try{EDD=(await api('/admin/doctors')).find(x=>x.id==id);shell()}catch(e){fail(e)}};
+/* إشعار عرض: بث من الإدارة فقط لكل المستخدمين. العقد في docs/PUSH_BROADCAST_API.md */
+V.broadcast=async()=>{
+const BC_DEST={none:'بدون وجهة (يفتح التطبيق)',screen:'شاشة داخل التطبيق',listing:'إعلان محدد في السوق'};
+let targets=[],aud=null,hist=[];
+try{targets=await api('/admin/home-campaign-targets')}catch(_){}
+const load=async()=>{try{aud=await api('/admin/push/broadcast/audience')}catch(_){aud=null}try{hist=(await api('/admin/push/broadcasts?limit=30')).items||[]}catch(e){hist=null}};
+await load();window.__bcAud=aud;
+const ST={queued:'في الانتظار',sending:'جارٍ الإرسال',sent:'تم الإرسال',failed:'فشل',partial:'أُرسل جزئيًا'};
+const destLabel=h=>h.destination_type==='screen'?(targets.find(t=>t.key===h.destination_value)?.label||'شاشة داخل التطبيق'):h.destination_type==='listing'?('إعلان رقم '+esc(h.destination_value)):'بدون وجهة';
+const draw=()=>{
+v(`<div class="card"><h3>إشعار عرض لكل المستخدمين</h3><p><small>يُرسل من الإدارة فقط إلى كل المستخدمين على التطبيق. اكتب إشعارًا قصيرًا وواضحًا، والمعاينة تحاكي شكله على الهاتف.</small></p>
+<div class="row" style="align-items:flex-start;gap:18px;flex-wrap:wrap"><div style="flex:1;min-width:260px">
+<label>العنوان <small id="bc-tc">0/65</small><input id="bc-title" maxlength="65" placeholder="مثال: خصم 20% على الفيتامينات"></label>
+<label>النص <small id="bc-bc">0/240</small><textarea id="bc-body" maxlength="240" rows="3" placeholder="سطرين يشرحوا العرض"></textarea></label>
+<label>صورة كبيرة (اختياري) — JPG أو PNG حتى 1 ميجابايت<input id="bc-image" type="file" accept="image/jpeg,image/png"></label>
+<label>وجهة الضغط (اختياري)<select id="bc-type">${Object.entries(BC_DEST).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
+<label id="bc-screen-l" hidden>الشاشة<select id="bc-screen">${targets.map(z=>`<option value="${esc(z.key)}">${esc(z.label)}</option>`).join('')}</select></label>
+<label id="bc-listing-l" hidden>رقم الإعلان في السوق<input id="bc-listing" inputmode="numeric" maxlength="9" placeholder="مثال: 125"></label>
+<p><small id="bc-aud">${aud?('سيصل لحوالي <b>'+esc(aud.users)+'</b> مستخدم، منهم <b>'+esc(aud.devices)+'</b> جهاز مسجل لاستقبال الإشعارات.'):'تعذر حساب عدد المستلمين.'}</small></p>
+<div class="row"><button id="bc-send" onclick="bcSend()">إرسال للجميع</button></div><div id="bc-msg" role="status"></div></div>
+<div style="width:320px;max-width:100%"><b>معاينة</b><div id="bc-prev" style="background:#f2f3f5;border-radius:16px;padding:12px;margin-top:6px;box-shadow:0 1px 4px #0002"><div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#555"><span style="width:18px;height:18px;border-radius:5px;background:#0a7;display:inline-block"></span><span>لاقينو</span><span>· الآن</span></div><div id="bc-pt" style="font-weight:700;margin-top:6px;word-break:break-word">عنوان الإشعار</div><div id="bc-pb" style="margin-top:2px;font-size:14px;color:#333;word-break:break-word">نص الإشعار يظهر هنا</div><img id="bc-pi" alt="" hidden style="width:100%;max-height:160px;object-fit:cover;border-radius:10px;margin-top:8px"><div id="bc-pd" style="margin-top:6px;font-size:12px;color:#06c" hidden></div></div></div></div></div>
+<h3>سجل الإرسالات</h3>${hist===null?'<div class="card"><small>تعذر تحميل السجل.</small></div>':hist.length?hist.map(h=>`<div class="card"><div class="row"><b>${esc(h.title)}</b><span class="pill">${esc(ST[h.status]||h.status)}</span></div>${h.image_url?`<img src="${esc(h.image_url)}" alt="" style="display:block;max-width:180px;max-height:90px;object-fit:cover;border-radius:10px;margin:6px 0">`:''}<p>${esc(h.body)}</p><small>${destLabel(h)} · ${esc(dt(h.created_at))} · بواسطة ${esc(h.created_by_name||h.created_by||'')} · مستلمون ${esc(h.recipients)} · وصل ${esc(h.sent)} · فشل ${esc(h.failed)}</small></div>`).join(''):'<div class="card"><small>لسه مفيش إشعارات اتبعتت.</small></div>'}`);
+const g=i=>document.getElementById(i);
+const upd=()=>{g('bc-tc').textContent=g('bc-title').value.length+'/65';g('bc-bc').textContent=g('bc-body').value.length+'/240';g('bc-pt').textContent=g('bc-title').value.trim()||'عنوان الإشعار';g('bc-pb').textContent=g('bc-body').value.trim()||'نص الإشعار يظهر هنا';const t=g('bc-type').value;g('bc-screen-l').hidden=t!=='screen';g('bc-listing-l').hidden=t!=='listing';const pd=g('bc-pd');pd.hidden=t==='none';pd.textContent=t==='screen'?('يفتح: '+(targets.find(z=>z.key===g('bc-screen').value)?.label||'')):t==='listing'?('يفتح: إعلان رقم '+(g('bc-listing').value||'...')):''};
+['bc-title','bc-body','bc-type','bc-screen','bc-listing'].forEach(i=>g(i).addEventListener('input',upd));
+g('bc-image').addEventListener('change',()=>{const f=g('bc-image').files[0],im=g('bc-pi');if(window.__bcUrl){URL.revokeObjectURL(window.__bcUrl);window.__bcUrl=null}if(f&&['image/jpeg','image/png'].includes(f.type)){window.__bcUrl=URL.createObjectURL(f);im.src=window.__bcUrl;im.hidden=false}else im.hidden=true});
+upd()};
+draw()};
+window.bcSend=async()=>{const g=i=>document.getElementById(i),m=g('bc-msg'),btn=g('bc-send');let uploaded=null;
+try{m.textContent='';const title=g('bc-title').value.trim(),body=g('bc-body').value.trim(),type=g('bc-type').value,file=g('bc-image').files[0];
+if(title.length<2||title.length>65)throw 'العنوان من 2 إلى 65 حرفًا';if(body.length<2||body.length>240)throw 'النص من 2 إلى 240 حرفًا';
+let val='';if(type==='screen')val=g('bc-screen').value;if(type==='listing'){val=g('bc-listing').value.trim();if(!/^\d{1,9}$/.test(val)||+val<1)throw 'اكتب رقم إعلان صحيح'}
+if(file&&(!['image/jpeg','image/png'].includes(file.type)||file.size>1024*1024))throw 'اختر صورة JPG أو PNG لا تتجاوز 1 ميجابايت';
+const n=window.__bcAud?window.__bcAud.users:'كل';if(!confirm('إرسال «'+title+'» إلى '+n+' مستخدم؟ لا يمكن التراجع بعد الإرسال.'))return;
+btn.disabled=true;let imageId=null;
+if(file){const data=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=()=>rej('تعذرت قراءة الصورة');fr.readAsDataURL(file)});uploaded=(await api('/files',{data})).id;imageId=uploaded}
+window.__bcTok=window.__bcTok||(self.crypto&&crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2));
+const r=await api('/admin/push/broadcast',{title,body,image_file_id:imageId,destination_type:type,destination_value:val,confirm:true,client_token:window.__bcTok});
+window.__bcTok=null;uploaded=null;okm('تم تسجيل الإشعار وجارٍ إرساله ('+(r.status||'')+')');shell()
+}catch(e){if(uploaded)try{await api('/files/'+uploaded+'/delete',{})}catch(_){};m.textContent=String(e);fail(e);btn.disabled=false}};
 V.labs=async()=>{const[ll,ro]=await Promise.all([api('/admin/labs'),regionOpts(ELB&&ELB.region_id)]);const d=ELB||{};
 v(`<div class="card"><b>${d.id?'تعديل معمل #'+d.id:'إضافة معمل'}</b><small> (يُحفظ غير منشور حتى تنشره، والنشر يتطلب العنوان وهاتفًا أو واتساب)</small>${phBlock('l',d)}<input id="lbn" placeholder="اسم المعمل" value="${esc(d.name_ar||'')}"><select id="lbr">${ro}</select><input id="lba" placeholder="العنوان" value="${esc(d.address||'')}"><input id="lbh" placeholder="المواعيد" value="${esc(d.hours||'')}"><textarea id="lbt" placeholder="التحاليل المتاحة (نص حر يُبحث فيه)">${esc(d.tests||'')}</textarea><label><input type="checkbox" id="lbv" style="width:auto"${d.home_visit?' checked':''}> يقدّم سحب عينات منزلي</label><input id="lbp" placeholder="هاتف" value="${esc(d.phone||'')}"><input id="lbw" placeholder="واتساب" value="${esc(d.whatsapp||'')}"><button onclick="sl(${d.id||0})">${d.id?'حفظ التعديل':'إضافة'}</button>${d.id?' <button class="s" onclick="ELB=null;shell()">إلغاء</button>':''}</div>
 <div class="card"><b>المعامل</b>${ll.length?ll.map(x=>`<p>${x.photo_file_id?`<img class="th" data-fid="${x.photo_file_id}" alt="">`:''}<b>${esc(x.name_ar)}</b> — ${esc(x.region_name)} <small>${x.is_published?'منشور':'غير منشور'}</small><br><button class="s" onclick="el(${x.id})">تعديل</button> <button onclick="go('/admin/labs/${x.id}/publish',{published:${x.is_published?'false':'true'}})">${x.is_published?'إخفاء':'نشر'}</button></p>`).join(''):'<small>لا يوجد معامل.</small>'}</div>`);phInit('l',ELB)};
