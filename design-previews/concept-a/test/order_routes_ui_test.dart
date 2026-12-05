@@ -50,7 +50,8 @@ class FakeRoutesApi extends api.LaqinoApi {
       {String? note, int? regionId, String? idempotencyKey}) async {
     calls.add('checkout:$dropoffText');
     if (checkout409) {
-      throw api.ApiError(409, 'المحل «مطعم العمده» مقفول حاليًا');
+      throw api.ApiError(409, 'المحل «مطعم العمده» مقفول حاليًا', 'conflict',
+          {'error': 'conflict', 'shop_id': 9});
     }
     return {'id': 42};
   }
