@@ -271,6 +271,10 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
   String? _error;
 
   Timer? _poll;
+  // مرحلة كل طلب زي ما شفناها آخر مرة: لما تتغير من السيرفر بنبرز الكارت.
+  final Map<int, String> _seenStage = {};
+  int? _litId;
+  Timer? _litTimer;
 
   @override
   void initState() {
@@ -284,6 +288,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
   @override
   void dispose() {
     _poll?.cancel();
+    _litTimer?.cancel();
     super.dispose();
   }
 
@@ -291,7 +296,27 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
     try {
       final r = await live.client.myProductOrders();
       if (!mounted) return;
-      setState(() { _items = r; _loading = false; _error = null; });
+      final changed = <int>[];
+      for (final o in r.whereType<Map>()) {
+        final id = (o['id'] as num?)?.toInt();
+        final st = '${o['status']}';
+        if (id == null) continue;
+        final before = _seenStage[id];
+        if (before != null && before != st) changed.add(id);
+        _seenStage[id] = st;
+      }
+      setState(() {
+        _items = r;
+        _loading = false;
+        _error = null;
+        if (changed.isNotEmpty) _litId = changed.last;
+      });
+      if (changed.isNotEmpty) {
+        _litTimer?.cancel();
+        _litTimer = Timer(const Duration(milliseconds: 2500), () {
+          if (mounted) setState(() => _litId = null);
+        });
+      }
       _ensureFocus();
     } catch (e) {
       if (!mounted) return;
@@ -351,15 +376,22 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
   }
 
   Widget _focusWrapId(int id, Widget child) {
-    if (widget.focusOrderId != id) return child;
+    final isFocus = widget.focusOrderId == id;
+    final isStageLit = _litId == id;
+    if (!isFocus && !isStageLit) return child;
     return KeyedSubtree(
-      key: _focusKey,
+      key: isFocus ? _focusKey : null,
       child: Container(
-        key: const Key('product_order_focus_card'),
+        key: isStageLit
+            ? const Key('product_order_stage_lit')
+            : const Key('product_order_focus_card'),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: _focusLit ? AppColors.orange : Colors.transparent, width: 2),
+              color: (isStageLit || (isFocus && _focusLit))
+                  ? AppColors.orange
+                  : Colors.transparent,
+              width: 2),
         ),
         child: child,
       ),

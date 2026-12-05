@@ -67,6 +67,15 @@ void main() {
         reason: 'فيه قراءة دورية كل ثانية');
     expect(find.text('الصيدلية قبلت'), findsOneWidget,
         reason: 'الحالة الجديدة ظهرت لوحدها في أقل من ثانيتين');
+    expect(find.byKey(const Key('product_order_stage_lit')), findsOneWidget,
+        reason: 'الكارت اللي مرحلته اتغيرت مبروز');
+
+    // الإبراز مؤقت: بيروح لوحده بعد شوية
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const Key('product_order_stage_lit')), findsNothing,
+        reason: 'الإبراز مش دائم');
 
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
