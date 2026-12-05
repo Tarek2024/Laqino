@@ -396,7 +396,10 @@ def handle(h, c, u, method, path, q):
         o = c.execute("SELECT o.* FROM delivery_orders o JOIN shop_delivery_links l ON l.order_id=o.id AND l.kind=? WHERE o.id=?", (ORDER, oid)).fetchone()
         if not o or o["courier_id"] != u["id"]: c.rollback(); return err(404, "غير موجود")
         ctr = c.execute("SELECT * FROM fare_counters WHERE kind='delivery' AND order_id=? AND courier_id=? AND status='pending'", (oid, u["id"])).fetchone()
-        if not ctr: c.rollback(); return err(404, "لا توجد قاومة مفتوحة")
+        if not ctr:
+            c.rollback()
+            if o["fare_status"] == "approved": return err(409, "العميل وافق على الأجرة الأصلية، فالقاومة اتقفلت؛ حدّث الصفحة")  # بلاغ QA: الرسالة القديمة «لا توجد قاومة مفتوحة» ما كانتش بتقول السبب
+            return err(404, "لا توجد قاومة مفتوحة")
         if o["status"] != "assigned": c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
         if act == "accept":
             comm = _H["commission_for"](c, ctr["amount"], o["comm_type"], o["comm_value"])

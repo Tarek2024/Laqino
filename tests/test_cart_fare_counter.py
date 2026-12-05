@@ -64,7 +64,8 @@ v = call("GET", f"/cart/orders/{OID}", None, cust)[1]
 ok("order approved at counter amount, commission recomputed", v["fare_status"] == "approved" and v["fee"] == 30 and sql("SELECT commission FROM cart_orders WHERE id=?", OID)[0][0] == 4)
 ok("counter row closed as accepted", sql("SELECT status FROM fare_counters WHERE order_id=?", OID)[0][0] == "accepted")
 ok("no pending counter in view after accept", "counter" not in call("GET", f"/cart/orders/{OID}", None, cust)[1])
-ok("double accept refused", call("POST", f"/cart/courier/{OID}/counter/accept", None, c1)[0] == 404)
+s, r = call("POST", f"/cart/courier/{OID}/counter/accept", None, c1)
+ok("double accept refused: 409 + says the original fare was approved", s == 409 and "الأصلية" in r.get("error", ""))
 
 # ---- 3) اعتذار المندوب: نفس تحرير رفض الأجرة
 OID2 = new_proposed("rk-c2")
@@ -107,5 +108,15 @@ def hit():
 ts = [threading.Thread(target=hit) for _ in range(4)]
 [t.start() for t in ts]; [t.join() for t in ts]
 ok("concurrent counters: exactly one wins", sorted(res) == [201, 409, 409, 409] and sql("SELECT COUNT(*) FROM fare_counters WHERE order_id=? AND status='pending'", OID5)[0][0] == 1)
+
+# ---- 7) العميل يوافق على الأجرة الأصلية والقاومة مفتوحة (بلاغ QA): القاومة تتقفل، والأصلية هي المعتمدة
+call("POST", f"/cart/orders/{OID5}/cancel", None, cust)  # فك سقف الطلبات المفتوحة قبل طلب إضافي
+OID7 = new_proposed("rk-c7")
+ok("counter before customer approval", call("POST", f"/cart/orders/{OID7}/fare/counter", {"amount": 30}, cust)[0] == 201)
+ok("customer approves the original fare while the counter is open: 200", call("POST", f"/cart/orders/{OID7}/fare/approve", {"fee": 40}, cust)[0] == 200)
+ok("approved at the original fare, not the counter amount", sql("SELECT fee,fare_status FROM cart_orders WHERE id=?", OID7)[0] == (40, "approved"))
+ok("open counter closed as declined", sql("SELECT status FROM fare_counters WHERE order_id=?", OID7)[0][0] == "declined")
+s, r = call("POST", f"/cart/courier/{OID7}/counter/accept", None, c1)
+ok("courier counter accept refused with the real reason (409 + approved message)", s == 409 and "الأجرة الأصلية" in r.get("error", ""))
 
 print("ALL CART FARE COUNTER TESTS PASSED")

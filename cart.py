@@ -576,7 +576,10 @@ def handle(h, c, u, method, path, q):
             if act == "counter/accept" or act == "counter/decline":
                 # رد المندوب على قاومة العميل (قرار المالك 14:14): قبول = الأجرة الجديدة معتمدة؛ اعتذار = نفس منطق رفض الأجرة.
                 ctr = c.execute("SELECT * FROM fare_counters WHERE kind='cart' AND order_id=? AND courier_id=? AND status='pending'", (oid, u["id"])).fetchone()
-                if not ctr: c.rollback(); return err(404, "لا توجد قاومة مفتوحة")
+                if not ctr:
+                    c.rollback()
+                    if o["fare_status"] == "approved": return err(409, "العميل وافق على الأجرة الأصلية، فالقاومة اتقفلت؛ حدّث الصفحة")  # بلاغ QA: الرسالة القديمة «لا توجد قاومة مفتوحة» ما كانتش بتقول السبب
+                    return err(404, "لا توجد قاومة مفتوحة")
                 if o["status"] != "assigned": c.rollback(); return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                 if act == "counter/accept":
                     comm = _H["commission_for"](c, ctr["amount"], o["comm_type"], o["comm_value"])

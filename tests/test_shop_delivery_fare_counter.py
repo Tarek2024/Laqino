@@ -59,7 +59,8 @@ row = sql("SELECT fare_status,fee,commission FROM delivery_orders WHERE id=?", O
 ok("order approved at counter amount, commission recomputed", row[0] == "approved" and row[1] == 30 and row[2] == 4)
 ok("counter row closed as accepted", sql("SELECT status FROM fare_counters WHERE order_id=?", OID)[0][0] == "accepted")
 ok("no pending counter in view after accept", call("GET", f"/shop-delivery/orders/{OID}/counter", None, cust)[1]["counter"] is None)
-ok("double accept refused", call("POST", f"/shop-delivery/courier/{OID}/counter/accept", None, c1)[0] == 404)
+s, r = call("POST", f"/shop-delivery/courier/{OID}/counter/accept", None, c1)
+ok("double accept refused: 409 + says the original fare was approved", s == 409 and "الأصلية" in r.get("error", ""))
 
 # ---- 3) اعتذار المندوب: نفس تحرير رفض الأجرة
 OID2 = new_proposed("rk-s2")
@@ -111,5 +112,16 @@ ok("direct reject: order back to searching, courier released, fare none", row ==
 ok("direct reject: rejected courier blocked", call("POST", f"/courier/orders/{OID6}/accept", None, c1)[0] == 409)
 ok("direct reject: another courier takes it and proposes", call("POST", f"/courier/orders/{OID6}/accept", None, c2)[0] == 200 and call("POST", f"/courier/orders/{OID6}/fare", {"fee": 45}, c2)[0] == 200)
 ok("direct reject: customer approves the new proposal", call("POST", f"/delivery/orders/{OID6}/fare/approve", {"fee": 45}, cust)[0] == 200)
+
+# ---- 7) العميل يوافق على الأجرة الأصلية والقاومة مفتوحة (بلاغ QA): القاومة تتقفل، والأصلية هي المعتمدة، وردّ المندوب يقول السبب
+call("POST", f"/delivery/orders/{OID6}/cancel", None, cust)  # فك سقف الطلبات المفتوحة قبل طلب إضافي
+OID7 = new_proposed("rk-s7", c2)
+ok("counter before customer approval", call("POST", f"/shop-delivery/orders/{OID7}/fare/counter", {"amount": 30}, cust)[0] == 201)
+ok("customer approves the original fare while the counter is open: 200", call("POST", f"/delivery/orders/{OID7}/fare/approve", {"fee": 40}, cust)[0] == 200)
+ok("approved at the original fare, not the counter amount", sql("SELECT fee,fare_status FROM delivery_orders WHERE id=?", OID7)[0] == (40, "approved"))
+ok("open counter closed as declined", sql("SELECT status FROM fare_counters WHERE order_id=?", OID7)[0][0] == "declined")
+s, r = call("POST", f"/shop-delivery/courier/{OID7}/counter/accept", None, c2)
+ok("courier counter accept refused with the real reason (409 + approved message)", s == 409 and "الأجرة الأصلية" in r.get("error", ""))
+ok("order untouched by the refused accept", sql("SELECT fee,fare_status,courier_id FROM delivery_orders WHERE id=?", OID7)[0] == (40, "approved", u2))
 
 print("ALL SHOP DELIVERY FARE COUNTER TESTS PASSED")
