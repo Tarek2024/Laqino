@@ -67,6 +67,11 @@ q("INSERT INTO rx_images(prescription_id,file_id,pos) VALUES(7001,?,0)", old_rx_
 q("INSERT INTO rx_images(prescription_id,file_id,pos) VALUES(7001,?,1)", old_rx_img2)
 q("INSERT INTO prescriptions(id,customer_id,region_id,file_id,note,status,created_at,kind) VALUES(7002,?,?,?,'ملاحظة','forwarded',?,'rx')", cust, zone, new_rx_img, NEW)
 
+# --- روشتة قديمة بس عليها نشاط جديد (رد صيدلية): صورتها تفضل، العبرة بآخر نشاط مش بالإنشاء ---
+touched_img = new_file(cust, "rx_touched.png", OLD)
+q("INSERT INTO prescriptions(id,customer_id,region_id,file_id,note,status,created_at,kind) VALUES(7003,?,?,?,'ملاحظة','closed',?,'rx')", cust, zone, touched_img, OLD)
+q("INSERT INTO prescription_responses(prescription_id,provider_id,status,price,note,updated_at) VALUES(7003,?,'available',10,'رد',?)", cour2, NEW)
+
 # --- بطاقات المناديب: معتمد ونشط تفضل، غير نشط أو موقوف تتمسح ---
 keep_doc = new_file(cour, "courier_active.png", OLD)
 drop_doc_idle = new_file(idle, "courier_idle.png", OLD)
@@ -117,6 +122,8 @@ ok("plan deletes only the stale chat thread", s["chat_threads"] == 1)
 ok("plan deletes only finished orders older than five years", s["finished_orders"] == 1)
 ok("plan deletes only wallet entries older than five years", s["wallet_entries"] == 1)
 ok("plan deletes only audit rows older than 24 months", s["audit_rows"] == 1)
+ok("a prescription touched in the last year keeps its image although it was created 400 days ago",
+   q("SELECT file_id FROM prescriptions WHERE id=7003")[0][0] == touched_img and touched_img not in p["rx_images"]["files"])
 
 os.environ.pop("LAQINO_RETENTION", None)
 try:

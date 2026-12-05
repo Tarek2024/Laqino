@@ -66,4 +66,24 @@ for df in DOCKERFILES:
     for m in missing:
         problems.append("%s: %s.py مستورد لكنه مش منسوخ" % (df, m))
 assert not problems, "موديولات هتوقع الحاوية عند التشغيل:\n" + "\n".join(problems)
-print("OK dockerfile_copy: %d موديول في الاستيراد، كلهم منسوخين في %s (%s)" % (len(closure), " + ".join(DOCKERFILES), ", ".join(sorted(closure))))
+# --- سكربتات مستقلة (مش بتستوردها server.py) لكن بتتنفّذ جوه الحاوية ---
+# عطل 2026-12-05: docs/DEPLOYMENT.md بتقول `docker compose exec -T app python3 retention.py`
+# وretention.py مكانش منسوخ في أي Dockerfile، فالملف مش موجود في الصورة والأمر بيفشل في الإنتاج.
+import re
+
+# (أ) كل سكربت بيشغّله توثيق النشر جوه الحاوية لازم يكون منسوخ.
+doc = open(os.path.join(ROOT, "docs", "DEPLOYMENT.md"), encoding="utf-8").read()
+in_container = set()
+for line in doc.splitlines():
+    if "docker compose exec" in line:
+        in_container.update(re.findall(r"python3?\s+([A-Za-z_][A-Za-z0-9_]*\.py)", line))
+assert "retention.py" in in_container, ("توثيق التشغيل جوه الحاوية اتغيّر — الاختبار مش لاقي retention.py", sorted(in_container))
+# (ب) سكربتات تشغيل مستقلة لازم تفضل مع بعضها في الصورة (backup_rotate بينده deploy/backup.sh).
+OPERATIONAL = {"retention.py", "backup_rotate.py"} | in_container
+for df in DOCKERFILES:
+    have = copied(df)
+    for f in sorted(OPERATIONAL):
+        assert os.path.exists(os.path.join(ROOT, f)), ("سكربت مذكور في التوثيق ومش موجود في الريبو", f)
+        assert f in have, "%s: %s مذكور في أوامر التشغيل ومش منسوخ في الصورة" % (df, f)
+print("OK dockerfile_copy: %d موديول في الاستيراد + %d سكربت تشغيل (%s) منسوخين في %s"
+      % (len(closure), len(OPERATIONAL), ", ".join(sorted(OPERATIONAL)), " + ".join(DOCKERFILES)))

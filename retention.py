@@ -1,7 +1,7 @@
 """تنظيف البيانات القديمة حسب مدد الاحتفاظ المنشورة في سياسة الخصوصية. **مقفول افتراضيًا.**
 
 المدد (نفس اللي في static/privacy.html):
-  - صور الروشتات وبطاقات المناديب: ١٢ شهرًا (365 يومًا)
+  - صور الروشتات: ١٢ شهرًا من آخر نشاط عليها، وبطاقات المناديب: ١٢ شهرًا بعد توقف المندوب (365 يومًا)
   - المحادثات: ١٢ شهرًا من آخر رسالة (365 يومًا)
   - سجلات الطلبات المنتهية والمعاملات المالية: ٥ سنوات (1826 يومًا)
   - سجل الأمان: ٢٤ شهرًا (730 يومًا)
@@ -10,11 +10,13 @@
   python3 retention.py                              # تجربة جافة (الافتراضي): بيقول هيمسح إيه، ما بيمسحش
   python3 retention.py --apply                      # برضه تجربة جافة: التنفيذ محتاج الفلاج كمان
   LAQINO_RETENTION=1 python3 retention.py --apply   # تنفيذ فعلي
+  python3 retention.py --scheduled                  # التشغيل المجدول (قفل + تسجيل كل تشغيل)
+  LAQINO_RETENTION=1 python3 retention.py --scheduled   # نفس الأمر لكن بينفّذ فعلًا
 
 الفكرة: الخطة (plan) بتتحسب قبل أي مسح، والتجربة الجافة بتطبعها. التنفيذ الفعلي محتاج شرطين مع بعض:
 متغير البيئة LAQINO_RETENTION=1 و`--apply`. أي واحد ناقص = مفيش أي مسح.
 """
-import json, os, sqlite3, sys, time
+import fcntl, json, os, sqlite3, sys, tempfile, time
 
 DAY = 86400
 IMAGES_DAYS = 365          # صور الروشتات وبطاقات المناديب: ١٢ شهرًا
@@ -45,6 +47,26 @@ def _has_col(c, table, col):
     return any(r[1] == col for r in c.execute("PRAGMA table_info(%s)" % table))
 
 
+# آخر نشاط على الروشتة: أي صف مرتبط بيها بتاريخ أحدث من الحد = الروشتة «مستخدمة» وصورتها بتفضل.
+_RX_TOUCH = (("prescription_responses", "updated_at"), ("rx_prescription_items", "created_at"), ("rx_claim_items", "created_at"),
+             ("rx_seen", "seen_at"), ("rx_claims", "claimed_at"), ("rx_claim_attempts", "attempted_at"),
+             ("rx_offers", "offered_at"), ("rx_partial_accepts", "accepted_at"), ("rx_completed", "completed_at"))
+
+
+def _rx_touched(c, cut):
+    """الروشتات اللي فيها نشاط في آخر المدة (رد صيدلية، صنف، حجز، عرض، طلب توصيل مرتبط...) — مش بنمسح صورتها."""
+    ids = set()
+    for t, col in _RX_TOUCH:
+        if _has_table(c, t):
+            ids.update(_ids(c, "SELECT DISTINCT prescription_id FROM %s WHERE %s>=?" % (t, col), (cut,)))
+    if _has_table(c, "rx_search_links"):
+        ids.update(_ids(c, "SELECT parent_prescription_id FROM rx_search_links WHERE created_at>=?", (cut,)))
+        ids.update(_ids(c, "SELECT child_prescription_id FROM rx_search_links WHERE created_at>=?", (cut,)))
+    if _has_table(c, "medical_delivery_links"):
+        ids.update(_ids(c, "SELECT source_id FROM medical_delivery_links WHERE source_type='prescription' AND created_at>=?", (cut,)))
+    return ids
+
+
 def plan(c, now):
     """يحسب كل اللي هيتشال من غير ما يمسح حاجة. بيرجع dict لكل فئة فيها الصفوف والملفات."""
     now = int(now)
@@ -55,12 +77,15 @@ def plan(c, now):
            "wallet": {"ids": []},
            "audit": {"ids": []}}
 
-    # 1) صور الروشتات الأقدم من ١٢ شهرًا (الصف نفسه بيفضل، الصورة بس بتتمسح)
+    # 1) صور الروشتات من غير أي نشاط في آخر ١٢ شهرًا (الصف نفسه بيفضل، الصورة بس بتتمسح).
+    #    النشاط = إنشاء الروشتة أو أي صف مرتبط بيها أحدث من الحد (رد صيدلية، صنف، حجز، عرض، طلب توصيل).
     cut = _cut(now, IMAGES_DAYS)
     if _has_table(c, "prescriptions"):
+        touched = _rx_touched(c, cut)
         rx = [dict(r) for r in c.execute("""SELECT p.id, p.file_id FROM prescriptions p
                                             WHERE p.created_at<? AND (p.file_id IS NOT NULL
-                                              OR EXISTS (SELECT 1 FROM rx_images x WHERE x.prescription_id=p.id))""", (cut,))]
+                                              OR EXISTS (SELECT 1 FROM rx_images x WHERE x.prescription_id=p.id))""", (cut,))
+              if r["id"] not in touched]
         out["rx_images"]["prescriptions"] = [r["id"] for r in rx]
         for r in rx:
             if r["file_id"]: out["rx_images"]["files"].append(r["file_id"])
@@ -194,7 +219,45 @@ def remove_paths(paths):
     return n
 
 
+def scheduled(now=None, log_path=None, lock_path=None):
+    """التشغيل المجدول (cron): قفل ضد التراكب + سطر تسجيل لكل تشغيل.
+
+    من غير LAQINO_RETENTION=1 بيعمل تجربة جافة ويسجّلها، فالتفعيل = إضافة المتغير بس.
+    لو في تشغيل تاني شغال بيرجع skipped من غير ما يمسك أي حاجة."""
+    now = int(time.time() if now is None else now)
+    log_path = log_path or os.environ.get("LAQINO_RETENTION_LOG", os.path.join(os.path.dirname(os.path.abspath(__file__)), "retention.log"))
+    lock_path = lock_path or os.environ.get("LAQINO_RETENTION_LOCK", os.path.join(tempfile.gettempdir(), "laqino-retention.lock"))
+    lk = open(lock_path, "w")
+    try:
+        fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lk.close()
+        return {"mode": "skipped", "reason": "another retention run is in progress"}
+    try:
+        import server
+        c = server.db()
+        p = plan(c, now)
+        res = {"at": now, "enabled": enabled(), "plan": summary(p)}
+        if enabled():
+            done, paths = apply(c, p, server.UP)
+            c.commit()
+            res.update({"mode": "apply", "deleted": done, "files_removed": remove_paths(paths)})
+        else:
+            res["mode"] = "dry-run"
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(res, ensure_ascii=False) + "\n")
+        return res
+    finally:
+        try:
+            fcntl.flock(lk, fcntl.LOCK_UN)
+        finally:
+            lk.close()
+
+
 def main(argv):
+    if "--scheduled" in argv:
+        print(json.dumps(scheduled(), ensure_ascii=False))
+        return 0
     do_apply = "--apply" in argv
     now = int(time.time())
     for a in argv:
