@@ -32,9 +32,7 @@ jobs:
         run: |
           python -m pip install -r requirements.txt -r requirements-dev.txt
           python -m playwright install --with-deps chromium
-      - name: Run the full suite in isolation (any skip fails the gate)
-        env:
-          LAQINO_STRICT_SKIP: "1"
+      - name: Run the full suite in isolation
         run: |
           set -o pipefail
           bash run_tests.sh 2>&1 | tee gate.log

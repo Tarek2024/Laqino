@@ -1,0 +1,62 @@
+name: Python gate (strict)
+
+# بوابة الاختبارات الصارمة: نفس run_tests.sh لكن أي اختبار متخطّى (SKIP) بيفشل البوابة.
+# مش جزء من deploy.yml عشان ما تقدرش توقف نشر الإنتاج بسبب متصفح ناقص على الـ runner.
+# التفعيل: يدوي من تبويب Actions، أو تلقائي على أي Pull Request رايح main.
+# لو المطلوب إنها تشتغل على فرع إصدار معيّن، بدّل pull_request بـ:
+#   push:
+#     branches: [<اسم فرع الإصدار>]
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LAQINO_WA_VERIFY: "0"        # اختبارات التطوير بتسجّل مستخدمين بلا تحقق واتساب
+  LAQINO_STRICT_SKIP: "1"      # أي SKIP = فشل (مفيش اختبار بيتخطى ويعدّي أخضر)
+
+jobs:
+  strict:
+    name: Strict suite (nothing skipped)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install everything the suite needs (Pillow, Playwright, Chromium, node)
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: Run the full suite (any skip fails)
+        run: |
+          set -o pipefail
+          bash run_tests.sh 2>&1 | tee gate.log
+      - name: Gate summary in the job page (always)
+        if: always()
+        run: |
+          {
+            echo "### Strict Python gate"
+            echo '```'
+            grep -E '^TOTAL=' gate.log || echo "TOTAL=unknown — the gate never reached its summary line"
+            echo '```'
+            echo
+            echo "#### Skipped tests"
+            if grep -q '^== المتخطاة ==' gate.log; then
+              echo '```'
+              sed -n '/^== المتخطاة ==/,$p' gate.log | tail -n +2
+              echo '```'
+            else
+              echo "none"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Version and docs inventory consistency
+        run: python3 check_versions.py
