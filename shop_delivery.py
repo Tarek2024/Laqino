@@ -264,6 +264,11 @@ def handle(h, c, u, method, path, q):
         if not shops.region_ok(c, s["region_id"]): return err(404, "المحل غير موجود")
         if s["owner_id"] == u["id"]: return err(403, "لا يمكنك الطلب من محلك")
         if not s["is_open"]: return err(409, "المحل مغلق حاليًا")
+        # قرار 5 ديسمبر (مراجعة A/B): لو السلة فيها منتجات صيدلية والطلب جاي على مسار المحل الواحد،
+        # الطلب هيطلع بأصناف المحل بس والمنتجات تفضل في السلة — جزء من السلة يضيع في صمت. نرفض برسالة واضحة.
+        import cart_products as _cp  # استيراد متأخر: تفادي أي دورة استيراد مع server/cart
+        if _cp.enabled(c) and c.execute("SELECT 1 FROM cart_items i JOIN carts ct ON ct.id=i.cart_id WHERE ct.customer_id=? AND i.kind='pharmacy_product' LIMIT 1", (u["id"],)).fetchone():
+            return err(409, "سلتك فيها منتجات صيدلية — اطلب من السلة عشان المحل والصيدلية يروحوا في نفس الطلب بتوصيلة واحدة")
         raw = d.get("items")
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_LINES: return err(400, "اختر من 1 إلى %d أصناف" % MAX_LINES)
         want, seen_lines = [], set()
