@@ -6,16 +6,12 @@ import 'circle_live.dart';
 import '../../theme.dart';
 import 'circle_home.dart';
 
-/// Circle a9 + a11 — invite-code screen (demo only, not wired in yet).
-/// Demo data inline; no API calls. The circle endpoints shape has not
-/// arrived from Ahmed yet.
+/// Circle a9 + a11 — invite-code screen.
 ///
-/// a11: the invite code is 8 hex chars (maxLength 8). Demo codes
-/// (shown on screen): 4F2A9C71 joins, 77777777 already a member,
-/// 55555555 pending request, A1B2C3D4 already used, C0FFEE00 region
-/// closed (403), anything else is a wrong code.
-/// Demo nicknames: «أحمد» is taken (409), «سارة» is already a member
-/// (409). No API calls — these are demo error states only.
+/// a11: the invite code is 8 hex chars (maxLength 8). The code is
+/// checked against the server; there are no built-in demo codes or
+/// nicknames. Without a live connection the screen says so instead
+/// of faking a result.
 enum _InviteState {
   idle,
   wrong,
@@ -91,24 +87,8 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
         _joinLive(code, nick);
         return;
       }
-      // Demo 409 errors, triggered by the nickname (no API call).
-      if (nick == 'أحمد') {
-        _state = _InviteState.nickTaken;
-      } else if (nick == 'سارة') {
-        _state = _InviteState.nickMember;
-      } else if (code == '4F2A9C71') {
-        _state = _InviteState.ok;
-      } else if (code == '77777777') {
-        _state = _InviteState.member;
-      } else if (code == '55555555') {
-        _state = _InviteState.pending;
-      } else if (code == 'A1B2C3D4') {
-        _state = _InviteState.used;
-      } else if (code == 'C0FFEE00') {
-        _state = _InviteState.regionClosed;
-      } else {
-        _state = _InviteState.wrong;
-      }
+      // No live connection: say so instead of faking a join.
+      _formError = 'محتاج اتصال بالسيرفر عشان تنضم للدايرة.';
     });
   }
 
