@@ -7,6 +7,8 @@ import '../page.dart';
 import '../theme.dart';
 import 'my_delivery_orders.dart';
 import '../net_image.dart';
+import '../out_of_region.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
 
 String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
@@ -163,7 +165,17 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
       _requestKey = 'ph-${DateTime.now().microsecondsSinceEpoch}';
       showAppSnack(context, trArgs('الطلب اتسجل (رقم {0}) — الصيدلية هترد', [r['id']]));
     } catch (e) {
-      if (mounted) showAppSnack(context, _errText(e));
+      // OUT_OF_REGION: الصيدلية في منطقة تانية — نفس حوار التحويل، وبعدها
+      // العميل يدوس اطلب تاني (الطلب بيتعاد بنفس المفتاح فمفيش تكرار).
+      var handled = false;
+      if (e is api.ApiError && e.status == 403 && e.data != null) {
+        handled = await showOutOfRegionDialog(context, e);
+        if (handled && mounted) {
+          showAppSnack(context, tr('منطقتك اتغيرت — دوس اطلب تاني'),
+              icon: Icons.location_on_outlined);
+        }
+      }
+      if (!handled && mounted) showAppSnack(context, _errText(e));
     }
     if (mounted) setState(() => _busy = false);
   }

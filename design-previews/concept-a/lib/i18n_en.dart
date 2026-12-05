@@ -1120,6 +1120,7 @@ const Map<String, String> enStrings = {
   'تم نسخ رابط {0}': 'Link to {0} copied',
   'تم نشر إعلانك — ظهر في السوق': 'Your listing was published and is now in the market',
   'تمام': 'OK',
+  'منطقتك اتغيرت — دوس اطلب تاني': 'Your area changed — tap order again',
   'تمام، ممكن أشوفها النهاردة؟': 'Great, can I see it today?',
   'تمام، هتواصل معاك': 'OK, I\'ll get in touch',
   'تمام، هكلمك بكرة': 'OK, I\'ll call you tomorrow',

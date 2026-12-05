@@ -167,7 +167,10 @@ class _LiveCartPageState extends State<LiveCartPage> {
       try {
         await live.client.clearCart();
         for (final l in cart.lines) {
-          await live.client.addToCart(l.shopId, l.itemId, qty: l.qty, optionIds: l.optionIds);
+          await live.client.addToCart(l.shopId, l.itemId,
+              qty: l.qty,
+              optionIds: l.optionIds,
+              regionId: live.activeRegionId);
         }
         for (final rx in rxKeep) {
           final rid = (rx['prescription_id'] as num?)?.toInt();
