@@ -7,8 +7,10 @@ from testutil import fare_ok
 from testutil import apply_docs
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8780), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-BASE = "http://127.0.0.1:8780"; H = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_ui_page_harness.js")
+# بورت حر من النظام (0) وبنقراه بعد الربط: تشغيلين ورا بعض أو مع بعض ما يتخانقوش على رقم ثابت.
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H)
+threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.3)
+BASE = "http://127.0.0.1:%d" % _srv.server_address[1]; H = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_ui_page_harness.js")
 def call(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
