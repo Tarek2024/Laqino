@@ -139,9 +139,8 @@ class _RootShellState extends State<RootShell> {
   void initState() {
     super.initState();
     AppSettings.instance.addListener(_onSettings);
-    // Preview deep links (dev only): ?skipLogin=1&tab=2&page=cart&demo=1
+    // Preview deep links (dev only): ?tab=2&page=cart
     final qp = Uri.base.queryParameters;
-    if (qp['skipLogin'] == '1') _loggedIn = true;
     // جلسة اتسترجعت في live.init (توكن محفوظ + /me نجح) → ندخل على طول من غير شاشة الدخول
     if (live.active && live.client.token != null) {
       _loggedIn = true;
@@ -285,10 +284,9 @@ class _RootShellState extends State<RootShell> {
         _cart.dropDemoLines(); // demo lines (itemId 0) must not reach live checkout
         setState(() {
           _loggedIn = true;
-          // a7 — location-first: a real login with no saved region
-          // opens the region screen before the tabs (no skip).
-          // Demo mode (skipLogin=1) has NO gating — the region
-          // screen is reachable only via the ?page=region deep link.
+          // a7 — location-first: a login with no saved region opens
+          // the region screen before the tabs (no skip). The region
+          // screen is also reachable via the ?page=region deep link.
           _regionGate = !live.hasRegion;
         });
       });
