@@ -1061,3 +1061,12 @@ button.ntf-all-btn,.ntf-tools .ntf-all-btn{display:inline-flex;align-items:cente
 
 /* polish-3: إخفاء سطر الـsummary لما نموذج الدخول مفتوح (منع التكرار) */
 details.home-auth[open]>summary{display:none}
+
+/* ---- المرحلة 96: بانر أجرة المندوب — ثابت فوق لحد ما العميل يوافق أو يرفض ---- */
+body.has-fare-alert{padding-top:var(--fare-alert-h,calc(52px + env(safe-area-inset-top)))}
+body.has-fare-alert header.bar{top:var(--fare-alert-h,calc(52px + env(safe-area-inset-top)))}
+body.app button.fare-alert{position:fixed;top:0;inset-inline:0;z-index:45;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;width:100%;min-height:calc(52px + env(safe-area-inset-top));padding:calc(9px + env(safe-area-inset-top)) 16px 9px;margin:0;border:0;border-bottom:2px solid #f28c1b;border-radius:0!important;background:linear-gradient(180deg,#fff8ec,#ffe8c7);color:var(--navy,#0f2a5c);text-align:start;font:inherit;line-height:1.35;cursor:pointer;box-shadow:0 6px 18px #0f2a5c1f}
+body.app button.fare-alert b{font-size:.95rem;font-weight:800}
+body.app button.fare-alert small{font-size:.78rem;color:#7a5a24}
+body.app button.fare-alert[hidden]{display:none!important}
+body.app button.fare-alert:focus-visible{outline:3px solid #0f2a5c;outline-offset:2px}
