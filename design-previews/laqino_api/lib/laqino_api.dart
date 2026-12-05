@@ -718,7 +718,7 @@ class LaqinoApi {
   /// GET بيرجّع {id, logo_file_id, cover_file_id}، وPOST بيغيّر المفتاح اللي
   /// بيتبعت بس — والقيمة null بتمسح (نفس نمط هوية المحل في shops.py).
   Future<Map> providerIdentityInfo() async =>
-      (await _call('GET', '/api/provider/identity')) as Map;
+      (await _call('GET', '/provider/identity')) as Map;
   Future<Map> providerIdentity(
       {int? logoFileId, int? coverFileId, bool clearLogo = false, bool clearCover = false}) async {
     final body = <String, dynamic>{
@@ -727,7 +727,7 @@ class LaqinoApi {
       if (coverFileId != null) 'cover_file_id': coverFileId,
       if (clearCover) 'cover_file_id': null,
     };
-    return (await _call('POST', '/api/provider/identity', body)) as Map;
+    return (await _call('POST', '/provider/identity', body)) as Map;
   }
   Future<List<Shop>> shops({int? typeId, String? q, int? regionId}) async {
     // region_id: السيرفر بيفلتر بيه على منطقة العميل الحالية (مش منطقة الحساب).
