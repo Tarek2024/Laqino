@@ -211,7 +211,7 @@ void main() {
     live.userName = null;
     live.userPhone = null;
     live.userRole = null;
-    live.userRegionId = null;
+    live.currentRegion = null;
     live.canCourier = false;
     live.courierPending = false;
     live.canPharmacy = false;
@@ -338,7 +338,7 @@ void main() {
     final fake = MismatchFake();
     live.client = fake;
     live.active = true;
-    live.userRegionId = 3;
+    live.currentRegion = const Region(3, "الجيزة", level: 3);
     // المنطقة الحالية هي اللي بتحكم التنفيذ (مش منطقة الحساب)
     live.activeRegion = const Region(3, 'الرياض', level: 1);
     await t.pumpWidget(wrap(const DeliveryPage(forceCanvas: true)));

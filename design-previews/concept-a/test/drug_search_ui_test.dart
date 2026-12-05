@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/drug_search.dart';
 
@@ -45,7 +46,7 @@ void main() {
       await cust.login('01199200001', 'password1');
       live.client = cust;
       live.active = true;
-      live.userRegionId = 3;
+      live.currentRegion = const Region(3, "الجيزة", level: 3);
       live.userPhone = '01199200001';
     });
     await t.pumpWidget(MaterialApp(

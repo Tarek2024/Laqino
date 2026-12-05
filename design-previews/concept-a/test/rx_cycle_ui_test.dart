@@ -149,10 +149,11 @@ void main() {
     await t.tap(find.byKey(Key('rx_accept_$rxId')));
     await wait(t, 1500);
     await until(t, find.byKey(const Key('rx_claim_box')));
-    // نص صندوق الحجز بيتبني في فريم بعد ظهور الصندوق (claim_minutes لسه واصل)،
-    // فبنستنى النص نفسه بدل ما نطمن لظهور الصندوق بس.
-    await until(t, find.textContaining('تم الحجز لمدة'));
-    expect(find.textContaining('تم الحجز لمدة'), findsWidgets);
+    // نص صندوق الحجز الحالي جوه الصندوق نفسه (مع العدّاد). قبل كده كان
+    // بيدوّر على نص الرسالة السريعة «تم الحجز لمدة …» اللي بتظهر لحظة القبول
+    // وتختفي، فكان بيفشل بعد ما الصندوق اتغيّر لنص فيه عدّاد.
+    await until(t, find.textContaining('تم الحجز لصيدليتك'));
+    expect(find.textContaining('تم الحجز لصيدليتك'), findsWidgets);
     expect(find.byKey(const Key('rx_claim_box')), findsOneWidget);
     // B no longer sees it (taken)
     final lb2 = (await t.runAsync(() => pb.providerPrescriptions()))!.cast<Map>();

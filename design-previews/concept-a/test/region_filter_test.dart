@@ -62,7 +62,6 @@ void main() {
     live.gpsRegionId = null;
     live.gpsRegionTried = true; // من غير GPS في التست
     live.currentRegion = null;
-    live.userRegionId = 99; // منطقة الحساب: مش المفروض تتستخدم
 
     await live.loadShops();
     await live.loadNearbyPharmacies();
