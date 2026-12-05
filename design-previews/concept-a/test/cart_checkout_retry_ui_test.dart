@@ -21,9 +21,9 @@ class FakeCheckoutApi extends api.LaqinoApi {
   @override
   Future<void> clearCart() async {}
   @override
-  Future<void> addToCart(int shopId, int itemId, {int qty = 1, List<int> optionIds = const []}) async {}
+  Future<void> addToCart(int shopId, int itemId, {int qty = 1, List<int> optionIds = const [], int? regionId}) async {}
   @override
-  Future<Map> checkout(String address, String requestKey, {String? note}) async {
+  Future<Map> checkout(String address, String requestKey, {String? note, int? regionId}) async {
     keys.add(requestKey);
     if (failures > 0) {
       failures--;

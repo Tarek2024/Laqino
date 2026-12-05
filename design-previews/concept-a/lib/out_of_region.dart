@@ -12,7 +12,10 @@ import 'ui.dart';
 /// المنطقة اتحولت.
 Future<bool> showOutOfRegionDialog(BuildContext context, Object error) async {
   if (error is! api.ApiError) return false;
-  if (error.status != 403) return false;
+  // العقد: code = OUT_OF_REGION (403). بنمسك الكود الأول زي ما المستند بيقول،
+  // والـ403 لوحده احتياطي.
+  final byCode = error.code == 'OUT_OF_REGION';
+  if (!byCode && error.status != 403) return false;
   final d = error.data;
   if (d == null) return false;
   final name = '${d['shop_region_name'] ?? ''}'.trim();

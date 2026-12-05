@@ -774,8 +774,17 @@ class LaqinoApi {
 
   // ---- cart (needs feature/cart-multishop with cart_enabled=1)
   Future<Cart> cart() async => Cart.fromJson(await _call('GET', '/cart'));
-  Future<void> addToCart(int shopId, int itemId, {int qty = 1, List<int> optionIds = const []}) =>
-      _call('POST', '/cart/items', {'shop_id': shopId, 'item_id': itemId, 'qty': qty, if (optionIds.isNotEmpty) 'option_ids': optionIds});
+  Future<void> addToCart(int shopId, int itemId,
+          {int qty = 1, List<int> optionIds = const [], int? regionId}) =>
+      _call('POST', '/cart/items', {
+        'shop_id': shopId,
+        'item_id': itemId,
+        'qty': qty,
+        if (optionIds.isNotEmpty) 'option_ids': optionIds,
+        // المنطقة الحاكمة للطلب (docs/REGION-GOVERNANCE.md): التطبيق بيبعتها
+        // مع الطلب، والسيرفر بيرجع 403 OUT_OF_REGION لو المحل برّاها.
+        if (regionId != null) 'region_id': regionId,
+      });
   Future<void> clearCart() => _call('POST', '/cart/clear', {});
   // طلب من محل واحد على مسار main نفسه (shop_delivery.py): POST /shops/<id>/order
   // items = [{'item_id': id, 'qty': n, 'option_ids': [...]}] — بيرجع {id, status, delivery_code, items_total}
@@ -786,6 +795,7 @@ class LaqinoApi {
           String? requestKey,
           double? dropoffLat,
           double? dropoffLng,
+          int? regionId,
           String vehicleType = 'motorcycle'}) =>
       _call('POST', '/shops/$shopId/order', {
         'items': items,
@@ -794,11 +804,18 @@ class LaqinoApi {
         if (requestKey != null) 'request_key': requestKey,
         if (dropoffLat != null) 'dropoff_lat': dropoffLat,
         if (dropoffLng != null) 'dropoff_lng': dropoffLng,
+        if (regionId != null) 'region_id': regionId,
         'vehicle_type': vehicleType,
       }).then((r) => r as Map);
 
-  Future<Map> checkout(String dropoffText, String requestKey, {String? note}) =>
-      _call('POST', '/cart/checkout', {'dropoff_text': dropoffText, 'request_key': requestKey, if (note != null) 'note': note}).then((r) => r as Map);
+  Future<Map> checkout(String dropoffText, String requestKey,
+          {String? note, int? regionId}) =>
+      _call('POST', '/cart/checkout', {
+        'dropoff_text': dropoffText,
+        'request_key': requestKey,
+        if (note != null) 'note': note,
+        if (regionId != null) 'region_id': regionId,
+      }).then((r) => r as Map);
   /// Minutes a shop has to reply before its stop auto-rejects. The server
   /// setting (cart_stop_reply_minutes) is admin-only; the agreed default is
   /// 30 and the server is authoritative for the actual auto-reject.

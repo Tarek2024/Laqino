@@ -175,7 +175,8 @@ class _LiveCartPageState extends State<LiveCartPage> {
           if (rid == null || pid == null) continue;
           await live.client.cartRxReply(rid, pid);
         }
-        final r = await live.client.checkout(_addr.text.trim(), requestKey);
+        final r = await live.client.checkout(_addr.text.trim(), requestKey,
+            regionId: live.activeRegionId);
         // نجح: المحاولة خلصت، فمفتاح جديد للطلب الجاي.
         _requestKey = null;
         _requestKeyFp = null;
@@ -206,6 +207,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
         ],
         dropoffText: _addr.text.trim(),
         requestKey: requestKey,
+        regionId: live.activeRegionId,
       );
       cart.clear();
       if (!mounted) return;
