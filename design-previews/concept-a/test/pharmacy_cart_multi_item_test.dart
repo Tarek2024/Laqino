@@ -41,6 +41,23 @@ class FakePharmacyApi extends api.LaqinoApi {
       };
 
   @override
+  Future<api.Cart> cart() async => throw api.ApiError(404, 'no cart');
+
+  @override
+  Future<void> clearCart() async {}
+
+  @override
+  Future<void> addToCart(int shopId, int itemId,
+      {int qty = 1, List<int> optionIds = const [], int? regionId}) async {}
+
+  /// السلة الموحّدة مقفولة (404) => مسار الصيدلية المباشر: طلب واحد بسطر
+  /// لكل منتج. التست ده بيحمي المسار الاحتياطي.
+  @override
+  Future<Map> cartPharmacyItem(int providerId, int offerId,
+          {required int qty, int? regionId}) async =>
+      throw api.ApiError(404, 'السلة مقفولة');
+
+  @override
   Future<Map> orderFromPharmacy(int providerId,
       {required List<Map<String, dynamic>> items,
       required String dropoffText,
