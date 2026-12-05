@@ -1,4 +1,4 @@
-package com.tarekmarket.laqino
+package com.tarekmarket.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

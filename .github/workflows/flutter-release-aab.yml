@@ -111,7 +111,9 @@ jobs:
         working-directory: design-previews/concept-a
         run: |
           flutter --version
-          flutter build appbundle --flavor app --release
+          flutter build appbundle --flavor app --release \
+            --dart-define=API_BASE=https://laqino.tech \
+            --dart-define=TEST_BUILD=false
 
       - name: Verify AAB identity (package, versionCode, versionName)
         working-directory: design-previews/concept-a
@@ -159,7 +161,9 @@ jobs:
       - name: Build release APK for the app flavor (same signing, same Firebase)
         working-directory: design-previews/concept-a
         run: |
-          flutter build apk --flavor app --release
+          flutter build apk --flavor app --release \
+            --dart-define=API_BASE=https://laqino.tech \
+            --dart-define=TEST_BUILD=false
 
       - name: Verify APK identity (package + versionCode)
         working-directory: design-previews/concept-a
@@ -178,6 +182,15 @@ jobs:
           printf '%s\n' "$BADGING" | grep -F "versionCode='200'" || {
             echo "::error::APK versionCode is not 200"; exit 1; }
           echo "PASS: APK identity is com.tarekmarket.app / versionCode 200"
+          # إثبات إن عنوان السيرفر الإنتاجي دخل البناء فعلًا (مش القيمة الافتراضية 10.0.2.2)
+          if unzip -p "$APK" lib/arm64-v8a/libapp.so | strings | grep -q "https://laqino.tech"; then
+            echo "PASS: production API base https://laqino.tech is compiled into the APK"
+          else
+            echo "::error::production API base is not compiled into the APK"; exit 1
+          fi
+          if unzip -p "$APK" lib/arm64-v8a/libapp.so | strings | grep -q "10.0.2.2:8000"; then
+            echo "::error::APK still carries the emulator API base 10.0.2.2:8000"; exit 1
+          fi
 
       - name: Upload the release AAB and APK
         uses: actions/upload-artifact@v4
