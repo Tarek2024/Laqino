@@ -216,7 +216,7 @@ from core.helpers import geo_pair, haversine_km  # صيدليات قريبة م�
 # ---- صورة الصيدلية (لوجو/غلاف): نفس عقد ونفس أسماء حقول هوية المحل في shops.py — أعمدة جديدة اختيارية على providers، لا تعديل على عمود قائم.
 # الصور تُرفع عبر POST /api/files ثم تُربط هنا، وتُخدم عامة من GET /api/medical/pharmacies/<id>/images/<fid> مع fallback في الواجهة.
 _LINKED = ("SELECT file_id FROM listing_images UNION SELECT file_id FROM product_images UNION SELECT file_id FROM exchange_images "
-           "UNION SELECT file_id FROM service_request_images UNION SELECT file_id FROM rx_images UNION SELECT file_id FROM courier_documents "
+           "UNION SELECT file_id FROM rx_images UNION SELECT file_id FROM courier_documents "
            "UNION SELECT file_id FROM market_files UNION SELECT file_id FROM chat_messages WHERE file_id IS NOT NULL UNION SELECT file_id FROM prescriptions WHERE file_id IS NOT NULL "
            "UNION SELECT avatar_file_id FROM couriers WHERE avatar_file_id IS NOT NULL UNION SELECT photo_file_id FROM doctors WHERE photo_file_id IS NOT NULL "
            "UNION SELECT photo_file_id FROM labs WHERE photo_file_id IS NOT NULL UNION SELECT logo_file_id FROM shops WHERE logo_file_id IS NOT NULL "

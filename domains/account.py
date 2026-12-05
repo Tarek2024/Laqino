@@ -38,7 +38,7 @@ def delete_account(c, uid, upload_dir):
     fids = [f["id"] for f in files]
     for fid in fids:
         for t, col in (("courier_documents", "file_id"), ("rx_images", "file_id"), ("listing_images", "file_id"), ("exchange_images", "file_id"),
-                       ("product_images", "file_id"), ("shop_item_images", "file_id"), ("service_request_images", "file_id"), ("market_files", "file_id")):
+                       ("product_images", "file_id"), ("shop_item_images", "file_id"), ("market_files", "file_id")):
             _x(c, "DELETE FROM %s WHERE %s=?" % (t, col), fid)
         _x(c, "UPDATE prescriptions SET file_id=NULL WHERE file_id=?", fid)
         _x(c, "UPDATE chat_messages SET file_id=NULL WHERE file_id=?", fid)
@@ -55,7 +55,6 @@ def delete_account(c, uid, upload_dir):
     _x(c, "UPDATE ratings SET comment=NULL WHERE customer_id=? OR courier_id=?", uid, uid)
     _x(c, "UPDATE medicine_inquiries SET note=NULL,status='cancelled' WHERE customer_id=?", uid)
     _x(c, "UPDATE prescriptions SET note=NULL,status='closed' WHERE customer_id=?", uid)
-    _x(c, "UPDATE service_requests SET description=?,address=NULL,admin_note=NULL,dispute_reason=NULL WHERE user_id=?", TXT, uid)
     _x(c, "UPDATE chat_messages SET body=? WHERE sender_id=?", TXT, uid)
     _x(c, "UPDATE chat_reports SET reason=? WHERE reporter_id=?", TXT, uid)
     _x(c, "UPDATE listings SET status='deleted',title=?,description=NULL,data=NULL WHERE user_id=?", TXT, uid)

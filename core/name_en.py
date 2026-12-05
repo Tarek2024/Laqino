@@ -13,7 +13,7 @@ import sqlite3
 # يظهر في واجهة المحلات، وكذلك أقسام المحل وأصنافه.
 TABLES = (
     "regions", "categories", "vehicle_types", "providers", "specialties",
-    "doctors", "service_types", "service_providers", "labs",
+    "doctors", "labs",
     "shop_types", "shops", "shop_categories", "shop_items",
 )
 

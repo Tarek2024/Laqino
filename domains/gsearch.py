@@ -39,7 +39,7 @@ def _subtree(c, rid):
 
 def search(c, qtext, rid, limit):
     toks = norm(qtext).split()
-    out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "medicines": [], "pharmacies": [], "listings": [], "specialties": [], "service_types": [], "products": []}
+    out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "medicines": [], "pharmacies": [], "listings": [], "specialties": [], "products": []}
     if not rid: return out  # بلا منطقة معروفة: مفيش نتائج من كل الدولة — الواجهة تطلب اختيار المنطقة (needs_region=True)
     ph = lambda ids: ",".join("?" * len(ids))
     if rid:
@@ -68,8 +68,6 @@ def search(c, qtext, rid, limit):
     except ImportError: pass
     out["specialties"] = [dict(r) for r in c.execute("SELECT s.id,s.name_ar,(SELECT COUNT(*) FROM doctors d JOIN regions g ON g.id=d.region_id WHERE d.specialty_id=s.id AND d.is_published=1 AND g.is_active=1) doctors FROM specialties s WHERE s.is_active=1")
                           if _match(toks, r["name_ar"])][:limit]
-    out["service_types"] = [dict(r) for r in c.execute("SELECT t.id,t.name_ar,(SELECT COUNT(*) FROM service_providers p JOIN regions g ON g.id=p.region_id WHERE p.type_id=t.id AND p.is_published=1 AND g.is_active=1) providers FROM service_types t WHERE t.is_active=1")
-                            if _match(toks, r["name_ar"])][:limit]
     return out
 
 

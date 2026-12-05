@@ -24,10 +24,7 @@ def doc(n):
     i = call("POST", "/admin/doctors", {"name_ar": "د. تجربة %d" % n, "specialty_id": sp, "region_id": 3, "address": "شارع البحر", "phone": "0473%06d" % n, "whatsapp": "01055%06d" % n}, at)[1]["id"]; call("POST", f"/admin/doctors/{i}/publish", {"published": True}, at); return i
 def lab(n):
     i = call("POST", "/admin/labs", {"name_ar": "معمل تجربة %d" % n, "region_id": 3, "address": "شارع المحطة", "phone": "0473%06d" % n}, at)[1]["id"]; call("POST", f"/admin/labs/{i}/publish", {"published": True}, at); return i
-t1 = call("POST", "/admin/service-types", {"name_ar": "سباكة"}, at)[1]["id"]
-def svc(n):
-    i = call("POST", "/admin/services", {"name_ar": "فني تجربة %d" % n, "type_id": t1, "region_id": 3, "address": "شارع البحر", "phone": "0100%07d" % n}, at)[1]["id"]; call("POST", f"/admin/services/{i}/publish", {"published": True}, at); return i
-d1, d2, l1, l2, s1 = doc(1), doc(2), lab(1), lab(2), svc(1)
+d1, d2, l1, l2 = doc(1), doc(2), lab(1), lab(2)
 body = lambda r: json.dumps(r, ensure_ascii=False)
 ok("public doctor list/detail carry no phone or whatsapp", all(k not in x for x in call("GET", "/doctors")[1] for k in ("phone", "whatsapp")) and all(k not in call("GET", f"/doctors/{d1}")[1] for k in ("phone", "whatsapp")))
 ok("public lab list/detail carry no phone or whatsapp", all(k not in x for x in call("GET", "/labs")[1] for k in ("phone", "whatsapp")) and all(k not in call("GET", f"/labs/{l1}")[1] for k in ("phone", "whatsapp")))
@@ -37,8 +34,8 @@ ok("logged-in user gets the numbers", call("GET", f"/doctors/{d1}/contact", None
 nd = call("POST", "/admin/doctors", {"name_ar": "د. غير منشور", "specialty_id": sp, "region_id": 3, "address": "x", "phone": "0473999999"}, at)[1]["id"]
 ok("unpublished doctor/lab: contact is 404", call("GET", f"/doctors/{nd}/contact", None, cu)[0] == 404 and call("GET", "/labs/9999/contact", None, cu)[0] == 404)
 ok("admin lists still show numbers (admin needs them to edit)", next(x for x in call("GET", "/admin/doctors", None, at)[1] if x["id"] == d1)["phone"] == "0473000001" and next(x for x in call("GET", "/admin/labs", None, at)[1] if x["id"] == l1)["phone"] == "0473000001")
-server.CONTACT_LIMIT = 3
-ok("cap is shared across sections: 3 reveals mixed (doctor+lab+service), the 4th is 429", call("GET", f"/doctors/{d1}/contact", None, cu2)[0] == 200 and call("GET", f"/labs/{l1}/contact", None, cu2)[0] == 200 and call("GET", f"/services/{s1}/contact", None, cu2)[0] == 200 and call("GET", f"/doctors/{d2}/contact", None, cu2)[0] == 429 and call("GET", f"/labs/{l2}/contact", None, cu2)[0] == 429)
+server.CONTACT_LIMIT = 2
+ok("cap is shared across sections: 2 reveals (doctor+lab), the 3rd is 429", call("GET", f"/doctors/{d1}/contact", None, cu2)[0] == 200 and call("GET", f"/labs/{l1}/contact", None, cu2)[0] == 200 and call("GET", f"/doctors/{d2}/contact", None, cu2)[0] == 429 and call("GET", f"/labs/{l2}/contact", None, cu2)[0] == 429)
 ok("an already revealed number still works after the cap", call("GET", f"/doctors/{d1}/contact", None, cu2)[0] == 200 and call("GET", f"/labs/{l1}/contact", None, cu2)[0] == 200)
 ok("429 carries an Arabic message", "الحد" in call("GET", f"/doctors/{d2}/contact", None, cu2)[1]["error"])
 server.CONTACT_LIMIT = 30

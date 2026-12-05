@@ -39,7 +39,7 @@ s, r = S("الامل"); ok("pharmacy by name; unapproved pharmacy hidden", [p["n
 s, r = S("شقه"); ok("listing hit via ة≈ه normalisation, pending listing hidden", [x["title"] for x in r["listings"]] == ["شقة للإيجار"])
 s, r = S("شقق"); ok("listing found by its category name", len(r["listings"]) == 1 and r["listings"][0]["category"] == "شقق")
 s, r = S("اطفال"); ok("specialty hit with published-doctor count", r["specialties"] and r["specialties"][0]["doctors"] == 1)
-s, r = S("سباكه"); ok("service type hit (ة≈ه), zero providers reported honestly", r["service_types"] and r["service_types"][0]["providers"] == 0)
+s, r = S("سباكه"); ok("service types are gone from global search", "service_types" not in r)
 s, r = call("GET", "/search?q=" + urllib.request.quote("اوجمنتين") + "&region_id=99999"); ok("region with no coverage: no pharmacy stock leaks", s == 200 and not r["medicines"] and not r["pharmacies"])
 s, r = call("GET", "/search?q=" + urllib.request.quote("اوجمنتين")); ok("no region: medicines not searched, needs_region flag", s == 200 and r["needs_region"] and not r["medicines"])
 for q in ("ا", "%", "  "): ok(f"short/blank query {q!r} -> 400", call("GET", "/search?q=" + urllib.request.quote(q))[0] == 400)

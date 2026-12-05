@@ -64,7 +64,7 @@ px, PX = pharmacy("صيدلية معلقة", V1, st="pending")
 pharm = lambda q: [x["id"] for x in (call("GET", "/medical/pharmacies" + q)[1] if "with_meta" not in q else call("GET", "/medical/pharmacies" + q)[1]["items"])]
 
 # ===== البند 1: GET /api/medical/pharmacies مفلترة بالمنطقة
-ok("بلا منطقة: كل الصيدليات المعتمدة (قايمة كما هي، بلا تغيير في الشكل) (%s)" % sorted(pharm("")), set(pharm("")) == {PA, PB, PC, PD} and isinstance(call("GET", "/medical/pharmacies")[1], list))
+ok("بلا منطقة: قايمة فاضية (المنطقة مطلوبة، مش كل الدولة) + الشكل لسه list (%s)" % pharm(""), pharm("") == [] and isinstance(call("GET", "/medical/pharmacies")[1], list))
 ok("region_id=القرية 1 -> صيدلياتها + صيدلية المركز (سلف) فقط", pharm("?region_id=%d" % V1) == [PA, PC])
 ok("region_id=المركز -> المركز وفرعيه", pharm("?region_id=%d" % M) == [PA, PB, PC])
 ok("region_id=المحافظة التانية -> فرعها بس", pharm("?region_id=%d" % V3) == [PD])
@@ -75,7 +75,7 @@ s, m1 = call("GET", "/medical/pharmacies?with_meta=1&region_id=%d" % V1)
 ok("with_meta: scope=region واسم المنطقة وneeds_region=false (%s)" % ({k: m1.get(k) for k in ("scope", "region_name", "needs_region")},),
    s == 200 and m1["scope"] == "region" and m1["needs_region"] is False and m1["region_name"] == "قرية أولى" and [x["id"] for x in m1["items"]] == [PA, PC])
 s, m2 = call("GET", "/medical/pharmacies?with_meta=1")
-ok("with_meta بلا منطقة: scope=all وneeds_region=true", s == 200 and m2["scope"] == "all" and m2["needs_region"] is True and len(m2["items"]) == 4)
+ok("with_meta بلا منطقة: scope=none وneeds_region=true وقايمة فاضية (%s)" % {k: m2.get(k) for k in ("scope", "needs_region")}, s == 200 and m2["scope"] == "none" and m2["needs_region"] is True and m2["items"] == [])
 ok("GPS: إحداثيات القرية 1 -> نفس نتيجة region_id", pharm("?lat=31.10&lng=30.90") == [PA, PC])
 s, gl = call("GET", "/medical/pharmacies?lat=31.10&lng=30.90&with_meta=1")
 ok("GPS: with_meta يقول region_id=%d" % V1, s == 200 and gl["region_id"] == V1)
@@ -250,10 +250,10 @@ ok("السوق: region_id=القرية 1 -> إعلانها بس (%s)" % [x["id"]
 s, r = lst("?region_id=%d" % M)
 ok("السوق: region_id=المركز -> إعلانات المركز وفرعيه", s == 200 and sorted(x["id"] for x in r) == [L1, L2])
 s, r = lst("")
-ok("السوق: بلا منطقة -> كل الإعلانات (بلا فلتر) + X-Laqino-Scope=all", s == 200 and {x["id"] for x in r} == {L1, L2})
+ok("السوق: بلا منطقة -> قايمة فاضية + X-Laqino-Scope=none (المنطقة مطلوبة) (%s)" % r, s == 200 and r == [])
 s, r = lst("?with_meta=1")
-ok("السوق: with_meta بلا منطقة -> scope=all وneeds_region=true (%s)" % {k: r.get(k) for k in ("scope", "needs_region", "total")},
-   s == 200 and r["scope"] == "all" and r["needs_region"] is True and r["total"] == 2)
+ok("السوق: with_meta بلا منطقة -> scope=none وneeds_region=true (%s)" % {k: r.get(k) for k in ("scope", "needs_region", "total")},
+   s == 200 and r["scope"] == "none" and r["needs_region"] is True and r["total"] == 0 and r["items"] == [])
 s, r = lst("?with_meta=1&region_id=%d" % V1)
 ok("السوق: with_meta مع منطقة -> scope=region واسمها", s == 200 and r["scope"] == "region" and r["region_id"] == V1 and r["region_name"] == "قرية أولى" and [x["id"] for x in r["items"]] == [L1])
 s, r = lst("", c1)
