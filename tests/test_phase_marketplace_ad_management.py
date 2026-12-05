@@ -47,7 +47,7 @@ ok("admin pending listing payload includes image collection",isinstance(admin_it
 ok("admin pending listing payload includes category and region labels",bool(admin_item.get("category_name")) and bool(admin_item.get("region_name")))
 lid=created["id"]
 ok("anonymous column is additive and defaults to zero for old rows", "anonymous" in [r[1] for r in sqlite3.connect(DB).execute("pragma table_info(listings)")])
-ok("pending ad is not publicly listed", all(x["id"]!=lid for x in call("GET","/listings")[1]))
+ok("pending ad is not publicly listed", all(x["id"]!=lid for x in call("GET","/listings?region_id=%d"%rid)[1]))
 ok("owner can read own anonymous flag",call("GET",f"/my/listings/{lid}",None,seller)[1]["anonymous"]==1)
 _seller_id=sql("select id from users where phone=?",("01044440001",))[0][0]
 _old_has,_old_send=server.fcm.has_tokens,server.fcm.send
@@ -63,7 +63,7 @@ _market_push=_market_event.wait(3) and ("market","/market.html") in _market_hits
 server.fcm.has_tokens,server.fcm.send=_old_has,_old_send
 ok("admin can approve listing",_review_result[0]==200)
 ok("listing owner receives native marketplace review push",_market_push)
-pub=call("GET","/listings",None,buyer)[1]
+pub=call("GET","/listings?region_id=%d"%rid,None,buyer)[1]
 item=next(x for x in pub if x["id"]==lid)
 ok("public list hides account name for anonymous ad",item["seller"]=="مستخدم مجهول")
 detail=call("GET",f"/listings/{lid}",None,buyer)[1]
@@ -76,9 +76,9 @@ edited=call("POST",f"/listings/{lid}/edit",{"title":"كرسي خشب للبيع"
 ok("editing returns pending for admin review",edited[0]==200 and edited[1]["status"]=="pending")
 row=sql("select title,description,status,anonymous,condition from listings where id=?",(lid,))[0]
 ok("edit updates requested fields, queues review, and can clear condition",row==("كرسي خشب للبيع","وصف بعد التعديل","pending",0,None))
-ok("edited ad is hidden from public while awaiting approval",all(x["id"]!=lid for x in call("GET","/listings",None,buyer)[1]))
+ok("edited ad is hidden from public while awaiting approval",all(x["id"]!=lid for x in call("GET","/listings?region_id=%d"%rid,None,buyer)[1]))
 ok("admin can approve edited ad",call("POST",f"/admin/listings/{lid}/review",{"status":"approved"},admin)[0]==200)
-pub2=call("GET","/listings",None,buyer)[1]
+pub2=call("GET","/listings?region_id=%d"%rid,None,buyer)[1]
 item2=next(x for x in pub2 if x["id"]==lid)
 ok("approved edit shows seller name when anonymous is disabled",item2["seller"]=="بائع 01")
 # Admin featured flow: the API flag must affect public ordering regardless of selected sort.
@@ -88,7 +88,7 @@ second_id=second["id"]
 ok("admin can approve second listing",call("POST",f"/admin/listings/{second_id}/review",{"status":"approved"},admin)[0]==200)
 feature_status, feature_result=call("POST",f"/admin/listings/{second_id}/feature",{"days":7},admin)
 ok("admin can feature a published open listing",feature_status==200 and feature_result.get("featured") is True)
-ordered=call("GET","/listings?sort=oldest",None,buyer)[1]
+ordered=call("GET","/listings?region_id=%d&sort=oldest"%rid,None,buyer)[1]
 ok("featured listing is first even when another sort is selected",bool(ordered) and ordered[0]["id"]==second_id and bool(ordered[0]["featured"]))
 unfeature_status, unfeature_result=call("POST",f"/admin/listings/{second_id}/feature",{"days":0},admin)
 ok("admin can remove featured status",unfeature_status==200 and unfeature_result.get("featured") is False)

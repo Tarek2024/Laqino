@@ -15,7 +15,7 @@ def add(title, desc="", status="approved"):
 a = add("ثلاجة سامسونج نظيفة", "حالة ممتازة"); b = add("غسالة اتوماتيك", "ماركة LG ثلاجة صغيرة مجانا"); cc = add("موبايل ايفون", "100% جديد_تماما")
 s = ThreadingHTTPServer(("127.0.0.1", 8792), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
 def search(q):
-    r = urllib.request.urlopen("http://127.0.0.1:8792/api/listings?" + urllib.parse.urlencode({"q": q}))
+    r = urllib.request.urlopen("http://127.0.0.1:8792/api/listings?" + urllib.parse.urlencode({"q": q, "region_id": reg}))
     d = json.loads(r.read()); d = d.get("items", d) if isinstance(d, dict) else d
     return sorted(x["id"] for x in d)
 ok("partial Arabic word matches title and description", search("ثلاج") == sorted([a, b]))

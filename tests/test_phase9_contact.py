@@ -33,7 +33,7 @@ def listing(title, approve=True):
     if approve: call("POST", f"/admin/listings/{lid}/review", {"status": "approved"}, at)
     return lid
 L1 = listing("ثلاجة"); Lp = listing("معلق", approve=False); Ld = listing("محذوف"); call("POST", f"/listings/{Ld}/delete", {}, tk[SELLER])
-pub = call("GET", "/listings")[1]
+pub = call("GET", "/listings?region_id=3")[1]
 ok("public listings never leak seller phone", pub and all("phone" not in x and SELLER not in json.dumps(x) for x in pub))
 ok("contact requires login", call("GET", f"/listings/{L1}/contact")[0] == 401)
 ok("contact on missing / pending / deleted listing -> 404", all(call("GET", f"/listings/{i}/contact", None, tk[BUYER])[0] == 404 for i in (99999, Lp, Ld)))
