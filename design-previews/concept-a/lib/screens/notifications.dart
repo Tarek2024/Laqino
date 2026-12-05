@@ -256,7 +256,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         nav.push(MaterialPageRoute(
             builder: (_) => toPharmacy
                 ? const PharmacyDashboardScreen()
-                : const MyProductOrdersPage()));
+                : MyProductOrdersPage(focusOrderId: id)));
         return;
       case 'product':
         if (toPharmacy) {

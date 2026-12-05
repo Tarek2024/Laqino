@@ -93,7 +93,9 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
     return PageScaffold(
       child: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: EdgeInsets.zero, children: [
+        // cacheExtent واسع: الكارت المستهدف ممكن يكون تحت في القايمة، ولازم
+        // يتبني عشان ensureVisible يوصله.
+        child: ListView(padding: EdgeInsets.zero, cacheExtent: 4000, children: [
           PageHeader(title: 'طلباتي', subtitle: 'طلبات الدليفري بتاعتك'),
           if (active.isNotEmpty)
             Padding(

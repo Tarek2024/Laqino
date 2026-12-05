@@ -253,13 +253,18 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
 
 /// «طلباتي من الصيدليات» (main: GET /api/my/product-orders + إلغاء قبل القبول).
 class MyProductOrdersPage extends StatefulWidget {
-  const MyProductOrdersPage({super.key});
+  const MyProductOrdersPage({super.key, this.focusOrderId});
+  /// الطلب اللي الشاشة اتفتحت عليه من إشعار: بننزل عليه ونبرزه.
+  final int? focusOrderId;
   @override
   State<MyProductOrdersPage> createState() => _MyProductOrdersPageState();
 }
 
 class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
   List _items = [];
+  final GlobalKey _focusKey = GlobalKey();
+  bool _focusLit = false;
+  bool _focusChased = false;
   bool _loading = true;
   String? _error;
 
@@ -274,6 +279,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
       final r = await live.client.myProductOrders();
       if (!mounted) return;
       setState(() { _items = r; _loading = false; _error = null; });
+      _ensureFocus();
     } catch (e) {
       if (!mounted) return;
       setState(() { _loading = false; _error = _errText(e); });
@@ -290,6 +296,63 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
     'completed': 'اتسلّم',
   };
 
+  /// لو الطلب المستهدف مش في أول رد: نعيد القراءة 4 مرات بفاصل ثانية.
+  Future<void> _ensureFocus() async {
+    final id = widget.focusOrderId;
+    if (id == null || id <= 0 || _focusChased) return;
+    _focusChased = true;
+    for (var i = 0; i < 4; i++) {
+      final known = _items.whereType<Map>().any((o) => (o['id'] as num?)?.toInt() == id);
+      if (known) {
+        await _revealFocus(id);
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+      try {
+        final r = await live.client.myProductOrders();
+        if (!mounted) return;
+        setState(() => _items = r);
+      } catch (_) {
+        return;
+      }
+    }
+  }
+
+  /// نزول على كارت الطلب وإبرازه مؤقتًا (نفس نمط «طلباتي» والكورييه).
+  Future<void> _revealFocus(int id) async {
+    if (!mounted) return;
+    setState(() => _focusLit = true);
+    BuildContext? ctx = _focusKey.currentContext;
+    for (var i = 0; i < 6 && ctx == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+      ctx = _focusKey.currentContext;
+    }
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 300), alignment: 0.2);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    if (mounted) setState(() => _focusLit = false);
+  }
+
+  Widget _focusWrapId(int id, Widget child) {
+    if (widget.focusOrderId != id) return child;
+    return KeyedSubtree(
+      key: _focusKey,
+      child: Container(
+        key: const Key('product_order_focus_card'),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+              color: _focusLit ? AppColors.orange : Colors.transparent, width: 2),
+        ),
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PageScaffold(
@@ -302,7 +365,12 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
                   ? Center(child: Text(_error!, style: caption))
                   : _items.isEmpty
                       ? Center(child: Text('مفيش طلبات من صيدليات لسه', style: caption))
-                      : ListView(padding: const EdgeInsets.all(16), children: [
+                      // cacheExtent واسع: عشان الكارت المستهدف (من إشعار) يتبني
+                      // حتى لو تحت في القايمة، فيقدر ensureVisible يوصله.
+                      : ListView(
+                          padding: const EdgeInsets.all(16),
+                          cacheExtent: 4000,
+                          children: [
                           // الصيدلية لما تقبل الطلب بيتحول لطلب توصيل (main) فبيخرج من
                           // القائمة دي ويظهر في «طلباتي» — اللينك ده يمنع الطلب يضيع
                           // من قدام العميل بعد القبول.
@@ -322,7 +390,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
                           ),
                           const SizedBox(height: 8),
                           for (final o in _items.whereType<Map>()) ...[
-                            AppCard(
+                            _focusWrapId((o['id'] as num?)?.toInt() ?? 0, AppCard(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Row(children: [
                                   Expanded(child: Text(trArgs('طلب #{0}', [o['id']]), style: bodyBold)),
@@ -346,7 +414,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
                                     ),
                                   ),
                               ]),
-                            ),
+                            )),
                             const SizedBox(height: 8),
                           ],
                         ]),

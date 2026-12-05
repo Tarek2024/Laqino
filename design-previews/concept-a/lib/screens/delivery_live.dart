@@ -68,7 +68,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     super.initState();
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))..repeat();
     WidgetsBinding.instance.addObserver(this);
-    _refresh();
+    _firstLoad();
     _startTimer();
     // إشعار من السيرفر = تحديث فوري بدل ما نستنى الـ5 ثواني.
     ordersTick.addListener(_refresh);
@@ -98,6 +98,17 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     _pulse.dispose();
     _rateComment.dispose();
     super.dispose();
+  }
+
+  /// أول قراءة بعد الفتح من إشعار: بنحاول كل ثانية (بدل 5) لحد ما الطلب
+  /// يظهر، لأن سباق الإنشاء بيخلّي أول رد من غير الطلب.
+  Future<void> _firstLoad() async {
+    for (var i = 0; i < 4; i++) {
+      await _refresh();
+      if (!mounted || _o != null) return;
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+    }
   }
 
   Future<void> _refresh() async {
