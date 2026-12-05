@@ -558,12 +558,14 @@ mixin _ApplyFormState<T extends StatefulWidget> on State<T> {
       {IconData? icon,
       TextInputType? keyboard,
       int maxLength = 200,
-      String? hint}) {
+      String? hint,
+      TextDirection? dir}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextField(
         controller: c,
         keyboardType: keyboard,
+        textDirection: dir,
         maxLength: maxLength,
         style: t(15, weight: FontWeight.w700),
         decoration: InputDecoration(
@@ -830,13 +832,17 @@ class ProviderApplyPage extends StatefulWidget {
 class _ProviderApplyPageState extends State<ProviderApplyPage>
     with _ApplyFormState {
   final _name = TextEditingController();
+  final _nameEn = TextEditingController();
   final _address = TextEditingController();
+  final _addressEn = TextEditingController();
   Region? _region;
 
   @override
   void dispose() {
     _name.dispose();
+    _nameEn.dispose();
     _address.dispose();
+    _addressEn.dispose();
     super.dispose();
   }
 
@@ -853,7 +859,9 @@ class _ProviderApplyPageState extends State<ProviderApplyPage>
       await live.client.providerApply(
           nameAr: _name.text.trim(),
           regionId: _region!.id,
-          address: _address.text.trim());
+          address: _address.text.trim(),
+          nameEn: _nameEn.text.trim(),
+          addressEn: _addressEn.text.trim());
       if (!mounted) return;
       okAndPop('تم إرسال طلبك للإدارة.');
     } catch (e) {
@@ -869,12 +877,20 @@ class _ProviderApplyPageState extends State<ProviderApplyPage>
         [
           field('اسم الصيدلية', _name,
               icon: Icons.local_pharmacy_outlined, maxLength: 80),
+          field('الاسم بالإنجليزي (اختياري)', _nameEn,
+              icon: Icons.translate,
+              maxLength: 80,
+              dir: TextDirection.ltr),
           RegionPickerField(
               value: _region,
               onPicked: (r) => setState(() => _region = r)),
           const SizedBox(height: 14),
           field('العنوان (اختياري)', _address,
               icon: Icons.location_on_outlined),
+          field('العنوان بالإنجليزي (اختياري)', _addressEn,
+              icon: Icons.translate,
+              maxLength: 200,
+              dir: TextDirection.ltr),
         ],
         'قدّم طلب انضمام',
         _submit);

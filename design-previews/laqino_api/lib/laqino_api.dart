@@ -404,11 +404,20 @@ class LaqinoApi {
   Future<void> listingContactMode(int id, String mode) => _call('POST', '/listings/$id/contact-mode', {'mode': mode});
   Future<Map> listingContact(int id) => _call('GET', '/listings/$id/contact').then((r) => r as Map);
 
-  Future<Map> providerApply({required String nameAr, required int regionId, String? address}) =>
+  /// تقديم صيدلية: name_en اختياري (السيرفر بيقبله)، وaddress_en اختياري
+  /// (أقصى 200) وبيتبعت بس لو فيه قيمة.
+  Future<Map> providerApply(
+          {required String nameAr,
+          required int regionId,
+          String? address,
+          String? nameEn,
+          String? addressEn}) =>
       _call('POST', '/providers/apply', {
         'name_ar': nameAr,
         'region_id': regionId,
         if (address != null && address.isNotEmpty) 'address': address,
+        if (nameEn != null && nameEn.isNotEmpty) 'name_en': nameEn,
+        if (addressEn != null && addressEn.isNotEmpty) 'address_en': addressEn,
       }).then((r) => r as Map);
 
   /// Shop application: type + name + address + active region; phone/geo optional.
