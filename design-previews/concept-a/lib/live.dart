@@ -719,14 +719,12 @@ class Live extends ChangeNotifier {
     // السيرفر بيرجع needs_region=true (items فاضية) لما المنطقة اللي بعتناها
     // مش بتغطي حاجة: محاولة واحدة بـforce، وبعدها حالة «محتاجين منطقتك».
     if (client.lastShopsNeedsRegion) {
-      await ensureGpsRegion(force: true);
-      rid = listRegionId;
-      if (rid == null) {
-        restaurants = [];
-        shopsNeedRegion = true;
-        notifyListeners();
-        return;
-      }
+      // مفيش ريتري بـGPS هنا: ensureGpsRegion مش بتغيّر listRegionId (بتبني اقتراح للعرض بس)،
+      // فإعادة القراية كانت كود ميت. بنعرض حالة «محتاجين منطقتك» على طول.
+      restaurants = [];
+      shopsNeedRegion = true;
+      notifyListeners();
+      return;
     }
     // slug هو المفتاح الثابت للنوع (الإدارة ممكن تغيّر الاسم).
     final slugById = <int, String>{};

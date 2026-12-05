@@ -37,15 +37,16 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
     // أول فتح للتاب: بنحاول نحل المنطقة فورًا (force) — نفس سبب تاب المعامل:
     // المنطقة لو مش متحلّة السيرفر بيرجع /api/shops فاضي.
     if (live.active && restaurants.isEmpty && !live.shopsLoading) {
-      _load(forceRegion: true);
+      // من غير force: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر — القايمة بتترسم فورًا
+      _load();
     }
   }
 
-  /// [forceRegion] على أول فتح بس، و[retry] محاولة تانية واحدة لو الشبكة
-  /// قطعت — بعدها بنعرض رسالة واضحة بدل تاب فاضي.
-  Future<void> _load({bool forceRegion = false, bool retry = true}) async {
+  /// [retry] محاولة تانية واحدة لو الشبكة قطعت — بعدها بنعرض رسالة واضحة بدل تاب فاضي.
+  /// مفيش forceRegion: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر، فالتاب بيرسم فورًا.
+  Future<void> _load({bool retry = true}) async {
     try {
-      await live.loadShops(forceRegion: forceRegion);
+      await live.loadShops();
     } catch (_) {
       if (!retry) return;
       try {
@@ -351,7 +352,8 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                                         changeMode: true,
                                         onSaved: () {
                                           Navigator.of(context).maybePop();
-                                          _load(forceRegion: true);
+                                          // من غير force: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر — القايمة بتترسم فورًا
+      _load();
                                         },
                                         onUnauthorized: () =>
                                             Navigator.of(context).maybePop(),
