@@ -192,10 +192,17 @@ void main() {
         findsOneWidget,
         reason: 'رسالة السيرفر بتوصل للمستخدم');
 
-    // المحاولة الجاية بمفتاح جديد: المفتاح المرفوض بيتشال
+    // العقد الجديد: الـ409 مابيمسحش المفتاح لوحده. الدايالوج فاتح، والمفتاح
+    // مابيتجدد غير بضغطة «ابعت طلب جديد بدل ده» الصريحة.
+    final blocked = fake.requestKeys.single;
+    expect(find.text('ابعت طلب جديد بدل ده'), findsOneWidget);
+    await t.tap(find.text('ابعت طلب جديد بدل ده'));
+    await _settle(t);
     await _tapSend(t);
     expect(fake.orders.length, 1,
-        reason: 'بعد 409 المفتاح بيتجدد فإعادة المحاولة بتنجح');
+        reason: 'بعد الضغطة الصريحة المفتاح بيتجدد فإعادة المحاولة بتنجح');
+    expect(fake.requestKeys.last, isNot(blocked),
+        reason: 'المفتاح الجديد مختلف عن المرفوض');
     expect(cart.pharmacyLines, isEmpty);
 
     await t.pumpWidget(const SizedBox());
