@@ -37,8 +37,9 @@ BAD=()
 for f in "${FILES[@]}"; do
   f="${f%.dart}"; f="${f%_test}"; t="test/${f}_test.dart"
   if ! start; then echo "NOSERVER $f"; BAD+=("$f"); continue; fi
+  if ! python3 tool/seed_connected_extra.py "$API" "$DB" >/tmp/laqino-extra-seed.log 2>&1; then echo "NOSEED $f | $(tail -1 /tmp/laqino-extra-seed.log)"; BAD+=("$f"); continue; fi
   out=$(API_URL="$API" ADMIN_PHONE="$ADMIN_PHONE" ADMIN_PASS="$ADMIN_PASS" timeout 600 "$FLUTTER" test "$t" 2>&1 | tr '\r' '\n')
   last=$(printf '%s\n' "$out" | grep -E "^[0-9:]+ \+[0-9]+" | tail -1 | sed 's/^[0-9:]* //')
-  if printf '%s\n' "$out" | grep -q "All tests passed"; then echo "PASS $f | $last"; else echo "FAIL $f | $last"; BAD+=("$f"); fi
+  if printf '%s\n' "$out" | grep -q "All tests passed"; then echo "PASS $f | $last"; else echo "FAIL $f | $last"; printf '%s\n' "$out" | grep -E "Bad state|ApiError|Expected:|Actual:|_test.dart:[0-9]+:[0-9]+\)|Error:" | head -4 | cut -c1-220 | sed 's/^/    /'; BAD+=("$f"); fi
 done
 echo "DONE fail=${#BAD[@]} ${BAD[*]}"
