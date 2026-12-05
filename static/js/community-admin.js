@@ -63,7 +63,7 @@ const canW=t=>S.role&&ACCESS[t]&&ACCESS[t].w&&ACCESS[t].w.includes(S.role);
 const guard=t=>{if(S.role=='admin')return true;if(!canR(t)){render(empty(S.role?'هذه الشاشة غير متاحة لدورك.':'تعذّر التحقق من دورك.'));return false}return true};
 async function detectRole(){
  if(S.role)return S.role;
- try{const m=await _api(P+'/me');S.role=m.is_admin?'admin':(m.role||'observer');S.owner=!!m.is_owner}
+ try{const m=await _api(P+'/me');S.role=m.is_admin?'admin':(m.role||null);S.owner=!!m.is_owner}
  catch(e){try{const m=await _api(P+'/metrics');S.role=m.role||(m.is_admin?'admin':null)}catch(_){S.role=null}}
  return S.role;
 }
@@ -364,5 +364,5 @@ function installInto(T,V,G){
 function install(){const glob=n=>{try{return (0,eval)('typeof '+n+'!=="undefined"?'+n+':null')}catch(e){return null}};
  return installInto(glob('TABS'),glob('V'),glob('NAV_GROUPS'))}
 const reset=()=>{S.role=null;S.tab=null;S.pg={};S.flt={}};
-window.LaqinoCommunityAdmin={version:'1.2.0',reset,prefix:P,tabs:CTABS,groups:CGROUPS,open,badges,install,installInto,role:()=>S.role};
+window.LaqinoCommunityAdmin={version:'1.2.0',reset,detect:detectRole,canRead:canR,prefix:P,tabs:CTABS,groups:CGROUPS,open,badges,install,installInto,role:()=>S.role};
 })();
