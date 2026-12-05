@@ -146,7 +146,7 @@ def handle(h, c, u, method, path, q):
         if method != "GET": return False
         # المقبولة صارت طلب توصيل يظهر في «طلباتي» بمراحله؛ هنا الجديدة والمعتذَر عنها والملغاة (آخر 3 أيام) فقط
         rows = [{"id": r["id"], "status": r["status"], "pharmacy": r["pharmacy"], "items": _view(r), "items_total": r["items_total"], "note": r["note"] or "", "reject_reason": r["reject_reason"] or "", "created_at": r["created_at"]}
-                for r in c.execute("SELECT o.*,p.name_ar pharmacy FROM product_orders o JOIN providers p ON p.user_id=o.provider_id WHERE o.customer_id=? AND (o.status='new' OR (o.status IN ('rejected','cancelled') AND o.updated_at>?)) ORDER BY o.id DESC LIMIT 20", (u["id"], now - 3 * 86400))]
+                for r in c.execute("SELECT o.*,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy FROM product_orders o JOIN providers p ON p.user_id=o.provider_id WHERE o.customer_id=? AND (o.status='new' OR (o.status IN ('rejected','cancelled') AND o.updated_at>?)) ORDER BY o.id DESC LIMIT 20", (u["id"], now - 3 * 86400))]
         return ok(rows)
 
     # ---- الصيدلية (معتمدة فقط)

@@ -166,7 +166,7 @@ def _row(r, me):
     return d
 
 
-SEL = ("SELECT d.id,d.title,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reserved_by,d.created_at,p.user_id pharmacy_id,p.name_ar pharmacy,p.address,g.name_ar region_name "
+SEL = ("SELECT d.id,d.title,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reserved_by,d.created_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,COALESCE(NULLIF(p.address_en,''),p.address) address,g.name_ar region_name "
        "FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id JOIN regions g ON g.id=p.region_id ")
 
 
@@ -184,7 +184,7 @@ def board(c, me, qtext, rid, limit, offset):
 
 
 def _contact(c, uid):
-    r = c.execute("SELECT u.phone,p.name_ar FROM users u JOIN providers p ON p.user_id=u.id WHERE u.id=?", (uid,)).fetchone()
+    r = c.execute("SELECT u.phone,COALESCE(NULLIF(p.name_en,''),p.name_ar) name_ar FROM users u JOIN providers p ON p.user_id=u.id WHERE u.id=?", (uid,)).fetchone()
     return {"pharmacy": r["name_ar"], "phone": r["phone"]} if r else None
 
 
@@ -209,12 +209,12 @@ def handle(h, c, u, method, path, q):
         if method == "GET" and path == "/api/admin/exchange":
             st = q.get("status", ["pending"])[0]
             if st not in ("pending", "approved", "rejected", "reserved", "sold"): return err(400, "حالة غير صالحة")
-            rows = [dict(r) for r in c.execute("SELECT d.id,d.title,d.title_en,d.details,d.details_en,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reject_reason,d.created_at,p.name_ar pharmacy,p.status pharmacy_status FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id WHERE d.status=? ORDER BY d.id LIMIT 200", (st,))]
+            rows = [dict(r) for r in c.execute("SELECT d.id,d.title,d.title_en,d.details,d.details_en,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reject_reason,d.created_at,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.status pharmacy_status FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id WHERE d.status=? ORDER BY d.id LIMIT 200", (st,))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
             h.send(200, rows); return True
         if method == "GET" and path == "/api/admin/exchange/reports":
-            h.send(200, [dict(r) for r in c.execute("SELECT x.id,x.deal_id,x.reason,x.status,x.created_at,d.title,d.status deal_status,pr.name_ar reporter,po.name_ar pharmacy FROM exchange_reports x JOIN exchange_deals d ON d.id=x.deal_id JOIN providers pr ON pr.user_id=x.reporter_id JOIN providers po ON po.user_id=d.provider_id WHERE x.status='open' ORDER BY x.id LIMIT 200")]); return True
+            h.send(200, [dict(r) for r in c.execute("SELECT x.id,x.deal_id,x.reason,x.status,x.created_at,d.title,d.status deal_status,COALESCE(NULLIF(pr.name_en,''),pr.name_ar) reporter,COALESCE(NULLIF(po.name_en,''),po.name_ar) pharmacy FROM exchange_reports x JOIN exchange_deals d ON d.id=x.deal_id JOIN providers pr ON pr.user_id=x.reporter_id JOIN providers po ON po.user_id=d.provider_id WHERE x.status='open' ORDER BY x.id LIMIT 200")]); return True
         if method == "POST":
             d = h.body()
             m = re.fullmatch(r"/api/admin/exchange/(\d+)/review", path)

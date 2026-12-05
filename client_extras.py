@@ -118,6 +118,6 @@ def handle(h, c, u, method, path, q):
         rid = int(m[1])
         if not c.execute("SELECT 1 FROM prescriptions WHERE id=? AND customer_id=?", (rid, u["id"])).fetchone(): return err(404, "غير موجود")
         _ensure(c)
-        rows = c.execute("SELECT p.name_ar pharmacy,p.address,r.expires_at FROM rx_reservations r JOIN providers p ON p.user_id=r.provider_id WHERE r.prescription_id=? AND r.status='active' AND r.expires_at>?", (rid, now)).fetchall()
+        rows = c.execute("SELECT COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,COALESCE(NULLIF(p.address_en,''),p.address) address,r.expires_at FROM rx_reservations r JOIN providers p ON p.user_id=r.provider_id WHERE r.prescription_id=? AND r.status='active' AND r.expires_at>?", (rid, now)).fetchall()
         h.send(200, {"items": [dict(x) for x in rows]}); return True
     return False

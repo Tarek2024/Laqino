@@ -187,7 +187,7 @@ def stage_of(c, rx_id, status):
 def tracking(c, rx_id):
     """لكل صيدلية خوّلتها الإدارة: استلمت (دائمًا) ← اطّلعت (seen_at) ← ردّت (status/review). بلا هواتف."""
     out = []
-    for r in c.execute("SELECT a.provider_id,p.name_ar pharmacy,s.seen_at,x.status resp_status,x.price,x.review,x.review_reason,x.updated_at FROM prescription_access a JOIN providers p ON p.user_id=a.provider_id "
+    for r in c.execute("SELECT a.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,s.seen_at,x.status resp_status,x.price,x.review,x.review_reason,x.updated_at FROM prescription_access a JOIN providers p ON p.user_id=a.provider_id "
                        "LEFT JOIN rx_seen s ON s.prescription_id=a.prescription_id AND s.provider_id=a.provider_id LEFT JOIN prescription_responses x ON x.prescription_id=a.prescription_id AND x.provider_id=a.provider_id "
                        "WHERE a.prescription_id=? ORDER BY p.name_ar", (rx_id,)):
         out.append(dict(r))
@@ -803,7 +803,7 @@ def auto_forward(c, rx_id):
 def quotes_for(c, rx_id, approved_only=True):
     """تسعيرات الروشتة المعتمدة من الإدارة فقط (ما لم يُطلب غير ذلك) مرتبة: كاملة متوفرة (الأرخص أولًا) ← جزئية ← غير متوفر/يحتاج تأكيد. بلا هواتف."""
     fresh_cut = time.time() - _setting(c, "stock_fresh_hours", STOCK_FRESH_HOURS_DEFAULT) * 3600
-    rows = c.execute("SELECT x.provider_id,p.name_ar pharmacy,p.address,g.name_ar region_name,x.status,x.price,x.note,x.updated_at,"
+    rows = c.execute("SELECT x.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,g.name_ar region_name,x.status,x.price,x.note,x.updated_at,"
                      "(SELECT d.order_id FROM medical_delivery_links d JOIN delivery_orders o ON o.id=d.order_id WHERE d.source_type='prescription' AND d.source_id=x.prescription_id AND d.provider_id=x.provider_id AND o.status!='cancelled' ORDER BY d.order_id DESC LIMIT 1) delivery_order_id "
                      "FROM prescription_responses x JOIN providers p ON p.user_id=x.provider_id JOIN regions g ON g.id=p.region_id WHERE x.prescription_id=? AND p.status='approved'" + (" AND x.review='approved'" if approved_only else ""), (rx_id,)).fetchall()
     items = {}
@@ -1304,7 +1304,7 @@ def handle(h, c, u, method, path, q):
         if path == "/api/admin/rx/responses" and method == "GET":
             rv = (q.get("review") or ["pending"])[0]
             if rv not in ("pending", "approved", "rejected"): return err(400, "حالة غير صالحة")
-            rows = c.execute("SELECT x.prescription_id,x.provider_id,p.name_ar pharmacy,x.status,x.price,x.note,x.updated_at,x.review,x.review_reason FROM prescription_responses x JOIN providers p ON p.user_id=x.provider_id "
+            rows = c.execute("SELECT x.prescription_id,x.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,x.status,x.price,x.note,x.updated_at,x.review,x.review_reason FROM prescription_responses x JOIN providers p ON p.user_id=x.provider_id "
                              "JOIN prescriptions r ON r.id=x.prescription_id WHERE x.review=? AND r.status!='closed' ORDER BY x.updated_at LIMIT 100", (rv,)).fetchall()
             out = []
             for r in rows:
