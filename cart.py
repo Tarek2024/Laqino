@@ -9,6 +9,8 @@
 #   مندوب:  GET /api/cart/courier/available | GET /api/cart/courier/mine | POST /api/cart/courier/<id>/(accept|fare|release|advance|handover)
 #           POST /api/cart/courier/<id>/stops/<stop_id>/picked | POST /api/cart/courier/<id>/product-stops/<stop_id>/picked
 #   إدارة:  GET|POST /api/admin/cart | POST /api/admin/cart/orders/<id>/reverse-commission
+#           GET /api/admin/cart-orders (كل طلبات السلة بتفاصيلها) | GET /api/admin/cart-couriers (اختيار مندوب للتعيين اليدوي)
+#           POST /api/admin/cart/orders/<id>/(cancel|assign|complete|shop-delivery) — أكشنات إدارية (أدمن فقط، مسجّلة في التدقيق)
 import math
 import re, json, time, secrets, sqlite3, threading, sys
 import shops, cart_rx, cart_products
@@ -201,6 +203,32 @@ def _order_view(c, o, for_role, uid=None):
     return out
 
 
+# ---------- الإدارة: قراءة وأكشنات طلبات السلة (قرار المالك 7 ديسمبر 2026) ----------
+# دورة الحالات المعتمدة: searching -> assigned -> collecting -> heading_customer -> arrived -> completed، وcancelled من أي حالة غير منتهية.
+# من الحالات دي: التعيين اليدوي من searching فقط، الإغلاق «تم التسليم يدوي» من collecting/heading_customer/arrived (مندوب موجود)،
+# و«توصيل من المحل» من searching بدون مندوب. مفيش أي تعديل على حساب الأجرة/العمولة/الرصيد — نفس الدوال المستخدمة في المسار العادي.
+CART_ADMIN_OPEN = ("searching", "assigned", "collecting", "heading_customer", "arrived")
+CART_ADMIN_COMPLETE_FROM = ("collecting", "heading_customer", "arrived")
+
+
+def _admin_view(c, o):
+    """تفاصيل طلب السلة للوحة الإدارة: بيانات العميل والمندوب والمحطات + الأجرة والعمولة + الأكشنات المسموحة في الحالة الحالية."""
+    v = _order_view(c, o, "admin")
+    cu = c.execute("SELECT name,phone FROM users WHERE id=?", (o["customer_id"],)).fetchone()
+    co = c.execute("SELECT name,phone FROM users WHERE id=?", (o["courier_id"],)).fetchone() if o["courier_id"] else None
+    rg = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (o["region_id"],)).fetchone()
+    for st in v["stops"]: st["name"] = st.get("shop_name") or st.get("pharmacy_name")
+    st = o["status"]
+    v.update({"customer": {"id": o["customer_id"], "name": cu["name"] if cu else None, "phone": cu["phone"] if cu else None},
+              "courier": ({"id": o["courier_id"], "name": co["name"], "phone": co["phone"]} if co else None),
+              "region_id": o["region_id"], "region_name": rg[0] if rg else None, "region_name_en": rg[1] if rg else None,
+              "dropoff_text": o["dropoff_text"], "note": o["note"], "commission": o["commission"],
+              "waiting_minutes": (max(0, int((time.time() - (o["search_started_at"] or o["created_at"])) // 60)) if st in ("searching", "assigned") else None),
+              "open": st in CART_ADMIN_OPEN,
+              "can": {"cancel": st in CART_ADMIN_OPEN, "assign": st == "searching", "complete": st in CART_ADMIN_COMPLETE_FROM,
+                      "shop_delivery": st == "searching" and not o["courier_id"]}})
+    return v
+
 def _sweep(c):
     """مهلة رد المحل: المحطة new بعد cart_stop_reply_minutes ترفض تلقائيًا (ما لم تُستلم).
     قرار المالك (6 ديسمبر 2026): المهلة تقف أول ما مندوب يقبل الطلب أو يقترح أجرة — الطلب اللي عليه مندوب ما يتلغيش بالمهلة."""
@@ -250,7 +278,7 @@ def _auto_complete(c, o):
 
 
 def handle(h, c, u, method, path, q):
-    if not (path == "/api/cart" or path.startswith("/api/cart/") or path == "/api/admin/cart" or path.startswith("/api/admin/cart/")): return False
+    if not (path == "/api/cart" or path.startswith("/api/cart/") or path == "/api/admin/cart" or path.startswith("/api/admin/cart/") or path.startswith("/api/admin/cart-")): return False  # cart-orders/cart-couriers
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
     def _rel_ok(active, target):  # هل المنطقة target داخل شجرة المنطقة الحاكمة active (هي + الأب + الأبناء)؟
@@ -282,6 +310,99 @@ def handle(h, c, u, method, path, q):
             for k, x in kv: c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, x))
             audit("settings.cart", None, dict(kv)); c.commit()
         return ok({"enabled": str(_g(c, "cart_enabled", "0")) == "1", "max_stops": max_stops(c), "stop_reply_minutes": reply_minutes(c), "shops_enabled": shops.enabled(c)})
+    # ---- الإدارة: عرض طلبات السلة وأكشناتها (قرار المالك 7 ديسمبر 2026) — قبل بوابة enabled عشان الطلبات القديمة تفضل ظاهرة
+    if path == "/api/admin/cart-orders":
+        if method != "GET": return False
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if u["role"] not in ("admin", "staff"): return err(403, "ليس لديك صلاحية")
+        st = (q.get("status", [""])[0] or "").strip()
+        if st in ("", "all"): rows = c.execute("SELECT * FROM cart_orders ORDER BY id DESC LIMIT 100").fetchall()
+        elif st == "open":
+            rows = c.execute("SELECT * FROM cart_orders WHERE status IN (%s) ORDER BY id DESC LIMIT 100" % ",".join("?" * len(CART_ADMIN_OPEN)), CART_ADMIN_OPEN).fetchall()
+        else: rows = c.execute("SELECT * FROM cart_orders WHERE status=? ORDER BY id DESC LIMIT 100", (st,)).fetchall()
+        return ok([_admin_view(c, o) for o in rows])
+    if path == "/api/admin/cart-couriers":  # قائمة المناديب المعتمدين لاختيار مندوب في التعيين اليدوي
+        if method != "GET": return False
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if u["role"] not in ("admin", "staff"): return err(403, "ليس لديك صلاحية")
+        t = "%" + (q.get("q", [""])[0] or "").strip() + "%"
+        rows = c.execute("SELECT cr.user_id id,u.name,u.phone,cr.region_id,r.name_ar region_name,cr.is_available FROM couriers cr JOIN users u ON u.id=cr.user_id LEFT JOIN regions r ON r.id=cr.region_id WHERE cr.status='approved' AND (u.name LIKE ? OR u.phone LIKE ?) ORDER BY cr.is_available DESC,u.name LIMIT 200", (t, t)).fetchall()
+        return ok([dict(r) for r in rows])
+    m = re.fullmatch(r"/api/admin/cart/orders/(\d+)/(cancel|assign|complete|shop-delivery)", path)
+    if m:
+        if method != "POST": return False
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
+        oid, act, d = int(m[1]), m[2], (h.body() or {})
+        why = re.sub(r"\s+", " ", str(d.get("reason") or "")).strip()[:500]
+        o = c.execute("SELECT * FROM cart_orders WHERE id=?", (oid,)).fetchone()
+        if not o: return err(404, "الطلب غير موجود")
+        if act == "cancel":
+            if len(why) < 3: return err(400, "اكتب سبب الإلغاء")
+            if o["status"] not in CART_ADMIN_OPEN: return err(409, "لا يمكن إلغاء الطلب في الحالة الحالية (%s)" % o["status"])
+            if not c.execute("UPDATE cart_orders SET status='cancelled',updated_at=? WHERE id=? AND status=?", (now, oid, o["status"])).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+            _ev(c, oid, u["id"], "cancelled", {"by": "admin", "reason": why[:200], "from": o["status"]})
+            audit("cart.admin_cancel", str(oid), {"reason": why, "from": o["status"]})
+            _note(c, o["customer_id"], "cart.cancelled", "اتلغى طلبك من الإدارة", why[:200], "orders", oid)
+            if o["courier_id"]: _note(c, o["courier_id"], "cart.cancelled", "اتلغت رحلة السلة من الإدارة", why[:200], "courier", oid)
+            c.commit(); _push([o["customer_id"], o["courier_id"]], "cart_update", "/", oid=oid)
+            return ok({"status": "cancelled"})
+        if act == "assign":
+            cid, ph = _int(d.get("courier_id")), re.sub(r"\D", "", str(d.get("courier_phone") or ""))
+            cr = None
+            if cid: cr = c.execute("SELECT cr.user_id,cr.region_id,cr.is_available,u.name,u.phone FROM couriers cr JOIN users u ON u.id=cr.user_id WHERE cr.user_id=? AND cr.status='approved' AND u.role='courier'", (cid,)).fetchone()
+            elif ph: cr = c.execute("SELECT cr.user_id,cr.region_id,cr.is_available,u.name,u.phone FROM couriers cr JOIN users u ON u.id=cr.user_id WHERE u.phone=? AND cr.status='approved' AND u.role='courier'", (ph,)).fetchone()
+            if not cr: return err(404, "المندوب غير موجود أو غير معتمد")
+            if o["status"] != "searching" or o["courier_id"]: return err(409, "التعيين اليدوي متاح للطلب اللي لسه بيتحث عن مندوب فقط")
+            fare = None
+            if d.get("fee") not in (None, ""):
+                try: fare = round(float(d.get("fee")), 2)
+                except (TypeError, ValueError): return err(400, "أجرة غير صالحة")
+                if not math.isfinite(fare) or not 0 < fare <= 100000: return err(400, "أجرة غير صالحة")
+            if fare is None:  # بدون أجرة: المندوب يقترحها زي المسار العادي؛ والعمولة تفضل لقطة الطلب
+                ref = _H["region_fee"](c, o["region_id"]); base_fee, fs, comm = (ref["fee"] if ref else o["fee"]), "draft", o["commission"]
+            else:  # بأجرة من الإدارة: تروح للعميل كأجرة مقترحة (يوافق أو يقاوم أو يرفض) — نفس قاعدة العمولة المستخدمة في مسار المندوب
+                base_fee, fs, comm = fare, "proposed", _H["commission_for"](c, fare, o["comm_type"], o["comm_value"])
+            if not c.execute("UPDATE cart_orders SET status='assigned',courier_id=?,fare_status=?,fee=?,commission=?,updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL", (cr["user_id"], fs, base_fee, comm, now, oid)).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+            c.execute("INSERT INTO cart_offers(cart_order_id,courier_id,status,at) VALUES(?,?,'accepted',?) ON CONFLICT(cart_order_id,courier_id) DO UPDATE SET status='accepted',at=excluded.at", (oid, cr["user_id"], now))
+            _ev(c, oid, u["id"], "admin_assigned", {"courier_id": cr["user_id"], "fee": base_fee, "fare_status": fs})
+            audit("cart.admin_assign", str(oid), {"courier_id": cr["user_id"], "fee": base_fee, "fare_status": fs, "courier_region": cr["region_id"], "order_region": o["region_id"]})
+            _note(c, o["customer_id"], "cart.accepted", "تم تعيين مندوب لطلبك", None, "orders", oid)
+            _note(c, cr["user_id"], "cart.assigned", "تم تعيينك لطلب سلة", "طلب رقم %d" % oid, "courier", oid)
+            c.commit(); _push([o["customer_id"], cr["user_id"]], "cart_update", "/", oid=oid)
+            return ok({"status": "assigned", "courier_id": cr["user_id"], "fare_status": fs, "fee": base_fee})
+        if act == "complete":  # «تم التسليم يدوي»: العميل استلم والكود ما اتسجلش — إغلاق إداري بعمولة التسليم المعتادة
+            if len(why) < 3: return err(400, "اكتب سبب الإغلاق اليدوي")
+            if o["status"] not in CART_ADMIN_COMPLETE_FROM: return err(409, "لا يمكن الإغلاق كـ«تم التسليم يدوي» في الحالة الحالية (%s)" % o["status"])
+            if not o["courier_id"]: return err(409, "الطلب مالوش مندوب — استخدم «توصيل من المحل»")
+            debt = 0.0
+            if o["commission"] > 0:
+                wf = _H.get("wallet_free")
+                if wf:
+                    bal, free = wf(c, o["courier_id"])
+                    if free + o["commission"] < o["commission"]: debt = round(o["commission"] - (free + o["commission"]), 2)  # نفس حساب الدين في handover
+            if not c.execute("UPDATE cart_orders SET status='completed',updated_at=? WHERE id=? AND status=?", (now, oid, o["status"])).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+            if o["commission"] > 0:
+                c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (o["courier_id"], "commission", -o["commission"], "cart_order", oid, now))
+                if debt > 0:
+                    _f = lambda v: ("%.2f" % v).rstrip("0").rstrip(".")
+                    _ev(c, oid, u["id"], "commission_debt", {"commission": o["commission"], "shortfall": debt})
+                    audit("cart.commission_debt", str(oid), {"commission": o["commission"], "shortfall": debt})
+                    _note(c, o["courier_id"], "cart.commission_debt", "عمولة الطلب مش مغطاة برصيدك", "تم خصم %s ج عمولة وناقص %s ج. اشحن المحفظة قبل طلبات جديدة." % (_f(o["commission"]), _f(debt)), "courier", oid)
+            _ev(c, oid, u["id"], "completed", {"by": "admin", "reason": why[:200], "from": o["status"]})
+            audit("cart.admin_complete", str(oid), {"reason": why, "from": o["status"], "commission": o["commission"]})
+            _note(c, o["customer_id"], "cart.completed", "اكتمل طلبك (إغلاق إداري)", None, "orders", oid)
+            c.commit(); _push([o["customer_id"], o["courier_id"]], "cart_update", "/", oid=oid)
+            return ok({"status": "completed", "debt": debt})
+        # توصيل من المحل: المحل سلّم الطلب بنفسه (بدون مندوب) — إغلاق إداري بدون عمولة لأن مفيش مندوب
+        if o["status"] != "searching" or o["courier_id"]: return err(409, "«توصيل من المحل» متاح للطلب اللي لسه بيتحث عن مندوب فقط")
+        if not c.execute("UPDATE cart_orders SET status='completed',updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL", (now, oid)).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+        _ev(c, oid, u["id"], "shop_delivery", {"by": "admin", "reason": why[:200]})
+        audit("cart.admin_shop_delivery", str(oid), {"reason": why, "commission": 0})
+        _note(c, o["customer_id"], "cart.completed", "طلبك اتسلّم من المحل", None, "orders", oid)
+        c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid)
+        return ok({"status": "completed", "shop_delivery": True})
+
     r = cart_rx.admin(h, c, u, method, path, err, ok, audit)
     if r is not None: return r
     if not enabled(c): return err(404, "غير موجود")
@@ -455,10 +576,10 @@ def handle(h, c, u, method, path, q):
                 _note(c, s["owner_id"], "cart.stop_new", "طلب جديد من عميل", "طلب رقم %d" % oid, "shoporders", oid)
             for j, r in enumerate(rxs, len(stops) + 1):
                 c.execute("INSERT INTO cart_rx_stops(cart_order_id,seq,provider_id,prescription_id,parent_prescription_id,items_json,items_total,created_at) VALUES(?,?,?,?,?,?,?,?)", (oid, j, r["provider_id"], r["prescription_id"], r["parent_prescription_id"], json.dumps(r["lines"], ensure_ascii=False), r["total"], now))
-                _note(c, r["provider_id"], "cart.stop_new", "طلب جديد من عميل", "طلب رقم %d" % oid, "provider", oid)
+                _note(c, r["provider_id"], "cart.stop_new", "طلب جديد من عميل", "طلب رقم %d" % oid, "pharmacy", oid)
             for k, p in enumerate(prs, len(stops) + len(rxs) + 1):
                 c.execute("INSERT INTO cart_product_stops(cart_order_id,seq,provider_id,items_json,items_total,created_at) VALUES(?,?,?,?,?,?)", (oid, k, p["provider_id"], json.dumps(p["lines"], ensure_ascii=False), p["total"], now))
-                _note(c, p["provider_id"], "cart.stop_new", "طلب جديد من عميل", "طلب رقم %d" % oid, "provider", oid)
+                _note(c, p["provider_id"], "cart.stop_new", "طلب جديد من عميل", "طلب رقم %d" % oid, "pharmacy", oid)
             if rxs: c.execute("DELETE FROM cart_rx_items WHERE cart_id=?", (cart["id"],))
             c.execute("DELETE FROM cart_items WHERE cart_id=?", (cart["id"],)); c.execute("UPDATE carts SET region_id=NULL,updated_at=? WHERE id=?", (now, cart["id"]))
             _ev(c, oid, u["id"], "created", {"stops": len(stops) + len(rxs) + len(prs), "pharmacy_stops": len(rxs), "product_stops": len(prs), "items_total": grand}); audit("cart.checkout", str(oid), {"stops": len(stops) + len(rxs) + len(prs), "total": grand})
@@ -562,6 +683,7 @@ def handle(h, c, u, method, path, q):
                 if not c.execute("UPDATE cart_stops SET stop_status='ready',ready_at=?,accepted_at=COALESCE(accepted_at,?) WHERE id=? AND stop_status IN ('new','accepted')", (now, now, stid)).rowcount: c.rollback(); return err(409, "لا يمكن التعليم جاهز في الحالة الحالية")
                 _ev(c, oid, u["id"], "stop_ready", {"stop_id": stid}); _note(c, row["customer_id"], "cart.stop_ready", "جزء من طلبك جاهز للاستلام", None, "orders", oid)
             audit("cart.stop_" + act, str(stid), {"order": oid}); c.commit()
+            if act == "accept": _push([row["customer_id"]], "cart_update", "/", oid=oid)  # قرار المالك 7 ديسمبر: إشعار خارجي زي باقي إشعارات السلة (كان داخلي فقط)
         except BaseException:
             if c.in_transaction: c.rollback()
             raise
@@ -718,7 +840,7 @@ def handle(h, c, u, method, path, q):
                     _f = lambda v: ("%.2f" % v).rstrip("0").rstrip(".")
                     _ev(c, oid, u["id"], "commission_debt", {"commission": o["commission"], "shortfall": debt})
                     audit("cart.commission_debt", str(oid), {"commission": o["commission"], "shortfall": debt})
-                    _note(c, u["id"], "cart.commission_debt", "عمولة الطلب مش مغطاة برصيدك", "تم خصم %s ج عمولة وناقص %s ج. اشحن المحفظة قبل طلبات جديدة." % (_f(o["commission"]), _f(debt)), "orders", oid)
+                    _note(c, u["id"], "cart.commission_debt", "عمولة الطلب مش مغطاة برصيدك", "تم خصم %s ج عمولة وناقص %s ج. اشحن المحفظة قبل طلبات جديدة." % (_f(o["commission"]), _f(debt)), "courier", oid)
             _ev(c, oid, u["id"], "completed"); audit("cart.complete", str(oid), {"commission": o["commission"]}); _note(c, o["customer_id"], "cart.completed", "اكتمل طلبك", None, "orders", oid); c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid)
             return ok({"status": "completed", "debt": debt})
         except BaseException:
