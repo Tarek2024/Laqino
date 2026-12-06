@@ -8,14 +8,38 @@ const api=async(p,body)=>{const r=await fetch('/api'+p,{method:body===undefined?
 const fail=e=>{const x=document.getElementById('err');x.className='';x.textContent=e};const okm=m=>{const x=document.getElementById('err');x.className='good';x.textContent=m};const dt=t=>{const en=window.LQ&&LQ.lang==='en';return '<span class="lq-date" dir="'+(en?'ltr':'rtl')+'">'+new Date(t*1000).toLocaleString(en?'en-GB':'ar-EG')+'</span>'};
 /* حدود الترجمة بصراحة: مفتاح English بيترجم هيكل الإدارة (القوايم والأزرار والحالات). أسماء وبيانات المستخدمين المكتوبة عربي تفضل عربي، وبنقولها للمستخدم في الشريط. */
 const admEnNote=()=>(window.LQ&&LQ.lang==='en')?'<span class="adm-en-note">English: menus, buttons and statuses. Names, addresses and text typed by users stay in Arabic.</span>':'';
-const TABS={overview:'نظرة عامة',couriers:'المندوبون',topups:'الشحن',listings:'الإعلانات',chats:'بلاغات المحادثات',products:'منتجات الصيدليات',exchange:'سوق الصيدليات',orders:'الطلبات',users:'المستخدمون',providers:'الصيدليات',rx:'الروشتات',reports:'التقارير',audit:'السجل',regions:'المناطق',cats:'التصنيفات',settings:'العمولة والرسوم',dispatch:'التوزيع والاتصال',doctors:'الأطباء والتخصصات',labs:'المعامل',wa:'تأكيد واتساب',homeui:'الأقسام والواجهة',homecampaigns:'إعلانات الرئيسية',broadcast:'إشعار عرض',enmissing:'ناقص إنجليزي',errlog:'سجل الأخطاء',staffperms:'صلاحيات الموظفين',shops:'المحلات',fcm:'حالة Firebase'};
+const TABS={overview:'نظرة عامة',monitor:'المتابعة',couriers:'المندوبون',topups:'الشحن',listings:'الإعلانات',chats:'بلاغات المحادثات',products:'منتجات الصيدليات',exchange:'سوق الصيدليات',orders:'الطلبات',users:'المستخدمون',providers:'الصيدليات',rx:'الروشتات',reports:'التقارير',audit:'السجل',regions:'المناطق',cats:'التصنيفات',settings:'العمولة والرسوم',dispatch:'التوزيع والاتصال',doctors:'الأطباء والتخصصات',labs:'المعامل',wa:'تأكيد واتساب',homeui:'الأقسام والواجهة',homecampaigns:'إعلانات الرئيسية',broadcast:'إشعار عرض',enmissing:'ناقص إنجليزي',errlog:'سجل الأخطاء',staffperms:'صلاحيات الموظفين',shops:'المحلات',fcm:'حالة Firebase'};
 function login(){A.innerHTML='<main><div class="card"><b>دخول الإدارة</b><br><input id="p" placeholder="رقم الهاتف"><input id="w" type="password" placeholder="كلمة المرور"><br><button onclick="doLogin()">دخول</button><div id="err"></div></div></main>'}
-async function doLogin(){try{T=(await api('/login',{phone:p.value,password:w.value})).token;const m=await api('/me');if(m.role!='admin'&&m.role!='staff'){T='';throw 'هذا الحساب ليس من الإدارة'}sessionStorage.setItem('at',T);ROLE=m.role;CROLE=null;if(ROLE==='staff')await staffCommunity();shell()}catch(e){fail(e)}}
+async function doLogin(){try{T=(await api('/login',{phone:p.value,password:w.value})).token;const m=await api('/me');if(m.role!='admin'&&m.role!='staff'){T='';throw 'هذا الحساب ليس من الإدارة'}sessionStorage.setItem('at',T);ROLE=m.role;if(typeof pollNotif==='function')setTimeout(pollNotif,300);CROLE=null;if(ROLE==='staff')await staffCommunity();shell()}catch(e){fail(e)}}
 function logout(){PERMS=null;if(T)api('/logout',{}).catch(()=>{});sessionStorage.removeItem('at');T='';OV=null;ROLE=null;CROLE=null;try{window.LaqinoCommunityAdmin&&window.LaqinoCommunityAdmin.reset()}catch(e){}document.getElementById('out').hidden=true;document.body&&document.body.classList&&document.body.classList.remove('adm');login()}
 const pc=k=>{if(!OV)return 0;return OV.items.filter(i=>i.tab==k).reduce((a,i)=>a+(OV.pending[i.key]||0),0)};const bdg=k=>{const n=pc(k);return n?`<span class="bd" aria-label="${n} بانتظار القرار">${esc(n)}</span>`:''};
+/* ===== المتابعة: شاشة واحدة لكل الأحداث (طلبات + روشتات) — مصدر واحد للجرس والشاشة، قراءة مباشرة لايف ===== */
+const MON_ST={new:'جديد',searching:'بحث عن مندوب',assigned:'معيّن',heading_pickup:'في الطريق للاستلام',picked_up:'مع المندوب',heading_customer:'في الطريق للعميل',arrived:'وصل',awaiting_confirmation:'بانتظار تأكيد',completed:'مكتمل',cancelled:'ملغي',rejected:'مرفوض',disputed:'اعتراض',pending:'بانتظار التوزيع',forwarded:'عند الصيدليات',closed:'مغلقة'};
+const MON_K={delivery:'طلب دليفري',cart:'طلب سلة',rx:'روشتة'};
+window.monSet=k=>{window.__mon={k};shell()};
+window.monGo=()=>{tab='monitor';shell()};
+window.monRead=async()=>{try{await api('/admin/notifications',{});await pollNotif();shell()}catch(e){fail(e)}};
+window.monOpen=(t,id)=>{const pre=t==='rx'?'r':'o';tab=t;shell();let n=0;const hit=()=>{const el=document.querySelector('[data-nid="'+pre+id+'"]');if(el){el.scrollIntoView({block:'center'});el.classList.add('hl');setTimeout(()=>el.classList.remove('hl'),2600);return true}return false};setTimeout(()=>{if(!hit()){const iv=setInterval(()=>{if(hit()||++n>6)clearInterval(iv)},400)}},700)};
+async function pollNotif(){try{const r=await api('/admin/notifications?limit=1');const b=document.getElementById('ncount');if(b){b.textContent=r.unread>99?'99+':(r.unread||'');b.hidden=!r.unread}}catch(e){}}
+if(typeof setInterval==='function')setInterval(()=>{if(document.getElementById('ncount'))pollNotif()},20000);
+window.__monitorView=async()=>{const f=window.__mon||(window.__mon={k:'all'});const r=await api('/admin/notifications?limit=100');
+const F=[['all','الكل'],['orders','طلبات'],['rx','روشتات'],['needs','محتاج تدخل']];
+const rows=(r.items||[]).filter(i=>f.k==='all'||(f.k==='orders'&&i.kind!=='rx')||(f.k==='rx'&&i.kind==='rx')||(f.k==='needs'&&i.needs));
+const thumbs=i=>(i.files||[]).map(x=>`<img class="rx-thumb" data-f="${x.id}" alt="مرفق" title="اضغط للتكبير" onclick="event.stopPropagation();monImg(${x.id})">`).join('');
+const phl=i=>i.kind==='rx'&&i.pharmacies&&i.pharmacies.length?'<div class="mon-ph">'+i.pharmacies.map(p=>`<div class="ph-row" onclick="event.stopPropagation();monOpen('rx',${i.id})"><b>${esc(p.pharmacy)}</b><span class="ph-st ${/رد/.test(p.state)?'ok':/رفض|انتهت/.test(p.state)?'bad':''}">${esc(p.state)}</span><small>${dt(p.at)}</small></div>`).join('')+'</div>':'';
+const acts=i=>i.kind==='rx'?`<div class="row" onclick="event.stopPropagation()"><button type="button" class="r" onclick="monReject(${i.id})">رفض الروشتة</button>${(i.files||[]).map(x=>`<button type="button" class="s" onclick="monDelFile(${x.id})">حذف المرفق #${x.id}</button>`).join('')}</div>`:'';
+const line=i=>`<div class="card mon-row${i.needs?' need':''}" data-nid="${i.kind==='rx'?'r':'o'}${i.id}" onclick="monOpen('${i.tab}',${i.id})">`+
+ `<div class="mon-h"><span class="chip k-${i.kind}">${MON_K[i.kind]||i.kind}</span><b>#${i.id}</b><small>${dt(i.at)}</small>${thumbs(i)}</div>`+
+ `<div class="mon-b"><span>العميل: ${esc(i.customer||'—')}</span><span>${i.kind==='rx'?'صيدليات':'المحل'}: ${esc(i.party||i.region||'—')}</span>${i.amount!=null?`<span>المبلغ: ${esc(i.amount)} ج</span>`:''}<span>الحالة: ${esc(MON_ST[i.status]||i.status)}</span></div>`+
+ (i.flag?`<div class="mon-flag">🔍 ${esc(i.flag)}</div>`:'')+(i.needs?`<div class="mon-need">⚠ ${esc(i.needs)}</div>`:'')+phl(i)+acts(i)+'</div>';
+v(`<h2 class="sec">المتابعة</h2><div class="card"><div class="row">${F.map(([k,t])=>`<button type="button" class="${f.k===k?'':'s'}" onclick="monSet('${k}')">${t}</button>`).join('')}<button type="button" class="s" onclick="monRead()">تعليم كمقروء</button></div><small>آخر تحديث ${dt(r.at)} · غير مقروء ${r.unread||0} · محتاج تدخل ${r.needs||0} · إجمالي ${r.total||0}</small></div>`+(rows.length?rows.map(line).join(''):empty('مفيش أحداث في الفلتر ده.')));
+document.querySelectorAll('#v img[data-f]').forEach(async el=>{try{const res=await fetch('/api/files/'+el.dataset.f,{headers:{Authorization:'Bearer '+T}});if(!res.ok){el.replaceWith(Object.assign(document.createElement('span'),{className:'rx-noimg',textContent:'مرفق غير متاح'}));return}const u=URL.createObjectURL(await res.blob());(window.__fb=window.__fb||{})[el.dataset.f]=u;el.src=u}catch(e){}})};
+window.monImg=id=>{const u=(window.__fb||{})[id];if(!u)return;const d=document.createElement('div');d.className='imgov';d.onclick=()=>d.remove();d.innerHTML='<img src="'+u+'" alt="مرفق الروشتة">';document.body.appendChild(d)};
+window.monReject=async id=>{const why=prompt('سبب رفض الروشتة (يُسجَّل)');if(!why||why.trim().length<3)return;try{await api('/admin/prescriptions/'+id+'/reject',{reason:why.trim()});okm('تم رفض الروشتة');shell()}catch(e){fail(e)}};
+window.monDelFile=async fid=>{const why=prompt('سبب حذف المرفق (يُسجَّل)');if(why===null)return;if(!confirm('حذف المرفق نهائيًا من التخزين؟'))return;try{await api('/admin/files/'+fid+'/delete',{reason:(why||'').trim()});okm('تم حذف المرفق');shell()}catch(e){fail(e)}};
 async function badges(){try{OV=await api('/admin/overview');document.querySelectorAll('nav button[data-k]').forEach(b=>{const k=b.dataset.k;if(k!='overview')b.innerHTML='<span class="nl">'+esc(TABS[k])+'</span>'+bdg(k)});setPend()}catch(e){}}
 const NAV_GROUPS=[
-['الرئيسية',['overview']],
+['الرئيسية',['overview','monitor']],
 ['الطلبات والتشغيل',['orders','rx']],
 ['السوق والعروض',['listings','products','exchange','chats','broadcast']],
 ['مقدمو الخدمات',['providers','doctors','labs','shops']],
@@ -467,3 +491,4 @@ V.fcm=async()=>{
  <p><small>تنبيه: هذه نتيجة فحص الإعدادات فقط، وليست اختبار إرسال إشعار فعلي إلى جهاز. يلزم اختبار عملي على جهاز Android بعد اكتمال إعداد التطبيق.</small></p>
  <button class="s" onclick="shell()">تحديث الحالة</button></div>`);
 };
+V.monitor=window.__monitorView;

@@ -3,7 +3,7 @@ import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
-import notif, account, client_extras, errorlog, staffperms, idempotency, region_scope
+import notif, account, client_extras, errorlog, staffperms, admin_notifications, idempotency, region_scope
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -2832,6 +2832,45 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "order.dispute_resolved", str(oid), {"outcome": outcome, "reason": why[:500], "reversed": reversed_amt})
                 pid_ = provider_delivery.on_completed(c, oid); c.commit(); provider_delivery.after_completed(pid_, oid)
                 return self.send(200, {"status": "completed", "outcome": outcome, "reversed": reversed_amt})
+            m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/reject", path)  # رفض الروشتة من شاشة المتابعة (تغلقها وتفكك حجوزاتها)
+            if method == "POST" and m:
+                self.need(u, "admin", "staff"); rid = int(m[1]); why = str((self.body() or {}).get("reason", "")).strip()
+                if len(why) < 3: raise E(400, "اذكر سبب الرفض")
+                pr = c.execute("SELECT status FROM prescriptions WHERE id=?", (rid,)).fetchone()
+                if not pr: raise E(404, "غير موجود")
+                if pr["status"] == "closed": raise E(409, "الروشتة مغلقة بالفعل")
+                c.execute("UPDATE prescriptions SET status='closed' WHERE id=?", (rid,))
+                try: c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND status='active'", (int(time.time()), rid))
+                except sqlite3.OperationalError: pass
+                audit(c, u["id"], "prescription.reject", str(rid), {"reason": why[:300]}); c.commit()
+                return self.send(200, {"ok": True, "status": "closed"})
+            m = re.fullmatch(r"/api/admin/files/(\d+)/delete", path)  # حذف إداري لصورة/ملف مخالف (أدمن فقط، مُسجَّل، وحماية 409 للملفات المرتبطة)
+            if method == "POST" and m:
+                self.need(u, "admin"); fid = int(m[1])
+                f = c.execute("SELECT * FROM files WHERE id=?", (fid,)).fetchone()
+                if not f: raise E(404, "غير موجود")
+                linked = (c.execute("SELECT 1 FROM listing_images WHERE file_id=?", (fid,)).fetchone() or c.execute("SELECT 1 FROM product_images WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM shop_item_images WHERE file_id=?", (fid,)).fetchone() or c.execute("SELECT 1 FROM chat_messages WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM home_campaigns WHERE image_file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM shops WHERE logo_file_id=? OR cover_file_id=?", (fid, fid)).fetchone()
+                          or c.execute("SELECT 1 FROM providers WHERE logo_file_id=? OR cover_file_id=?", (fid, fid)).fetchone()
+                          or c.execute("SELECT 1 FROM courier_documents WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM doctors WHERE photo_file_id=? UNION SELECT 1 FROM labs WHERE photo_file_id=?", (fid, fid)).fetchone())
+                if linked: raise E(409, "الملف مرتبط بإعلان أو محادثة أو بطاقة؛ افصله أولًا ثم احذفه")
+                why = str((self.body() or {}).get("reason", "")).strip()[:300]
+                c.execute("DELETE FROM rx_images WHERE file_id=?", (fid,))
+                c.execute("UPDATE prescriptions SET file_id=NULL WHERE file_id=?", (fid,))
+                c.execute("DELETE FROM files WHERE id=?", (fid,)); c.commit()
+                try: os.remove(os.path.join(UP, f["path"]))
+                except OSError: pass
+                audit(c, u["id"], "file.admin_delete", str(fid), {"owner_id": f["owner_id"], "reason": why}); c.commit()
+                return self.send(200, {"ok": True})
+            if path == "/api/admin/notifications":  # جرس اللوحة: طلبات وروشتات جديدة (قراءة مباشرة، بدون جدول جديد)
+                self.need(u, "admin", "staff")
+                if method == "GET": return self.send(200, admin_notifications.feed(c, u, (q.get("limit", ["30"])[0])))
+                if method == "POST":
+                    admin_notifications.mark_read(c, u["id"]); c.commit(); return self.send(200, {"ok": True, "unread": 0})
+                return False
             if method == "POST" and path == "/api/admin/settings/auto-confirm":
                 self.need(u, "admin")
                 try: h = int(self.body().get("hours"))
