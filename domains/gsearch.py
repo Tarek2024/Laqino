@@ -35,7 +35,7 @@ def _related(c, rid):
 
 def search(c, qtext, rid, limit):
     toks = norm(qtext).split()
-    out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "medicines": [], "pharmacies": [], "listings": [], "specialties": [], "products": []}
+    out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "medicines": [], "pharmacies": [], "shop_items": [], "listings": [], "specialties": [], "products": []}
     if not rid: return out  # بلا منطقة معروفة: مفيش نتائج من كل الدولة — الواجهة تطلب اختيار المنطقة (needs_region=True)
     ph = lambda ids: ",".join("?" * len(ids))
     if rid:
@@ -49,6 +49,20 @@ def search(c, qtext, rid, limit):
     prow = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,rg.name_ar region_name,p.region_id FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' AND p.kind='pharmacy'").fetchall()
     rel = set(_related(c, rid)) if rid else None
     out["pharmacies"] = [dict(r) for r in prow if (rel is None or r["region_id"] in rel) and _match(toks, r["name_ar"], r["name_en"], r["address"])][:limit]  # الاسم الإنجليزي داخل البحث
+    # أصناف المحلات والمطاعم: نفس فلترة المنطقة وشروط الظهور (محل معتمد + صنف نشط ومتاح) — عربي وإنجليزي
+    try:
+        import shops as _shops
+        _shops_on = _shops.enabled(c)
+    except Exception:
+        _shops_on = False
+    if _shops_on:
+        _w = ["i.status='active'", "i.is_available=1", "s.status='approved'"]
+        _a = []
+        if rid:
+            _rel_s = _related(c, rid); _w.append("s.region_id IN (%s)" % ph(_rel_s)); _a += _rel_s
+        _irows = c.execute("SELECT i.id,i.name_ar,i.name_en,i.price,i.category_id,i.shop_id,s.name_ar shop_name,s.name_en shop_name_en,s.region_id,s.address,s.is_open "
+                           "FROM shop_items i JOIN shops s ON s.id=i.shop_id WHERE " + " AND ".join(_w) + " ORDER BY i.is_featured DESC,i.sort,i.id LIMIT ?", (*_a, SCAN_LISTINGS)).fetchall()
+        out["shop_items"] = [dict(r) for r in _irows if _match(toks, r["name_ar"], r["name_en"])][:limit]
     for _p in out["pharmacies"]:  # وسم «برّا المنطقة» للصيدليات الظاهرة من الشجرة (الفلترة نفسها ما اتغيرتش)
         _p["out_of_region"] = bool(rid and _p.get("region_id") and int(_p["region_id"]) != int(rid))
     w, a = ["l.status='approved'", "l.category_id IN " + market.VISIBLE_CATEGORIES], []
