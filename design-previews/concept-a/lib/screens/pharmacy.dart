@@ -356,6 +356,14 @@ class _PharmacyTabState extends State<PharmacyTab> {
   bool _rxFinished(api.Prescription r) =>
       r.stage == 'completed' || r.stage == 'closed' || _rxSearchEnded(r);
   bool _rxHasReply(api.Prescription r) => r.offers.isNotEmpty && !_rxFinished(r);
+
+  /// روشتات منتهية بس فيها رد متسعّر — عشان الرسالة الفاضية ما تقولش «مفيش»
+  /// وفيه رد موجود فعلًا؛ بتوجّه العميل لتاب «خلصت» بنقرة.
+  int _rxFinishedWithReply(List<api.Prescription> all) => all
+      .where((r) =>
+          _rxFinished(r) &&
+          r.offers.any((o) => o.price != null || o.status == 'available'))
+      .length;
   /// بنستنى الرد بس لما مفيش رد فعلًا ولا الطلب خلص: الحالة من السيرفر
   /// (stage) + الردود اللي وصلت، مش من نص مكتوب في الواجهة.
   bool _rxAwaiting(api.Prescription r) =>
@@ -586,11 +594,35 @@ class _PharmacyTabState extends State<PharmacyTab> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: AppCard(
-              child: Text(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
                   _rxFilter == 0
-                      ? 'مفيش روشتات شغالة دلوقتي — اللي خلصت في تاب «خلصت»'
+                      ? (_rxFinishedWithReply(all) > 0
+                          ? trArgs(
+                              'مفيش روشتات جارية دلوقتي — عندك {0} روشتة فيها ردود في تاب «خلصت»',
+                              [_rxFinishedWithReply(all)])
+                          : 'مفيش روشتات شغالة دلوقتي — اللي خلصت في تاب «خلصت»')
                       : 'مفيش روشتات في الفلتر ده',
-                  style: caption)),
+                  style: caption),
+              if (_rxFilter == 0 && _rxFinishedWithReply(all) > 0) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    key: const Key('rx_goto_finished'),
+                    onPressed: () => setState(() {
+                      _rxFilter = 1;
+                      _rxAll = false;
+                    }),
+                    child: Text(trArgs('شوف الردود ({0})',
+                        [_rxFinishedWithReply(all)])),
+                  ),
+                ),
+              ],
+            ],
+          )),
         )
       else ...[
         openCard(list.first),

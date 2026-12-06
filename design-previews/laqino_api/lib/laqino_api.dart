@@ -1022,6 +1022,9 @@ class LaqinoApi {
       _call('GET', '/cart/courier/mine').then((r) => (r as List).cast<Map>());
   Future<Map> cartCourierAccept(int id) =>
       _call('POST', '/cart/courier/$id/accept', {}).then((r) => r as Map);
+  /// رفض طلب سلة: يسجّل rejected للمندوب بس — الطلب يفضل «بندوّر على مندوب» لباقي المناديب (نفس منطق رفض التوصيل).
+  Future<Map> cartCourierReject(int id) =>
+      _call('POST', '/cart/courier/$id/reject', {}).then((r) => r as Map);
   Future<Map> cartCourierFare(int id, double fee) =>
       _call('POST', '/cart/courier/$id/fare', {'fee': fee}).then((r) => r as Map);
   Future<Map> cartCourierRelease(int id) =>

@@ -31,8 +31,12 @@ class CourierDashboardScreen extends StatefulWidget {
 
   /// طلب نبرزه في تاب «متاح» (إشعار طلب جديد للمندوب).
   final int? focusOrderId;
+
+  /// نفس الحاجة لطلب السلة: أرقام طلبات السلة في مساحة تانية عن طلبات
+  /// التوصيل، فليها حقلها الخاص — الإشعار يفتح على كارت الطلب نفسه.
+  final int? focusCartOrderId;
   const CourierDashboardScreen(
-      {super.key, this.initialTab = 0, this.focusOrderId});
+      {super.key, this.initialTab = 0, this.focusOrderId, this.focusCartOrderId});
 
   @override
   State<CourierDashboardScreen> createState() =>
@@ -1319,7 +1323,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         children: [
           if (offlineNote != null) ...[offlineNote, const SizedBox(height: 10)],
           // طلبات السلة (قرار المالك 10:45): توصيلة واحدة بمحطات متعددة.
-          const CourierCartPanel(),
+          CourierCartPanel(
+            onAccepted: _jumpToCurrentOrder,
+            focusOrderId: widget.focusCartOrderId),
           _emptyCard(
             'مفيش طلبات متاحة دلوقتي',
             'لما ييجي طلب جديد هيظهر هنا.',
@@ -1333,7 +1339,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (offlineNote != null) ...[offlineNote, const SizedBox(height: 10)],
-        const CourierCartPanel(),
+        CourierCartPanel(
+            onAccepted: _jumpToCurrentOrder,
+            focusOrderId: widget.focusCartOrderId),
         _finishedSection(),
         const SectionHeader(title: 'طلبات متاحة'),
         const SizedBox(height: 12),
@@ -1578,7 +1586,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CourierCartPanel(mine: true, onChanged: _refreshLive),
+          CourierCartPanel(mine: true, onChanged: _refreshLive, focusOrderId: _highlightId),
           _emptyCard(
             'مفيش طلب حالي',
             _lastDeliveredId == null
@@ -1638,7 +1646,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // طلبات السلة (قرار المالك 10:45): رحلة بمحطات متعددة وأجرة واحدة.
-        CourierCartPanel(mine: true, onChanged: _refreshLive),
+        CourierCartPanel(mine: true, onChanged: _refreshLive, focusOrderId: _highlightId),
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
