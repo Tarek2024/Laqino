@@ -337,10 +337,14 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
         await _load();
         return _lastOk;
       },
-      hasLive: _hasLiveOrder,
+      // اللوحة ظاهرة = التحديث شغّال حتى لو القايمة فاضية دلوقتي، عشان الطلب
+      // الجديد يظهر من غير ما المندوب يخرج ويدخل.
+      hasLive: () => true,
+      base: const Duration(seconds: 4),
     )..start();
     // قبول الطلب/تغيير الحالة بيوصل بوش: نحدّث فورًا مش بعد التايمر.
     ordersTick.addListener(_onTick);
+    cartPanelRefresh.addListener(_onTick);
   }
 
   @override
@@ -364,6 +368,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   @override
   void dispose() {
     ordersTick.removeListener(_onTick);
+    cartPanelRefresh.removeListener(_onTick);
     _poll?.dispose();
     for (final c in _fare.values) {
       c.dispose();
@@ -600,8 +605,19 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
                     _busy
                         ? null
                         : () => _run(
-                            () async => live.client.cartCourierPicked(
-                                id, (s['id'] as num).toInt()),
+                            () async {
+                              // المحل والصيدلية ليهم نفس الـid في جدولين مختلفين:
+                              // لازم الـendpoint حسب نوع المحطة.
+                              final sid = (s['id'] as num).toInt();
+                              switch ('${s['stop_type'] ?? 'shop'}') {
+                                case 'pharmacy':
+                                  await live.client.cartCourierRxPicked(id, sid);
+                                case 'pharmacy_product':
+                                  await live.client.cartCourierProductPicked(id, sid);
+                                default:
+                                  await live.client.cartCourierPicked(id, sid);
+                              }
+                            },
                             'سجّلت استلام المحطة')),
               )),
           if (status == 'collecting' && open.isEmpty)

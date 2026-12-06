@@ -967,6 +967,8 @@ final live = Live();
 /// بتسمعه وتعمل refresh فورًا بدل ما تستنى التايمر (10 ثواني/5 ثواني).
 final ValueNotifier<int> ordersTick = ValueNotifier<int>(0);
 void bumpOrders() => ordersTick.value++;
+/// زرار «تحديث البيانات» في لوحة المندوب: يخلّي قايمة السلة تتحمّل تاني فورًا.
+final ValueNotifier<int> cartPanelRefresh = ValueNotifier<int>(0);
 
 /// إشارة «الجلسة بقت غير صالحة» من كود مش شاشة (زي دفع منطقة الزائر بعد أول
 /// دخول): RootShell سامعها وبيرجّع العميل لشاشة الدخول.
