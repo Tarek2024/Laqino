@@ -80,5 +80,22 @@ prs = [x for x in (call("GET", "/cart/provider/stops", None, pt)[1] or []) if x[
 ok("قايمة الصيدلية متوافقة: multi = true", len(prs) == 1 and prs[0]["multi"] is True)
 ok("الطلب المحلات-بس ما اتغيرش بعد كده", [x["multi"] for x in shop_stops(o1["id"]) if x["order_id"] == o1["id"]] == [False])
 
+# ---- 3) محل + منتجات صيدلية (cart_product_stops من غير روشتة): لازم يبقى multi = true كمان
+#     (كان بيعدّ cart_stops + cart_rx_stops بس، فطلب فيه محل + منتجات صيدلية كان بيقول للمحل إنه لوحده)
+ok("إضافة صنف المحل لطلب تالت", add_item()[0] == 200)
+s3, o3 = call("POST", "/cart/checkout", {"dropoff_text": "عمارة 9 شقة 2", "request_key": "mf-3"}, ct)
+ok("طلب المحل التالت اتعمل (%s)" % s3, s3 == 201 and (o3 or {}).get("stops") == 1)
+row3 = [x for x in shop_stops(o3["id"]) if x["order_id"] == o3["id"]]
+ok("محل لوحده لسه multi = false", row3 and row3[0]["multi"] is False)
+# محطة منتجات صيدلية على نفس الطلب (نفس شكل اللي cart_products.checkout_stops بيكتبه)
+sql("INSERT INTO cart_product_stops(cart_order_id,seq,provider_id,items_json,items_total,created_at) VALUES(?,?,?,?,?,?)",
+    o3["id"], 2, puid, json.dumps([{"title": "منتج", "qty": 1, "price": 10.0}], ensure_ascii=False), 10.0, int(time.time()))
+row3b = [x for x in shop_stops(o3["id"]) if x["order_id"] == o3["id"]]
+ok("محل + منتجات صيدلية: multi = true", row3b and row3b[0]["multi"] is True)
+ok("مفاتيح الرد ما اتغيرتش في الحالة دي", row3b and sorted(row3b[0].keys()) == SHOP_KEYS)
+ok("عدد المحطات ورد السيرفر ما اتغيروش (عرض فقط)", (o3 or {}).get("stops") == 1 and sql("SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?", o3["id"])[0][0] == 1)
+ok("قايمة الصيدلية (روشتة) لسه متوافقة على الطلب المختلط القديم",
+   [x["multi"] for x in (call("GET", "/cart/provider/stops", None, pt)[1] or []) if x["order_id"] == o2["id"]] == [True])
+
 print("FAILS:", F if F else "لا شيء", flush=True)
 _s.exit(1 if F else 0)
