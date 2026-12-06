@@ -94,7 +94,10 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: r == null
-            ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            ? Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 if (_err == null)
                   Center(child: CircularProgressIndicator())
                 else ...[
@@ -102,11 +105,12 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
                       textAlign: TextAlign.center,
                       style: t(15, weight: FontWeight.w700)),
                   SizedBox(height: 16),
-                  FilledButton(
-                      onPressed: _start,
-                      style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.orange),
-                      child: const Text('حاول من جديد')),
+                  Center(
+                      child: FilledButton(
+                          onPressed: _start,
+                          style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.orange),
+                          child: const Text('حاول من جديد'))),
                 ],
               ])
             : Column(
