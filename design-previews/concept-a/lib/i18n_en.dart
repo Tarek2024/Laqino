@@ -1320,6 +1320,7 @@ const Map<String, String> enStrings = {
   'رقم الموبايل': 'Mobile number',
   'رقم الهاتف': 'Phone number',
   'رقم الهاتف غير صحيح': 'Phone number is not valid',
+  'رقم الموبايل 10 أرقام بس. لازم يكون 11 رقم ويبدأ بـ 01، مثال: 01012345678': 'The mobile number has only 10 digits. It must be 11 digits and start with 01, e.g. 01012345678',
   'رقم عميل': 'Customer number',
   'رقم عميل أو اسم/رقم مندوب': 'Customer number or courier name/number',
   'رقمك يظهر للمشتري كنص': 'Your number is shown to the buyer as text',
