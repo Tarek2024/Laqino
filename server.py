@@ -3160,6 +3160,30 @@ class H(BaseHTTPRequestHandler):
                 import enmissing
                 return self.send(200, enmissing.listing(c, typ=q.get("type", [None])[0], status=q.get("status", ["missing"])[0], q=q.get("q", [None])[0],
                                                         limit=q.get("limit", [50])[0], offset=q.get("offset", [0])[0]))
+            if method == "GET" and path == "/api/admin/en-missing/export":  # تصدير CSV (UTF-8 + BOM) بنفس فلاتر الصفحة — أدمن فقط
+                self.need(u, "admin")
+                import enmissing
+                data = enmissing.to_csv(enmissing._collect(c, typ=q.get("type", [None])[0], status=q.get("status", ["missing"])[0], q=q.get("q", [None])[0]))
+                return self.send(200, None, ctype="text/csv", raw=data, extra={"Content-Disposition": 'attachment; filename="en-missing-%s.csv"' % time.strftime("%Y-%m-%d"), "Cache-Control": "no-store"})
+            if method == "POST" and path == "/api/admin/en-missing/import":  # استيراد نفس ملف الـCSV: أعمدة بالاسم، وتطبيق على الخانة المطلوبة فقط — أدمن فقط
+                self.need(u, "admin")
+                import enmissing
+                try: _n = int(self.headers.get("Content-Length") or 0)
+                except ValueError: raise E(400, "بيانات غير صالحة")
+                if _n > 4_000_000: raise E(413, "الملف كبير (الحد 2 ميجابايت)")
+                d = self.body(4_000_000)  # {csv: "..."} نصًا أو {data: base64}
+                raw = d.get("csv")
+                if raw is None and d.get("data"):
+                    try: raw = base64.b64decode(str(d["data"]), validate=True)
+                    except Exception: raise E(400, "ملف غير صالح")
+                if not raw: raise E(400, "مفيش ملف في الطلب")
+                try: rows = enmissing.parse_csv(raw)
+                except ValueError as exc: raise E(400, str(exc))
+                res = enmissing.apply(c, rows)
+                for _a in res["applied"]: audit(c, u["id"], "enmissing.import", "%s:%s" % (_a["type"], _a["ref"]), {"field": _a["field"], "en": _a["en"]})
+                audit(c, u["id"], "enmissing.import_summary", None, {"rows": len(rows), "updated": res["updated"], "skipped": res["skipped"]})
+                c.commit()
+                return self.send(200, {"updated": res["updated"], "skipped": res["skipped"], "errors": res["errors"][:200]})
             if method == "GET" and path == "/api/admin/errors":  # قراءة فقط للأدمن/الستاف
                 self.need(u, "admin", "staff")
                 rows, total = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
