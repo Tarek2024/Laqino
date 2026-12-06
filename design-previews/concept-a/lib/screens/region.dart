@@ -46,6 +46,9 @@ class _RegionScreenState extends State<RegionScreen> {
   bool _gpsAmbiguous = false; // ambiguous: NO candidates, manual only
   bool _gpsUnspecified = false;
   bool _gpsDenied = false;
+  // فشل قراية الـGPS نفسه (timeout أو خطأ من النظام) — رسالة عن الموقع،
+  // مش رسالة اتصال بالسيرفر: السيرفر ما اتكلّمش أصلًا.
+  bool _gpsLocationFailed = false;
   String? _gpsError; // resolve/network failure — error card + manual
   // Manual flow state.
   List<Region> _trail = []; // breadcrumb: governorate → city → district
@@ -61,6 +64,7 @@ class _RegionScreenState extends State<RegionScreen> {
     _gpsAmbiguous = false;
     _gpsUnspecified = false;
     _gpsDenied = false;
+    _gpsLocationFailed = false;
     _gpsError = null;
   }
 
@@ -80,6 +84,9 @@ class _RegionScreenState extends State<RegionScreen> {
     // الزائر بيحدد موقعه زي المسجّل بالظبط: /api/location/resolve علني
     // (server.py: بلا تسجيل دخول)، فمفيش سبب نمنعه. لو فشل أو اتلغى الإذن
     // أو السيرفر رجّع مفيش منطقة، الشاشة بتنزّل على الاختيار اليدوي.
+    // قراية الـGPS مفصولة عن نداء السيرفر: فشل قراية الموقع مش فشل اتصال،
+    // ورسالة «السيرفر» في الحالة دي بتضلّل العميل (عيب من دورة المناطق).
+    final Position pos;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         _showGpsDenied();
@@ -94,13 +101,19 @@ class _RegionScreenState extends State<RegionScreen> {
         _showGpsDenied();
         return;
       }
-      final pos = await Geolocator.getCurrentPosition(
+      pos = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
             accuracy: LocationAccuracy.high,
             timeLimit: Duration(seconds: 8),
           ));
-      live.gpsLat = pos.latitude;
-      live.gpsLng = pos.longitude;
+    } catch (_) {
+      // الـGPS نفسه ما رجعش قراية (timeout أو خطأ نظام): رسالة موقع.
+      _showGpsLocationFailed();
+      return;
+    }
+    live.gpsLat = pos.latitude;
+    live.gpsLng = pos.longitude;
+    try {
       final result = await live.resolveGps(pos.latitude, pos.longitude);
       if (!mounted) return;
       setState(() {
@@ -122,8 +135,7 @@ class _RegionScreenState extends State<RegionScreen> {
         }
       });
     } catch (_) {
-      // Position timeout, network or server error: honest error
-      // card + manual selection. Never fabricate a region.
+      // النداء نفسه فشل (شبكة/سيرفر): رسالة الاتصال الحقيقية.
       if (!mounted) return;
       setState(() {
         _resolvingGps = false;
@@ -131,6 +143,16 @@ class _RegionScreenState extends State<RegionScreen> {
         _gpsError = 'تعذّر تحديد موقعك';
       });
     }
+  }
+
+  /// فشل قراية الـGPS: رسالة عن الموقع + الاختيار اليدوي، من غير أي ذكر للسيرفر.
+  void _showGpsLocationFailed() {
+    if (!mounted) return;
+    setState(() {
+      _resolvingGps = false;
+      _phase = _Phase.gps;
+      _gpsLocationFailed = true;
+    });
   }
 
   void _showGpsDenied() {
@@ -480,10 +502,50 @@ class _RegionScreenState extends State<RegionScreen> {
         ],
       );
     }
+    // GPS read failed (timeout / system error): the message is about the
+    // location, not the server. The server was never called.
+    if (_gpsLocationFailed) {
+      return Column(
+        key: const Key('region_gps_location_failed'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _demoBadgeRow(),
+          AppCard(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.my_location_outlined,
+                    color: AppColors.orange, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('مقدرناش نحدد موقعك بالـGPS', style: titleSm),
+                      const SizedBox(height: 4),
+                      Text(
+                          'اتأكد إن الـ GPS شغال وإن التطبيق مسموح له بموقعك، أو اختار منطقتك بنفسك.',
+                          style: t(13, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          OrangeButton(
+            label: 'اختار منطقتك بنفسك',
+            icon: Icons.edit_location_outlined,
+            onTap: _openManual,
+          ),
+        ],
+      );
+    }
     // Resolve/network failure: honest error + manual selection.
     // Never fabricate a region.
     if (_gpsError != null) {
       return Column(
+        key: const Key('region_gps_server_failed'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _demoBadgeRow(),

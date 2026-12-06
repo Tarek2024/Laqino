@@ -89,11 +89,14 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
     final def = _tabTypeKey;
     return _barChips.any((c) => c.key == def) ? def : 'all';
   }
-  /// الشريط بيظهر لما يكون فيه أكتر من نوع واحد فعليًا في النتايج.
+  /// الشريط بيظهر لما يكون فيه أكتر من نوع واحد فعليًا في النتايج، أو لما
+  /// النتايج تبقى فاضية خالص: الشرائح تفضل فوق الحالة الفاضية عشان العميل
+  /// يقدر يبدّل القسم بدل ما يعلق على قسم فاضي.
   bool get _bar {
     if (!live.active) return false;
     final ids = <int>{for (final r in restaurants) r.typeId};
-    return ids.length > 1;
+    if (ids.length > 1) return true;
+    return ids.isEmpty && live.shopTypeList.length > 1;
   }
   bool _inSel(Restaurant r) {
     final sel = _selNow;
@@ -110,9 +113,18 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
     for (final r in restaurants) {
       if (!ids.contains(r.typeId)) ids.add(r.typeId);
     }
+    // مفيش نتايج خالص: الأنواع من السيرفر (نفس شرائح الأقسام) بدل شريط مختفي.
+    if (ids.isEmpty) {
+      for (final ty in live.shopTypeList) {
+        final id = ty['id'] is num ? (ty['id'] as num).toInt() : null;
+        if (id != null && !ids.contains(id)) ids.add(id);
+      }
+    }
     return [
       (key: 'all', label: 'الكل'),
-      for (final id in ids) (key: 'type:$id', label: byId[id] ?? names[id] ?? ''),
+      for (final id in ids)
+        if ((byId[id] ?? names[id] ?? '').isNotEmpty)
+          (key: 'type:$id', label: byId[id] ?? names[id] ?? ''),
     ];
   }
   List<String> get chips => _demoChips;

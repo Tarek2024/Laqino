@@ -1020,6 +1020,8 @@ const Map<String, String> enStrings = {
   'تعذّر تجهيز رابط واتساب': 'Couldn\'t prepare the WhatsApp link',
   'تعذّر تحديث الرئيسية من السيرفر': 'Couldn\'t refresh home from the server',
   'تعذّر تحديد موقعك': 'Couldn\'t detect your location',
+  'مقدرناش نحدد موقعك بالـGPS': 'We couldn\'t get your location from GPS',
+  'اتأكد إن الـ GPS شغال وإن التطبيق مسموح له بموقعك، أو اختار منطقتك بنفسك.': 'Make sure GPS is on and the app is allowed to use your location, or pick your area yourself.',
   'تعذّر تحميل أنواع المحلات': 'Couldn\'t load shop types',
   'تعذّر تحميل أنواع المركبات': 'Couldn\'t load vehicle types',
   'تعذّر تحميل المناطق': 'Couldn\'t load areas',
