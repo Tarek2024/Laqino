@@ -3,6 +3,7 @@ import 'dart:async';
 import './ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cart.dart';
+import 'cart_bar.dart';
 import 'crash.dart';
 import 'app_error_report.dart';
 import 'i18n.dart';
@@ -453,62 +454,7 @@ class _RootShellState extends State<RootShell> {
                   left: 16,
                   right: 16,
                   bottom: 16,
-                  child: ListenableBuilder(
-                    listenable: _cart,
-                    builder: (_, __) {
-                      if (_cart.count == 0) return const SizedBox.shrink();
-                      return Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                  builder: (_) => CartPage(cart: _cart))),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Ink(
-                            height: 56,
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 16),
-                            decoration: BoxDecoration(
-                              color: AppColors.orange,
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.orange
-                                      .withValues(alpha: 0.4),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                Badge.count(
-                                  count: _cart.count,
-                                  backgroundColor: AppColors.card,
-                                  textColor: AppColors.orange,
-                                  textStyle: t(11,
-                                      weight: FontWeight.w800,
-                                      color: AppColors.orange),
-                                  child: const Icon(
-                                      Icons.shopping_cart_outlined,
-                                      color: Colors.white,
-                                      size: 22),
-                                ),
-                                const SizedBox(width: 12),
-                                Text('عرض السلة',
-                                    style: t(15,
-                                        weight: FontWeight.w800,
-                                        color: Colors.white)),
-                                const Spacer(),
-                                priceText(_cart.payableProductsTotal,
-                                    size: 15, color: Colors.white),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                  child: CartBar(cart: _cart),
                 ),
             ],
           ),
