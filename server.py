@@ -369,10 +369,18 @@ def init(admin_phone=None, admin_pw=None):
         ,'ALTER TABLE doctors ADD COLUMN address_en TEXT'
         ,'ALTER TABLE labs ADD COLUMN address_en TEXT'
         ,'ALTER TABLE labs ADD COLUMN hours_en TEXT'
+        # وقت إرسال الروشتة لكل صيدلية (إضافة فقط، nullable): كان ناقصًا فتقرير المتابعة كان يستنتج وقت الإرسال من created_at بتاع الروشتة
+        ,'ALTER TABLE prescription_access ADD COLUMN sent_at INTEGER'
     ):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
             if 'duplicate column name' not in str(e).lower(): raise
+    # وقت الإرسال لكل صيدلية: الصفوف القديمة تاخد created_at بتاع الروشتة كقيمة مبدئية (مرة واحدة؛ الشرط بيخلي إعادة التشغيل بلا أثر)،
+    # وأي إرسال جديد بعد كده يتسجّل وقته تلقائيًا من trigger — فمفيش نقطة إدراج محتاجة تتعدّل.
+    c.execute("UPDATE prescription_access SET sent_at=(SELECT p.created_at FROM prescriptions p WHERE p.id=prescription_access.prescription_id) WHERE sent_at IS NULL")
+    c.execute("CREATE TRIGGER IF NOT EXISTS rx_access_sent_at AFTER INSERT ON prescription_access WHEN NEW.sent_at IS NULL "
+              "BEGIN UPDATE prescription_access SET sent_at=CAST(strftime('%s','now') AS INTEGER) "
+              "WHERE prescription_id=NEW.prescription_id AND provider_id=NEW.provider_id; END")
     # Administrative settings are additive and disabled by default; no existing live request is rewritten.
     for key, value in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"),
                        ("rx_direct_provider_id", ""), ("rx_claim_timeout_minutes", "10"),
@@ -3155,7 +3163,7 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and m:
                 self.need(u, "admin", "staff"); pid_ = self.body().get("provider_id"); pid = int(m[1])
                 if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (pid_,)).fetchone() or not c.execute("SELECT 1 FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (pid,)).fetchone(): raise E(400, "صيدلية معتمدة وروشتة متاحة مطلوبتان")
-                c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)", (pid, pid_)); c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=?", (pid,)); audit(c, u["id"], "prescription.forward", str(pid), {"provider": pid_}); c.commit(); return self.send(200, {"ok": True})
+                c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (pid, pid_)); c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=?", (pid,)); audit(c, u["id"], "prescription.forward", str(pid), {"provider": pid_}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/provider/prescriptions":
                 prov(); out=[]
                 try: rx.refresh_claims(c); c.commit()

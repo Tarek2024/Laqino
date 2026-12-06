@@ -138,7 +138,7 @@ ok("الرد الكامل: إشعار واحد «وصلك رد» فقط، وال
 
 # 5) الوضع اليدوي (القديم): الرد يظهر ويُشعر مرة واحدة بدون الإشعار العام
 assert call(ADMIN, "POST", "/api/admin/rx/distribution-mode", {"mode": "manual"})[0] == 200
-r3 = new_rx(); c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=?", (r3,)); c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)", (r3, P[2])); c.commit()
+r3 = new_rx(); c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=?", (r3,)); c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (r3, P[2])); c.commit()
 b = all_notes()
 out = call(U(P[2]), "POST", "/api/provider/prescriptions/%d/quote" % r3, {"items": partial, "confirm_all": True})
 assert out[0] == 200, out

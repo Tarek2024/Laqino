@@ -55,6 +55,18 @@ ok('الروشتة فيها الصيدليتين', {p['pharmacy'] for p in it['p
 ok('اللي ردّت حالتها «رد» واللي سكتت «سكت»', any(str(p['state']).startswith('رد') for p in it['pharmacies']) and any(p['state']=='سكت' for p in it['pharmacies']), it['pharmacies'])
 ok('المرفق ظاهر ومفيش تحذير', bool(it['files']) and it['files'][0]['id']==fid and not it['flag'], (it['files'], it['flag']))
 
+# وقت الإرسال لكل صيدلية (عمود prescription_access.sent_at): موجود، بيتسجل تلقائيًا عند الإرسال، والصفوف القديمة بتاخد created_at بتاع الروشتة
+ok('عمود وقت الإرسال موجود', 'sent_at' in {r[1] for r in c.execute("PRAGMA table_info(prescription_access)")})
+ok('trigger وقت الإرسال موجود', bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='rx_access_sent_at'").fetchone()))
+sent={r[0]:r[1] for r in c.execute("SELECT provider_id,sent_at FROM prescription_access WHERE prescription_id=?",(rx,))}
+ok('وقت الإرسال اتسجل تلقائيًا لكل صيدلية', len(sent)==2 and all(v for v in sent.values()), sent)
+ok('وقت الإرسال ظاهر في سطر كل صيدلية', all(p.get('sent_at') for p in it['pharmacies']), it['pharmacies'])
+rx_created=c.execute("SELECT created_at FROM prescriptions WHERE id=?",(rx,)).fetchone()[0]
+c.execute("UPDATE prescription_access SET sent_at=NULL WHERE prescription_id=? AND provider_id=?",(rx,pid2)); c.commit()
+server.init('01000000000','AdminPass123')  # إعادة الإقلاع: الترقية بتملا الصفوف القديمة من created_at
+ok('الصفوف القديمة اتظبطت على created_at بتاع الروشتة',
+   c.execute("SELECT sent_at FROM prescription_access WHERE prescription_id=? AND provider_id=?",(rx,pid2)).fetchone()[0]==rx_created)
+
 ok('تعليم كمقروء', call('POST','/admin/notifications',{},at)[0]==200)
 ok('العدّاد بقى صفر والقايمة زي ما هي', feed()['unread']==0 and feed()['total']==2, feed()['unread'])
 

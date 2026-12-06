@@ -47,10 +47,11 @@ def _rx_timeout(c):
 
 def rx_pharmacies(c, pid, created, now):
     """لكل صيدلية اتبعتتلها الروشتة: حالتها (رد / سكت / رفض / انتهت المهلة) ووقت آخر حدث.
-    المتاح: prescription_access (مفيش وقت إرسال لكل صيدلية)، rx_seen.seen_at، prescription_responses (status/review/updated_at)، rx_claims (expires_at/status)."""
+    المتاح: prescription_access.sent_at (وقت الإرسال لكل صيدلية؛ الصفوف القديمة = created_at بتاع الروشتة)، rx_seen.seen_at،
+    prescription_responses (status/review/updated_at)، rx_claims (expires_at/status)."""
     out = []
     try:
-        rows = c.execute("SELECT a.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,s.seen_at,x.status resp_status,x.review,x.updated_at resp_at,"
+        rows = c.execute("SELECT a.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,a.sent_at,s.seen_at,x.status resp_status,x.review,x.updated_at resp_at,"
                          "cl.status claim_status,cl.expires_at "
                          "FROM prescription_access a JOIN providers p ON p.user_id=a.provider_id "
                          "LEFT JOIN rx_seen s ON s.prescription_id=a.prescription_id AND s.provider_id=a.provider_id "
@@ -60,13 +61,14 @@ def rx_pharmacies(c, pid, created, now):
     except Exception: return out
     deadline = int(created or 0) + int(_rx_timeout(c) * 60)
     for r in rows:
-        at = r["resp_at"] or r["seen_at"] or created
+        at = r["resp_at"] or r["seen_at"] or r["sent_at"] or created
         if r["resp_status"] == "unavailable": st = "رفض"
         elif r["resp_status"] in ("available", "needs_confirmation"): st = "رد" + (" (بانتظار اعتماد الإدارة)" if r["review"] == "pending" else "")
         elif r["claim_status"] == "expired" or (deadline and now > deadline): st = "انتهت المهلة"
         elif r["seen_at"]: st = "اطّلعت، بلا رد"
         else: st = "سكت"
-        out.append({"pharmacy": r["pharmacy"], "provider_id": r["provider_id"], "state": st, "at": at})
+        out.append({"pharmacy": r["pharmacy"], "provider_id": r["provider_id"], "state": st, "at": at,
+                    "sent_at": r["sent_at"] or created})
     return out
 
 def rx_files(c, pid, main_file):

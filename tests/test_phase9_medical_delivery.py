@@ -116,7 +116,7 @@ rx2 = call("POST", "/medical/prescriptions", {"file_id": call("POST", "/files", 
 call("POST", f"/admin/prescriptions/{rx2}/forward", {"provider_id": uid(P1)}, at); call("POST", f"/provider/prescriptions/{rx2}/respond", {"status": "available", "price": 9}, tk[P1])
 sql("delete from prescription_access where prescription_id=?", rx2)
 ok("access revoked -> 409", dl(0, rx2, uid(P1), st="prescription")[0] == 409)
-sql("update prescriptions set status='closed' where id=?", rx2); sql("insert or ignore into prescription_access values(?,?)", rx2, uid(P1))
+sql("update prescriptions set status='closed' where id=?", rx2); sql("insert or ignore into prescription_access(prescription_id,provider_id) values(?,?)", rx2, uid(P1))
 ok("closed prescription -> 409", dl(0, rx2, uid(P1), st="prescription")[0] == 409)
 ok("prescription access still private (courier cannot read file)", call("GET", f"/files/{fid}", None, tk[CR])[0] in (403, 404))
 # ---------- الواجهات (سكربتات حقيقية في node، ليس متصفحًا)
