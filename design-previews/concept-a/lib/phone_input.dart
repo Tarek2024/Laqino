@@ -17,8 +17,12 @@ bool phoneAccepted(String ph) => _acceptedPhone.hasMatch(ph);
 /// بياخد رسالة صريحة بدل الرسالة العامة.
 String? phoneFormatError(String ph) {
   if (phoneAccepted(ph)) return null;
-  if (RegExp(r'^\d{10}$').hasMatch(ph)) {
-    return 'رقم الموبايل 10 أرقام بس. لازم يكون 11 رقم ويبدأ بـ 01، مثال: 01012345678';
-  }
-  return 'رقم الهاتف غير صحيح';
+  return phoneTenDigitsError(ph) ?? 'رقم الهاتف غير صحيح';
 }
+
+/// الرسالة الصريحة للرقم اللي 10 أرقام بس (وإلا null). الدخول بيستخدمها لوحدها
+/// من غير ما يرفض أي صيغة تانية السيرفر كان بيقبلها.
+String? phoneTenDigitsError(String ph) =>
+    RegExp(r'^\d{10}$').hasMatch(ph)
+        ? 'رقم الموبايل 10 أرقام بس. لازم يكون 11 رقم ويبدأ بـ 01، مثال: 01012345678'
+        : null;

@@ -48,6 +48,14 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.info_outline);
       return;
     }
+    if (!_isSignup) {
+      final e10 = phoneTenDigitsError(_phone.text.trim());
+      if (e10 != null) {
+        setState(() => _phoneErr = e10);
+        showAppSnack(context, e10, icon: Icons.info_outline);
+        return;
+      }
+    }
     if (_isSignup) {
       // main requires WhatsApp proof of the number before /register (403 otherwise)
       final ph = _phone.text.trim();
