@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">إدارة لاقينو</string>
+    <string name="offline_title">مفيش اتصال بالإنترنت. اتأكد من الشبكة وحاول تاني.</string>
+    <string name="ssl_error">مشكلة أمان في الاتصال بالسيرفر. اتأكد من تاريخ الموبايل وحاول تاني.</string>
+    <string name="retry">حاول تاني</string>
+    <string name="exit_hint">اضغط رجوع تاني للخروج</string>
+    <string name="download_started">بنزّل الملف…</string>
+    <string name="download_saved">الملف اتحفظ في التنزيلات</string>
+    <string name="download_failed">مقدرتش أنزّل الملف</string>
+    <string name="no_app">مفيش تطبيق يفتح اللينك ده</string>
+    <string name="storage_needed">التحميل محتاج إذن التخزين. جرّب تنزّل تاني بعد ما توافق.</string>
+</resources>
