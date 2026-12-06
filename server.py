@@ -2788,26 +2788,6 @@ class H(BaseHTTPRequestHandler):
                 if st == "suspended": c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))  # كل التوكنات القائمة تموت فورًا
                 audit(c, u["id"], "user." + st, str(uid), {"reason": why} if why else None)
                 c.commit(); return self.send(200, {"ok": True, "status": st, "sessions_revoked": st == "suspended"})
-            m = re.fullmatch(r"/api/admin/files/(\d+)/delete", path)  # حذف إداري لصورة/ملف مخالف لمستخدم آخر (أدمن فقط، ومُسجَّل)
-            if method == "POST" and m:
-                self.need(u, "admin"); fid = int(m[1])
-                f = c.execute("SELECT * FROM files WHERE id=?", (fid,)).fetchone()
-                if not f: raise E(404, "غير موجود")
-                linked = (c.execute("SELECT 1 FROM listing_images WHERE file_id=?", (fid,)).fetchone() or c.execute("SELECT 1 FROM product_images WHERE file_id=?", (fid,)).fetchone()
-                          or c.execute("SELECT 1 FROM shop_item_images WHERE file_id=?", (fid,)).fetchone() or c.execute("SELECT 1 FROM chat_messages WHERE file_id=?", (fid,)).fetchone()
-                          or c.execute("SELECT 1 FROM prescriptions WHERE file_id=? UNION SELECT 1 FROM rx_images WHERE file_id=?", (fid, fid)).fetchone()
-                          or c.execute("SELECT 1 FROM home_campaigns WHERE image_file_id=?", (fid,)).fetchone()
-                          or c.execute("SELECT 1 FROM shops WHERE logo_file_id=? OR cover_file_id=?", (fid, fid)).fetchone()
-                          or c.execute("SELECT 1 FROM providers WHERE logo_file_id=? OR cover_file_id=?", (fid, fid)).fetchone()
-                          or c.execute("SELECT 1 FROM courier_documents WHERE file_id=?", (fid,)).fetchone()
-                          or c.execute("SELECT 1 FROM doctors WHERE photo_file_id=? UNION SELECT 1 FROM labs WHERE photo_file_id=?", (fid, fid)).fetchone())
-                if linked: raise E(409, "الملف مرتبط بإعلان أو محادثة أو روشتة أو بطاقة؛ افصله أولًا ثم احذفه")
-                why = str((self.body() or {}).get("reason", "")).strip()[:300]
-                c.execute("DELETE FROM files WHERE id=?", (fid,)); c.commit()
-                try: os.remove(os.path.join(UP, f["path"]))
-                except OSError: pass
-                audit(c, u["id"], "file.admin_delete", str(fid), {"owner_id": f["owner_id"], "reason": why})
-                c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/users/(\d+)/role", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body(); role = d.get("role"); uid = int(m[1])
