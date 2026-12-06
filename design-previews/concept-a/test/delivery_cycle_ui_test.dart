@@ -839,7 +839,11 @@ void main() {
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
       await _raw(url, 'POST', '/admin/shop-delivery', token: adm.token, body: {'enabled': true, 'commission': 0});
-      final st2 = DateTime.now().millisecondsSinceEpoch % 10000000;
+      // padLeft(7): الرقم لازم 11 خانة؛ من غير تبطين، قيمة أقل من مليون
+      // بتطلّع رقم 10 خانات والسيرفر يرفضه «رقم الهاتف غير صحيح» (فلاك بالوقت).
+      final st2 = (DateTime.now().millisecondsSinceEpoch % 10000000)
+          .toString()
+          .padLeft(7, '0');
       myShop = api.LaqinoApi(base: url);
       await myShop.register('0116$st2', 'محل لوحة المندوب', 'password1');
       await myShop.login('0116$st2', 'password1');
