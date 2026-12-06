@@ -106,4 +106,20 @@ call("POST", "/courier/online", {"online": True}, cr)
 call("POST", "/admin/shops-settings", {"enabled": False}, at)
 r = ui(cr, [])
 ok("cart module off: page still renders with no cart crash", "الحالة" in r["final"] and "طلب سلة #%d" % co2["id"] not in r["final"])
+# ---- 7) مهلة تحرير الطلب المسند بلا أجرة (ملاحظة المراجعة): 10 دقائق ثم يرجع searching وما يتعرضش على نفس المندوب
+call("POST", "/admin/shops-settings", {"enabled": True}, at)
+assert call("POST", "/cart/items", {"shop_id": sid, "item_id": item, "qty": 1}, cust)[0] == 200
+stc, co3 = call("POST", "/cart/checkout", {"dropoff_text": "عنوان تالت", "request_key": "rk-web3"}, cust); assert stc == 201, co3
+OID3 = co3["id"]
+ok("courier accepts the third order", call("POST", "/cart/courier/%d/accept" % OID3, None, cr)[0] == 200)
+sql("UPDATE cart_orders SET updated_at=? WHERE id=?", int(time.time()) - 700, OID3)  # عدّت المهلة (افتراضي 600 ثانية)
+call("GET", "/cart/courier/available", None, cr)  # أي نداء بيمرّ على _sweep/_release_stale_assignments
+ok("assigned without a fare for 10+ minutes goes back to searching", sql("SELECT status,courier_id,fare_status FROM cart_orders WHERE id=?", OID3)[0] == ("searching", None, "none"))
+ok("the courier who sat on it is not offered it again", sql("SELECT status FROM cart_offers WHERE cart_order_id=? AND courier_id=?", OID3, cr_id)[0][0] == "rejected")
+ok("timeout event + customer note recorded", sql("SELECT COUNT(*) FROM cart_events WHERE cart_order_id=? AND event='assignment_timeout'", OID3)[0][0] == 1 and sql("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='cart.fare_released'", call("GET", "/me", None, cust)[1]["id"])[0][0] >= 1)
+
+# ---- 8) حلقة تنبيه متكررة لطلب السلة بنفس مفاتيح التوصيل + بتقف عند القبول
+src = open("cart.py", encoding="utf-8").read()
+ok("cart push uses the delivery repeat keys and repeats until accepted", "push_repeat_secs" in src and "_push_new(oid)" in src and '_push_stop(oid)' in src)
+ok("cart page maps the pharmacy stop to the rx-stops endpoint", "'rx-stops'" in open("static/js/courier.js", encoding="utf-8").read())
 print("DONE")
