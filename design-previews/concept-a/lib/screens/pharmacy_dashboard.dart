@@ -610,11 +610,13 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                 ],
               ),
             ),
+            // الحالة لسه ما اتقرتش: القلّاب مقفول (معطّل) بدل ما يبان OFF
+            // وكأن الصيدلية مقفولة وهي مش كده.
             Switch(
               key: const Key('pharmacy_open_switch'),
               value: open ?? false,
               activeThumbColor: AppColors.green,
-              onChanged: _openBusy ? null : _toggleOpen,
+              onChanged: (open == null || _openBusy) ? null : _toggleOpen,
             ),
           ],
         ),

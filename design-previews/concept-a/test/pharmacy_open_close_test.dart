@@ -12,6 +12,8 @@ class FakeOpenApi extends api.LaqinoApi {
   FakeOpenApi() : super(base: 'http://127.0.0.1:9');
   final calls = <bool>[];
   bool open = true;
+  /// false = السيرفر مايرجّعش حالة (الحالة مش معروفة).
+  bool stateKnown = true;
 
   @override
   Future<List> providerInquiries() async => const [];
@@ -28,7 +30,7 @@ class FakeOpenApi extends api.LaqinoApi {
   Future<Map> providerIdentityInfo() async => {'id': 9};
   @override
   Future<bool?> providerOpenState({required int providerId, int? regionId}) async =>
-      open;
+      stateKnown ? open : null;
   @override
   Future<bool> providerSetOpen(bool v) async {
     calls.add(v);
@@ -83,5 +85,28 @@ void main() {
     await settle(t);
     expect(f.calls, [false, true]);
     expect(find.text('الصيدلية مفتوحة — بتستقبل طلبات السلة.'), findsOneWidget);
+  });
+
+  testWidgets('الحالة مش معروفة: القلّاب معطّل بدل ما يبان مقفول', (t) async {
+    final fl = FontLoader('Cairo')
+      ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
+    await fl.load();
+    final f = FakeOpenApi()..stateKnown = false;
+    live.client = f;
+    live.active = true;
+    live.userName = 'صيدلية النور';
+    t.view.physicalSize = const Size(430, 2600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+
+    await t.pumpWidget(host(const PharmacyDashboardScreen()));
+    await settle(t);
+
+    final sw = t.widget<Switch>(find.byKey(const Key('pharmacy_open_switch')));
+    expect(sw.onChanged, isNull, reason: 'مفيش تفاعل والحالة مش معروفة');
+    expect(f.calls, isEmpty);
+    expect(find.text('اختار حالتك: الصيدلية بتستقبل طلبات السلة وهي مفتوحة.'),
+        findsOneWidget);
   });
 }
