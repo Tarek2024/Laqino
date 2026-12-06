@@ -7,6 +7,7 @@ import '../cart.dart';
 import '../data.dart';
 import '../live.dart';
 import '../theme.dart';
+import 'pharmacy_live.dart';
 import 'pharmacy_storefront.dart';
 import 'delivery_live.dart';
 import 'navy_hero.dart';
@@ -116,6 +117,19 @@ class _PharmacyTabState extends State<PharmacyTab> {
     Navigator.of(context).push(MaterialPageRoute(
         builder: (_) =>
             PharmacyStorefrontPage(pharmacy: ph, cart: widget.cart)));
+  }
+
+  /// اسم الصيدلية في رد الروشتة بيفتح كتالوجها الحقيقي بالـid اللي السيرفر
+  /// رجّعه (منتجاتها + سلة التطبيق). لو الـid مش موجود بنرجع للسلوك القديم
+  /// بدل ما نفتح صفحة صيدلية غلط.
+  void _openPharmacyCatalog(int providerId, String name) {
+    if (providerId > 0) {
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) =>
+              LivePharmacyPage(pharmacyId: providerId, name: name)));
+      return;
+    }
+    _openStorefront(_pharmacyOf(name));
   }
 
   @override
@@ -250,8 +264,8 @@ class _PharmacyTabState extends State<PharmacyTab> {
                               child: Material(
                                 color: Colors.transparent,
                                 child: InkWell(
-                                  onTap: () => _openStorefront(
-                                      _pharmacyOf(o.pharmacy)),
+                                  onTap: () => _openPharmacyCatalog(
+                                      o.providerId, o.pharmacy),
                                   borderRadius: BorderRadius.circular(6),
                                   child: Row(
                                     children: [
