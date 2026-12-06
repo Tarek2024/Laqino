@@ -10,3 +10,32 @@ html[data-theme=dark] .card.ad h3,html[data-theme=dark] .card.ad .top h3,html[da
 html[data-theme=dark] .card.ad .meta,html[data-theme=dark] .card.ad p,html[data-theme=dark] .card.ad small,html[data-theme=dark] .grid>.card .meta,html[data-theme=dark] .grid>.card small{color:#aab8d3!important}
 html[data-theme=dark] body,html[data-theme=dark] body.app{--mute:#a3b0c7;--line:#2a3850}
 html[data-theme=dark] .lq-float .lq-tg{background:#ffffff26!important;color:#fff!important}
+
+/* لوحة الإدارة: الهيدر كان أبيض مثبّت بـ!important فوق جسم داكن، فزرار اللغة والثيم (أبيض على أبيض) كانوا مختفيين.
+   نفس المشكلة في الشريط العلوي والفتات وأزرار الهيدر. القواعد بمحدد html[data-theme=dark] لتغلب !important الأصلي. */
+html[data-theme=dark] header.adm-top{background:#141e30!important;color:#e6ebf4;border-bottom-color:#2a3850!important;box-shadow:0 1px 6px #0006!important}
+html[data-theme=dark] header.adm-top b{color:#e6ebf4}
+html[data-theme=dark] header.adm-top img{border-color:#2a3850!important;box-shadow:none!important}
+html[data-theme=dark] header.adm-top #out{background:#1d2b45;color:#dbe6fb;box-shadow:none}
+html[data-theme=dark] header.adm-top .menu-btn{background:#1d2b45;color:#dbe6fb}
+html[data-theme=dark] header.adm-top .lq-tg{background:#ffffff26!important;color:#fff!important;border:1px solid #ffffff2e}
+html[data-theme=dark] header.adm-top .pend-chip{background:#2a2113;border-color:#4a3e30;color:#fcdb9c}
+html[data-theme=dark] header.adm-top .pend-chip b{background:#b06a12;color:#fff!important}
+html[data-theme=dark] .adm-crumb{color:#aab8d3}
+html[data-theme=dark] .adm-crumb b{color:#e6ebf4}
+html[data-theme=dark] #app>nav{background:#0f1727}
+html[data-theme=dark] .adm-ver{color:#8b98b0}
+html[data-theme=dark] .brand-text b{color:#e6ebf4}
+html[data-theme=dark] .brand-text small{color:#9aa7bd}
+html[data-theme=dark] h3{color:#e6ebf4}
+html[data-theme=dark] .card b{color:#dbe6fb}
+/* التاريخ/الوقت: عزل ثنائي الاتجاه حتى ما ينقلبش الرقم في الواجهة الإنجليزية */
+.lq-date{unicode-bidi:isolate}
+/* لوحات الويب (محل/صيدلية/مندوب): شريط التبويب السفلي */
+
+/* شريط التبويب السفلي في الوضع الداكن (كان أبيض ثابت فوق جسم داكن) + بانر النجاح (كان خلفية فاتحة ونص سماوي فاتح) */
+html[data-theme=dark] body.panel .tb{background:#172033!important;border-color:#2a3850!important;box-shadow:0 8px 28px #0008!important}
+html[data-theme=dark] body.panel .tb button{color:#9aa7bd!important}
+html[data-theme=dark] body.panel .tb button.on{background:#1f2e47!important;color:#cfe0ff!important}
+html[data-theme=dark] body.panel p.okm{background:#12302a!important;color:#8ff0c8!important;border:1px solid #1f5c46}
+html[data-theme=dark] body.panel .empty-filter{background:#141e30;border-color:#33445f;color:#9aa7bd}

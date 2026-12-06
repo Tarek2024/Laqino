@@ -106,10 +106,16 @@ body.pharm details.hint{margin:6px 0}
 body.pharm details.hint>summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var(--navy);font-weight:600;font-size:.88rem}
 /* شريط التبويبات السفلي */
 body.pharm{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
-body.pharm .tb{position:fixed;z-index:15;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;right:12px;max-width:520px;margin:0 auto;display:flex;gap:4px;padding:6px;background:#fff;border-radius:24px;box-shadow:0 8px 28px #0f2a5c33}
-body.pharm .tb:empty{display:none}
-body.pharm .tb button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;margin:0;padding:4px 2px;border-radius:18px!important;background:none;color:var(--mute);font-size:.74rem;font-weight:600;box-shadow:none!important}
-body.pharm .tb button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-body.pharm .tb button.on{background:var(--sky-bg);color:var(--navy)}
-body.pharm .tb button.on::before{display:none}
-body.pharm .tb .bd{position:absolute;top:3px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--orange);color:#0a1d44;font:700 .68rem/18px var(--fb);font-style:normal;text-align:center}
+/* شريط التبويب السفلي لكل لوحات الويب (محل/صيدلية/مندوب/محلات): شريط واحد مشترك بدل نسخة للصيدلية فقط. */
+body.panel{padding-bottom:calc(104px + env(safe-area-inset-bottom))!important}
+body.panel .tb:empty{display:none}
+body.panel .tb{position:fixed;z-index:15;bottom:calc(10px + env(safe-area-inset-bottom));inset-inline:8px;max-width:560px;margin:0 auto;display:flex;gap:4px;padding:6px;background:#fff;border-radius:22px;border:1px solid #e4eaf2;box-shadow:0 8px 28px #0f2a5c33}
+body.panel .tb button{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;margin:0;padding:4px 2px;border-radius:18px!important;background:none;color:var(--mute);font-size:.74rem;font-weight:600;box-shadow:none!important;overflow:hidden}
+body.panel .tb button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.panel .tb button svg{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+body.panel .tb button.on{background:var(--sky-bg);color:var(--navy)}
+body.panel .tb button.on::before{display:none}
+body.panel .tb .bd{position:absolute;top:3px;inset-inline-start:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--orange);color:#0a1d44;font:700 .68rem/18px var(--fb);font-style:normal;text-align:center}
+/* أزرار اللغة والوضع العائم كانت بتقعد فوق شريط التبويب وتخفي تبويب كامل */
+body.panel .lq-float{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+
