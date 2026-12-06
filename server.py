@@ -2100,10 +2100,7 @@ class H(BaseHTTPRequestHandler):
                         # first fare (draft) refused for balance: the order must not sit assigned to him with no fare. Release it back to searching and don't re-offer it to him.
                         now_ = int(time.time())
                         if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='draft'", (now_, now_, oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
-                        # «rejected» كانت بتتحسب رفضًا شخصيًا فتقفله عن نفس الطلب للأبد حتى بعد ما يشحن. هنا الطلب اتحرر
-                        # بسبب رصيد مش قرار مندوب: نسجّل صفه expired (حالة نظام) ونخلي باقي المناديب يشوفوا الطلب.
-                        c.execute("UPDATE order_offers SET status='expired',responded_at=? WHERE order_id=? AND courier_id=?", (now_, oid, u["id"]))
-                        c.execute("DELETE FROM order_offers WHERE order_id=? AND courier_id!=?", (oid, u["id"]))
+                        c.execute("DELETE FROM order_offers WHERE order_id=?", (oid,)); c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at) VALUES(?,?,'rejected',?,?)", (oid, u["id"], now_, now_))
                         audit(c, u["id"], "order.fare_refused_balance", str(oid), {"fee": fee, "commission": comm}); ev(oid, "assigned", "searching"); c.commit(); push_new_order(oid)
                         return self.send(402, {"error": "رصيدك غير كافٍ لعمولة هذه الأجرة (العمولة %s ج). تم تحرير الطلب وعاد للبحث عن مندوب آخر" % comm, "released": True, "commission": comm})
                     if not c.execute("UPDATE delivery_orders SET fee=?,commission=?,fare_status='proposed',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status IN('draft','proposed')", (fee, comm, int(time.time()), oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
