@@ -1661,6 +1661,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // توصيلات السلة (GET /api/cart/provider/stops): نفس القسم اللي في الروشتات.
+        const PharmacyCartStopsSection(),
         if (_pdEnabled) requestButton,
         Padding(
           padding: EdgeInsets.only(bottom: 12),

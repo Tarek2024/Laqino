@@ -193,7 +193,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
           // main بيبعت heartbeat متجدد طول ما الصفحة مفتوحة (courier.js: resume +
           // refresh دوري). من غيره السيرفر بيشوف المندوب offline بعد شوية.
-          _hbTimer ??= Timer.periodic(const Duration(seconds: 60), (_) {
+          _hbTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
             if (mounted) live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
           });
         }
@@ -529,6 +529,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   void _restoreDemoLists() {
     if (_liveMode) {
       _refreshLive();
+      cartPanelRefresh.value++;
       return;
     }
     setState(() => _available = List.of(_demoAvailable));

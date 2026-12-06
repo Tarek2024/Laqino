@@ -337,10 +337,14 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
         await _load();
         return _lastOk;
       },
-      hasLive: _hasLiveOrder,
+      // اللوحة ظاهرة = التحديث شغّال حتى لو القايمة فاضية دلوقتي، عشان الطلب
+      // الجديد يظهر من غير ما المندوب يخرج ويدخل.
+      hasLive: () => true,
+      base: const Duration(seconds: 4),
     )..start();
     // قبول الطلب/تغيير الحالة بيوصل بوش: نحدّث فورًا مش بعد التايمر.
     ordersTick.addListener(_onTick);
+    cartPanelRefresh.addListener(_onTick);
   }
 
   @override
@@ -364,6 +368,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   @override
   void dispose() {
     ordersTick.removeListener(_onTick);
+    cartPanelRefresh.removeListener(_onTick);
     _poll?.dispose();
     for (final c in _fare.values) {
       c.dispose();
