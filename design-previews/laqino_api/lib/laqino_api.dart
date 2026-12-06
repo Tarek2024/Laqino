@@ -776,6 +776,8 @@ class LaqinoApi {
   /// فبنقراها من قايمة الصيدليات العامة (/medical/pharmacies بترجّع is_open)
   /// وبنطابق صيدليتنا بالـid. null = مش ظاهرة في القايمة (منطقة تانية مثلًا).
   Future<bool?> providerOpenState({required int providerId, int? regionId}) async {
+    // المنطقة هي المعيار: بلا region_id مفيش قراءة (مش بنجيب «كل المناطق»).
+    if (regionId == null) return null;
     try {
       final rows = await nearbyPharmacies(regionId: regionId);
       for (final r in rows) {
