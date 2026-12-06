@@ -26,7 +26,7 @@ css = open(os.path.join("static", "admin-redesign.css"), encoding="utf-8").read(
 js = open(os.path.join("static", "js", "admin.js"), encoding="utf-8").read()
 ok("زر القائمة في الهيدر مربوط بـadmMenu", 'class="menu-btn"' in html and 'onclick="admMenu()"' in html)
 ok("الدرج مخفي افتراضيًا (translateX + visibility) وينفتح بـmenu-open",
-   "transform:translateX(105%)" in css and "#app.menu-open>nav{transform:none;visibility:visible}" in css)
+   "transform:translateX(105%)" in css and "#app.menu-open>nav{transform:none;visibility:visible" in css)
 ok("سكريم القفل + Esc + إغلاق عند تكبير الشاشة",
    "#app.menu-open .adm-scrim{display:block" in css and "e.key==='Escape'" in js and "innerWidth>860" in js)
 
@@ -39,7 +39,7 @@ if not os.path.exists(CHROME):
     print("SKIP browser checks (no chrome binary)"); raise SystemExit(0)
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", "--disable-dev-shm-usage"])
-    for w, h in ((360, 780), (412, 880)):
+    for w, h in ((360, 780), (390, 844), (412, 880)):
         ctx = b.new_context(service_workers="block", viewport={"width": w, "height": h})
         pg = ctx.new_page(); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -58,6 +58,19 @@ with sync_playwright() as p:
           return {open:q('#app').classList.contains('menu-open'),x:Math.round(r.x),w:Math.round(r.width),vis:getComputedStyle(q('#app>nav')).visibility,
                   scrim:getComputedStyle(q('.adm-scrim')).display,aria:q('header.adm-top .menu-btn').getAttribute('aria-expanded')}}""")
         ok("%d: الدرج بيفتح من الزر" % w, op["open"] and op["vis"] == "visible" and op["x"] + op["w"] <= w + 1 and op["aria"] == "true" and op["scrim"] == "block", op)
+        # الدرج لازم يتسكرول لآخر عنصره: قاعدة theme.css للشريط الأفقي (overflow-y:hidden) كانت بتغلب وتخلي آخر ~200px مش بتوصلها
+        sc = pg.evaluate("""()=>{const n=document.querySelector('#app>nav');return {oy:getComputedStyle(n).overflowY,sh:n.scrollHeight,ch:n.clientHeight,st:n.scrollTop}}""")
+        ok("%d: الدرج قابل للتمرير رأسيًا" % w, sc["oy"] in ("auto", "scroll") and sc["sh"] > sc["ch"], sc)
+        mid = pg.evaluate("()=>{const r=document.querySelector('#app>nav').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}}")
+        pg.mouse.move(mid["x"], mid["y"]); pg.mouse.wheel(0, 700); pg.wait_for_timeout(400)
+        st = pg.evaluate("()=>document.querySelector('#app>nav').scrollTop")
+        ok("%d: عجلة الماوس بتحرّك الدرج" % w, st > 0, st)
+        end = pg.evaluate("""()=>{const n=document.querySelector('#app>nav');n.scrollTop=n.scrollHeight;
+            const kids=[...n.children].filter(e=>e.getBoundingClientRect().height>4);const last=kids[kids.length-1];
+            const b=last.getBoundingClientRect(),nb=n.getBoundingClientRect();
+            return {st:Math.round(n.scrollTop),sh:n.scrollHeight,ch:n.clientHeight,lastTxt:(last.textContent||'').trim().slice(0,24),
+                    vis:b.top>=nb.top-1&&b.bottom<=nb.bottom+1,lastBottom:Math.round(b.bottom),navBottom:Math.round(nb.bottom)}}""")
+        ok("%d: آخر عنصر في الدرج بيظهر بعد التمرير لتحت" % w, end["vis"] and end["st"] > 0 and end["sh"] > end["ch"], end)
         pg.mouse.click(15, h // 2); pg.wait_for_timeout(400)
         ok("%d: الضغط بره الدرج بيقفله" % w, not pg.evaluate("()=>document.querySelector('#app').classList.contains('menu-open')"))
         pg.click("header.adm-top .menu-btn"); pg.wait_for_timeout(350)
