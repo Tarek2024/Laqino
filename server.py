@@ -2758,10 +2758,7 @@ class H(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/admin/users/(\d+)/role", path)
             if method == "POST" and m:
                 self.need(u, "admin"); role = self.body().get("role"); uid = int(m[1])
-                if role not in ("customer", "seller", "medical_provider", "staff", "admin"): raise E(400, "دور غير مسموح (المندوب يُعتمد من طلبات الانضمام)")
-                # الحارس: الترقية لمدير بيد الأدمن الحقيقي فقط. الموظف المرفوع لطلبه (staff_elevated) ما يقدرش يصنع مديرين
-                # حتى لو الأدمن فتح له تبويب المستخدمين — وإلا الصلاحية الممنوحة تتحوّل لترقية نفسها.
-                if role == "admin" and (_rowflag(u, "admin_via_perm") or u["role"] != "admin"): raise E(403, "ترقية حساب لمدير لازم تكون من حساب مدير حقيقي")
+                if role not in ("customer", "seller", "medical_provider", "staff"): raise E(400, "دور غير مسموح (المندوب يُعتمد من طلبات الانضمام)")
                 t = c.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
                 if not t or uid == u["id"] or t["role"] in ("admin", "courier"): raise E(409, "لا يمكن تغيير دور هذا الحساب")
                 c.execute("UPDATE users SET role=? WHERE id=?", (role, uid)); audit(c, u["id"], "user.role", str(uid), {"from": t["role"], "to": role}); c.commit(); return self.send(200, {"ok": True})
