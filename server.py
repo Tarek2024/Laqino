@@ -613,6 +613,14 @@ def offline_reason(c, cr):
     """None when the courier is online; otherwise (code, Arabic message) separating the two causes behind is_online() == False."""
     if is_online(c, cr): return None
     return ("receiving_off", OFFLINE_RECEIVING_OFF) if not cr["is_available"] else ("connection_lost", OFFLINE_CONNECTION)
+def couriers_covering(c, rid, vt=None):
+    """عدد المناديب المعتمدين اللي تغطيتهم تشمل منطقة الطلب (نفس COVER/COVER_REV اللي بيستخدمها قبول الطلب).
+    vt=None معناها أي نوع مركبة. تُستخدم لتحذير العميل إن مفيش مندوب في منطقته — تحذير مش منع."""
+    if not rid: return 0
+    sql = "SELECT COUNT(*) FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND (cr.region_id IN " + COVER + " OR cr.region_id IN " + COVER_REV + ")"
+    args = [rid, rid]
+    if vt: sql += " AND cr.vehicle_type=?"; args.append(vt)
+    return int(c.execute(sql, args).fetchone()[0])
 def default_delivery_region(c):
     """المنطقة الداخلية لطلب التوصيل (المرحلة 28): مركز الرياض إن وُجد وكان مفعّلًا، وإلا أول مركز مفعّل، وإلا None."""
     r = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad' AND is_active=1").fetchone() or c.execute("SELECT id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY id LIMIT 1").fetchone()
@@ -1847,6 +1855,11 @@ class H(BaseHTTPRequestHandler):
                 if not rid: raise E(400, "الدليفري غير متاح حاليًا — الإدارة لم تفعّل أي منطقة بعد")
                 vt = str(d.get("vehicle_type") or "motorcycle").strip()
                 if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
+                # تحذير مش مانع (نفس مبدأ region_mismatch): مفيش مندوب معتمد بيغطي المنطقة، فالطلب هيفضل مستني.
+                coverage_warning = None
+                if not couriers_covering(c, rid, vt):
+                    _rn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (rid,)).fetchone()
+                    coverage_warning = {"code": "NO_COURIER_COVERAGE", "region_id": int(rid), "region_name": _rn[0] if _rn else None}
                 pk, dr = str(d.get("pickup_text", "")).strip(), str(d.get("dropoff_text", "")).strip()
                 if len(pk) < 3 or len(dr) < 3: raise E(400, "عنوان الاستلام والتسليم مطلوبان")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
@@ -1871,7 +1884,7 @@ class H(BaseHTTPRequestHandler):
                         return self.send(200, {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], rid, pk, dr, det, of if of is not None else 0, round(comm, 2), now, now, now, code, rk, dla, dln, vt))
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=?,offer_fee=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), of, cur.lastrowid))
-                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code, **({"region_mismatch": region_warning} if region_warning else {})})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
+                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code, **({"region_mismatch": region_warning} if region_warning else {}), **({"courier_coverage": coverage_warning} if coverage_warning else {})})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
             if method == "GET" and path == "/api/delivery/orders":
                 self.need(u); win = int(cfg(c, "search_timeout", 300)); rows = [dict(r, search_window=win) for r in c.execute("SELECT o.id,o.pickup_text,o.dropoff_text,CASE WHEN o.fare_status IN('proposed','approved') THEN o.fee END fee,o.offer_fee,o.fare_status,o.status,o.created_at,CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END search_started_at,CASE WHEN o.status IN " + ACTIVE + " THEN o.delivery_code END delivery_code,CASE WHEN o.fare_status IN('proposed','approved') THEN o.courier_id END courier_id,CASE WHEN o.fare_status IN('proposed','approved') OR (o.origin_type IN (?,?) AND o.status IN " + ACTIVE + ") THEN cu.name END courier_name,CASE WHEN o.status IN " + ACTIVE + " AND (o.fare_status='approved' OR o.origin_type IN (?,?)) THEN cu.phone END courier_phone,EXISTS(SELECT 1 FROM ratings r WHERE r.order_id=o.id) rated,COALESCE(sl.shop_status,po.status) shop_status,COALESCE(sl.shop_accepted_at,po.accepted_at) shop_accepted_at,COALESCE(sl.shop_ready_at,po.ready_at) shop_ready_at,COALESCE(sl.items_json,po.items_json) items_json,COALESCE(sl.items_total,po.items_total) items_total,COALESCE(sl.note,po.note) shop_note,COALESCE(sh.name_ar,pp.name_ar) shop_name,CASE WHEN po.id IS NOT NULL THEN 'pharmacy' END place_kind FROM delivery_orders o LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN shop_delivery_links sl ON sl.order_id=o.id AND sl.kind='shop_order' LEFT JOIN shops sh ON sh.id=sl.shop_id LEFT JOIN product_orders po ON po.order_id=o.id LEFT JOIN providers pp ON pp.user_id=po.provider_id WHERE o.customer_id=? ORDER BY o.id DESC", (shop_delivery.ORDER, product_orders.ORIGIN, shop_delivery.ORDER, product_orders.ORIGIN, u["id"]))]
                 for r in rows:  # م85: مراحل المحل لأوردرات المحلات فقط؛ باقي الأنواع لا تظهر لها هذه الحقول أصلًا
