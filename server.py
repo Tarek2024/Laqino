@@ -2739,11 +2739,21 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "password.reset_code", str(uid)); c.commit(); return self.send(200, {"code": code, "expires_in": 1800, "phone": t["phone"]})
             m = re.fullmatch(r"/api/admin/users/(\d+)/role", path)
             if method == "POST" and m:
-                self.need(u, "admin"); role = self.body().get("role"); uid = int(m[1])
-                if role not in ("customer", "seller", "medical_provider", "staff"): raise E(400, "دور غير مسموح (المندوب يُعتمد من طلبات الانضمام)")
+                self.need(u, "admin"); d = self.body(); role = d.get("role"); uid = int(m[1])
+                if role not in ("customer", "seller", "medical_provider", "staff", "admin"): raise E(400, "دور غير مسموح (المندوب يُعتمد من طلبات الانضمام)")
                 t = c.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
-                if not t or uid == u["id"] or t["role"] in ("admin", "courier"): raise E(409, "لا يمكن تغيير دور هذا الحساب")
-                c.execute("UPDATE users SET role=? WHERE id=?", (role, uid)); audit(c, u["id"], "user.role", str(uid), {"from": t["role"], "to": role}); c.commit(); return self.send(200, {"ok": True})
+                if not t or uid == u["id"] or t["role"] == "courier" or t["role"] == role: raise E(409, "لا يمكن تغيير دور هذا الحساب")
+                if t["role"] == "admin" and role != "admin":
+                    import community as _cm
+                    if _cm.owner_user_id(c) == uid: raise E(409, "ده مالك الدايرة. غيّر المالك من إعدادات الدايرة الأول قبل تنزيل دوره")
+                if role == "admin" or t["role"] == "admin":  # الترقية لأدمن أو تنزيل أدمن: تأكيد بكلمة مرور الأدمن الحالي (بحد معدل)
+                    _k = "admrole|%d" % u["id"]
+                    if throttled(c, _k, 5, 900): raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
+                    if not hmac.compare_digest(hp(str(d.get("password", "")), u["salt"]), u["pw_hash"]): note_fail(c, _k); raise E(403, "كلمة المرور غير صحيحة")
+                    throttle_reset(c, _k)
+                c.execute("UPDATE users SET role=? WHERE id=?", (role, uid))
+                c.execute("DELETE FROM staff_grants WHERE user_id=?", (uid,))  # تغيير الدور يبدأ من الافتراضي (لا تبقى استثناءات قديمة)
+                audit(c, u["id"], "user.role", str(uid), {"from": t["role"], "to": role}); c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/orders/(\d+)/(cancel|reassign)", path)
             if method == "POST" and m:
                 self.need(u, "admin"); oid = int(m[1]); o = c.execute("SELECT status FROM delivery_orders WHERE id=?", (oid,)).fetchone()
