@@ -74,8 +74,18 @@ ok("pharmacy cancels the open request from the card", sql("SELECT COUNT(*) FROM 
 ap, _ = page(at); ap.goto(BASE + "/admin.html"); ap.fill("#p", "01000000000"); ap.fill("#w", "AdminPass123"); ap.click('button:has-text("دخول")'); ap.wait_for_selector("nav button")
 ap.evaluate("tab='homeui';shell()"); ap.wait_for_selector("#feat-pd", timeout=15000)
 ok("admin card reflects current switch (on)", ap.is_checked("#pd-on"))
-ap.fill("#pd-comm", "7"); ap.click("#feat-pd button:has-text('حفظ')"); ap.wait_for_selector("#feat-pd:has-text('مفعّل')")
-ok("admin saves fixed commission from the UI", (lambda r: r["enabled"] is True and r["commission"] == 7.0)(call("GET", "/admin/provider-delivery", None, at)[1]))  # + late_minutes أُضيف لاحقًا
+ap.fill("#pd-comm", "7"); ap.click("#feat-pd button:has-text('حفظ')")
+# انتظار حقيقي على القيمة في السيرفر: نص «مفعّل» موجود على الكارت قبل الحفظ أصلًا، فالانتظار عليه كان بيرجع فورًا
+# وGET كان بيسبق POST (race). هنا بنpoll القيمة نفسها اللي المفروض تتغير.
+def wait_pd(pred, secs=15):
+    end = time.time() + secs; last = None
+    while time.time() < end:
+        last = call("GET", "/admin/provider-delivery", None, at)[1]
+        if pred(last): return last
+        time.sleep(0.1)
+    return last
+pdv = wait_pd(lambda r: r.get("enabled") is True and r.get("commission") == 7.0)
+ok("admin saves fixed commission from the UI (server: %s)" % (pdv,), pdv.get("enabled") is True and pdv.get("commission") == 7.0)  # + late_minutes أُضيف لاحقًا
 ap.uncheck("#pd-on"); ap.click("#feat-pd button:has-text('حفظ')"); ap.wait_for_selector("#feat-pd:has-text('مطفي')")
 ok("admin turns the feature off from the UI", call("GET", "/admin/provider-delivery", None, at)[1]["enabled"] is False)
 br.close(); pw.stop(); print("ALL OK")

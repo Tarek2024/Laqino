@@ -2,6 +2,7 @@ import '../ui.dart';
 import '../theme.dart';
 import '../live.dart';
 import 'verify_phone.dart';
+import '../phone_input.dart';
 
 /// Password reset, same two paths as main's web (POST /password/reset):
 ///  1) via WhatsApp: verify/start purpose=reset, then {phone, wa:true, new_password}
@@ -30,8 +31,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   bool _validate() {
     final ph = _phone.text.trim();
-    if (!RegExp(r'^01[0125]\d{8}$').hasMatch(ph)) {
-      showAppSnack(context, 'رقم الهاتف غير صحيح', icon: Icons.info_outline);
+    final phErr = phoneFormatError(ph);
+    if (phErr != null) {
+      showAppSnack(context, phErr, icon: Icons.info_outline);
       return false;
     }
     if (_pass.text.length < 8) {
@@ -106,6 +108,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             key: const Key('reset-phone'),
             controller: _phone,
             keyboardType: TextInputType.phone,
+            inputFormatters: phoneInputFormatters,
             textDirection: TextDirection.ltr,
             decoration: _d('رقم الهاتف')),
         const SizedBox(height: 12),

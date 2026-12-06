@@ -5,6 +5,7 @@ import 'verify_phone.dart';
 import 'reset_password.dart';
 import '../i18n.dart';
 import '../flavor.dart';
+import '../phone_input.dart';
 
 /// Screen 1 — Login / signup, rebuilt to the owner's reference:
 /// cream background, real logo lockup, navy-pill tabs, outlined fields
@@ -36,6 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
   ];
 
   bool _busy = false;
+  String? _phoneErr;
 
   /// Real login/registration against the test server. Falls back with an
   /// Arabic message; on success the app enters with live data.
@@ -46,11 +48,21 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.info_outline);
       return;
     }
+    if (!_isSignup) {
+      final e10 = phoneTenDigitsError(_phone.text.trim());
+      if (e10 != null) {
+        setState(() => _phoneErr = e10);
+        showAppSnack(context, e10, icon: Icons.info_outline);
+        return;
+      }
+    }
     if (_isSignup) {
       // main requires WhatsApp proof of the number before /register (403 otherwise)
       final ph = _phone.text.trim();
-      if (!RegExp(r'^01[0125]\d{8}$').hasMatch(ph)) {
-        showAppSnack(context, 'رقم الهاتف غير صحيح', icon: Icons.info_outline);
+      final phErr = phoneFormatError(ph);
+      if (phErr != null) {
+        setState(() => _phoneErr = phErr);
+        showAppSnack(context, phErr, icon: Icons.info_outline);
         return;
       }
       if (_pass.text.length < 8) {
@@ -173,6 +185,10 @@ class _LoginScreenState extends State<LoginScreen> {
     return TextField(
       controller: _phone,
       keyboardType: TextInputType.phone,
+      inputFormatters: phoneInputFormatters,
+      onChanged: (_) {
+        if (_phoneErr != null) setState(() => _phoneErr = null);
+      },
       textDirection: TextDirection.ltr,
       textAlign: AppSettings.instance.isArabic ? TextAlign.right : TextAlign.left,
       style: t(16, weight: FontWeight.w700),
@@ -187,7 +203,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: t(15,
                       weight: FontWeight.w700, color: AppColors.heading)),
             ),
-          )),
+          )).copyWith(errorText: _phoneErr == null ? null : tr(_phoneErr!), errorMaxLines: 3),
     );
   }
 
