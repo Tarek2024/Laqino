@@ -291,6 +291,7 @@ class _HomeTabState extends State<HomeTab> {
                     name: p.name,
                     addr: p.addr,
                     open: p.open,
+                    logoMode: true,
                     imageUrl: p.img,
                     // الضغطة تفتح صفحة الصيدلية نفسها (زي شريط تبويب صحة).
                     onTap: p.id > 0

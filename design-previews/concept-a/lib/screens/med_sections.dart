@@ -332,6 +332,7 @@ class MedTopSections extends StatelessWidget {
           name: it.name,
           addr: it.addr,
           open: it.open,
+          logoMode: true,
           imageUrl: it.img,
           category: 'صيدليات',
           // متصل: صفحة الصيدلية الحقيقية من السيرفر (عروضها + الطلب منها).
@@ -376,8 +377,12 @@ class PharmacyChip extends StatelessWidget {
   // true = الضغط على صورة الكارت يفتح العارض (المعامل والدكاترة). الكارت
   // نفسه بيفضل بيروح لصفحة التفاصيل، ولو مفيش صورة الضغط بيروح للتفاصيل.
   final bool photoViewer;
+  // لوجو صيدلية/مكان (مش صورة غلاف): بيتحط جوه مربّع بحواف مدوّرة بـcontain
+  // وpadding، بنفس مقاس مربّع الأيقونة الافتراضي، ومتقصّش منه حاجة — بدل ما
+  // يتمدّد fill على رأس الكارت ويتقص من الجناب.
+  final bool logoMode;
   const PharmacyChip(
-      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width, this.badge, this.photos = const [], this.photoViewer = false});
+      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width, this.badge, this.photos = const [], this.photoViewer = false, this.logoMode = false});
 
   /// الصور اللي العارض هيفتحها: photos لو موجودة، وإلا الصورة الواحدة.
   List<String> get cardPhotos {
@@ -385,6 +390,45 @@ class PharmacyChip extends StatelessWidget {
     final u = imageUrl;
     return (u == null || u.isEmpty) ? const [] : [u];
   }
+
+  // رأس كارت اللوجو: مربّع واحد بنفس المقاس سواء فيه لوجو أو الأيقونة
+  // الافتراضية (48 + padding 6)، حواف مدوّرة، وcontain عشان الصورة تبان
+  // كاملة من غير قص.
+  static const double _logoBandH = 72;
+  static const double _logoTile = 48;
+
+  Widget _logoTileWidget() {
+    final u = imageUrl;
+    final fallbackIcon =
+        Icon(icon, color: AppColors.green, size: 26);
+    return Container(
+      key: const Key('chip_logo_tile'),
+      width: _logoTile,
+      height: _logoTile,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.line)),
+      child: (u == null || u.isEmpty)
+          ? Center(child: fallbackIcon)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: Image(
+                  image: netImage(u, cacheWidth: 192),
+                  key: const Key('chip_image'),
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Center(child: fallbackIcon)),
+            ),
+    );
+  }
+
+  Widget _logoBand() => Container(
+        height: _logoBandH,
+        color: AppColors.greenSoft,
+        alignment: Alignment.center,
+        child: _logoTileWidget(),
+      );
 
   Widget _thumb() {
     final fallback = Container(
@@ -459,14 +503,15 @@ class PharmacyChip extends StatelessWidget {
                                   photos: cardPhotos, seed: name, icon: icon)))
                           : onTap,
                       child: SizedBox(
-                      height: 92,
+                      height: logoMode ? _logoBandH : 92,
                       child: Stack(fit: StackFit.expand, children: [
-                        _cover(),
+                        logoMode ? _logoBand() : _cover(),
                         if (showStatus)
                           Positioned(
                             top: 8,
                             right: 8,
                             child: Container(
+                              key: const Key('chip_status_badge'),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 9, vertical: 3),
                               decoration: BoxDecoration(
@@ -490,31 +535,38 @@ class PharmacyChip extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        // spaceBetween كان بيوزّع الفراغ على كل سطر، فالمسافة
+                        // بين الاسم والنوع بتتغير مع طول الاسم وبتلزق فيه.
+                        // دلوقتي المسافة ثابتة (6) والفراغ كله تحت عند العنوان.
+                        mainAxisAlignment: MainAxisAlignment.start,
                         children: [
                           // اسم الصيدلية لازم يبان كامل: سطرين بخط 12 بدل سطر
                           // واحد مقصوص بـ«...» (كان بيفضل نص الاسم في شريط
                           // «صيدليات قريبة» جوه قسم الصحة).
                           Flexible(
-                            flex: 2,
                             child: Text(name,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: t(12, weight: FontWeight.w800, height: 1.25)),
                           ),
+                          const SizedBox(height: 6),
                           if (badge != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
                               child: badge!,
                             ),
                           if (category != null && category!.isNotEmpty)
-                            Flexible(
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
                               child: Text(category!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: t(10.5, color: AppColors.muted)),
+                                  style: t(11,
+                                      weight: FontWeight.w700,
+                                      color: AppColors.muted)),
                             ),
+                          const Spacer(),
                           Row(
                             children: [
                               Expanded(
@@ -688,6 +740,7 @@ class _AllPharmaciesPageState extends State<AllPharmaciesPage> {
                                 name: it.name,
                                 addr: it.addr,
                                 open: it.open,
+                                logoMode: true,
                                 imageUrl: it.img,
                                 category: 'صيدليات',
                                 onTap: it.id > 0
