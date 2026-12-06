@@ -64,6 +64,13 @@ ok('grant cart write', grant('cart'))
 ok('staff cannot reverse a cart commission', call('POST','/admin/cart/orders/%d/reverse-commission'%co,{'reason':'اختبار'},st)[0]==403)
 ok('admin reverses it', call('POST','/admin/cart/orders/%d/reverse-commission'%co,{'reason':'اختبار'},at)[0]==200)
 
+# ---- حسم الاعتراض (بيقرر مصير العمولة) مقفول على الموظف حتى بمنح orders write
+d1=c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,fee,courier_id,status,commission,created_at,updated_at) VALUES(?,?,'أ','ب',25,?,'disputed',5,?,?)",(cid2,rid,vid,now,now)).lastrowid
+c.execute("INSERT INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,'commission',-5,'order',?,?)",(vid,d1,now)); c.commit()
+ok('staff cannot resolve a customer dispute (it decides the commission)', call('POST','/admin/orders/%d/dispute-resolve'%d1,{'outcome':'customer','reason':'اختبار'},st)[0]==403)
+ok('the refused resolve changed nothing', c.execute("SELECT status FROM delivery_orders WHERE id=?",(d1,)).fetchone()[0]=='disputed' and c.execute("SELECT COUNT(*) FROM wallet_entries WHERE kind='reversal' AND ref_type='order' AND ref_id=?",(d1,)).fetchone()[0]==0)
+ok('admin resolves it and the commission is reversed', call('POST','/admin/orders/%d/dispute-resolve'%d1,{'outcome':'customer','reason':'اختبار'},at)[0]==200 and c.execute("SELECT status FROM delivery_orders WHERE id=?",(d1,)).fetchone()[0]=='completed' and c.execute("SELECT COUNT(*) FROM wallet_entries WHERE kind='reversal' AND ref_type='order' AND ref_id=?",(d1,)).fetchone()[0]==1)
+
 # ---- لا تسرّب بين التابات، وstaff-perms مقفول
 st2,sid2=user('01077770004'); ok('second staff', call('POST','/admin/users/%d/role'%sid2,{'role':'staff'},at)[0]==200)
 ok('grant only cart read to the second staff', call('POST','/admin/staff-perms/%d'%sid2,{'key':'cart','mode':'read','allowed':True},at)[0]==200)

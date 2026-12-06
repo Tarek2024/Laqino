@@ -46,7 +46,8 @@ _ADMIN_ONLY = re.compile(  # عمليات هوية أو فلوس: لا تُفت�
     r"^/api/admin/(?:users/(?:\d+/reset-code|activate)"          # كود استعادة كلمة المرور / إنشاء حساب جديد
     r"|topups/\d+/review"                                        # اعتماد شحن → رصيد في محفظة المندوب
     r"|couriers/\d+/wallet-adjust"                               # تعديل رصيد يدوي
-    r"|(?:cart/)?orders/\d+/reverse-commission)$"                # عكس عمولة (خصم/رد فلوس)
+    r"|(?:cart/)?orders/\d+/reverse-commission"                  # عكس عمولة (خصم/رد فلوس)
+    r"|orders/\d+/dispute-resolve)$"                              # حسم اعتراض العميل: بيقرر مصير العمولة (قرار المالك 6 ديسمبر 2026)
 )
 
 def _err(E, code, msg): return E(code, msg)
