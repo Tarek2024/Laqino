@@ -56,6 +56,7 @@ ok("الرد 400 (%s)" % s, s == 400)
 ok("كود REGION_FEE_MISSING (%s)" % (r or {}).get("code"), (r or {}).get("code") == "REGION_FEE_MISSING")
 ok("الرسالة بتقول أجرة توصيل متعرّفة مش «غير متاح»", ("أجرة" in msg) and ("غير متاح" not in msg))
 ok("الرسالة بتقول إنها إعداد إداري", "إداري" in msg)
+ok("الرسالة مش بتوعد بإعادة المحاولة (الحالة مش مؤقتة)", "جرّب" not in msg and "بعد شوية" not in msg)
 ok("مفيش طلب اتcreated", sql("SELECT COUNT(*) FROM cart_orders")[0][0] == orders_before)
 cart = call("GET", "/cart", None, ct)[1]
 ok("السلة زي ما هي (الصنف لسه فيها)", bool(cart.get("shops")) and int(cart.get("items_total") or 0) == 20)

@@ -440,12 +440,14 @@ def handle(h, c, u, method, path, q):
                 if region is not None and p["region_id"] != region: c.rollback(); return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
                 region = p["region_id"]
             f = _H["region_fee"](c, region)
-            if not f:  # فرّق بين سببين مختلفين: منطقة مش مفعّلة، أو منطقة مفعّلة بلا أجرة متعرّفة (إعداد إداري)
+            if not f:  # فرّق بين الأسباب: مفيش منطقة متحددة، أو منطقة مش مفعّلة، أو منطقة مفعّلة بلا أجرة متعرّفة (إعداد إداري)
                 c.rollback()
-                ra = c.execute("SELECT is_active FROM regions WHERE id=?", (region,)).fetchone() if region else None
+                if region is None:
+                    return (h.send(400, {"code": "REGION_UNRESOLVED", "error": "مش قادرين نحدد منطقة التوصيل لطلبك. اختار المنطقة الأول، أو أضف أصناف من محل أو صيدلية في منطقتك."}), True)[1]
+                ra = c.execute("SELECT is_active FROM regions WHERE id=?", (region,)).fetchone()
                 if not ra or not ra[0]:
                     return (h.send(400, {"code": "REGION_INACTIVE", "error": "منطقة التوصيل دي مش مفعّلة حاليًا — اختار منطقة تانية."}), True)[1]
-                return (h.send(400, {"code": "REGION_FEE_MISSING", "error": "مفيش أجرة توصيل متعرّفة للمنطقة دي. ده إعداد إداري لسه ما اتحددش، مش مشكلة في طلبك — كلّم الدعم أو جرّب تاني بعد شوية."}), True)[1]
+                return (h.send(400, {"code": "REGION_FEE_MISSING", "error": "المنطقة مفعّلة، بس مفيش أجرة توصيل متعرّفة لها. دي مشكلة إعداد إداري مش مشكلة في طلبك — كلّم الدعم."}), True)[1]
             cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
             grand = round(sum(t for _, _, t in stops) + sum(r["total"] for r in rxs) + sum(p["total"] for p in prs), 2); code = "%06d" % secrets.randbelow(10 ** 6)
             try:
