@@ -15,8 +15,23 @@ def call(m, p, d=None, t=None):
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 
 def ok(n, c): print(("PASS " if c else "FAIL ") + n); c or exit(1)
+def conn(row_factory=None):
+    """اتصال مباشر للاختبار بنفس مهلة السيرفر (server.py: timeout=10 + busy_timeout=10000) أو أطول:
+    التست بيكتب في القاعدة من thread تاني بينما السيرفر شغال، والمهلة الافتراضية (5 ثواني) بتخلص
+    على رانر بطيء فترمي "database is locked" رغم إن كل الفحوص سليمة."""
+    c = sqlite3.connect(DB, timeout=30)
+    c.execute("PRAGMA busy_timeout=30000")
+    if row_factory is not None: c.row_factory = row_factory
+    return c
+def retry(fn, tries=6):
+    """إعادة محاولة قصيرة على قفل الكتابة فقط — مش تخفيف لأي فحص."""
+    for i in range(tries):
+        try: return fn()
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) or i == tries - 1: raise
+            time.sleep(0.5)
 def sql(q, *a):
-    c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
+    c = conn(); r = retry(lambda: c.execute(q, a).fetchall()); c.commit(); c.close(); return r
 def user(ph, name=None):
     call("POST", "/register", {"phone": ph, "name": name or ("u" + ph[-3:]), "password": "password1"})
     t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
@@ -86,25 +101,25 @@ rxrow = [x for x in pd if x["order_id"] == oid_rx][0]
 ok("‏/api/provider/deliveries: اسم المندوب موجود بعد الإتمام (%s)" % rxrow.get("courier_name"), rxrow.get("courier_name") == "مندوب الاختبار")
 
 # ---------- التكرار وحالات ما تتلمسش ----------
-c2 = sqlite3.connect(DB); c2.row_factory = sqlite3.Row
+c2 = conn(sqlite3.Row)
 provider_delivery.on_completed(c2, oid_rx); provider_delivery.on_completed(c2, oid_pk); c2.commit(); c2.close()
 ok("إعادة الحساب ما تعملش إشعار تاني", sql("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='provider.delivery_completed'", pid)[0][0] == 2)
-c3 = sqlite3.connect(DB); c3.row_factory = sqlite3.Row
+c3 = conn(sqlite3.Row)
 now = int(time.time())
 c3.execute("INSERT INTO prescriptions(customer_id,region_id,status,created_at) VALUES(?,?,'pending',?)", (cid, 3, now))
 pend = c3.execute("SELECT last_insert_rowid()").fetchone()[0]
-c3.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (999001, "prescription", pend, pid, now))
+retry(lambda: c3.execute("INSERT INTO medical_delivery_links VALUES(?,?,?,?,?)", (999001, "prescription", pend, pid, now)))
 provider_delivery.on_completed(c3, 999001); c3.commit(); c3.close()
 ok("روشتة pending تفضل pending", sql("SELECT status FROM prescriptions WHERE id=?", pend)[0][0] == "pending")
-c4 = sqlite3.connect(DB); c4.row_factory = sqlite3.Row
-c4.execute("INSERT INTO product_orders(customer_id,provider_id,items_json,items_total,dropoff_text,status,order_id,created_at,updated_at) VALUES(?,?,'[]',10,'عنوان','ready',?,?,?)", (cid, pid, 999002, now, now))
+c4 = conn(sqlite3.Row)
+retry(lambda: c4.execute("INSERT INTO product_orders(customer_id,provider_id,items_json,items_total,dropoff_text,status,order_id,created_at,updated_at) VALUES(?,?,'[]',10,'عنوان','ready',?,?,?)", (cid, pid, 999002, now, now)))
 provider_delivery.on_completed(c4, 999002); c4.commit(); c4.close()
 ok("طلب منتجات مباشر: إشعار اكتمال للصيدلية", sql("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='provider.delivery_completed' AND ref_id=?", pid, 999002)[0][0] == 1)
-ok("طلب من غير صيدلية (بلا رابط) ما يرفعش استثناء", provider_delivery.on_completed(sqlite3.connect(DB), 888888) is None)
+ok("طلب من غير صيدلية (بلا رابط) ما يرفعش استثناء", provider_delivery.on_completed(conn(), 888888) is None)
 
 # ---------- (ج) تفاصيل طلب السلة للعميل فيها اسم المندوب ----------
-c5 = sqlite3.connect(DB)
-c5.execute("INSERT INTO cart_orders(customer_id,region_id,dropoff_text,items_total,status,courier_id,fee,fare_status,delivery_code,search_started_at,created_at,updated_at) VALUES(?,3,'عنوان',50,'completed',?,30,'approved','123456',?,?,?)", (cid, coid, now, now, now))
+c5 = conn()
+retry(lambda: c5.execute("INSERT INTO cart_orders(customer_id,region_id,dropoff_text,items_total,status,courier_id,fee,fare_status,delivery_code,search_started_at,created_at,updated_at) VALUES(?,3,'عنوان',50,'completed',?,30,'approved','123456',?,?,?)", (cid, coid, now, now, now)))
 cart_oid = c5.execute("SELECT last_insert_rowid()").fetchone()[0]; c5.commit(); c5.close()
 st, r = call("GET", "/cart/orders/%d" % cart_oid, None, ct)
 ok("تفاصيل طلب السلة (200) %s" % (st,), st == 200)
