@@ -24,7 +24,10 @@ def mkregion(parent, level, slug, name):
 # محافظة → مركز → حي، ومحافظة تانية للمقارنة
 G = mkregion(1, "governorate", "z-gov", "محافظة اختبار الحي")
 M = mkregion(G, "markaz", "z-markaz", "مركز اختبار الحي")
-Z = mkregion(M, "zone", "z-zone", "حي اختبار")
+# القرار (6 ديسمبر 2026): zone مبقاش مستوى يتعمل من الـAPI والمركز آخر مستوى؛
+# الصفوف القديمة بتفضل وبتشتغل، فبنزرع صف الحي مباشرة في القاعدة (زي بيانات الإنتاج).
+from testutil import legacy_zone
+Z = legacy_zone(M, "z-zone", "حي اختبار")
 G2 = mkregion(1, "governorate", "z-gov2", "محافظة تانية")
 M2 = mkregion(G2, "markaz", "z-markaz2", "مركز تاني")
 

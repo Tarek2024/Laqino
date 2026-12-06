@@ -4,6 +4,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, sys, json, threading, time, tempfile, subprocess, urllib.request, urllib.error
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp(); os.environ["LAQINO_WA_VERIFY"] = "0"
 import server
+from testutil import legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
@@ -23,13 +24,14 @@ def ok(n, c):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 ROOT = call("GET", "/regions")[1][0]["id"]
 def region(pid, lv, slug, nm, lat=None, lng=None):
+    if lv == "zone": return legacy_zone(pid, slug, nm, 1, lat, lng)
     d = {"parent_id": pid, "level": lv, "slug": slug, "name_ar": nm, "is_active": True}
     if lat is not None: d.update(lat=lat, lng=lng)
     s, r = call("POST", "/admin/regions", d, at); assert s == 201, (s, r); return r["id"]
 G = region(ROOT, "governorate", "wr-gov", "محافظة التحذير")
 M = region(G, "markaz", "wr-markaz", "مركز التحذير", 30.0, 31.0)
-region(M, "village", "wr-alpha", "قرية ألفا", 30.0, 31.0)
-region(M, "village", "wr-beta", "قرية بيتا", 30.9, 31.9)
+region(M, "zone", "wr-alpha", "قرية ألفا", 30.0, 31.0)
+region(M, "zone", "wr-beta", "قرية بيتا", 30.9, 31.9)
 call("POST", "/register", {"phone": "01197000201", "name": "عميل التحذير", "password": "password1"})
 tok = call("POST", "/login", {"phone": "01197000201", "password": "password1"})[1]["token"]
 s, r = call("POST", "/delivery/orders", {"region_id": 3, "vehicle_type": "motorcycle", "pickup_text": "شارع الاستلام", "dropoff_text": "عنوان التسليم",
@@ -48,7 +50,7 @@ withgps = page([{"js": "go(2)", "wait": 700},
                 {"js": "order()", "wait": 2500, "snap": "v"}])
 out = withgps.get("v") or ""
 ok("الطلب اتعمل فعلاً (رسالة النجاح ظاهرة)", "تم إنشاء الطلب" in out)
-ok("تحذير اختلاف المنطقة ظاهر للعميل", "تنبيه" in out and "قرية بيتا" in out and "الرياض" in out)
+ok("تحذير اختلاف المنطقة ظاهر للعميل", "تنبيه" in out and "مركز التحذير" in out and "الرياض" in out)  # قرار 6 ديسمبر: GPS بيرجع المركز مش المنطقة القديمة
 nogps = page([{"js": "go(2)", "wait": 700}, {"js": fill, "wait": 200}, {"js": "order()", "wait": 2500, "snap": "v"}])
 ok("بدون دبوس GPS: الطلب اتعمل ومفيش تحذير", "تم إنشاء الطلب" in (nogps.get("v") or "") and "تنبيه" not in (nogps.get("v") or ""))
 print(("FAILED: %s" % json.dumps(F, ensure_ascii=False)) if F else "ALL PASSED")

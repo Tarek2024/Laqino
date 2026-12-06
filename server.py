@@ -90,7 +90,7 @@ MIME = {".webmanifest": "application/manifest+json", ".js": "text/javascript", "
 SCHEMA = """
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS regions(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES regions(id),
- level TEXT NOT NULL CHECK(level IN('country','governorate','markaz','village','zone')),
+ level TEXT NOT NULL CHECK(level IN('country','governorate','markaz','zone')),  -- قرار المالك 6 ديسمبر 2026: مستوى «قرية» اتشال من النظام (المركز يغطي نفسه)
  slug TEXT UNIQUE NOT NULL, name_ar TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 0, sort INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
  pw_hash TEXT NOT NULL, salt TEXT NOT NULL,
@@ -209,12 +209,14 @@ def sweep(c):
         c.commit()
         for pid_, oid_ in done: provider_delivery.after_completed(pid_, oid_)
     except (sqlite3.Error, ValueError): c.rollback()
+# ---- مستويات المنطقة المعتمدة (قرار المالك 6 ديسمبر 2026: لا مستوى «قرية» تحت المركز — المركز يغطي نفسه) ----
+REGION_LEVELS = ('country', 'governorate', 'markaz')  # قرار المالك 6 ديسمبر: المركز آخر مستوى — zone/village مبقوش مستويات تُنشأ (صفوف قديمة بس)
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
-RESOLVE_RADIUS_KM = (("village", 10.0), ("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
+RESOLVE_RADIUS_KM = (("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
 def resolve_region(c, lat, lng):
     """يرجع (المنطقة، المسافة، الحالة). لا يختار تلقائيًا عند تعادل مرشحين قريبين؛ حينها يطلب اختيارًا يدويًا."""
-    rows = c.execute("SELECT id,parent_id,level,name_ar,name_en,lat,lng FROM regions WHERE is_active=1 AND lat IS NOT NULL AND lng IS NOT NULL AND level IN ('village','zone','markaz')").fetchall()
+    rows = c.execute("SELECT id,parent_id,level,name_ar,name_en,lat,lng FROM regions WHERE is_active=1 AND lat IS NOT NULL AND lng IS NOT NULL AND level IN ('zone','markaz')").fetchall()
     for lv, rad in RESOLVE_RADIUS_KM:
         matches = []
         for r in rows:
@@ -226,13 +228,13 @@ def resolve_region(c, lat, lng):
         nearest, distance = matches[0]
         # لاقينو يعتمد مركز الرياض كنطاق خدمة موحد: أي نقطة تُطابق قرية/منطقة فرعية
         # تابعة له تُرجع المركز بدل اسم القرية. بيانات الفروع تظل محفوظة للطلبات القديمة.
-        if lv in ("village", "zone"):
+        if lv == "zone":  # صف منطقة قديم: التحديد بالـGPS بيرجع المركز الأب دايمًا (قرار المالك 6 ديسمبر 2026)
             rid, seen = nearest["id"], set()
             while rid and rid not in seen:
                 seen.add(rid)
                 anc = c.execute("SELECT * FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone()
                 if not anc: break
-                if anc["level"] == "markaz" and "slug" in anc.keys() and anc["slug"] == "eg-kfs-riyad":
+                if anc["level"] == "markaz":
                     dist = haversine_km(lat, lng, anc["lat"], anc["lng"]) if anc["lat"] is not None and anc["lng"] is not None else distance
                     return anc, round(dist, 2), "clear"
                 rid = anc["parent_id"]
@@ -1359,6 +1361,7 @@ class H(BaseHTTPRequestHandler):
                 c.execute("UPDATE regions SET lat=?,lng=? WHERE id=?", (la, ln, rid)); audit(c, u["id"], "region.coords", str(rid), {"lat": la, "lng": ln}); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/admin/regions":
                 self.need(u, "admin"); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))
+                if d.get("level") not in REGION_LEVELS: raise E(400, "مستوى المنطقة غير صالح")  # قرار المالك: لا مستوى «قرية»
                 try: cur = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,name_en,is_active,lat,lng) VALUES(?,?,?,?,?,?,?,?)", (d.get("parent_id"), d.get("level"), d.get("slug"), d.get("name_ar"), opt_en(d.get("name_en")), int(bool(d.get("is_active"))), la, ln))
                 except sqlite3.Error: raise E(400, "بيانات المنطقة غير صالحة")
                 audit(c, u["id"], "region.create", str(cur.lastrowid), d); c.commit(); return self.send(201, {"id": cur.lastrowid})
@@ -1372,7 +1375,8 @@ class H(BaseHTTPRequestHandler):
                 slug = str(d.get('slug', old['slug'])).strip()
                 level = str(d.get('level', old['level']))
                 parent = d.get('parent_id', old['parent_id'])
-                if not name or not slug or level not in ('country','governorate','markaz','village','zone'): raise E(400, "بيانات المنطقة غير صالحة")
+                if not name or not slug: raise E(400, "بيانات المنطقة غير صالحة")
+                if level not in REGION_LEVELS and level != old['level']: raise E(400, "مستوى المنطقة غير صالح — المركز آخر مستوى، ومفيش مستوى منطقة/قرية تحت المركز")  # صف قديم يقدر يتعدّل باسمه ومستواه زي ما هو
                 if parent is not None:
                     pr = c.execute('SELECT level FROM regions WHERE id=?', (parent,)).fetchone()
                     if not pr or parent == rid: raise E(400, "المنطقة الأب غير صالحة")
@@ -2954,7 +2958,9 @@ class H(BaseHTTPRequestHandler):
                 old = c.execute('SELECT * FROM providers WHERE user_id=?', (pid,)).fetchone()
                 if not old: raise E(404, "الصيدلية غير موجودة")
                 rid = d.get('region_id', old['region_id'])
-                if not c.execute("SELECT 1 FROM regions WHERE id=? AND level IN ('governorate','markaz','village','zone')", (rid,)).fetchone(): raise E(400, "اختر محافظة أو مركزًا أو منطقة صالحة")  # المرحلة 57: ربط الصيدلية بمحافظة كاملة
+                # صيدلية قديمة مربوطة بصف «قرية/زون» قديم: القيمة المحفوظة نفسها مسموحة (زي تعديل المنطقة) — وإلا أي حفظ
+                # (حتى تعديل الاسم أو قلب سويتش) كان بيرجع 400 ويقفل الصيدلية القديمة عن التعديل.
+                if rid != old['region_id'] and not c.execute("SELECT 1 FROM regions WHERE id=? AND level IN ('governorate','markaz')", (rid,)).fetchone(): raise E(400, "اختر محافظة أو مركزًا أو منطقة صالحة")  # المرحلة 57: ربط الصيدلية بمحافظة كاملة
                 lat, lng = old['lat'], old['lng']
                 if 'lat' in d or 'lng' in d: lat, lng = geo_pair(d.get('lat'), d.get('lng'))
                 enabled = int(bool(d.get('distribution_enabled', old['distribution_enabled'])))

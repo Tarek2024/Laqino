@@ -5,6 +5,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, sys, json, threading, time, sqlite3, tempfile, urllib.request, urllib.error
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp(); os.environ["LAQINO_WA_VERIFY"] = "0"
 import server
+from testutil import legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8994; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -39,13 +40,14 @@ def user(ph):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 ROOT = call("GET", "/regions")[1][0]["id"]
 def region(pid, lv, slug, nm):
+    if lv == "zone": return legacy_zone(pid, slug, nm)
     s, r, _ = call("POST", "/admin/regions", {"parent_id": pid, "level": lv, "slug": slug, "name_ar": nm, "is_active": True}, at)
     assert s == 201, (s, r)
     return r["id"]
 G = region(ROOT, "governorate", "gap-gov", "محافظة الفجوات")
 M = region(G, "markaz", "gap-markaz", "مركز الفجوات")
-V1 = region(M, "village", "gap-v1", "قرية أولى")
-V2 = region(M, "village", "gap-v2", "قرية تانية")
+V1 = region(M, "zone", "gap-v1", "قرية أولى")
+V2 = region(M, "zone", "gap-v2", "قرية تانية")
 
 cn, CN = user("01198000001")          # حساب بلا منطقة
 c1, C1 = user("01198000002")          # عميل في القرية 1

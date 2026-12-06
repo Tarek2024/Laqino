@@ -9,17 +9,17 @@ def db_with(rows):
     c.executemany('INSERT INTO regions(id,parent_id,level,name_ar,lat,lng,is_active) VALUES(?,?,?,?,?,?,?)', rows)
     return c
 # Equidistant nearby villages: never guess.
-c = db_with([(1,None,'village','قرية أ',0,-0.005,1),(2,None,'village','قرية ب',0,0.005,1)])
+c = db_with([(1,None,'zone','قرية أ',0,-0.005,1),(2,None,'zone','قرية ب',0,0.005,1)])
 r, dist, state = server.resolve_region(c, 0, 0)
 assert r is None and state == 'ambiguous' and dist is not None, (r, dist, state)
 c.close()
 # A single candidate is a clear match.
-c = db_with([(1,None,'village','قرية أ',0,0.002,1),(2,None,'village','قرية ب',0,0.02,1)])
+c = db_with([(1,None,'zone','قرية أ',0,0.002,1),(2,None,'zone','قرية ب',0,0.02,1)])
 r, dist, state = server.resolve_region(c, 0, 0)
 assert r and r['id'] == 1 and state == 'clear', (r, dist, state)
 c.close()
 # No active candidate inside configured radius: manual selection required.
-c = db_with([(1,None,'village','بعيدة',10,10,1)])
+c = db_with([(1,None,'zone','بعيدة',10,10,1)])
 r, dist, state = server.resolve_region(c, 0, 0)
 assert r is None and dist is None and state == 'unspecified', (r, dist, state)
 c.close()

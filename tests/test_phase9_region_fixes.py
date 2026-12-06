@@ -2,6 +2,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, socket
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
+from testutil import legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 s = ThreadingHTTPServer(("127.0.0.1", 8766), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
@@ -13,8 +14,8 @@ ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph, nm):
     call("POST", "/register", {"phone": ph, "name": nm, "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
-vil = call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "v1", "name_ar": "قرية أ", "is_active": True}, at)[1]["id"]
-vil2 = call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "v2", "name_ar": "قرية ب", "is_active": True}, at)[1]["id"]
+vil = legacy_zone(3, "v1", "قرية أ")
+vil2 = legacy_zone(3, "v2", "قرية ب")
 mk2 = call("POST", "/admin/regions", {"parent_id": 2, "level": "markaz", "slug": "m2", "name_ar": "مركز آخر", "is_active": True}, at)[1]["id"]
 def pharmacy(ph, name, rid):
     t = user(ph, name); call("POST", "/providers/apply", {"name_ar": name, "region_id": rid}, t)

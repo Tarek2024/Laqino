@@ -5,6 +5,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, sys, json, threading, time, tempfile, urllib.request, urllib.error
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp(); os.environ["LAQINO_WA_VERIFY"] = "0"
 import server
+from testutil import legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
@@ -27,12 +28,13 @@ def user(ph):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 ROOT = call("GET", "/regions")[1][0]["id"]
 def region(pid, lv, slug, nm):
+    if lv == "zone": return legacy_zone(pid, slug, nm)
     s, r = call("POST", "/admin/regions", {"parent_id": pid, "level": lv, "slug": slug, "name_ar": nm, "is_active": True}, at)
     assert s == 201, (s, r); return r["id"]
 G = region(ROOT, "governorate", "tree-gov", "محافظة الشجرة")
 M = region(G, "markaz", "tree-markaz", "مركز الشجرة")
-V1 = region(M, "village", "tree-v1", "قرية الشجرة الأولى")
-V2 = region(M, "village", "tree-v2", "قرية الشجرة التانية")
+V1 = region(M, "zone", "tree-v1", "قرية الشجرة الأولى")
+V2 = region(M, "zone", "tree-v2", "قرية الشجرة التانية")
 G2 = region(ROOT, "governorate", "tree-gov2", "محافظة تانية للشجرة")
 M2 = region(G2, "markaz", "tree-markaz2", "مركز المحافظة التانية")
 seller = user("01197000101")

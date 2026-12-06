@@ -38,7 +38,7 @@ seed_zones()
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 MK = sql("SELECT id FROM regions WHERE slug='eg-kfs-riyad'")[0][0]   # مركز الرياض
 GOV = sql("SELECT id FROM regions WHERE slug='eg-kfs'")[0][0]        # محافظة كفر الشيخ (أب المركز)
-LV = {"country", "governorate", "markaz", "village", "zone"}
+LV = {"country", "governorate", "markaz", "zone"}  # قرار المالك 6 ديسمبر: «قرية» اتشالت من النظام
 
 # ---- 1) زر «تعديل/نقل» بينادي editR بالمعرّف بس، والكارت بيتحط في الصفحة
 r1 = ui(at, [{"js": "tab='regions';shell()", "wait": 1500, "snap": "v"}])
@@ -63,7 +63,7 @@ while True:
     i = f2.find('<option value="', i)
     if i < 0: break
     j = f2.find('"', i + 15); lvl_vals.add(f2[i + 15:j]); i = j
-ok("قيم المستوى في القائمة هي الخمسة المعروفة بس (%s)" % sorted(LV & lvl_vals), LV & lvl_vals == LV)
+ok("قيم المستوى في القائمة هي الأربعة الحالية بس (%s)" % sorted(LV & lvl_vals), LV & lvl_vals == LV and "village" not in lvl_vals)
 ok("المستوى الحالي (markaz) مختار", '<option value="markaz" selected' in f2)
 ok("الأب الحالي (%d) مختار في القائمة" % GOV, ('value="%d" selected' % GOV) in f2)
 
@@ -108,7 +108,7 @@ ok("اسم فاضي: مفيش تغيير في القاعدة", sql("SELECT name_
 
 # ---- 7) سبب الرسالة القديمة موثّق: السيرفر لسه بيرفض مستوى غير معروف (وده اللي كان بيحصل لما الأدمن يكتب «مركز» في الـprompt)
 st, body = call("POST", "/admin/regions/%d" % MK, {"level": "مركز"}, at)
-ok("السيرفر بيرفض المستوى العربي (نفس الرسالة القديمة)", st == 400 and (body or {}).get("error") == "بيانات المنطقة غير صالحة")
+ok("السيرفر بيرفض المستوى العربي (%s %r)" % (st, (body or {}).get("error")), st == 400 and "مستوى" in str((body or {}).get("error")))
 ok("الفورم ما بيديش أي طريقة لبعته", "مركز" not in LV)
 
 print("FAILS:", F if F else "لا شيء", flush=True)

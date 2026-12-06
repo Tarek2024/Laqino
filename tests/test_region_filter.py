@@ -4,6 +4,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, sys, json, threading, time, sqlite3, tempfile, urllib.request, urllib.error
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp(); os.environ["LAQINO_WA_VERIFY"] = "0"
 import server, rx, market
+from testutil import legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8993; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -37,16 +38,17 @@ def user(ph):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 ROOT = call("GET", "/regions")[1][0]["id"]  # الدولة (جذر الشجرة المزروعة)
 def region(pid, lv, slug, nm, active=True):
+    if lv == "zone": return legacy_zone(pid, slug, nm, 1 if active else 0)
     s, r = call("POST", "/admin/regions", {"parent_id": pid, "level": lv, "slug": slug, "name_ar": nm, "is_active": active}, at)
     assert s == 201, (s, r)
     return r["id"]
 G = region(ROOT, "governorate", "tst-gov", "محافظة اختبار")
 M = region(G, "markaz", "tst-markaz", "مركز اختبار")
-V1 = region(M, "village", "tst-v1", "قرية أولى")
-V2 = region(M, "village", "tst-v2", "قرية ثانية")
+V1 = region(M, "zone", "tst-v1", "قرية أولى")
+V2 = region(M, "zone", "tst-v2", "قرية ثانية")
 G2 = region(ROOT, "governorate", "tst-gov2", "محافظة تانية")
-V3 = region(G2, "village", "tst-v3", "قرية تالتة")
-OFF = region(M, "village", "tst-off", "قرية موقوفة", active=False)
+V3 = region(G2, "zone", "tst-v3", "قرية تالتة")
+OFF = region(M, "zone", "tst-off", "قرية موقوفة", active=False)
 call("POST", "/admin/regions/%d/coords" % V1, {"lat": 31.10, "lng": 30.90}, at)  # مركز القرية الأولى للـGPS
 
 _PH = [0]
@@ -76,9 +78,9 @@ ok("with_meta: scope=region واسم المنطقة وneeds_region=false (%s)" %
    s == 200 and m1["scope"] == "region" and m1["needs_region"] is False and m1["region_name"] == "قرية أولى" and [x["id"] for x in m1["items"]] == [PA, PC])
 s, m2 = call("GET", "/medical/pharmacies?with_meta=1")
 ok("with_meta بلا منطقة: scope=none وneeds_region=true وقايمة فاضية (%s)" % {k: m2.get(k) for k in ("scope", "needs_region")}, s == 200 and m2["scope"] == "none" and m2["needs_region"] is True and m2["items"] == [])
-ok("GPS: إحداثيات القرية 1 -> نفس نتيجة region_id", pharm("?lat=31.10&lng=30.90") == [PA, PC])
+ok("GPS: إحداثيات المنطقة القديمة -> نفس نتيجة المركز الأب", pharm("?lat=31.10&lng=30.90") == pharm("?region_id=%d" % M))  # قرار 6 ديسمبر: GPS بيرجع المركز مش المنطقة
 s, gl = call("GET", "/medical/pharmacies?lat=31.10&lng=30.90&with_meta=1")
-ok("GPS: with_meta يقول region_id=%d" % V1, s == 200 and gl["region_id"] == V1)
+ok("GPS: with_meta يقول region_id=%d (المركز)" % M, s == 200 and gl["region_id"] == M)
 s, dd = call("GET", "/medical/pharmacies?region_id=%d&lat=31.10&lng=30.90" % M)
 dks = [x.get("distance_km") for x in dd]
 ok("المسافة تفضل ترتيب داخل النتيجة المفلترة (كل عناصر المركز موجودة وdistance غير تنازلي) (%s)" % (dks,),
@@ -140,7 +142,7 @@ ok("عميل منطقته القرية 1 بلا باراميتر -> محله ب�
 s, r = shops("", c3)
 ok("عميل بلا منطقة -> قايمة فاضية + needs_region", s == 200 and r["items"] == [] and r.get("needs_region") is True)
 s, r = shops("?lat=31.10&lng=30.90")
-ok("GPS: إحداثيات القرية 1 -> محل القرية 1", s == 200 and [x["id"] for x in r["items"]] == [S1])
+ok("GPS: إحداثيات المنطقة القديمة -> محلات المركز", s == 200 and [x["id"] for x in r["items"]] == [x["id"] for x in shops("?region_id=%d" % M)[1]["items"]])
 s, r = shops("?region_id=%d" % M)
 ok("المركز: المحلين (فرعين)", s == 200 and sorted(x["id"] for x in r["items"]) == [S1, S2])
 s, r = shops("?region_id=%d" % OFF)
@@ -259,7 +261,7 @@ ok("السوق: with_meta مع منطقة -> scope=region واسمها", s == 20
 s, r = lst("", c1)
 ok("السوق: عميل منطقته القرية 1 بلا باراميتر -> إعلانها", s == 200 and [x["id"] for x in r] == [L1])
 s, r = lst("?lat=31.10&lng=30.90")
-ok("السوق: GPS إحداثيات القرية 1 -> إعلانها", s == 200 and [x["id"] for x in r] == [L1])
+ok("السوق: GPS إحداثيات المنطقة القديمة -> إعلانات المركز", s == 200 and [x["id"] for x in r] == [x["id"] for x in lst("?region_id=%d" % M)[1]])
 ok("السوق: region_id غير صالح -> 400", lst("?region_id=abc")[0] == 400)
 
 # ===== البند 5: POST /api/admin/shops/<id>/region
