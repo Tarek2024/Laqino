@@ -1,4 +1,7 @@
 import '../ui.dart';
+import '../cart.dart';
+import '../data.dart';
+import 'restaurants.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -51,7 +54,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
     }
   }
 
-  List<Widget> _section(String title, String key, String Function(Map) line) {
+  List<Widget> _section(String title, String key, String Function(Map) line, {void Function(Map)? onTap}) {
     final items = ((_r?[key] as List?) ?? const []).whereType<Map>().toList();
     if (items.isEmpty) return const [];
     return [
@@ -60,6 +63,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: AppCard(
+            onTap: onTap == null ? null : () => onTap(m),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -79,9 +83,23 @@ class _SearchLivePageState extends State<SearchLivePage> {
     ];
   }
 
+  /// الضغط على صنف محل/مطعم في نتايج البحث بيفتح المحل نفسه.
+  void _openShop(Map m) {
+    final sid = (m['shop_id'] as num?)?.toInt() ?? 0;
+    if (sid <= 0) return;
+    final name = entityName({'name_ar': m['shop_name'], 'name_en': m['shop_name_en']});
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => AppDirectionality(
+            child: RestaurantPage(
+                cart: CartModel.shared,
+                restaurant: Restaurant(name, '', '', (m['address'] ?? '').toString(), 0,
+                    Icons.storefront_outlined, AppColors.orange, AppColors.orange,
+                    open: m['is_open'] != 0 && m['is_open'] != false, id: sid)))));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final empty = _r != null && const ['medicines', 'pharmacies', 'listings', 'specialties', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
+    final empty = _r != null && const ['medicines', 'pharmacies', 'shop_items', 'listings', 'specialties', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
         const PageHeader(title: 'بحث'),
@@ -134,6 +152,9 @@ class _SearchLivePageState extends State<SearchLivePage> {
           ),
         ..._section('أدوية', 'medicines', (m) => trArgs('{0} • {1} ج • {2}', [m['medicine_name'], m['price'], m['pharmacy']])),
         ..._section('صيدليات', 'pharmacies', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
+        ..._section('أصناف المحلات والمطاعم', 'shop_items',
+            (m) => trArgs('{0} • {1} ج • {2}', [entityName(m), m['price'] ?? '', entityName({'name_ar': m['shop_name'], 'name_en': m['shop_name_en']})]),
+            onTap: _openShop),
         ..._section('إعلانات', 'listings', (m) => trArgs('{0} • {1} ج • {2}', [entityTitle(m), m['price'] ?? '', m['category'] ?? ''])),
         ..._section('تخصصات', 'specialties', (m) => entityName(m).isEmpty ? '$m' : entityName(m)),
       ]),
