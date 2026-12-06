@@ -346,6 +346,9 @@ def init(admin_phone=None, admin_pw=None):
     for _tbl, _col in (("categories", "name_en"), ("providers", "name_en"), ("listings", "title_en")):
         if _col not in {r[1] for r in c.execute("PRAGMA table_info(%s)" % _tbl)}:
             c.execute("ALTER TABLE %s ADD COLUMN %s TEXT" % (_tbl, _col))
+    # إيقاف/تفعيل حساب (قرار المالك 6 ديسمبر 2026): إضافة عمود فقط — كل الصفوف الموجودة تبقى 'active' ولا يتغير أي صف
+    if "status" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
+        c.execute("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
     # P0: الصفوف النصية القديمة (salt NULL) كانت تقارن كنص حتى انتهائها؛ نُنهيها فورًا عند الإقلاع
     # بدل بقائها قابلة للتسريب حتى 10 دقائق. المستخدم صاحب الكود القديم يطلب كودًا جديدًا ببساطة.
     c.execute("UPDATE phone_verifications SET expires=0 WHERE salt IS NULL")
@@ -1106,6 +1109,7 @@ class H(BaseHTTPRequestHandler):
         if not tok: self._log_uid = None; return None
         r = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?", (hashlib.sha256(tok.encode()).hexdigest(), int(time.time()))).fetchone()
         self._log_uid = r["id"] if r else None  # معرّف المستخدم في لوج الوصول (لو مفعّل)
+        if r and r["status"] != "active": raise E(403, "حسابك موقوف، تواصل مع الدعم", "account_suspended")  # الإيقاف يمنع أي استخدام للتوكنات القائمة
         return r
     def need(self, u, *roles):
         if not u: raise E(401, "سجّل الدخول أولًا")
@@ -1296,6 +1300,7 @@ class H(BaseHTTPRequestHandler):
                 ok = r and hmac.compare_digest(hp(str(d.get("password", "")), r["salt"]), r["pw_hash"])
                 if not ok: note_fail(c, key); note_fail(c, gkey); (ikey and note_fail(c, ikey)); raise E(401, "بيانات الدخول غير صحيحة")
                 throttle_reset(c, key); throttle_reset(c, gkey)
+                if r["status"] != "active": raise E(403, "حسابك موقوف، تواصل مع الدعم", "account_suspended")  # بعد التحقق من كلمة المرور: مفيش كشف لحالة الحساب لغريب
                 tok = secrets.token_urlsafe(32)
                 c.execute("INSERT INTO sessions VALUES(?,?,?)", (hashlib.sha256(tok.encode()).hexdigest(), r["id"], int(time.time()) + 30 * 86400)); c.commit()
                 return self.send(200, {"token": tok})
@@ -2741,7 +2746,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(201, {"ok": True, "user_id": uid, "name": nm, "phone": ph, "setup_code": code, "expires_in": 1800})
             if method == "GET" and path == "/api/admin/users":
                 self.need(u, "admin"); t = "%" + q.get("q", [""])[0].strip() + "%"
-                return self.send(200, [dict(r) for r in c.execute("SELECT id,name,phone,role,created_at FROM users WHERE name LIKE ? OR phone LIKE ? ORDER BY id DESC LIMIT 50", (t, t))])
+                return self.send(200, [dict(r) for r in c.execute("SELECT id,name,phone,role,status,created_at FROM users WHERE name LIKE ? OR phone LIKE ? ORDER BY id DESC LIMIT 50", (t, t))])
             if method == "GET" and path == "/api/admin/verifications":  # pending requests; the code itself is NOT shown: the admin must read it from the WhatsApp message
                 self.need(u, "admin", "staff")
                 return self.send(200, [dict(r) for r in c.execute("SELECT phone,purpose,created_at,expires FROM phone_verifications WHERE verified_at IS NULL AND expires>? ORDER BY created_at DESC LIMIT 100", (int(time.time()),))])
@@ -2758,6 +2763,38 @@ class H(BaseHTTPRequestHandler):
                 code = "%08d" % secrets.randbelow(10 ** 8); sl = secrets.token_hex(16); now = int(time.time())
                 c.execute("INSERT INTO password_resets(user_id,code_hash,salt,expires,attempts,issued_by,created_at) VALUES(?,?,?,?,0,?,?) ON CONFLICT(user_id) DO UPDATE SET code_hash=excluded.code_hash,salt=excluded.salt,expires=excluded.expires,attempts=0,issued_by=excluded.issued_by,created_at=excluded.created_at", (uid, hp(code, sl), sl, now + 1800, u["id"], now))
                 audit(c, u["id"], "password.reset_code", str(uid)); c.commit(); return self.send(200, {"code": code, "expires_in": 1800, "phone": t["phone"]})
+            m = re.fullmatch(r"/api/admin/users/(\d+)/(suspend|activate)", path)  # إيقاف/تفعيل حساب عميل (قرار المالك 6 ديسمبر 2026)
+            if method == "POST" and m:
+                self.need(u, "admin"); uid = int(m[1]); why = str((self.body() or {}).get("reason", "")).strip()[:300]
+                t = c.execute("SELECT role,status FROM users WHERE id=?", (uid,)).fetchone()
+                if not t: raise E(404, "المستخدم غير موجود")
+                if t["role"] == "admin": raise E(409, "لا يمكن إيقاف حساب مدير")
+                if uid == u["id"]: raise E(409, "لا يمكن إيقاف حسابك أنت")
+                st = "suspended" if m[2] == "suspend" else "active"
+                c.execute("UPDATE users SET status=? WHERE id=?", (st, uid))
+                if st == "suspended": c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))  # كل التوكنات القائمة تموت فورًا
+                audit(c, u["id"], "user." + st, str(uid), {"reason": why} if why else None)
+                c.commit(); return self.send(200, {"ok": True, "status": st, "sessions_revoked": st == "suspended"})
+            m = re.fullmatch(r"/api/admin/files/(\d+)/delete", path)  # حذف إداري لصورة/ملف مخالف لمستخدم آخر (أدمن فقط، ومُسجَّل)
+            if method == "POST" and m:
+                self.need(u, "admin"); fid = int(m[1])
+                f = c.execute("SELECT * FROM files WHERE id=?", (fid,)).fetchone()
+                if not f: raise E(404, "غير موجود")
+                linked = (c.execute("SELECT 1 FROM listing_images WHERE file_id=?", (fid,)).fetchone() or c.execute("SELECT 1 FROM product_images WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM shop_item_images WHERE file_id=?", (fid,)).fetchone() or c.execute("SELECT 1 FROM chat_messages WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM prescriptions WHERE file_id=? UNION SELECT 1 FROM rx_images WHERE file_id=?", (fid, fid)).fetchone()
+                          or c.execute("SELECT 1 FROM home_campaigns WHERE image_file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM shops WHERE logo_file_id=? OR cover_file_id=?", (fid, fid)).fetchone()
+                          or c.execute("SELECT 1 FROM providers WHERE logo_file_id=? OR cover_file_id=?", (fid, fid)).fetchone()
+                          or c.execute("SELECT 1 FROM courier_documents WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM doctors WHERE photo_file_id=? UNION SELECT 1 FROM labs WHERE photo_file_id=?", (fid, fid)).fetchone())
+                if linked: raise E(409, "الملف مرتبط بإعلان أو محادثة أو روشتة أو بطاقة؛ افصله أولًا ثم احذفه")
+                why = str((self.body() or {}).get("reason", "")).strip()[:300]
+                c.execute("DELETE FROM files WHERE id=?", (fid,)); c.commit()
+                try: os.remove(os.path.join(UP, f["path"]))
+                except OSError: pass
+                audit(c, u["id"], "file.admin_delete", str(fid), {"owner_id": f["owner_id"], "reason": why})
+                c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/users/(\d+)/role", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body(); role = d.get("role"); uid = int(m[1])
