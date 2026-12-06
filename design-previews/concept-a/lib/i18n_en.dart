@@ -2242,4 +2242,14 @@ const Map<String, String> enStrings = {
   'الصيدلية اتقفلت': 'Pharmacy closed',
   'تعذّر تحديث حالة الصيدلية، حاول تاني':
       "Couldn't update the pharmacy status, try again",
+  // دورة طلب السلة عند المندوب (قبول/أجرة/رفض) + سطر ردود صفحة الصحة.
+  'رفض طلب السلة': 'Reject cart order',
+  'الطلب هيتشال من قايمتك ويفضل متاح لباقي المناديب. متأكد؟':
+      'The order will be removed from your list and stays available to other couriers. Are you sure?',
+  'رفضت الطلب': 'Order rejected',
+  'قبلت الطلب — اكتب الأجرة': 'Order accepted — enter the fare',
+  'مثال: 40': 'Example: 40',
+  'عندك {0} روشتة فيها ردود في تاب «خلصت»':
+      'You have {0} prescription(s) with replies in the Finished tab',
+  'شوف الردود ({0})': 'See replies ({0})',
 };

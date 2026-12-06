@@ -42,7 +42,7 @@ String cartItemsSummary(List items) => items
 /// الزر بيقوله «اكتب أجرة صحيحة» مهما كتب. بنحوّل للأرقام اللاتينية قبل القراءة.
 String normalizeFareDigits(String raw) {
   const ar = '٠١٢٣٤٥٦٧٨٩';
-  const fa = '۰۱۲۳۴۵۶۷۸۹';
+  const fa = '\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9';
   final out = StringBuffer();
   for (final r in raw.runes) {
     final ch = String.fromCharCode(r);
