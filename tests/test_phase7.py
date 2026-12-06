@@ -21,7 +21,7 @@ ok("customer blocked from users/reports/audit", all(call("GET", p, None, cust)[0
 ok("admin lists users", len(call("GET", "/admin/users", None, at)[1]) == 4)
 ok("search users", len(call("GET", "/admin/users?q=0101111", None, at)[1]) == 1)
 ok("admin sets role staff", call("POST", f"/admin/users/{uid(cust)}/role", {"role": "staff"}, at)[0] == 200 and call("GET", "/me", None, cust)[1]["role"] == "staff")
-ok("cannot grant admin or courier by role API", call("POST", f"/admin/users/{uid(cr)}/role", {"role": "admin"}, at)[0] == 400 and call("POST", f"/admin/users/{uid(cr)}/role", {"role": "courier"}, at)[0] == 400)
+ok("cannot grant admin without password confirmation, or courier by role API", call("POST", f"/admin/users/{uid(cr)}/role", {"role": "admin"}, at)[0] == 403 and call("GET", "/me", None, cr)[1]["role"] == "customer" and call("POST", f"/admin/users/{uid(cr)}/role", {"role": "courier"}, at)[0] == 400)
 ok("cannot change own/admin role", call("POST", "/admin/users/1/role", {"role": "customer"}, at)[0] == 409)
 ok("staff cannot change roles", call("POST", f"/admin/users/{uid(cr)}/role", {"role": "seller"}, cust)[0] == 403)
 call("POST", f"/admin/users/{uid(cust)}/role", {"role": "customer"}, at)
