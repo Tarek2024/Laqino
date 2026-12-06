@@ -42,11 +42,19 @@ def key_for(path):
     if re.fullmatch(r"/api/admin/users/\d+/role", path): return None  # تغيير الدور لا يُمنح أبدًا
     return _BY_PREFIX.get(m[1])
 
+_ADMIN_ONLY = re.compile(  # عمليات هوية أو فلوس: لا تُفتح بمنح تبويب أبدًا — أدمن حقيقي فقط
+    r"^/api/admin/(?:users/(?:\d+/reset-code|activate)"          # كود استعادة كلمة المرور / إنشاء حساب جديد
+    r"|topups/\d+/review"                                        # اعتماد شحن → رصيد في محفظة المندوب
+    r"|couriers/\d+/wallet-adjust"                               # تعديل رصيد يدوي
+    r"|(?:cart/)?orders/\d+/reverse-commission)$"                # عكس عمولة (خصم/رد فلوس)
+)
+
 def _err(E, code, msg): return E(code, msg)
 
 def apply(c, u, method, path, E):
     """يُستدعى بعد معرفة المستخدم: للستاف فقط ولمسارات /api/admin/ المعروفة. يرجّع u (أو نسخة بدور admin لهذا الطلب) أو يرفع 403."""
     if not u or u["role"] != "staff": return u
+    if _ADMIN_ONLY.match(path or ""): raise E(403, "ليس لديك صلاحية")  # حتى مع منح التبويب: عمليات الهوية والفلوس للمدير فقط
     k = key_for(path)
     if not k: return u
     mode = "read" if method in ("GET", "HEAD") else "write"
