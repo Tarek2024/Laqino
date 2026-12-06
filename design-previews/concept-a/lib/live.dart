@@ -865,9 +865,16 @@ class Live extends ChangeNotifier {
   int? orderCount;
 
   Future<void> loadProfile() async {
-    // عدد الطلبات من مسار main نفسه (delivery_orders) — مش من موديول السلة الجديد
+    // العدد = طلبات التوصيل + طلبات السلة (نفس اللي شاشة «طلباتي» بتعرضه)،
+    // وإلا عميل طلبه الوحيد من السلة يشوف «0 طلب».
     try {
-      orderCount = (await client.deliveryOrders()).length;
+      var n = (await client.deliveryOrders()).length;
+      try {
+        n += (await client.cartOrders()).length;
+      } catch (_) {
+        // السلة مقفولة على السيرفر: طلبات main زي ما هي.
+      }
+      orderCount = n;
     } catch (_) {
       orderCount = null;
     }
