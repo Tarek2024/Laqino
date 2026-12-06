@@ -577,21 +577,24 @@ class _RestaurantPageState extends State<RestaurantPage> {
 
   /// تحميل المنيو من السيرفر: الأقسام + الأصناف، مع فلترة بالقسم وبكلمة
   /// البحث (السيرفر هو اللي بيفلتر بـcategory_id و q زي الويب).
+  int _menuSeq = 0;
+
   Future<void> _loadMenu({int? categoryId, String? q}) async {
+    final seq = ++_menuSeq;
     final cat = categoryId ?? _cat;
     final query = q ?? _q;
     setState(() => _menuLoading = true);
     try {
       final r = await live.menuWithCats(widget.restaurant.id,
           categoryId: cat == 0 ? null : cat, q: query);
-      if (!mounted) return;
+      if (!mounted || seq != _menuSeq) return;
       setState(() {
         _liveMenu = _filterByQuery(r.items, query);
         _cats = [for (final c in r.categories) (id: c.id, label: c.name)];
         _menuLoading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _menuSeq) return;
       setState(() => _menuLoading = false);
       showAppSnack(context, 'تعذّر تحميل المنيو',
           icon: Icons.error_outline);
@@ -607,7 +610,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
       for (final m in items)
         if (m.name.toLowerCase().contains(s) ||
             (m.nameAr ?? '').toLowerCase().contains(s) ||
-            (m.nameEn ?? '').toLowerCase().contains(s))
+            (m.nameEn ?? '').toLowerCase().contains(s) ||
+            m.description.toLowerCase().contains(s))
           m
     ];
   }
