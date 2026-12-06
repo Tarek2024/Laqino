@@ -68,6 +68,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   // صورة الصيدلية (لوجو/غلاف) من GET /api/provider/identity.
   int? _providerId, _logoFid, _coverFid;
   bool _idBusy = false;
+  // فتح/قفل الصيدلية (POST /api/provider/open). null = الحالة لسه ما اتقرتش،
+  // فبنقولها بصراحة بدل ما ندّعي إنها مقفولة.
+  bool? _isOpen;
+  bool _openBusy = false;
   // مخزون الصيدلية من GET /api/provider/stock (إضافة جديدة).
   final List<Map<String, dynamic>> _liveStock = [];
   final Set<int> _reservedRx = {};
@@ -174,6 +178,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         _loading = false;
         _firstLoad = false;
       });
+      _readOpenState();
     }).catchError((e) {
       if (!mounted) return;
       if (e is api.ApiError &&
@@ -374,6 +379,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
               subtitle: live.userName ?? 'صيدليتك',
               action: _liveMode ? _identityButton() : null,
             ),
+            if (_liveMode) _openCloseCard(),
             if (_loading) ...[
               const SizedBox(height: 120),
               const Center(child: CircularProgressIndicator()),
@@ -543,6 +549,79 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     _providerId = (m['id'] as num?)?.toInt() ?? _providerId;
     _logoFid = (m['logo_file_id'] as num?)?.toInt();
     _coverFid = (m['cover_file_id'] as num?)?.toInt();
+  }
+
+  // ---- فتح/قفل الصيدلية (نفس سلوك لوحة المحل وmain) ----
+
+  Future<void> _readOpenState() async {
+    final pid = _providerId;
+    if (pid == null) return;
+    try {
+      final v = await live.client
+          .providerOpenState(providerId: pid, regionId: live.listRegionId);
+      if (!mounted || v == null) return;
+      setState(() => _isOpen = v);
+    } catch (_) {}
+  }
+
+  Future<void> _toggleOpen(bool v) async {
+    if (_openBusy) return;
+    setState(() => _openBusy = true);
+    try {
+      final now = await live.client.providerSetOpen(v);
+      if (!mounted) return;
+      setState(() {
+        _isOpen = now;
+        _openBusy = false;
+      });
+      showAppSnack(context, now ? 'الصيدلية اتفتحت' : 'الصيدلية اتقفلت');
+    } on api.ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _openBusy = false);
+      showAppSnack(context, e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _openBusy = false);
+      showAppSnack(context, 'تعذّر تحديث حالة الصيدلية، حاول تاني');
+    }
+  }
+
+  Widget _openCloseCard() {
+    final open = _isOpen;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: AppCard(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('حالة الصيدلية', style: titleSm),
+                  const SizedBox(height: 2),
+                  Text(
+                    open == null
+                        ? 'اختار حالتك: الصيدلية بتستقبل طلبات السلة وهي مفتوحة.'
+                        : (open
+                            ? 'الصيدلية مفتوحة — بتستقبل طلبات السلة.'
+                            : 'الصيدلية مقفولة — مش بتستقبل طلبات سلة.'),
+                    style: caption,
+                  ),
+                ],
+              ),
+            ),
+            // الحالة لسه ما اتقرتش: القلّاب مقفول (معطّل) بدل ما يبان OFF
+            // وكأن الصيدلية مقفولة وهي مش كده.
+            Switch(
+              key: const Key('pharmacy_open_switch'),
+              value: open ?? false,
+              activeThumbColor: AppColors.green,
+              onChanged: (open == null || _openBusy) ? null : _toggleOpen,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _identityButton() => InkWell(
