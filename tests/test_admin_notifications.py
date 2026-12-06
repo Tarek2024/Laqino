@@ -67,10 +67,19 @@ server.init('01000000000','AdminPass123')  # إعادة الإقلاع: التر
 ok('الصفوف القديمة اتظبطت على created_at بتاع الروشتة',
    c.execute("SELECT sent_at FROM prescription_access WHERE prescription_id=? AND provider_id=?",(rx,pid2)).fetchone()[0]==rx_created)
 
+# «آخر إرسال» مش «أول إرسال»: إعادة الإرسال لنفس الصيدلية بتحدّث الوقت
+ok('trigger آخر إرسال موجود', bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='rx_access_sent_at_upd'").fetchone()))
+before=c.execute("SELECT sent_at FROM prescription_access WHERE prescription_id=? AND provider_id=?",(rx,pid1)).fetchone()[0]
+time.sleep(1); c.execute("UPDATE prescription_access SET sent_at=sent_at WHERE prescription_id=? AND provider_id=?",(rx,pid1)); c.commit()
+after=c.execute("SELECT sent_at FROM prescription_access WHERE prescription_id=? AND provider_id=?",(rx,pid1)).fetchone()[0]
+ok('إعادة الإرسال بتحدّث وقت آخر إرسال', after>before, (before,after))
+c.execute("UPDATE prescription_access SET sent_at=123 WHERE prescription_id=? AND provider_id=?",(rx,pid1)); c.commit()
+ok('الوقت المكتوب صريحًا مش بيتلمس', c.execute("SELECT sent_at FROM prescription_access WHERE prescription_id=? AND provider_id=?",(rx,pid1)).fetchone()[0]==123)
+
 ok('تعليم كمقروء', call('POST','/admin/notifications',{},at)[0]==200)
 ok('العدّاد بقى صفر والقايمة زي ما هي', feed()['unread']==0 and feed()['total']==2, feed()['unread'])
 
-time.sleep(1); oid2=c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,fee,status,commission,created_at,updated_at) VALUES(?,?,'أ','ب',30,'searching',0,?,?)",(cid,rid,now+2,now+2)).lastrowid; c.commit()
+later=int(time.time())+5; oid2=c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,fee,status,commission,created_at,updated_at) VALUES(?,?,'أ','ب',30,'searching',0,?,?)",(cid,rid,later,later)).lastrowid; c.commit()
 ok('حدث جديد بعد القراءة → العدّاد 1', feed()['unread']==1, feed()['unread'])
 
 f2=call('POST','/files',{'data':base64.b64encode(b'%PDF-1.4 test').decode(),'name':'x.pdf'},cust)
@@ -86,5 +95,10 @@ ok('رفض الروشتة يغلقها', call('POST','/admin/prescriptions/%d/re
 ok('الرفض مسجّل في السجل', c.execute("SELECT COUNT(*) FROM audit_log WHERE action='prescription.reject' AND target=?",(str(rx),)).fetchone()[0]==1)
 ok('حذف المرفق إداريًا', call('POST','/admin/files/%d/delete'%fid,{'reason':'مش صورة طبية'},at)[0]==200)
 ok('المرفق اتمسح من التخزين والصف', c.execute("SELECT COUNT(*) FROM files WHERE id=?",(fid,)).fetchone()[0]==0 and c.execute("SELECT COUNT(*) FROM rx_images WHERE file_id=?",(fid,)).fetchone()[0]==0)
-ok('الروشتة فضلت موجودة بعد حذف المرفق', c.execute("SELECT COUNT(*) FROM prescriptions WHERE id=?",(rx,)).fetchone()[0]==1)
+ok('الروشتة فضلت موجودة ومفكوكة من المرفق', c.execute("SELECT COUNT(*) FROM prescriptions WHERE id=?",(rx,)).fetchone()[0]==1 and c.execute("SELECT file_id FROM prescriptions WHERE id=?",(rx,)).fetchone()[0] is None)
+# السياسة: مرفق روشتة بيتحذف ويتفك (مفيش 409) — لكن ملف مرتبط بإعلان/بطاقة/محادثة لسه محمي بـ409
+_lf=c.execute("INSERT INTO files(owner_id,path,mime,size,created_at) VALUES(?,?,?,?,?)",(cid,'keep.png','image/png',9000,now)).lastrowid
+c.execute("UPDATE providers SET logo_file_id=? WHERE user_id=?",(_lf,pid1)); c.commit()
+_st,_b=call('POST','/admin/files/%d/delete'%_lf,{'reason':'x'},at)
+ok('ملف مرتبط فعليًا (لوجو صيدلية) لسه بيترفض 409', _st==409 and c.execute("SELECT COUNT(*) FROM files WHERE id=?",(_lf,)).fetchone()[0]==1, (_st,_b))
 print('ALL PASS')

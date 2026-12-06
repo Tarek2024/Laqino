@@ -381,6 +381,11 @@ def init(admin_phone=None, admin_pw=None):
     c.execute("CREATE TRIGGER IF NOT EXISTS rx_access_sent_at AFTER INSERT ON prescription_access WHEN NEW.sent_at IS NULL "
               "BEGIN UPDATE prescription_access SET sent_at=CAST(strftime('%s','now') AS INTEGER) "
               "WHERE prescription_id=NEW.prescription_id AND provider_id=NEW.provider_id; END")
+    # إعادة إرسال لنفس الصيدلية = «آخر إرسال» مش «أول إرسال»: أي تحديث للصف من غير ما يغيّر sent_at بنفسه بيختم الوقت الحالي
+    # (شرط NEW.sent_at IS OLD.sent_at بيمنع أي حلقة، والكتابة الصريحة للوقت مش بتتلمس)
+    c.execute("CREATE TRIGGER IF NOT EXISTS rx_access_sent_at_upd AFTER UPDATE ON prescription_access WHEN NEW.sent_at IS OLD.sent_at "
+              "BEGIN UPDATE prescription_access SET sent_at=CAST(strftime('%s','now') AS INTEGER) "
+              "WHERE prescription_id=NEW.prescription_id AND provider_id=NEW.provider_id; END")
     # Administrative settings are additive and disabled by default; no existing live request is rewritten.
     for key, value in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"),
                        ("rx_direct_provider_id", ""), ("rx_claim_timeout_minutes", "10"),
