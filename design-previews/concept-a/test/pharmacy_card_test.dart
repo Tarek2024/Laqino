@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:concept_a/i18n.dart';
+import 'package:concept_a/square_image.dart';
 import 'package:concept_a/screens/med_sections.dart';
 
 Future<void> _fonts(WidgetTester t) async {
@@ -25,7 +26,7 @@ Widget _host(Widget w) => MaterialApp(
           textDirection: TextDirection.rtl,
           child: Scaffold(
               body: Center(
-                  child: SizedBox(width: 195, height: 168, child: w)))),
+                  child: SizedBox(width: 195, height: 196, child: w)))),
     );
 
 PharmacyChip _card(
@@ -82,7 +83,7 @@ void main() {
     expect(tile.width, placeholder.width,
         reason: 'اللوجو بنفس مقاس مربّع الأيقونة');
     expect(tile.height, placeholder.height);
-    final img = t.widget<Image>(find.byKey(const Key('chip_image')));
+    final img = t.widget<Image>(find.descendant(of: find.byKey(const Key('chip_image')), matching: find.byType(Image)));
     expect(img.fit, BoxFit.contain, reason: 'اللوجو بيتحط contain مش مقصوص');
     final badge = t.getRect(find.byKey(const Key('chip_status_badge')));
     final imgBox = t.getRect(find.byKey(const Key('chip_image')));
@@ -96,9 +97,9 @@ void main() {
         imageUrl: 'http://127.0.0.1:9/cover.png',
         logoMode: false)));
     await t.pumpAndSettle();
-    final cover = t.widget<Image>(find.byKey(const Key('chip_image')));
-    expect(cover.fit, BoxFit.cover,
-        reason: 'كارت المحلات/المطاعم بيفضل غلاف مالي');
+    final cover = t.widget<Image>(find.descendant(of: find.byKey(const Key('chip_image')), matching: find.byType(Image)));
+    expect(cover.fit, BoxFit.contain,
+        reason: 'قاعدة الصور العامة بتشمل المحلات/المطاعم');
     expect(find.byKey(const Key('chip_logo_tile')), findsNothing);
   });
 }

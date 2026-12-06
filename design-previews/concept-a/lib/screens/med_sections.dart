@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import '../ui.dart';
 import 'region.dart';
 import 'pharmacy_live.dart';
@@ -381,8 +382,9 @@ class PharmacyChip extends StatelessWidget {
   // وpadding، بنفس مقاس مربّع الأيقونة الافتراضي، ومتقصّش منه حاجة — بدل ما
   // يتمدّد fill على رأس الكارت ويتقص من الجناب.
   final bool logoMode;
+  final bool directoryMode;
   const PharmacyChip(
-      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width, this.badge, this.photos = const [], this.photoViewer = false, this.logoMode = false});
+      {super.key, required this.name, required this.addr, required this.open, this.onTap, this.icon = Icons.add_box_outlined, this.showStatus = true, this.imageUrl, this.category, this.meta, this.width, this.badge, this.photos = const [], this.photoViewer = false, this.logoMode = false, this.directoryMode = false});
 
   /// الصور اللي العارض هيفتحها: photos لو موجودة، وإلا الصورة الواحدة.
   List<String> get cardPhotos {
@@ -414,10 +416,9 @@ class PharmacyChip extends StatelessWidget {
           ? Center(child: fallbackIcon)
           : ClipRRect(
               borderRadius: BorderRadius.circular(9),
-              child: Image(
+              child: SquareImage(
                   image: netImage(u, cacheWidth: 192),
                   key: const Key('chip_image'),
-                  fit: BoxFit.contain,
                   errorBuilder: (_, __, ___) => Center(child: fallbackIcon)),
             ),
     );
@@ -429,6 +430,21 @@ class PharmacyChip extends StatelessWidget {
         alignment: Alignment.center,
         child: _logoTileWidget(),
       );
+
+  Widget _directoryBody(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(height: 38 * gTextScale, child: Text(name, maxLines: 2,
+        overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+        style: t(12, height: 1.5, weight: FontWeight.w800))),
+      const SizedBox(height: 6),
+      SizedBox(height: 36 * gTextScale, child: WordBoundText(category ?? '',
+        style: t(11, height: 1.5, weight: FontWeight.w600, color: AppColors.muted))),
+      const SizedBox(height: 8),
+      SizedBox(height: 36 * gTextScale, child: WordBoundText(addr,
+        style: t(11, height: 1.5, color: AppColors.muted))),
+      if (badge != null) badge!,
+    ]);
 
   Widget _thumb() {
     final fallback = Container(
@@ -443,12 +459,11 @@ class PharmacyChip extends StatelessWidget {
     if (u == null || u.isEmpty) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(11),
-      child: Image(
+      child: SquareImage(
           image: netImage(u, cacheWidth: 136),
           key: const Key('chip_image'),
           width: 34,
           height: 34,
-          fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => fallback),
     );
   }
@@ -462,12 +477,11 @@ class PharmacyChip extends StatelessWidget {
     );
     final u = imageUrl;
     if (u == null || u.isEmpty) return fallback;
-    return Image(
+    return SquareImage(
         image: netImage(u, cacheWidth: 720),
         key: const Key('chip_image'),
         width: double.infinity,
         height: double.infinity,
-        fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => fallback);
   }
   @override
@@ -533,7 +547,7 @@ class PharmacyChip extends StatelessWidget {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                      child: Column(
+                      child: directoryMode ? _directoryBody(context) : Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         // spaceBetween كان بيوزّع الفراغ على كل سطر، فالمسافة
                         // بين الاسم والنوع بتتغير مع طول الاسم وبتلزق فيه.
@@ -562,9 +576,10 @@ class PharmacyChip extends StatelessWidget {
                               child: Text(category!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: t(11,
+                                  style: t(logoMode ? 12 : 11,
+                                      height: 1.6,
                                       weight: FontWeight.w700,
-                                      color: AppColors.muted)),
+                                      color: logoMode ? AppColors.heading : AppColors.muted)),
                             ),
                           const Spacer(),
                           Row(
@@ -734,7 +749,7 @@ class _AllPharmaciesPageState extends State<AllPharmaciesPage> {
                     Wrap(spacing: gridGap, runSpacing: gridGap, children: [
                       for (final it in items)
                         SizedBox(
-                            height: 168,
+                            height: 196,
                             child: PharmacyChip(
                                 width: w,
                                 name: it.name,
@@ -857,7 +872,7 @@ class _DirStripState extends State<_DirStrip> {
         )
       else
         SizedBox(
-          height: 168,
+          height: 196,
           child: ListView.separated(
             key: Key('${widget.pathKey}_strip'),
             scrollDirection: Axis.horizontal,
@@ -876,7 +891,6 @@ class _DirStripState extends State<_DirStrip> {
                 addr: sub,
                 open: true,
                 showStatus: false,
-                photoViewer: true,
                 icon: isDoc ? Icons.medical_services_outlined : Icons.science_outlined,
                 imageUrl: pu.isEmpty
                     ? null
@@ -893,4 +907,29 @@ class _DirStripState extends State<_DirStrip> {
         ),
     ]);
   }
+}
+
+/// Ellipsis only after a whole word. The complete value remains accessible.
+class WordBoundText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  const WordBoundText(this.text, {super.key, required this.style});
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, cs) {
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    bool fits(String value) {
+      final painter = TextPainter(text: TextSpan(text: value, style: style),
+        textDirection: direction, textScaler: scaler, maxLines: 2)..layout(maxWidth: cs.maxWidth);
+      return !painter.didExceedMaxLines;
+    }
+    var display = text;
+    if (!fits(display)) {
+      final words = text.trim().split(RegExp(r'\s+'));
+      while (words.isNotEmpty && !fits(words.join(' ') + '…')) { words.removeLast(); }
+      display = words.isEmpty ? '…' : words.join(' ') + '…';
+    }
+    return Semantics(label: text, child: ExcludeSemantics(child: Text(display,
+      style: style, maxLines: 2, textAlign: TextAlign.center, softWrap: true)));
+  });
 }

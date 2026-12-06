@@ -1,6 +1,6 @@
-// كروت المعامل والدكاترة: الضغط على صورة الكارت بيفتح نفس العارض ملء الشاشة
-// اللي في المطاعم والسوق وصفحة منتج الصيدلية. الكارت من غير صورة بيفضل
-// بيروح لصفحة التفاصيل، والكارت اللي فيه أكتر من صورة العارض بيقلّب بينهم.
+// قايمة المعامل/الدكاترة: الضغط على الكارت (وصورته) بيفتح البروفايل الكامل،
+// والعارض ملء الشاشة بقى من جوه البروفايل نفسه (كان الضغط على الصورة في
+// القايمة بيفتح العارض بس، فالبروفايل مكانش بيتفتح من القايمة).
 //   flutter test test/directory_photo_viewer_test.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +21,8 @@ class FakeDirectoryApi extends api.LaqinoApi {
           'id': 7,
           'name_ar': 'معمل النور',
           'address': 'شارع الهرم',
+          'hours': 'من ١٠ صباحا ل ١٠ مساء',
+          'tests': 'تحاليل دم ومناعة',
           'photo_url': '/api/labs/7/photo?v=1',
         },
         {
@@ -40,6 +42,23 @@ class FakeDirectoryApi extends api.LaqinoApi {
           'photo_url': '/api/doctors/9/photo?v=2',
         },
       ];
+
+  @override
+  Future<Map> directoryDetail(String kind, int id) async => {
+        'id': id,
+        'name_ar': kind == 'labs' ? 'معمل النور' : 'د. سارة فؤاد',
+        'address': 'شارع الهرم',
+        'region_name': 'مركز الرياض',
+        'hours': 'من ١٠ صباحا ل ١٠ مساء',
+        'tests': 'تحاليل دم ومناعة',
+        'specialty': 'أطفال',
+        'home_visit': 1,
+        'photo_url': '/api/$kind/$id/photo?v=1',
+      };
+
+  @override
+  Future<Map> directoryContact(String kind, int id) async =>
+      {'phone': '01000000000'};
 }
 
 Widget host(Widget w) => MaterialApp(
@@ -49,7 +68,7 @@ Widget host(Widget w) => MaterialApp(
     );
 
 Future<void> settle(WidgetTester t) async {
-  for (var i = 0; i < 8; i++) {
+  for (var i = 0; i < 10; i++) {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await t.pump(const Duration(milliseconds: 60));
   }
@@ -76,7 +95,7 @@ void connected(FakeDirectoryApi fake) {
 }
 
 void main() {
-  testWidgets('معمل بصورة: ضغطة الصورة بتفتح العارض ملء الشاشة', (t) async {
+  testWidgets('الضغط على صورة المعمل بيفتح البروفايل بمواعيده وتحاليله', (t) async {
     await fonts(t);
     connected(FakeDirectoryApi());
     await t.pumpWidget(host(const DirectoryLivePage(kind: DirectoryKind.labs)));
@@ -87,63 +106,50 @@ void main() {
     await t.tap(photos.first);
     await settle(t);
 
-    expect(find.byKey(const Key('viewer_pages')), findsOneWidget);
-    expect(find.byKey(const Key('viewer_close')), findsOneWidget);
+    expect(find.byType(DirectoryDetailPage), findsOneWidget,
+        reason: 'القايمة بتفتح البروفايل مش العارض');
+    expect(find.byKey(const Key('viewer_pages')), findsNothing);
+    expect(find.textContaining('المواعيد'), findsOneWidget,
+        reason: 'مواعيد المعمل بتيجي في hours من السيرفر');
+    expect(find.textContaining('من ١٠ صباحا'), findsOneWidget);
+    expect(find.textContaining('التحاليل'), findsOneWidget);
+    expect(find.byKey(const Key('dir_contact_btn')), findsOneWidget,
+        reason: 'زر الاتصال موجود في البروفايل');
   });
 
-  testWidgets('دكتور بصورة: نفس العارض', (t) async {
+  testWidgets('من البروفايل: ضغطة الصورة بتفتح العارض ملء الشاشة', (t) async {
     await fonts(t);
     connected(FakeDirectoryApi());
-    await t
-        .pumpWidget(host(const DirectoryLivePage(kind: DirectoryKind.doctors)));
+    await t.pumpWidget(host(const DirectoryLivePage(kind: DirectoryKind.labs)));
+    await settle(t);
+    await t.tap(find.byKey(const Key('chip_photo')).first);
+    await settle(t);
+
+    await t.tap(find.byKey(const Key('dir_photo')));
+    await settle(t);
+    expect(find.byKey(const Key('viewer_pages')), findsOneWidget);
+  });
+
+  testWidgets('الدكاترة: الضغط على الكارت بيفتح بروفايل الطبيب', (t) async {
+    await fonts(t);
+    connected(FakeDirectoryApi());
+    await t.pumpWidget(host(const DirectoryLivePage(kind: DirectoryKind.doctors)));
     await settle(t);
 
     await t.tap(find.byKey(const Key('chip_photo')).first);
     await settle(t);
-    expect(find.byKey(const Key('viewer_pages')), findsOneWidget);
+    expect(find.byType(DirectoryDetailPage), findsOneWidget);
+    expect(find.textContaining('أطفال'), findsWidgets);
   });
 
-  testWidgets('كارت من غير صورة: الضغطة بتروح لصفحة التفاصيل', (t) async {
+  testWidgets('كارت من غير صورة: الضغطة برضه بتروح للبروفايل', (t) async {
     await fonts(t);
     connected(FakeDirectoryApi());
     await t.pumpWidget(host(const DirectoryLivePage(kind: DirectoryKind.labs)));
     await settle(t);
 
-    // الكارت التاني (معمل بلا صورة): مفيش عارض، الضغطة تفتح التفاصيل.
-    await t.tap(find.byKey(const Key('chip_photo')).at(1));
+    await t.tap(find.byKey(const Key('directory_card_8')));
     await settle(t);
-    expect(find.byKey(const Key('viewer_pages')), findsNothing,
-        reason: 'ممنوع عارض فاضي');
     expect(find.byType(DirectoryDetailPage), findsOneWidget);
-  });
-
-  testWidgets('أكتر من صورة: العارض بيقلّب بينهم بالسحب', (t) async {
-    await fonts(t);
-    await t.pumpWidget(host(Scaffold(
-        body: Center(
-            child: SizedBox(
-                height: 168,
-                child: PharmacyChip(
-                  name: 'معمل النور',
-                  addr: 'شارع الهرم',
-                  open: true,
-                  showStatus: false,
-                  photoViewer: true,
-                  photos: const [
-                    'http://127.0.0.1:9/a.jpg',
-                    'http://127.0.0.1:9/b.jpg',
-                  ],
-                  onTap: () {},
-                ))))));
-    await settle(t);
-
-    await t.tap(find.byKey(const Key('chip_photo')));
-    await settle(t);
-    expect(find.byKey(const Key('viewer_pages')), findsOneWidget);
-    expect(find.text('1/2'), findsOneWidget, reason: 'عدّاد صورتين');
-
-    await t.drag(find.byKey(const Key('viewer_pages')), const Offset(-400, 0));
-    await t.pumpAndSettle();
-    expect(find.text('2/2'), findsOneWidget, reason: 'السحب بيوصل للتانية');
   });
 }

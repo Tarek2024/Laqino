@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import '../i18n.dart';
 import '../live.dart';
 import '../net_image.dart';
@@ -78,9 +79,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
             color: AppColors.green, size: 72),
       );
     }
-    return Image(
+    return SquareImage(
       image: netImage(url, cacheWidth: 900),
-      fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
       errorBuilder: (_, __, ___) => Container(

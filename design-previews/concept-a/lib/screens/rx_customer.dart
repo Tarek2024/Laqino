@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -233,7 +234,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
                   child: FutureBuilder(
                       future: _files[i].readAsBytes(),
                       builder: (_, s) => s.hasData
-                          ? Image.memory(s.data!, width: 90, height: 90, fit: BoxFit.cover)
+                          ? SquareImage.memory(s.data!, width: 90, height: 90, )
                           : const SizedBox(width: 90, height: 90))),
               Positioned(
                   top: 0,

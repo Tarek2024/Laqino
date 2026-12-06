@@ -54,7 +54,7 @@ void main() {
 
     final img = find.byKey(const Key('ph_item_thumb_2'));
     expect(img, findsOneWidget, reason: 'المنتج اللي ليه صورة لازم يعرضها مش placeholder');
-    final url = (t.widget<Image>(img).image as NetworkImage).url;
+    final url = (t.widget<Image>(find.descendant(of: img, matching: find.byType(Image))).image as NetworkImage).url;
     expect(url, contains('/api/medical/products/2/images/24'),
         reason: 'نفس مسار السيرفر اللي بيرجع 200 image/jpeg');
 

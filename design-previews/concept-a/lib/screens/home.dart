@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import '../ui.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -767,11 +768,10 @@ class _HomeTabState extends State<HomeTab> {
             clipBehavior: Clip.antiAlias,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (c['image_url'] != null && id > 0)
-                Image(
+                SquareImage(
                     image: netImage(live.client.campaignImageUrl(id),
                         cacheWidth: 1080),
-                    height: 92, width: double.infinity, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(height: 92, color: AppColors.cream))
+                    height: 92, width: double.infinity, errorBuilder: (_, __, ___) => Container(height: 92, color: AppColors.cream))
               else
                 Container(height: 92, color: AppColors.cream),
               Padding(

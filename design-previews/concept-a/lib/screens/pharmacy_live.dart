@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'dart:async';
 
 import '../polling.dart';
@@ -116,12 +117,11 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
       child: Icon(Icons.medication_outlined, color: AppColors.green, size: 44),
     );
     if (id <= 0 || fileId == null) return fallback;
-    return Image(
+    return SquareImage(
       image: netImage(live.client.productImageUrl(id, fileId), cacheWidth: 640),
       key: Key('ph_item_thumb_$id'),
       width: double.infinity,
       height: double.infinity,
-      fit: BoxFit.cover,
       errorBuilder: (_, __, ___) => Container(
         key: Key('ph_item_thumb_fallback_$id'),
         color: AppColors.greenSoft,
@@ -273,13 +273,12 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     if (fid == null) return null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: Image(
+      child: SquareImage(
         image: netImage(live.client.pharmacyImageUrl(widget.pharmacyId, fid),
             cacheWidth: 176),
         key: const Key('pharmacy_page_logo'),
         width: 44,
         height: 44,
-        fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
       ),
     );

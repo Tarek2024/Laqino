@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -625,8 +626,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(11),
-                                child: Image.memory(bytes,
-                                    fit: BoxFit.cover),
+                                child: SquareImage.memory(bytes,
+                                    ),
                               ),
                             ),
                             Positioned(
@@ -665,7 +666,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(11),
-                              child: Image.asset(asset, fit: BoxFit.cover),
+                              child: SquareImage.asset(asset, ),
                             ),
                           ),
                           Positioned(

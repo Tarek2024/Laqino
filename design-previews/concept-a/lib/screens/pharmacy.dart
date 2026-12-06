@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'rx_customer.dart';
 import 'rx_router.dart';
 import '../ui.dart';
@@ -699,7 +700,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                         width: 56,
                         height: 56,
                         child: d.avatar != null
-                            ? Image.asset(d.avatar!, fit: BoxFit.cover)
+                            ? SquareImage.asset(d.avatar!, )
                             : Container(
                                 color: AppColors.cream,
                                 child: Center(

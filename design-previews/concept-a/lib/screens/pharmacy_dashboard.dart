@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'rx_pharmacy.dart';
 import 'region.dart';
 import 'delivery_dashboard_live.dart';
@@ -551,14 +552,13 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(14),
           child: _logoFid != null
-              ? Image(
+              ? SquareImage(
                   image: netImage(
                       live.client.providerIdentityImageUrl(_logoFid!),
                       cacheWidth: 176),
                   key: const Key('pharmacy_logo_avatar'),
                   width: 44,
                   height: 44,
-                  fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => _logoPlaceholder())
               : _logoPlaceholder(),
         ),
@@ -610,13 +610,12 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
             child: fid != null
-                ? Image(
+                ? SquareImage(
                     image: netImage(live.client.providerIdentityImageUrl(fid),
                         cacheWidth: (w * 2).round()),
                     key: Key('pharmacy_${kind}_preview'),
                     width: w,
                     height: h,
-                    fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => _identityEmpty(w, h))
                 : _identityEmpty(w, h),
           ),
@@ -2027,11 +2026,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   Widget _xThumb(int dealId, int fileId) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.network(
+      child: SquareImage.network(
         live.client.exchangeImageUrl(dealId, fileId),
         width: 52,
         height: 52,
-        fit: BoxFit.cover,
         headers: {'Authorization': 'Bearer ${live.client.token}'},
         errorBuilder: (_, __, ___) => Container(
           width: 52,

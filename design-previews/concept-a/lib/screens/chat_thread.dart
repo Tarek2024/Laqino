@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'dart:async';
 import 'dart:convert';
 import '../ui.dart';
@@ -311,12 +312,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: _thread.listingPhotoLive != null
-                  ? Image(
+                  ? SquareImage(
                       image: netImage(_thread.listingPhotoLive!,
                           cacheWidth: 224),
                       width: 56,
                       height: 56,
-                      fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
                           width: 56,
                           height: 56,
@@ -324,10 +324,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                           child: const Icon(Icons.sell_outlined,
                               color: AppColors.orange)))
                   : _thread.listingPhoto != null
-                  ? Image.asset(_thread.listingPhoto!,
+                  ? SquareImage.asset(_thread.listingPhoto!,
                       width: 56,
                       height: 56,
-                      fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
                           width: 56,
                           height: 56,
@@ -432,20 +431,18 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         _thread.serverId != null &&
         m.serverId != null &&
         live.client.token != null) {
-      return Image.network(
+      return SquareImage.network(
         live.client.chatImageUrl(_thread.serverId!, m.serverId!),
         width: w,
         height: h,
-        fit: BoxFit.cover,
         headers: {'Authorization': 'Bearer ${live.client.token}'},
         errorBuilder: (_, __, ___) => fallback(),
       );
     }
     if (m.image != null) {
-      return Image.asset(m.image!,
+      return SquareImage.asset(m.image!,
           width: w,
           height: h,
-          fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => fallback());
     }
     return fallback();
