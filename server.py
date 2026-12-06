@@ -1563,9 +1563,10 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, [], extra={"X-Total-Count": "0", "X-Laqino-Scope": "none", "X-Laqino-Region": "none"})
                 if q.get("q") and q["q"][0].strip():
                     qt = q["q"][0].strip()[:100]
-                    if FTS_OK and len(qt) >= 3: sql_w.append("l.id IN (SELECT rowid FROM listings_fts WHERE listings_fts MATCH ?)"); args.append('"' + qt.replace('"', '""') + '"')  # indexed substring match (trigram), same results as the LIKE below
+                    t = "%" + qt.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+                    if FTS_OK and len(qt) >= 3: sql_w.append("(l.id IN (SELECT rowid FROM listings_fts WHERE listings_fts MATCH ?) OR COALESCE(l.title_en,'') LIKE ? ESCAPE '\\')"); args += ['"' + qt.replace('"', '""') + '"', t]  # الفهرسة زي ما هي للعربي + الاسم الإنجليزي بباراميتر
                     else:
-                        t = "%" + qt.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"; sql_w.append("(l.title LIKE ? ESCAPE '\\' OR l.description LIKE ? ESCAPE '\\')"); args += [t, t]
+                        sql_w.append("(l.title LIKE ? ESCAPE '\\' OR COALESCE(l.title_en,'') LIKE ? ESCAPE '\\' OR l.description LIKE ? ESCAPE '\\')"); args += [t, t, t]
                 if q.get("min_price"): sql_w.append("l.price>=?"); args.append(num("min_price"))
                 if q.get("max_price"): sql_w.append("l.price<=?"); args.append(num("max_price"))
                 if q.get("condition"):
@@ -2578,7 +2579,7 @@ class H(BaseHTTPRequestHandler):
                     sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
-                    hay = " ".join((r["name_norm"], norm_ar(r["specialty"]), norm_ar(r["clinic_name"])))
+                    hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
                 _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or None
@@ -2650,7 +2651,7 @@ class H(BaseHTTPRequestHandler):
                     sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
-                    hay = " ".join((r["name_norm"], norm_ar(r["tests"])))
+                    hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
                 _lrid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or None

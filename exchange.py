@@ -160,13 +160,13 @@ def _lapse(c):
 
 
 def _row(r, me):
-    d = {k: r[k] for k in ("id", "title", "details", "qty", "expiry_date", "orig_price", "price", "status", "pharmacy_id", "pharmacy", "address", "region_name", "created_at")}
+    d = {k: r[k] for k in ("id", "title", "title_en", "details", "qty", "expiry_date", "orig_price", "price", "status", "pharmacy_id", "pharmacy", "address", "region_name", "created_at")}  # title_en زي باقي الكروت
     d["discount_pct"] = round((1 - r["price"] / r["orig_price"]) * 100); d["mine"] = r["pharmacy_id"] == me
     d["reserved_by_me"] = r["reserved_by"] == me and r["reserved_by"] is not None
     return d
 
 
-SEL = ("SELECT d.id,d.title,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reserved_by,d.created_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,COALESCE(NULLIF(p.address_en,''),p.address) address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
+SEL = ("SELECT d.id,d.title,d.title_en,d.details,d.qty,d.expiry_date,d.orig_price,d.price,d.status,d.reserved_by,d.created_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,COALESCE(NULLIF(p.address_en,''),p.address) address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
        "FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id JOIN regions g ON g.id=p.region_id ")
 
 
@@ -177,7 +177,7 @@ def board(c, me, qtext, rid, limit, offset):
     if rid: w.append("p.region_id=?"); a.append(rid)
     rows = c.execute(SEL + "WHERE " + " AND ".join(w) + " ORDER BY d.expiry_date ASC,d.id DESC LIMIT ?", (*a, SCAN)).fetchall()
     toks = gsearch.norm(qtext).split()
-    hit = [_row(r, me) for r in rows if not toks or gsearch._match(toks, r["title"], r["details"])]
+    hit = [_row(r, me) for r in rows if not toks or gsearch._match(toks, r["title"], r["title_en"], r["details"])]  # title_en داخل البحث
     page = hit[offset:offset + limit]; imgs = images_for(c, [r["id"] for r in page])
     for r in page: r["images"] = imgs[r["id"]]
     return page, len(hit)

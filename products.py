@@ -200,7 +200,7 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
                      "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id "
                      "WHERE " + " AND ".join(w) + " ORDER BY o.confirmed_at DESC,o.id DESC LIMIT ?", (*a, SCAN)).fetchall()
     toks = gsearch.norm(qtext).split()
-    hit = [_pub(r) for r in rows if not toks or gsearch._match(toks, r["title"], r["brand"], r["description"], r["category"])]
+    hit = [_pub(r) for r in rows if not toks or gsearch._match(toks, r["title"], r["title_en"], r["brand"], r["description"], r["category"])]  # title_en داخل البحث
     page = hit[offset:offset + limit]; imgs = images_for(c, [r["id"] for r in page])
     for r in page: r["images"] = imgs[r["id"]]
     return page, len(hit)
