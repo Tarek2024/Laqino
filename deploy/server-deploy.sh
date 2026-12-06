@@ -2,8 +2,8 @@
 # أمر النشر المعرَّف داخل المستودع (P0). كان CI ينفّذ ssh root@HOST deploy وكلمة deploy
 # لم تكن معرّفة في أي مكان؛ الآن محتوى النشر كله هنا قابل للمراجعة والاسترجاع.
 # يُستدعى من .github/workflows/deploy.yml هكذا:
-#   ssh root@$HOST "bash -s" < deploy/server-deploy.sh
-# الخطوات: قفل ← تحقق من الفرع ← سحب ← بوابة الإصدار ← نسخة احتياطية ← بناء وتشغيل
+#   ssh root@$HOST "bash -s -- $GITHUB_SHA" < deploy/server-deploy.sh
+# الخطوات: قفل ← تحقق من الفرع ← تثبيت الكوميت اللي عدّى البوابة ← بوابة الإصدار ← نسخة احتياطية ← بناء وتشغيل
 # ← فحص صحة + مسار API حقيقي ← رجوع تلقائي (كود + قاعدة بيانات) عند أي فشل بعد السحب.
 set -euo pipefail
 
@@ -26,6 +26,12 @@ cd "$APP_DIR"
 DEPLOY_BRANCH="${LAQINO_DEPLOY_BRANCH:-main}"
 BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
 [ "$BRANCH" = "$DEPLOY_BRANCH" ] || { echo "السيرفر على الفرع '$BRANCH' وليس '$DEPLOY_BRANCH' — أُوقف النشر؛ راجع نسخة السيرفر يدويًا" >&2; exit 1; }
+
+# تثبيت الكوميت: بننزّل الكوميت اللي عدّى البوابة بالظبط، مش آخر main لحظة التنفيذ.
+# الـworkflow بيبعته كأول argument: ssh root@$HOST "bash -s -- $GITHUB_SHA" < deploy/server-deploy.sh
+# للتشغيل اليدوي: LAQINO_DEPLOY_SHA=<sha> bash deploy/server-deploy.sh
+SHA="${1:-${LAQINO_DEPLOY_SHA:-}}"
+[ -n "$SHA" ] || { echo "مفيش رقم كوميت للنشر (argument أو LAQINO_DEPLOY_SHA) — أُوقف النشر. مش بننشر آخر main تلقائيًا." >&2; exit 1; }
 
 PREV="$(git rev-parse HEAD 2>/dev/null || echo none)"
 # النسخ الاحتياطي خارج شجرة التطبيق: لا يظهر في git ولا في فحص الإصدار ولا في سياق بناء Docker.
@@ -67,7 +73,11 @@ on_error() {
 }
 trap on_error ERR
 
-git pull --ff-only
+git fetch --prune origin "+refs/heads/$DEPLOY_BRANCH:refs/remotes/origin/$DEPLOY_BRANCH"
+TARGET="$(git rev-parse --verify --quiet "$SHA^{commit}" || true)"
+[ -n "$TARGET" ] || { echo "الكوميت '$SHA' مش موجود بعد الـfetch — أُوقف النشر" >&2; exit 1; }
+git merge-base --is-ancestor "$TARGET" "origin/$DEPLOY_BRANCH" || { echo "الكوميت $TARGET مش من سلالة origin/$DEPLOY_BRANCH — أُوقف النشر" >&2; exit 1; }
+git reset --hard "$TARGET"
 PULLED=1
 python3 release_check.py
 

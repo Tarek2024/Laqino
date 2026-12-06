@@ -55,7 +55,7 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id
           chmod 600 ~/.ssh/id
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
-          ssh -i ~/.ssh/id "root@$HOST" "bash -s" < deploy/server-deploy.sh
+          ssh -i ~/.ssh/id "root@$HOST" "bash -s -- $GITHUB_SHA" < deploy/server-deploy.sh
       - name: Remove the SSH private key from the runner
         if: always()
         run: rm -f ~/.ssh/id
