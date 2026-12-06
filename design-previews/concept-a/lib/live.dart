@@ -148,6 +148,15 @@ class Live extends ChangeNotifier {
       final r = await resolveGps(pos.latitude, pos.longitude);
       if (r.state == 'clear' && r.region != null) {
         gpsRegionId = r.region!.id;
+        // نفس applyRegion في main (static/location.js): لو مفيش منطقة
+        // محفوظة خالص، الـGPS بيكتبها على الحساب فورًا (POST /api/me/region)
+        // والقوايم بتتفلتر بيها على طول — مش اقتراح للعرض بس. لو فيه منطقة
+        // محفوظة (اختيار يدوي أو من /me)، الاختيار بيفضل للعميل والـGPS
+        // بيقترح بس ومش بيغيّر حاجة لوحده.
+        if (activeRegion == null && _savedRegionId == null) {
+          final err = await saveRegion(r.region!);
+          if (err == null) return; // اتحفظت واتفلترت بيها (saveRegion بيعيد التحميل)
+        }
         _noteGpsRegion(r.region!);
         notifyListeners();
       }
@@ -163,6 +172,9 @@ class Live extends ChangeNotifier {
 
   @visibleForTesting
   void debugNoteGpsRegionForTest(Region r) => _noteGpsRegion(r);
+
+  @visibleForTesting
+  void debugSetSavedRegionId(int? id) => _savedRegionId = id;
   int? _gpsCandidateId;
   DateTime? _gpsCandidateSince;
   /// مقترحات اترفضت («ابقَ على Y») — ما تتكررش لنفس المنطقة في الجلسة.
@@ -355,6 +367,7 @@ class Live extends ChangeNotifier {
     regionRevertTo = null;
     _gpsCandidateId = null;
     _gpsCandidateSince = null;
+    _savedRegionId = r.id;
     try {
       final p = await SharedPreferences.getInstance();
       await p.setInt(_kRegionId, r.id);
