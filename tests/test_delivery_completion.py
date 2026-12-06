@@ -19,17 +19,17 @@ def conn(row_factory=None):
     """اتصال مباشر للاختبار بنفس مهلة السيرفر (server.py: timeout=10 + busy_timeout=10000) أو أطول:
     التست بيكتب في القاعدة من thread تاني بينما السيرفر شغال، والمهلة الافتراضية (5 ثواني) بتخلص
     على رانر بطيء فترمي "database is locked" رغم إن كل الفحوص سليمة."""
-    c = sqlite3.connect(DB, timeout=30)
-    c.execute("PRAGMA busy_timeout=30000")
+    c = sqlite3.connect(DB, timeout=10)
+    c.execute("PRAGMA busy_timeout=10000")
     if row_factory is not None: c.row_factory = row_factory
     return c
-def retry(fn, tries=6):
+def retry(fn, tries=40, pause=0.25):
     """إعادة محاولة قصيرة على قفل الكتابة فقط — مش تخفيف لأي فحص."""
     for i in range(tries):
         try: return fn()
         except sqlite3.OperationalError as e:
             if "locked" not in str(e) or i == tries - 1: raise
-            time.sleep(0.5)
+            time.sleep(pause)  # إجمالي الانتظار ~10 ثواني: كفاية لقفل قصير وقليل عشان ما نضربش مهلة الملف
 def sql(q, *a):
     c = conn(); r = retry(lambda: c.execute(q, a).fetchall()); c.commit(); c.close(); return r
 def user(ph, name=None):
@@ -115,7 +115,7 @@ c4 = conn(sqlite3.Row)
 retry(lambda: c4.execute("INSERT INTO product_orders(customer_id,provider_id,items_json,items_total,dropoff_text,status,order_id,created_at,updated_at) VALUES(?,?,'[]',10,'عنوان','ready',?,?,?)", (cid, pid, 999002, now, now)))
 provider_delivery.on_completed(c4, 999002); c4.commit(); c4.close()
 ok("طلب منتجات مباشر: إشعار اكتمال للصيدلية", sql("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='provider.delivery_completed' AND ref_id=?", pid, 999002)[0][0] == 1)
-ok("طلب من غير صيدلية (بلا رابط) ما يرفعش استثناء", provider_delivery.on_completed(conn(), 888888) is None)
+_c0 = conn(); ok("طلب من غير صيدلية (بلا رابط) ما يرفعش استثناء", provider_delivery.on_completed(_c0, 888888) is None); _c0.close()
 
 # ---------- (ج) تفاصيل طلب السلة للعميل فيها اسم المندوب ----------
 c5 = conn()
