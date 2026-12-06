@@ -99,6 +99,8 @@ const Map<String, String> enErrorCodes = {
   'unavailable': 'The service is unavailable right now. Try again shortly.',
   'REGION_INACTIVE':
       'This area is not available yet. Choose another area to continue.',
+  'REGION_FEE_MISSING': 'Delivery is not priced in your area yet.',
+  'REGION_UNRESOLVED': 'We could not work out your area.',
 };
 
 /// أنواع إشعارات البوش (kind) → عنوان إنجليزي. العربي بياخد نص السيرفر.

@@ -434,7 +434,17 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text(trArgs('طلب #{0} — {1} ج', [o['id'], ((o['items_total'] as num?) ?? 0).round()]), style: bodyBold)),
-                Text(_st['${o['status']}'] ?? '${o['status']}', style: caption),
+                if (o['delivered'] == true)
+                  Container(
+                    key: Key('pp_delivered_${o['id']}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                        color: AppColors.greenSoft, borderRadius: BorderRadius.circular(8)),
+                    child: Text('تم التسليم',
+                        style: t(12, weight: FontWeight.w800, color: AppColors.green)),
+                  )
+                else
+                  Text(_st['${o['status']}'] ?? '${o['status']}', style: caption),
               ]),
               for (final it in ((o['items'] as List?) ?? const []).whereType<Map>())
                 Text('${it['qty']}× ${it['name']}', style: caption),
