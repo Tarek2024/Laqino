@@ -10,15 +10,19 @@ KEYS = {  # تبويب لوحة الإدارة -> بادئات /api/admin/... (�
     "audit": ("audit",), "regions": ("regions", "region-neighbors"), "cats": ("categories",), "settings": ("settings", "region-fees"),
     "dispatch": ("delivery-settings", "provider-delivery"), "doctors": ("doctors", "specialties"), "labs": ("labs",),
     "wa": ("verifications",), "homeui": ("features",), "homecampaigns": ("home-campaigns", "home-campaign-targets"),
-    "broadcast": ("push",), "shops": ("shops", "shop-types", "shop-delivery", "shops-settings"), "fcm": ("fcm",),
+    "broadcast": ("push",), "shops": ("shops", "shop-types"), "fcm": ("fcm",),
+    # تُقفل افتراضيًا للموظف وتُفتح بمنح صريح فقط (قرار المالك 6 ديسمبر 2026، عبر Main): السلة، إعدادات دليفري المحلات، تهيئة تصنيفات المنتجات
+    "cart": ("cart",), "shopsdelivery": ("shop-delivery", "shops-settings"), "seedcats": (),
     "enmissing": ("en-missing",), "errlog": ("errors",),
 }
 LABELS = {"overview": "نظرة عامة", "couriers": "المندوبون", "topups": "الشحن", "listings": "الإعلانات", "chats": "بلاغات المحادثات", "products": "منتجات الصيدليات",
     "exchange": "سوق الصيدليات", "orders": "الطلبات", "users": "المستخدمون", "providers": "الصيدليات", "rx": "الروشتات", "reports": "التقارير", "audit": "السجل",
     "regions": "المناطق", "cats": "التصنيفات", "settings": "العمولة والرسوم", "dispatch": "التوزيع والاتصال", "doctors": "الأطباء والتخصصات", "labs": "المعامل",
     "wa": "تأكيد واتساب", "homeui": "الأقسام والواجهة", "homecampaigns": "إعلانات الرئيسية", "broadcast": "إشعار عرض", "shops": "المحلات", "fcm": "حالة Firebase",
-    "enmissing": "ناقص إنجليزي", "errlog": "سجل الأخطاء"}
-DEFAULT_DENY = {"couriers", "topups", "dispatch", "users", "homecampaigns", "broadcast", "settings", "reports", "audit", "enmissing"}  # نفس STAFF_DENY في admin.js
+    "enmissing": "ناقص إنجليزي", "errlog": "سجل الأخطاء",
+    "cart": "السلة والتجميع", "shopsdelivery": "إعدادات دليفري المحلات", "seedcats": "تهيئة تصنيفات المنتجات"}
+DEFAULT_DENY = {"couriers", "topups", "dispatch", "users", "homecampaigns", "broadcast", "settings", "reports", "audit", "enmissing",
+                "wa", "cart", "shopsdelivery", "seedcats"}  # wa/cart/shopsdelivery/seedcats: قرار المالك 6 ديسمبر (تأكيد واتساب، تصنيفات المنتجات، السلة، إعدادات دليفري المحلات) — نفس STAFF_DENY في admin.js
 _BY_PREFIX = {p: k for k, ps in KEYS.items() for p in ps}
 _SECRET = re.compile(r"pass|pw|token|secret|otp|code|cvv", re.I)
 
@@ -27,7 +31,12 @@ _DDL = """CREATE TABLE IF NOT EXISTS staff_grants(user_id INTEGER NOT NULL, key 
 CREATE INDEX IF NOT EXISTS ix_audit_actor ON audit_log(actor_id,at);"""
 def install(c): c.executescript(_DDL)
 
+_EXACT = {  # مسارات تُنسب لتبويب غير بادئتها: إعدادات الروشتات في تبويب «التوزيع والاتصال»، وتهيئة تصنيفات المنتجات مفتاح مستقل
+    "/api/admin/products/seed-categories": "seedcats",
+    "/api/admin/rx/distribution-mode": "dispatch", "/api/admin/rx/auto-forward": "dispatch", "/api/admin/rx/manual-review": "dispatch",
+}
 def key_for(path):
+    if path in _EXACT: return _EXACT[path]
     m = re.match(r"/api/admin/([^/]+)", path or "")
     if not m: return None
     if re.fullmatch(r"/api/admin/users/\d+/role", path): return None  # تغيير الدور لا يُمنح أبدًا
@@ -44,7 +53,16 @@ def apply(c, u, method, path, E):
     rows = {r["mode"]: r["allowed"] for r in c.execute("SELECT mode,allowed FROM staff_grants WHERE user_id=? AND key=?", (u["id"], k))}
     a = rows.get(mode)
     if mode == "read" and a is None and rows.get("write") == 1: a = 1  # الكتابة تفترض القراءة
-    if a is None: return u
+    if a is None:
+        # بلا منح صريح: الافتراضي هو الحاكم — DEFAULT_DENY مقفول للموظف، وما عداه مفتوح كما كان.
+        # الرفع لدور admin لهذا الطلب يحدث بالمنح الصريح فقط (كي لا تُفتح مسارات need(admin) بالخطأ).
+        rd, wr = rows.get("read"), rows.get("write")
+        dflt = k not in DEFAULT_DENY
+        read = bool(rd) if rd is not None else (True if wr == 1 else dflt)
+        write = bool(wr) if wr is not None else dflt
+        if not read: write = False
+        if not (write if mode == "write" else read): raise E(403, "ليس لديك صلاحية")
+        return u
     if a == 0: raise E(403, "ليس لديك صلاحية")
     # الفتح = اعتبار الطلب الواحد بدور admin، لكن مع علم admin_via_perm عشان مسارات حساسة (تغيير الأدوار) ترفضه.
     d = dict(u); d["role"] = "admin"; d["admin_via_perm"] = True; return d
