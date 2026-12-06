@@ -997,6 +997,9 @@ class LaqinoApi {
   /// محطة صيدلية في طلب السلة (نفس الطلب، نفس المندوب).
   Future<Map> cartCourierRxPicked(int id, int stopId) =>
       _call('POST', '/cart/courier/$id/rx-stops/$stopId/picked', {}).then((r) => r as Map);
+  /// محطة منتجات صيدلية (جدول cart_product_stops، endpoint منفصل).
+  Future<Map> cartCourierProductPicked(int id, int stopId) =>
+      _call('POST', '/cart/courier/$id/product-stops/$stopId/picked', {}).then((r) => r as Map);
   Future<Map> cartCourierPicked(int id, int stopId) =>
       _call('POST', '/cart/courier/$id/stops/$stopId/picked', {}).then((r) => r as Map);
   Future<Map> cartCourierAdvance(int id, String to) =>

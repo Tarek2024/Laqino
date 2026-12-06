@@ -12,6 +12,13 @@ class FakeApi extends api.LaqinoApi {
   List<Map> mine = [];
   int mineCalls = 0;
   double? fareSent;
+  final picked = <String>[];
+  @override
+  Future<Map> cartCourierPicked(int id, int stopId) async { picked.add('shop:$stopId'); return {}; }
+  @override
+  Future<Map> cartCourierRxPicked(int id, int stopId) async { picked.add('rx:$stopId'); return {}; }
+  @override
+  Future<Map> cartCourierProductPicked(int id, int stopId) async { picked.add('product:$stopId'); return {}; }
   Map order() => {
         'id': 5, 'status': 'assigned', 'fare_status': 'draft', 'fee': 30,
         'items_total': 100,
@@ -100,6 +107,32 @@ void main() {
     cartPanelRefresh.value++;
     await settle(t);
     expect(find.text('اقترح'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('استلام محطة الصيدلية بينده endpoint الصيدلية مش المحل (نفس الـid)', (t) async {
+    final f = await setup(t);
+    f.mine = [
+      {
+        'id': 5, 'status': 'assigned', 'fare_status': 'approved', 'fee': 30, 'items_total': 100,
+        'stops': [
+          {'id': 1, 'seq': 1, 'stop_type': 'shop', 'shop_name': 'مطعم العمدة', 'stop_status': 'ready'},
+          {'id': 1, 'seq': 2, 'stop_type': 'pharmacy', 'shop_name': 'صيدلية الشفاء', 'stop_status': 'ready'},
+          {'id': 1, 'seq': 3, 'stop_type': 'pharmacy_product', 'shop_name': 'صيدلية النور', 'stop_status': 'ready'},
+        ],
+      }
+    ];
+    await t.pumpWidget(host());
+    await settle(t);
+    await t.tap(find.textContaining('استلمت من صيدلية الشفاء'));
+    await settle(t);
+    expect(f.picked, ['rx:1']);
+    await t.tap(find.textContaining('استلمت من صيدلية النور'));
+    await settle(t);
+    await t.tap(find.textContaining('استلمت من مطعم العمدة'));
+    await settle(t);
+    expect(f.picked, ['rx:1', 'product:1', 'shop:1']);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 3));
   });

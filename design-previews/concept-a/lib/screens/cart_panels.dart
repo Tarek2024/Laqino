@@ -605,8 +605,19 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
                     _busy
                         ? null
                         : () => _run(
-                            () async => live.client.cartCourierPicked(
-                                id, (s['id'] as num).toInt()),
+                            () async {
+                              // المحل والصيدلية ليهم نفس الـid في جدولين مختلفين:
+                              // لازم الـendpoint حسب نوع المحطة.
+                              final sid = (s['id'] as num).toInt();
+                              switch ('${s['stop_type'] ?? 'shop'}') {
+                                case 'pharmacy':
+                                  await live.client.cartCourierRxPicked(id, sid);
+                                case 'pharmacy_product':
+                                  await live.client.cartCourierProductPicked(id, sid);
+                                default:
+                                  await live.client.cartCourierPicked(id, sid);
+                              }
+                            },
                             'سجّلت استلام المحطة')),
               )),
           if (status == 'collecting' && open.isEmpty)
