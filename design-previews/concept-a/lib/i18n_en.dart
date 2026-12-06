@@ -1895,6 +1895,8 @@ const Map<String, String> enStrings = {
   'مفيش أخبار للمنطقة دلوقتي': 'No area news right now',
   'مفيش أسئلة لسه': 'No questions yet',
   'مفيش أصناف في المخزون': 'No items in stock',
+  'مفيش أصناف مطابقة لبحثك': 'No items match your search',
+  'مفيش أصناف في القسم ده': 'No items in this category',
   'مفيش أنواع طلبات متاحة دلوقتي': 'No request types available right now',
   'مفيش إشعارات لسه': 'No notifications yet',
   'مفيش إعلانات في السوق دلوقتي.': 'No listings in the market right now.',
