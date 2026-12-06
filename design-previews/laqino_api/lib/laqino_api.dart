@@ -77,16 +77,61 @@ class OptValue {
   OptValue(this.id, this.name, this.delta);
 }
 
+/// قسم منيو داخل المحل (GET /shops/<id>/menu → categories).
+class MenuCategory {
+  final int id;
+  final String nameAr;
+  final String? nameEn;
+  final int sort;
+  MenuCategory(this.id, this.nameAr, this.nameEn, this.sort);
+  factory MenuCategory.fromJson(Map j) => MenuCategory(
+      (j['id'] as num).toInt(),
+      '${j['name_ar'] ?? ''}',
+      j['name_en'] as String?,
+      (j['sort'] as num?)?.toInt() ?? 0);
+  String get name => nameAr.isNotEmpty ? nameAr : (nameEn ?? '');
+}
+
+/// رد المنيو كامل: الأقسام + الأصناف + الإجمالي.
+class MenuPage {
+  final List<MenuCategory> categories;
+  final List<MenuItem> items;
+  final int total;
+  final bool hasMore;
+  MenuPage(
+      {required this.categories,
+      required this.items,
+      required this.total,
+      required this.hasMore});
+}
+
 class MenuItem {
   final int id;
   final String name, description;
   final double price;
   final List<int> imageIds;
   final List<OptGroup> groups;
-  MenuItem(this.id, this.name, this.description, this.price, this.imageIds, [this.groups = const []]);
+  /// قسم المنيو اللي الصنف تابع له (0 = السيرفر مبعتهوش).
+  final int categoryId;
+  /// الاسم الإنجليزي (ممكن يكون null) — البحث بيشتغل عربي وإنجليزي.
+  final String? nameEn;
+  /// الاسم العربي الخام زي ما السيرفر بعته (للبحث العربي).
+  final String? nameAr;
+  MenuItem(this.id, this.name, this.description, this.price, this.imageIds,
+      {this.groups = const [],
+      this.categoryId = 0,
+      this.nameEn,
+      this.nameAr});
   factory MenuItem.fromJson(Map j) => MenuItem(j['id'], _nm(j), j['description'] ?? '', (j['price'] as num).toDouble(),
       [for (final x in (j['image_ids'] ?? [])) x as int],
-      [for (final g in (j['options'] ?? [])) OptGroup.fromJson(g as Map)]);
+      groups: [for (final g in (j['options'] ?? [])) OptGroup.fromJson(g as Map)],
+      categoryId: (j['category_id'] as num?)?.toInt() ?? 0,
+      nameEn: (j['name_en'] as String?)?.trim().isEmpty == true
+          ? null
+          : j['name_en'] as String?,
+      nameAr: (j['name_ar'] as String?)?.trim().isEmpty == true
+          ? null
+          : j['name_ar'] as String?);
 }
 
 class CartLine {
@@ -743,9 +788,30 @@ class LaqinoApi {
   }
   /// main: GET /shops/<id>/profile (public، المحل المعتمد فقط): الاسم/النوع/المنطقة/العنوان/مفتوح/لوجو/غلاف.
   Future<Map> shopProfile(int shopId) async => (await _call('GET', '/shops/$shopId/profile')) as Map;
-  Future<List<MenuItem>> menu(int shopId) async {
-    final r = await _call('GET', '/shops/$shopId/menu');
-    return [for (final j in (r['items'] as List)) MenuItem.fromJson(j)];
+  Future<List<MenuItem>> menu(int shopId) async => (await menuPage(shopId)).items;
+
+  /// GET /shops/<id>/menu: الرد فيه الأقسام والأصناف مع بعض
+  /// ({enabled, categories, items, total_items, limit, offset, has_more}).
+  /// category_id و q بيتفلتروا على السيرفر زي js/shops.js بالظبط.
+  Future<MenuPage> menuPage(int shopId,
+      {int? categoryId, String q = '', int limit = 200, int offset = 0}) async {
+    final qs = <String, String>{'limit': '$limit', 'offset': '$offset'};
+    if (categoryId != null && categoryId > 0) qs['category_id'] = '$categoryId';
+    if (q.trim().isNotEmpty) qs['q'] = q.trim();
+    final r = await _call('GET', '/shops/$shopId/menu?${Uri(queryParameters: qs).query}');
+    final m = r as Map;
+    return MenuPage(
+      categories: [
+        for (final j in ((m['categories'] as List?) ?? const []))
+          MenuCategory.fromJson(j as Map)
+      ],
+      items: [
+        for (final j in ((m['items'] as List?) ?? const []))
+          MenuItem.fromJson(j)
+      ],
+      total: (m['total_items'] as num?)?.toInt() ?? 0,
+      hasMore: m['has_more'] == true,
+    );
   }
 
   // ---- market (souq): public, approved listings only

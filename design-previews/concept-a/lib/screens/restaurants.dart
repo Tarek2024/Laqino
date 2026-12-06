@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../ui.dart';
 import '../photo_viewer.dart';
 import '../cart_bar.dart';
@@ -539,6 +541,14 @@ class _RestaurantPageState extends State<RestaurantPage> {
 
   List<MenuItem>? _liveMenu;
   Map? _prof; // main: GET /shops/<id>/profile (بيانات المحل الحالية)
+  // أقسام المنيو الحقيقية من السيرفر، والاختيار الحالي (0 = الكل)، والبحث.
+  List<({int id, String label})> _cats = const [];
+  int _cat = 0;
+  String _q = '';
+  bool _menuLoading = false;
+  final TextEditingController _searchCtl = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  Timer? _searchTimer;
 
   @override
   void initState() {
@@ -547,16 +557,72 @@ class _RestaurantPageState extends State<RestaurantPage> {
       live.client.shopProfile(widget.restaurant.id).then((p) {
         if (mounted) setState(() => _prof = p);
       }).catchError((_) {});
-      live.menu(widget.restaurant.id).then((m) {
-        if (mounted) setState(() => _liveMenu = m);
-      }).catchError((_) {
-        if (mounted) showAppSnack(context, 'تعذّر تحميل المنيو', icon: Icons.error_outline);
-      });
+      _loadMenu();
     }
   }
 
   /// المنيو من السيرفر بس — مفيش منيو تجريبي في التطبيق.
   List<MenuItem> get _menu => _liveMenu ?? const <MenuItem>[];
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    _searchCtl.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  /// تحميل المنيو من السيرفر: الأقسام + الأصناف، مع فلترة بالقسم وبكلمة
+  /// البحث (السيرفر هو اللي بيفلتر بـcategory_id و q زي الويب).
+  Future<void> _loadMenu({int? categoryId, String? q}) async {
+    final cat = categoryId ?? _cat;
+    final query = q ?? _q;
+    setState(() => _menuLoading = true);
+    try {
+      final r = await live.menuWithCats(widget.restaurant.id,
+          categoryId: cat == 0 ? null : cat, q: query);
+      if (!mounted) return;
+      setState(() {
+        _liveMenu = _filterByQuery(r.items, query);
+        _cats = [for (final c in r.categories) (id: c.id, label: c.name)];
+        _menuLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _menuLoading = false);
+      showAppSnack(context, 'تعذّر تحميل المنيو',
+          icon: Icons.error_outline);
+    }
+  }
+
+  /// فلترة البحث محليًا على العربي والإنجليزي مع بعض. السيرفر بيفلتر العربي
+  /// (q)، والإنجليزي مش بيفلتره (q=Margherita بيرجّع صفر) فبنتولاه هنا.
+  List<MenuItem> _filterByQuery(List<MenuItem> items, String q) {
+    final s = q.trim().toLowerCase();
+    if (s.isEmpty) return items;
+    return [
+      for (final m in items)
+        if (m.name.toLowerCase().contains(s) ||
+            (m.nameAr ?? '').toLowerCase().contains(s) ||
+            (m.nameEn ?? '').toLowerCase().contains(s))
+          m
+    ];
+  }
+
+  /// بحث المنيو: debounce ٣٥٠ مللي وبعدها نداء واحد للسيرفر.
+  void _onSearchChanged(String value) {
+    setState(() => _q = value);
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _loadMenu(q: value);
+    });
+  }
+
+  void _pickCategory(int id) {
+    if (_cat == id) return;
+    setState(() => _cat = id);
+    _loadMenu(categoryId: id);
+  }
 
   Widget _circleBtn(IconData icon, VoidCallback onTap) {
     return IconButton(
@@ -586,6 +652,46 @@ class _RestaurantPageState extends State<RestaurantPage> {
           Text(label, style: t(12, weight: FontWeight.w700)),
         ],
       ),
+    );
+  }
+
+  /// شرايط أقسام المنيو من السيرفر: «الكل» + الأقسام، والاختيار بيفلتر
+  /// من السيرفر بـcategory_id.
+  Widget _liveChipRow() {
+    final items = <({int id, String label})>[
+      (id: 0, label: 'الكل'),
+      ..._cats,
+    ];
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(width: 8),
+      itemBuilder: (_, i) {
+        final it = items[i];
+        final selected = _cat == it.id;
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: Key('menu_cat_${it.id}'),
+            onTap: () => _pickCategory(it.id),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected ? AppColors.orange : AppColors.card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                    color: selected ? AppColors.orange : AppColors.line),
+              ),
+              child: Text(it.label,
+                  style: t(13,
+                      weight: FontWeight.w700,
+                      color: selected ? Colors.white : AppColors.ink)),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -721,8 +827,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
 
   Widget _pillBar() => AppNavBar(
         cart: widget.cart,
-        onSearch: () =>
-            showAppSnack(context, 'دوّر في المنيو', icon: Icons.search_outlined),
+        onSearch: () => _searchFocus.requestFocus(),
       );
 
   Widget _cartBar() => CartBar(cart: widget.cart);
@@ -764,8 +869,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
             ),
             actions: [
               _circleBtn(Icons.search_outlined,
-                  () => showAppSnack(context, 'دوّر في المنيو',
-                      icon: Icons.search_outlined)),
+                  () => _searchFocus.requestFocus()),
               _circleBtn(Icons.share_outlined,
                   () => showAppSnack(context, trArgs('تم نسخ رابط {0}', [r.name]),
                       icon: Icons.share_outlined)),
@@ -901,45 +1005,75 @@ class _RestaurantPageState extends State<RestaurantPage> {
               ),
             ),
           ),
-          // Menu search.
+          // بحث المنيو: خانة كتابة حقيقية، والسيرفر هو اللي بيفلتر بـq.
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => showAppSnack(context, 'دوّر في المنيو',
-                      icon: Icons.search_outlined),
+              child: Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
                   borderRadius: BorderRadius.circular(12),
-                  child: Ink(
-                    height: 46,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.line),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.search_outlined, color: AppColors.orange),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('menu_search'),
+                        controller: _searchCtl,
+                        focusNode: _searchFocus,
+                        textInputAction: TextInputAction.search,
+                        onChanged: _onSearchChanged,
+                        style: t(13),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          hintText: 'ابحث في القائمة...',
+                          hintStyle: t(13, color: AppColors.muted),
+                        ),
+                      ),
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.search_outlined,
-                            color: AppColors.orange),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: Text('ابحث في القائمة...',
-                                style: t(13, color: AppColors.muted))),
-                      ],
-                    ),
-                  ),
+                    if (_q.isNotEmpty)
+                      InkWell(
+                        key: const Key('menu_search_clear'),
+                        onTap: () {
+                          _searchCtl.clear();
+                          _onSearchChanged('');
+                        },
+                        child: Icon(Icons.close,
+                            size: 18, color: AppColors.muted),
+                      ),
+                  ],
                 ),
               ),
             ),
           ),
-          // Pinned icon category chips (preview mode only — the real
-          // server has no menu categories).
-          if (!live.active)
+          // شرايط الأقسام: أقسام المنيو الحقيقية من السيرفر في وضع السيرفر،
+          // والشرايط التجريبية في البريفيو بس.
+          if (!live.active || _cats.isNotEmpty)
             SliverPersistentHeader(
               pinned: true,
-              delegate: _StickyChipsDelegate(_chipRow()),
+              delegate: _StickyChipsDelegate(
+                  live.active ? _liveChipRow() : _chipRow()),
+            ),
+          if (live.active && !_menuLoading && _menu.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
+                child: Center(
+                  child: Text(
+                    _q.isNotEmpty
+                        ? 'مفيش أصناف مطابقة لبحثك'
+                        : 'مفيش أصناف في القسم ده',
+                    key: const Key('menu_empty'),
+                    style: t(13, color: AppColors.muted),
+                  ),
+                ),
+              ),
             ),
           SliverList(
             delegate: SliverChildBuilderDelegate(

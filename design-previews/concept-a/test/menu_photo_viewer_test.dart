@@ -22,6 +22,16 @@ class FakeShopApi extends api.LaqinoApi {
         api.MenuItem(8, 'فطيرة مش', 'وصف', 60, []),
       ];
 
+  // الشاشة بتحمّل المنيو بالأقسام من menuPage — بنفس الأصناف بتاعة menu().
+  @override
+  Future<api.MenuPage> menuPage(int shopId,
+          {int? categoryId, String q = '', int limit = 200, int offset = 0}) async =>
+      api.MenuPage(
+          categories: const [],
+          items: await menu(shopId),
+          total: 2,
+          hasMore: false);
+
   @override
   String shopImageUrl(int shopId, int fileId) =>
       'http://127.0.0.1:9/shops/$shopId/images/$fileId';

@@ -873,6 +873,34 @@ class Live extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// أقسام المنيو + الأصناف من نفس رد السيرفر، مع فلترة اختيارية بالقسم
+  /// وبكلمة بحث (السيرفر هو اللي بيفلتر، زي js/shops.js).
+  /// السيرفر بيفلتر العربي بس (q=Margherita بيرجّع صفر)، فبنبعتله q لما
+  /// تكون الكلمة عربي، والإنجليزي بيتفلتر عندنا من name_en/name_ar.
+  static bool isArabicQuery(String q) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(q);
+
+  Future<({List<api.MenuCategory> categories, List<MenuItem> items})> menuWithCats(
+      int shopId, {int? categoryId, String q = ''}) async {
+    final serverQ = isArabicQuery(q) ? q : '';
+    final page = await client.menuPage(shopId, categoryId: categoryId, q: serverQ);
+    return (
+      categories: page.categories,
+      items: [
+        for (final m in page.items)
+          MenuItem(m.name, m.description, m.price.round(),
+              Icons.restaurant_outlined, const Color(0xFFFF6B00),
+              const Color(0xFFC2410C),
+              id: m.id,
+              groups: m.groups,
+              categoryId: m.categoryId,
+              nameEn: m.nameEn,
+              nameAr: m.nameAr,
+              images: [for (final f in m.imageIds) client.shopImageUrl(shopId, f)])
+      ],
+    );
+  }
+
   Future<List<MenuItem>> menu(int shopId) async {
     final items = await client.menu(shopId);
     return [
