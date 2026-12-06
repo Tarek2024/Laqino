@@ -41,8 +41,7 @@ class _RegionScreenState extends State<RegionScreen> {
   _Phase _phase = _Phase.prompt;
   bool _resolvingGps = false;
 
-  /// GPS outcome, once resolved (real resolve — see _resolveGps — or
-  /// the demo resolver in demo/preview mode, see _resolveGpsDemo).
+  /// GPS outcome, once resolved (real resolve — see _resolveGps).
   Region? _gpsRegion; // clear outcome
   bool _gpsAmbiguous = false; // ambiguous: NO candidates, manual only
   bool _gpsUnspecified = false;
@@ -78,16 +77,9 @@ class _RegionScreenState extends State<RegionScreen> {
       _resolvingGps = true;
       _resetGpsOutcome();
     });
-    // من غير سيرفر مفيش تحديد موقع حقيقي: مفيش موقع وهمي ومفيش منطقة
-    // افتراضية — بنقول للمستخدم يختار منطقته بنفسه.
-    if (!live.active) {
-      setState(() {
-        _resolvingGps = false;
-        _phase = _Phase.gps;
-        _gpsError = 'تحديد الموقع محتاج اتصال بالسيرفر — اختار منطقتك بنفسك.';
-      });
-      return;
-    }
+    // الزائر بيحدد موقعه زي المسجّل بالظبط: /api/location/resolve علني
+    // (server.py: بلا تسجيل دخول)، فمفيش سبب نمنعه. لو فشل أو اتلغى الإذن
+    // أو السيرفر رجّع مفيش منطقة، الشاشة بتنزّل على الاختيار اليدوي.
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         _showGpsDenied();

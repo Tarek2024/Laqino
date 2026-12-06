@@ -300,9 +300,28 @@ class Live extends ChangeNotifier {
   /// باللغة الحالية وقت العرض.
   Region? _savedRegionFallback;
 
-  Future<List<Region>> loadRegions({int? parentId}) async {
-    if (!active) return demoChildRegions(parentId: parentId);
-    return RegionApi(client).regions(parentId: parentId);
+  /// قايمة المناطق من السيرفر للزائر وللمسجّل — نفس الـendpoint العلني
+  /// (`GET /api/regions`). مفيش قايمة ديمو فاضية تخلّي الشاشة تقف.
+  Future<List<Region>> loadRegions({int? parentId}) =>
+      RegionApi(client).regions(parentId: parentId);
+
+  /// مسح المنطقة المختارة محليًا (زائر اختار قبل التسجيل والسيرفر رفض منطقته):
+  /// بوابة المنطقة ترجع تظهر بدل قوايم فاضية.
+  Future<void> clearRegion() async {
+    activeRegion = null;
+    regionSuggestion = null;
+    regionRevertTo = null;
+    _savedRegionId = null;
+    _savedRegionFallback = null;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_kRegionId);
+      await p.remove(_kRegionPath);
+      await p.remove(_kRegionAnc);
+      await p.remove(_kRegionNameAr);
+      await p.remove(_kRegionNameEn);
+    } catch (_) {}
+    notifyListeners();
   }
 
   /// a7b — real GPS resolve (POST /api/location/resolve, public).
@@ -578,7 +597,25 @@ class Live extends ChangeNotifier {
       // a7 — region: /me returns only region_id, no name — resolve
       // it to a Region so the header can show the name. This closes
       // the a5 honest limit (id without a name).
-      if (meRegion != null) await resolveRegion(meRegion);
+      if (meRegion != null) {
+        await resolveRegion(meRegion);
+      } else if (currentRegion != null) {
+        // الزائر بيختار منطقته محليًا قبل ما يسجّل والسيرفر مايعرفهاش؛
+        // أول دخول بنبعتها مرة واحدة. لو رفضها بنمسح الاختيار المحلي.
+        try {
+          await RegionApi(client).saveRegion(currentRegion!.id);
+        } on api.ApiError catch (e) {
+          // 401 زي live.saveRegion بالظبط: الجلسة مش صالحة.
+          if (e.status == 401) {
+            await signOut();
+            return;
+          }
+          // 400/404 = السيرفر رافض المنطقة نهائيًا: بنمسحها محليًا فمافيش
+          // إعادة محاولة كل فتح. أي خطأ تاني (شبكة/5xx) مش رفض، فبنسيبه
+          // للمرة الجاية بدل ما نمسح اختيار العميل.
+          if (e.status == 400 || e.status == 404) await clearRegion();
+        } catch (_) {}
+      }
       // الدايرة في الوضع المتصل: تظهر بس لو السيرفر مفعّلها فعلًا
       try {
         communityEnabled = await client.communityEnabledOnServer();
