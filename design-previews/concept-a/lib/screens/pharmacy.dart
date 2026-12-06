@@ -597,16 +597,21 @@ class _PharmacyTabState extends State<PharmacyTab> {
               child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // النص الأصلي بيفضل زي ما هو (تستات موجودة بتقراه بالحرف)،
+              // وسطر تاني + زر «شوف الردود» بيزيدوا بس لما فيه روشتات خلصة
+              // فيها ردود — عشان «مفيش روشتات شغالة» ما يبقاش آخر كلام
+              // والعميل مش عارف إن فيه رد مستني في تاب «خلصت».
               Text(
                   _rxFilter == 0
-                      ? (_rxFinishedWithReply(all) > 0
-                          ? trArgs(
-                              'مفيش روشتات جارية دلوقتي — عندك {0} روشتة فيها ردود في تاب «خلصت»',
-                              [_rxFinishedWithReply(all)])
-                          : 'مفيش روشتات شغالة دلوقتي — اللي خلصت في تاب «خلصت»')
+                      ? 'مفيش روشتات شغالة دلوقتي — اللي خلصت في تاب «خلصت»'
                       : 'مفيش روشتات في الفلتر ده',
                   style: caption),
               if (_rxFilter == 0 && _rxFinishedWithReply(all) > 0) ...[
+                const SizedBox(height: 4),
+                Text(
+                    trArgs('عندك {0} روشتة فيها ردود في تاب «خلصت»',
+                        [_rxFinishedWithReply(all)]),
+                    style: caption),
                 const SizedBox(height: 8),
                 Align(
                   alignment: AlignmentDirectional.centerStart,

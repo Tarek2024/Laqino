@@ -52,9 +52,10 @@ String normalizeFareDigits(String raw) {
       out.write(a);
     } else if (f >= 0) {
       out.write(f);
-    } else if (ch == '٫' || ch == ',' || ch == '٬') {
-      // ٫ و , = فاصلة عشرية | ٬ = فاصل آلاف
-      out.write(ch == '٬' ? '' : '.');
+    } else if (ch == '٫') {
+      out.write('.'); // فاصلة عشرية عربي
+    } else if (ch == '٬') {
+      out.write(','); // فاصل آلاف عربي
     } else if (ch.trim().isEmpty) {
       // مسافات: تتشال
     } else {
@@ -64,9 +65,24 @@ String normalizeFareDigits(String raw) {
   return out.toString();
 }
 
-/// أجرة من نص المندوب: أرقام عربي/إنجليزي، فاصلة عشرية أو عادية، بلا مسافات.
-double? parseFareText(String raw) =>
-    double.tryParse(normalizeFareDigits(raw).trim());
+/// أجرة من نص المندوب: أرقام عربي/إنجليزي، فاصلة عشرية أو فاصل آلاف.
+/// «1,500» = 1500 (٣ أرقام بعد الفاصلة) | «40,5» = 40.5 | «40٫5» = 40.5.
+/// أكتر من فاصل واحد (أو فاصلة ونقطة مع بعض) = نص ملخبط → null، بدل ما نقرا
+/// «1,5,0» أو «1.500.000» رقم غلط. NaN و Infinity بيرجعوا null كمان.
+double? parseFareText(String raw) {
+  var s = normalizeFareDigits(raw).trim();
+  if (s.isEmpty) return null;
+  final commas = ','.allMatches(s).length;
+  final dots = '.'.allMatches(s).length;
+  if (commas + dots > 1) return null;
+  if (commas == 1) {
+    final parts = s.split(',');
+    s = parts[1].length == 3 ? parts.join('') : '${parts[0]}.${parts[1]}';
+  }
+  final v = double.tryParse(s);
+  if (v == null || !v.isFinite) return null;
+  return v;
+}
 
 /// الوقت الباقي للمندوب عشان يرد على الأجرة المعدّلة (السيرفر بيسجّل expires_at).
 String _counterLeftLabel(int expiresAt) {
@@ -498,11 +514,16 @@ class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBinding
   bool _hasLiveOrder() =>
       _orders.any((o) => !_done.contains('${o['status']}'));
 
-  Future<void> _run(Future<void> Function() f, String ok) async {
-    if (_busy) return;
+  /// بترجّع true لو العملية نجحت فعلاً. اللي بعدها (زي الانتقال لتاب «طلبي
+  /// الحالي») لازم يتعلّق بالنتيجة: قبل كده كانت void، فقبول فاشل (409 الطلب
+  /// اتاخد / 402 الرصيد) كان بينقل المندوب على تاب فاضي ويضيّع مكان الطلب.
+  Future<bool> _run(Future<void> Function() f, String ok) async {
+    if (_busy) return false;
+    var done = false;
     setState(() => _busy = true);
     try {
       await f();
+      done = true;
       if (mounted) showAppSnack(context, ok, icon: Icons.check_circle_outline);
     } catch (e) {
       if (mounted) {
@@ -513,6 +534,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBinding
     await _load();
     widget.onChanged?.call();
     if (mounted) setState(() => _busy = false);
+    return done;
   }
 
   @override
@@ -624,10 +646,12 @@ class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBinding
   /// القبول: بنسجّله ثم ننقل المندوب فورًا لتاب «طلبي الحالي» اللي فيه حقل الأجرة.
   /// قبل كده اللوحة كانت بتختفي من «متاح» والمندوب مش عارف يكتب الأجرة فين.
   Future<void> _accept(int id) async {
-    await _run(() async {
+    final ok = await _run(() async {
       await live.client.cartCourierAccept(id);
     }, 'قبلت الطلب — اكتب الأجرة');
-    if (mounted) widget.onAccepted?.call(id);
+    // الانتقال بس لما القبول ينجح: الطلب اللي اتاخد من مندوب تاني أو الرصيد
+    // مش مكفي بيرجع خطأ، والمندوب لازم يفضل مكانه في «متاح».
+    if (ok && mounted) widget.onAccepted?.call(id);
   }
 
   Widget _mineCard(Map o) {
@@ -706,7 +730,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBinding
                     ? null
                     : () {
                         final fee = parseFareText(fareCtl.text);
-                        if (fee == null || fee <= 0) {
+                        if (fee == null || !fee.isFinite || fee <= 0) {
                           showAppSnack(context, 'اكتب أجرة صحيحة',
                               icon: Icons.info_outline);
                           return;
