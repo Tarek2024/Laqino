@@ -549,7 +549,7 @@ def handle(h, c, u, method, path, q):
         if m[2] is None:
             if method != "GET": return False
             rows = c.execute("SELECT s.*,o.status order_status,o.fare_status,o.created_at order_created FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.shop_id=? ORDER BY s.id DESC LIMIT 50", (sid,)).fetchall()
-            return ok([{"stop_id": r["id"], "order_id": r["cart_order_id"], "status": r["stop_status"], "order_status": r["order_status"], "items": json.loads(r["items_json"]), "items_total": r["items_total"], "note": r["note"], "created_at": r["created_at"], "multi": c.execute("SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?", (r["cart_order_id"],)).fetchone()[0] > 1} for r in rows])
+            return ok([{"stop_id": r["id"], "order_id": r["cart_order_id"], "status": r["stop_status"], "order_status": r["order_status"], "items": json.loads(r["items_json"]), "items_total": r["items_total"], "note": r["note"], "created_at": r["created_at"], "multi": c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_product_stops WHERE cart_order_id=?)", (r["cart_order_id"], r["cart_order_id"], r["cart_order_id"])).fetchone()[0] > 1} for r in rows])
         if method != "POST": return False
         stid, act = int(m[2]), m[3]
         row = c.execute("SELECT s.*,o.customer_id,o.status order_status FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.id=? AND s.shop_id=?", (stid, sid)).fetchone()

@@ -142,7 +142,7 @@ def handle(h, c, u, method, path, err, ok, audit, now):
         if method != "GET": return False
         rows = c.execute("SELECT s.*,o.status order_status,o.fare_status FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.provider_id=? AND o.status!='cancelled' ORDER BY s.id DESC LIMIT 50", (u["id"],)).fetchall()  # مراجعة كريم 4:31: وقفات الطلب الملغي مبتظهرش في قايمة الصيدلية
         return ok([{"stop_id": r["id"], "order_id": r["cart_order_id"], "prescription_id": r["prescription_id"], "status": r["stop_status"], "order_status": r["order_status"], "items": json.loads(r["items_json"]), "items_total": r["items_total"], "created_at": r["created_at"],
-                    "multi": c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=?)", (r["cart_order_id"], r["cart_order_id"])).fetchone()[0] > 1} for r in rows])
+                    "multi": c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_product_stops WHERE cart_order_id=?)", (r["cart_order_id"], r["cart_order_id"], r["cart_order_id"])).fetchone()[0] > 1} for r in rows])
     m = re.fullmatch(r"/api/cart/provider/stops/(\d+)/(accept|ready|reject)", path)
     if not m or method != "POST": return False
     stid, act = int(m[1]), m[2]
