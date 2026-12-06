@@ -1,4 +1,9 @@
+import 'dart:async';
+
 import '../ui.dart';
+import '../photo_viewer.dart';
+import '../cart_bar.dart';
+import '../app_nav_bar.dart';
 import 'region.dart';
 import 'item_options_sheet.dart';
 import '../cart.dart';
@@ -18,12 +23,12 @@ class RestaurantsTab extends StatefulWidget {
   State<RestaurantsTab> createState() => _RestaurantsTabState();
 }
 
-/// الوصول السريع في الرئيسية بيزوّدها عشان تفتح التاب على شيب «مطاعم».
+/// الوصول السريع في الرئيسية بيزوّدها عشان التاب يرجع لشريحة «الكل».
 final ValueNotifier<int> restaurantsChipReset = ValueNotifier<int>(0);
 
 class _RestaurantsTabState extends State<RestaurantsTab> {
   void _resetChip() {
-    if (mounted) setState(() => _sel = 'restaurants');
+    if (mounted) setState(() => _sel = '');
   }
 
   @override
@@ -31,13 +36,25 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
     super.initState();
     restaurantsChipReset.addListener(_resetChip);
     // التاب بيحمّل المحلات بنفسه لو فاضية، مش بيفترض إن الرئيسية أو الدخول حمّلوها.
-    if (live.active && restaurants.isEmpty && !live.shopsLoading) _load();
+    // أول فتح للتاب: بنحاول نحل المنطقة فورًا (force) — نفس سبب تاب المعامل:
+    // المنطقة لو مش متحلّة السيرفر بيرجع /api/shops فاضي.
+    if (live.active && restaurants.isEmpty && !live.shopsLoading) {
+      // من غير force: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر — القايمة بتترسم فورًا
+      _load();
+    }
   }
 
-  Future<void> _load() async {
+  /// [retry] محاولة تانية واحدة لو الشبكة قطعت — بعدها بنعرض رسالة واضحة بدل تاب فاضي.
+  /// مفيش forceRegion: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر، فالتاب بيرسم فورًا.
+  Future<void> _load({bool retry = true}) async {
     try {
       await live.loadShops();
-    } catch (_) {}
+    } catch (_) {
+      if (!retry) return;
+      try {
+        await live.loadShops();
+      } catch (_) {}
+    }
   }
 
   @override
@@ -50,22 +67,54 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   String _sort = 'الكل';
   static const _demoChips = ['الكل', 'بيتزا', 'برجر', 'مشويات', 'فطير', 'حلويات'];
   // وضع متصل: أنواع المحلات الحقيقية من السيرفر بدل الأنواع الثابتة.
-  // شريط فلتر: مطاعم (slug=restaurants) | محلات (كل الأنواع التانية) | نوع نوع بترتيب /shop-types.
-  // المفتاح الثابت = slug؛ الاسم بيتقرا من السيرفر فأي نوع جديد أو متغيّر اسمه بيظهر لوحده.
-  String _sel = 'restaurants'; // restaurants | shops | type:<id>
-  bool get _bar => live.active && restaurants.any((r) => r.typeSlug.isNotEmpty);
-  bool _inSel(Restaurant r) {
-    if (!_bar) return true;
-    if (_sel == 'restaurants') return r.typeSlug == 'restaurants';
-    if (_sel == 'shops') return r.typeSlug != 'restaurants';
-    return 'type:${r.typeId}' == _sel;
+  // شريط فلتر بالأنواع: «الكل» + نوع نوع بالـid. مفيش أي ربط باسم أو سلَج نوع معيّن،
+  // فأي تصنيف جديد يتضاف من الإدارة بيظهر كشريحة ويفلتر من غير أي كود جديد.
+  /// '' = الافتراضي: نوع التاب نفسه (مطاعم في تاب المطاعم). أي قيمة = اختيار
+  /// المستخدم من الشريط (all | type:<id>).
+  String _sel = '';
+  /// نوع التاب نفسه: بنفتح عليه افتراضي عشان التاب ما يفتحش على كل الأنواع مخلوطة.
+  String get _tabTypeKey {
+    for (final ty in live.shopTypeList) {
+      if ('${ty['slug'] ?? ''}' == 'restaurants' && ty['id'] is num) {
+        return 'type:${(ty['id'] as num).toInt()}';
+      }
+    }
+    return 'all';
   }
-  List<({String key, String label})> get _barChips => [
-        (key: 'restaurants', label: 'مطاعم'),
-        (key: 'shops', label: 'محلات'),
-        for (final ty in live.shopTypeList)
-          if ('${ty['slug']}' != 'restaurants') (key: 'type:${ty['id']}', label: entityName(ty)),
-      ];
+
+  /// الاختيار الفعلي: لو المستخدم لمس الشريط نستخدم اختياره، وإلا الافتراضي —
+  /// ولو النوع الافتراضي مش موجود في القايمة الحالية نرجع لـ«الكل» بدل قايمة فاضية.
+  String get _selNow {
+    if (_sel.isNotEmpty) return _sel;
+    final def = _tabTypeKey;
+    return _barChips.any((c) => c.key == def) ? def : 'all';
+  }
+  /// الشريط بيظهر لما يكون فيه أكتر من نوع واحد فعليًا في النتايج.
+  bool get _bar {
+    if (!live.active) return false;
+    final ids = <int>{for (final r in restaurants) r.typeId};
+    return ids.length > 1;
+  }
+  bool _inSel(Restaurant r) {
+    final sel = _selNow;
+    if (!_bar || sel == 'all') return true;
+    return 'type:${r.typeId}' == sel;
+  }
+  List<({String key, String label})> get _barChips {
+    final byId = <int, String>{
+      for (final ty in live.shopTypeList)
+        if (ty['id'] is num) (ty['id'] as num).toInt(): entityName(ty)
+    };
+    final names = <int, String>{for (final r in restaurants) r.typeId: r.type};
+    final ids = <int>[];
+    for (final r in restaurants) {
+      if (!ids.contains(r.typeId)) ids.add(r.typeId);
+    }
+    return [
+      (key: 'all', label: 'الكل'),
+      for (final id in ids) (key: 'type:$id', label: byId[id] ?? names[id] ?? ''),
+    ];
+  }
   List<String> get chips => _demoChips;
   // Server fields only — no rating, no delivery time, no fee to sort by.
   static const sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
@@ -259,7 +308,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (_, i) {
                       final c = _barChips[i];
-                      final selected = _sel == c.key;
+                      final selected = _selNow == c.key;
                       return ChoiceChip(
                         key: Key('shop_chip_${c.key}'),
                         label: Text(c.label, style: t(13, weight: FontWeight.w700, color: selected ? Colors.white : AppColors.ink)),
@@ -309,6 +358,43 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                                 weight: FontWeight.w800,
                                 color: AppColors.orange))),
                   ]))
+              : list.isEmpty && live.active && live.shopsNeedRegion
+              ? Center(
+                  key: const Key('shops_need_region'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 44, color: AppColors.orange),
+                        const SizedBox(height: 8),
+                        Text('محتاجين منطقتك عشان نعرض المحلات القريبة منك',
+                            style: bodyBold, textAlign: TextAlign.center),
+                        const SizedBox(height: 10),
+                        TextButton(
+                          key: const Key('shops_need_region_btn'),
+                          onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => RegionScreen(
+                                        changeMode: true,
+                                        onSaved: () {
+                                          Navigator.of(context).maybePop();
+                                          // من غير force: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر — القايمة بتترسم فورًا
+      _load();
+                                        },
+                                        onUnauthorized: () =>
+                                            Navigator.of(context).maybePop(),
+                                      ))),
+                          child: Text('اختار منطقتك',
+                              style: t(13,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.orange)),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               : list.isEmpty
               ? Center(
                   child: Column(
@@ -317,7 +403,6 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                       Icon(Icons.restaurant_menu_outlined,
                           size: 48, color: AppColors.muted),
                       const SizedBox(height: 8),
-                      // المنطقة اتختارت إجباريًا في أول فتح، فمفيش رسالة «اختار منطقتك» هنا.
                       Text('مفيش مطاعم في القسم ده دلوقتي',
                           style: bodyBold,
                           textAlign: TextAlign.center,
@@ -427,7 +512,10 @@ class _StickyChipsDelegate extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  bool shouldRebuild(covariant _StickyChipsDelegate oldDelegate) => false;
+  // الشرايط بتتبني من حالة الصفحة (_cat)، فلازم الهيدر يتحدّث لما الاختيار
+  // يتغيّر — كان false فالشرايط بتفضل على اختيارها القديم للأبد.
+  bool shouldRebuild(covariant _StickyChipsDelegate oldDelegate) =>
+      oldDelegate.child != child;
 }
 
 /// Screen 3b — Restaurant menu page, rebuilt to the owner's reference:
@@ -456,6 +544,14 @@ class _RestaurantPageState extends State<RestaurantPage> {
 
   List<MenuItem>? _liveMenu;
   Map? _prof; // main: GET /shops/<id>/profile (بيانات المحل الحالية)
+  // أقسام المنيو الحقيقية من السيرفر، والاختيار الحالي (0 = الكل)، والبحث.
+  List<({int id, String label})> _cats = const [];
+  int _cat = 0;
+  String _q = '';
+  bool _menuLoading = false;
+  final TextEditingController _searchCtl = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  Timer? _searchTimer;
 
   @override
   void initState() {
@@ -464,16 +560,72 @@ class _RestaurantPageState extends State<RestaurantPage> {
       live.client.shopProfile(widget.restaurant.id).then((p) {
         if (mounted) setState(() => _prof = p);
       }).catchError((_) {});
-      live.menu(widget.restaurant.id).then((m) {
-        if (mounted) setState(() => _liveMenu = m);
-      }).catchError((_) {
-        if (mounted) showAppSnack(context, 'تعذّر تحميل المنيو', icon: Icons.error_outline);
-      });
+      _loadMenu();
     }
   }
 
   /// المنيو من السيرفر بس — مفيش منيو تجريبي في التطبيق.
   List<MenuItem> get _menu => _liveMenu ?? const <MenuItem>[];
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    _searchCtl.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  /// تحميل المنيو من السيرفر: الأقسام + الأصناف، مع فلترة بالقسم وبكلمة
+  /// البحث (السيرفر هو اللي بيفلتر بـcategory_id و q زي الويب).
+  Future<void> _loadMenu({int? categoryId, String? q}) async {
+    final cat = categoryId ?? _cat;
+    final query = q ?? _q;
+    setState(() => _menuLoading = true);
+    try {
+      final r = await live.menuWithCats(widget.restaurant.id,
+          categoryId: cat == 0 ? null : cat, q: query);
+      if (!mounted) return;
+      setState(() {
+        _liveMenu = _filterByQuery(r.items, query);
+        _cats = [for (final c in r.categories) (id: c.id, label: c.name)];
+        _menuLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _menuLoading = false);
+      showAppSnack(context, 'تعذّر تحميل المنيو',
+          icon: Icons.error_outline);
+    }
+  }
+
+  /// فلترة البحث محليًا على العربي والإنجليزي مع بعض. السيرفر بيفلتر العربي
+  /// (q)، والإنجليزي مش بيفلتره (q=Margherita بيرجّع صفر) فبنتولاه هنا.
+  List<MenuItem> _filterByQuery(List<MenuItem> items, String q) {
+    final s = q.trim().toLowerCase();
+    if (s.isEmpty) return items;
+    return [
+      for (final m in items)
+        if (m.name.toLowerCase().contains(s) ||
+            (m.nameAr ?? '').toLowerCase().contains(s) ||
+            (m.nameEn ?? '').toLowerCase().contains(s))
+          m
+    ];
+  }
+
+  /// بحث المنيو: debounce ٣٥٠ مللي وبعدها نداء واحد للسيرفر.
+  void _onSearchChanged(String value) {
+    setState(() => _q = value);
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _loadMenu(q: value);
+    });
+  }
+
+  void _pickCategory(int id) {
+    if (_cat == id) return;
+    setState(() => _cat = id);
+    _loadMenu(categoryId: id);
+  }
 
   Widget _circleBtn(IconData icon, VoidCallback onTap) {
     return IconButton(
@@ -503,6 +655,46 @@ class _RestaurantPageState extends State<RestaurantPage> {
           Text(label, style: t(12, weight: FontWeight.w700)),
         ],
       ),
+    );
+  }
+
+  /// شرايط أقسام المنيو من السيرفر: «الكل» + الأقسام، والاختيار بيفلتر
+  /// من السيرفر بـcategory_id.
+  Widget _liveChipRow() {
+    final items = <({int id, String label})>[
+      (id: 0, label: 'الكل'),
+      ..._cats,
+    ];
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(width: 8),
+      itemBuilder: (_, i) {
+        final it = items[i];
+        final selected = _cat == it.id;
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: Key('menu_cat_${it.id}'),
+            onTap: () => _pickCategory(it.id),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected ? AppColors.orange : AppColors.card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                    color: selected ? AppColors.orange : AppColors.line),
+              ),
+              child: Text(it.label,
+                  style: t(13,
+                      weight: FontWeight.w700,
+                      color: selected ? Colors.white : AppColors.ink)),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -636,137 +828,12 @@ class _RestaurantPageState extends State<RestaurantPage> {
     );
   }
 
-  Widget _pillBar() {
-    return Container(
-      height: 60,
-      decoration: BoxDecoration(
-        color: AppColors.navy,
-        borderRadius: BorderRadius.circular(33),
-        boxShadow: [
-          BoxShadow(
-            color: (AppColors.isDark ? Colors.black : AppColors.navy).withValues(alpha: 0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _pillItem(Icons.home_outlined, true,
-              () => Navigator.of(context).popUntil((r) => r.isFirst)),
-          _pillItem(
-              Icons.search_outlined,
-              false,
-              () => showAppSnack(context, 'دوّر في المنيو',
-                  icon: Icons.search_outlined)),
-          ListenableBuilder(
-            listenable: widget.cart,
-            builder: (_, __) => _pillItem(
-                Icons.shopping_cart_outlined,
-                false,
-                () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => CartPage(cart: widget.cart))),
-                badge: widget.cart.count),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _pillBar() => AppNavBar(
+        cart: widget.cart,
+        onSearch: () => _searchFocus.requestFocus(),
+      );
 
-  Widget _pillItem(IconData icon, bool active, VoidCallback onTap,
-      {int badge = 0}) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: active ? AppColors.orange : Colors.transparent,
-            shape: BoxShape.circle,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Center(child: Icon(icon, color: Colors.white, size: 22)),
-              if (badge > 0)
-                Positioned(
-                  top: 2,
-                  left: 2,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppColors.orange,
-                      shape: BoxShape.circle,
-                      border:
-                          Border.all(color: AppColors.navy, width: 1.5),
-                    ),
-                    child: Text('$badge',
-                        style: t(9,
-                            weight: FontWeight.w800, color: Colors.white)),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _cartBar() {
-    return ListenableBuilder(
-      listenable: widget.cart,
-      builder: (_, __) {
-        if (widget.cart.count == 0) return const SizedBox.shrink();
-        return Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => CartPage(cart: widget.cart))),
-            borderRadius: BorderRadius.circular(12),
-            child: Ink(
-              height: 56,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: AppColors.orange,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.orange.withValues(alpha: 0.4),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Badge.count(
-                    count: widget.cart.count,
-                    backgroundColor: AppColors.card,
-                    textColor: AppColors.orange,
-                    textStyle: t(11,
-                        weight: FontWeight.w800, color: AppColors.orange),
-                    child: const Icon(Icons.shopping_cart_outlined,
-                        color: Colors.white, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Text('عرض السلة',
-                      style: t(15,
-                          weight: FontWeight.w800, color: Colors.white)),
-                  const Spacer(),
-                  priceText(widget.cart.payableProductsTotal,
-                      size: 15, color: Colors.white),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget _cartBar() => CartBar(cart: widget.cart);
 
   @override
   Widget build(BuildContext context) {
@@ -805,8 +872,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
             ),
             actions: [
               _circleBtn(Icons.search_outlined,
-                  () => showAppSnack(context, 'دوّر في المنيو',
-                      icon: Icons.search_outlined)),
+                  () => _searchFocus.requestFocus()),
               _circleBtn(Icons.share_outlined,
                   () => showAppSnack(context, trArgs('تم نسخ رابط {0}', [r.name]),
                       icon: Icons.share_outlined)),
@@ -942,45 +1008,88 @@ class _RestaurantPageState extends State<RestaurantPage> {
               ),
             ),
           ),
-          // Menu search.
+          // بحث المنيو: خانة كتابة حقيقية، والسيرفر هو اللي بيفلتر بـq.
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => showAppSnack(context, 'دوّر في المنيو',
-                      icon: Icons.search_outlined),
+              child: Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
                   borderRadius: BorderRadius.circular(12),
-                  child: Ink(
-                    height: 46,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.line),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.search_outlined, color: AppColors.orange),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('menu_search'),
+                        controller: _searchCtl,
+                        focusNode: _searchFocus,
+                        textInputAction: TextInputAction.search,
+                        onChanged: _onSearchChanged,
+                        style: t(13),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          hintText: 'ابحث في القائمة...',
+                          hintStyle: t(13, color: AppColors.muted),
+                        ),
+                      ),
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.search_outlined,
-                            color: AppColors.orange),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: Text('ابحث في القائمة...',
-                                style: t(13, color: AppColors.muted))),
-                      ],
-                    ),
-                  ),
+                    if (_q.isNotEmpty)
+                      InkWell(
+                        key: const Key('menu_search_clear'),
+                        onTap: () {
+                          _searchCtl.clear();
+                          _onSearchChanged('');
+                        },
+                        child: Icon(Icons.close,
+                            size: 18, color: AppColors.muted),
+                      ),
+                  ],
                 ),
               ),
             ),
           ),
-          // Pinned icon category chips (preview mode only — the real
-          // server has no menu categories).
-          if (!live.active)
+          // عدد النتايج بعد الفلترة: بيبان بس لما يكون فيه قسم أو بحث شغال،
+          // عشان الفرق يبقى واضح على الشاشة.
+          if (live.active && (_cat != 0 || _q.isNotEmpty) && !_menuLoading)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Text(
+                  trArgs('{0} صنف', [_menu.length]),
+                  key: const Key('menu_count'),
+                  style: t(12, color: AppColors.muted),
+                ),
+              ),
+            ),
+          // شرايط الأقسام: أقسام المنيو الحقيقية من السيرفر في وضع السيرفر،
+          // والشرايط التجريبية في البريفيو بس.
+          if (!live.active || _cats.isNotEmpty)
             SliverPersistentHeader(
               pinned: true,
-              delegate: _StickyChipsDelegate(_chipRow()),
+              delegate: _StickyChipsDelegate(
+                  live.active ? _liveChipRow() : _chipRow()),
+            ),
+          if (live.active && !_menuLoading && _menu.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
+                child: Center(
+                  child: Text(
+                    _q.isNotEmpty
+                        ? 'مفيش أصناف مطابقة لبحثك'
+                        : 'مفيش أصناف في القسم ده',
+                    key: const Key('menu_empty'),
+                    style: t(13, color: AppColors.muted),
+                  ),
+                ),
+              ),
             ),
           SliverList(
             delegate: SliverChildBuilderDelegate(
@@ -1022,13 +1131,29 @@ class _RestaurantPageState extends State<RestaurantPage> {
                                 left: 0,
                                 right: 0,
                                 height: 96,
-                                child: FoodPhoto(
-                                    asset: m.images.isEmpty
-                                        ? null
-                                        : m.images.first,
-                                    seed: m.name,
-                                    icon: m.icon,
-                                    iconSize: 30),
+                                // ضغطة على صورة الصنف تفتح العارض ملء الشاشة
+                                // على صور الصنف كلها (نفس عارض السوق).
+                                child: GestureDetector(
+                                  key: Key('menu_photo_${m.id}'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: m.images.isEmpty
+                                      ? null
+                                      : () => Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                              fullscreenDialog: true,
+                                              builder: (_) => PhotoViewerPage(
+                                                    photos: m.images,
+                                                    seed: m.name,
+                                                    icon: m.icon,
+                                                  ))),
+                                  child: FoodPhoto(
+                                      asset: m.images.isEmpty
+                                          ? null
+                                          : m.images.first,
+                                      seed: m.name,
+                                      icon: m.icon,
+                                      iconSize: 30),
+                                ),
                               ),
                               Positioned(
                                 bottom: 0,
@@ -1047,7 +1172,9 @@ class _RestaurantPageState extends State<RestaurantPage> {
               childCount: _menu.length,
             ),
           ),
-          if (_menu.isEmpty)
+          // كارت «المنيو مش متاح» للمحل اللي مفيهوش أصناف فعلاً — مش لما
+          // البحث/القسم هو اللي فضّى القايمة (ساعتها فيه رسالة فلترة فوق).
+          if (_menu.isEmpty && _q.isEmpty && _cat == 0)
             const SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 0),

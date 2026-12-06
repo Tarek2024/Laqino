@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/search_live.dart';
 import 'package:concept_a/screens/inquiries_live.dart';
@@ -11,7 +12,11 @@ import 'package:concept_a/screens/inquiries_live.dart';
 void main() {
   final url = Platform.environment['API_URL'];
   testWidgets('بحث بدون نتيجة -> استفسار للصيدليات', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
     await fl.load();
@@ -25,7 +30,7 @@ void main() {
     });
     live.client = c;
     live.active = true;
-    live.userRegionId = 3;
+    live.currentRegion = const Region(3, "الجيزة", level: 3);
     t.view.physicalSize = const Size(430, 2400);
     t.view.devicePixelRatio = 1.0;
     await t.pumpWidget(MaterialApp(theme: ThemeData(fontFamily: 'Cairo'), home: const Directionality(textDirection: TextDirection.rtl, child: SearchLivePage())));

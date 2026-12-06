@@ -8,7 +8,7 @@ import '../flavor.dart';
 
 /// Screen 1 — Login / signup, rebuilt to the owner's reference:
 /// cream background, real logo lockup, navy-pill tabs, outlined fields
-/// with floating labels, orange pill CTA, guest link, Google button.
+/// with floating labels, orange pill CTA, guest link.
 /// No role picker on login — roles live on the signup tab.
 class LoginScreen extends StatefulWidget {
   final VoidCallback onLogin;
@@ -321,35 +321,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Text('تصفح كضيف',
                       style: t(14,
                           weight: FontWeight.w800, color: AppColors.heading)),
-                ),
-              ),
-              const SizedBox(height: 8),
-              // Continue with Google.
-              SizedBox(
-                height: 52,
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: () {
-                    showAppSnack(context, 'المتابعة مع Google',
-                        icon: Icons.login_outlined);
-                    widget.onLogin();
-                  },
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: AppColors.card,
-                    side: BorderSide(color: AppColors.heading, width: 1.5),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const GoogleGIcon(size: 22),
-                      const SizedBox(width: 10),
-                      Text('المتابعة مع Google',
-                          style: t(15,
-                              weight: FontWeight.w800, color: AppColors.ink)),
-                    ],
-                  ),
                 ),
               ),
               const SizedBox(height: 20),

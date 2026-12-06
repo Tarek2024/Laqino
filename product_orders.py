@@ -56,6 +56,38 @@ def install(c):
 from core.helpers import strict_int as _int  # restructure D3 (identical copy in shop_delivery)
 
 
+def _norm_lines(lines):
+    """ترتيب ثابت للأصناف قبل أي مقارنة: نفس الأصناف بترتيب مختلف = نفس الطلب، مش تعارض.
+    الترتيب بـ(id, qty) عشان يكون حتمي مهما كان ترتيب السلة في التطبيق."""
+    try: return sorted(lines, key=lambda x: (int(x.get("id") or 0), int(x.get("qty") or 0)))
+    except (TypeError, ValueError, AttributeError):
+        return sorted(lines, key=lambda x: json.dumps(x, sort_keys=True, ensure_ascii=False, default=str))
+
+
+def _same_order(row, provider_id, lines):
+    """نفس المفتاح + نفس المحتوى = إعادة محاولة حقيقية (نرجّع نفس الطلب).
+    نفس المفتاح + محتوى مختلف = طلب تاني بيتبلع في صمت (صيدلية تانية أو أصناف تانية) — ده مش تكرار، ده ضياع طلب.
+    المقارنة بعد تطبيع الترتيب (sort_keys للمفاتيح + _norm_lines للعناصر) فترتيب السلة ما بيفرقش."""
+    try: saved = json.loads(row["items_json"] or "[]")
+    except ValueError: return False
+    return int(row["provider_id"]) == int(provider_id) and json.dumps(_norm_lines(saved), sort_keys=True, ensure_ascii=False) == json.dumps(_norm_lines(lines), sort_keys=True, ensure_ascii=False)
+
+
+_STATUS_AR = {"new": "جديد، مستني رد الصيدلية", "accepted": "قبلته الصيدلية", "ready": "جاهز",
+              "rejected": "اعتذرت عنه الصيدلية", "cancelled": "ملغي"}
+
+
+def _conflict(h, dup):
+    """نفس المفتاح بمحتوى مختلف: الطلب الأول **موجود فعلًا** — لازم نقول الحقيقة ونرجّع رقمه،
+    مش 409 أعمى بيخلّي العميل يفتكره ما اتبعتش فيبعت تاني بإيده ويبقى عنده طلبين.
+    الـbody بيحمل existing{id,status,items_total} عشان التطبيق يعرض الطلب الأول ويودّي عليه."""
+    total = dup["items_total"]
+    tot = ("%g" % total) if total is not None else "-"
+    msg = ("طلبك الأول اتبعت فعلًا برقم %d (الحالة: %s، الإجمالي %s ج). الأصناف اللي بعتها دلوقتي مختلفة عنه، "
+           "فماعملناش طلب جديد. لو عايز تعدّل، افتح الطلب رقم %d." % (dup["id"], _STATUS_AR.get(dup["status"], dup["status"]), tot, dup["id"]))
+    return (h.send(409, {"error": msg, "existing": {"id": dup["id"], "status": dup["status"], "items_total": total}}), True)[1]
+
+
 def _view(r):
     try: its = json.loads(r["items_json"] or "[]")
     except ValueError: its = []
@@ -118,8 +150,10 @@ def handle(h, c, u, method, path, q):
         # قرار 6:02: التوصيل متاح بلا أجرة منطقة افتراضية — المندوب يقترح والعميل يوافق
         rk = str(d.get("request_key", "")).strip()[:64] or None
         if rk:
-            dup = c.execute("SELECT id,status FROM product_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
-            if dup: return ok({"id": dup["id"], "status": dup["status"], "duplicate": True})
+            dup = c.execute("SELECT id,status,provider_id,items_json,items_total FROM product_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
+            if dup:
+                if not _same_order(dup, pid, lines): return _conflict(h, dup)
+                return ok({"id": dup["id"], "status": dup["status"], "duplicate": True})
         if c.execute("SELECT COUNT(*) FROM product_orders WHERE customer_id=? AND created_at>?", (u["id"], now - 3600)).fetchone()[0] >= MAX_PER_HOUR: return err(429, "طلبات كثيرة من الصيدليات في ساعة، حاول لاحقًا")
         if c.execute("SELECT COUNT(*) FROM product_orders WHERE customer_id=? AND status='new'", (u["id"],)).fetchone()[0] >= MAX_NEW: return err(429, "لديك طلبات كثيرة بانتظار رد الصيدليات، انتظر الرد أو ألغِ بعضها أولًا")
         if c.execute(_H["count_sql"], (u["id"],)).fetchone()[0] >= _H["cust_limit"]: return err(429, "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
@@ -127,8 +161,10 @@ def handle(h, c, u, method, path, q):
             cur = c.execute("INSERT INTO product_orders(customer_id,provider_id,items_json,items_total,note,dropoff_text,dropoff_lat,dropoff_lng,request_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                             (u["id"], pid, json.dumps(lines, ensure_ascii=False), total, note or None, dr[:300], dla, dln, rk, now, now))
         except sqlite3.IntegrityError:  # سباق مفتاح الطلب المكرر ← نُرجع الأول
-            c.rollback(); dup = c.execute("SELECT id,status FROM product_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
-            if dup: return ok({"id": dup["id"], "status": dup["status"], "duplicate": True})
+            c.rollback(); dup = c.execute("SELECT id,status,provider_id,items_json,items_total FROM product_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
+            if dup:
+                if not _same_order(dup, pid, lines): return _conflict(h, dup)
+                return ok({"id": dup["id"], "status": dup["status"], "duplicate": True})
             raise
         audit("product_order.create", str(cur.lastrowid), {"pharmacy": pid, "total": total}); c.commit()
         if push_hook:

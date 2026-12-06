@@ -3,7 +3,7 @@ import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
-import notif, account, client_extras, errorlog, staffperms, idempotency
+import notif, account, client_extras, errorlog, staffperms, idempotency, region_scope
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -635,6 +635,25 @@ def commission_for(c, fee, ct=None, cv=None):
         cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type"), cm.get("commission_value", 0)
     return round(float(cv) * (fee / 100 if ct == "percent" else 1), 2)
 COVER = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id) SELECT id FROM r)"
+_ORDER_STATUS_AR = {"searching": "بندور على مندوب", "assigned": "مندوب قبل الطلب", "picked_up": "المندوب استلم",
+                    "awaiting_confirmation": "مستني تأكيدك", "completed": "خلص", "delivered": "اتسلّم", "cancelled": "ملغي"}
+
+
+def _delivery_sig(pickup, dropoff, details, offer_fee, vehicle, lat, lng):
+    """بصمة محتوى طلب التوصيل: نفس المفتاح + نفس البصمة = إعادة محاولة (نرجّع نفس الطلب)،
+    بصمة مختلفة = تعديل حقيقي لازم يبان (409 يحمل الطلب الأول) — نفس قاعدة طلبات الصيدلية."""
+    def num(v):
+        try: return None if v is None else round(float(v), 2)
+        except (TypeError, ValueError): return None
+    return json.dumps([str(pickup or ""), str(dropoff or ""), str(details or ""), num(offer_fee),
+                       str(vehicle or ""), num(lat), num(lng)], ensure_ascii=False, sort_keys=True)
+
+
+def region_scope_governorate(c, rid):
+    """نطاق فلترة أي محتوى بالمنطقة — بيفوّض للدالة الوحيدة region_scope.scope (الاسم قديم، السلوك واحد)."""
+    return region_scope.scope(c, rid)
+
+
 LEDGER_SQL = ("SELECT kind,amount,ref_type,ref_id,created_at,NULL reason FROM wallet_entries WHERE user_id=? UNION ALL SELECT 'adjustment',amount,'adjustment',id,created_at,reason FROM wallet_adjustments WHERE user_id=? "
               "ORDER BY created_at DESC, ref_id DESC LIMIT %d")  # one merged ledger: ordinary entries + admin adjustments
 def wallet_free(c, uid):
@@ -973,11 +992,36 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "
        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 LEGAL_PAGES = {"/privacy": "privacy.html", "/terms": "terms.html", "/delete-account": "delete-account.html", "/contact": "contact.html"}
-def LEGAL_VARS():
+# تاريخ «آخر تحديث»: مصدره وسم <!-- updated: YYYY-MM-DD --> جوه الصفحة نفسها، مش نص ثابت في الكود،
+# فمستحيل يتفرّق عن نص الصفحة. لو الوسم مش موجود بنرجع لتاريخ تعديل الملف على القرص.
+LEGAL_UPDATED_RE = re.compile(r"<!--\s*updated:\s*(\d{4})-(\d{2})-(\d{2})\s*-->")
+AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+# اسم منفصل عن AR_DIGITS المستورد من core/helpers (اللي بيحوّل العربي لإنجليزي) — ده الاتجاه العكسي للعرض بس.
+AR_DIGITS_OUT = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+_LEGAL_UPDATED = {}
+def ar_date(d, mo, y): return "%s %s %s" % (str(d).translate(AR_DIGITS_OUT), AR_MONTHS[mo - 1], str(y).translate(AR_DIGITS_OUT))
+def legal_updated(fname):
+    """تاريخ آخر تحديث لصفحة قانونية بالعربي، من الوسم اللي جوه الملف، وإلا من تاريخ تعديل الملف.
+    الكاش مفتاحه (الملف، وقت التعديل) عشان ما نقراش الملف كل طلب وما نعرضش تاريخ قديم بعد تعديل."""
+    path = os.path.join(ROOT, fname)
+    try: stamp = os.path.getmtime(path)
+    except OSError: return ""
+    key = (fname, stamp)
+    if key in _LEGAL_UPDATED: return _LEGAL_UPDATED[key]
+    out = ""
+    try:
+        m = LEGAL_UPDATED_RE.search(open(path, encoding="utf-8").read())
+        if m and 1 <= int(m.group(2)) <= 12: out = ar_date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    except OSError: pass
+    if not out:
+        t = time.localtime(stamp); out = ar_date(t.tm_mday, t.tm_mon, t.tm_year)
+    _LEGAL_UPDATED[key] = out
+    return out
+def LEGAL_VARS(page="privacy.html"):
     digits = re.sub(r"\D", "", WA_NUMBER)
     national = digits[2:] if digits.startswith("20") and len(digits) == 12 else digits.lstrip("0")
     display = "+20 " + (national[:2] + " " + national[2:6] + " " + national[6:] if len(national) == 10 else national)
-    return {"CONTACT_NAME": os.environ.get("LAQINO_CONTACT_NAME", "Laqino"), "SUPPORT_EMAIL": os.environ.get("LAQINO_SUPPORT_EMAIL", "Laqino100@gmail.com"), "SUPPORT_WA": WA_NUMBER, "SUPPORT_WA_LINK": "20" + national, "SUPPORT_WA_INTL": display, "UPDATED": "نوفمبر 2026"}
+    return {"CONTACT_NAME": os.environ.get("LAQINO_CONTACT_NAME", "Laqino"), "SUPPORT_EMAIL": os.environ.get("LAQINO_SUPPORT_EMAIL", "Laqino100@gmail.com"), "SUPPORT_WA": WA_NUMBER, "SUPPORT_WA_LINK": "20" + national, "SUPPORT_WA_INTL": display, "UPDATED": legal_updated(page)}
 def _en_name(v):
     """اسم إنجليزي اختياري (nullable) للكيانات: null أو فاضي = مفيش اسم إنجليزي، وإلا نص مشذّب بحد 60 حرفًا.
     ما يمسش الاسم العربي؛ التطبيق بيقع على العربي لو مفيش إنجليزي."""
@@ -1149,7 +1193,7 @@ class H(BaseHTTPRequestHandler):
             if path in LEGAL_PAGES:  # صفحات قانونية عامة (Google Play): تُقدَّم بدون تسجيل دخول مع استبدال اسم/إيميل التواصل من الإعدادات
                 try: html = open(os.path.join(ROOT, LEGAL_PAGES[path]), encoding="utf-8").read()
                 except OSError: return self.send(404, {"error": "غير موجود"})
-                for k, v in LEGAL_VARS().items(): html = html.replace("{{" + k + "}}", v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+                for k, v in LEGAL_VARS(LEGAL_PAGES[path]).items(): html = html.replace("{{" + k + "}}", v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
                 return self.send(200, None, "text/html", html.encode("utf-8"), {"Cache-Control": "no-cache"})
             f = os.path.realpath(os.path.join(ROOT, "index.html" if path == "/" else path.lstrip("/")))
             if os.path.commonpath([f, ROOT]) != ROOT or not os.path.isfile(f): return self.send(404, {"error": "غير موجود"})
@@ -1333,7 +1377,8 @@ class H(BaseHTTPRequestHandler):
                 rows = [dict(r) for r in c.execute(sql, (sec,))]
                 if q.get("browse", ["0"])[0] == "1" and not allv:  # browsing view: hide categories with no approved listing (in the user's region if given); posting still sees every active category
                     rid = toint(q.get("region_id", [0])[0])
-                    have = {r[0] for r in c.execute("SELECT DISTINCT l.category_id FROM listings l JOIN regions rg ON rg.id=l.region_id WHERE l.status='approved' AND rg.is_active=1" + (" AND l.region_id IN " + COVER if rid else ""), (rid,) if rid else ())}
+                    _cscope = region_scope_governorate(c, rid) if rid else []  # كان COVER (نزول فقط): تصنيف إعلاناته على المركز كان بيختفي عن ساكن الحي
+                    have = {r[0] for r in c.execute("SELECT DISTINCT l.category_id FROM listings l JOIN regions rg ON rg.id=l.region_id WHERE l.status='approved' AND rg.is_active=1" + (" AND l.region_id IN (%s)" % ",".join("?" * len(_cscope)) if _cscope else ""), tuple(_cscope))}
                     rows = [r for r in rows if r["parent_id"] is None or r["id"] in have]
                 return self.send(200, rows)
             m = re.fullmatch(r"/api/categories/(\d+)/fields", path)
@@ -1812,10 +1857,14 @@ class H(BaseHTTPRequestHandler):
                 _hk = (self.headers.get("Idempotency-Key") or "").strip()
                 if _hk and len(_hk) < idempotency.MIN_KEY: raise E(400, "Idempotency-Key لازم 8 حروف على الأقل")
                 rk = str(d.get("request_key") or _hk or "").strip()[:64] or None  # client-generated per form submit: a retry or double-tap with the same key returns the same order (كمان هيدر Idempotency-Key الموحد)
-                if rk:
-                    dup = c.execute("SELECT id,status,delivery_code FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
-                    if dup: return self.send(200, {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
                 code = "%06d" % secrets.randbelow(10 ** 6); dla, dln = geo_pair(d.get("dropoff_lat"), d.get("dropoff_lng"))  # موقع التسليم اختياري (من GPS)؛ يراه المندوب بعد قبول الطلب فقط
+                if rk:
+                    dup = c.execute("SELECT id,status,delivery_code,pickup_text,dropoff_text,details,offer_fee,vehicle_type,dropoff_lat,dropoff_lng FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
+                    if dup:
+                        # نفس القاعدة في كل مسارات الإنشاء: نفس المحتوى = نفس الطلب، محتوى مختلف = 409 يحمل الطلب الأول
+                        if _delivery_sig(pk, dr, det, of, vt, dla, dln) != _delivery_sig(dup["pickup_text"], dup["dropoff_text"], dup["details"], dup["offer_fee"], dup["vehicle_type"], dup["dropoff_lat"], dup["dropoff_lng"]):
+                            return self.send(409, {"error": "طلبك الأول اتبعت فعلًا برقم %d (الحالة: %s). التفاصيل اللي بعتها دلوقتي مختلفة عنه، فماعملناش طلب جديد. لو عايز تعدّل، افتح الطلب رقم %d." % (dup["id"], _ORDER_STATUS_AR.get(dup["status"], dup["status"]), dup["id"]), "existing": {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"]}})
+                        return self.send(200, {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], rid, pk, dr, det, of if of is not None else 0, round(comm, 2), now, now, now, code, rk, dla, dln, vt))
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=?,offer_fee=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), of, cur.lastrowid))
                 ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code, **({"region_mismatch": region_warning} if region_warning else {})})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
@@ -2523,7 +2572,9 @@ class H(BaseHTTPRequestHandler):
                 qq = norm_ar(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
-                if rid: sql += " AND d.region_id IN " + COVER; args.append(rid)
+                if rid:
+                    scope = region_scope_governorate(c, rid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة — كان COVER (نزول فقط) فساكن الحي كان بيشوف صفر أطباء
+                    sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["specialty"]), norm_ar(r["clinic_name"])))
@@ -2593,7 +2644,9 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/labs":
                 toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
-                if rid: sql += " AND l.region_id IN " + COVER; args.append(rid)
+                if rid:
+                    scope = region_scope_governorate(c, rid)
+                    sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["tests"])))
@@ -2755,10 +2808,8 @@ class H(BaseHTTPRequestHandler):
                     out.append(n); r_ = c.execute("SELECT parent_id FROM regions WHERE id=?", (n,)).fetchone(); n = r_["parent_id"] if r_ else None
                 return out
             def related(rid):
-                # ancestors + the region itself + all descendants: a pharmacy and a customer match when one region contains the other
-                ids = set(anc(rid)); ids.add(rid)
-                ids.update(r_[0] for r_ in c.execute("WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id) SELECT id FROM r", (rid,)))
-                return sorted(ids)
+                # نفس النطاق الواحد: المنطقة + أسلافها حتى المحافظة + فروعها (region_scope.scope)
+                return region_scope.scope(c, rid)
             def prov():
                 self.need(u); r = c.execute("SELECT * FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone()
                 if not r: raise E(403, "حساب الصيدلية غير معتمد")

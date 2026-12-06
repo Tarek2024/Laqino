@@ -1,0 +1,71 @@
+name: Flutter tests
+
+# بوابة اختبارات فلاتر: بتشغّل سويت concept-a كاملة على سيرفر محلي حقيقي،
+# بما فيها التستات المتصلة اللي كانت بتتخطى (محتاجة API_URL).
+# الأمر الواحد: design-previews/concept-a/tool/run_connected_suite.sh
+# (سيرفر تجريبي + تهيئة سلة + كل ملف بالبيئة اللي محتاجها، وبعده باقي السويت).
+on:
+  push:
+    branches: [fix/restaurants-labs, main, 'release/**']
+    paths:
+      - 'design-previews/concept-a/**'
+      - 'design-previews/laqino_api/**'
+      - 'server.py'
+      - 'shop_delivery.py'
+      - 'provider_delivery.py'
+      - 'cart.py'
+      - 'requirements.txt'
+      - '.github/workflows/flutter-tests.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'design-previews/concept-a/**'
+      - 'design-previews/laqino_api/**'
+      - 'server.py'
+      - '.github/workflows/flutter-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter-tests:
+    name: Flutter suite (connected + plain)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # نفس إصدار Flutter المثبّت في وركفلوهات البناء (3.35.7) — لا نغيّر النسخة هنا.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: stable
+          cache: true
+
+      - name: Python deps for the test server
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt
+
+      - name: pub get (app + api package)
+        working-directory: design-previews/concept-a
+        run: |
+          flutter pub get
+          (cd ../laqino_api && flutter pub get)
+
+      - name: Run the whole Dart suite on a local server
+        working-directory: design-previews/concept-a
+        env:
+          PORT: '8099'
+        run: |
+          chmod +x tool/run_connected_suite.sh
+          tool/run_connected_suite.sh all
+
+      - name: Server log (only when something failed)
+        if: failure()
+        run: tail -60 /tmp/laqino-test-server.log || true

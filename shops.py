@@ -68,17 +68,9 @@ def regions_allowed(c):
 
 
 def _related(c, rid):
-    """المنطقة + أسلافها + فروعها (نفس منطق gsearch._related)."""
-    try: rid = int(rid)
-    except (TypeError, ValueError): return []
-    ids, cur, n = {rid}, rid, 0
-    while cur is not None and n < 10:
-        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
-        cur = r["parent_id"] if r else None
-        if cur is not None: ids.add(int(cur))
-        n += 1
-    ids.update(int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
-    return sorted(ids)
+    """المنطقة + أسلافها حتى المحافظة + فروعها — بتفوّض للدالة الوحيدة region_scope.scope."""
+    import region_scope
+    return region_scope.scope(c, rid)
 
 
 def region_ok(c, region_id):

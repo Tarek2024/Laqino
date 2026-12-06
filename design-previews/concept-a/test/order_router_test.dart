@@ -33,7 +33,11 @@ void main() {
   });
 
   testWidgets('إشعارات السيرفر: السلة مربوط بـ cart_order والتوصيل بـ order', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')
       ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'));

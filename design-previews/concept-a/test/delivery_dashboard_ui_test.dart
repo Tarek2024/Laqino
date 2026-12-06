@@ -68,7 +68,11 @@ void main() {
   }
 
   testWidgets('لوحة دليفري الصيدلية', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
     await fl.load();
@@ -82,7 +86,11 @@ void main() {
   });
 
   testWidgets('لوحة دليفري المحل', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final c = api.LaqinoApi(base: url);
     await t.runAsync(() async {

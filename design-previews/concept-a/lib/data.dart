@@ -47,8 +47,17 @@ class MenuItem {
   final Color to;
   final int id; // server item id (0 = demo)
   final List<api.OptGroup> groups; // خيارات الصنف من السيرفر (فاضية = بدون خيارات)
+  final int categoryId; // قسم المنيو في المحل (0 = مش معروف)
+  final String? nameEn; // الاسم الإنجليزي (لو السيرفر بعته)
+  final String? nameAr; // الاسم العربي الخام (للبحث)
   const MenuItem(this.name, this.description, this.price, this.icon,
-      this.from, this.to, {this.images = const [], this.id = 0, this.groups = const []});
+      this.from, this.to,
+      {this.images = const [],
+      this.id = 0,
+      this.groups = const [],
+      this.categoryId = 0,
+      this.nameEn,
+      this.nameAr});
 }
 
 /// Server fields only (laqino_api contract): name, type, region, address,

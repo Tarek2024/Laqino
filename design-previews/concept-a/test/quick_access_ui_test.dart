@@ -35,7 +35,11 @@ Future<dynamic> raw(String url, String m, String p, {String? token, Map? body}) 
 void main() {
   final url = Platform.environment['API_URL'];
   testWidgets('الوصول السريع: كل دايرة تفتح وجهتها، والترتيب بيتغير بعد الضغطات', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     SharedPreferences.setMockInitialValues({});
     // خريطة التوصيل (flutter_map) بتطلب path_provider؛ في الاختبار بنرجّع فولدر مؤقت

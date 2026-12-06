@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/cart.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/photo_viewer.dart';
 import 'package:concept_a/screens/pharmacy_live.dart';
@@ -97,7 +98,9 @@ void main() {
 
     expect(find.byType(ProductDetailsPage), findsNothing);
     expect(find.byKey(const Key('ph_qty_11')), findsOneWidget);
-    // الإجمالي في زر الطلب = 85 × 2.
-    expect(find.textContaining('170'), findsOneWidget);
+    // الطلب بقى من جوه السلة: الإجمالي 85 × 2 في سلة التطبيق.
+    final total = CartModel.shared.pharmacyLines
+        .fold(0, (s, l) => s + l.price * l.qty);
+    expect(total, 170);
   });
 }

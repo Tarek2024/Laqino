@@ -1,0 +1,89 @@
+name: Release tests (Python gate)
+
+# بوابة بايثون لفرع الإصدار: نفس سويت deploy.yml بالحرف (bash run_tests.sh + check_versions.py)
+# لكن **بلا أي نشر وبلا أي سيكرت إنتاج**. الغرض إن فرع الإصدار يبقى له رقم بوابة حقيقي
+# قبل أي كلام عن الجاهزية، من غير ما نلمس trigger بتاع deploy.yml (اللي بينشر للإنتاج).
+on:
+  push:
+    branches: ['release/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LAQINO_WA_VERIFY: "0"        # نفس قيمة جوب التست في deploy.yml
+  LAQINO_STRICT_SKIP: "1"      # أي اختبار بيتخطّى (SKIP) بيفشل البوابة بدل ما يعدّي أخضر
+
+jobs:
+  python-gate:
+    name: Full Python gate (no deploy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # تاريخ كامل: فحص «تاريخ الكوميت» في tests/test_legal_pages_updated.py بيتخطى نفسه على clone ضحل
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install test dependencies (incl. Playwright + Chromium so the browser tests really run, not skip)
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: Run the full suite in isolation (any skip fails)
+        run: |
+          set -o pipefail
+          bash run_tests.sh 2>&1 | tee "$RUNNER_TEMP/gate.log"
+      - name: Job summary (TOTAL / FAILED / SKIPPED)
+        if: always()
+        run: |
+          LOG="$RUNNER_TEMP/gate.log"
+          line="$(grep -E '^TOTAL=' "$LOG" | tail -1)"
+          if [ -z "$line" ]; then line="TOTAL=? FAILED=? QUARANTINED=? (السويت ما وصلتش لآخرها)"; fi
+          total="$(printf '%s' "$line" | sed -n 's/.*TOTAL=\([0-9]*\).*/\1/p')"
+          failed="$(printf '%s' "$line" | sed -n 's/.*FAILED=\([0-9]*\).*/\1/p')"
+          skipped="$(printf '%s' "$line" | sed -n 's/.*SKIPPED=\([0-9]*\).*/\1/p')"
+          quarantined="$(printf '%s' "$line" | sed -n 's/.*QUARANTINED=\([0-9]*\).*/\1/p')"
+          {
+            echo "## بوابة بايثون — فرع الإصدار"
+            echo ""
+            echo "| TOTAL | FAILED | SKIPPED | QUARANTINED |"
+            echo "|---|---|---|---|"
+            echo "| ${total:-?} | ${failed:-?} | ${skipped:-?} | ${quarantined:-?} |"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$failed" ] && [ "$failed" != "0" ]; then
+            {
+              echo "### الملفات الفاشلة"
+              echo '```'
+              sed -n '/^== الفاشلة ==/,$p' "$LOG" | tail -n +2
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$skipped" ] && [ "$skipped" != "0" ]; then
+            {
+              echo "### المتخطّى (SKIP) — ده اللي بيفشل البوابة"
+              echo '```'
+              sed -n '/^== المتخطاة ==/,$p' "$LOG" | tail -n +2
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$quarantined" ] && [ "$quarantined" != "0" ]; then
+            {
+              echo "### المستثنى (quarantine)"
+              echo '```'
+              grep -E '^QUARANTINED ' "$LOG" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "$line"
+      - name: Version and docs inventory consistency
+        run: python3 check_versions.py

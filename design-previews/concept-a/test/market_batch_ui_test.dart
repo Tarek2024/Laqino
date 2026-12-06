@@ -30,7 +30,11 @@ Widget wrap(Widget w) => MaterialApp(theme: ThemeData(fontFamily: 'Cairo'), home
 void main() {
   final url = Platform.environment['API_URL'];
   testWidgets('مفضلتي + مشاركة + كارت الإعلان في الرسائل', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
     await fl.load();

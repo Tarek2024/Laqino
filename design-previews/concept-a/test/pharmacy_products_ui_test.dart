@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/pharmacy_products_live.dart';
 
@@ -29,7 +30,11 @@ Future<dynamic> raw(String url, String m, String p, {String? token, Map? body}) 
 void main() {
   final url = Platform.environment['API_URL'];
   testWidgets('الصيدلية: تضيف منتج، الإدارة توافق، وتقبل طلب منتجات', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')
       ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
@@ -48,7 +53,7 @@ void main() {
       await cust.login('01199200001', 'password1');
       live.client = prov;
       live.active = true;
-      live.userRegionId = 3;
+      live.currentRegion = const Region(3, "الجيزة", level: 3);
     });
     await t.pumpWidget(MaterialApp(
         theme: ThemeData(fontFamily: 'Cairo'),

@@ -31,7 +31,10 @@ class Live extends ChangeNotifier {
   String? userName;
   String? userPhone;
   String? userRole;
-  int? userRegionId;
+  /// منطقة الحساب = نفس المصدر الوحيد للمنطقة: [activeRegion].
+  /// قبل كده كان حقل تاني بيتزامن يدويًا مع activeRegion، وأي مكان ينسى
+  /// التزامن بيفتح شاشة بمنطقة غير اللي العميل اختارها.
+  int? get userRegionId => activeRegion?.id;
   // لوحاتك (وضع متصل): تظهر اللوحة فقط لو الحساب مؤهل لها فعلًا
   // (قرار الـ user: مرايا للنسخة الحقيقية — عميل عادي يشوف شاشات العميل بس).
   bool canCourier = false;
@@ -91,6 +94,8 @@ class Live extends ChangeNotifier {
   bool nearbyLoading = false;
   /// آخر تحميل للصيدليات القريبة فشل (شبكة/سيرفر): الشاشة تعرض خطأ وإعادة محاولة.
   bool nearbyFailed = false;
+  /// خلصت أول محاولة تحميل (نجحت أو فشلت): قبلها الشاشة بتعرض تحميل مش «مفيش».
+  bool nearbyLoaded = false;
   /// حالة تحميل المحلات (للتابات والاختصارات: تحميل واضح، وخطأ بإعادة محاولة).
   bool shopsLoading = false;
   bool shopsFailed = false;
@@ -107,12 +112,15 @@ class Live extends ChangeNotifier {
   /// بيحل منطقة الـGPS مرة واحدة (من غير ما يطلب صلاحية لو مش ممنوحة).
   DateTime? _gpsTriedAt;
 
-  Future<void> ensureGpsRegion() async {
+  /// [force] = المستخدم فتح شاشة محتاجة المنطقة بنفسه (دليل/معامل/محلات):
+  /// بنحاول من جديد فورًا بدل ما نستنى الـ30 ثانية. من غير كده أول محاولة
+  /// فاشلة عند فتح التطبيق كانت بتخلي الشاشة تقول «محتاجين منطقتك» لحد ما
+  /// يعدّي الوقت أو المستخدم يدخل تاب تاني ويرجع.
+  Future<void> ensureGpsRegion({bool force = false}) async {
     if (!active) return;
-    // جرّبنا قبل كده؟ نعيد المحاولة بعد 30 ثانية — يمكن العميل سمح بالموقع
-    // بعد أول محاولة، أو المنقطة بقت متاحة.
     final now = DateTime.now();
-    if (gpsRegionTried &&
+    if (!force &&
+        gpsRegionTried &&
         _gpsTriedAt != null &&
         now.difference(_gpsTriedAt!) < const Duration(seconds: 30)) {
       return;
@@ -237,6 +245,7 @@ class Live extends ChangeNotifier {
       rethrow;
     } finally {
       nearbyLoading = false;
+      nearbyLoaded = true;
       notifyListeners();
     }
   }
@@ -321,7 +330,6 @@ class Live extends ChangeNotifier {
       }
     }
     activeRegion = r;
-    userRegionId = r.id;
     // الاختيار اليدوي دايمًا يكسب: بنصفّر مرشّح الـGPS عشان ما يقترحش
     // نفس المنطقة اللي العميل لسه مختارها، وبنشيل زرار الرجوع.
     regionSuggestion = null;
@@ -376,7 +384,6 @@ class Live extends ChangeNotifier {
       found ??= _savedRegionFallback;
       if (found != null) {
         activeRegion = found;
-        userRegionId = found.id;
         notifyListeners();
       }
     } catch (_) {}
@@ -567,11 +574,11 @@ class Live extends ChangeNotifier {
       userName = me['name'] as String?;
       userPhone = me['phone'] as String?;
       userRole = me['role'] as String?;
-      userRegionId = me['region_id'] as int?;
+      final meRegion = me['region_id'] as int?;
       // a7 — region: /me returns only region_id, no name — resolve
       // it to a Region so the header can show the name. This closes
       // the a5 honest limit (id without a name).
-      if (userRegionId != null) await resolveRegion(userRegionId);
+      if (meRegion != null) await resolveRegion(meRegion);
       // الدايرة في الوضع المتصل: تظهر بس لو السيرفر مفعّلها فعلًا
       try {
         communityEnabled = await client.communityEnabledOnServer();
@@ -686,12 +693,12 @@ class Live extends ChangeNotifier {
   /// أنواع المحلات من GET /shop-types بترتيب main (id, slug, name_ar).
   List<Map> shopTypeList = [];
 
-  Future<void> loadShops() async {
+  Future<void> loadShops({bool forceRegion = false}) async {
     shopsLoading = true;
     shopsFailed = false;
     notifyListeners();
     try {
-      await _loadShopsImpl();
+      await _loadShopsImpl(forceRegion);
     } catch (_) {
       shopsFailed = true;
       rethrow;
@@ -701,9 +708,9 @@ class Live extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadShopsImpl() async {
-    await ensureGpsRegion();
-    final rid = listRegionId;
+  Future<void> _loadShopsImpl([bool forceRegion = false]) async {
+    await ensureGpsRegion(force: forceRegion);
+    var rid = listRegionId;
     if (rid == null) {
       // مفيش منطقة نفلتر بيها: منعرضش كل المحلات.
       restaurants = [];
@@ -713,6 +720,16 @@ class Live extends ChangeNotifier {
     }
     shopsNeedRegion = false;
     final shops = await client.shops(regionId: rid);
+    // السيرفر بيرجع needs_region=true (items فاضية) لما المنطقة اللي بعتناها
+    // مش بتغطي حاجة: محاولة واحدة بـforce، وبعدها حالة «محتاجين منطقتك».
+    if (client.lastShopsNeedsRegion) {
+      // مفيش ريتري بـGPS هنا: ensureGpsRegion مش بتغيّر listRegionId (بتبني اقتراح للعرض بس)،
+      // فإعادة القراية كانت كود ميت. بنعرض حالة «محتاجين منطقتك» على طول.
+      restaurants = [];
+      shopsNeedRegion = true;
+      notifyListeners();
+      return;
+    }
     // slug هو المفتاح الثابت للنوع (الإدارة ممكن تغيّر الاسم).
     final slugById = <int, String>{};
     try {
@@ -831,7 +848,7 @@ class Live extends ChangeNotifier {
     userName = null;
     userPhone = null;
     userRole = null;
-    userRegionId = null;
+    // activeRegion بتتصفّر تحت في نفس دالة الخروج.
     canCourier = false;
     courierPending = false;
     canPharmacy = false;
@@ -854,6 +871,34 @@ class Live extends ChangeNotifier {
     orderCount = null;
     prescriptions = [];
     notifyListeners();
+  }
+
+  /// أقسام المنيو + الأصناف من نفس رد السيرفر، مع فلترة اختيارية بالقسم
+  /// وبكلمة بحث (السيرفر هو اللي بيفلتر، زي js/shops.js).
+  /// السيرفر بيفلتر العربي بس (q=Margherita بيرجّع صفر)، فبنبعتله q لما
+  /// تكون الكلمة عربي، والإنجليزي بيتفلتر عندنا من name_en/name_ar.
+  static bool isArabicQuery(String q) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(q);
+
+  Future<({List<api.MenuCategory> categories, List<MenuItem> items})> menuWithCats(
+      int shopId, {int? categoryId, String q = ''}) async {
+    final serverQ = isArabicQuery(q) ? q : '';
+    final page = await client.menuPage(shopId, categoryId: categoryId, q: serverQ);
+    return (
+      categories: page.categories,
+      items: [
+        for (final m in page.items)
+          MenuItem(m.name, m.description, m.price.round(),
+              Icons.restaurant_outlined, const Color(0xFFFF6B00),
+              const Color(0xFFC2410C),
+              id: m.id,
+              groups: m.groups,
+              categoryId: m.categoryId,
+              nameEn: m.nameEn,
+              nameAr: m.nameAr,
+              images: [for (final f in m.imageIds) client.shopImageUrl(shopId, f)])
+      ],
+    );
   }
 
   Future<List<MenuItem>> menu(int shopId) async {

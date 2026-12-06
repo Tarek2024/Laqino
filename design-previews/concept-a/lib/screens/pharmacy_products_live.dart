@@ -164,7 +164,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     int? cat = editing ? (existing['category_id'] as num?)?.toInt() : null;
     List cats = [];
     try {
-      cats = await live.client.productCategories(regionId: live.userRegionId);
+      cats = await live.client.productCategories(regionId: live.activeRegionId);
     } catch (_) {}
     if (cats.isEmpty) {
       if (mounted) showAppSnack(context, 'لا توجد تصنيفات منتجات متاحة — اطلب من الإدارة تفعيل تصنيفات القسم الطبي');

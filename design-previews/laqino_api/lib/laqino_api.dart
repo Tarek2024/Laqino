@@ -77,16 +77,61 @@ class OptValue {
   OptValue(this.id, this.name, this.delta);
 }
 
+/// قسم منيو داخل المحل (GET /shops/<id>/menu → categories).
+class MenuCategory {
+  final int id;
+  final String nameAr;
+  final String? nameEn;
+  final int sort;
+  MenuCategory(this.id, this.nameAr, this.nameEn, this.sort);
+  factory MenuCategory.fromJson(Map j) => MenuCategory(
+      (j['id'] as num).toInt(),
+      '${j['name_ar'] ?? ''}',
+      j['name_en'] as String?,
+      (j['sort'] as num?)?.toInt() ?? 0);
+  String get name => nameAr.isNotEmpty ? nameAr : (nameEn ?? '');
+}
+
+/// رد المنيو كامل: الأقسام + الأصناف + الإجمالي.
+class MenuPage {
+  final List<MenuCategory> categories;
+  final List<MenuItem> items;
+  final int total;
+  final bool hasMore;
+  MenuPage(
+      {required this.categories,
+      required this.items,
+      required this.total,
+      required this.hasMore});
+}
+
 class MenuItem {
   final int id;
   final String name, description;
   final double price;
   final List<int> imageIds;
   final List<OptGroup> groups;
-  MenuItem(this.id, this.name, this.description, this.price, this.imageIds, [this.groups = const []]);
+  /// قسم المنيو اللي الصنف تابع له (0 = السيرفر مبعتهوش).
+  final int categoryId;
+  /// الاسم الإنجليزي (ممكن يكون null) — البحث بيشتغل عربي وإنجليزي.
+  final String? nameEn;
+  /// الاسم العربي الخام زي ما السيرفر بعته (للبحث العربي).
+  final String? nameAr;
+  MenuItem(this.id, this.name, this.description, this.price, this.imageIds,
+      {this.groups = const [],
+      this.categoryId = 0,
+      this.nameEn,
+      this.nameAr});
   factory MenuItem.fromJson(Map j) => MenuItem(j['id'], _nm(j), j['description'] ?? '', (j['price'] as num).toDouble(),
       [for (final x in (j['image_ids'] ?? [])) x as int],
-      [for (final g in (j['options'] ?? [])) OptGroup.fromJson(g as Map)]);
+      groups: [for (final g in (j['options'] ?? [])) OptGroup.fromJson(g as Map)],
+      categoryId: (j['category_id'] as num?)?.toInt() ?? 0,
+      nameEn: (j['name_en'] as String?)?.trim().isEmpty == true
+          ? null
+          : j['name_en'] as String?,
+      nameAr: (j['name_ar'] as String?)?.trim().isEmpty == true
+          ? null
+          : j['name_ar'] as String?);
 }
 
 class CartLine {
@@ -729,17 +774,66 @@ class LaqinoApi {
     };
     return (await _call('POST', '/provider/identity', body)) as Map;
   }
+  /// آخر رد من /api/shops كان فيه needs_region=true؟ (السيرفر بيرجع
+  /// {"items":[],"needs_region":true,"scope":"none"} لما مفيش منطقة، ومش
+  /// معنى إن مفيش محلات فعلًا). الواجهة بتستخدمها تعرض حالة «محتاجين منطقتك».
+  bool lastShopsNeedsRegion = false;
+
   Future<List<Shop>> shops({int? typeId, String? q, int? regionId}) async {
     // region_id: السيرفر بيفلتر بيه على منطقة العميل الحالية (مش منطقة الحساب).
     final qs = <String, String>{if (typeId != null) 'type_id': '$typeId', if (q != null && q.isNotEmpty) 'q': q, if (regionId != null) 'region_id': '$regionId'};
     final r = await _call('GET', '/shops${qs.isEmpty ? '' : '?${Uri(queryParameters: qs).query}'}');
+    lastShopsNeedsRegion = r is Map && r['needs_region'] == true;
     return [for (final j in (r['items'] as List)) Shop.fromJson(j)];
   }
   /// main: GET /shops/<id>/profile (public، المحل المعتمد فقط): الاسم/النوع/المنطقة/العنوان/مفتوح/لوجو/غلاف.
   Future<Map> shopProfile(int shopId) async => (await _call('GET', '/shops/$shopId/profile')) as Map;
-  Future<List<MenuItem>> menu(int shopId) async {
-    final r = await _call('GET', '/shops/$shopId/menu');
-    return [for (final j in (r['items'] as List)) MenuItem.fromJson(j)];
+  Future<List<MenuItem>> menu(int shopId) async => (await menuPage(shopId)).items;
+
+  /// GET /shops/<id>/menu: الرد فيه الأقسام والأصناف مع بعض
+  /// ({enabled, categories, items, total_items, limit, offset, has_more}).
+  /// category_id و q بيتفلتروا على السيرفر زي js/shops.js بالظبط.
+  /// حد الصفحة اللي السيرفر بيقبله: shop_delivery.py `_query_int("limit", 40, 1, 60)`.
+  /// أي limit أكبر من 60 بيرجع 400 "معاملات تحميل المنيو غير صالحة" (المحل كله
+  /// يبقى فاضي)، فبنقصّ عليه وبنكمّل باقي الأصناف بصفحات offset.
+  static const int menuMaxLimit = 60;
+  /// سقف صفحات الحماية: 20 صفحة x 60 = 1200 صنف.
+  static const int menuMaxPages = 20;
+
+  Future<MenuPage> menuPage(int shopId,
+      {int? categoryId,
+      String q = '',
+      int limit = menuMaxLimit,
+      int offset = 0,
+      bool allPages = true}) async {
+    final per = limit < 1 ? 1 : (limit > menuMaxLimit ? menuMaxLimit : limit);
+    final items = <MenuItem>[];
+    var categories = const <MenuCategory>[];
+    var total = 0, more = false, off = offset;
+    for (var page = 0; page < menuMaxPages; page++) {
+      final qs = <String, String>{'limit': '$per', 'offset': '$off'};
+      if (categoryId != null && categoryId > 0) qs['category_id'] = '$categoryId';
+      if (q.trim().isNotEmpty) qs['q'] = q.trim();
+      final m = await _call(
+              'GET', '/shops/$shopId/menu?${Uri(queryParameters: qs).query}')
+          as Map;
+      if (page == 0) {
+        categories = [
+          for (final j in ((m['categories'] as List?) ?? const []))
+            MenuCategory.fromJson(j as Map)
+        ];
+      }
+      final batch = [
+        for (final j in ((m['items'] as List?) ?? const [])) MenuItem.fromJson(j)
+      ];
+      items.addAll(batch);
+      total = (m['total_items'] as num?)?.toInt() ?? items.length;
+      more = m['has_more'] == true;
+      if (!allPages || !more || batch.isEmpty) break;
+      off += batch.length;
+    }
+    return MenuPage(
+        categories: categories, items: items, total: total, hasMore: more);
   }
 
   // ---- market (souq): public, approved listings only
@@ -809,6 +903,16 @@ class LaqinoApi {
         // مع الطلب، والسيرفر بيرجع 403 OUT_OF_REGION لو المحل برّاها.
         if (regionId != null) 'region_id': regionId,
       });
+  /// منتج صيدلية في نفس السلة الموحّدة على السيرفر: بيتحوّل لمحطة صيدلية جوه
+  /// الطلب الواحد. qty = 0 بيشيل السطر.
+  Future<Map> cartPharmacyItem(int providerId, int offerId,
+          {required int qty, int? regionId}) =>
+      _call('POST', '/cart/pharmacy-items', {
+        'provider_id': providerId,
+        'offer_id': offerId,
+        'qty': qty,
+        if (regionId != null) 'region_id': regionId,
+      }).then((r) => r as Map);
   Future<void> clearCart() => _call('POST', '/cart/clear', {});
   // طلب من محل واحد على مسار main نفسه (shop_delivery.py): POST /shops/<id>/order
   // items = [{'item_id': id, 'qty': n, 'option_ids': [...]}] — بيرجع {id, status, delivery_code, items_total}

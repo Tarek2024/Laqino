@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
+import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/pharmacy_live.dart';
 
@@ -30,7 +31,11 @@ Future<dynamic> raw(String url, String m, String p, {String? token, Map? body}) 
 void main() {
   final url = Platform.environment['API_URL'];
   testWidgets('صفحة صيدلية حقيقية: منتجاتها تظهر والطلب منها يوصل كطلب منتجات', (t) async {
-    if (url == null) return;
+    if (url == null) {
+      // مش pass: التست ده محتاج سيرفر حقيقي (API_URL) عشان يشتغل.
+      markTestSkipped('محتاج سيرفر: API_URL مش متظبط');
+      return;
+    }
     HttpOverrides.global = null;
     final fl = FontLoader('Cairo')
       ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
@@ -62,7 +67,7 @@ void main() {
       await cust.login('01199200001', 'password1');
       live.client = cust;
       live.active = true;
-      live.userRegionId = 3;
+      live.currentRegion = const Region(3, "الجيزة", level: 3);
     });
     final page = await t.runAsync(() => cust.pharmacyPage(pid)) ?? {};
     final items = (page['items'] as List?) ?? const [];
@@ -80,11 +85,12 @@ void main() {
     expect(find.text('بانادول ٥٠٠ مجم'), findsWidgets);
     await t.tap(find.byIcon(Icons.add_circle_outline).first);
     await t.pump();
-    await t.tap(find.byKey(const Key('pharmacy_order_btn')));
+    await t.tap(find.byKey(const Key('nav_cart')));
     await t.pumpAndSettle();
-    await t.enterText(find.byKey(const Key('pharmacy_dropoff')), 'شارع الاختبار 12');
+    await t.enterText(
+        find.byKey(const Key('cart_delivery_address')), 'شارع الاختبار 12');
     await t.pump();
-    await t.tap(find.byKey(const Key('pharmacy_order_send')));
+    await t.tap(find.text('اطلب توصيل'));
     for (var i = 0; i < 12; i++) {
       await t.runAsync(() => Future.delayed(const Duration(milliseconds: 250)));
       await t.pump(const Duration(milliseconds: 100));

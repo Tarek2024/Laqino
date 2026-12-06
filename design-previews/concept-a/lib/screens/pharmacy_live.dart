@@ -9,6 +9,8 @@ import 'my_delivery_orders.dart';
 import '../net_image.dart';
 import '../out_of_region.dart';
 import 'product_details_page.dart';
+import '../cart.dart';
+import '../app_nav_bar.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
 String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
@@ -30,20 +32,56 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   List _items = [];
   bool _loading = true;
   String? _error;
-  final Map<int, int> _qty = {}; // offer id -> qty
-  bool _busy = false;
-  /// مفتاح ثابت لمحاولة الطلب: بيتغيّر بعد نجاح الطلب بس، عشان إعادة الضغط
-  /// بعد timeout ما تعملش طلب وأجرة تانية.
-  String _requestKey = 'ph-${DateTime.now().microsecondsSinceEpoch}';
+  /// الكميات بقت في سلة التطبيق نفسها (CartModel.shared) — سطور نوعها
+  /// 'pharmacy'، عشان منتج الصيدلية يظهر في نفس شاشة السلة مع المحلات.
+  Map<int, int> get _qty => {
+        for (final l in CartModel.shared.pharmacyLinesFor(widget.pharmacyId))
+          l.offerId: l.qty
+      };
+  int _qtyOf(int offerId) => _qty[offerId] ?? 0;
+
+  String get _providerName =>
+      entityName(_ph).isEmpty ? widget.name : entityName(_ph);
+
+  /// صورة المنتج (نفس مسار الصور العام) — بتتخزن على السطر عشان السلة تعرضها.
+  String? _photoOf(Map x) {
+    final imgs = (x['images'] as List?) ?? const [];
+    if (imgs.isEmpty) return null;
+    final fid = (imgs.first as num?)?.toInt();
+    if (fid == null) return null;
+    final id = (x['id'] as num?)?.toInt() ?? 0;
+    return live.client.productImageUrl(id, fid);
+  }
+
+  void _setQty(Map x, int q) {
+    final id = (x['id'] as num?)?.toInt() ?? 0;
+    if (id == 0) return;
+    CartModel.shared.setPharmacyQty(
+      providerId: widget.pharmacyId,
+      providerName: _providerName,
+      offerId: id,
+      name: entityTitle(x),
+      price: ((x['price'] as num?) ?? 0).round(),
+      photo: _photoOf(x),
+      qty: q,
+    );
+  }
+
+  void _onCart() {
+    if (mounted) setState(() {});
+  }
+
 
   @override
   void initState() {
     super.initState();
+    CartModel.shared.addListener(_onCart);
     _load();
   }
 
   @override
   void dispose() {
+    CartModel.shared.removeListener(_onCart);
     _search.dispose();
     super.dispose();
   }
@@ -64,12 +102,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     }
   }
 
-  int get _total => _qty.entries.fold(0, (s, e) {
-        final it = _items.whereType<Map>().firstWhere((x) => (x['id'] as num?)?.toInt() == e.key,
-            orElse: () => const {});
-        final price = ((it['price'] as num?) ?? 0);
-        return s + (price * e.value).round();
-      });
+  int get _total => CartModel.shared.pharmacySubtotalById(widget.pharmacyId);
 
   /// غلاف كارت المنتج: أول صورة من `images` بتملا الكارت، وأيقونة بديلة لما مفيش.
   Widget _cover(Map x) {
@@ -100,17 +133,25 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
 
   /// كارت منتج في الشبكة: صورة كبيرة فوق، وبعدها الاسم والماركة والسعر،
   /// وعدّاد الكمية على نفس سطر السعر. الضغط على الكارت يفتح صفحة المنتج.
+  /// سعر المنتج، أو null لو مش متسعّر (ساعتها بنقول «غير متاح»).
+  int? _priceOf(Map x) => (x['price'] as num?)?.round();
+
   Widget _productCard(Map x, double w) {
     final id = (x['id'] as num?)?.toInt() ?? 0;
     final qty = _qty[id] ?? 0;
     final brand = '${x['brand'] ?? ''}'.trim();
+    final price = _priceOf(x);
+    // خط النظام الكبير بياكل مساحة: بنزوّد ارتفاع الكارت بمقدار التكبير
+    // بدل ما المحتوى يعمل overflow.
+    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+    final cardH = 268 + ((scale - 1).clamp(0.0, 1.0) * 70);
     return SizedBox(
       width: w,
-      height: 268,
+      height: cardH,
       child: AppCard(
         key: Key('ph_card_$id'),
         padding: EdgeInsets.zero,
-        onTap: () => _openDetails(x),
+        onTap: price == null ? null : () => _openDetails(x),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -138,10 +179,15 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                   Row(
                     children: [
                       Expanded(
-                        child: priceText(((x['price'] as num?) ?? 0).round(),
-                            size: 15, color: AppColors.orange),
+                        child: price == null
+                            ? Text(tr('غير متاح'),
+                                style: t(13,
+                                    weight: FontWeight.w800,
+                                    color: AppColors.muted))
+                            : priceText(price,
+                                size: 15, color: AppColors.orange),
                       ),
-                      _qtyStepper(id, qty),
+                      if (price != null) _qtyStepper(x, qty),
                     ],
                   ),
                 ],
@@ -154,7 +200,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   }
 
   /// عدّاد الكمية جوه الكارت: «+» لو الكمية صفر، و«- عدد +» لو اتضاف.
-  Widget _qtyStepper(int id, int qty) {
+  Widget _qtyStepper(Map x, int qty) {
+    final id = (x['id'] as num?)?.toInt() ?? 0;
     if (qty <= 0) {
       return Material(
         color: AppColors.orange,
@@ -162,10 +209,10 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         child: InkWell(
           key: Key('ph_qty_add_$id'),
           customBorder: const CircleBorder(),
-          onTap: () => setState(() => _qty[id] = 1),
+          onTap: () => setState(() => _setQty(x, 1)),
           child: const SizedBox(
-            width: 30,
-            height: 30,
+            width: 36,
+            height: 36,
             child: Icon(Icons.add_outlined, size: 18, color: Colors.white),
           ),
         ),
@@ -175,10 +222,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _stepBtn(Key('ph_qty_rm_$id'), Icons.remove, () {
-          setState(() {
-            final v = (_qty[id] ?? 0) - 1;
-            v <= 0 ? _qty.remove(id) : _qty[id] = v;
-          });
+          setState(() => _setQty(x, qty - 1));
         }),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -186,7 +230,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
               key: Key('ph_qty_$id'), style: t(13, weight: FontWeight.w800)),
         ),
         _stepBtn(Key('ph_qty_add_$id'), Icons.add,
-            () => setState(() => _qty[id] = (_qty[id] ?? 0) + 1)),
+            () => setState(() => _setQty(x, qty + 1))),
       ],
     );
   }
@@ -199,8 +243,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: SizedBox(
-            width: 28,
-            height: 28,
+            width: 36,
+            height: 36,
             child: Icon(icon, size: 16, color: AppColors.orange),
           ),
         ),
@@ -215,93 +259,10 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
               pharmacyId: widget.pharmacyId,
               pharmacyName: entityName(_ph).isEmpty ? widget.name : entityName(_ph),
               pharmacyAddress: '${_ph?['address'] ?? ''}',
-              initialQty: _qty[id] ?? 0,
+              initialQty: _qtyOf(id),
             )));
     if (q == null || !mounted) return;
-    setState(() {
-      if (q <= 0) {
-        _qty.remove(id);
-      } else {
-        _qty[id] = q;
-      }
-    });
-  }
-
-  Future<void> _order() async {
-    final lines = [
-      for (final e in _qty.entries)
-        if (e.value > 0) {'offer_id': e.key, 'qty': e.value}
-    ];
-    if (lines.isEmpty) return;
-    final addr = TextEditingController();
-    final note = TextEditingController();
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => AppDirectionality(child: Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('عنوان التسليم', style: titleSm),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('pharmacy_dropoff'),
-                controller: addr,
-                style: t(14, weight: FontWeight.w700),
-                decoration: InputDecoration(hintText: tr('الشارع، رقم العمارة، علامة مميزة')),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: note,
-                style: t(14, weight: FontWeight.w700),
-                decoration: InputDecoration(hintText: tr('ملاحظة للصيدلية (اختياري)')),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: const Key('pharmacy_order_send'),
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  child: Text(trArgs('اطلب · {0} ج', [_total]), style: t(14, weight: FontWeight.w800, color: Colors.white)),
-                ),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      final r = await live.client.orderFromPharmacy(widget.pharmacyId,
-          items: lines,
-          dropoffText: addr.text.trim(),
-          note: note.text.trim(),
-          requestKey: _requestKey,
-          regionId: live.listRegionId);
-      if (!mounted) return;
-      setState(() => _qty.clear());
-      // مفتاح ثابت للمحاولة: الضغط التاني بعد timeout ميعملش طلب وأجرة تانية.
-      _requestKey = 'ph-${DateTime.now().microsecondsSinceEpoch}';
-      showAppSnack(context, trArgs('الطلب اتسجل (رقم {0}) — الصيدلية هترد', [r['id']]));
-    } catch (e) {
-      // OUT_OF_REGION: الصيدلية في منطقة تانية — نفس حوار التحويل، وبعدها
-      // العميل يدوس اطلب تاني (الطلب بيتعاد بنفس المفتاح فمفيش تكرار).
-      var handled = false;
-      if (e is api.ApiError && e.status == 403 && e.data != null) {
-        handled = await showOutOfRegionDialog(context, e);
-        if (handled && mounted) {
-          showAppSnack(context, tr('منطقتك اتغيرت — دوس اطلب تاني'),
-              icon: Icons.location_on_outlined);
-        }
-      }
-      if (!handled && mounted) showAppSnack(context, _errText(e));
-    }
-    if (mounted) setState(() => _busy = false);
+    setState(() => _setQty(x, q));
   }
 
   /// لوجو الصيدلية في هيدر الصفحة (task/pharmacy-image)؛ بيفضل null لو مفيش صورة.
@@ -336,8 +297,27 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || '${x['category']}' == _cat))
         .toList();
     return PageScaffold(
+      // نفس شريطين المطعم بالظبط: زر الطلب (لحد ما طلب السلة الواحدة يتبني)،
+      // شريط السلة العايم، وشريط التنقل السفلي.
+      floatingBottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // مدخل السلة الوحيد هو أيقونة السلة في شريط التنقل (زي المطاعم)،
+          // والطلب كله بيتبعت من جوه السلة.
+          AppNavBar(
+            cart: CartModel.shared,
+            onSearch: () => showAppSnack(context, 'دوّر في المنيو',
+                icon: Icons.search_outlined),
+          ),
+        ],
+      ),
       child: Column(children: [
-        PageHeader(title: entityName(_ph).isEmpty ? widget.name : entityName(_ph), subtitle: '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}', action: _logoAction),
+        PageHeader(
+          title: entityName(_ph).isEmpty ? widget.name : entityName(_ph),
+          subtitle:
+              '${_ph?['region_name'] ?? ''} • ${_ph?['address'] ?? ''}',
+          action: _logoAction,
+        ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator(color: AppColors.orange))
@@ -390,22 +370,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                         }),
                     ]),
         ),
-        if (_qty.isNotEmpty)
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: const Key('pharmacy_order_btn'),
-                  onPressed: _busy ? null : _order,
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
-                  child: Text(_busy ? 'بنبعت...' : trArgs('اطلب من الصيدلية · {0} ج', [_total]),
-                      style: t(14, weight: FontWeight.w800, color: Colors.white)),
-                ),
-              ),
-            ),
-          ),
+        // مساحة تحت عشان الشرايط العايمة متغطّيش آخر منتج في الشبكة.
+        const SizedBox(height: 170),
       ]),
     );
   }

@@ -36,6 +36,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   int get _id => (widget.product['id'] as num?)?.toInt() ?? 0;
   int get _price => ((widget.product['price'] as num?) ?? 0).round();
+  /// المنتج مش متسعّر (price = null): مش بنعرضه بسعر 0، بنقول «غير متاح»
+  /// ومفيش إضافة للطلب خالص.
+  bool get _sellable => (widget.product['price'] as num?) != null;
   int? get _oldPrice {
     final v = (widget.product['old_price'] as num?)?.round();
     return (v != null && v > _price) ? v : null;
@@ -94,7 +97,15 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final photos = _photos;
     final brand = '${widget.product['brand'] ?? ''}'.trim();
     final desc = '${widget.product['description'] ?? ''}'.trim();
-    return PageScaffold(
+    return PopScope<int>(
+      // الرجوع بإيماءة النظام أو زر الرجوع لازم يرجّع الكمية الحالية كمان،
+      // مش بس زر «أضف للطلب» — وإلا اللي المستخدم زوّده بيضيع.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        Navigator.of(context).pop(_qty);
+      },
+      child: PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -126,9 +137,11 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                   start: 16,
                   child: IconButton(
                     key: const Key('pd_back'),
-                    icon: Icon(AppSettings.instance.isArabic
-                        ? Icons.arrow_forward_outlined
-                        : Icons.arrow_back_outlined),
+                    // arrow_back_outlined بيتقلب لوحده في RTL (matchTextDirection)،
+                    // فالسهم بيشاور صح في العربي (يمين) والإنجليزي (شمال).
+                    // قبل كده كان arrow_forward في العربي وده بيتقلب كمان فكان
+                    // بيطلع شايل شمال — اتجاه غلط.
+                    icon: const Icon(Icons.arrow_back_outlined),
                     color: Colors.white,
                     // خلفية غامقة ثابتة + ظل: السهم بيبان على أي صورة فاتحة
                     // أو غامقة (كان أبيض على شفافية 0.2 فيختفي على صورة فاتحة).
@@ -246,7 +259,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                // عدّاد الكمية + زر الإضافة للطلب.
+                // عدّاد الكمية + زر الإضافة للطلب (للمنتج المتسعّر بس).
+                if (_sellable)
                 Row(
                   children: [
                     _roundBtn(
@@ -272,11 +286,15 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                   width: double.infinity,
                   child: OrangeButton(
                     key: const Key('pd_add_btn'),
-                    label: _qty > 0
-                        ? trArgs('أضف للطلب · {0} ج', [_price * _qty])
-                        : tr('أضف للطلب'),
-                    icon: Icons.add_shopping_cart_outlined,
-                    onTap: () => Navigator.of(context).pop(_qty),
+                    label: !_sellable
+                        ? tr('غير متاح')
+                        : _qty > 0
+                            ? trArgs('أضف للطلب · {0} ج', [_price * _qty])
+                            : tr('أضف للطلب'),
+                    icon: _sellable
+                        ? Icons.add_shopping_cart_outlined
+                        : Icons.block_outlined,
+                    onTap: _sellable ? () => Navigator.of(context).pop(_qty) : null,
                   ),
                 ),
                 const SizedBox(height: 110),
@@ -284,6 +302,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -298,8 +317,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
-          width: 36,
-          height: 36,
+          width: 44,
+          height: 44,
           child: Icon(icon, size: 20, color: AppColors.orange),
         ),
       ),
