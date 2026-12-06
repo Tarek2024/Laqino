@@ -121,5 +121,10 @@ body.panel header.ph .lq-hb{flex:none;gap:4px;margin-inline-start:2px}
 body.panel header.ph .lq-tg{min-width:32px;height:34px;padding:0 6px;font-size:.72rem;border-radius:10px;background:#ffffff26;color:#fff;box-shadow:none}
 body.panel header.ph .lq-tg:active{background:#ffffff45}
 html[data-theme=dark] body.panel header.ph .lq-tg{background:#ffffff2b;color:#fff}
-@media(max-width:380px){body.panel header.ph .lq-tg{min-width:30px;height:32px;padding:0 5px;font-size:.68rem}}
+@media(max-width:430px){body.panel header.ph .lq-tg{min-width:28px;height:30px;padding:0 4px;font-size:.66rem}
+  body.panel header.ph .lq-hb{gap:2px;margin-inline-start:0}
+  body.panel header.ph .in{gap:6px}
+  body.panel header.ph .back{padding:0 10px}
+  body.panel .lq-rowbar{display:flex;justify-content:flex-end;gap:6px;margin:0 0 10px;padding:4px;border-radius:14px;background:#0f2a5c;box-shadow:0 2px 8px #0f2a5c26}
+  body.panel .lq-rowbar .lq-tg{min-width:38px;height:34px;padding:0 8px;font-size:.74rem}}
 
