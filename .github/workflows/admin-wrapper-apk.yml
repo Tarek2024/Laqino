@@ -52,20 +52,35 @@ jobs:
       - name: Configure Firebase for admin push (optional)
         env:
           GOOGLE_SERVICES_JSON_ADMIN: ${{ secrets.GOOGLE_SERVICES_JSON_ADMIN }}
+          GOOGLE_SERVICES_JSON_SHARED: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set -eu
-          if [ -z "$GOOGLE_SERVICES_JSON_ADMIN" ]; then
-            echo "::warning::GOOGLE_SERVICES_JSON_ADMIN is missing - building this APK WITHOUT push notifications."
+          SRC=""
+          if [ -n "$GOOGLE_SERVICES_JSON_ADMIN" ]; then
+            SRC="$GOOGLE_SERVICES_JSON_ADMIN"
+            echo "Firebase config source: GOOGLE_SERVICES_JSON_ADMIN"
+          elif [ -n "$GOOGLE_SERVICES_JSON_SHARED" ]; then
+            SRC="$GOOGLE_SERVICES_JSON_SHARED"
+            echo "Firebase config source: GOOGLE_SERVICES_JSON (نفس ملف المشروع المشترك)"
+          fi
+          if [ -z "$SRC" ]; then
+            echo "::warning::No Firebase config secret found - building this APK WITHOUT push notifications."
             exit 0
           fi
-          printf '%s' "$GOOGLE_SERVICES_JSON_ADMIN" > admin-app/app/google-services.json
+          printf '%s' "$SRC" > "$RUNNER_TEMP/google-services.json"
           python3 - <<'PY'
-          import json
-          d = json.load(open("admin-app/app/google-services.json", encoding="utf-8"))
+          import json, sys
+          src = "%s/google-services.json" % __import__("os").environ["RUNNER_TEMP"]
+          d = json.load(open(src, encoding="utf-8"))
           names = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in d.get("client", [])]
           if "com.tarekmarket.app.admin" not in names:
-              raise SystemExit("google-services.json does not contain package com.tarekmarket.app.admin")
+              print("::warning::The Firebase config has no client for com.tarekmarket.app.admin - building WITHOUT push notifications.")
+              sys.exit(0)
+          with open("admin-app/app/google-services.json", "w", encoding="utf-8") as f:
+              f.write(open(src, encoding="utf-8").read())
           print("Firebase project:", d.get("project_info", {}).get("project_id"))
+          print("Admin app id:", [c["client_info"]["mobilesdk_app_id"] for c in d["client"]
+                                  if c["client_info"].get("android_client_info", {}).get("package_name") == "com.tarekmarket.app.admin"])
           PY
 
       - name: Configure the release keystore
