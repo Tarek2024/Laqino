@@ -44,7 +44,7 @@ try:
     c.execute("INSERT INTO providers(user_id,name_ar,region_id,address,status,created_at) VALUES(?,?,?,'عنوان','approved',?)",(p2,'صيدلية تانية',rid,now))
     rxid=c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,status,kind,created_at) VALUES(?,?,NULL,?,?,?)",(pid,rid,'forwarded','item',now)).lastrowid
     c.execute("INSERT INTO rx_prescription_items(prescription_id,line_no,name,qty,created_at) VALUES(?,?,?,?,?)",(rxid,1,'باراسيتامول',1,now))
-    c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)",(rxid,p2)); c.commit()
+    c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)",(rxid,p2)); c.commit()
 finally:c.close()
 st,r=call('POST','/api/login',{'phone':'01077779999','password':'password1'}); t2=r['token']
 st,r=call('GET','/api/provider/prescriptions/%d/quote'%rxid,token=t2)

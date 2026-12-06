@@ -349,7 +349,7 @@ def forward(c, rx_id, provider_ids):
     n = 0
     for pid in provider_ids:
         if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone(): continue
-        n += c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)", (rx_id, pid)).rowcount
+        n += c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (rx_id, pid)).rowcount
     if provider_ids: c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=? AND status='pending'", (rx_id,))
     return n
 
@@ -493,7 +493,7 @@ def _claim_next(c, rx_id, now=None, requested_items=None):
             active = c.execute("SELECT provider_id FROM rx_claims WHERE prescription_id=? AND status='active'", (rx_id,)).fetchone()
             return active[0] if active else None
         c.execute("INSERT INTO rx_claim_attempts VALUES(?,?,?,'claimed')", (rx_id, pid, now))
-        c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)", (rx_id, pid))
+        c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (rx_id, pid))
         if requested_items is not None: _set_requested_items(c, rx_id, pid, requested_items, now)
         else: c.execute("DELETE FROM rx_claim_items WHERE prescription_id=? AND provider_id=?", (rx_id, pid))
         c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=? AND status='pending'", (rx_id,))
@@ -524,7 +524,7 @@ def _offer_all(c, rx_id, now, requested_items=None):
     for pid in cands:
         cur = c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) VALUES(?,?,?,'open') ON CONFLICT(prescription_id,provider_id) DO UPDATE SET state='open',offered_at=excluded.offered_at WHERE rx_offers.state IN('taken','expired')", (rx_id, pid, now))
         if cur.rowcount: fresh.append(pid)
-        c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)", (rx_id, pid))
+        c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (rx_id, pid))
         if requested_items is not None: _set_requested_items(c, rx_id, pid, requested_items, now)
         else: c.execute("DELETE FROM rx_claim_items WHERE prescription_id=? AND provider_id=?", (rx_id, pid))
     c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=? AND status='pending'", (rx_id,))

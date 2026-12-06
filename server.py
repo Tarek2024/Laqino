@@ -3,7 +3,7 @@ import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
-import notif, account, client_extras, errorlog, staffperms, idempotency, region_scope
+import notif, account, client_extras, errorlog, staffperms, admin_notifications, idempotency, region_scope
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -372,10 +372,23 @@ def init(admin_phone=None, admin_pw=None):
         ,'ALTER TABLE doctors ADD COLUMN address_en TEXT'
         ,'ALTER TABLE labs ADD COLUMN address_en TEXT'
         ,'ALTER TABLE labs ADD COLUMN hours_en TEXT'
+        # وقت إرسال الروشتة لكل صيدلية (إضافة فقط، nullable): كان ناقصًا فتقرير المتابعة كان يستنتج وقت الإرسال من created_at بتاع الروشتة
+        ,'ALTER TABLE prescription_access ADD COLUMN sent_at INTEGER'
     ):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
             if 'duplicate column name' not in str(e).lower(): raise
+    # وقت الإرسال لكل صيدلية: الصفوف القديمة تاخد created_at بتاع الروشتة كقيمة مبدئية (مرة واحدة؛ الشرط بيخلي إعادة التشغيل بلا أثر)،
+    # وأي إرسال جديد بعد كده يتسجّل وقته تلقائيًا من trigger — فمفيش نقطة إدراج محتاجة تتعدّل.
+    c.execute("UPDATE prescription_access SET sent_at=(SELECT p.created_at FROM prescriptions p WHERE p.id=prescription_access.prescription_id) WHERE sent_at IS NULL")
+    c.execute("CREATE TRIGGER IF NOT EXISTS rx_access_sent_at AFTER INSERT ON prescription_access WHEN NEW.sent_at IS NULL "
+              "BEGIN UPDATE prescription_access SET sent_at=CAST(strftime('%s','now') AS INTEGER) "
+              "WHERE prescription_id=NEW.prescription_id AND provider_id=NEW.provider_id; END")
+    # إعادة إرسال لنفس الصيدلية = «آخر إرسال» مش «أول إرسال»: أي تحديث للصف من غير ما يغيّر sent_at بنفسه بيختم الوقت الحالي
+    # (شرط NEW.sent_at IS OLD.sent_at بيمنع أي حلقة، والكتابة الصريحة للوقت مش بتتلمس)
+    c.execute("CREATE TRIGGER IF NOT EXISTS rx_access_sent_at_upd AFTER UPDATE ON prescription_access WHEN NEW.sent_at IS OLD.sent_at "
+              "BEGIN UPDATE prescription_access SET sent_at=CAST(strftime('%s','now') AS INTEGER) "
+              "WHERE prescription_id=NEW.prescription_id AND provider_id=NEW.provider_id; END")
     # Administrative settings are additive and disabled by default; no existing live request is rewritten.
     for key, value in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"),
                        ("rx_direct_provider_id", ""), ("rx_claim_timeout_minutes", "10"),
@@ -2869,6 +2882,45 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "order.dispute_resolved", str(oid), {"outcome": outcome, "reason": why[:500], "reversed": reversed_amt})
                 pid_ = provider_delivery.on_completed(c, oid); c.commit(); provider_delivery.after_completed(pid_, oid)
                 return self.send(200, {"status": "completed", "outcome": outcome, "reversed": reversed_amt})
+            m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/reject", path)  # رفض الروشتة من شاشة المتابعة (تغلقها وتفكك حجوزاتها)
+            if method == "POST" and m:
+                self.need(u, "admin", "staff"); rid = int(m[1]); why = str((self.body() or {}).get("reason", "")).strip()
+                if len(why) < 3: raise E(400, "اذكر سبب الرفض")
+                pr = c.execute("SELECT status FROM prescriptions WHERE id=?", (rid,)).fetchone()
+                if not pr: raise E(404, "غير موجود")
+                if pr["status"] == "closed": raise E(409, "الروشتة مغلقة بالفعل")
+                c.execute("UPDATE prescriptions SET status='closed' WHERE id=?", (rid,))
+                try: c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND status='active'", (int(time.time()), rid))
+                except sqlite3.OperationalError: pass
+                audit(c, u["id"], "prescription.reject", str(rid), {"reason": why[:300]}); c.commit()
+                return self.send(200, {"ok": True, "status": "closed"})
+            m = re.fullmatch(r"/api/admin/files/(\d+)/delete", path)  # حذف إداري لصورة/ملف مخالف (أدمن فقط، مُسجَّل، وحماية 409 للملفات المرتبطة)
+            if method == "POST" and m:
+                self.need(u, "admin"); fid = int(m[1])
+                f = c.execute("SELECT * FROM files WHERE id=?", (fid,)).fetchone()
+                if not f: raise E(404, "غير موجود")
+                linked = (c.execute("SELECT 1 FROM listing_images WHERE file_id=?", (fid,)).fetchone() or c.execute("SELECT 1 FROM product_images WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM shop_item_images WHERE file_id=?", (fid,)).fetchone() or c.execute("SELECT 1 FROM chat_messages WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM home_campaigns WHERE image_file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM shops WHERE logo_file_id=? OR cover_file_id=?", (fid, fid)).fetchone()
+                          or c.execute("SELECT 1 FROM providers WHERE logo_file_id=? OR cover_file_id=?", (fid, fid)).fetchone()
+                          or c.execute("SELECT 1 FROM courier_documents WHERE file_id=?", (fid,)).fetchone()
+                          or c.execute("SELECT 1 FROM doctors WHERE photo_file_id=? UNION SELECT 1 FROM labs WHERE photo_file_id=?", (fid, fid)).fetchone())
+                if linked: raise E(409, "الملف مرتبط بإعلان أو محادثة أو بطاقة؛ افصله أولًا ثم احذفه")
+                why = str((self.body() or {}).get("reason", "")).strip()[:300]
+                c.execute("DELETE FROM rx_images WHERE file_id=?", (fid,))
+                c.execute("UPDATE prescriptions SET file_id=NULL WHERE file_id=?", (fid,))
+                c.execute("DELETE FROM files WHERE id=?", (fid,)); c.commit()
+                try: os.remove(os.path.join(UP, f["path"]))
+                except OSError: pass
+                audit(c, u["id"], "file.admin_delete", str(fid), {"owner_id": f["owner_id"], "reason": why}); c.commit()
+                return self.send(200, {"ok": True})
+            if path == "/api/admin/notifications":  # جرس اللوحة: طلبات وروشتات جديدة (قراءة مباشرة، بدون جدول جديد)
+                self.need(u, "admin", "staff")
+                if method == "GET": return self.send(200, admin_notifications.feed(c, u, (q.get("limit", ["30"])[0])))
+                if method == "POST":
+                    admin_notifications.mark_read(c, u["id"]); c.commit(); return self.send(200, {"ok": True, "unread": 0})
+                return False
             if method == "POST" and path == "/api/admin/settings/auto-confirm":
                 self.need(u, "admin")
                 try: h = int(self.body().get("hours"))
@@ -3153,7 +3205,7 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and m:
                 self.need(u, "admin", "staff"); pid_ = self.body().get("provider_id"); pid = int(m[1])
                 if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (pid_,)).fetchone() or not c.execute("SELECT 1 FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (pid,)).fetchone(): raise E(400, "صيدلية معتمدة وروشتة متاحة مطلوبتان")
-                c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)", (pid, pid_)); c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=?", (pid,)); audit(c, u["id"], "prescription.forward", str(pid), {"provider": pid_}); c.commit(); return self.send(200, {"ok": True})
+                c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (pid, pid_)); c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=?", (pid,)); audit(c, u["id"], "prescription.forward", str(pid), {"provider": pid_}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/provider/prescriptions":
                 prov(); out=[]
                 try: rx.refresh_claims(c); c.commit()
