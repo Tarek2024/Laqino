@@ -13,10 +13,10 @@ class FakePrefsApi extends api.LaqinoApi {
   final saves = <Map<String, String>>[];
 
   @override
-  Future<Map> prefs() async => remote;
+  Future<Map> accountPrefs() async => remote;
 
   @override
-  Future<Map> savePrefs({String? lang, String? theme}) async {
+  Future<Map> saveAccountPrefs({String? lang, String? theme}) async {
     saves.add(<String, String>{
       if (lang != null) 'lang': lang,
       if (theme != null) 'theme': theme,

@@ -521,7 +521,7 @@ class Live extends ChangeNotifier {
     if (!active) return;
     _wirePrefsSync();
     try {
-      final p = await client.prefs();
+      final p = await client.accountPrefs();
       await AppSettings.instance
           .applyRemote(lang: p['lang'] as String?, theme: p['theme'] as String?);
     } catch (_) {}
@@ -531,7 +531,7 @@ class Live extends ChangeNotifier {
     // الإسناد idempotent: بيمسك العميل الحالي، فالخروج بيلغيه والدخول بيرجّعه.
     AppSettings.instance.onSync = (lang, theme) async {
       if (!active) return;
-      await client.savePrefs(lang: lang, theme: theme);
+      await client.saveAccountPrefs(lang: lang, theme: theme);
     };
   }
 
