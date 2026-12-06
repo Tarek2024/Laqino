@@ -326,8 +326,18 @@ def handle(h, c, u, method, path, q):
         if not u: return err(401, "سجّل الدخول أولًا")
         if u["role"] not in ("admin", "staff"): return err(403, "ليس لديك صلاحية")
         t = "%" + (q.get("q", [""])[0] or "").strip() + "%"
+        oid = _int(q.get("order_id", [""])[0]); oreg = None
+        if oid:
+            ro = c.execute("SELECT region_id FROM cart_orders WHERE id=?", (oid,)).fetchone(); oreg = ro["region_id"] if ro else None
         rows = c.execute("SELECT cr.user_id id,u.name,u.phone,cr.region_id,r.name_ar region_name,cr.is_available FROM couriers cr JOIN users u ON u.id=cr.user_id LEFT JOIN regions r ON r.id=cr.region_id WHERE cr.status='approved' AND (u.name LIKE ? OR u.phone LIKE ?) ORDER BY cr.is_available DESC,u.name LIMIT 200", (t, t)).fetchall()
-        return ok([dict(r) for r in rows])
+        wf = _H.get("wallet_free"); out = []
+        for r in rows:  # مراجعة 7 ديسمبر: الإدارة تشوف منطقة المندوب ورصيده المتاح وهل بيغطي منطقة الطلب
+            d = dict(r)
+            try: d["available"] = round(float(wf(c, r["id"])[1]), 2) if wf else None
+            except Exception: d["available"] = None
+            d["covers_order"] = (bool(c.execute("SELECT 1 FROM regions rr WHERE rr.id=? AND (rr.id IN " + _H["cover"] + " OR rr.id IN " + _H["cover_rev"] + ")", (r["region_id"], oreg, oreg)).fetchone()) if (oreg and r["region_id"]) else None)
+            out.append(d)
+        return ok(out)
     m = re.fullmatch(r"/api/admin/cart/orders/(\d+)/(cancel|assign|complete|shop-delivery)", path)
     if m:
         if method != "POST": return False
@@ -363,6 +373,16 @@ def handle(h, c, u, method, path, q):
                 ref = _H["region_fee"](c, o["region_id"]); base_fee, fs, comm = (ref["fee"] if ref else o["fee"]), "draft", o["commission"]
             else:  # بأجرة من الإدارة: تروح للعميل كأجرة مقترحة (يوافق أو يقاوم أو يرفض) — نفس قاعدة العمولة المستخدمة في مسار المندوب
                 base_fee, fs, comm = fare, "proposed", _H["commission_for"](c, fare, o["comm_type"], o["comm_value"])
+            # حاجز المنطقة وحاجز الرصيد (مراجعة 7 ديسمبر): الأدمن له حق التدخل، لكن مش فوق قواعد التشغيل — مندوب من برّه المنطقة أو رصيده ما يغطيش عمولة الطلب = 409 برسالة واضحة + تسجيل المحاولة
+            if not c.execute("SELECT 1 FROM regions rr WHERE rr.id=? AND (rr.id IN " + _H["cover"] + " OR rr.id IN " + _H["cover_rev"] + ")", (cr["region_id"], o["region_id"], o["region_id"])).fetchone():
+                audit("cart.admin_assign_denied", str(oid), {"courier_id": cr["user_id"], "why": "out_of_region", "courier_region": cr["region_id"], "order_region": o["region_id"]}); c.commit()
+                return err(409, "المندوب «%s» مش بيغطي منطقة الطلب — اختار مندوب من نفس المنطقة أو منطقة مجاورة" % (cr["name"] or ""))
+            wf = _H.get("wallet_free")
+            if wf:
+                bal, free = wf(c, cr["user_id"])
+                if free < comm:
+                    audit("cart.admin_assign_denied", str(oid), {"courier_id": cr["user_id"], "why": "insufficient_balance", "available": free, "commission": comm}); c.commit()
+                    return err(409, "رصيد المندوب المتاح %s ج ما يغطيش عمولة الطلب %s ج — اشحن محفظته الأول أو اختار مندوب تاني" % (("%.2f" % float(free)).rstrip("0").rstrip("."), ("%.2f" % float(comm)).rstrip("0").rstrip(".")))
             if not c.execute("UPDATE cart_orders SET status='assigned',courier_id=?,fare_status=?,fee=?,commission=?,updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL", (cr["user_id"], fs, base_fee, comm, now, oid)).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
             c.execute("INSERT INTO cart_offers(cart_order_id,courier_id,status,at) VALUES(?,?,'accepted',?) ON CONFLICT(cart_order_id,courier_id) DO UPDATE SET status='accepted',at=excluded.at", (oid, cr["user_id"], now))
             _ev(c, oid, u["id"], "admin_assigned", {"courier_id": cr["user_id"], "fee": base_fee, "fare_status": fs})
@@ -395,6 +415,7 @@ def handle(h, c, u, method, path, q):
             c.commit(); _push([o["customer_id"], o["courier_id"]], "cart_update", "/", oid=oid)
             return ok({"status": "completed", "debt": debt})
         # توصيل من المحل: المحل سلّم الطلب بنفسه (بدون مندوب) — إغلاق إداري بدون عمولة لأن مفيش مندوب
+        if len(why) < 3: return err(400, "اكتب سبب/ملاحظة التسليم من المحل")
         if o["status"] != "searching" or o["courier_id"]: return err(409, "«توصيل من المحل» متاح للطلب اللي لسه بيتحث عن مندوب فقط")
         if not c.execute("UPDATE cart_orders SET status='completed',updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL", (now, oid)).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
         _ev(c, oid, u["id"], "shop_delivery", {"by": "admin", "reason": why[:200]})

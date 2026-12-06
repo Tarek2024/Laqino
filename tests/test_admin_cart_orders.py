@@ -102,7 +102,7 @@ O2 = new_order("adm-2")
 s, r = call("POST", f"/admin/cart/orders/{O2}/shop-delivery", {"reason": "المحل وصّل بنفسه"}, at)
 ok("admin closes a courier-less order as «delivered by the shop»", s == 200 and r["status"] == "completed" and r["shop_delivery"] is True)
 ok("no commission is charged when the shop delivers (no courier)", sql("SELECT COUNT(*) FROM wallet_entries WHERE kind='commission' AND ref_type='cart_order' AND ref_id=?", O2)[0][0] == 0)
-ok("shop-delivery is refused once a courier is assigned", call("POST", f"/admin/cart/orders/{O2}/shop-delivery", {}, at)[0] == 409)
+ok("shop-delivery is refused on an order that is no longer searching", call("POST", f"/admin/cart/orders/{O2}/shop-delivery", {"reason": "محاولة تانية"}, at)[0] == 409)
 
 # ---- 6) إلغاء إداري بسبب: يلغي، ينبّه العميل والمندوب، ويتسجل
 O3 = new_order("adm-3")
@@ -114,4 +114,37 @@ ok("customer and courier both got a cancel push", any(cid in h[0] for h in HITS)
 ok("audit log records the cancellation reason", sql("SELECT COUNT(*) FROM audit_log WHERE action='cart.admin_cancel' AND target=? AND detail LIKE '%طلب مكرر%'", str(O3))[0][0] == 1)
 ok("cancelling twice is refused", call("POST", f"/admin/cart/orders/{O3}/cancel", {"reason": "تاني"}, at)[0] == 409)
 ok("no commission entries were created by cancellation", sql("SELECT COUNT(*) FROM wallet_entries WHERE ref_type='cart_order' AND ref_id=?", O3)[0][0] == 0)
+
+# ---- 7) مراجعة 7 ديسمبر: صلاحيات الموظف، حواجز التعيين، وسبب «توصيل من المحل» إجباري
+call("POST", "/admin/staff-perms/%d" % staff, {"key": "orders", "mode": "read", "allowed": False}, at)  # موظف بمنح تبويب «الطلبات» مقفول
+ok("staff denied by the orders tab grant cannot read cart orders", call("GET", "/admin/cart-orders", None, staff_t)[0] == 403)
+ok("...nor the courier picker", call("GET", "/admin/cart-couriers", None, staff_t)[0] == 403)
+ok("...and the same grant closes delivery orders too (consistency)", call("GET", "/admin/orders", None, staff_t)[0] == 403)
+call("POST", "/admin/staff-perms/%d" % staff, {"key": "orders", "mode": "read", "allowed": True}, at)
+ok("staff with the orders tab grant reads both again", call("GET", "/admin/cart-orders", None, staff_t)[0] == 200 and call("GET", "/admin/cart-couriers", None, staff_t)[0] == 200)
+call("POST", "/admin/staff-perms/%d" % staff, {"key": "cart", "mode": "write", "allowed": True}, at)
+O4 = new_order("adm-4")
+ok("a cart-write grant never opens «تم التسليم يدوي» (money)", call("POST", f"/admin/cart/orders/{O4}/complete", {"reason": "محاولة موظف"}, staff_t)[0] == 403)
+ok("a cart-write grant never opens manual courier assignment", call("POST", f"/admin/cart/orders/{O4}/assign", {"courier_id": ctid}, staff_t)[0] == 403)
+
+Z3 = Z["أبو مصطفى"]
+far, farid = user("01090000035", "مندوب بعيد")
+apply_docs(call, far); call("POST", f"/admin/couriers/{farid}/review", {"status": "approved"}, at)
+sql("UPDATE couriers SET region_id=? WHERE user_id=?", Z3, farid)
+poor, poorid = user("01090000036", "مندوب رصيده صفر")
+apply_docs(call, poor); call("POST", f"/admin/couriers/{poorid}/review", {"status": "approved"}, at)
+lst = call("GET", f"/admin/cart-couriers?order_id={O4}", None, at)[1]
+row = [x for x in lst if x["id"] == farid]
+ok("courier picker shows region, available balance and coverage of the order", len(row) == 1 and row[0]["region_name"] == "أبو مصطفى" and isinstance(row[0]["available"], (int, float)) and row[0]["covers_order"] is False)
+s, r = call("POST", f"/admin/cart/orders/{O4}/assign", {"courier_id": farid}, at)
+ok("assigning a courier from outside the order region is refused with a clear reason", s == 409 and "مش بيغطي منطقة الطلب" in r["error"])
+ok("the refused attempt is audited", sql("SELECT COUNT(*) FROM audit_log WHERE action='cart.admin_assign_denied' AND target=? AND detail LIKE '%out_of_region%'", str(O4))[0][0] == 1)
+s, r = call("POST", f"/admin/cart/orders/{O4}/assign", {"courier_id": poorid}, at)
+ok("assigning a courier whose balance cannot cover the commission is refused", s == 409 and "ما يغطيش عمولة" in r["error"])
+ok("that refusal is audited too", sql("SELECT COUNT(*) FROM audit_log WHERE action='cart.admin_assign_denied' AND target=? AND detail LIKE '%insufficient_balance%'", str(O4))[0][0] == 1)
+ok("the good courier is still assignable", call("POST", f"/admin/cart/orders/{O4}/assign", {"courier_id": ctid}, at)[0] == 200)
+O5 = new_order("adm-5")
+ok("«توصيل من المحل» now requires a reason", call("POST", f"/admin/cart/orders/{O5}/shop-delivery", {}, at)[0] == 400)
+ok("...and works with one", call("POST", f"/admin/cart/orders/{O5}/shop-delivery", {"reason": "المحل وصّل بنفسه"}, at)[0] == 200)
+
 print("DONE admin cart orders")
