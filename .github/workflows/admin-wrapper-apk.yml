@@ -1,0 +1,147 @@
+name: Build Laqino Admin APK
+
+# بيبني أبلكيشن الإدارة (غلاف WebView للوحة) على فرع feat/admin-wrapper-apk بس.
+# مفيش أي علاقة ليه بـmain ولا بالنشر على Play، ومش بيلمس أي workflow تاني.
+
+on:
+  push:
+    branches:
+      - feat/admin-wrapper-apk
+    paths:
+      - 'admin-app/**'
+      - '.github/workflows/admin-wrapper-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-wrapper-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-admin-apk:
+    name: Build signed Laqino Admin APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK 36
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Configure Firebase for admin push (optional)
+        env:
+          GOOGLE_SERVICES_JSON_ADMIN: ${{ secrets.GOOGLE_SERVICES_JSON_ADMIN }}
+          GOOGLE_SERVICES_JSON_SHARED: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -eu
+          SRC=""
+          if [ -n "$GOOGLE_SERVICES_JSON_ADMIN" ]; then
+            SRC="$GOOGLE_SERVICES_JSON_ADMIN"
+            echo "Firebase config source: GOOGLE_SERVICES_JSON_ADMIN"
+          elif [ -n "$GOOGLE_SERVICES_JSON_SHARED" ]; then
+            SRC="$GOOGLE_SERVICES_JSON_SHARED"
+            echo "Firebase config source: GOOGLE_SERVICES_JSON (نفس ملف المشروع المشترك)"
+          fi
+          if [ -z "$SRC" ]; then
+            echo "::warning::No Firebase config secret found - building this APK WITHOUT push notifications."
+            exit 0
+          fi
+          printf '%s' "$SRC" > "$RUNNER_TEMP/google-services.json"
+          python3 - <<'PY'
+          import json, sys
+          src = "%s/google-services.json" % __import__("os").environ["RUNNER_TEMP"]
+          d = json.load(open(src, encoding="utf-8"))
+          names = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in d.get("client", [])]
+          if "com.tarekmarket.app.admin" not in names:
+              print("::warning::The Firebase config has no client for com.tarekmarket.app.admin - building WITHOUT push notifications.")
+              sys.exit(0)
+          with open("admin-app/app/google-services.json", "w", encoding="utf-8") as f:
+              f.write(open(src, encoding="utf-8").read())
+          print("Firebase project:", d.get("project_info", {}).get("project_id"))
+          print("Admin app id:", [c["client_info"]["mobilesdk_app_id"] for c in d["client"]
+                                  if c["client_info"].get("android_client_info", {}).get("package_name") == "com.tarekmarket.app.admin"])
+          PY
+
+      - name: Configure the release keystore
+        working-directory: admin-app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -eu
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::Missing ANDROID_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Missing ANDROID_KEY_ALIAS"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Missing ANDROID_KEY_PASSWORD"; exit 1; }
+          KEYSTORE_PATH="$RUNNER_TEMP/laqino-admin-upload.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          export KEYSTORE_PATH
+          python3 - <<'PY'
+          import os
+          def prop(value):
+              return value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace(":", "\\:").replace("=", "\\=")
+          values = {
+              "storeFile": os.environ["KEYSTORE_PATH"],
+              "storePassword": os.environ["ANDROID_KEYSTORE_PASSWORD"],
+              "keyAlias": os.environ["ANDROID_KEY_ALIAS"],
+              "keyPassword": os.environ["ANDROID_KEY_PASSWORD"],
+          }
+          with open("keystore.properties", "w", encoding="utf-8") as f:
+              for key, value in values.items():
+                  f.write(key + "=" + prop(value) + "\n")
+          PY
+
+      - name: Build signed release APK
+        working-directory: admin-app
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Verify package, SDK levels and signature
+        run: |
+          set -eu
+          APK="admin-app/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee /tmp/apksigner.txt
+          EXPECTED_CERT_SHA256="a0a3485dc2c52990d0bf5539142c4dc5ea95210ac6274866b42821d4f6f7b40a"
+          grep -F "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" /tmp/apksigner.txt
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | head -5
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.tarekmarket.app.admin'"
+          printf '%s\n' "$BADGING" | grep -F "sdkVersion:'24'"
+          printf '%s\n' "$BADGING" | grep -F "targetSdkVersion:'36'"
+          ls -lh "$APK"
+          sha256sum "$APK"
+          if [ -f admin-app/app/google-services.json ]; then echo "PUSH: Firebase configured in this build"; else echo "PUSH: not configured in this build"; fi
+          echo "PASS: admin APK is signed with the Laqino release key and carries package com.tarekmarket.app.admin"
+
+      - name: Upload admin APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: laqino-admin-apk
+          path: admin-app/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -508,6 +508,7 @@ def init(admin_phone=None, admin_pw=None):
     ensure_fts(c)  # المرحلة 30: فهرس بحث trigram للإعلانات (اختياري)
     chat.install(c)  # Phase 4: chat_* tables + listings.contact_mode (idempotent; after market.migrate)
     fcm.install(c)  # Phase 8: fcm_tokens (Android push; idempotent, inert until LAQINO_FCM_SERVICE_ACCOUNT is set)
+    fcm.db_factory = db  # إشعارات الإدارة بتتبعت في ثريد مستقل، فبيفتح اتصال خاص بيه
     c.commit(); c.close()
 def listing_clean_fields(c, cat_id, vals):
     """يتحقق من حقول التصنيف ويعيد (البيانات النظيفة، السعر). نفس قواعد النشر القديمة حرفيًا."""
@@ -959,7 +960,9 @@ def push_new_order(oid):
     def run():
         st = gen = None
         try:
-            c = db(); targets = push_targets(c, oid)
+            c = db()
+            fcm.notify_admins(c, "admin_delivery", oid=oid, oid_kind="delivery")  # إشعار لوحة الإدارة: طلب دليفري جديد (قبل فحص المناديب، فالإدارة تعرف حتى لو مفيش مندوب متاح)
+            targets = push_targets(c, oid)
             if not targets: c.close(); return  # nothing to send: avoid any DB write that could contend with request handlers
             ttl = int(cfg(c, "search_timeout", 300)); gap = float(cfg(c, "push_repeat_secs", 25)); n = _push_to_users(c, targets, ttl)
             audit(c, None, "push.order", str(oid), {"sent": n}); c.commit(); c.close()
@@ -3166,7 +3169,7 @@ class H(BaseHTTPRequestHandler):
                     check_limit(c, "prescriptions", u["id"], "لديك روشتات مفتوحة كثيرة، احذف صورة روشتة منتهية أولًا")
                     kind = str(d.get("kind", "rx"));
                     if kind not in ("rx", "item"): raise E(400, "نوع الطلب غير صالح")
-                    cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,created_at,kind) VALUES(?,?,?,?,?,?)", (u["id"], _rid, fids[0], str(d.get("note", ""))[:300], int(time.time()), kind)); rx.set_images(c, cur.lastrowid, fids); c.commit(); rx.auto_forward(c, cur.lastrowid); notif.prescription_pending(c, cur.lastrowid)
+                    cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,created_at,kind) VALUES(?,?,?,?,?,?)", (u["id"], _rid, fids[0], str(d.get("note", ""))[:300], int(time.time()), kind)); rx.set_images(c, cur.lastrowid, fids); c.commit(); rx.auto_forward(c, cur.lastrowid); notif.prescription_pending(c, cur.lastrowid); fcm.notify_admins(c, "admin_rx", oid=cur.lastrowid, oid_kind="prescription")
                     _body = {"id": cur.lastrowid, "status": "pending"}
                     idempotency.finish(c, u, "/api/medical/prescriptions", _ik, 201, _body)
                     return self.send(201, _body)

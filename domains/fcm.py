@@ -14,7 +14,9 @@ TOKEN_RE = re.compile(r"^[A-Za-z0-9_:\-\.]{20,4096}$")
 # نصوص الإشعارات لكل نوع. «order» نصّ المندوب فقط — أي نوع تاني لازم يكون له نصّه الخاص،
 # وممنوع أي نوع غير معروف يقع على نص المندوب (كان بيخلي العميل/المحل/الصيدلية يستلموا «طلب توصيل جديد في منطقتك»).
 TEXTS = {"order": "طلب توصيل جديد في منطقتك", "chat": "عندك رسالة جديدة", "medical": "عندك تحديث بخصوص طلبك الطبي", "product": "عندك طلب منتجات جديد من عميل", "shop": "عندك طلب جديد من عميل", "inquiry": "استفسار دواء جديد في منطقتك", "product_update": "عندك تحديث بخصوص طلب منتجاتك", "shop_update": "عندك تحديث بخصوص طلبك من المحل", "order_update": "عندك تحديث بخصوص طلب التوصيل", "courier_order": "عندك تحديث في طلب توصيل", "market": "عندك تحديث بخصوص إعلانك في سوق لاقينو",
-         "cart_update": "عندك تحديث جديد في طلبك", "delivery": "عندك طلب توصيل جديد من عميل", "community": "عندك تحديث في الدايرة", "generic": "عندك تحديث جديد في لاقينو"}
+         "cart_update": "عندك تحديث جديد في طلبك", "delivery": "عندك طلب توصيل جديد من عميل", "community": "عندك تحديث في الدايرة", "generic": "عندك تحديث جديد في لاقينو",
+         # إشعارات لوحة الإدارة (أبلكيشن الإدارة المستقل) — نصوص عامة بلا أسماء أو أرقام، زي باقي الأنواع
+         "admin_delivery": "طلب دليفري جديد", "admin_rx": "روشتة جديدة"}
 COURIER_ONLY = {"order"}  # النصوص دي للمناديب بس
 TITLE = "لاقينو"
 CHANNEL = "laqino_alerts"   # يجب أن تنشئه نسخة الأندرويد (native.js يفعل ذلك)
@@ -157,14 +159,14 @@ def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
                                     "notification": {"tag": _tag, "channel_id": CHANNEL}}}}
 
 
-def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
+def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None, timeout=10):
     """يرجع (status, dead): dead=True إن كان التوكن لم يعد صالحًا (يُحذف). لا يرمي."""
     try:
         at = access_token(sa)
         rq = urllib.request.Request("%s/v1/projects/%s/messages:send" % (_base(), urllib.parse.quote(sa["project_id"], safe="")),
                                     json.dumps(build_message(token, kind, ttl, target, oid, oid_kind)).encode(),
                                     {"Authorization": "Bearer " + at, "Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(rq, timeout=10) as r:
+        with urllib.request.urlopen(rq, timeout=timeout) as r:
             return r.status, False
     except urllib.error.HTTPError as e:
         dead = e.code == 404
@@ -188,7 +190,51 @@ def has_tokens(c, uid):
     return bool(tokens_of(c, uid))
 
 
-def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
+db_factory = None   # يضبطه server.py بـdb: الإرسال الإداري غير المتزامن بيفتح اتصاله الخاص
+ADMIN_TIMEOUT = 5   # مهلة قصيرة لإرسال إشعارات الإدارة (ثريد مستقل، مش مسار المستخدم)
+
+
+def admin_uids(c):
+    """أرقام حسابات الإدارة (role='admin') — وجهة الإشعارات الإدارية فقط. لا يرمي."""
+    try:
+        return [r[0] for r in c.execute("SELECT id FROM users WHERE role='admin'").fetchall()]
+    except Exception:
+        return []
+
+
+def _send_admin_pushes(uids, kind, ttl, oid, oid_kind):
+    """الإرسال الفعلي في ثريد مستقل: بيفتح اتصال قاعدة بيانات خاص بيه (مش اتصال الطلب الأصلي)."""
+    try:
+        if db_factory is None:
+            return
+        c = db_factory()
+        try:
+            send(c, uids, ttl, kind=kind, oid=oid, oid_kind=oid_kind, timeout=ADMIN_TIMEOUT)
+        finally:
+            c.close()
+    except Exception as e:
+        sys.stderr.write("fcm admin send failed: %r\n" % (e,))
+
+
+def notify_admins(c, kind, oid=None, oid_kind=None, ttl=900):
+    """إشعار أجهزة الإدارة عند حدث جديد (طلب دليفري/روشتة).
+    fire-and-forget: بيقرأ أرقام الإدارة من الاتصال الحالي بسرعة، والإرسال الشبكي في ثريد مستقل —
+    فمسار إنشاء الطلب/الروشتة ما يستناش FCM أبدًا. لا يرمي، ولا يعمل إن كان FCM مطفّي."""
+    try:
+        if not enabled():
+            return 0
+        uids = admin_uids(c)
+        if not uids:
+            return 0
+        threading.Thread(target=_send_admin_pushes, args=(uids, kind, ttl, oid, oid_kind),
+                         name="fcm-admin-push", daemon=True).start()
+        return len(uids)
+    except Exception as e:
+        sys.stderr.write("fcm admin notify failed: %r\n" % (e,))
+        return 0
+
+
+def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None, timeout=10):
     """يوقظ أجهزة أندرويد المستخدمين. يرجع عدد الرسائل المقبولة. لا يرمي أبدًا، ولا يفعل شيئًا إن كان FCM غير مفعّل."""
     try:
         sa = service_account()
@@ -200,9 +246,9 @@ def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
                 r = {"token": _tok}
                 # الاستدعاء القديم يفضل بنفس الشكل بالظبط لما مفيش رقم طلب (توافق خلفي).
                 if oid is not None:
-                    st, dead = send_one(sa, r["token"], kind, ttl, target, oid, oid_kind) if target else send_one(sa, r["token"], kind, ttl, oid=oid, oid_kind=oid_kind)
+                    st, dead = send_one(sa, r["token"], kind, ttl, target, oid, oid_kind, timeout=timeout) if target else send_one(sa, r["token"], kind, ttl, oid=oid, oid_kind=oid_kind, timeout=timeout)
                 else:
-                    st, dead = send_one(sa, r["token"], kind, ttl, target) if target else send_one(sa, r["token"], kind, ttl)
+                    st, dead = send_one(sa, r["token"], kind, ttl, target, timeout=timeout) if target else send_one(sa, r["token"], kind, ttl, timeout=timeout)
                 if dead:  # توكن ميت: يتحذف للحساب ده في الجدولين — من غير ما يمسح حساب تاني على نفس الجهاز
                     c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id=?", (r["token"], uid))
                     c.execute("DELETE FROM fcm_tokens WHERE token=? AND user_id=?", (r["token"], uid)); c.commit()
