@@ -282,7 +282,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     } on api.ApiError catch (e) {
       // 409 = العملية دي بتتنفذ على السيرفر بالفعل: استنى، ومفتاح جديد ممنوع.
       if (mounted) {
-        showAppSnack(context, e.status == 409 ? idempotencyBusyMessage() : e.message);
+        // 409 فيه نوعين: «بيتنفذ على السيرفر» (استنى ومتعيدش)، أو الطلب خلاص مش متاح
+        // (مندوب تاني سبقك): الرسالة الحقيقية + تحديث القوايم فورًا.
+        final busy = e.status == 409 && e.serverMessage.contains('بيتنفذ');
+        showAppSnack(context, busy ? idempotencyBusyMessage() : e.message);
+        if (!busy && e.status == 409) _refreshLive();
       }
     } catch (_) {
       if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر');
