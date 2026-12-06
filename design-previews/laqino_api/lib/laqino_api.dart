@@ -764,6 +764,27 @@ class LaqinoApi {
   /// بيتبعت بس — والقيمة null بتمسح (نفس نمط هوية المحل في shops.py).
   Future<Map> providerIdentityInfo() async =>
       (await _call('GET', '/provider/identity')) as Map;
+
+  /// فتح/قفل الصيدلية من لوحتها (main: POST /api/provider/open — نفس نمط
+  /// صاحب المحل في shops.py). بيرجّع الحالة بعد الحفظ.
+  Future<bool> providerSetOpen(bool open) async {
+    final r = await _call('POST', '/provider/open', {'is_open': open}) as Map;
+    return r['is_open'] == true;
+  }
+
+  /// حالة فتح/قفل الصيدلية. مفيش مسار في السيرفر بيرجّعها للصيدلية نفسها،
+  /// فبنقراها من قايمة الصيدليات العامة (/medical/pharmacies بترجّع is_open)
+  /// وبنطابق صيدليتنا بالـid. null = مش ظاهرة في القايمة (منطقة تانية مثلًا).
+  Future<bool?> providerOpenState({required int providerId, int? regionId}) async {
+    try {
+      final rows = await nearbyPharmacies(regionId: regionId);
+      for (final r in rows) {
+        if (r is! Map) continue;
+        if ((r['id'] as num?)?.toInt() == providerId) return r['is_open'] == true;
+      }
+    } catch (_) {}
+    return null;
+  }
   Future<Map> providerIdentity(
       {int? logoFileId, int? coverFileId, bool clearLogo = false, bool clearCover = false}) async {
     final body = <String, dynamic>{

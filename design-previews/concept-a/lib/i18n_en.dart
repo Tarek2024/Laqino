@@ -2229,4 +2229,15 @@ const Map<String, String> enStrings = {
   'ابقَ على {0}': 'Stay on {0}',
   'شغالين على {0}': 'Set to {0}',
   'رجّعني لـ{0}': 'Take me back to {0}',
+  'حالة الصيدلية': 'Pharmacy status',
+  'اختار حالتك: الصيدلية بتستقبل طلبات السلة وهي مفتوحة.':
+      'Set your status: an open pharmacy receives cart orders.',
+  'الصيدلية مفتوحة — بتستقبل طلبات السلة.':
+      'Pharmacy is open — receiving cart orders.',
+  'الصيدلية مقفولة — مش بتستقبل طلبات سلة.':
+      'Pharmacy is closed — not receiving cart orders.',
+  'الصيدلية اتفتحت': 'Pharmacy opened',
+  'الصيدلية اتقفلت': 'Pharmacy closed',
+  'تعذّر تحديث حالة الصيدلية، حاول تاني':
+      "Couldn't update the pharmacy status, try again",
 };
