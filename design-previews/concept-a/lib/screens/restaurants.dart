@@ -512,7 +512,10 @@ class _StickyChipsDelegate extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  bool shouldRebuild(covariant _StickyChipsDelegate oldDelegate) => false;
+  // الشرايط بتتبني من حالة الصفحة (_cat)، فلازم الهيدر يتحدّث لما الاختيار
+  // يتغيّر — كان false فالشرايط بتفضل على اختيارها القديم للأبد.
+  bool shouldRebuild(covariant _StickyChipsDelegate oldDelegate) =>
+      oldDelegate.child != child;
 }
 
 /// Screen 3b — Restaurant menu page, rebuilt to the owner's reference:
@@ -1052,6 +1055,19 @@ class _RestaurantPageState extends State<RestaurantPage> {
               ),
             ),
           ),
+          // عدد النتايج بعد الفلترة: بيبان بس لما يكون فيه قسم أو بحث شغال،
+          // عشان الفرق يبقى واضح على الشاشة.
+          if (live.active && (_cat != 0 || _q.isNotEmpty) && !_menuLoading)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Text(
+                  trArgs('{0} صنف', [_menu.length]),
+                  key: const Key('menu_count'),
+                  style: t(12, color: AppColors.muted),
+                ),
+              ),
+            ),
           // شرايط الأقسام: أقسام المنيو الحقيقية من السيرفر في وضع السيرفر،
           // والشرايط التجريبية في البريفيو بس.
           if (!live.active || _cats.isNotEmpty)

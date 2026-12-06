@@ -14,6 +14,7 @@ import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/restaurants.dart';
 import 'package:concept_a/i18n.dart';
+import 'package:concept_a/theme.dart';
 
 http.Response _j(String b) => http.Response.bytes(utf8.encode(b), 200,
     headers: {'content-type': 'application/json; charset=utf-8'});
@@ -118,10 +119,33 @@ void main() {
         reason: 'الإنجليزي مابيتبعتش للسيرفر كـq (بيرجّع صفر)');
 
     // ٣) الاتنين مع بعض: قسم + بحث
+    Color chipColor(Key k) => (t
+            .widget<Container>(
+                find.descendant(of: find.byKey(k), matching: find.byType(Container)).first)
+            .decoration as BoxDecoration)
+        .color!;
+    final beforeCat = chipColor(const Key('menu_cat_13'));
+    expect(beforeCat, isNot(AppColors.orange), reason: 'القسم مش مختار قبل الضغط');
     await t.tap(find.byKey(const Key('menu_cat_13')));
     await _settle(t);
     expect(urls.any((u) => u.contains('category_id=13')), isTrue,
         reason: 'اختيار القسم بيتبعت للسيرفر');
     expect(find.text('كولا'), findsNothing, reason: 'المشروبات مش في القسم');
+    // الشرايط بتعكس الاختيار (كان الهيدر pinned بـshouldRebuild=false فبيفضل قديم)
+    expect(chipColor(const Key('menu_cat_13')), AppColors.orange,
+        reason: 'الشريط المختار بيبان مختار بعد الضغط');
+    expect(chipColor(const Key('menu_cat_0')), isNot(AppColors.orange),
+        reason: '«الكل» بيطلع من الاختيار');
+
+    // عدد النتايج بيبان وبيقل مع الفلترة
+    expect(find.byKey(const Key('menu_count')), findsOneWidget,
+        reason: 'عداد النتايج بيبان لما فيه فلتر');
+    expect(find.text('1 صنف'), findsOneWidget,
+        reason: 'قسم البيتزا + بحث zinger = صنف واحد');
+    await t.enterText(field, '');
+    await t.pump(const Duration(milliseconds: 400));
+    await _settle(t);
+    expect(find.text('2 صنف'), findsOneWidget,
+        reason: 'قسم البيتزا لوحده = صنفين');
   });
 }
