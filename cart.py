@@ -439,20 +439,21 @@ def handle(h, c, u, method, path, q):
                 if p["provider_id"] == u["id"]: c.rollback(); return err(403, "لا يمكنك الطلب من صيدليتك")
                 if region is not None and p["region_id"] != region: c.rollback(); return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
                 region = p["region_id"]
-            f = _H["region_fee"](c, region)
-            if not f:  # فرّق بين الأسباب: مفيش منطقة متحددة، أو منطقة مش مفعّلة، أو منطقة مفعّلة بلا أجرة متعرّفة (إعداد إداري)
+            f = _H["region_fee"](c, region)  # قرار المالك (6 ديسمبر 2026): أجرة المنطقة اختيارية — المندوب يقترح الأجرة والعميل يوافق أو يقاوم أو يرفض
+            if not f:  # بس لسه بنفرّق بين الحالتين اللي بتمنع الطلب فعلًا: مفيش منطقة متحددة، أو منطقة مش مفعّلة
                 c.rollback()
                 if region is None:
                     return (h.send(400, {"code": "REGION_UNRESOLVED", "error": "مش قادرين نحدد منطقة التوصيل لطلبك. اختار المنطقة الأول، أو أضف أصناف من محل أو صيدلية في منطقتك."}), True)[1]
                 ra = c.execute("SELECT is_active FROM regions WHERE id=?", (region,)).fetchone()
                 if not ra or not ra[0]:
                     return (h.send(400, {"code": "REGION_INACTIVE", "error": "منطقة التوصيل دي مش مفعّلة حاليًا — اختار منطقة تانية."}), True)[1]
-                return (h.send(400, {"code": "REGION_FEE_MISSING", "error": "المنطقة مفعّلة، بس مفيش أجرة توصيل متعرّفة لها. دي مشكلة إعداد إداري مش مشكلة في طلبك — كلّم الدعم."}), True)[1]
+                # منطقة مفعّلة بلا صف في region_fees: مش مانع للطلب — الأجرة المرجعية تبقى 0 والمندوب يقترح الأجرة (قرار المالك 6 ديسمبر 2026)
+            fee_ref = f["fee"] if f else 0
             cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}; ct, cv = cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0))
             grand = round(sum(t for _, _, t in stops) + sum(r["total"] for r in rxs) + sum(p["total"] for p in prs), 2); code = "%06d" % secrets.randbelow(10 ** 6)
             try:
                 cur = c.execute("INSERT INTO cart_orders(customer_id,region_id,dropoff_text,dropoff_lat,dropoff_lng,note,items_total,fee,commission,comm_type,comm_value,delivery_code,request_key,search_started_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                                (u["id"], region, dr[:300], dla, dln, note or None, grand, f["fee"], _H["commission_for"](c, f["fee"], ct, cv), ct, cv, code, rk, now, now, now))
+                                (u["id"], region, dr[:300], dla, dln, note or None, grand, fee_ref, _H["commission_for"](c, fee_ref, ct, cv), ct, cv, code, rk, now, now, now))
             except sqlite3.IntegrityError:
                 c.rollback(); dup = c.execute("SELECT id,status,delivery_code FROM cart_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
                 if dup: return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
@@ -475,7 +476,7 @@ def handle(h, c, u, method, path, q):
             if c.in_transaction: c.rollback()
             raise
         _push(owners, "shop", "/shop.html#o"); _push(targets, "order", "/", ttl=300, oid=oid)
-        return ok({"id": oid, "status": "searching", "delivery_code": code, "items_total": grand, "stops": len(stops) + len(rxs) + len(prs), "product_stops": len(prs), "reference_fee": f["fee"]}, 201)
+        return ok({"id": oid, "status": "searching", "delivery_code": code, "items_total": grand, "stops": len(stops) + len(rxs) + len(prs), "product_stops": len(prs), "reference_fee": f["fee"] if f else None}, 201)
 
     # ---- العميل: متابعة/إلغاء/الأجرة
     if path == "/api/cart/orders" and method == "GET":
