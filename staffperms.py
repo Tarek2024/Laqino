@@ -46,7 +46,8 @@ def apply(c, u, method, path, E):
     if mode == "read" and a is None and rows.get("write") == 1: a = 1  # الكتابة تفترض القراءة
     if a is None: return u
     if a == 0: raise E(403, "ليس لديك صلاحية")
-    d = dict(u); d["role"] = "admin"; return d
+    # الفتح = اعتبار الطلب الواحد بدور admin، لكن مع علم admin_via_perm عشان مسارات حساسة (تغيير الأدوار) ترفضه.
+    d = dict(u); d["role"] = "admin"; d["admin_via_perm"] = True; return d
 
 def effective(c, uid):
     g = {}
