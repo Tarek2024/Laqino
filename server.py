@@ -613,14 +613,6 @@ def offline_reason(c, cr):
     """None when the courier is online; otherwise (code, Arabic message) separating the two causes behind is_online() == False."""
     if is_online(c, cr): return None
     return ("receiving_off", OFFLINE_RECEIVING_OFF) if not cr["is_available"] else ("connection_lost", OFFLINE_CONNECTION)
-def couriers_covering(c, rid, vt=None):
-    """عدد المناديب المعتمدين اللي تغطيتهم تشمل منطقة الطلب (نفس COVER/COVER_REV اللي بيستخدمها قبول الطلب).
-    vt=None معناها أي نوع مركبة. تُستخدم لتقول للعميل إن مفيش مندوب في منطقته قبل ما يطلب طلب مش هيتقبل أبدًا."""
-    if not rid: return 0
-    sql = "SELECT COUNT(*) FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND (cr.region_id IN " + COVER + " OR cr.region_id IN " + COVER_REV + ")"
-    args = [rid, rid]
-    if vt: sql += " AND cr.vehicle_type=?"; args.append(vt)
-    return int(c.execute(sql, args).fetchone()[0])
 def default_delivery_region(c):
     """المنطقة الداخلية لطلب التوصيل (المرحلة 28): مركز الرياض إن وُجد وكان مفعّلًا، وإلا أول مركز مفعّل، وإلا None."""
     r = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad' AND is_active=1").fetchone() or c.execute("SELECT id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY id LIMIT 1").fetchone()
@@ -1855,8 +1847,6 @@ class H(BaseHTTPRequestHandler):
                 if not rid: raise E(400, "الدليفري غير متاح حاليًا — الإدارة لم تفعّل أي منطقة بعد")
                 vt = str(d.get("vehicle_type") or "motorcycle").strip()
                 if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
-                if not couriers_covering(c, rid):  # مفيش مندوب معتمد واحد يغطي المنطقة: الطلب هيفضل searching للأبد
-                    raise E(409, "مفيش مندوبين مسجلين في منطقتك لسه، فمش هنقدر نوصّل طلبك دلوقتي. جرّب منطقة تانية أو كلّم الدعم.")
                 pk, dr = str(d.get("pickup_text", "")).strip(), str(d.get("dropoff_text", "")).strip()
                 if len(pk) < 3 or len(dr) < 3: raise E(400, "عنوان الاستلام والتسليم مطلوبان")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
