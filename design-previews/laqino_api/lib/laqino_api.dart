@@ -793,25 +793,47 @@ class LaqinoApi {
   /// GET /shops/<id>/menu: الرد فيه الأقسام والأصناف مع بعض
   /// ({enabled, categories, items, total_items, limit, offset, has_more}).
   /// category_id و q بيتفلتروا على السيرفر زي js/shops.js بالظبط.
+  /// حد الصفحة اللي السيرفر بيقبله: shop_delivery.py `_query_int("limit", 40, 1, 60)`.
+  /// أي limit أكبر من 60 بيرجع 400 "معاملات تحميل المنيو غير صالحة" (المحل كله
+  /// يبقى فاضي)، فبنقصّ عليه وبنكمّل باقي الأصناف بصفحات offset.
+  static const int menuMaxLimit = 60;
+  /// سقف صفحات الحماية: 20 صفحة x 60 = 1200 صنف.
+  static const int menuMaxPages = 20;
+
   Future<MenuPage> menuPage(int shopId,
-      {int? categoryId, String q = '', int limit = 200, int offset = 0}) async {
-    final qs = <String, String>{'limit': '$limit', 'offset': '$offset'};
-    if (categoryId != null && categoryId > 0) qs['category_id'] = '$categoryId';
-    if (q.trim().isNotEmpty) qs['q'] = q.trim();
-    final r = await _call('GET', '/shops/$shopId/menu?${Uri(queryParameters: qs).query}');
-    final m = r as Map;
+      {int? categoryId,
+      String q = '',
+      int limit = menuMaxLimit,
+      int offset = 0,
+      bool allPages = true}) async {
+    final per = limit < 1 ? 1 : (limit > menuMaxLimit ? menuMaxLimit : limit);
+    final items = <MenuItem>[];
+    var categories = const <MenuCategory>[];
+    var total = 0, more = false, off = offset;
+    for (var page = 0; page < menuMaxPages; page++) {
+      final qs = <String, String>{'limit': '$per', 'offset': '$off'};
+      if (categoryId != null && categoryId > 0) qs['category_id'] = '$categoryId';
+      if (q.trim().isNotEmpty) qs['q'] = q.trim();
+      final m = await _call(
+              'GET', '/shops/$shopId/menu?${Uri(queryParameters: qs).query}')
+          as Map;
+      if (page == 0) {
+        categories = [
+          for (final j in ((m['categories'] as List?) ?? const []))
+            MenuCategory.fromJson(j as Map)
+        ];
+      }
+      final batch = [
+        for (final j in ((m['items'] as List?) ?? const [])) MenuItem.fromJson(j)
+      ];
+      items.addAll(batch);
+      total = (m['total_items'] as num?)?.toInt() ?? items.length;
+      more = m['has_more'] == true;
+      if (!allPages || !more || batch.isEmpty) break;
+      off += batch.length;
+    }
     return MenuPage(
-      categories: [
-        for (final j in ((m['categories'] as List?) ?? const []))
-          MenuCategory.fromJson(j as Map)
-      ],
-      items: [
-        for (final j in ((m['items'] as List?) ?? const []))
-          MenuItem.fromJson(j)
-      ],
-      total: (m['total_items'] as num?)?.toInt() ?? 0,
-      hasMore: m['has_more'] == true,
-    );
+        categories: categories, items: items, total: total, hasMore: more);
   }
 
   // ---- market (souq): public, approved listings only
