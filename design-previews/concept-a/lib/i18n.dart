@@ -37,12 +37,17 @@ class AppSettings extends ChangeNotifier {
     _dark = p.getBool(_kDark) ?? false;
   }
 
+  /// كتابة التفضيلات على الحساب (بيتظبط من live بعد الدخول). null = مش مسجل
+  /// أو لسه ما دخلش، فالتغيير بيفضل محلي زي الأول.
+  Future<void> Function(String lang, String theme)? onSync;
+
   Future<void> setLang(AppLang l) async {
     if (_lang == l) return;
     _lang = l;
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setString(_kLang, l == AppLang.en ? 'en' : 'ar');
+    _sync();
   }
 
   Future<void> setDark(bool v) async {
@@ -51,6 +56,41 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setBool(_kDark, v);
+    _sync();
+  }
+
+  /// مزامنة الحساب في الخلفية: فشلها ما يرجّعش التغيير ولا بيوقف الواجهة
+  /// (الحفظ المحلي تم خلاص).
+  void _sync() {
+    final s = onSync;
+    if (s == null) return;
+    Future(() => s(langCode, _dark ? 'dark' : 'light')).catchError((_) {});
+  }
+
+  /// تطبيق تفضيلات الحساب عند الدخول (main: GET /api/me/prefs): بتتكتب محليًا
+  /// وبتتطبق فورًا، وما بترجعش تتبعت للسيرفر تاني. null = الحقل مش محفوظ،
+  /// فالمحلي بيفضل زي ما هو.
+  Future<void> applyRemote({String? lang, String? theme}) async {
+    var changed = false;
+    if (lang == 'en' && _lang != AppLang.en) {
+      _lang = AppLang.en;
+      changed = true;
+    } else if (lang == 'ar' && _lang != AppLang.ar) {
+      _lang = AppLang.ar;
+      changed = true;
+    }
+    if (theme != null) {
+      final d = theme == 'dark';
+      if (d != _dark) {
+        _dark = d;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_kLang, _lang == AppLang.en ? 'en' : 'ar');
+    await p.setBool(_kDark, _dark);
   }
 
   /// للاختبارات: نرجع الحالة الافتراضية من غير لمس التخزين.

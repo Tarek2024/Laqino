@@ -764,6 +764,15 @@ class LaqinoApi {
   /// بيتبعت بس — والقيمة null بتمسح (نفس نمط هوية المحل في shops.py).
   Future<Map> providerIdentityInfo() async =>
       (await _call('GET', '/provider/identity')) as Map;
+
+  /// تفضيلات الحساب (main: GET/POST /api/me/prefs): اللغة والوضع الداكن.
+  /// GET بيرجّع {lang, theme} وأي حقل null = مش محفوظ للحساب ده.
+  Future<Map> accountPrefs() async => (await _call('GET', '/me/prefs')) as Map;
+  Future<Map> saveAccountPrefs({String? lang, String? theme}) async =>
+      (await _call('POST', '/me/prefs', {
+        if (lang != null) 'lang': lang,
+        if (theme != null) 'theme': theme,
+      })) as Map;
   Future<Map> providerIdentity(
       {int? logoFileId, int? coverFileId, bool clearLogo = false, bool clearCover = false}) async {
     final body = <String, dynamic>{
