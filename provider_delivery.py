@@ -36,6 +36,7 @@ def on_completed(c, oid, now=None):
     يرجع رقم مستخدم الصيدلية (أو None) عشان يُدفع لها بعد الـcommit. لا يرفع استثناء أبدًا."""
     try:
         now = now or int(time.time())
+        c.execute("UPDATE product_orders SET completed_at=? WHERE order_id=? AND completed_at IS NULL", (now, oid))  # المهمة 7: عمود مضاف فقط؛ يُختم مرة واحدة عند التسليم
         pid, ref = None, None
         l = c.execute("SELECT source_type,source_id,provider_id FROM medical_delivery_links WHERE order_id=?", (oid,)).fetchone()
         if l:

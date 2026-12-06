@@ -277,7 +277,7 @@ def _set_images(c, item_id, ids, now):
 
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. الأخطاء تُرجَع مباشرة عبر h.send."""
-    if not path.startswith(("/api/shops", "/api/shop-types", "/api/owner/shops", "/api/admin/shops", "/api/admin/shop-types")): return False
+    if not path.startswith(("/api/shops", "/api/shop-types", "/api/owner/shops", "/api/admin/shops", "/api/admin/shop-types", "/api/admin/shop-items")): return False
     if method not in ("GET", "POST"): return False
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
@@ -411,7 +411,7 @@ def handle(h, c, u, method, path, q):
         return ok({"id": s["id"], "is_open": bool(v)})
 
     # ---- الإدارة
-    if path.startswith(("/api/admin/shops", "/api/admin/shop-types")):
+    if path.startswith(("/api/admin/shops", "/api/admin/shop-types", "/api/admin/shop-items")):
         if not u: return err(401, "سجّل الدخول أولًا")
         if u["role"] not in ("admin", "staff"): return err(403, "ليس لديك صلاحية")
         if (method, path) == ("GET", "/api/admin/shops"):
@@ -440,6 +440,18 @@ def handle(h, c, u, method, path, q):
             c.execute("UPDATE shops SET region_id=?,updated_at=? WHERE id=?", (v, int(time.time()), sh["id"]))
             audit("shop.region", sh["id"], {"from": old, "to": v}); c.commit()
             return ok({"id": sh["id"], "region_id": v, "previous_region_id": old})
+        mi = re.fullmatch(r"/api/admin/shop-items/(\d{1,9})/en", path)
+        if mi and method == "POST":  # الاسم الإنجليزي لصنف المحل من لوحة الإدارة (نفس نمط products/<id>/en وexchange/<id>/en)
+            if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
+            d = h.body()
+            if "name_en" not in d: return err(400, "لا يوجد ما يُحفظ")
+            it = c.execute("SELECT id,shop_id,name_ar,name_en,status FROM shop_items WHERE id=?", (int(mi[1]),)).fetchone()
+            if not it or it["status"] != "active": return err(404, "الصنف غير موجود")
+            try: nen = _text_opt(d.get("name_en"), "اسم الصنف بالإنجليزية", 80)
+            except ValueError as e: return err(400, str(e))
+            c.execute("UPDATE shop_items SET name_en=?,updated_at=? WHERE id=?", (nen, int(time.time()), it["id"]))
+            audit("shopitem.en", it["id"], {"shop": it["shop_id"], "name_en": nen}); c.commit()
+            return ok({"id": it["id"], "shop_id": it["shop_id"], "name_en": nen, "name": nen or it["name_ar"]})
         m = re.fullmatch(r"/api/admin/shops/(\d{1,9})/(review|edit)", path)
         if m and method == "POST":
             s = c.execute("SELECT * FROM shops WHERE id=?", (int(m[1]),)).fetchone()

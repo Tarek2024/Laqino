@@ -85,9 +85,13 @@
   }
   function floating() {
     if (document.querySelector('.lq-hb, .lq-float')) return;
-    var host = isAdmin ? document.querySelector('header') : null;
+    var host = isAdmin ? document.querySelector('header') : document.querySelector('header.ph');
     var w = document.createElement('span'); w.className = host ? 'lq-hb lq-inl' : 'lq-float'; w.appendChild(langBtn()); w.appendChild(themeBtn());
-    if (host) { var out = host.querySelector('#out'); host.insertBefore(w, out || null); if (!out) w.style.marginInlineStart = 'auto'; else w.style.marginInlineStart = 'auto', out.style.marginInlineStart = '0'; } else document.body.appendChild(w);
+    if (host && isAdmin) { var out = host.querySelector('#out'); host.insertBefore(w, out || null); if (!out) w.style.marginInlineStart = 'auto'; else w.style.marginInlineStart = 'auto', out.style.marginInlineStart = '0'; }
+    else if (host) { var slot = host.querySelector('.ph-end') || host.querySelector('.in') || host; slot.appendChild(w);
+      // على الشاشات الضيقة الأزرار في الهيدر بتزاحم عنوان اللوحة فيُقصّ؛ ننزلها صفًا داخل المحتوى (ثابت مع الصفحة، مش عائم فوق بطاقة)
+      try { if (window.innerWidth <= 430) { var m = document.getElementById('m'); if (m) { w.className = 'lq-hb lq-inl lq-rowbar'; m.appendChild(w); } } } catch (e) { } }
+    else document.body.appendChild(w);
     label();
   }
   function ui() {
