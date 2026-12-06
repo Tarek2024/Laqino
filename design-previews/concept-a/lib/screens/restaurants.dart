@@ -1035,7 +1035,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                         decoration: InputDecoration(
                           isDense: true,
                           border: InputBorder.none,
-                          hintText: 'ابحث في القائمة...',
+                          hintText: tr('ابحث في القائمة...'),
                           hintStyle: t(13, color: AppColors.muted),
                         ),
                       ),
@@ -1083,8 +1083,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
                 child: Center(
                   child: Text(
                     _q.isNotEmpty
-                        ? 'مفيش أصناف مطابقة لبحثك'
-                        : 'مفيش أصناف في القسم ده',
+                        ? tr('مفيش أصناف مطابقة لبحثك')
+                        : tr('مفيش أصناف في القسم ده'),
                     key: const Key('menu_empty'),
                     style: t(13, color: AppColors.muted),
                   ),
