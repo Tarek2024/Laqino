@@ -31,8 +31,8 @@ def region(pid, lv, slug, nm):
     assert s == 201, (s, r); return r["id"]
 G = region(ROOT, "governorate", "tree-gov", "محافظة الشجرة")
 M = region(G, "markaz", "tree-markaz", "مركز الشجرة")
-V1 = region(M, "village", "tree-v1", "قرية الشجرة الأولى")
-V2 = region(M, "village", "tree-v2", "قرية الشجرة التانية")
+V1 = region(M, "zone", "tree-v1", "قرية الشجرة الأولى")
+V2 = region(M, "zone", "tree-v2", "قرية الشجرة التانية")
 G2 = region(ROOT, "governorate", "tree-gov2", "محافظة تانية للشجرة")
 M2 = region(G2, "markaz", "tree-markaz2", "مركز المحافظة التانية")
 seller = user("01197000101")

@@ -42,11 +42,11 @@ def region(pid, lv, slug, nm, active=True):
     return r["id"]
 G = region(ROOT, "governorate", "tst-gov", "محافظة اختبار")
 M = region(G, "markaz", "tst-markaz", "مركز اختبار")
-V1 = region(M, "village", "tst-v1", "قرية أولى")
-V2 = region(M, "village", "tst-v2", "قرية ثانية")
+V1 = region(M, "zone", "tst-v1", "قرية أولى")
+V2 = region(M, "zone", "tst-v2", "قرية ثانية")
 G2 = region(ROOT, "governorate", "tst-gov2", "محافظة تانية")
-V3 = region(G2, "village", "tst-v3", "قرية تالتة")
-OFF = region(M, "village", "tst-off", "قرية موقوفة", active=False)
+V3 = region(G2, "zone", "tst-v3", "قرية تالتة")
+OFF = region(M, "zone", "tst-off", "قرية موقوفة", active=False)
 call("POST", "/admin/regions/%d/coords" % V1, {"lat": 31.10, "lng": 30.90}, at)  # مركز القرية الأولى للـGPS
 
 _PH = [0]

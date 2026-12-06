@@ -15,9 +15,9 @@ ok("duplicate rejected", call("POST", "/register", {"phone": "01012345678", "nam
 ok("bad login", call("POST", "/login", {"phone": "01012345678", "password": "wrong"})[0] == 401)
 ct = call("POST", "/login", {"phone": "01012345678", "password": "password1"})[1]["token"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
-ok("customer cannot create region", call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "v1", "name_ar": "قرية"}, ct)[0] == 403)
+ok("customer cannot create region", call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "v1", "name_ar": "قرية"}, ct)[0] == 403)
 ok("anonymous blocked", call("POST", "/admin/regions", {}, None)[0] == 401)
-st, r = call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "v1", "name_ar": "قرية تجريبية للاختبار", "is_active": False}, at)
+st, r = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "v1", "name_ar": "قرية تجريبية للاختبار", "is_active": False}, at)
 ok("admin creates inactive region", st == 201)
 ok("inactive hidden from public", all(x["id"] != r["id"] for x in call("GET", "/regions?parent_id=3")[1]))
 ok("cannot pick inactive region", call("POST", "/me/region", {"region_id": r["id"]}, ct)[0] == 400)

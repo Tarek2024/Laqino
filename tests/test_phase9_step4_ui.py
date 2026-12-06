@@ -21,7 +21,7 @@ def ui(page, token, steps):
     if r.returncode: print(r.stderr[:600])
     return json.loads(r.stdout)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
-vil = call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "v1", "name_ar": "قرية السلام", "is_active": True}, at)[1]["id"]
+vil = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "v1", "name_ar": "قرية السلام", "is_active": True}, at)[1]["id"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 15}, at); call("POST", "/admin/region-fees", {"region_id": vil, "fee": 25}, at)
 cu, co = user("01022222222", "عميل"), user("01044444444", "مندوب")
 apply_docs(call, co); call("POST", f"/admin/couriers/{call('GET', '/me', None, co)[1]['id']}/review", {"status": "approved"}, at)

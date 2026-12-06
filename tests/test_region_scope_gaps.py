@@ -44,8 +44,8 @@ def region(pid, lv, slug, nm):
     return r["id"]
 G = region(ROOT, "governorate", "gap-gov", "محافظة الفجوات")
 M = region(G, "markaz", "gap-markaz", "مركز الفجوات")
-V1 = region(M, "village", "gap-v1", "قرية أولى")
-V2 = region(M, "village", "gap-v2", "قرية تانية")
+V1 = region(M, "zone", "gap-v1", "قرية أولى")
+V2 = region(M, "zone", "gap-v2", "قرية تانية")
 
 cn, CN = user("01198000001")          # حساب بلا منطقة
 c1, C1 = user("01198000002")          # عميل في القرية 1

@@ -28,8 +28,8 @@ def region(pid, lv, slug, nm, lat=None, lng=None):
     s, r = call("POST", "/admin/regions", d, at); assert s == 201, (s, r); return r["id"]
 G = region(ROOT, "governorate", "wr-gov", "محافظة التحذير")
 M = region(G, "markaz", "wr-markaz", "مركز التحذير", 30.0, 31.0)
-region(M, "village", "wr-alpha", "قرية ألفا", 30.0, 31.0)
-region(M, "village", "wr-beta", "قرية بيتا", 30.9, 31.9)
+region(M, "zone", "wr-alpha", "قرية ألفا", 30.0, 31.0)
+region(M, "zone", "wr-beta", "قرية بيتا", 30.9, 31.9)
 call("POST", "/register", {"phone": "01197000201", "name": "عميل التحذير", "password": "password1"})
 tok = call("POST", "/login", {"phone": "01197000201", "password": "password1"})[1]["token"]
 s, r = call("POST", "/delivery/orders", {"region_id": 3, "vehicle_type": "motorcycle", "pickup_text": "شارع الاستلام", "dropoff_text": "عنوان التسليم",

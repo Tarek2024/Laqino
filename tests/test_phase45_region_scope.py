@@ -26,7 +26,7 @@ try:
 
     # Other centers keep the existing nearest-village behavior.
     other = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(2,'markaz','test-other-markaz','مركز تجريبي',1,31.6,30.9)").lastrowid
-    village = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(?,'village','test-other-village','قرية اختبار',1,31.6001,30.9)", (other,)).lastrowid
+    village = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(?,'zone','test-other-village','قرية اختبار',1,31.6001,30.9)", (other,)).lastrowid
     c.commit()
     region, _, state = server.resolve_region(c, 31.6001, 30.9)
     check('non-Riyad location resolution behavior remains unchanged', state == 'clear' and region['id'] == village)
