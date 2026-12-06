@@ -207,7 +207,7 @@ def release_stale_courier_orders(c, now=None):
     rows = c.execute("SELECT o.id,o.status,o.courier_id,o.customer_id,cu.last_seen FROM delivery_orders o JOIN couriers cu ON cu.user_id=o.courier_id "
                      "WHERE o.courier_id IS NOT NULL AND o.status IN " + str(STALE_RELEASE_STATES + STALE_KEEP_STATES)).fetchall()
     for r in rows:
-        if r["last_seen"] and r["last_seen"] > cut: continue  # النبضة حديثة: المندوب متصل
+        if not r["last_seen"] or r["last_seen"] > cut: continue  # نبضة حديثة = متصل؛ صفر = مندوب لم ينبض أبدًا (صفوف قديمة) فلا نلمس طلبه
         oid, st, cid, cust = r["id"], r["status"], r["courier_id"], r["customer_id"]
         if st in STALE_RELEASE_STATES:
             n = c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? "
