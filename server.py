@@ -190,6 +190,38 @@ def charge_commission(c, oid):
     r = c.execute("SELECT courier_id,commission FROM delivery_orders WHERE id=?", (oid,)).fetchone()
     if r and r["courier_id"] and r["commission"] > 0:
         c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (r["courier_id"], "commission", -r["commission"], "order", oid, int(time.time())))
+STALE_RELEASE_STATES = ("assigned", "heading_pickup")  # لم يُستلم بعد: الطلب يرجع للبحث ويتاح لمندوب آخر
+STALE_KEEP_STATES = ("picked_up", "heading_customer", "arrived")  # البضاعة في يد المندوب: يبقى معه ويُصعَّد للعميل
+def release_stale_courier_orders(c, now=None):
+    """المهمة 7: طلب واقف على مندوب انقطع اتصاله (نبضته أقدم من stale_release_minutes، افتراضي 10 دقائق).
+
+    قبل الاستلام (assigned/heading_pickup): الطلب يرجع searching بلا مندوب ويتاح لغيره، ويُنبَّه العميل والمندوب.
+    بعد الاستلام: لا نسلبه الطلب لأن البضاعة في يده؛ نُبقي الإسناد ونكتب حدث تصعيد واحد لكل حالة ونُنبَّه الطرفين.
+    مرة واحدة لكل حالة (order_events to_status='stale_escalated') حتى لا يتكرر التنبيه كل دورة."""
+    now = int(now or time.time())
+    try: mins = int(cfg(c, "stale_release_minutes", 10))
+    except (TypeError, ValueError): mins = 10
+    if mins <= 0: return []  # 0 = الميزة مطفية
+    cut = now - mins * 60
+    out = []
+    rows = c.execute("SELECT o.id,o.status,o.courier_id,o.customer_id,cu.last_seen FROM delivery_orders o JOIN couriers cu ON cu.user_id=o.courier_id "
+                     "WHERE o.courier_id IS NOT NULL AND o.status IN " + str(STALE_RELEASE_STATES + STALE_KEEP_STATES)).fetchall()
+    for r in rows:
+        if not r["last_seen"] or r["last_seen"] > cut: continue  # نبضة حديثة = متصل؛ صفر = مندوب لم ينبض أبدًا (صفوف قديمة) فلا نلمس طلبه
+        oid, st, cid, cust = r["id"], r["status"], r["courier_id"], r["customer_id"]
+        if st in STALE_RELEASE_STATES:
+            n = c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? "
+                          "WHERE id=? AND status=? AND courier_id=?", (now, now, oid, st, cid)).rowcount
+            if not n: continue
+            c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,NULL,?,'searching',?)", (oid, st, now))
+            audit(c, None, "order.stale_release", str(oid), {"from": st, "courier": cid, "minutes": mins})
+            out.append((oid, "released", cust, cid))
+        else:
+            if c.execute("SELECT 1 FROM order_events WHERE order_id=? AND from_status=? AND to_status='stale_escalated'", (oid, st)).fetchone(): continue
+            c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,NULL,?,'stale_escalated',?)", (oid, st, now))
+            audit(c, None, "order.stale_escalate", str(oid), {"from": st, "courier": cid, "minutes": mins})
+            out.append((oid, "escalated", cust, cid))
+    return out
 def sweep(c):
     """Lazy auto-confirm: orders left in awaiting_confirmation longer than auto_confirm_hours (default 24) complete and the commission is charged once."""
     try:
@@ -202,8 +234,14 @@ def sweep(c):
                 pid_ = provider_delivery.on_completed(c, r["id"], now)  # إشعار الصيدلية صاحبة الطلب + إغلاق الروشتة المرتبطة
                 if pid_: done.append((pid_, r["id"]))
         community.cleanup_orphan_uploads(c)  # «الدايرة»: حذف رفوع لم تُقدَّم بعد 48 ساعة (المرفوعات المقدَّمة لا يحذفها إلا المالك)
+        rel = release_stale_courier_orders(c, now)  # المهمة 7: مندوب انقطع اتصاله والطلب واقف عليه
         c.commit()
         for pid_, oid_ in done: provider_delivery.after_completed(pid_, oid_)
+        for oid_, kind, cust_, cid_ in rel:  # التنبيه بعد الحفظ: العميل يرى الطلب رجع للبحث، والمندوب يعرف أن طلبه فُتح لغيره
+            try: order_update_push(cust_, oid_)
+            except Exception: pass
+            try: courier_order_push(cid_, oid_)
+            except Exception: pass
     except (sqlite3.Error, ValueError): c.rollback()
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
@@ -331,7 +369,8 @@ def init(admin_phone=None, admin_pw=None):
                 'ALTER TABLE delivery_orders ADD COLUMN offer_fee REAL',  # المرحلة 27: أجرة يقترحها العميل (اختيارية)
                 'ALTER TABLE phone_verifications ADD COLUMN salt TEXT',  # P0: أكواد تحقق واتساب تُخزَّن كهاش PBKDF2 بملح؛ الصفوف القديمة (salt NULL) تُقارن كنص حتى انتهائها (10 دقائق)
                 # إعلانات الرئيسية: عمود منطقة اختياري (NULL = يظهر في كل المناطق). إضافة فقط، بلا لمس أي صف موجود
-                'ALTER TABLE home_campaigns ADD COLUMN region_id INTEGER REFERENCES regions(id)'):
+                'ALTER TABLE home_campaigns ADD COLUMN region_id INTEGER REFERENCES regions(id)',
+                'ALTER TABLE product_orders ADD COLUMN completed_at INTEGER'):  # المهمة 7: إضافة فقط (بدون إعادة بناء الجدول) — وقت تسليم طلب المنتجات
         try: c.execute(ddl)
         except sqlite3.OperationalError: pass
     # الأسماء الإنجليزية الاختيارية (إضافة فقط، بلا إعادة كتابة أي صف): null = مفيش إنجليزي والواجهة بتقع على العربي.

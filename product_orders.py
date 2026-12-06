@@ -44,6 +44,10 @@ def bind(push, push_stop, audit, region_fee, commission_for, count_sql, cust_lim
 def install(c):
     """الجدول + إشعارات (triggers بادئة ntf_po_ فتُحذف مع الإشعارات إن أُزيلت): للصيدلية عند طلب جديد، وللعميل عند القبول/الجاهزية/الاعتذار. آمن للتكرار."""
     c.executescript(SCHEMA)
+    # المهمة 7: عمود تسليم الطلب — إضافة فقط (ALTER ADD COLUMN)، بلا إعادة بناء الجدول وبلا لمس أي صف قائم.
+    # يُفحص بالـ PRAGMA قبل الإضافة فإعادة التشغيل آمنة، ويُرمى لو فشل بدل ما يعدّي في صمت.
+    if "completed_at" not in {r[1] for r in c.execute("PRAGMA table_info(product_orders)")}:
+        c.execute("ALTER TABLE product_orders ADD COLUMN completed_at INTEGER")
     for (n,) in c.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'ntf_po_%'").fetchall(): c.execute("DROP TRIGGER IF EXISTS " + n)
     new = notif._ins("NEW.provider_id", "provider.product_order", "طلب منتجات جديد من عميل", body="'طلب رقم ' || NEW.id", link="pharmacy", ref_type="product_order", ref_id="NEW.id")
     stage = notif._ins("NEW.customer_id", "product_order.stage", "CASE NEW.status WHEN 'accepted' THEN 'الصيدلية قبلت طلبك' WHEN 'ready' THEN 'طلبك جاهز للاستلام من الصيدلية' ELSE 'الصيدلية اعتذرت عن طلبك' END",
@@ -197,6 +201,7 @@ def handle(h, c, u, method, path, q):
             live = r["status"] in ("accepted", "ready") and r["dstatus"] in PRE_PICKUP
             rows.append({"id": r["id"], "status": r["status"], "created_at": r["created_at"], "items": _view(r), "items_total": r["items_total"], "note": r["note"] or "", "reject_reason": r["reject_reason"] or "",
                          "delivery_status": r["dstatus"], "courier_name": r["courier_name"], "courier_phone": r["courier_phone"],
+                         "completed_at": r["completed_at"], "delivered": bool(r["completed_at"]),
                          "can_accept": r["status"] == "new", "can_ready": r["status"] == "accepted" and live, "can_reject": r["status"] == "new" or live})
         return ok(rows)
     if method != "POST": return False
