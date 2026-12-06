@@ -202,13 +202,15 @@ def _order_view(c, o, for_role, uid=None):
 
 
 def _sweep(c):
-    """مهلة رد المحل: المحطة new بعد cart_stop_reply_minutes ترفض تلقائيًا (ما لم تُستلم)."""
+    """مهلة رد المحل: المحطة new بعد cart_stop_reply_minutes ترفض تلقائيًا (ما لم تُستلم).
+    قرار المالك (6 ديسمبر 2026): المهلة تقف أول ما مندوب يقبل الطلب أو يقترح أجرة — الطلب اللي عليه مندوب ما يتلغيش بالمهلة."""
     cut = int(time.time()) - reply_minutes(c) * 60
-    for s in c.execute("SELECT s.id,s.cart_order_id FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.stop_status='new' AND s.created_at<=? AND o.status IN ('searching','assigned','collecting')", (cut,)).fetchall():
+    hold = " AND o.courier_id IS NULL AND o.fare_status NOT IN ('proposed','approved')"  # عليه مندوب (قبل/اقترح أجرة) = المهلة واقفة
+    for s in c.execute("SELECT s.id,s.cart_order_id FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.stop_status='new' AND s.created_at<=? AND o.status IN ('searching','assigned','collecting')" + hold, (cut,)).fetchall():
         _reject_stop(c, s["cart_order_id"], s["id"], None, "انتهت مهلة رد المحل", ("new",))
-    for s in c.execute("SELECT s.id,s.cart_order_id FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.stop_status='new' AND s.created_at<=? AND o.status IN ('searching','assigned','collecting')", (cut,)).fetchall():
+    for s in c.execute("SELECT s.id,s.cart_order_id FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.stop_status='new' AND s.created_at<=? AND o.status IN ('searching','assigned','collecting')" + hold, (cut,)).fetchall():
         _reject_stop(c, s["cart_order_id"], s["id"], None, "انتهت مهلة رد الصيدلية", ("new",), "cart_rx_stops")
-    for s in c.execute("SELECT s.id,s.cart_order_id FROM cart_product_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.stop_status='new' AND s.created_at<=? AND o.status IN ('searching','assigned','collecting')", (cut,)).fetchall():
+    for s in c.execute("SELECT s.id,s.cart_order_id FROM cart_product_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.stop_status='new' AND s.created_at<=? AND o.status IN ('searching','assigned','collecting')" + hold, (cut,)).fetchall():
         _reject_stop(c, s["cart_order_id"], s["id"], None, "انتهت مهلة رد الصيدلية", ("new",), "cart_product_stops")
 
 
@@ -509,7 +511,10 @@ def handle(h, c, u, method, path, q):
                 if o["status"] not in ("searching", "assigned", "collecting") or picked: c.rollback(); return err(409, "لا يمكن الإلغاء بعد استلام المندوب من محل")
                 c.execute("UPDATE cart_orders SET status='cancelled',updated_at=? WHERE id=?", (now, oid)); _ev(c, oid, u["id"], "cancelled", {"by": "customer"})
                 _note(c, o["courier_id"], "cart.cancelled", "العميل لغى رحلة السلة", None, "courier", oid); audit("cart.cancel", str(oid)); c.commit(); _push([o["courier_id"]], "cart_update", "/", oid=oid); return ok({"status": "cancelled"})
-            if o["status"] != "assigned" or o["fare_status"] != "proposed": c.rollback(); return err(409, "لا توجد أجرة مقترحة بانتظار ردّك")
+            if o["fare_status"] != "proposed": c.rollback(); return err(409, "لا توجد أجرة مقترحة بانتظار ردّك")
+            if o["status"] != "assigned":  # الأجرة موجودة فعلًا لكن الطلب مش بانتظار الرد (اتلغى/اتقفل) — الرسالة القديمة «لا توجد أجرة» كانت مضللة
+                c.rollback()
+                return err(409, "الطلب اتلغى، فمفيش أجرة محتاجة موافقة" if o["status"] == "cancelled" else "الطلب مش بانتظار ردّك على الأجرة دلوقتي، حدّث الصفحة")
             if act == "fare/approve":
                 try: seen = float(d.get("fee"))
                 except (TypeError, ValueError): c.rollback(); return err(400, "أرسل الأجرة التي وافقت عليها")
