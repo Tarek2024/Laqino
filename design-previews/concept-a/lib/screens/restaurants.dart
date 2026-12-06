@@ -1172,7 +1172,9 @@ class _RestaurantPageState extends State<RestaurantPage> {
               childCount: _menu.length,
             ),
           ),
-          if (_menu.isEmpty)
+          // كارت «المنيو مش متاح» للمحل اللي مفيهوش أصناف فعلاً — مش لما
+          // البحث/القسم هو اللي فضّى القايمة (ساعتها فيه رسالة فلترة فوق).
+          if (_menu.isEmpty && _q.isEmpty && _cat == 0)
             const SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 0),

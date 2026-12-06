@@ -142,6 +142,13 @@ void main() {
         reason: 'عداد النتايج بيبان لما فيه فلتر');
     expect(find.text('1 صنف'), findsOneWidget,
         reason: 'قسم البيتزا + بحث zinger = صنف واحد');
+    // بحث ملهوش نتايج: رسالة الفلترة بس، مش كارت «المنيو مش متاح»
+    await t.enterText(field, 'zzz');
+    await t.pump(const Duration(milliseconds: 400));
+    await _settle(t);
+    expect(find.text('مفيش أصناف مطابقة لبحثك'), findsOneWidget);
+    expect(find.text('المنيو لسه مش متاح'), findsNothing,
+        reason: 'المحل فيه أصناف — الفلترة هي اللي فضّت القايمة');
     await t.enterText(field, '');
     await t.pump(const Duration(milliseconds: 400));
     await _settle(t);

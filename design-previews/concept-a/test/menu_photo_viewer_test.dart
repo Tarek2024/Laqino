@@ -25,7 +25,11 @@ class FakeShopApi extends api.LaqinoApi {
   // الشاشة بتحمّل المنيو بالأقسام من menuPage — بنفس الأصناف بتاعة menu().
   @override
   Future<api.MenuPage> menuPage(int shopId,
-          {int? categoryId, String q = '', int limit = 200, int offset = 0}) async =>
+          {int? categoryId,
+          String q = '',
+          int limit = api.LaqinoApi.menuMaxLimit,
+          int offset = 0,
+          bool allPages = true}) async =>
       api.MenuPage(
           categories: const [],
           items: await menu(shopId),
