@@ -10,11 +10,11 @@ const ctx={document:{hidden:false,activeElement:{tagName:'BODY'},querySelectorAl
 vm.createContext(ctx);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
- vm.runInContext(code+';this.__f={acc,adv,rel,topup,load}',ctx);await sleep(400);
+ vm.runInContext(code+';this.__f={acc,adv,rel,topup,load,cacc,cfare,cctr,cpick,cadv,chov,crel}  // + دوال طلبات السلة (cart.py) عشان اختبار صفحة المندوب يغطيها',ctx);await sleep(400);
  const out={};const html0=()=>els.m.innerHTML+Object.keys(els).filter(k=>/^c_/.test(k)).map(k=>els[k].innerHTML).join('');  // اللوحة أقسام (c_*) داخل m: اللقطة تجمعها
  const steps=JSON.parse(scenario||'[]');
  for(const st of steps){
-  if(st.set)for(const k in st.set)els[k].value=st.set[k];
+  if(st.set)for(const k in st.set)(els[k]=els[k]||{value:'',innerHTML:''}).value=st.set[k];
   if(st.confirm!==undefined)confirmAns=st.confirm;
   if(st.call)await ctx.__f[st.call](...(st.args||[]));
   await sleep(500);

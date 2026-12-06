@@ -1,5 +1,7 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
-# طلبات السلة: (1) حاجز الظهور في /cart/courier/available = نفس حاجز الطلب العادي (is_online = مستلم + إشارة اتصال حديثة)،
+# طلبات السلة: (1) حاجز الظهور في /cart/courier/available = المندوب المعتمد + «استقبال الطلبات» مفعّل (is_available).
+# قرار المالك 7 ديسمبر 2026: النبضة/آخر ظهور (last_seen) اتشالت من البوابة — بقت مؤشر للوحة الإدارة بس، فطلب السلة بيظهر
+# للمندوب حتى لو التطبيق ما بعتش نبضة، لكن ما يظهرش لو هو قافل استقبال الطلبات بنفسه.
 # و(2) عمولة غير مغطاة عند التسليم تتسجّل دينًا صريحًا (خصم كامل + حدث + إشعار + debt في الرد) — لا رفض تسليم ولا رصيد سالب في صمت.
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_TEST_PRESENCE"] = "1"  # اختبار نبض حقيقي: is_online يتنفذ زي الإنتاج
@@ -49,24 +51,21 @@ OID, CODE = new_order("rk-g1")
 ok("online+receiving courier sees the cart order", [o["id"] for o in avail(c1)[1]] == [OID])
 ok("courier with zero balance does not see it (balance gate, owner reversed the old decision)", avail(c3)[1] == [])
 
-# ---- 2) استقبال مقفول: مفيش طلبات سلة تظهر
+# ---- 2) استقبال مقفول: مفيش طلبات سلة تظهر (اختيار المندوب الدائم — قرار المالك 1 ديسمبر، باقٍ بعد قرار 7 ديسمبر)
 call("POST", "/courier/online", {"online": False}, c1)
 ok("receiving off: available is empty", avail(c1)[1] == [])
 s, r = avail(c1, why=True)
 ok("receiving off: ?why=1 names the reason", s == 200 and r.get("reason") == "receiving_off" and r.get("items") == [] and r.get("message"))
 ok("receiving off: accept is refused", call("POST", f"/cart/courier/{OID}/accept", None, c1)[0] == 403)
 
-# ---- 3) إشارة اتصال قديمة (نبض متوقف) = مفيش ظهور ومفيش قبول
+# ---- 3) إشارة اتصال قديمة (نبض متوقف) = الطلب يظهر ويتقبل — قرار المالك 7 ديسمبر: النبضة مؤشر للإدارة مش بوابة
 call("POST", "/courier/online", {"online": True}, c1)
 sql("UPDATE couriers SET last_seen=? WHERE user_id=?", int(time.time()) - 600, u1)
-ok("stale heartbeat: available is empty", avail(c1)[1] == [])
-s, r = avail(c1, why=True)
-ok("stale heartbeat: ?why=1 names the reason", s == 200 and r.get("reason") == "connection_lost" and r.get("items") == [])
-s, r = call("POST", f"/cart/courier/{OID}/accept", None, c1)
-ok("stale heartbeat: accept refused with the connection message", s == 403 and "الاتصال" in r.get("error", ""))
-ok("zero-balance courier still sees nothing while the funded one is stale", avail(c3)[1] == [])
+ok("stale heartbeat: the cart order is still listed (owner decision 7 Dec)", [o["id"] for o in avail(c1)[1]] == [OID])
+ok("stale heartbeat: the online indicator still reports the courier as offline (admin display only)", call("GET", "/courier/status", None, c1)[1]["online"] is False)
+ok("zero-balance courier still sees nothing (balance gate unchanged)", avail(c3)[1] == [])
 call("POST", "/courier/heartbeat", {}, c1)
-ok("fresh heartbeat restores visibility", [o["id"] for o in avail(c1)[1]] == [OID])
+ok("heartbeat refreshes the indicator", call("GET", "/courier/status", None, c1)[1]["online"] is True)
 
 # ---- 4) العمولة غير مغطاة عند التسليم (شبكة أمان): الرصيد كان مغطي عند القبول واتصرف قبل التسليم ← دين صريح والطلب يكتمل
 ok("zero-balance courier cannot accept (balance gate)", call("POST", f"/cart/courier/{OID}/accept", None, c3)[0] == 402)

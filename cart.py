@@ -175,17 +175,27 @@ def _cart_rows(c, uid):
     return cart, by
 
 
+def _route_km(stops, drop_lat, drop_lng):
+    """طول رحلة السلة بالكيلومتر: محطات الطلب بترتيبها ثم عنوان التسليم، خط مستقيم بنفس haversine المستخدم في ترتيب المحلات. أي محطة بلا إحداثيات = None (ما نخترعش رقم)."""
+    pts = [(s.get("shop_lat"), s.get("shop_lng")) for s in stops if s.get("stop_status") != "rejected"] + [(drop_lat, drop_lng)]
+    if not pts or any(a is None or b is None for a, b in pts): return None
+    return round(sum(shops.haversine_km(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) for i in range(len(pts) - 1)), 1)
+
+
 def _order_view(c, o, for_role, uid=None):
-    stops = [dict(s) for s in c.execute("SELECT s.id,s.seq,s.shop_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,sh.name_ar shop_name,sh.name_en shop_name_en,sh.address shop_address FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],))]
+    stops = [dict(s) for s in c.execute("SELECT s.id,s.seq,s.shop_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,sh.name_ar shop_name,sh.name_en shop_name_en,sh.address shop_address,sh.lat shop_lat,sh.lng shop_lng FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],))]
     for s in stops: s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "shop"
-    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.prescription_id,s.parent_prescription_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
+    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.prescription_id,s.parent_prescription_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address,p.lat shop_lat,p.lng shop_lng FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
         s = dict(s); s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "pharmacy"; s["pharmacy_name"] = s["shop_name"]; s["pharmacy_name_en"] = s["shop_name_en"]; stops.append(s)
     # محطة منتجات صيدلية (cart_products.py): نفس حقول محطة الصيدلية بلا prescription_id، ونوعها pharmacy_product عشان التطبيق يوجّه استلامها للمسار الصح
-    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
+    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address,p.lat shop_lat,p.lng shop_lng FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
         s = dict(s); s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "pharmacy_product"; s["pharmacy_name"] = s["shop_name"]; s["pharmacy_name_en"] = s["shop_name_en"]; s["prescription_id"] = None; stops.append(s)
     stops.sort(key=lambda s: s["seq"])
+    dist = _route_km(stops, o["dropoff_lat"], o["dropoff_lng"])  # مسافة الرحلة (خط مستقيم): محطة ← محطة ← عنوان التسليم
+    for s in stops: s.pop("shop_lat", None); s.pop("shop_lng", None)  # الإحداثيات للفحص الداخلي فقط، ما تتسرّبش في الرد
     out = {"id": o["id"], "status": o["status"], "fare_status": o["fare_status"], "fee": o["fee"] if o["fare_status"] in ("proposed", "approved") else None, "reference_fee": o["fee"] if o["fare_status"] in ("none", "draft") else None,
-           "items_total": o["items_total"], "created_at": o["created_at"], "updated_at": o["updated_at"], "stops": stops, "dropoff_text": o["dropoff_text"] if for_role != "public" else None}
+           "items_total": o["items_total"], "created_at": o["created_at"], "updated_at": o["updated_at"], "stops": stops, "dropoff_text": o["dropoff_text"] if for_role != "public" else None, "distance_km": dist}
+    if for_role in ("courier", "public"): out["commission"] = o["commission"]  # عمولة المندوب على الطلب — نفس الرقم اللي بيحسبه حاجز الرصيد عند القبول
     if for_role == "customer":
         out["delivery_code"] = o["delivery_code"]; out["note"] = o["note"]
         out["courier_id"] = o["courier_id"]
@@ -572,19 +582,19 @@ def handle(h, c, u, method, path, q):
     if path.startswith("/api/cart/courier"):
         if not cr: return err(403, "حساب المندوب غير معتمد")
         if path == "/api/cart/courier/available" and method == "GET":
-            # نفس حاجز الطلب العادي: is_online = مستلم الطلبات + إشارة اتصال حديثة. مقفول الاستقبال أو الاتصال منقطع = مفيش طلبات سلة تظهر له.
-            # (الشرط في مكان واحد هنا؛ القبول نفسه عنده نفس الحاجز تحت، فطلب ظهر قبل الإقفال ما يتقبلش بعدين.)
-            if not _H["is_online"](c, cr):
+            # قرار المالك (7 ديسمبر 2026): النبضة/آخر ظهور (last_seen) مؤشر للوحة الإدارة إن المندوب فاتح التطبيق — مش بوابة لاستقبال الطلبات.
+            # البوابة الباقية هي اختيار المندوب الدائم is_available («استقبال الطلبات»، قرار 1 ديسمبر) + الاعتماد + المنطقة + الرصيد.
+            if not cr["is_available"]:
                 if q.get("why", [""])[0] == "1":  # اختياري زي الطلب العادي: العملاء القديمة تفضل تاخد []
-                    return ok({"items": [], "reason": "receiving_off" if not cr["is_available"] else "connection_lost", "message": "استقبال الطلبات متوقف، فعّله الأول" if not cr["is_available"] else "لا توجد إشارة اتصال حديثة من التطبيق"})
+                    return ok({"items": [], "reason": "receiving_off", "message": "استقبال الطلبات متوقف، فعّله الأول"})
                 return ok([])
-            rows = c.execute("SELECT o.* FROM cart_orders o WHERE o.status='searching' AND o.customer_id!=? AND (o.region_id IN " + _H["cover"] + " OR o.region_id IN " + _H["cover_rev"] + ") AND NOT EXISTS(SELECT 1 FROM cart_offers f WHERE f.cart_order_id=o.id AND f.courier_id=? AND f.status='rejected') ORDER BY o.id DESC LIMIT 30",
+            rows = c.execute("SELECT o.*, COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM cart_orders o JOIN regions rg ON rg.id=o.region_id WHERE o.status='searching' AND o.customer_id!=? AND (o.region_id IN " + _H["cover"] + " OR o.region_id IN " + _H["cover_rev"] + ") AND NOT EXISTS(SELECT 1 FROM cart_offers f WHERE f.cart_order_id=o.id AND f.courier_id=? AND f.status='rejected') ORDER BY o.id DESC LIMIT 30",
                             (u["id"], cr["region_id"], cr["region_id"], u["id"])).fetchall()
             wf = _H.get("wallet_free"); free = wf(c, u["id"])[1] if wf else None  # حاجز رصيد زي الطلب العادي: اللي رصيده ما يغطيش العمولة ما يشوفش الطلب
             out = []
             for o in rows:
                 if free is not None and o["commission"] > free: continue
-                v = _order_view(c, o, "public"); v["stops"] = [{"seq": s["seq"], "stop_type": s["stop_type"], "shop_name": s["shop_name"], "shop_address": s["shop_address"], "stop_status": s["stop_status"]} for s in v["stops"] if s["stop_status"] != "rejected"]; out.append(v)
+                v = _order_view(c, o, "public"); v["region_name"] = o["region_name"]; v["stops"] = [{"seq": s["seq"], "stop_type": s["stop_type"], "shop_name": s["shop_name"], "shop_address": s["shop_address"], "stop_status": s["stop_status"]} for s in v["stops"] if s["stop_status"] != "rejected"]; out.append(v)
             return ok(out)
         if path == "/api/cart/courier/mine" and method == "GET":
             rows = c.execute("SELECT * FROM cart_orders WHERE courier_id=? AND status IN ('assigned','collecting','heading_customer','arrived') ORDER BY id DESC", (u["id"],)).fetchall()
@@ -606,7 +616,7 @@ def handle(h, c, u, method, path, q):
         oid = int((m or m2 or m3 or m4)[1]); d = h.body(); c.commit(); _expire_counters(c, now); c.commit(); c.execute("BEGIN IMMEDIATE")
         try:
             if m and m[2] == "accept":
-                if not _H["is_online"](c, cr): c.rollback(); return err(403, "استقبال الطلبات متوقف، فعّله الأول" if not cr["is_available"] else "الاتصال انقطع، افتح اللوحة")
+                if not cr["is_available"]: c.rollback(); return err(403, "استقبال الطلبات متوقف، فعّله الأول")  # النبضة اتشالت (قرار 7 ديسمبر)؛ اختيار «استقبال الطلبات» باقي
                 o = c.execute("SELECT * FROM cart_orders WHERE id=?", (oid,)).fetchone()
                 if not o: c.rollback(); return err(404, "غير موجود")
                 if o["customer_id"] == u["id"]: c.rollback(); return err(403, "لا يمكنك قبول طلب أنشأته بنفسك")
