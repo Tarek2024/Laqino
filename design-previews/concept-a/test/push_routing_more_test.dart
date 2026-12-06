@@ -43,6 +43,7 @@ void main() {
   tearDown(() {
     live.canCourier = false;
     live.userRole = null;
+    live.active = false;
   });
 
   testWidgets('cart_update للعميل: يفتح تتبع السلة بنفس الرقم', (t) async {
@@ -112,5 +113,22 @@ void main() {
     expect(s.focusOrderId, 55);
     expect(find.byType(DeliveryLiveTrackingPage), findsNothing);
     await close(t);
+  });
+
+  testWidgets('delivery (طلب توصيل جديد): لوحة المندوب زي order', (t) async {
+    live.canCourier = true;
+    await open(t, {'kind': 'delivery', 'url': '/', 'oid': '77', 'oid_kind': 'delivery'});
+    expect(find.byType(CourierDashboardScreen), findsOneWidget,
+        reason: 'delivery كان بيقع على شاشة الإشعارات');
+    final sc = t.widget<CourierDashboardScreen>(find.byType(CourierDashboardScreen));
+    expect(sc.focusOrderId, 77);
+    await close(t);
+  });
+
+  testWidgets('delivery لحساب مش مندوب: شاشة الإشعارات مش اللوحة', (t) async {
+    live.active = true; // حساب حقيقي مش مندوب: الفلتر بيمنع لوحة المندوب
+    live.canCourier = false;
+    await expectOpens(t, {'kind': 'delivery', 'url': '/', 'oid': '77'},
+        NotificationsScreen);
   });
 }
