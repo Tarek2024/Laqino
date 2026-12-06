@@ -6,7 +6,7 @@ import json, re, time
 KEYS = {  # تبويب لوحة الإدارة -> بادئات /api/admin/... (أول جزء بعد /api/admin/)
     "overview": ("overview",), "couriers": ("couriers", "vehicle-types"), "topups": ("topups", "topup-settings"),
     "listings": ("listings", "featured", "listing-reports"), "chats": ("chats",), "products": ("products",), "exchange": ("exchange",),
-    "orders": ("orders",), "users": ("users",), "providers": ("providers",), "rx": ("prescriptions", "rx"), "reports": ("reports",),
+    "orders": ("orders", "cart-orders", "cart-couriers"), "users": ("users",), "providers": ("providers",), "rx": ("prescriptions", "rx"), "reports": ("reports",),  # cart-orders/cart-couriers = طلبات السلة تحت منح تبويب «الطلبات» (مراجعة 7 ديسمبر)
     "audit": ("audit",), "regions": ("regions", "region-neighbors"), "cats": ("categories",), "settings": ("settings", "region-fees"),
     "dispatch": ("delivery-settings", "provider-delivery"), "doctors": ("doctors", "specialties"), "labs": ("labs",),
     "wa": ("verifications",), "homeui": ("features",), "homecampaigns": ("home-campaigns", "home-campaign-targets"),
@@ -48,6 +48,7 @@ _ADMIN_ONLY = re.compile(  # عمليات هوية أو فلوس: لا تُفت�
     r"|topups/\d+/review"                                        # اعتماد شحن → رصيد في محفظة المندوب
     r"|couriers/\d+/wallet-adjust"                               # تعديل رصيد يدوي
     r"|(?:cart/)?orders/\d+/reverse-commission"                  # عكس عمولة (خصم/رد فلوس)
+    r"|cart/orders/\d+/(?:complete|assign)"                      # إغلاق «تم التسليم يدوي» (بيخصم عمولة) وتعيين مندوب يدوي (بيحرّك أجرة/عمولة): أدمن فقط (مراجعة 7 ديسمبر)
     r"|orders/\d+/dispute-resolve)$"                              # حسم اعتراض العميل: بيقرر مصير العمولة (قرار المالك 6 ديسمبر 2026)
 )
 
