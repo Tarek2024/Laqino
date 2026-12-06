@@ -36,3 +36,12 @@ def seed_zones():
         out[slug] = rid
     c.commit(); c.close()
     return out  # slug -> region id (الأرقام مش ثابتة: المراكز بتتزرع قبل المناطق في القاعدة الجديدة)
+
+def legacy_zone(parent_id, slug, name, active=1, lat=None, lng=None):
+    """صف منطقة قديم بمستوى zone — القرار (6 ديسمبر 2026): zone مبقاش مستوى يتعمل من الـAPI،
+    والمركز آخر مستوى. الصفوف القديمة بتفضل في القاعدة وبتشتغل، فبيانات الاختبار بتزرعها مباشرة."""
+    import sqlite3
+    c = sqlite3.connect(os.environ["LAQINO_DB"])
+    cur = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(?,'zone',?,?,?,?,?)",
+                    (parent_id, slug, name, active, lat, lng))
+    rid = cur.lastrowid; c.commit(); c.close(); return rid

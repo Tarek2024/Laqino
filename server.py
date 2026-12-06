@@ -210,7 +210,7 @@ def sweep(c):
         for pid_, oid_ in done: provider_delivery.after_completed(pid_, oid_)
     except (sqlite3.Error, ValueError): c.rollback()
 # ---- مستويات المنطقة المعتمدة (قرار المالك 6 ديسمبر 2026: لا مستوى «قرية» تحت المركز — المركز يغطي نفسه) ----
-REGION_LEVELS = ('country', 'governorate', 'markaz', 'zone')
+REGION_LEVELS = ('country', 'governorate', 'markaz')  # قرار المالك 6 ديسمبر: المركز آخر مستوى — zone/village مبقوش مستويات تُنشأ (صفوف قديمة بس)
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
 RESOLVE_RADIUS_KM = (("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
@@ -228,13 +228,13 @@ def resolve_region(c, lat, lng):
         nearest, distance = matches[0]
         # لاقينو يعتمد مركز الرياض كنطاق خدمة موحد: أي نقطة تُطابق قرية/منطقة فرعية
         # تابعة له تُرجع المركز بدل اسم القرية. بيانات الفروع تظل محفوظة للطلبات القديمة.
-        if lv == "zone":
+        if lv == "zone":  # صف منطقة قديم: التحديد بالـGPS بيرجع المركز الأب دايمًا (قرار المالك 6 ديسمبر 2026)
             rid, seen = nearest["id"], set()
             while rid and rid not in seen:
                 seen.add(rid)
                 anc = c.execute("SELECT * FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone()
                 if not anc: break
-                if anc["level"] == "markaz" and "slug" in anc.keys() and anc["slug"] == "eg-kfs-riyad":
+                if anc["level"] == "markaz":
                     dist = haversine_km(lat, lng, anc["lat"], anc["lng"]) if anc["lat"] is not None and anc["lng"] is not None else distance
                     return anc, round(dist, 2), "clear"
                 rid = anc["parent_id"]
@@ -1375,7 +1375,8 @@ class H(BaseHTTPRequestHandler):
                 slug = str(d.get('slug', old['slug'])).strip()
                 level = str(d.get('level', old['level']))
                 parent = d.get('parent_id', old['parent_id'])
-                if not name or not slug or level not in REGION_LEVELS: raise E(400, "بيانات المنطقة غير صالحة")
+                if not name or not slug: raise E(400, "بيانات المنطقة غير صالحة")
+                if level not in REGION_LEVELS and level != old['level']: raise E(400, "مستوى المنطقة غير صالح — المركز آخر مستوى، ومفيش مستوى منطقة/قرية تحت المركز")  # صف قديم يقدر يتعدّل باسمه ومستواه زي ما هو
                 if parent is not None:
                     pr = c.execute('SELECT level FROM regions WHERE id=?', (parent,)).fetchone()
                     if not pr or parent == rid: raise E(400, "المنطقة الأب غير صالحة")
@@ -2957,7 +2958,7 @@ class H(BaseHTTPRequestHandler):
                 old = c.execute('SELECT * FROM providers WHERE user_id=?', (pid,)).fetchone()
                 if not old: raise E(404, "الصيدلية غير موجودة")
                 rid = d.get('region_id', old['region_id'])
-                if not c.execute("SELECT 1 FROM regions WHERE id=? AND level IN ('governorate','markaz','zone')", (rid,)).fetchone(): raise E(400, "اختر محافظة أو مركزًا أو منطقة صالحة")  # المرحلة 57: ربط الصيدلية بمحافظة كاملة
+                if not c.execute("SELECT 1 FROM regions WHERE id=? AND level IN ('governorate','markaz')", (rid,)).fetchone(): raise E(400, "اختر محافظة أو مركزًا أو منطقة صالحة")  # المرحلة 57: ربط الصيدلية بمحافظة كاملة
                 lat, lng = old['lat'], old['lng']
                 if 'lat' in d or 'lng' in d: lat, lng = geo_pair(d.get('lat'), d.get('lng'))
                 enabled = int(bool(d.get('distribution_enabled', old['distribution_enabled'])))

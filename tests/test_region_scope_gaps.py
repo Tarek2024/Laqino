@@ -5,6 +5,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, sys, json, threading, time, sqlite3, tempfile, urllib.request, urllib.error
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp(); os.environ["LAQINO_WA_VERIFY"] = "0"
 import server
+from testutil import legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8994; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
@@ -39,6 +40,7 @@ def user(ph):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 ROOT = call("GET", "/regions")[1][0]["id"]
 def region(pid, lv, slug, nm):
+    if lv == "zone": return legacy_zone(pid, slug, nm)
     s, r, _ = call("POST", "/admin/regions", {"parent_id": pid, "level": lv, "slug": slug, "name_ar": nm, "is_active": True}, at)
     assert s == 201, (s, r)
     return r["id"]

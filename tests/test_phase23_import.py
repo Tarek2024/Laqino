@@ -18,12 +18,12 @@ def call(m, p, d=None, t=None):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/register", {"phone": "01022222222", "name": "عميل", "password": "password1"})
 ct = call("POST", "/login", {"phone": "01022222222", "password": "password1"})[1]["token"]
-mk = lambda n, ar, act=1: call("POST", "/admin/regions", {"parent_id": ar, "level": "zone", "slug": n, "name_ar": n_ar[n], "is_active": bool(act)}, at)[1]["id"]
+mk = lambda n, ar, act=1: testutil.legacy_zone(ar, n, n_ar[n], 1 if act else 0)
 n_ar = {"a": "قرية الأمل", "dup": "النخيل", "dup2": "النخيل", "off": "قرية موقوفة"}
-rA = mk("a", 3); rD1 = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "d1", "name_ar": "النخيل", "is_active": True}, at)[1]["id"]
+rA = mk("a", 3); rD1 = testutil.legacy_zone(3, "d1", "النخيل")
 c0 = call("POST", "/admin/regions", {"parent_id": 2, "level": "markaz", "slug": "mk2", "name_ar": "مركز سيدي سالم", "is_active": True}, at)[1]["id"]
-rD2 = call("POST", "/admin/regions", {"parent_id": c0, "level": "zone", "slug": "d2", "name_ar": "النخيل", "is_active": True}, at)[1]["id"]
-rOff = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "off", "name_ar": "قرية موقوفة", "is_active": False}, at)[1]["id"]
+rD2 = testutil.legacy_zone(c0, "d2", "النخيل")
+rOff = testutil.legacy_zone(3, "off", "قرية موقوفة", 0)
 
 def book(docs, labs, hdr_row=1, names=("الأطباء", "المعامل")):
     wb = openpyxl.Workbook(); ws = wb.active; ws.title = names[0]

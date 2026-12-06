@@ -28,8 +28,8 @@ def user(ph, nm):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 # مناطق بإحداثيات: المركز 3 (الرياض) وقريتان
 call("POST", "/admin/regions/3/coords", {"lat": 31.05, "lng": 30.95}, at)
-VA = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "va", "name_ar": "قرية الأمل", "is_active": True, "lat": 31.06, "lng": 30.96}, at)[1]["id"]
-VB = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "vb", "name_ar": "قرية النور", "is_active": True, "lat": 31.12, "lng": 31.02}, at)[1]["id"]
+VA = legacy_zone(3, "va", "قرية الأمل", 1, 31.06, 30.96)
+VB = legacy_zone(3, "vb", "قرية النور", 1, 31.12, 31.02)
 call("POST", "/admin/region-fees", {"region_id": VA, "fee": 15}, at); call("POST", "/admin/region-fees", {"region_id": VB, "fee": 15}, at); call("POST", "/admin/region-fees", {"region_id": 3, "fee": 20}, at)
 # لاقينو يعتمد مركز الرياض نطاق خدمة موحدًا: تحديد الموقع داخل قرية تابعة له يرجّع المركز (انظر resolve_region)، لا القرية نفسها.
 GPS_RID, GPS_NAME = 3, "مركز الرياض"

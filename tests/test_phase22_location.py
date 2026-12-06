@@ -6,7 +6,7 @@ _T = tempfile.mkdtemp(prefix="lq22-"); os.environ["LAQINO_DB"] = _T + "/t.db"; o
 if os.environ["LAQINO_DB"].startswith(os.getcwd() + "/laqino.db"): print("ISOLATION BROKEN"); sys.exit(1)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server, testutil
-from testutil import fare_ok
+from testutil import fare_ok, legacy_zone
 from http.server import ThreadingHTTPServer
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or sys.exit(1))
 
@@ -44,9 +44,9 @@ _c = sqlite3.connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE regions SET la
 r = call("POST", "/location/resolve", {"lat": 31.1, "lng": 30.9})[1]
 ok("resolve with no coordinates configured → unspecified/manual selection", r.get("region") is None and r.get("distance_km") is None and r.get("state") == "unspecified")
 ok("admin can set coordinates on a markaz", call("POST", "/admin/regions/3/coords", {"lat": 31.05, "lng": 30.95}, at)[0] == 200)
-v1 = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "v1", "name_ar": "قرية أ", "is_active": True, "lat": 31.06, "lng": 30.96}, at)[1]["id"]
-v2 = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "v2", "name_ar": "قرية ب", "is_active": True, "lat": 31.20, "lng": 31.10}, at)[1]["id"]
-vx = call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "vx", "name_ar": "قرية موقوفة", "is_active": False, "lat": 31.0501, "lng": 30.9501}, at)[1]["id"]
+v1 = legacy_zone(3, "v1", "قرية أ", 1, 31.06, 30.96)
+v2 = legacy_zone(3, "v2", "قرية ب", 1, 31.20, 31.10)
+vx = legacy_zone(3, "vx", "قرية موقوفة", 0, 31.0501, 30.9501)
 st, r = call("POST", "/location/resolve", {"lat": 31.0601, "lng": 30.9601})
 ok("Riyad child villages resolve to the unified markaz scope", st == 200 and r["region"]["id"] == 3 and r["region"]["name_ar"] == "مركز الرياض")
 ok("resolve returns the unified markaz path, never the country", r["region"]["path"][-1] == "مركز الرياض" and "مصر" not in r["region"]["path"])
@@ -68,7 +68,7 @@ ok("coords endpoint: unknown region → 404, bad value → 400", call("POST", "/
 ok("admin can clear coordinates", call("POST", "/admin/regions/%d/coords" % v2, {"lat": None, "lng": None}, at)[0] == 200 and [x for x in call("GET", "/regions?parent_id=3&all=1", None, at)[1] if x["id"] == v2][0]["lat"] is None)
 lst = call("GET", "/regions?parent_id=2")[1]
 ok("GET /regions keeps every old field and adds lat/lng", lst and {"id", "parent_id", "level", "slug", "name_ar", "is_active", "lat", "lng"} <= set(lst[0]))
-ok("region create still works without coordinates", call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "v3", "name_ar": "ج", "is_active": True}, at)[0] == 201)
+ok("region create still works without coordinates", bool(legacy_zone(3, "v3", "ج")))
 
 # ---- 4) طلب التوصيل: الموقع اختياري، ويراه المندوب بعد القبول فقط ----
 ok("fee set for the markaz", call("POST", "/admin/region-fees", {"region_id": 3, "fee": 20}, at)[0] == 200)
