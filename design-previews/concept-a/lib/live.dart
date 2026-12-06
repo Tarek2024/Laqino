@@ -593,8 +593,10 @@ class Live extends ChangeNotifier {
   /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوائم الحية.
   Future<void> _loadAfterAuth() async {
     active = true;
-    await syncPrefsFromAccount();
     await refreshAccount();
+    // مزامنة التفضيلات مش شرط للدخول: بتجري في الخلفية بعد ما الحساب يتحمّل،
+    // فالدخول مش بيستنى نداء شبكة زيادة.
+    syncPrefsFromAccount();
     await loadShops();
     try {
       await loadMarket();
