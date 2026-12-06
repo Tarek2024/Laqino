@@ -122,6 +122,39 @@ for _ in range(30):
 chk('audit detail redacts secret-looking fields', row is not None and 'SUPERSECRETVAL' not in (row[0] or '') and '***' in (row[0] or ''), row[0] if row else None)
 chk('errorlog.sanitize strips JWT/bearer/phone/email', all(x not in errorlog.sanitize(x,'message') for x in ('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U','Bearer abcdef123456','01012345678','a@b.com')))
 
+
+print('--- 6) صور الإعلانات والمحادثات وحذف الملفات ---')
+lid=c.execute("INSERT INTO listings(user_id,category_id,region_id,title,description,price,status,created_at) VALUES(?,?,?,?,?,?,'pending',?)",(ids['c1'],cat,rid,'إعلان معلق','و',10,now)).lastrowid; c.commit()
+lfid=c.execute("INSERT INTO files(owner_id,path,mime,size,created_at) VALUES(?,?,?,?,?)",(ids['c1'],'qa-pend.png','image/png',10,now)).lastrowid
+open(os.path.join(server.UP,'qa-pend.png'),'wb').write(b'\x89PNG\r\n\x1a\nxx'); c.execute("INSERT INTO listing_images(listing_id,file_id,position,created_at) VALUES(?,?,0,?)",(lid,lfid,now)); c.commit()
+chk('image of a pending listing is not public', call('GET','/listings/%d/images/%d'%(lid,lfid))[0] in (401,403,404))
+chk('image of a pending listing is not readable by another user', call('GET','/listings/%d/images/%d'%(lid,lfid),None,c2)[0] in (401,403,404))
+c2b=tok('01011110002'); staffb=tok('01011110051'); c.execute("UPDATE users SET role='staff' WHERE phone='01011110051'"); c.commit(); staffb=tok('01011110051')
+th2=c.execute("INSERT INTO chat_threads(listing_id,buyer_id,seller_id,created_at,last_message_at) VALUES(?,?,?,?,?)",(lid,ids['c1'],ids['c2'],now,now)).lastrowid
+mid=c.execute("INSERT INTO chat_messages(thread_id,sender_id,body,created_at,file_id) VALUES(?,?,?,?,?)",(th2,ids['c1'],'صورة',now,lfid)).lastrowid; c.commit()
+chk('chat participant reads the image', call('GET','/chats/%d/images/%d'%(th2,mid),None,c2b)[0]==200)
+chk('outsider cannot read a chat image', call('GET','/chats/%d/images/%d'%(th2,mid),None,s1)[0] in (401,403,404))
+chk('anonymous cannot read a chat image', call('GET','/chats/%d/images/%d'%(th2,mid))[0] in (401,403,404))
+chk('another user cannot delete my file', call('POST','/files/%d/delete'%lfid,{},c2b)[0] in (401,403,404))
+chk('staff cannot delete another user\'s file (owner only)', call('POST','/files/%d/delete'%lfid,{},staffb)[0] in (401,403,404))
+chk('the file is still there after the refused deletes', call('GET','/files/%d'%lfid,None,c1)[0]==200)
+chk('a file linked to a listing/chat cannot be deleted (409, by design)', call('POST','/files/%d/delete'%lfid,{},c1)[0]==409)
+solo=c.execute("INSERT INTO files(owner_id,path,mime,size,created_at) VALUES(?,?,?,?,?)",(ids['c1'],'qa-solo.png','image/png',10,now)).lastrowid
+open(os.path.join(server.UP,'qa-solo.png'),'wb').write(b'\x89PNG\r\n\x1a\nxx'); c.commit()
+chk('owner deletes an unlinked file of his own', call('POST','/files/%d/delete'%solo,{},c1)[0]==200)
+
+print('--- 7) تغيير كلمة المرور وحذف الحساب وتخمين الدخول ---')
+chk('admin issues a reset code', call('POST','/admin/users/%d/reset-code'%ids['c2'],{},at)[0]==200)
+code=J(*call('POST','/admin/users/%d/reset-code'%ids['c2'],{},at))['code']
+chk('reset with the code', call('POST','/password/reset',{'phone':'01011110002','code':code,'new_password':'NewPass12345'})[0]==200)
+chk('the old token dies after the password reset', call('GET','/me',None,c2)[0]==401)
+tk3=tok('01011110041')
+chk('account delete works', call('POST','/me/delete',{'password':'password1'},tk3)[0]==200)
+chk('token after account delete is dead', call('GET','/me',None,tk3)[0]==401)
+chk('deleted account cannot log in', call('POST','/login',{'phone':'01011110041','password':'password1'})[0]==401)
+codes=[call('POST','/login',{'phone':'01011110002','password':'wrong%d'%i})[0] for i in range(10)]
+chk('brute-force logins are throttled (429 appears)', 429 in codes, codes)
+
 bad=[n for n,o,_ in RES if not o]
 print('\n== %d checks, %d failed =='%(len(RES),len(bad)))
 for n in bad: print('FAILED:',n)
