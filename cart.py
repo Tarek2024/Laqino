@@ -329,10 +329,9 @@ def handle(h, c, u, method, path, q):
         okey = ",".join(str(x) for x in sorted(opts))
         s = c.execute("SELECT * FROM shops WHERE id=? AND status='approved'", (sid,)).fetchone()
         # المنطقة الحاكمة = اللي التطبيق بيبعتها مع الطلب، وإلا منطقة الحساب. محل برّا شجرتها = 403 OUT_OF_REGION (بدل 404 مبهم).
-        _ar = _int(d.get("region_id")) or _int(u["region_id"] or 0)
+        # قرار المالك (6 ديسمبر): منطقة الطلب = منطقة المحل نفسه؛ region_id في الجسم متجاهَل.
         if not s: return err(404, "المحل غير موجود")
-        if not shops.region_ok(c, s["region_id"]) or (_ar and not _rel_ok(_ar, int(s["region_id"]))):
-            return ooreg(int(s["region_id"]), _ar) if _ar else err(404, "المحل غير موجود")
+        if not shops.region_ok(c, s["region_id"]): return err(404, "المحل غير موجود")
         if s["owner_id"] == u["id"]: return err(403, "لا يمكنك الطلب من محلك")
         c.execute("INSERT OR IGNORE INTO carts(customer_id,region_id,updated_at) VALUES(?,?,?)", (u["id"], s["region_id"], now))
         cart = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
@@ -361,8 +360,7 @@ def handle(h, c, u, method, path, q):
         if pid == u["id"]: return err(403, "لا يمكنك الطلب من صيدليتك")
         if not shops.region_ok(c, o["region_id"]): return err(404, "الصيدلية غير موجودة")
         # المنطقة الحاكمة = اللي التطبيق بيبعتها، وإلا منطقة الحساب (نفس منطق إضافة صنف محل)
-        _ar = _int(d.get("region_id")) or _int(u["region_id"] or 0)
-        if _ar and not _rel_ok(_ar, int(o["region_id"])): return ooreg(int(o["region_id"]), _ar)
+        # منطقة الطلب = منطقة الصيدلية؛ region_id في الجسم متجاهَل (قرار المالك 6 ديسمبر)
         c.execute("INSERT OR IGNORE INTO carts(customer_id,region_id,updated_at) VALUES(?,?,?)", (u["id"], o["region_id"], now))
         cart = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
         have = {r[0] for r in c.execute("SELECT DISTINCT source_id FROM cart_items WHERE cart_id=? AND kind='shop'", (cart["id"],))}
@@ -407,16 +405,7 @@ def handle(h, c, u, method, path, q):
                 prs, e = cart_products.checkout_stops(c, u["id"], cart)
                 if prs is None: c.rollback(); return err(*e)
             if not by and not rxs and not prs: c.rollback(); return err(400, "السلة فاضية")
-            # تحقق نهائي عند الدفع: كل محلات السلة لازم تكون في شجرة المنطقة الحاكمة (اللي التطبيق بيبعتها، وإلا منطقة الحساب)
-            _ar = _int(d.get("region_id")) or _int(u["region_id"] or 0)
-            if _ar:
-                for _sid in by:
-                    _srow = c.execute("SELECT region_id FROM shops WHERE id=?", (int(_sid),)).fetchone()
-                    if _srow and _srow["region_id"] and not _rel_ok(_ar, int(_srow["region_id"])):
-                        c.rollback(); return ooreg(int(_srow["region_id"]), _ar)
-                for _pr in prs:
-                    if _pr["region_id"] and not _rel_ok(_ar, int(_pr["region_id"])):
-                        c.rollback(); return ooreg(int(_pr["region_id"]), _ar)
+            # منطقة الطلب تُشتق من محلات السلة نفسها (تحت)؛ region_id في الجسم متجاهَل (قرار المالك 6 ديسمبر)
             if len(by) + len(rxs) + len(prs) > max_stops(c): c.rollback(); return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
             if c.execute("SELECT COUNT(*) FROM cart_orders WHERE customer_id=? AND status IN ('searching','assigned','collecting','heading_customer','arrived')", (u["id"],)).fetchone()[0] >= MAX_OPEN: c.rollback(); return err(429, "عندك طلبات سلة مفتوحة كتير، كمّل أو إلغِ بعضها الأول")
             if c.execute("SELECT COUNT(*) FROM cart_orders WHERE customer_id=? AND created_at>?", (u["id"], now - 3600)).fetchone()[0] >= MAX_PER_HOUR: c.rollback(); return err(429, "طلبات كتير في ساعة، حاول بعد شوية")

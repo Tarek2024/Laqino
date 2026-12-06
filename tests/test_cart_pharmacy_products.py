@@ -125,10 +125,12 @@ ok("checkout refuses the changed price", checkout(cust2, "price-change")[0] == 4
 ok("re-adding at the new price goes through", ADD(cust2, P1["uid"], o1)[0] == 200 and checkout(cust2, "price-ok")[0] == 201)
 cancel(cust2, sql("SELECT MAX(id) FROM cart_orders")[0][0])
 
-# ---- 10) المنطقة: صيدلية برّه منطقة العميل ← OUT_OF_REGION
+# ---- 10) المنطقة (قرار المالك 6 ديسمبر): صيدلية في منطقة تانية بتتقبل، ومنطقة الطلب = منطقة الصيدلية
 st, ores = ADD(cust2, P2["uid"], o3)
-ok("pharmacy in another region -> 403 OUT_OF_REGION", st == 403 and ores.get("code") == "OUT_OF_REGION")
-ok("no pharmacy_product line was written", sql("SELECT COUNT(*) FROM cart_items WHERE kind='pharmacy_product'")[0][0] == 0)
+ok("pharmacy in another region -> 200 (no OUT_OF_REGION; order region = pharmacy region)", st == 200 and ores.get("code") != "OUT_OF_REGION")
+ok("the pharmacy_product line was written", sql("SELECT COUNT(*) FROM cart_items WHERE kind='pharmacy_product'")[0][0] == 1)
+ok("the cart region is the pharmacy's region", sql("SELECT region_id FROM carts ORDER BY updated_at DESC,id DESC LIMIT 1")[0][0] == sql("SELECT region_id FROM providers WHERE user_id=?", P2["uid"])[0][0])
+ADD(cust2, P2["uid"], o3, 0)  # تنظيف: شيل السطر عشان باقي الأقسام تفضل زي ما كانت
 
 # ---- 11) max_stops محترم مع المحطات المختلطة
 call("POST", "/admin/cart", {"max_stops": 2}, at)
