@@ -44,12 +44,16 @@ http.Response _j(String b, [int code = 200]) => http.Response.bytes(
     utf8.encode(b), code,
     headers: {'content-type': 'application/json; charset=utf-8'});
 
-Future<void> _settle(WidgetTester t) async {
-  for (var i = 0; i < 6; i++) {
-    await t.pump(const Duration(milliseconds: 60));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+/// بنستنى الشرط نفسه بدل عدد ثابت من الـpumps: الشاشة بتخلص لما الحالة
+/// توصل، مش بعد مدة معيّنة (اللي بتتغير مع سرعة الـCI).
+Future<void> _waitFor(WidgetTester t, bool Function() done,
+    {Duration limit = const Duration(seconds: 20)}) async {
+  final end = DateTime.now().add(limit);
+  while (DateTime.now().isBefore(end)) {
+    if (done()) return;
+    await t.pump(const Duration(milliseconds: 50));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
   }
-  await t.pump(const Duration(milliseconds: 60));
 }
 
 Future<void> _fonts(WidgetTester t) async {
@@ -64,6 +68,8 @@ Future<void> _fonts(WidgetTester t) async {
 
 const _roots = '{"items":[{"id":1,"name":"مصر","name_ar":"مصر","name_en":"Egypt",'
     '"level":"country","has_children":true}]}';
+
+bool _shown(String text) => find.text(text).evaluate().isNotEmpty;
 
 void main() {
   setUp(() {
@@ -124,25 +130,27 @@ void main() {
     await _fonts(t);
     live.currentRegion = null;
     await t.pumpWidget(const LaqinoConceptA());
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
-    await t.ensureVisible(find.text('تصفح كضيف'));
+    await _waitFor(t, () => _shown('تصفح كضيف'));
+    expect(_shown('تصفح كضيف'), isTrue, reason: 'شاشة الدخول ظهرت');
     await t.tap(find.text('تصفح كضيف'));
-    await _settle(t);
+    await _waitFor(t, () => find.byType(RegionScreen).evaluate().isNotEmpty);
 
     expect(find.byType(RegionScreen), findsOneWidget);
     await t.tap(find.byIcon(Icons.my_location_outlined));
-    await _settle(t);
+    // بنستنى النداء نفسه يوصل السيرفر، وبعدها الكارت يظهر
+    await _waitFor(
+        t, () => hits.any((p) => p.endsWith('/location/resolve')));
+    await _waitFor(t, () => _shown('دي منطقتك؟'));
 
     expect(hits.any((p) => p.endsWith('/location/resolve')), isTrue,
         reason: 'الزائر بيبعت موقعه للسيرفر زي المسجّل');
-    expect(find.text('دي منطقتك؟'), findsOneWidget,
+    expect(_shown('دي منطقتك؟'), isTrue,
         reason: 'الحالة clear = كارت تأكيد للمنطقة الحقيقية');
     expect(live.activeRegion, isNull,
         reason: 'الاقتراح مش تسجيل — العميل هو اللي بيأكد');
     live.currentRegion = null;
     await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(seconds: 1));
+    await t.pump();
   });
 
   test('أول دخول: المنطقة المختارة محليًا بتتبعت للسيرفر مرة واحدة', () async {
@@ -178,5 +186,26 @@ void main() {
         }));
     await live.refreshAccount();
     expect(live.activeRegion, isNull, reason: 'الرفض النهائي بيمسح الاختيار');
+  });
+
+  test('دفع المنطقة بـ401: خروج + إشارة للواجهة (مش خروج صامت)', () async {
+    var ticks = 0;
+    void onTick() => ticks++;
+    unauthorizedTick.addListener(onTick);
+    addTearDown(() => unauthorizedTick.removeListener(onTick));
+
+    live.active = true;
+    live.activeRegion = const Region(14, 'الرياض', level: 2, levelName: 'markaz');
+    live.client = api.LaqinoApi(
+        base: 'http://127.0.0.1:9',
+        client: MockClient((req) async {
+          final p = req.url.path;
+          if (p.endsWith('/me/region')) return _j('{"error":"unauthorized"}', 401);
+          if (p.endsWith('/me')) return _j('{"name":"عميل","region_id":null}');
+          return _j('{"items":[]}');
+        }));
+    await live.refreshAccount();
+    expect(ticks, 1, reason: 'الواجهة بتعرف إن الجلسة وقعت وترجّعه للدخول');
+    expect(live.active, isFalse, reason: 'خرج من الجلسة');
   });
 }

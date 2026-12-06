@@ -151,6 +151,7 @@ class _RootShellState extends State<RootShell> {
     super.initState();
     AppSettings.instance.addListener(_onSettings);
     live.addListener(_onLive);
+    unauthorizedTick.addListener(_onUnauthorized);
     // Preview deep links (dev only): ?tab=2&page=cart
     final qp = Uri.base.queryParameters;
     // جلسة اتسترجعت في live.init (توكن محفوظ + /me نجح) → ندخل على طول من غير شاشة الدخول
@@ -274,10 +275,18 @@ class _RootShellState extends State<RootShell> {
     }
   }
 
+  /// الجلسة وقعت من كود مش شاشة (401 في دفع المنطقة بعد الدخول): بنرجّع
+  /// العميل لشاشة الدخول بدل ما يفضل على التابات من غير جلسة.
+  void _onUnauthorized() {
+    if (!mounted) return;
+    setState(() => _loggedIn = false);
+  }
+
   @override
   void dispose() {
     AppSettings.instance.removeListener(_onSettings);
     live.removeListener(_onLive);
+    unauthorizedTick.removeListener(_onUnauthorized);
     _cart.dispose();
     super.dispose();
   }

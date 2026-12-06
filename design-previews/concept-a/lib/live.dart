@@ -605,9 +605,11 @@ class Live extends ChangeNotifier {
         try {
           await RegionApi(client).saveRegion(currentRegion!.id);
         } on api.ApiError catch (e) {
-          // 401 زي live.saveRegion بالظبط: الجلسة مش صالحة.
+          // 401 زي live.saveRegion بالظبط: الجلسة مش صالحة. بنخرج وبنسيب
+          // إشارة للواجهة، مش خروج صامت والعميل قاعد على التابات من غير جلسة.
           if (e.status == 401) {
             await signOut();
+            bumpUnauthorized();
             return;
           }
           // 400/404 = السيرفر رافض المنطقة نهائيًا: بنمسحها محليًا فمافيش
@@ -930,3 +932,8 @@ final live = Live();
 /// بتسمعه وتعمل refresh فورًا بدل ما تستنى التايمر (10 ثواني/5 ثواني).
 final ValueNotifier<int> ordersTick = ValueNotifier<int>(0);
 void bumpOrders() => ordersTick.value++;
+
+/// إشارة «الجلسة بقت غير صالحة» من كود مش شاشة (زي دفع منطقة الزائر بعد أول
+/// دخول): RootShell سامعها وبيرجّع العميل لشاشة الدخول.
+final ValueNotifier<int> unauthorizedTick = ValueNotifier<int>(0);
+void bumpUnauthorized() => unauthorizedTick.value++;
