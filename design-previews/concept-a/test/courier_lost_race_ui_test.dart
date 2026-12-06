@@ -8,7 +8,9 @@ import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/courier_dashboard.dart';
 
 class FakeCourierApi extends api.LaqinoApi {
-  FakeCourierApi() : super(base: 'http://127.0.0.1:9');
+  FakeCourierApi({this.errorCode}) : super(base: 'http://127.0.0.1:9');
+  /// كود السيرفر على الـ409. null = السيرفر مش بيبعت كود مميّز (الحالة الحقيقية).
+  final String? errorCode;
   bool accepted = false;
   int availCalls = 0;
   int acceptedId = 0;
@@ -39,7 +41,7 @@ class FakeCourierApi extends api.LaqinoApi {
   Future<Map> courierAcceptOrder(int id, {bool counter = false}) async {
     acceptedId = id;
     accepted = true; // مندوب تاني خد الطلب
-    throw api.ApiError(409, 'الطلب لم يعد متاحًا');
+    throw api.ApiError(409, 'الطلب لم يعد متاحًا', errorCode);
   }
 
   @override
@@ -92,6 +94,28 @@ void main() {
     expect(find.textContaining('بيتنفذ'), findsNothing);
     expect(f.availCalls, greaterThan(before));
     expect(find.text('قبول'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('409 بكود IDEMPOTENCY_BUSY: رسالة الانتظار ومن غير تحديث القايمة', (t) async {
+    await boot(t);
+    final f = FakeCourierApi(errorCode: 'IDEMPOTENCY_BUSY');
+    live.client = f;
+    live.active = true;
+    live.canCourier = true;
+    await t.pumpWidget(host(const CourierDashboardScreen()));
+    await settle(t, 10);
+    expect(find.text('قبول'), findsOneWidget);
+    final before = f.availCalls;
+    await t.tap(find.text('قبول'));
+    for (var i = 0; i < 8; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 80));
+    }
+    expect(find.textContaining('بيتنفذ'), findsWidgets,
+        reason: 'كود السيرفر هو اللي بيحدد رسالة الانتظار، مش النص');
+    expect(f.availCalls, before, reason: 'مفيش تحديث قوايم في حالة «بيتنفذ»');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 20));
   });

@@ -284,7 +284,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       if (mounted) {
         // 409 فيه نوعين: «بيتنفذ على السيرفر» (استنى ومتعيدش)، أو الطلب خلاص مش متاح
         // (مندوب تاني سبقك): الرسالة الحقيقية + تحديث القوايم فورًا.
-        final busy = e.status == 409 && e.serverMessage.contains('بيتنفذ');
+        // مفيش مطابقة نص عربي: التمييز بكود السيرفر لو بعته (IDEMPOTENCY_BUSY)،
+        // وأي 409 تاني (مفيش كود مميّز في السيرفر) = الطلب خلاص مش متاح،
+        // فبنعرض رسالته الحقيقية ونحدّث القوايم.
+        final busy = e.status == 409 && e.code == 'IDEMPOTENCY_BUSY';
         showAppSnack(context, busy ? idempotencyBusyMessage() : e.message);
         if (!busy && e.status == 409) _refreshLive();
       }
