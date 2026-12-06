@@ -963,6 +963,13 @@ void main() {
   }, skip: skip);
 
   testWidgets('لوحة المحل: قبول الطلب ثم «تم التجهيز» من الواجهة الحقيقية', (t) async {
+    // طلب خاص بالتست ده: تست «دورة المحل كاملة» قبله بيقبل ويجهّز أول زر
+    // «قبول الطلب» على نفس المحل، فطلب الـsetUpAll بيكون خلص قبل ما نوصل هنا.
+    final ownOrderId = await t.runAsync(() async {
+      final o = await _raw(url!, 'POST', '/shops/$shopSid/order', token: shopCust.token,
+          body: {'items': [{'item_id': shopItemId, 'qty': 1}], 'dropoff_text': 'شارع سعد 5'}) as Map;
+      return o['id'] as int;
+    });
     live.client = shop; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 1600)); // صفحة طويلة: الأزرار تحتاج مساحة ظاهرة للتحقق
     await t.pumpWidget(wrap(const ShopDashboardScreen()));
@@ -988,12 +995,12 @@ void main() {
     await t.tap(find.text('قبول الطلب', skipOffstage: false).first);
     await settle(t);
     final st1 = await t.runAsync(() async => ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
-    expect(st1!.any((x) => x['id'] == shopOrderId && x['shop_status'] == 'accepted'), isTrue);
+    expect(st1!.any((x) => x['id'] == ownOrderId && x['shop_status'] == 'accepted'), isTrue);
     expect(find.text('تم التجهيز للاستلام', skipOffstage: false), findsWidgets);
     await t.tap(find.text('تم التجهيز للاستلام', skipOffstage: false).first);
     await settle(t);
     final st2 = await t.runAsync(() async => ((await _raw(url!, 'GET', '/owner/shops/${shopSid}/orders', token: shop.token)) as Map)['items'] as List);
-    expect(st2!.any((x) => x['id'] == shopOrderId && x['shop_status'] == 'ready'), isTrue);
+    expect(st2!.any((x) => x['id'] == ownOrderId && x['shop_status'] == 'ready'), isTrue);
     await expectLater(find.byType(ShopDashboardScreen), matchesGoldenFile('goldens/s2_shop_ready.png'));
     await unpump(t);
     await t.binding.setSurfaceSize(null);
