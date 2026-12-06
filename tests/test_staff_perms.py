@@ -22,7 +22,8 @@ id1,id2=call('GET','/me',None,st1)[1]['id'],call('GET','/me',None,st2)[1]['id']
 for i in (id1,id2): assert call('POST','/admin/users/%d/role'%i,{'role':'staff'},at)[0]==200
 cid=server.db().execute('SELECT MIN(id) FROM categories').fetchone()[0]
 # الافتراضي كما هو
-ok('default: staff denied reports/audit/categories-write', all(call('GET',p,None,st1)[0]==403 for p in ('/admin/reports','/admin/audit')) and call('POST','/admin/categories/%d'%cid,{'name_en':'X'},st1)[0]==403)
+# العقد بعد إصلاح العيب: المعروض في اللوحة = المفروض على السيرفر. تبويبات STAFF_DENY مقفولة، والباقي مفتوح قراءةً وتعديلًا.
+ok('default: staff denied reports/audit, allowed categories-write (matches the panel)', all(call('GET',p,None,st1)[0]==403 for p in ('/admin/reports','/admin/audit')) and call('POST','/admin/categories/%d'%cid,{'name_en':'X'},st1)[0]==200)
 ok('default: staff reads errors', call('GET','/admin/errors',None,st1)[0]==200)
 pm=call('GET','/me/perms',None,st1)[1]['perms']; ok('me/perms defaults', pm['reports']['read'] is False and pm['errlog']['read'] is True and pm['reports']['read_src']=='default')
 ok('admin me/perms null', call('GET','/me/perms',None,at)[1]['perms'] is None)
@@ -34,7 +35,8 @@ ok('st1 reads reports, st2 still denied', call('GET','/admin/reports',None,st1)[
 ok('me/perms reflects grant', call('GET','/me/perms',None,st1)[1]['perms']['reports']['read'] is True and call('GET','/me/perms',None,st1)[1]['perms']['reports']['read_src']=='granted')
 # كتابة تصنيفات: تفتح القراءة معها، وتتسجل في audit العام
 ok('grant cats write', call('POST','/admin/staff-perms/%d'%id1,{'key':'cats','mode':'write','allowed':True},at)[0]==200)
-ok('st1 writes category, st2 denied', call('POST','/admin/categories/%d'%cid,{'name_en':'Staff Edit'},st1)[0]==200 and call('POST','/admin/categories/%d'%cid,{'name_en':'Nope'},st2)[0]==403)
+ok('lock cats write for st2', call('POST','/admin/staff-perms/%d'%id2,{'key':'cats','mode':'write','allowed':False},at)[0]==200)
+ok('st1 writes category, st2 denied after the explicit lock', call('POST','/admin/categories/%d'%cid,{'name_en':'Staff Edit'},st1)[0]==200 and call('POST','/admin/categories/%d'%cid,{'name_en':'Nope'},st2)[0]==403)
 def wait_rows(sql,args,pred,timeout=3.0,step=0.1):
     """السجل العام admin.http بيتكتب بعد ما الرد يتبعت للعميل (server.py:1008-1016 → staffperms.log_action)،
     فالقراءة الفورية بعد الـcall بتسبق الـINSERT على runner بطيء. بنستنى لحد 3 ثواني (كل 100ms) بنفس الشرط الصارم."""
@@ -45,7 +47,7 @@ def wait_rows(sql,args,pred,timeout=3.0,step=0.1):
         time.sleep(step)
 c=server.db()
 r=wait_rows("SELECT action,target,detail FROM audit_log WHERE actor_id=? AND action='admin.http'",(id1,),lambda rows: len(rows)>=1)
-ok('generic audit row for staff write', len(r)==1 and r[0]['target']=='/api/admin/categories/%d'%cid and 'Staff Edit' in r[0]['detail'] and json.loads(r[0]['detail'])['role']=='staff')
+ok('generic audit row for staff write', len(r)>=1 and all(x['target']=='/api/admin/categories/%d'%cid for x in r) and 'Staff Edit' in r[-1]['detail'] and json.loads(r[-1]['detail'])['role']=='staff')
 # قفل تبويب مفتوح افتراضيًا
 ok('lock errlog read for st1', call('POST','/admin/staff-perms/%d'%id1,{'key':'errlog','mode':'read','allowed':False},at)[0]==200)
 ok('st1 locked out of errors, st2 not', call('GET','/admin/errors',None,st1)[0]==403 and call('GET','/admin/errors',None,st2)[0]==200)

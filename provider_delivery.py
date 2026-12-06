@@ -45,8 +45,12 @@ def on_completed(c, oid, now=None):
                 if not live:  # مفيش أمر دليفري شغال تاني على نفس الروشتة
                     c.execute("UPDATE prescriptions SET status='closed' WHERE id=? AND status='forwarded'", (int(l["source_id"]),))
         else:  # طلب منتجات مباشر من صيدلية (origin_type='product_order') أو طلب «اطلب دليفري» من الصيدلية نفسها (provider_pickup):
-            r = c.execute("SELECT provider_id FROM product_orders WHERE order_id=?", (oid,)).fetchone()
-            if r: pid = int(r["provider_id"])
+            r = c.execute("SELECT id,provider_id,status FROM product_orders WHERE order_id=?", (oid,)).fetchone()
+            if r:
+                pid = int(r["provider_id"])
+                # طلب منتجات: كان بيفضل «جاهز» للأبد بعد ما المندوب يسلّم. التسليم يقفل الطلب بحالة نهائية «completed».
+                if r["status"] in ("accepted", "ready"):
+                    c.execute("UPDATE product_orders SET status='completed',updated_at=? WHERE id=? AND status IN('accepted','ready')", (now, int(r["id"])))
             else:
                 o = c.execute("SELECT customer_id FROM delivery_orders WHERE id=? AND origin_type=?", (oid, KIND)).fetchone()
                 if o: pid = int(o["customer_id"])  # صاحب الطلب هو الصيدلية نفسها

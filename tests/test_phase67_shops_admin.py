@@ -89,7 +89,7 @@ ui(at, [{"js": "tab='shops';shell()", "wait": 700}, {"js": "document.getElementB
 ok("UI: edit type saves name + inactive + require_image", sql("SELECT name_ar,is_active,require_image FROM shop_types WHERE id=?", t[0])[0] == ("محلات منزلية", 0, 1))
 ok("inactive type disappears from the public list", all(i["id"] != t[0] for i in call("GET", "/shop-types")[1]["items"]))
 ok("UI: short type name rejected client-side (no row added)", (ui(at, [{"js": "tab='shops';shell()", "wait": 600}, {"js": "document.getElementById('ntn').value='ا';shTn()", "wait": 500}]), sql("SELECT COUNT(*) FROM shop_types")[0][0] == n0 + 1)[1])
-ok("staff cannot write types (API still enforces 403)", call("POST", "/admin/shop-types", {"name_ar": "ممنوع"}, stf)[0] == 403)
+ok("staff cannot write types (an explicit admin-only rule inside the route still wins)", call("POST", "/admin/shop-types", {"name_ar": "ممنوع"}, stf)[0] == 403)
 
 # ---- 7) بحث وفلتر النوع
 r = ui(at, [{"js": "SHP={st:'all',t:'',q:'01070000001'};tab='shops';shell()", "wait": 900, "snap": "v"}])

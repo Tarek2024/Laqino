@@ -183,6 +183,10 @@ def db():
         try: c.execute("PRAGMA journal_mode=WAL"); db.wal = True  # concurrent readers during writes; persists in the db file
         except sqlite3.Error: pass
     return c
+def _rowflag(u, key):
+    """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
+    try: return bool(u[key])
+    except (IndexError, KeyError, TypeError): return False
 def audit(c, actor, action, target=None, detail=None):
     c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (actor, action, target, json.dumps(detail, ensure_ascii=False), int(time.time())))
 def charge_commission(c, oid):
@@ -609,6 +613,14 @@ def offline_reason(c, cr):
     """None when the courier is online; otherwise (code, Arabic message) separating the two causes behind is_online() == False."""
     if is_online(c, cr): return None
     return ("receiving_off", OFFLINE_RECEIVING_OFF) if not cr["is_available"] else ("connection_lost", OFFLINE_CONNECTION)
+def couriers_covering(c, rid, vt=None):
+    """عدد المناديب المعتمدين اللي تغطيتهم تشمل منطقة الطلب (نفس COVER/COVER_REV اللي بيستخدمها قبول الطلب).
+    vt=None معناها أي نوع مركبة. تُستخدم لتقول للعميل إن مفيش مندوب في منطقته قبل ما يطلب طلب مش هيتقبل أبدًا."""
+    if not rid: return 0
+    sql = "SELECT COUNT(*) FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND (cr.region_id IN " + COVER + " OR cr.region_id IN " + COVER_REV + ")"
+    args = [rid, rid]
+    if vt: sql += " AND cr.vehicle_type=?"; args.append(vt)
+    return int(c.execute(sql, args).fetchone()[0])
 def default_delivery_region(c):
     """المنطقة الداخلية لطلب التوصيل (المرحلة 28): مركز الرياض إن وُجد وكان مفعّلًا، وإلا أول مركز مفعّل، وإلا None."""
     r = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad' AND is_active=1").fetchone() or c.execute("SELECT id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY id LIMIT 1").fetchone()
@@ -1094,7 +1106,8 @@ class H(BaseHTTPRequestHandler):
         return r
     def need(self, u, *roles):
         if not u: raise E(401, "سجّل الدخول أولًا")
-        if roles and u["role"] not in roles: raise E(403, "ليس لديك صلاحية")
+        # الموظف اللي تبويبه مفتوح في اللوحة (staffperms) يعدّي need(u,"admin") للطلب ده بس، بدور staff كما هو.
+        if roles and u["role"] not in roles and not ("admin" in roles and _rowflag(u, "admin_via_perm")): raise E(403, "ليس لديك صلاحية")
         return u
     def read_image(self):
         d = self.body(6_000_000); self.last_body = d  # last_body: يقرأ منه chat.py حقل text المرافق للصورة (الجسم يُقرأ مرة واحدة)
@@ -1843,6 +1856,8 @@ class H(BaseHTTPRequestHandler):
                 if not rid: raise E(400, "الدليفري غير متاح حاليًا — الإدارة لم تفعّل أي منطقة بعد")
                 vt = str(d.get("vehicle_type") or "motorcycle").strip()
                 if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
+                if not couriers_covering(c, rid):  # مفيش مندوب معتمد واحد يغطي المنطقة: الطلب هيفضل searching للأبد
+                    raise E(409, "مفيش مندوبين مسجلين في منطقتك لسه، فمش هنقدر نوصّل طلبك دلوقتي. جرّب منطقة تانية أو كلّم الدعم.")
                 pk, dr = str(d.get("pickup_text", "")).strip(), str(d.get("dropoff_text", "")).strip()
                 if len(pk) < 3 or len(dr) < 3: raise E(400, "عنوان الاستلام والتسليم مطلوبان")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
@@ -2083,7 +2098,10 @@ class H(BaseHTTPRequestHandler):
                         # first fare (draft) refused for balance: the order must not sit assigned to him with no fare. Release it back to searching and don't re-offer it to him.
                         now_ = int(time.time())
                         if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='draft'", (now_, now_, oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
-                        c.execute("DELETE FROM order_offers WHERE order_id=?", (oid,)); c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at) VALUES(?,?,'rejected',?,?)", (oid, u["id"], now_, now_))
+                        # «rejected» كانت بتتحسب رفضًا شخصيًا فتقفله عن نفس الطلب للأبد حتى بعد ما يشحن. هنا الطلب اتحرر
+                        # بسبب رصيد مش قرار مندوب: نسجّل صفه expired (حالة نظام) ونخلي باقي المناديب يشوفوا الطلب.
+                        c.execute("UPDATE order_offers SET status='expired',responded_at=? WHERE order_id=? AND courier_id=?", (now_, oid, u["id"]))
+                        c.execute("DELETE FROM order_offers WHERE order_id=? AND courier_id!=?", (oid, u["id"]))
                         audit(c, u["id"], "order.fare_refused_balance", str(oid), {"fee": fee, "commission": comm}); ev(oid, "assigned", "searching"); c.commit(); push_new_order(oid)
                         return self.send(402, {"error": "رصيدك غير كافٍ لعمولة هذه الأجرة (العمولة %s ج). تم تحرير الطلب وعاد للبحث عن مندوب آخر" % comm, "released": True, "commission": comm})
                     if not c.execute("UPDATE delivery_orders SET fee=?,commission=?,fare_status='proposed',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status IN('draft','proposed')", (fee, comm, int(time.time()), oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
@@ -2738,7 +2756,10 @@ class H(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/admin/users/(\d+)/role", path)
             if method == "POST" and m:
                 self.need(u, "admin"); role = self.body().get("role"); uid = int(m[1])
-                if role not in ("customer", "seller", "medical_provider", "staff"): raise E(400, "دور غير مسموح (المندوب يُعتمد من طلبات الانضمام)")
+                if role not in ("customer", "seller", "medical_provider", "staff", "admin"): raise E(400, "دور غير مسموح (المندوب يُعتمد من طلبات الانضمام)")
+                # الحارس: الترقية لمدير بيد الأدمن الحقيقي فقط. الموظف المرفوع لطلبه (staff_elevated) ما يقدرش يصنع مديرين
+                # حتى لو الأدمن فتح له تبويب المستخدمين — وإلا الصلاحية الممنوحة تتحوّل لترقية نفسها.
+                if role == "admin" and (_rowflag(u, "admin_via_perm") or u["role"] != "admin"): raise E(403, "ترقية حساب لمدير لازم تكون من حساب مدير حقيقي")
                 t = c.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
                 if not t or uid == u["id"] or t["role"] in ("admin", "courier"): raise E(409, "لا يمكن تغيير دور هذا الحساب")
                 c.execute("UPDATE users SET role=? WHERE id=?", (role, uid)); audit(c, u["id"], "user.role", str(uid), {"from": t["role"], "to": role}); c.commit(); return self.send(200, {"ok": True})
@@ -2778,6 +2799,27 @@ class H(BaseHTTPRequestHandler):
                 try: c.execute("INSERT INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (ent["user_id"], "reversal", -ent["amount"], "order", oid, int(time.time())))
                 except sqlite3.IntegrityError: c.rollback(); raise E(409, "سبق عكس هذه العمولة")
                 audit(c, u["id"], "order.reverse_commission", str(oid), {"reason": why[:500], "amount": -ent["amount"]}); c.commit(); return self.send(200, {"reversed": -ent["amount"]})
+            m = re.fullmatch(r"/api/admin/orders/(\d+)/dispute-resolve", path)
+            if method == "POST" and m:  # حسم اعتراض العميل: يقرر مصير العمولة في خطوة واحدة بدل مسار الإكمال/عكس العمولة المنفصلين
+                self.need(u, "admin"); oid = int(m[1]); d = self.body()
+                outcome = str(d.get("outcome") or "").strip(); why = str(d.get("reason", "")).strip()
+                if outcome not in ("customer", "courier"): raise E(400, "حدد نتيجة الاعتراض: customer (لصالح العميل) أو courier (لصالح المندوب)")
+                if len(why) < 3: raise E(400, "اذكر سبب القرار")
+                o = c.execute("SELECT status FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+                if not o: raise E(404, "غير موجود")
+                if o["status"] != "disputed": raise E(409, "الطلب مش في حالة اعتراض")
+                now = int(time.time()); reversed_amt = 0
+                if outcome == "customer":  # الاعتراض صح: العمولة ترجع للمندوب وتُعاد مرة واحدة (UNIQUE(kind,ref_type,ref_id))
+                    ent = c.execute("SELECT user_id,amount FROM wallet_entries WHERE kind='commission' AND ref_type='order' AND ref_id=?", (oid,)).fetchone()
+                    if ent and c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (ent["user_id"], "reversal", -ent["amount"], "order", oid, now)).rowcount:
+                        reversed_amt = -ent["amount"]
+                else:  # الاعتراض مردود: العمولة تفضل مخصومة (charge_commission idempotent)
+                    charge_commission(c, oid)
+                if not c.execute("UPDATE delivery_orders SET status='completed',updated_at=? WHERE id=? AND status='disputed'", (now, oid)).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+                ev(oid, "disputed", "completed")
+                audit(c, u["id"], "order.dispute_resolved", str(oid), {"outcome": outcome, "reason": why[:500], "reversed": reversed_amt})
+                pid_ = provider_delivery.on_completed(c, oid); c.commit(); provider_delivery.after_completed(pid_, oid)
+                return self.send(200, {"status": "completed", "outcome": outcome, "reversed": reversed_amt})
             if method == "POST" and path == "/api/admin/settings/auto-confirm":
                 self.need(u, "admin")
                 try: h = int(self.body().get("hours"))
@@ -3038,6 +3080,8 @@ class H(BaseHTTPRequestHandler):
                     # المنطقة الحاكمة = اللي التطبيق بيبعتها مع الطلب (منطقة العميل الحالية)؛ ولو مش مبعوتة (ويب) نرجع لمنطقة الحساب.
                     _rid = d.get("region_id") if d.get("region_id") not in (None, "") else u["region_id"]
                     if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (_rid,)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
+                    _cov, _cov_msg = rx.distribution_coverage(c, _rid)  # منطقة بره التوزيع / بلا صيدلية مشاركة: نقول للعميل قبل ما نستلم صورته
+                    if _cov != "ok": raise E(409, _cov_msg)
                     check_limit(c, "prescriptions", u["id"], "لديك روشتات مفتوحة كثيرة، احذف صورة روشتة منتهية أولًا")
                     kind = str(d.get("kind", "rx"));
                     if kind not in ("rx", "item"): raise E(400, "نوع الطلب غير صالح")
