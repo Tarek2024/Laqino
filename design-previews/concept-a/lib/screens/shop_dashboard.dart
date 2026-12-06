@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -594,8 +595,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
                     Stack(children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image(image: netImage(imgs[i].$2, cacheWidth: 256), width: 64, height: 64, fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(width: 64, height: 64, color: AppColors.bg, child: const Icon(Icons.image_outlined))),
+                        child: SquareImage(image: netImage(imgs[i].$2, cacheWidth: 256), width: 64, height: 64, errorBuilder: (_, __, ___) => Container(width: 64, height: 64, color: AppColors.bg, child: const Icon(Icons.image_outlined))),
                       ),
                       PositionedDirectional(
                         top: 0, end: 0,
@@ -1706,11 +1706,10 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: cover != null
-                ? Image.asset(
+                ? SquareImage.asset(
                     cover,
                     height: 120,
                     width: double.infinity,
-                    fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => _coverFallback(),
                   )
                 : _coverFallback(),
@@ -2029,18 +2028,16 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       return ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: network
-            ? Image(
+            ? SquareImage(
                 image: netImage(p.image!, cacheWidth: 176),
                 width: 44,
                 height: 44,
-                fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => _thumbFallback(),
               )
-            : Image.asset(
+            : SquareImage.asset(
                 p.image!,
                 width: 44,
                 height: 44,
-                fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => _thumbFallback(),
               ),
       );

@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
@@ -910,10 +911,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
             ),
             clipBehavior: Clip.antiAlias,
             child: (_liveMode && _status?['has_avatar'] == true && _status?['user_id'] != null)
-                ? Image.network(
+                ? SquareImage.network(
                     '${live.client.courierPhotoUrl((_status!['user_id'] as num).toInt())}?v=$_avatarV',
                     key: ValueKey('courier_avatar_$_avatarV'),
-                    fit: BoxFit.cover,
                     headers: {'Authorization': 'Bearer ${live.client.token}'},
                     errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
                   )

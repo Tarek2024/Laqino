@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'dart:async';
 import '../polling.dart';
 import '../ui.dart';
@@ -692,12 +693,11 @@ class _FareCourierCardState extends State<FareCourierCard> {
             width: 52,
             height: 52,
             child: hasPhoto
-                ? Image(
+                ? SquareImage(
                     image: netImage(
                         live.client.courierPhotoUrl(widget.courierId),
                         cacheWidth: 240),
                     key: const Key('fare_courier_photo'),
-                    fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => _fallback(initial),
                   )
                 : _fallback(initial),

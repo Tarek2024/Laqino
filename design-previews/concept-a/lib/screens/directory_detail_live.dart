@@ -3,6 +3,9 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:url_launcher/url_launcher.dart';
 import '../live.dart';
 import '../page.dart';
+import '../net_image.dart';
+import '../photo_viewer.dart';
+import '../square_image.dart';
 import '../theme.dart';
 import '../region_badge.dart';
 
@@ -102,19 +105,43 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
 
   Widget _photo(Map d) {
     final url = '${d['photo_url'] ?? ''}';
-    if (url.isEmpty) {
-      final initial = widget.name.isEmpty ? '' : widget.name.characters.first;
-      return CircleAvatar(
-        radius: 34,
-        backgroundColor: AppColors.bg,
-        child: Text(initial, style: t(24, weight: FontWeight.w900, color: AppColors.orange)),
-      );
-    }
-    return CircleAvatar(
+    final initial = widget.name.isEmpty ? '' : widget.name.characters.first;
+    final fallback = CircleAvatar(
       radius: 34,
       backgroundColor: AppColors.bg,
-      backgroundImage: NetworkImage(live.client.directoryPhotoUrl(widget.kind, widget.id, url)),
+      child: Text(initial,
+          style: t(24, weight: FontWeight.w900, color: AppColors.orange)),
     );
+    if (url.isEmpty) return fallback;
+    // صورة البروفايل نفسها تفتح العارض ملء الشاشة — القايمة بقت بتفتح
+    // البروفايل، فالعارض مكانه هنا. ولو الصورة فشلت بترجع للحرف الأول.
+    final full = live.client.directoryPhotoUrl(widget.kind, widget.id, url);
+    return GestureDetector(
+      key: const Key('dir_photo'),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => PhotoViewerPage(
+              photos: [full],
+              seed: widget.name,
+              icon: widget.kind == 'labs'
+                  ? Icons.science_outlined
+                  : Icons.medical_services_outlined))),
+      child: SquareImage(
+        image: netImage(full, cacheWidth: 204),
+        width: 68,
+        height: 68,
+        radius: 34,
+        padding: EdgeInsets.zero,
+        errorBuilder: (_, __, ___) => fallback,
+      ),
+    );
+  }
+
+
+  /// مواعيد العمل: schedule للدكاترة، hours للمعامل (السيرفر بيرجّعهم منفصلين).
+  String _hours(Map d) {
+    final sc = '${d['schedule'] ?? ''}'.trim();
+    return sc.isNotEmpty ? sc : '${d['hours'] ?? ''}'.trim();
   }
 
   @override
@@ -158,7 +185,9 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           if ('${d['address'] ?? ''}'.isNotEmpty) Text(trArgs('العنوان: {0}', [d['address']]), style: body),
                           if ('${d['region_name'] ?? ''}'.isNotEmpty) Text(trArgs('المنطقة: {0}', [d['region_name']]), style: caption),
-                          if ('${d['schedule'] ?? ''}'.isNotEmpty) Text(trArgs('المواعيد: {0}', [d['schedule']]), style: caption),
+                          // الدكاترة بيرجّعوا schedule والمعامل hours — الاتنين
+                          // مواعيد العمل، وكانت مواعيد المعامل مش بتظهر خالص.
+                          if (_hours(d).isNotEmpty) Text(trArgs('المواعيد: {0}', [_hours(d)]), style: caption),
                           if ('${d['tests'] ?? ''}'.isNotEmpty) Text(trArgs('التحاليل: {0}', [d['tests']]), style: caption),
                           if ('${d['home_visit'] ?? ''}' == '1' || d['home_visit'] == true)
                             Text('زيارة منزلية متاحة', style: caption),

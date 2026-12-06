@@ -1,3 +1,4 @@
+import '../square_image.dart';
 import 'dart:convert';
 import '../ui.dart';
 import 'package:image_picker/image_picker.dart';
@@ -78,13 +79,12 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(11),
-      child: Image(
+      child: SquareImage(
         image: netImage(live.client.productImageUrl(id, fileId),
             cacheWidth: 192),
         key: Key('pp_thumb_$id'),
         width: 48,
         height: 48,
-        fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => loadFailed,
       ),
     );
@@ -99,13 +99,12 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
         opacity: on ? 1 : .35,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          child: Image(
+          child: SquareImage(
             image: netImage(live.client.productImageUrl(productId, fileId),
                 cacheWidth: 288),
             key: Key('pp_img_$fileId'),
             width: 72,
             height: 72,
-            fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => Container(
                 width: 72,
                 height: 72,

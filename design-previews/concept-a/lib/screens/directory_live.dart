@@ -188,7 +188,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     ].join(sep());
     final pu = '${m['photo_url'] ?? ''}';
     return SizedBox(
-        height: gridCardHeight(),
+        height: 262 + (gTextScale - 1) * 140,
         child: PharmacyChip(
           key: Key('directory_card_${m['id']}'),
           width: width,
@@ -196,7 +196,8 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
           addr: line2,
           open: true,
           showStatus: false,
-          photoViewer: true,
+          logoMode: true,
+          directoryMode: true,
           icon: isLab ? Icons.science_outlined : Icons.medical_services_outlined,
           imageUrl: pu.isEmpty
               ? null
@@ -307,7 +308,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
           // نفس مقاس كارت الرئيسية بالظبط (150×168) — عمودين.
           if (_shown.isNotEmpty)
             LayoutBuilder(builder: (ctx, cs) {
-              final w = gridCardWidth(cs.maxWidth);
+              final w = gridCardWidth(cs.maxWidth - gridPad * 2);
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: gridPad),
                 child: Wrap(spacing: gridGap, runSpacing: gridGap, children: [

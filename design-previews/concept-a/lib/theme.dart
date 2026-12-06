@@ -1,3 +1,4 @@
+import 'square_image.dart';
 import './ui.dart';
 import 'i18n.dart';
 import 'live.dart';
@@ -829,15 +830,14 @@ class _GoogleGPainter extends CustomPainter {
 }
 
 /// Asset path or (live mode) full http(s) URL from the test server.
-Widget netOrAsset(String path, {BoxFit fit = BoxFit.cover}) {
+Widget netOrAsset(String path, {BoxFit fit = BoxFit.contain}) {
   if (path.startsWith('http')) {
-    return Image(
+    return SquareImage(
         image: netImage(path),
-        fit: fit,
         errorBuilder: (_, __, ___) =>
             Container(color: AppColors.line, child: Icon(Icons.image_not_supported_outlined, color: AppColors.card)));
   }
-  return Image.asset(path, fit: fit);
+  return SquareImage.asset(path);
 }
 
 /// مقياس خط النظام الحالي (بيتظبط في main قبل بناء الشجرة) — الكروت
