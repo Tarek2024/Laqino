@@ -159,14 +159,14 @@ def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
                                     "notification": {"tag": _tag, "channel_id": CHANNEL}}}}
 
 
-def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
+def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None, timeout=10):
     """يرجع (status, dead): dead=True إن كان التوكن لم يعد صالحًا (يُحذف). لا يرمي."""
     try:
         at = access_token(sa)
         rq = urllib.request.Request("%s/v1/projects/%s/messages:send" % (_base(), urllib.parse.quote(sa["project_id"], safe="")),
                                     json.dumps(build_message(token, kind, ttl, target, oid, oid_kind)).encode(),
                                     {"Authorization": "Bearer " + at, "Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(rq, timeout=10) as r:
+        with urllib.request.urlopen(rq, timeout=timeout) as r:
             return r.status, False
     except urllib.error.HTTPError as e:
         dead = e.code == 404
@@ -190,6 +190,10 @@ def has_tokens(c, uid):
     return bool(tokens_of(c, uid))
 
 
+db_factory = None   # يضبطه server.py بـdb: الإرسال الإداري غير المتزامن بيفتح اتصاله الخاص
+ADMIN_TIMEOUT = 5   # مهلة قصيرة لإرسال إشعارات الإدارة (ثريد مستقل، مش مسار المستخدم)
+
+
 def admin_uids(c):
     """أرقام حسابات الإدارة (role='admin') — وجهة الإشعارات الإدارية فقط. لا يرمي."""
     try:
@@ -198,22 +202,39 @@ def admin_uids(c):
         return []
 
 
+def _send_admin_pushes(uids, kind, ttl, oid, oid_kind):
+    """الإرسال الفعلي في ثريد مستقل: بيفتح اتصال قاعدة بيانات خاص بيه (مش اتصال الطلب الأصلي)."""
+    try:
+        if db_factory is None:
+            return
+        c = db_factory()
+        try:
+            send(c, uids, ttl, kind=kind, oid=oid, oid_kind=oid_kind, timeout=ADMIN_TIMEOUT)
+        finally:
+            c.close()
+    except Exception as e:
+        sys.stderr.write("fcm admin send failed: %r\n" % (e,))
+
+
 def notify_admins(c, kind, oid=None, oid_kind=None, ttl=900):
-    """إشعار أجهزة الإدارة عند حدث جديد (طلب دليفري/روشتة). إضافة فقط: لا يرمي أبدًا،
-    ولا يلمس أي شيء إن كان FCM مطفّي على السيرفر أو مفيش حسابات إدارة."""
+    """إشعار أجهزة الإدارة عند حدث جديد (طلب دليفري/روشتة).
+    fire-and-forget: بيقرأ أرقام الإدارة من الاتصال الحالي بسرعة، والإرسال الشبكي في ثريد مستقل —
+    فمسار إنشاء الطلب/الروشتة ما يستناش FCM أبدًا. لا يرمي، ولا يعمل إن كان FCM مطفّي."""
     try:
         if not enabled():
             return 0
         uids = admin_uids(c)
         if not uids:
             return 0
-        return send(c, uids, ttl, kind=kind, oid=oid, oid_kind=oid_kind)
+        threading.Thread(target=_send_admin_pushes, args=(uids, kind, ttl, oid, oid_kind),
+                         name="fcm-admin-push", daemon=True).start()
+        return len(uids)
     except Exception as e:
         sys.stderr.write("fcm admin notify failed: %r\n" % (e,))
         return 0
 
 
-def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
+def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None, timeout=10):
     """يوقظ أجهزة أندرويد المستخدمين. يرجع عدد الرسائل المقبولة. لا يرمي أبدًا، ولا يفعل شيئًا إن كان FCM غير مفعّل."""
     try:
         sa = service_account()
@@ -225,9 +246,9 @@ def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
                 r = {"token": _tok}
                 # الاستدعاء القديم يفضل بنفس الشكل بالظبط لما مفيش رقم طلب (توافق خلفي).
                 if oid is not None:
-                    st, dead = send_one(sa, r["token"], kind, ttl, target, oid, oid_kind) if target else send_one(sa, r["token"], kind, ttl, oid=oid, oid_kind=oid_kind)
+                    st, dead = send_one(sa, r["token"], kind, ttl, target, oid, oid_kind, timeout=timeout) if target else send_one(sa, r["token"], kind, ttl, oid=oid, oid_kind=oid_kind, timeout=timeout)
                 else:
-                    st, dead = send_one(sa, r["token"], kind, ttl, target) if target else send_one(sa, r["token"], kind, ttl)
+                    st, dead = send_one(sa, r["token"], kind, ttl, target, timeout=timeout) if target else send_one(sa, r["token"], kind, ttl, timeout=timeout)
                 if dead:  # توكن ميت: يتحذف للحساب ده في الجدولين — من غير ما يمسح حساب تاني على نفس الجهاز
                     c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id=?", (r["token"], uid))
                     c.execute("DELETE FROM fcm_tokens WHERE token=? AND user_id=?", (r["token"], uid)); c.commit()

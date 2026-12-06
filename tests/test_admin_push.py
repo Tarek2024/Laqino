@@ -36,6 +36,16 @@ def fake_send(c, uids, ttl=300, **kw):
 
 fcm.send = fake_send
 
+def wait_for(kind, seconds=3.0):
+    """الإرسال الإداري fire-and-forget في ثريد مستقل: نستنى وصوله بمهلة بدل ما نفترض إنه خلص."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        found = [x for x in calls if x["kind"] == kind]
+        if found:
+            return found
+        time.sleep(.05)
+    return []
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 admin_id = call("GET", "/me", None, at)[1]["id"]
 cust, cid = user("01097000001")
@@ -49,7 +59,7 @@ fid = call("POST", "/files", {"data": png()}, cust)[1]["id"]
 st, rxb = call("POST", "/medical/prescriptions", {"file_ids": [fid], "region_id": 3}, cust)
 ok("prescription created", st == 201)
 rx = rxb["id"]
-rx_calls = [x for x in calls if x["kind"] == "admin_rx"]
+rx_calls = wait_for("admin_rx")
 ok("new prescription notifies the admin panel once", len(rx_calls) == 1)
 ok("prescription notification carries the id and kind",
    rx_calls and rx_calls[0]["oid"] == rx and rx_calls[0]["oid_kind"] == "prescription")
@@ -60,10 +70,7 @@ calls.clear()
 st, ob = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)
 ok("delivery order created", st == 201)
 oid = ob["id"]
-deadline = time.time() + 3
-while time.time() < deadline and not [x for x in calls if x["kind"] == "admin_delivery"]:
-    time.sleep(.1)
-dl = [x for x in calls if x["kind"] == "admin_delivery"]
+dl = wait_for("admin_delivery")
 ok("new delivery request notifies the admin panel", len(dl) == 1)
 ok("delivery notification carries the order id and kind",
    dl and dl[0]["oid"] == oid and dl[0]["oid_kind"] == "delivery")
@@ -75,15 +82,38 @@ call("POST", "/delivery/orders/%d/cancel" % oid, {}, cust)
 time.sleep(.4)
 ok("customer cancel does not create an admin push", [x for x in calls if x["kind"] in ("admin_delivery", "admin_rx")] == [])
 
-# 5) FCM مطفّي على السيرفر -> ولا إشعار إدارة، ولا استثناء
+# 5) FCM بطيء/معلّق ما يأخّرش إنشاء الطلب ولا الروشتة (fire-and-forget + مهلة قصيرة)
+slow_calls = []
+
+def slow_send(c, uids, ttl=300, **kw):
+    time.sleep(3)
+    slow_calls.append(kw.get("kind"))   # مش بنلمس calls: الإرسال ده متأخر عن لحظة القياس
+    return len(list(uids))
+
+fcm.send = slow_send
+calls.clear()
+t0 = time.time()
+fid3 = call("POST", "/files", {"data": png()}, cust)[1]["id"]
+st_rx, _ = call("POST", "/medical/prescriptions", {"file_ids": [fid3], "region_id": 3}, cust)
+rx_elapsed = time.time() - t0
+t1 = time.time()
+st_dl, _ = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "ccc", "dropoff_text": "ddd"}, cust)
+dl_elapsed = time.time() - t1
+ok("prescription creation returns fast even when FCM hangs (%.2fs)" % rx_elapsed, st_rx == 201 and rx_elapsed < 1.0)
+ok("delivery order creation returns fast even when FCM hangs (%.2fs)" % dl_elapsed, st_dl == 201 and dl_elapsed < 1.0)
+fcm.send = fake_send
+
+# 6) FCM مطفّي على السيرفر -> ولا إشعار إدارة، ولا استثناء
+time.sleep(3.5)   # نستنى ثريدات الخطوة اللي فاتت تخلص (3 ثواني) عشان ما تلوثش القياس
 fcm.enabled = lambda: False
 calls.clear()
 fid2 = call("POST", "/files", {"data": png()}, cust)[1]["id"]
 st, _ = call("POST", "/medical/prescriptions", {"file_ids": [fid2], "region_id": 3}, cust)
 ok("prescription still succeeds while FCM is off", st == 201)
-ok("nothing is pushed while FCM is off", calls == [])
+time.sleep(.5)
+ok("nothing is pushed while FCM is off", [x for x in calls if str(x["kind"]).startswith("admin_")] == [])
 
-# 6) مفيش حسابات إدارة -> لا إشعار ولا كسر
+# 7) مفيش حسابات إدارة -> لا إشعار ولا كسر
 fcm.enabled = lambda: True
 ok("no admin accounts means zero recipients", fcm.notify_admins(type("C", (), {"execute": lambda *a, **k: (_ for _ in ()).throw(Exception("boom"))})(), "admin_rx", oid=1) == 0)
 print("ALL PASS")
