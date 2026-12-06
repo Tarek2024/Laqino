@@ -31,6 +31,8 @@ ok('audit from/to', 'staff' in c.execute("SELECT detail FROM audit_log WHERE act
 ok('cannot change own role', R(1,{'role':'customer','password':'AdminPass123'})[0]==409 and R(u1,{'role':'customer','password':'password1'},t1)[0]==409)
 t1=call('POST','/login',{'phone':'01012345681','password':'password1'})[1]['token']
 ok('same role -> 409', R(u1,{'role':'admin','password':'AdminPass123'})[0]==409)
+ok('community owner cannot be demoted (effective owner = lowest admin id, or the setting)', call('POST','/admin/community/settings',{'community_owner_user_id':u1},at)[0]==200 and R(u1,{'role':'staff','password':'AdminPass123'})[0]==409 and call('GET','/me',None,t1)[1]['role']=='admin')
+ok('after owner moved, demotion allowed', call('POST','/admin/community/settings',{'community_owner_user_id':1},t1)[0]==200)
 ok('demote admin needs password', R(u1,{'role':'staff'})[0]==403 and R(u1,{'role':'staff','password':'AdminPass123'})[0]==200 and call('GET','/admin/audit',None,t1)[0]==403)
 ok('courier role still untouchable and courier not grantable', R(u1,{'role':'courier'})[0]==400)
 ok('original admin unaffected', call('GET','/me',None,at)[1]['role']=='admin')

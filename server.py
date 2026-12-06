@@ -2688,6 +2688,9 @@ class H(BaseHTTPRequestHandler):
                 if role not in ("customer", "seller", "medical_provider", "staff", "admin"): raise E(400, "دور غير مسموح (المندوب يُعتمد من طلبات الانضمام)")
                 t = c.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
                 if not t or uid == u["id"] or t["role"] == "courier" or t["role"] == role: raise E(409, "لا يمكن تغيير دور هذا الحساب")
+                if t["role"] == "admin" and role != "admin":
+                    import community as _cm
+                    if _cm.owner_user_id(c) == uid: raise E(409, "ده مالك الدايرة. غيّر المالك من إعدادات الدايرة الأول قبل تنزيل دوره")
                 if role == "admin" or t["role"] == "admin":  # الترقية لأدمن أو تنزيل أدمن: تأكيد بكلمة مرور الأدمن الحالي (بحد معدل)
                     _k = "admrole|%d" % u["id"]
                     if throttled(c, _k, 5, 900): raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
