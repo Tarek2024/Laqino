@@ -116,6 +116,10 @@ body.panel .tb button svg{width:23px;height:23px;flex:none;fill:none;stroke:curr
 body.panel .tb button.on{background:var(--sky-bg);color:var(--navy)}
 body.panel .tb button.on::before{display:none}
 body.panel .tb .bd{position:absolute;top:3px;inset-inline-start:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--orange);color:#0a1d44;font:700 .68rem/18px var(--fb);font-style:normal;text-align:center}
-/* أزرار اللغة والوضع العائم كانت بتقعد فوق شريط التبويب وتخفي تبويب كامل */
-body.panel .lq-float{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+/* أزرار اللغة والمظهر انتقلت لرأس اللوحة نفسها: العوم كان يغطي بطاقة ويخفي إجماليها */
+body.panel header.ph .lq-hb{flex:none;gap:4px;margin-inline-start:2px}
+body.panel header.ph .lq-tg{min-width:32px;height:34px;padding:0 6px;font-size:.72rem;border-radius:10px;background:#ffffff26;color:#fff;box-shadow:none}
+body.panel header.ph .lq-tg:active{background:#ffffff45}
+html[data-theme=dark] body.panel header.ph .lq-tg{background:#ffffff2b;color:#fff}
+@media(max-width:380px){body.panel header.ph .lq-tg{min-width:30px;height:32px;padding:0 5px;font-size:.68rem}}
 
