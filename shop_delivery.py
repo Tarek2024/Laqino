@@ -218,8 +218,8 @@ def handle(h, c, u, method, path, q):
                 filters.append("category_id=?"); args.append(category_id)
             if search:
                 like = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-                filters.append("(name_ar LIKE ? ESCAPE '\\' OR COALESCE(description,'') LIKE ? ESCAPE '\\')")
-                args.extend((like, like))
+                filters.append("(name_ar LIKE ? ESCAPE '\\' OR COALESCE(name_en,'') LIKE ? ESCAPE '\\' OR COALESCE(description,'') LIKE ? ESCAPE '\\')")
+                args.extend((like, like, like))  # الاسم الإنجليزي للصنف داخل البحث زي العربي
             where = " AND ".join(filters)
             total_items = c.execute("SELECT COUNT(*) FROM shop_items WHERE " + where, args).fetchone()[0]
             rows = c.execute(
