@@ -1,8 +1,5 @@
-"""صلاحيات الموظفين لكل موظف على حدة.
-صف (موظف، تبويب، read|write) يفتح (1) أو يقفل (0) مسارات ذلك التبويب لذلك الموظف فقط.
-**قاعدة واحدة للعرض والتنفيذ (resolve):** القراءة الافتراضية مفتوحة لتبويبات اللوحة (نفس STAFF_DENY في admin.js)،
-والتعديل الافتراضي مفتوح لنفس التبويبات ومقفول لتبويبات STAFF_DENY. effective() (اللي اللوحة بتعرضه) وapply()
-(اللي بيفرضه على الطلبات) بيقروا من نفس الدالة، فمستحيل يختلفوا تاني.
+"""صلاحيات الموظفين لكل موظف على حدة (إضافة فقط).
+الافتراضي = السلوك الحالي بالظبط: بدون صف في staff_grants لا يتغير شيء. صف (موظف، تبويب، read|write) يفتح (1) أو يقفل (0) مسارات ذلك التبويب لذلك الموظف فقط.
 الفتح = اعتبار الطلب الواحد (لمسارات التبويب فقط) بدور admin. لا يمسّ: staffperms نفسها، تغيير الأدوار، وتبويبات الدايرة (لها نظامها)."""
 import json, re, time
 
@@ -38,39 +35,31 @@ def key_for(path):
 
 def _err(E, code, msg): return E(code, msg)
 
-def _grants(c, uid):
-    g = {}
-    for r in c.execute("SELECT key,mode,allowed FROM staff_grants WHERE user_id=?", (uid,)): g.setdefault(r["key"], {})[r["mode"]] = r["allowed"]
-    return g
-
-def resolve(k, row):
-    """القيمة المعروضة = القيمة المطبّقة. ترجع (قراءة، تعديل، الافتراضي للعرض)."""
-    d = k not in DEFAULT_DENY  # التبويبات الظاهرة للموظف في اللوحة (STAFF_DENY في admin.js)
-    rd, wr = row.get("read"), row.get("write")
-    read = bool(rd) if rd is not None else (True if wr == 1 else d)
-    write = bool(wr) if wr is not None else d  # نفس ما السيرفر كان بيفرضه فعلًا: مسارات need(admin,staff) مفتوحة للموظف
-    if not read: write = False
-    return read, write, d
-
 def apply(c, u, method, path, E):
-    """يُستدعى بعد معرفة المستخدم: للستاف فقط ولمسارات /api/admin/ المعروفة.
-    يرجّع u (أو نسخة بدور admin لهذا الطلب) أو يرفع 403 — بنفس resolve() اللي effective() بتعرضه."""
+    """يُستدعى بعد معرفة المستخدم: للستاف فقط ولمسارات /api/admin/ المعروفة. يرجّع u (أو نسخة بدور admin لهذا الطلب) أو يرفع 403."""
     if not u or u["role"] != "staff": return u
     k = key_for(path)
     if not k: return u
-    read, write, _ = resolve(k, _grants(c, u["id"]).get(k, {}))
-    if not (read if method in ("GET", "HEAD") else write): raise E(403, "ليس لديك صلاحية")
-    d = dict(u); d["admin_via_perm"] = True; return d  # الدور يفضل staff: الفتح يخصّ need(u,"admin") فقط، ما يتخطاش فحصًا صريحًا للدور داخل مسار
+    mode = "read" if method in ("GET", "HEAD") else "write"
+    rows = {r["mode"]: r["allowed"] for r in c.execute("SELECT mode,allowed FROM staff_grants WHERE user_id=? AND key=?", (u["id"], k))}
+    a = rows.get(mode)
+    if mode == "read" and a is None and rows.get("write") == 1: a = 1  # الكتابة تفترض القراءة
+    if a is None: return u
+    if a == 0: raise E(403, "ليس لديك صلاحية")
+    # الفتح = اعتبار الطلب الواحد بدور admin، لكن مع علم admin_via_perm عشان مسارات حساسة (تغيير الأدوار) ترفضه.
+    d = dict(u); d["role"] = "admin"; d["admin_via_perm"] = True; return d
 
 def effective(c, uid):
-    g = _grants(c, uid)
+    g = {}
+    for r in c.execute("SELECT key,mode,allowed FROM staff_grants WHERE user_id=?", (uid,)): g.setdefault(r["key"], {})[r["mode"]] = r["allowed"]
     out = {}
     for k in KEYS:
-        row = g.get(k, {})
-        read, write, d = resolve(k, row)
+        d = k not in DEFAULT_DENY; row = g.get(k, {})
         rd, wr = row.get("read"), row.get("write")
-        out[k] = {"read": read, "write": write, "read_src": "granted" if rd is not None else "default", "write_src": "granted" if wr is not None else "default",
-                  "default": d, "default_read": d, "default_write": d}
+        read = bool(rd) if rd is not None else (True if wr == 1 else d)
+        write = bool(wr) if wr is not None else d
+        if not read: write = False
+        out[k] = {"read": read, "write": write, "read_src": "granted" if rd is not None else "default", "write_src": "granted" if wr is not None else "default", "default": d}
     return out
 
 def redact(d, depth=0):
@@ -100,8 +89,7 @@ def handle(h, c, u, method, path, q, E, audit):
             e = {"id": r["id"], "name": r["name"], "phone": r["phone"], "role": r["role"], "created_at": r["created_at"]}
             if r["role"] == "staff":
                 e["perms"] = effective(c, r["id"])
-                # عدد الصلاحيات المفتوحة صراحةً (القفل الصريح مش منحة، حتى لو صفه متسجل)
-                e["granted_count"] = sum((1 if (v["read"] and v["read_src"] == "granted") else 0) + (1 if (v["write"] and v["write_src"] == "granted") else 0) for v in e["perms"].values())
+                e["granted_count"] = sum(1 for v in e["perms"].values() if v["read_src"] == "granted" or v["write_src"] == "granted")
                 rc = c.execute("SELECT a.at,a.detail,u.name actor FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id WHERE a.action='user.role' AND a.target=? ORDER BY a.id DESC LIMIT 1", (str(r["id"]),)).fetchone()
                 e["role_set"] = ({"at": rc["at"], "by": rc["actor"]} if rc else None)
                 e["grants_log"] = [dict(x) for x in c.execute("SELECT a.at,a.detail,u.name actor FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id WHERE a.action='staff.perm' AND a.target=? ORDER BY a.id DESC LIMIT 20", (str(r["id"]),))]

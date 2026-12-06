@@ -1106,8 +1106,7 @@ class H(BaseHTTPRequestHandler):
         return r
     def need(self, u, *roles):
         if not u: raise E(401, "سجّل الدخول أولًا")
-        # الموظف اللي تبويبه مفتوح في اللوحة (staffperms) يعدّي need(u,"admin") للطلب ده بس، بدور staff كما هو.
-        if roles and u["role"] not in roles and not ("admin" in roles and _rowflag(u, "admin_via_perm")): raise E(403, "ليس لديك صلاحية")
+        if roles and u["role"] not in roles: raise E(403, "ليس لديك صلاحية")
         return u
     def read_image(self):
         d = self.body(6_000_000); self.last_body = d  # last_body: يقرأ منه chat.py حقل text المرافق للصورة (الجسم يُقرأ مرة واحدة)

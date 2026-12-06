@@ -18,18 +18,16 @@ PRE_PICKUP_SQL = "('searching','assigned','heading_pickup')"
 push_hook = None  # server.py يضبطها: توقظ الصيدلية عند طلب منتجات جديد
 customer_push_hook = None  # server.py يضبطها: توقظ العميل عند قبول/تجهيز/رفض طلبه
 _H = {}
-_TABLE = """CREATE TABLE IF NOT EXISTS %s(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id),
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS product_orders(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id),
  items_json TEXT NOT NULL, items_total REAL NOT NULL, note TEXT, dropoff_text TEXT NOT NULL, dropoff_lat REAL, dropoff_lng REAL, request_key TEXT,
- status TEXT NOT NULL DEFAULT 'new' CHECK(status IN('new','accepted','ready','rejected','cancelled','completed')), reject_reason TEXT,
- order_id INTEGER REFERENCES delivery_orders(id), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, accepted_at INTEGER, ready_at INTEGER)"""
-SCHEMA = _TABLE % "product_orders" + ";"
-_INDEXES = """
+ status TEXT NOT NULL DEFAULT 'new' CHECK(status IN('new','accepted','ready','rejected','cancelled')), reject_reason TEXT,
+ order_id INTEGER REFERENCES delivery_orders(id), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, accepted_at INTEGER, ready_at INTEGER);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_po_key ON product_orders(customer_id,request_key) WHERE request_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_po_prov ON product_orders(provider_id,status,id);
 CREATE INDEX IF NOT EXISTS ix_po_cust ON product_orders(customer_id,id);
 CREATE INDEX IF NOT EXISTS ix_po_order ON product_orders(order_id);
 """
-_COLS = "id,customer_id,provider_id,items_json,items_total,note,dropoff_text,dropoff_lat,dropoff_lng,request_key,status,reject_reason,order_id,created_at,updated_at,accepted_at,ready_at"
 
 
 def _push_customer(uid):
@@ -43,27 +41,15 @@ def bind(push, push_stop, audit, region_fee, commission_for, count_sql, cust_lim
     _H.update(push=push, push_stop=push_stop, audit=audit, region_fee=region_fee, commission_for=commission_for, count_sql=count_sql, cust_limit=cust_limit)
 
 
-def _add_completed_status(c):
-    """ترقية قاعدة قديمة: الـCHECK القديم ما كانش بيسمح بحالة «completed»، فطلب المنتجات كان بيفضل «جاهز» بعد التسليم للأبد.
-    SQLite مابيعدّلش CHECK، فبنعيد بناء الجدول مرة واحدة بنفس الأعمدة (بلا فقد صفوف) ثم نرجّع الفهارس والـtriggers في install()."""
-    row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='product_orders'").fetchone()
-    if not row or "'completed'" in (row[0] or ""): return
-    c.executescript("BEGIN;\n" + (_TABLE % "product_orders__new") + ";\n"
-                    "INSERT INTO product_orders__new(%s) SELECT %s FROM product_orders;\n" % (_COLS, _COLS) +
-                    "DROP TABLE product_orders;\nALTER TABLE product_orders__new RENAME TO product_orders;\nCOMMIT;")
-
-
 def install(c):
-    """الجدول + إشعارات (triggers بادئة ntf_po_ فتُحذف مع الإشعارات إن أُزيلت): للصيدلية عند طلب جديد، وللعميل عند القبول/الجاهزية/الاعتذار/التسليم. آمن للتكرار."""
+    """الجدول + إشعارات (triggers بادئة ntf_po_ فتُحذف مع الإشعارات إن أُزيلت): للصيدلية عند طلب جديد، وللعميل عند القبول/الجاهزية/الاعتذار. آمن للتكرار."""
     c.executescript(SCHEMA)
-    _add_completed_status(c)
-    c.executescript(_INDEXES)
     for (n,) in c.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'ntf_po_%'").fetchall(): c.execute("DROP TRIGGER IF EXISTS " + n)
     new = notif._ins("NEW.provider_id", "provider.product_order", "طلب منتجات جديد من عميل", body="'طلب رقم ' || NEW.id", link="pharmacy", ref_type="product_order", ref_id="NEW.id")
-    stage = notif._ins("NEW.customer_id", "product_order.stage", "CASE NEW.status WHEN 'accepted' THEN 'الصيدلية قبلت طلبك' WHEN 'ready' THEN 'طلبك جاهز للاستلام من الصيدلية' WHEN 'completed' THEN 'تم تسليم طلبك' ELSE 'الصيدلية اعتذرت عن طلبك' END",
+    stage = notif._ins("NEW.customer_id", "product_order.stage", "CASE NEW.status WHEN 'accepted' THEN 'الصيدلية قبلت طلبك' WHEN 'ready' THEN 'طلبك جاهز للاستلام من الصيدلية' ELSE 'الصيدلية اعتذرت عن طلبك' END",
                        body="COALESCE(NEW.reject_reason, 'طلب رقم ' || NEW.id)", link="orders", ref_type="product_order", ref_id="NEW.id")
     c.execute("CREATE TRIGGER ntf_po_new AFTER INSERT ON product_orders BEGIN %s END" % new)
-    c.execute("CREATE TRIGGER ntf_po_stage AFTER UPDATE OF status ON product_orders WHEN OLD.status IS NOT NEW.status AND NEW.status IN ('accepted','ready','rejected','completed') BEGIN %s END" % stage)
+    c.execute("CREATE TRIGGER ntf_po_stage AFTER UPDATE OF status ON product_orders WHEN OLD.status IS NOT NEW.status AND NEW.status IN ('accepted','ready','rejected') BEGIN %s END" % stage)
     c.commit()
 
 
@@ -88,7 +74,7 @@ def _same_order(row, provider_id, lines):
 
 
 _STATUS_AR = {"new": "جديد، مستني رد الصيدلية", "accepted": "قبلته الصيدلية", "ready": "جاهز",
-              "rejected": "اعتذرت عنه الصيدلية", "cancelled": "ملغي", "completed": "تم التسليم"}
+              "rejected": "اعتذرت عنه الصيدلية", "cancelled": "ملغي"}
 
 
 def _conflict(h, dup):
