@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
+import 'i18n.dart';
 import 'region_api.dart';
 import 'push.dart';
 
@@ -513,11 +514,34 @@ class Live extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// مزامنة اللغة/الوضع الداكن مع الحساب (main: GET/POST /api/me/prefs):
+  /// بتتقرا عند الدخول وبتتكتب عند أي تغيير، والحفظ المحلي زي ما هو.
+  /// فشل السيرفر ما يوقفش الدخول ولا بيمنع التغيير.
+  Future<void> syncPrefsFromAccount() async {
+    if (!active) return;
+    _wirePrefsSync();
+    try {
+      final p = await client.prefs();
+      await AppSettings.instance
+          .applyRemote(lang: p['lang'] as String?, theme: p['theme'] as String?);
+    } catch (_) {}
+  }
+
+  void _wirePrefsSync() {
+    // الإسناد idempotent: بيمسك العميل الحالي، فالخروج بيلغيه والدخول بيرجّعه.
+    AppSettings.instance.onSync = (lang, theme) async {
+      if (!active) return;
+      await client.savePrefs(lang: lang, theme: theme);
+    };
+  }
+
   /// خروج حقيقي: التوكن يتشال من الذاكرة ومن الجهاز.
   Future<void> _dropSession() async {
     client.token = null;
     active = false;
     sessionOffline = false;
+    // من غير حساب مفيش مزامنة: التغيير بيفضل محلي.
+    AppSettings.instance.onSync = null;
     try {
       (await SharedPreferences.getInstance()).remove(_kTok);
     } catch (_) {}
@@ -569,6 +593,7 @@ class Live extends ChangeNotifier {
   /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوائم الحية.
   Future<void> _loadAfterAuth() async {
     active = true;
+    await syncPrefsFromAccount();
     await refreshAccount();
     await loadShops();
     try {
