@@ -80,7 +80,7 @@ const cnum=o=>`${o.commission!=null?`<div>عمولتك: ${esc(o.commission)} ج<
 function cartAvailCard(o){const st=cstops(o);return `<div class="k" style="margin-top:8px" data-cid="${o.id}"><b style="font-size:1rem">🛒 طلب سلة #${o.id} — ${esc(o.region_name)}</b>
 <div>${st.map(s=>`${esc(s.shop_name)} <small>(${esc(CST[s.stop_status]||s.stop_status)})</small>`).join(' ← ')}</div>
 <div>الأصناف: <b>${esc(o.items_total)} ج</b></div>${o.reference_fee!=null?`<div>أجرة مرجعية: ${esc(o.reference_fee)} ج</div>`:''}${cnum(o)}
-<button onclick="cacc(${o.id})">قبول الطلب واقتراح أجرة</button></div>`}
+<button onclick="cacc(${o.id})">قبول الطلب واقتراح أجرة</button> <button class="s" onclick="crej(${o.id})">رفض</button></div>`}
 function cartCard(o){const st=cstops(o),open=st.filter(s=>s.stop_status!='picked'),fs=o.fare_status;
 return `<div class="k" style="margin-top:8px;text-align:right" data-cid="${o.id}"><b style="font-size:1rem">🛒 طلب سلة #${o.id} — ${esc(COST[o.status]||o.status)}</b>
 ${st.map(s=>`<div>محطة ${s.seq} — ${esc(s.shop_name)} <small>(${esc(CST[s.stop_status]||s.stop_status)})</small>${s.shop_address?` <small>— ${esc(s.shop_address)}</small>`:''}</div>`).join('')}
@@ -90,6 +90,7 @@ ${fs=='draft'||fs=='proposed'?`<div><b>${fs=='draft'?'حدّد أجرة الرح
 ${o.counter?`<div class="k" style="margin-top:6px"><b>العميل عدّل الأجرة إلى ${esc(o.counter.amount)} ج</b> <button onclick="cctr(${o.id},1)">اقبل</button> <button class="s" onclick="cctr(${o.id},0)">اعتذر</button></div>`:''}
 ${fs=='approved'?open.map(s=>`<button onclick="cpick(${o.id},${s.id},'${esc(s.stop_type||'shop')}')">استلمت من ${esc(s.shop_name)}</button> `).join('')+(o.status=='collecting'&&!open.length?`<button onclick="cadv(${o.id},'heading_customer')">في الطريق للعميل</button> `:'')+(o.status=='heading_customer'?`<button onclick="cadv(${o.id},'arrived')">وصلت للعميل</button> `:'')+(o.status=='arrived'?`<small>كود التسليم الذي يعطيه لك العميل:</small><input id="chc${o.id}" inputmode="numeric" maxlength="6" placeholder="كود التسليم (6 أرقام)"><button onclick="chov(${o.id})">تم التسليم</button> `:''):''}
 ${o.status=='assigned'&&fs!='approved'?`<button class="s" onclick="crel(${o.id})">تخلّي عن الطلب</button>`:''}</div>`}
+async function crej(id){try{await api('/cart/courier/'+id+'/reject',{method:'POST',body:'{}'})}catch(e){alert(e)}load(FA)}
 async function cacc(id){try{await api('/cart/courier/'+id+'/accept',{method:'POST',body:'{}'})}catch(e){alert(e)}load(FA)}
 async function cfare(id){try{await api('/cart/courier/'+id+'/fare',{method:'POST',body:JSON.stringify({fee:parseFloat(X('cfe'+id).value)})})}catch(e){alert(e)}load(FA)}
 async function cctr(id,ok){try{await api('/cart/courier/'+id+'/counter/'+(ok?'accept':'decline'),{method:'POST',body:'{}'})}catch(e){alert(e)}load(FA)}

@@ -674,7 +674,7 @@ def handle(h, c, u, method, path, q):
                 else: v["dropoff_text"] = None
                 out.append(v)
             return ok(out)
-        m = re.fullmatch(r"/api/cart/courier/(\d+)/(accept|fare|release|advance|handover|counter/accept|counter/decline)", path)
+        m = re.fullmatch(r"/api/cart/courier/(\d+)/(accept|reject|fare|release|advance|handover|counter/accept|counter/decline)", path)
         m2 = re.fullmatch(r"/api/cart/courier/(\d+)/stops/(\d+)/picked", path)
         m3 = re.fullmatch(r"/api/cart/courier/(\d+)/rx-stops/(\d+)/picked", path)
         m4 = re.fullmatch(r"/api/cart/courier/(\d+)/product-stops/(\d+)/picked", path)
@@ -703,6 +703,12 @@ def handle(h, c, u, method, path, q):
                 if first_accept: _note(c, o["customer_id"], "cart.accepted", "مندوب قبل طلبك وهيقترح الأجرة", None, "orders", oid)  # إشعار مرة واحدة لكل (طلب، مندوب)
                 c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid)
                 return ok({"ok": True, "fare_status": "draft", "reference_fee": o["fee"]})
+            if m and m[2] == "reject":
+                # قرار المالك (7 ديسمبر 2026): نفس منطق رفض التوصيل بالحرف — تسجيل rejected للمندوب في cart_offers وبس،
+                # من غير أي تغيير في حالة الطلب ولا الأجرة ولا الحالات؛ الطلب يفضل searching لبقية المناديب ويختفي من قايمة اللي رفضه.
+                if not c.execute("SELECT 1 FROM cart_orders WHERE id=? AND status='searching'", (oid,)).fetchone(): c.rollback(); return err(409, "الطلب لم يعد متاحًا")
+                c.execute("INSERT INTO cart_offers(cart_order_id,courier_id,status,at) VALUES(?,?,'rejected',?) ON CONFLICT(cart_order_id,courier_id) DO UPDATE SET status='rejected',at=excluded.at", (oid, u["id"], now))
+                _H["audit"](c, u["id"], "cart.reject", str(oid)); c.commit(); return ok({"ok": True})
             o = c.execute("SELECT * FROM cart_orders WHERE id=? AND courier_id=?", (oid, u["id"])).fetchone()
             if not o: c.rollback(); return err(404, "غير موجود")
             if m2 or m3 or m4:

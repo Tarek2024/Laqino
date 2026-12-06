@@ -122,4 +122,16 @@ ok("timeout event + customer note recorded", sql("SELECT COUNT(*) FROM cart_even
 src = open("cart.py", encoding="utf-8").read()
 ok("cart push uses the delivery repeat keys and repeats until accepted", "push_repeat_secs" in src and "_push_new(oid)" in src and '_push_stop(oid)' in src)
 ok("cart page maps the pharmacy stop to the rx-stops endpoint", "'rx-stops'" in open("static/js/courier.js", encoding="utf-8").read())
+# ---- 9) رفض طلب السلة من الصفحة: نفس منطق التوصيل — تسجيل rejected وبس، من غير أي تغيير في الطلب
+call("POST", "/admin/shops-settings", {"enabled": True}, at)
+assert call("POST", "/cart/items", {"shop_id": sid, "item_id": item, "qty": 1}, cust)[0] == 200
+stc, co4 = call("POST", "/cart/checkout", {"dropoff_text": "عنوان رابع", "request_key": "rk-web4"}, cust); assert stc == 201, co4
+OID4 = co4["id"]
+r = ui(cr, [{"snap": "av"}])
+ok("reject button sits next to accept in the cart card", ("crej(%d)" % OID4) in r["av"] and ("cacc(%d)" % OID4) in r["av"])
+r = ui(cr, [{"call": "crej", "args": [OID4], "snap": "rej"}])
+ok("rejected cart order disappears from the courier's available list", ("طلب سلة #%d" % OID4) not in r["rej"] and [o["id"] for o in call("GET", "/cart/courier/available", None, cr)[1]] != [OID4])
+ok("reject changes nothing in the order itself", sql("SELECT status,courier_id,fare_status FROM cart_orders WHERE id=?", OID4)[0] == ("searching", None, "none"))
+ok("reject is recorded on cart_offers only", sql("SELECT status FROM cart_offers WHERE cart_order_id=? AND courier_id=?", OID4, cr_id)[0][0] == "rejected")
+ok("rejecting an order that is no longer searching is refused", call("POST", "/cart/courier/%d/reject" % OID, None, cr)[0] == 409)
 print("DONE")
