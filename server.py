@@ -195,9 +195,14 @@ def charge_commission(c, oid):
     if r and r["courier_id"] and r["commission"] > 0:
         c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (r["courier_id"], "commission", -r["commission"], "order", oid, int(time.time())))
 def sweep(c):
-    """Lazy auto-confirm: orders left in awaiting_confirmation longer than auto_confirm_hours (default 24) complete and the commission is charged once."""
+    """Lazy auto-confirm + تحرير الطلبات المعلّقة على مندوب غير معتمد.
+    (1) طلب في awaiting_confirmation أطول من auto_confirm_hours (24 ساعة افتراضيًا) يكتمل وتُخصم عمولته مرة واحدة.
+    (2) طلب مسلّم لمندوب اتوقف/اتعلق حسابه قبل الاستلام، وثابت بلا حركة أطول من stuck_release_secs
+        (10 دقايق افتراضيًا — قرار المالك 6 ديسمبر): يتحرر ويرجع للبحث عن مندوب تاني،
+        بلا أي خصم عمولة (العمولة تُخصم عند التسليم فقط) وبلا حجز رصيد على المندوب الموقوف."""
     try:
-        hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("auto_confirm_hours", 24)); now = int(time.time()); cut = now - int(hrs * 3600)
+        _cm = {r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}
+        hrs = float(_cm.get("auto_confirm_hours", 24)); now = int(time.time()); cut = now - int(hrs * 3600)
         done = []
         for r in c.execute("SELECT id FROM delivery_orders WHERE status='awaiting_confirmation' AND updated_at<=?", (cut,)).fetchall():
             if c.execute("UPDATE delivery_orders SET status='completed',updated_at=? WHERE id=? AND status='awaiting_confirmation' AND updated_at<=?", (now, r["id"], cut)).rowcount:
@@ -205,9 +210,24 @@ def sweep(c):
                 charge_commission(c, r["id"]); audit(c, None, "order.auto_confirm", str(r["id"]), {"hours": hrs})
                 pid_ = provider_delivery.on_completed(c, r["id"], now)  # إشعار الصيدلية صاحبة الطلب + إغلاق الروشتة المرتبطة
                 if pid_: done.append((pid_, r["id"]))
+        # تحرير الطلب من مندوب غير معتمد (موقوف/مرفوض/ملغي الاعتماد) بعد المهلة.
+        # قبل الاستلام فقط: بعد picked_up البضاعة مع المندوب، فالتحرير التلقائي يضيّعها — القرار هناك للإدارة (reassign).
+        try: rel_secs = max(60, int(float(_cm.get("stuck_release_secs", 600) or 600)))
+        except (TypeError, ValueError): rel_secs = 600
+        rel_cut = now - rel_secs; released = []
+        for r in c.execute("SELECT o.id,o.status,o.courier_id FROM delivery_orders o JOIN couriers cr ON cr.user_id=o.courier_id "
+                           "WHERE o.status IN ('assigned','heading_pickup') AND cr.status!='approved' AND o.updated_at<=?", (rel_cut,)).fetchall():
+            if c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? "
+                         "WHERE id=? AND status=? AND courier_id=? AND courier_id IN (SELECT user_id FROM couriers WHERE status!='approved')",
+                         (now, now, r["id"], r["status"], r["courier_id"])).rowcount:
+                c.execute("DELETE FROM order_offers WHERE order_id=?", (r["id"],))  # زي مسار التخلّي: الطلب يتعرض على الكل من جديد
+                c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,NULL,?,'searching',?)", (r["id"], r["status"], now))
+                audit(c, None, "order.stuck_courier_released", str(r["id"]), {"courier_id": r["courier_id"], "from": r["status"], "seconds": rel_secs})
+                released.append(r["id"])
         community.cleanup_orphan_uploads(c)  # «الدايرة»: حذف رفوع لم تُقدَّم بعد 48 ساعة (المرفوعات المقدَّمة لا يحذفها إلا المالك)
         c.commit()
         for pid_, oid_ in done: provider_delivery.after_completed(pid_, oid_)
+        for oid_ in released: push_new_order(oid_)  # بعد الـcommit: إيقاظ مناديب المنطقة على الطلب المتحرر
     except (sqlite3.Error, ValueError): c.rollback()
 # ---- مستويات المنطقة المعتمدة (قرار المالك 6 ديسمبر 2026: لا مستوى «قرية» تحت المركز — المركز يغطي نفسه) ----
 REGION_LEVELS = ('country', 'governorate', 'markaz')  # قرار المالك 6 ديسمبر: المركز آخر مستوى — zone/village مبقوش مستويات تُنشأ (صفوف قديمة بس)
