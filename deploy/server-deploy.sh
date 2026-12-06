@@ -77,6 +77,13 @@ git fetch --prune origin "+refs/heads/$DEPLOY_BRANCH:refs/remotes/origin/$DEPLOY
 TARGET="$(git rev-parse --verify --quiet "$SHA^{commit}" || true)"
 [ -n "$TARGET" ] || { echo "الكوميت '$SHA' مش موجود بعد الـfetch — أُوقف النشر" >&2; exit 1; }
 git merge-base --is-ancestor "$TARGET" "origin/$DEPLOY_BRANCH" || { echo "الكوميت $TARGET مش من سلالة origin/$DEPLOY_BRANCH — أُوقف النشر" >&2; exit 1; }
+# reset --hard بيمسح في صمت أي كوميت محلي على السيرفر (هوت فيكس)، وgit pull --ff-only كان بيرفض.
+# بنحذّر بالكوميتات اللي هتتمسح قبل التنفيذ؛ الرجوع التلقائي مش بيتأثر: PREV بيفضل موجود في الريبو
+# بعد الـreset (reset مابيمسحش الأوبجكتس)، فـrollback بيعمل reset --hard "$PREV" عادي.
+if [ "$PREV" != none ] && ! git merge-base --is-ancestor "$PREV" "$TARGET" 2>/dev/null; then
+  echo "تحذير: على السيرفر كوميتات محلية مش على origin/$DEPLOY_BRANCH — الـreset إلى $TARGET هيمسحها:" >&2
+  git log --oneline "$TARGET..$PREV" >&2 || true
+fi
 git reset --hard "$TARGET"
 PULLED=1
 python3 release_check.py
