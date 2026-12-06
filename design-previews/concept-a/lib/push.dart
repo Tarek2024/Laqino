@@ -68,6 +68,7 @@ class Push {
     void push(Widget screen) =>
         nav.push(MaterialPageRoute(builder: (_) => screen));
     switch (kind) {
+      case 'delivery': // نفس معنى order: طلب توصيل جديد للمندوب (fcm.py TEXTS)
       case 'order':
         if (!showsToCurrentAccount(data)) {
           push(const NotificationsScreen());
@@ -193,7 +194,8 @@ class Push {
 
   /// نوع «order» = طلب توصيل جديد لمندوب: لحساب المندوب فقط (live.isCourierAccount من /me + /courier/status).
   static bool showsToCurrentAccount(Map<String, dynamic> data) {
-    if ('${data['kind'] ?? ''}' == 'order' && live.active && !live.isCourierAccount) return false;
+    final k = '${data['kind'] ?? ''}';
+    if ((k == 'order' || k == 'delivery') && live.active && !live.isCourierAccount) return false;
     return true;
   }
 
