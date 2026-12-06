@@ -43,7 +43,8 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   @override
   void initState() {
     super.initState();
-    // من غير force: ensureGpsRegion مش بتغيّر listRegionId (اقتراح للعرض بس) وبتأخّر الرسم
+    // من غير force: ensureGpsRegion بتحل الـGPS في الخلفية (وبتكتب المنطقة على
+    // الحساب بس لو مفيش منطقة محفوظة)، وبتأخّر الرسم
     live.addListener(_onLiveChanged);
     _load();
   }
@@ -62,8 +63,9 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     super.dispose();
   }
 
-  /// مفيش forceRegion: [Live.ensureGpsRegion] مش بتغيّر listRegionId (بتبني اقتراح
-  /// للعرض بس) وبتأخّر الرسم لحد 8 ثواني، فبنعتمد على الحل العادي في الخلفية.
+  /// مفيش forceRegion: [Live.ensureGpsRegion] بتحل الـGPS في الخلفية (وبتكتب المنطقة
+  /// على الحساب بس لو مفيش منطقة محفوظة) وبتأخّر الرسم لحد 8 ثواني، فبنعتمد على
+  /// الحل العادي في الخلفية.
   Future<void> _load() async {
     setState(() {
       _loading = true;

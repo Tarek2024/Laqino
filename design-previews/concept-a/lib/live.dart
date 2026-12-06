@@ -775,7 +775,9 @@ class Live extends ChangeNotifier {
     // السيرفر بيرجع needs_region=true (items فاضية) لما المنطقة اللي بعتناها
     // مش بتغطي حاجة: محاولة واحدة بـforce، وبعدها حالة «محتاجين منطقتك».
     if (client.lastShopsNeedsRegion) {
-      // مفيش ريتري بـGPS هنا: ensureGpsRegion مش بتغيّر listRegionId (بتبني اقتراح للعرض بس)،
+      // مفيش ريتري بـGPS هنا: ensureGpsRegion بتكتب منطقة الـGPS على الحساب بس
+      // لما مفيش منطقة محفوظة (زي main)، وغير كده بتبني اقتراح للعرض بس؛
+      // فإعادة القراية مش هتغيّر listRegionId في الحالتين.
       // فإعادة القراية كانت كود ميت. بنعرض حالة «محتاجين منطقتك» على طول.
       restaurants = [];
       shopsNeedRegion = true;
