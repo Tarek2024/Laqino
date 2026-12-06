@@ -63,6 +63,27 @@ public class MainActivity extends ComponentActivity {
     private static final String START_URL = "https://laqino.tech/admin.html";
     private static final String HOST = "laqino.tech";
     private static final String HOST_WWW = "www.laqino.tech";
+    static final String EXTRA_TAB = "admin_tab";
+
+    /** يبلّغ الأبلكيشن بتوكن جلسة الإدارة (sessionStorage 'at') كل ما يتغيّر — تسجيل/خروج. */
+    private static final String AUTH_HOOK = """
+            (function () {
+              if (window.__laqinoAdminAuthHook) return;
+              window.__laqinoAdminAuthHook = true;
+              var last = null;
+              function push() {
+                try {
+                  var t = sessionStorage.getItem('at') || '';
+                  if (t !== last && window.LaqinoAdmin && window.LaqinoAdmin.auth) {
+                    last = t;
+                    window.LaqinoAdmin.auth(t);
+                  }
+                } catch (e) {}
+              }
+              push();
+              setInterval(push, 3000);
+            })();
+            """;
 
     private static final String BLOB_DOWNLOAD_SHIM = """
             (function () {
@@ -113,6 +134,7 @@ public class MainActivity extends ComponentActivity {
 
     private ValueCallback<Uri[]> pendingFileCallback;
     private long lastBackMs = 0L;
+    private String pendingTab;
 
     private String pendingDownloadUrl;
     private String pendingDownloadUserAgent;
@@ -142,6 +164,10 @@ public class MainActivity extends ComponentActivity {
                     }
                 }
                 callback.onReceiveValue(uris);
+            });
+
+    private final ActivityResultLauncher<String> notificationsPermission =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
             });
 
     private final ActivityResultLauncher<String> storagePermission =
@@ -176,6 +202,9 @@ public class MainActivity extends ComponentActivity {
 
         applyWindowInsets(findViewById(R.id.root));
         configureWebView();
+        Notifications.ensureChannel(this);
+        pendingTab = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_TAB);
+        askNotificationPermission();
 
         swipe.setColorSchemeColors(getColor(R.color.brand_orange));
         swipe.setOnRefreshListener(() -> {
@@ -221,6 +250,20 @@ public class MainActivity extends ComponentActivity {
                 showError(getString(R.string.offline_title));
             }
         }
+    }
+
+    private void askNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+        }
+    }
+
+    private void openPendingTab() {
+        if (pendingTab == null || web == null) return;
+        final String tab = pendingTab.replace("'", "");
+        pendingTab = null;
+        web.evaluateJavascript("(function(){try{gotoTab('" + tab + "')}catch(e){}})();", null);
     }
 
     private void applyWindowInsets(View root) {
@@ -291,6 +334,8 @@ public class MainActivity extends ComponentActivity {
             swipe.setRefreshing(false);
             CookieManager.getInstance().flush();
             view.evaluateJavascript(BLOB_DOWNLOAD_SHIM, null);
+            view.evaluateJavascript(AUTH_HOOK, null);
+            openPendingTab();
         }
 
         @Override
@@ -440,6 +485,11 @@ public class MainActivity extends ComponentActivity {
         public void saveDataUrl(String dataUrl, String fileName) {
             MainActivity.this.saveDataUrl(dataUrl, fileName);
         }
+
+        @JavascriptInterface
+        public void auth(String sessionToken) {
+            runOnUiThread(() -> FcmRegistrar.onAuthToken(MainActivity.this, sessionToken));
+        }
     }
 
     private void saveDataUrl(String dataUrl, String fileName) {
@@ -546,6 +596,16 @@ public class MainActivity extends ComponentActivity {
 
     private void toast(String message) {
         runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getStringExtra(EXTRA_TAB) != null) {
+            pendingTab = intent.getStringExtra(EXTRA_TAB);
+            openPendingTab();
+        }
     }
 
     @Override

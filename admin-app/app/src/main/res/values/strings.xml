@@ -9,5 +9,6 @@
     <string name="download_saved">الملف اتحفظ في التنزيلات</string>
     <string name="download_failed">مقدرتش أنزّل الملف</string>
     <string name="no_app">مفيش تطبيق يفتح اللينك ده</string>
+    <string name="push_default_body">عندك تحديث جديد في لوحة الإدارة</string>
     <string name="storage_needed">التحميل محتاج إذن التخزين. جرّب تنزّل تاني بعد ما توافق.</string>
 </resources>

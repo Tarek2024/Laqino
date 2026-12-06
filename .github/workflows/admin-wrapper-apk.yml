@@ -49,6 +49,25 @@ jobs:
         with:
           gradle-version: 8.14.3
 
+      - name: Configure Firebase for admin push (optional)
+        env:
+          GOOGLE_SERVICES_JSON_ADMIN: ${{ secrets.GOOGLE_SERVICES_JSON_ADMIN }}
+        run: |
+          set -eu
+          if [ -z "$GOOGLE_SERVICES_JSON_ADMIN" ]; then
+            echo "::warning::GOOGLE_SERVICES_JSON_ADMIN is missing - building this APK WITHOUT push notifications."
+            exit 0
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_ADMIN" > admin-app/app/google-services.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("admin-app/app/google-services.json", encoding="utf-8"))
+          names = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in d.get("client", [])]
+          if "com.tarekmarket.app.admin" not in names:
+              raise SystemExit("google-services.json does not contain package com.tarekmarket.app.admin")
+          print("Firebase project:", d.get("project_info", {}).get("project_id"))
+          PY
+
       - name: Configure the release keystore
         working-directory: admin-app
         env:
@@ -101,6 +120,7 @@ jobs:
           printf '%s\n' "$BADGING" | grep -F "targetSdkVersion:'36'"
           ls -lh "$APK"
           sha256sum "$APK"
+          if [ -f admin-app/app/google-services.json ]; then echo "PUSH: Firebase configured in this build"; else echo "PUSH: not configured in this build"; fi
           echo "PASS: admin APK is signed with the Laqino release key and carries package com.tarekmarket.app.admin"
 
       - name: Upload admin APK artifact

@@ -14,7 +14,9 @@ TOKEN_RE = re.compile(r"^[A-Za-z0-9_:\-\.]{20,4096}$")
 # نصوص الإشعارات لكل نوع. «order» نصّ المندوب فقط — أي نوع تاني لازم يكون له نصّه الخاص،
 # وممنوع أي نوع غير معروف يقع على نص المندوب (كان بيخلي العميل/المحل/الصيدلية يستلموا «طلب توصيل جديد في منطقتك»).
 TEXTS = {"order": "طلب توصيل جديد في منطقتك", "chat": "عندك رسالة جديدة", "medical": "عندك تحديث بخصوص طلبك الطبي", "product": "عندك طلب منتجات جديد من عميل", "shop": "عندك طلب جديد من عميل", "inquiry": "استفسار دواء جديد في منطقتك", "product_update": "عندك تحديث بخصوص طلب منتجاتك", "shop_update": "عندك تحديث بخصوص طلبك من المحل", "order_update": "عندك تحديث بخصوص طلب التوصيل", "courier_order": "عندك تحديث في طلب توصيل", "market": "عندك تحديث بخصوص إعلانك في سوق لاقينو",
-         "cart_update": "عندك تحديث جديد في طلبك", "delivery": "عندك طلب توصيل جديد من عميل", "community": "عندك تحديث في الدايرة", "generic": "عندك تحديث جديد في لاقينو"}
+         "cart_update": "عندك تحديث جديد في طلبك", "delivery": "عندك طلب توصيل جديد من عميل", "community": "عندك تحديث في الدايرة", "generic": "عندك تحديث جديد في لاقينو",
+         # إشعارات لوحة الإدارة (أبلكيشن الإدارة المستقل) — نصوص عامة بلا أسماء أو أرقام، زي باقي الأنواع
+         "admin_delivery": "طلب دليفري جديد", "admin_rx": "روشتة جديدة"}
 COURIER_ONLY = {"order"}  # النصوص دي للمناديب بس
 TITLE = "لاقينو"
 CHANNEL = "laqino_alerts"   # يجب أن تنشئه نسخة الأندرويد (native.js يفعل ذلك)
@@ -186,6 +188,29 @@ def send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
 
 def has_tokens(c, uid):
     return bool(tokens_of(c, uid))
+
+
+def admin_uids(c):
+    """أرقام حسابات الإدارة (role='admin') — وجهة الإشعارات الإدارية فقط. لا يرمي."""
+    try:
+        return [r[0] for r in c.execute("SELECT id FROM users WHERE role='admin'").fetchall()]
+    except Exception:
+        return []
+
+
+def notify_admins(c, kind, oid=None, oid_kind=None, ttl=900):
+    """إشعار أجهزة الإدارة عند حدث جديد (طلب دليفري/روشتة). إضافة فقط: لا يرمي أبدًا،
+    ولا يلمس أي شيء إن كان FCM مطفّي على السيرفر أو مفيش حسابات إدارة."""
+    try:
+        if not enabled():
+            return 0
+        uids = admin_uids(c)
+        if not uids:
+            return 0
+        return send(c, uids, ttl, kind=kind, oid=oid, oid_kind=oid_kind)
+    except Exception as e:
+        sys.stderr.write("fcm admin notify failed: %r\n" % (e,))
+        return 0
 
 
 def send(c, uids, ttl=300, kind="order", target=None, oid=None, oid_kind=None):
