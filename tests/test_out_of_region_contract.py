@@ -119,7 +119,7 @@ s8, r8, _ = call("GET", "/search?q=" + urllib.parse.quote("كرسي") + "&region
 ls = {x["id"]: x for x in (r8.get("listings") or [])} if isinstance(r8, dict) else {}
 ok("بحث: إعلان من منطقة فرعية ظاهر وموسوم", lid in ls and ls[lid].get("out_of_region") is True, ls.get(lid))
 ok("بحث: region_name للإعلان", lid in ls and ls[lid].get("region_name") == "مدينة ألف-1", ls.get(lid))
-ok("بحث: مفاتيح الرد كما هي (بلا زيادات)", isinstance(r8, dict) and sorted(r8.keys()) == sorted(["q", "region_id", "needs_region", "medicines", "pharmacies", "listings", "specialties", "products"]), list(r8.keys()) if isinstance(r8, dict) else r8)
+ok("بحث: مفاتيح الرد كما هي (بلا زيادات)", isinstance(r8, dict) and sorted(r8.keys()) == sorted(["q", "region_id", "needs_region", "medicines", "pharmacies", "listings", "specialties", "products", "shop_items"]), list(r8.keys()) if isinstance(r8, dict) else r8)
 
 print("FAILS:", F if F else "لا شيء", flush=True)
 sys.exit(1 if F else 0)
