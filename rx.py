@@ -372,21 +372,6 @@ def _distribution_regions(c):
     return {int(x) for x in v if isinstance(x, int) and not isinstance(x, bool)} if isinstance(v, list) else set()
 
 
-def distribution_coverage(c, region_id):
-    """هل منطقة العميل داخلة توزيع الروشتات فعلًا؟ ترجع (الحالة، رسالة للعميل): ok | region_blocked | no_pharmacy.
-    نفس شرط _claim_candidates بس للقراءة فقط: منطقة بره rx_distribution_regions أو بلا صيدلية مشاركة
-    معناها روشتة هتستلم وتفضل معلقة — فالأحسن نقول للعميل قبل ما يرفع صورته."""
-    auto = _broadcast_on(c) or _setting(c, "rx_claim_mode", 0) == 1 or _setting(c, "rx_auto_forward", 0) == 1
-    if not auto: return "ok", None  # التوجيه اليدوي: الإدارة هي اللي تحوّل الروشتة، مفيش شرط تغطية على العميل
-    rel = gsearch._related(c, region_id) or []
-    allowed = _distribution_regions(c)
-    if allowed and not (allowed & set(rel)):
-        return "region_blocked", "خدمة الروشتات مش متاحة في منطقتك لسه. اختار منطقة تانية أو كلّم الدعم."
-    if not rel or not c.execute("SELECT 1 FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s)" % ",".join("?" * len(rel)), tuple(rel)).fetchone():
-        return "no_pharmacy", "مفيش صيدلية مشاركة في منطقتك بتستقبل روشتات دلوقتي. اختار منطقة تانية أو كلّم الدعم."
-    return "ok", None
-
-
 def _note_region_blocked(c, region_id, allowed):
     """توزيع متوقف في منطقة: مناطق التوزيع المفعّلة (rx_distribution_regions) لا تشملها ولا أي سلف/فرع ليها.
     صف audit_log + سطر لوج، مرة واحدة لكل منطقة كل 6 ساعات. بيتكتب على اتصال المستدعي نفسه (نفس معاملته،
@@ -761,17 +746,6 @@ def refresh_claims(c, now=None):
     # عروض البث المفتوحة التي بلغت سقف الأمان بلا قبول: تُغلق ويُبلَّغ العميل.
     for (rid,) in c.execute("SELECT DISTINCT o.prescription_id FROM rx_offers o JOIN prescriptions p ON p.id=o.prescription_id WHERE o.state='open' AND p.status!='closed' AND p.created_at<=?", (now-total_minutes*60,)).fetchall():
         if rid not in ids: ids.append(rid)
-    # إعادة تقييم الروشتات اللي ملهاش أي حجز ولا عرض ولا رد — زي اللي اتعملت ومنطقتها كانت بره rx_distribution_regions:
-    # من غير كده مفيش أي عامل بيلمسها، فتفضل معلقة للأبد حتى لو المنطقة اتفتحت للتوزيع بعدين.
-    # مقتصرة على اللي لسه ماوصلّهاش إشعار نهاية (مرة واحدة) وعمرها أقل من 30 يوم، وبسقف 200 لكل دورة.
-    for (rid,) in c.execute(
-        "SELECT p.id FROM prescriptions p WHERE p.status IN('pending','forwarded') AND p.created_at BETWEEN ? AND ? "
-        "AND NOT EXISTS(SELECT 1 FROM rx_claims cl WHERE cl.prescription_id=p.id) "
-        "AND NOT EXISTS(SELECT 1 FROM rx_offers o WHERE o.prescription_id=p.id) "
-        "AND NOT EXISTS(SELECT 1 FROM prescription_responses r WHERE r.prescription_id=p.id) "
-        "AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.ref_type='prescription' AND n.ref_id=p.id AND n.kind IN('rx.no_pharmacy','rx.claim_timeout','rx.search_ended')) "
-        "ORDER BY p.id DESC LIMIT 200", (now - 30 * 86400, now - 60)).fetchall():
-        if rid not in ids: ids.append(rid)
     for rid in ids:
         _claim_next(c, rid, now)
         active = c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND status='active' AND expires_at>?", (rid, now)).fetchone()
@@ -830,8 +804,7 @@ def quotes_for(c, rx_id, approved_only=True):
     """تسعيرات الروشتة المعتمدة من الإدارة فقط (ما لم يُطلب غير ذلك) مرتبة: كاملة متوفرة (الأرخص أولًا) ← جزئية ← غير متوفر/يحتاج تأكيد. بلا هواتف."""
     fresh_cut = time.time() - _setting(c, "stock_fresh_hours", STOCK_FRESH_HOURS_DEFAULT) * 3600
     rows = c.execute("SELECT x.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name,x.status,x.price,x.note,x.updated_at,"
-                     "(SELECT d.order_id FROM medical_delivery_links d JOIN delivery_orders o ON o.id=d.order_id WHERE d.source_type='prescription' AND d.source_id=x.prescription_id AND d.provider_id=x.provider_id AND o.status!='cancelled' ORDER BY d.order_id DESC LIMIT 1) delivery_order_id,"
-                     "(SELECT o.status FROM medical_delivery_links d JOIN delivery_orders o ON o.id=d.order_id WHERE d.source_type='prescription' AND d.source_id=x.prescription_id AND d.provider_id=x.provider_id AND o.status!='cancelled' ORDER BY d.order_id DESC LIMIT 1) delivery_status "
+                     "(SELECT d.order_id FROM medical_delivery_links d JOIN delivery_orders o ON o.id=d.order_id WHERE d.source_type='prescription' AND d.source_id=x.prescription_id AND d.provider_id=x.provider_id AND o.status!='cancelled' ORDER BY d.order_id DESC LIMIT 1) delivery_order_id "
                      "FROM prescription_responses x JOIN providers p ON p.user_id=x.provider_id JOIN regions g ON g.id=p.region_id WHERE x.prescription_id=? AND p.status='approved'" + (" AND x.review='approved'" if approved_only else ""), (rx_id,)).fetchall()
     items = {}
     for i in c.execute("SELECT i.provider_id,i.line_no,i.name,i.qty,i.unit_price,i.available,COALESCE(s.item_status,CASE WHEN i.available=1 THEN 'available' ELSE 'unavailable' END) item_status FROM rx_quote_items i LEFT JOIN rx_quote_item_status s USING(prescription_id,provider_id,line_no) WHERE i.prescription_id=? ORDER BY i.provider_id,i.line_no", (rx_id,)):
@@ -840,7 +813,6 @@ def quotes_for(c, rx_id, approved_only=True):
     for r in rows:
         d = dict(r); d["items"] = items.get(r["provider_id"], []); d["fresh"] = r["updated_at"] > fresh_cut
         d["complete"] = r["status"] == "available"
-        d["delivered"] = d.get("delivery_status") == "completed"  # التوصيل خلص فعلًا (مش مجرد إن فيه طلب توصيل)
         d["partial"] = r["status"] == "needs_confirmation" and any(i["available"] for i in d["items"])
         d["missing"] = [i["name"] for i in d["items"] if i.get("item_status") != "available"]
         _req = requested_items(c, rx_id, r["provider_id"])

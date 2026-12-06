@@ -3082,8 +3082,6 @@ class H(BaseHTTPRequestHandler):
                     # المنطقة الحاكمة = اللي التطبيق بيبعتها مع الطلب (منطقة العميل الحالية)؛ ولو مش مبعوتة (ويب) نرجع لمنطقة الحساب.
                     _rid = d.get("region_id") if d.get("region_id") not in (None, "") else u["region_id"]
                     if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (_rid,)).fetchone(): raise E(400, "المنطقة غير مفعّلة")
-                    _cov, _cov_msg = rx.distribution_coverage(c, _rid)  # منطقة بره التوزيع / بلا صيدلية مشاركة: نقول للعميل قبل ما نستلم صورته
-                    if _cov != "ok": raise E(409, _cov_msg)
                     check_limit(c, "prescriptions", u["id"], "لديك روشتات مفتوحة كثيرة، احذف صورة روشتة منتهية أولًا")
                     kind = str(d.get("kind", "rx"));
                     if kind not in ("rx", "item"): raise E(400, "نوع الطلب غير صالح")
