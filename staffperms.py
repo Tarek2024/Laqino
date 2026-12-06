@@ -43,7 +43,8 @@ def key_for(path):
     return _BY_PREFIX.get(m[1])
 
 _ADMIN_ONLY = re.compile(  # عمليات هوية أو فلوس: لا تُفتح بمنح تبويب أبدًا — أدمن حقيقي فقط
-    r"^/api/admin/(?:users/(?:\d+/reset-code|activate)"          # كود استعادة كلمة المرور / إنشاء حساب جديد
+    r"^/api/admin/(?:users/(?:\d+/reset-code|\d+/(?:suspend|activate)|activate)"  # كود استعادة كلمة المرور / إيقاف وتفعيل حساب / إنشاء حساب جديد
+    r"|files/\d+/delete"                                         # حذف إداري لملف مستخدم آخر
     r"|topups/\d+/review"                                        # اعتماد شحن → رصيد في محفظة المندوب
     r"|couriers/\d+/wallet-adjust"                               # تعديل رصيد يدوي
     r"|(?:cart/)?orders/\d+/reverse-commission"                  # عكس عمولة (خصم/رد فلوس)
