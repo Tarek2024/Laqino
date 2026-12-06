@@ -317,7 +317,8 @@ class CourierCartPanel extends StatefulWidget {
   State<CourierCartPanel> createState() => _CourierCartPanelState();
 }
 
-class _CourierCartPanelState extends State<CourierCartPanel> {
+class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBindingObserver {
+  bool _foreground = true;
   List<Map> _orders = const [];
   bool _busy = false;
   final Map<int, TextEditingController> _fare = {};
@@ -328,6 +329,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     // تحديث دوري متكيّف: الطلبات الجديدة تظهر من غير ما المندوب يقفل الشاشة،
     // والمؤقت بيقف لما مفيش طلب لايف وبيبطّأ بعد الأخطاء.
@@ -347,6 +349,18 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
     cartPanelRefresh.addListener(_onTick);
   }
 
+  /// في الخلفية مفيش polling (حمل على السيرفر والبطارية)، وبيرجع لما التطبيق يرجع.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) {
+      _load();
+      _poll?.kick();
+    } else {
+      _poll?.pause();
+    }
+  }
+
   @override
   void didUpdateWidget(covariant CourierCartPanel old) {
     super.didUpdateWidget(old);
@@ -359,7 +373,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
   }
 
   void _onTick() {
-    if (!_busy && mounted) {
+    if (!_busy && mounted && _foreground) {
       _poll?.kick(); // إشارة خارجية: المؤقت يرجع حتى لو كان واقف
       _load();
     }
@@ -367,6 +381,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     ordersTick.removeListener(_onTick);
     cartPanelRefresh.removeListener(_onTick);
     _poll?.dispose();
@@ -387,7 +402,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> {
           : await live.client.cartCourierAvailable();
       if (mounted) setState(() => _orders = rows.whereType<Map>().toList());
       _lastOk = true;
-      if (_hasLiveOrder()) _poll?.kick();
+      if (_foreground && _hasLiveOrder()) _poll?.kick();
     } catch (_) {
       _lastOk = false;
       if (mounted && _orders.isNotEmpty) setState(() => _orders = const []);
