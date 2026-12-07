@@ -110,14 +110,23 @@ String tr(String ar) {
 /// فاصل القوائم: «، » في العربي و", " في الإنجليزي.
 String sep() => AppSettings.instance.isArabic ? '، ' : ', ';
 
+/// نص السيرفر جوّه reasons في /api/courier/status لما آخر نبضة من التطبيق قديمة.
+/// مش نص واجهة (السيرفر هو اللي بيبعته بالعربي) — بنقارن بيه عشان نمسح التحذير
+/// أول ما النبضة ترجع تنجح. أي تعديل لنص السيرفر لازم يتعدل هنا معاه.
+const String staleConnectionReason = 'لا توجد إشارة اتصال حديثة من التطبيق';
+
 /// ضم عناصر قائمة بالفاصل الصح للغة الحالية.
 String joinList(Iterable<Object?> items) => items.join(sep());
 
 /// رسالة خطأ عامة للسيرفر: في الإنجليزي منعرضش نص السيرفر العربي، بنقول رسالة
-/// عامة مترجمة بدل ما العربي يتسرّب لواجهة إنجليزية.
+/// عامة مترجمة بدل ما العربي يتسرّب لواجهة إنجليزية. وفي العربي نفس القاعدة:
+/// نص السيرفر (String) يعدّي زي ما هو، وأي استثناء تقني (SocketException /
+/// ClientException / TimeoutException) بياخد fallback المكلّم. قبل كده كان
+/// بيرجّع '$e' فالسطر الخام كان بيظهر للعميل:
+/// «ClientException with SocketException: Connection refused ... uri=...».
 String apiErrorText(Object e, {String fallback = 'حصل خطأ، جرّب تاني'}) {
   if (e is api.ApiError) return e.message; // متترجم بالكود جوّه ApiError
-  if (AppSettings.instance.isArabic) return e is String ? e : '$e';
+  if (AppSettings.instance.isArabic) return e is String ? e : fallback;
   return tr(fallback);
 }
 

@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:flutter/services.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
+import '../i18n.dart';
 import '../live.dart';
 import '../page.dart';
 import 'courier_request_widgets.dart';
@@ -146,6 +147,26 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     _locTimer = Timer.periodic(const Duration(seconds: 15), (_) => _postLocation());
   }
 
+  /// نبضة، وبعد نجاحها نشيل سبب «لا توجد إشارة اتصال حديثة من التطبيق» من
+  /// آخر /courier/status: النبضة نجحت = السيرفر شايفنا دلوقتي، فالتحذير بقى
+  /// قديم. قبل كده كان بيفضل معروض بعد رجوع الشبكة لحد التحديث الدوري.
+  void _beat() {
+    live.client.courierHeartbeat().then<void>((_) {
+      if (mounted) _clearStaleConnectionReason();
+    }, onError: (_) {});
+  }
+
+  /// شيل سبب «إشارة الاتصال الحديثة» من الحالة المعروضة لو الاستقبال شغّال.
+  /// الأسباب التانية (رصيد/منطقة/استقبال متوقف) ما تتلمسش.
+  void _clearStaleConnectionReason() {
+    final st = _status;
+    final reasons = st?['reasons'];
+    if (!_online || st == null || reasons is! List || reasons.isEmpty) return;
+    final kept = reasons.where((r) => '$r' != staleConnectionReason).toList();
+    if (kept.length == reasons.length) return;
+    setState(() => _status = {...st, 'reasons': kept});
+  }
+
   /// Live loader: real endpoints when the account is an approved courier;
   /// honest fallback to the demo preview otherwise.
   Future<void> _load() async {
@@ -200,11 +221,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           _online = st['receiving'] == true;
           _balance = ((_wallet?['balance'] ?? 0) as num).round();
           _liveCurrentId = _pickActiveOrderId();
-          live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
+          _beat();
           // main بيبعت heartbeat متجدد طول ما الصفحة مفتوحة (courier.js: resume +
           // refresh دوري). من غيره السيرفر بيشوف المندوب offline بعد شوية.
           _hbTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
-            if (mounted) live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
+            if (mounted) _beat();
           });
         }
         if (!mounted) return;
