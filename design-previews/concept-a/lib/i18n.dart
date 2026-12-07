@@ -110,6 +110,11 @@ String tr(String ar) {
 /// فاصل القوائم: «، » في العربي و", " في الإنجليزي.
 String sep() => AppSettings.instance.isArabic ? '، ' : ', ';
 
+/// نص السيرفر جوّه reasons في /api/courier/status لما آخر نبضة من التطبيق قديمة.
+/// مش نص واجهة (السيرفر هو اللي بيبعته بالعربي) — بنقارن بيه عشان نمسح التحذير
+/// أول ما النبضة ترجع تنجح. أي تعديل لنص السيرفر لازم يتعدل هنا معاه.
+const String staleConnectionReason = 'لا توجد إشارة اتصال حديثة من التطبيق';
+
 /// ضم عناصر قائمة بالفاصل الصح للغة الحالية.
 String joinList(Iterable<Object?> items) => items.join(sep());
 
