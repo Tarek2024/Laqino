@@ -371,7 +371,7 @@ def handle(h, c, u, method, path, q):
             if rid is None or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): raise ValueError("اختر منطقة مفعّلة")
         except ValueError as e: return err(400, str(e))
         now = int(time.time())
-        try: cur = c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_en,name_norm,address,phone,region_id,lat,lng,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (u["id"], tid, nm, en, _norm(nm), ad, ph, rid, la, ln, now, now))
+        try: cur = c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_en,name_norm,address,phone,region_id,lat,lng,is_open,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?)", (u["id"], tid, nm, en, _norm(nm), ad, ph, rid, la, ln, now, now))  # قرار المالك 7 ديسمبر 2026: المحل الجديد يبدأ مفتوح؛ صاحب المحل يقفله بإيده. الافتراضي على الصفوف الموجودة ما اتغيّرش.
         except sqlite3.IntegrityError: c.rollback(); return err(409, "لديك محل بنفس الاسم بالفعل")
         # الحد يُفحص بعد الإدراج داخل نفس المعاملة (قفل الكتابة في SQLite يمنع تجاوزه بطلبين متزامنين)
         pend, act = c.execute("SELECT SUM(status='pending'),SUM(status!='rejected') FROM shops WHERE owner_id=?", (u["id"],)).fetchone()
