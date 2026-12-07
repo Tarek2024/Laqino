@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "325061803692",
+    "project_id": "laqino-e48cf",
+    "storage_bucket": "laqino-e48cf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:325061803692:android:8e0ec5c3b88e8b744de909",
+        "android_client_info": {
+          "package_name": "com.laqino.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnpzptix9vhYzgth7R9udw2peuISPuXxc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:325061803692:android:fdd35f104e8c56914de909",
+        "android_client_info": {
+          "package_name": "com.tarekmarket.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnpzptix9vhYzgth7R9udw2peuISPuXxc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:325061803692:android:8a36e9b4e9c7d3a24de909",
+        "android_client_info": {
+          "package_name": "com.tarekmarket.app.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnpzptix9vhYzgth7R9udw2peuISPuXxc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
