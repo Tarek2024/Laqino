@@ -119,12 +119,16 @@ def feed(c, u, limit=30):
         for r in c.execute("SELECT p.id,p.created_at,p.status,p.kind,p.file_id,COALESCE(NULLIF(u.name,''),'') customer,"
                            "COALESCE(NULLIF(r.name_ar,''),'') region,"
                            "(SELECT COUNT(*) FROM prescription_access a WHERE a.prescription_id=p.id) sent_to,"
-                           "(SELECT COUNT(*) FROM prescription_responses x WHERE x.prescription_id=p.id) resp "
+                           "(SELECT COUNT(*) FROM prescription_responses x WHERE x.prescription_id=p.id) resp,"
+                           "(SELECT d.provider_id FROM rx_direct d WHERE d.prescription_id=p.id) pin_id,"
+                           "(SELECT COALESCE(pr.status,'') FROM rx_direct d LEFT JOIN providers pr ON pr.user_id=d.provider_id WHERE d.prescription_id=p.id) pin_status "
                            "FROM prescriptions p LEFT JOIN users u ON u.id=p.customer_id LEFT JOIN regions r ON r.id=p.region_id "
                            "WHERE p.archived_at IS NULL "
                            "ORDER BY p.created_at DESC, p.id DESC LIMIT 200"):
             mins = _mins(now, r["created_at"]); need = None
-            if r["status"] == "forwarded" and not r["resp"] and mins >= STUCK_RX_MIN: need = "من غير رد صيدلية من %d دقيقة" % mins
+            # م89: توجيه مباشر على صيدلية مش معتمدة (اتوقفت/اتشالت) = محتاجة تدخل، مش معلقة بصمت
+            if r["status"] != "closed" and r["pin_id"] and r["pin_status"] != "approved": need = "الصيدلية المستهدفة (توجيه مباشر) مش معتمدة — محتاجة تدخل"
+            elif r["status"] == "forwarded" and not r["resp"] and mins >= STUCK_RX_MIN: need = "من غير رد صيدلية من %d دقيقة" % mins
             elif r["status"] == "pending" and mins >= STUCK_ORDER_MIN: need = "لسه ما اتوزعتش من %d دقيقة" % mins
             phs = rx_pharmacies(c, r["id"], r["created_at"], now); fls, flag = rx_files(c, r["id"], r["file_id"])
             items.append({"kind": "rx", "id": r["id"], "at": r["created_at"], "status": r["status"], "party": "، ".join(x["pharmacy"] for x in phs), "pharmacies": phs, "files": fls, "flag": flag,

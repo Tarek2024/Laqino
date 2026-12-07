@@ -87,3 +87,7 @@ with sync_playwright() as p:
     ok("browser: nav badge shows the topups count (2)", pg.locator("nav button[data-k=topups] .bd").count() == 1 and pg.locator("nav button[data-k=topups] .bd").text_content().strip() == "2")
     ok("browser: no sideways scroll, no JS errors", pg.evaluate("document.documentElement.scrollWidth<=innerWidth") and not errs); b.close()
 print("ALL PASS")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

@@ -3179,7 +3179,10 @@ class H(BaseHTTPRequestHandler):
                     "completed_fees": one("SELECT COALESCE(SUM(fee),0) FROM delivery_orders WHERE status='completed'"), "commission_collected": one("SELECT COALESCE(-SUM(amount),0) FROM wallet_entries WHERE kind='commission'"),
                     "topups_credited": one("SELECT COALESCE(SUM(amount),0) FROM wallet_entries WHERE kind='topup'"), "adjustments_net": one("SELECT COALESCE(SUM(amount),0) FROM wallet_adjustments"), "pending_topups": one("SELECT COUNT(*) FROM topup_requests WHERE status='pending'"),
                     "listings_by_status": rows("SELECT status,COUNT(*) n FROM listings GROUP BY status"), "users_by_role": rows("SELECT role,COUNT(*) n FROM users GROUP BY role"),
-                    "completed_by_region": rows("SELECT r.name_ar region,COUNT(*) n FROM delivery_orders o JOIN regions r ON r.id=o.region_id WHERE o.status='completed' GROUP BY r.id")})
+                    "completed_by_region": rows("SELECT r.name_ar region,COUNT(*) n FROM delivery_orders o JOIN regions r ON r.id=o.region_id WHERE o.status='completed' GROUP BY r.id"),
+                    "rx_by_route": rows("SELECT CASE WHEN d.prescription_id IS NOT NULL THEN 'direct' WHEN EXISTS(SELECT 1 FROM rx_claims c2 WHERE c2.prescription_id=p.id) THEN 'claim' ELSE 'legacy' END route, COUNT(*) n FROM prescriptions p LEFT JOIN rx_direct d ON d.prescription_id=p.id GROUP BY 1"),
+                    "rx_offers_by_state": rows("SELECT state,COUNT(*) n FROM rx_offers GROUP BY state"),
+                    "rx_direct_response": rows("SELECT COUNT(*) n, COALESCE(AVG((x.first_at - d.set_at)/60.0),0) avg_minutes FROM rx_direct d JOIN (SELECT prescription_id, MIN(COALESCE(reviewed_at,updated_at)) first_at FROM prescription_responses WHERE review='approved' GROUP BY prescription_id) x ON x.prescription_id=d.prescription_id")})
             if method == "GET" and path == "/api/delivery/fee":
                 f = region_fee(c, q.get("region_id", [0])[0])
                 return self.send(200, {"available": bool(f)})  # السعر لا يظهر للعميل قبل اقتراح المندوب
@@ -3452,9 +3455,11 @@ class H(BaseHTTPRequestHandler):
                     raise
             if method == "GET" and path == "/api/medical/prescriptions":
                 self.need(u); out=[]
-                for r in c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? AND archived_at IS NULL ORDER BY id DESC", (u["id"],)).fetchall():
-                    hid=rx.hidden_provider_ids(c, r["id"]); d={**dict(r), "responses": [x for x in resp_rows("prescription_responses", "prescription_id", r["id"]) if int(x["provider_id"]) not in hid], "stage": rx.customer_stage(c, r["id"], r["status"]), "images": rx.images_of(c, r["id"])}; d["research_left"]=rx.research_left(c, r["id"]) if d["stage"]=="search_ended" else 0
-                    d["aggregate_status"]=rx.customer_aggregate(c,r["id"]); d["routing_state"]=rx.routing_state(c,r["id"]); out.append(d)
+                _rows = c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? AND archived_at IS NULL ORDER BY id DESC", (u["id"],)).fetchall()
+                _pins = rx.pins_map(c, [r["id"] for r in _rows])  # م89: استعلام واحد لكل الروشتات — ممنوع استعلام pin لكل صف
+                for r in _rows:
+                    hid=rx.hidden_provider_ids(c, r["id"]); d={**dict(r), "responses": [x for x in resp_rows("prescription_responses", "prescription_id", r["id"]) if int(x["provider_id"]) not in hid], "stage": rx.customer_stage(c, r["id"], r["status"], pins=_pins), "images": rx.images_of(c, r["id"])}; d["research_left"]=rx.research_left(c, r["id"]) if d["stage"]=="search_ended" else 0
+                    d["aggregate_status"]=rx.customer_aggregate(c,r["id"],pins=_pins); d["routing_state"]=rx.routing_state(c,r["id"],pins=_pins); d["routing"]=rx.rx_route(c, r["id"], _pins); out.append(d)
                 return self.send(200, out)
             if method == "GET" and path == "/api/admin/prescriptions":
                 self.need(u, "admin", "staff"); return self.send(200, [{**dict(r), "images": rx.images_of(c, r["id"])} for r in c.execute("SELECT p.id,p.file_id,p.note,p.status,p.region_id,p.created_at,u.name customer FROM prescriptions p JOIN users u ON u.id=p.customer_id WHERE p.status=? AND p.archived_at IS NULL ORDER BY p.id", (q.get("status", ["pending"])[0],))])
@@ -3489,8 +3494,7 @@ class H(BaseHTTPRequestHandler):
                 # قرار المالك (7 ديسمبر 2026): التحويل = نقل، مش إضافة — ومفيش تحويل بعد ما صيدلية تستلم أو ترد.
                 why = rx.transfer_block_reason(c, pid)
                 if why: raise E(409, why)
-                res = rx.admin_transfer(c, pid, [int(pid_)])
-                audit(c, u["id"], "prescription.forward", str(pid), {"provider": int(pid_), "added": res["added"], "already": res["already"], "moved_from": res["moved_from"]})
+                res = rx.admin_transfer(c, pid, [int(pid_)], actor_id=u["id"])
                 c.commit(); return self.send(200, res)
             if method == "GET" and path == "/api/provider/prescriptions":
                 prov(); out=[]
@@ -3515,7 +3519,11 @@ class H(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/provider/prescriptions/(\d+)/respond", path)
             if method == "POST" and m:
                 prov()
-                if int(({r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings")}).get("rx_claim_mode", "0")) == 1:
+                _pin = rx.rx_pin(c, int(m[1]))
+                if _pin is not None and int(_pin) != int(u["id"]) and c.execute("SELECT 1 FROM prescription_access WHERE prescription_id=? AND provider_id=?", (int(m[1]), u["id"])).fetchone():
+                    raise E(403, "الروشتة موجهة لصيدلية تانية — مش مسموح لك ترد عليها")
+                # م89: الروشتة المثبتة بتوجيه مباشر مالهاش حجز، فشرط الحجز في الوضع التلقائي ما يسريش عليها
+                if _pin is None and int(({r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings")}).get("rx_claim_mode", "0")) == 1:
                     rx.refresh_claims(c); c.commit()
                     if not c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND provider_id=? AND status='active' AND expires_at>?", (int(m[1]), u["id"], int(time.time()))).fetchone(): raise E(404, "انتهت مهلة الحجز أو لم يعد الطلب مخصصًا لصيدليتك")
                 if not c.execute("SELECT 1 FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id WHERE a.prescription_id=? AND a.provider_id=? AND p.status!='closed'", (int(m[1]), u["id"])).fetchone(): raise E(404, "غير موجود")
@@ -3728,6 +3736,8 @@ def rx_claim_worker(stop_event=None, interval=None, db_factory=None):
             c = db_factory()
             if _rx_worker_acquire_lease(c, owner, lease_seconds=max(30, interval * 4)):
                 processed = rx.refresh_claims(c)
+                try: rx.stuck_direct_alerts(c)
+                except Exception: pass
                 if c.in_transaction: c.commit()
                 if processed:
                     print("rx claim worker: processed %d expired claim(s)" % processed, file=sys.stderr)
