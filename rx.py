@@ -595,6 +595,20 @@ def decline_offer(c, rx_id, provider_id, now=None):
     maybe_notify_search_end(c, rx_id, now)
 
 
+def close_for_archive(c, rx_id, now=None):
+    """أرشفة روشتة لسه في التوزيع (قرار المالك 7 ديسمبر 2026): «اقفلها لو في توزيع، لو مفيش خلاص».
+    الأرشفة كمان تقفل الروشتة: status='closed' + أي حجز نشط يتحوّل 'released' + العروض المفتوحة تتقفل.
+    روشتة مقفولة أصلًا = مفيش أي تغيير في الحالة (الأرشفة بس). بترجع تفاصيل اللي اتغيّر للتسجيل في audit،
+    أو None لو الحالة مقفولة أصلًا. مش منطق توزيع جديد: نفس أقفال المسارات القائمة."""
+    now = int(now or time.time())
+    row = c.execute("SELECT status FROM prescriptions WHERE id=?", (rx_id,)).fetchone()
+    if not row or row['status'] == 'closed': return None
+    released = c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND status='active'", (now, rx_id)).rowcount
+    expired = c.execute("UPDATE rx_offers SET state='expired' WHERE prescription_id=? AND state='open'", (rx_id,)).rowcount
+    c.execute("UPDATE prescriptions SET status='closed' WHERE id=?", (rx_id,))
+    return {"from_status": row['status'], "released_claims": released, "expired_offers": expired}
+
+
 def release_claim(c, rx_id, provider_id, now=None):
     """اعتذار الصيدلية عن حجز نشط لسه ما ردّتش عليه: الحجز بيتحرر فورًا بدل ما تستنى مهلة الحجز،
     والطلب بيتحوّل للصيدلية اللي بعدها بنفس مسار انتهاء المهلة (_claim_next) — مش منطق توزيع جديد.
@@ -1010,13 +1024,13 @@ def monitor_row(c, rx_id, now=None):
 
 def monitor_list(c, status="all", before=None, now=None):
     now = int(now or time.time())
-    where, args = [], []
+    where, args = ["p.archived_at IS NULL"], []  # المؤرشفة بتخرج من شاشة المتابعة (الصفوف باقية، العرض بس)
     if status != "all": where.append("p.status=?"); args.append(status)
     if before: where.append("p.id<?"); args.append(int(before))
-    sql = "SELECT p.id FROM prescriptions p" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY p.id DESC LIMIT ?"
+    sql = "SELECT p.id FROM prescriptions p WHERE " + " AND ".join(where) + " ORDER BY p.id DESC LIMIT ?"
     ids = [r[0] for r in c.execute(sql, tuple(args) + (MONITOR_PAGE + 1,))]
     more = len(ids) > MONITOR_PAGE; ids = ids[:MONITOR_PAGE]
-    total = c.execute("SELECT COUNT(*) FROM prescriptions" + (" WHERE status=?" if status != "all" else ""), (status,) if status != "all" else ()).fetchone()[0]
+    total = c.execute("SELECT COUNT(*) FROM prescriptions WHERE archived_at IS NULL" + (" AND status=?" if status != "all" else ""), (status,) if status != "all" else ()).fetchone()[0]
     return {"items": [monitor_row(c, i, now) for i in ids], "has_more": more, "next_before": ids[-1] if more else None, "total": total, "page_size": MONITOR_PAGE}
 
 
@@ -1403,7 +1417,7 @@ def handle(h, c, u, method, path, q):
             h.send(200, monitor_list(c, stt, bf, now)); return True
         if path == "/api/admin/rx/tracking" and method == "GET":
             out = []
-            for r in c.execute("SELECT p.id,p.status,p.created_at,p.note,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name,us.name customer FROM prescriptions p JOIN regions g ON g.id=p.region_id JOIN users us ON us.id=p.customer_id WHERE p.status='forwarded' ORDER BY p.id DESC LIMIT 50"):
+            for r in c.execute("SELECT p.id,p.status,p.created_at,p.note,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name,us.name customer FROM prescriptions p JOIN regions g ON g.id=p.region_id JOIN users us ON us.id=p.customer_id WHERE p.status='forwarded' AND p.archived_at IS NULL ORDER BY p.id DESC LIMIT 50"):
                 d = dict(r); d["stage"] = stage_of(c, r["id"], r["status"]); d["images"] = images_of(c, r["id"]); d["pharmacies"] = tracking(c, r["id"]); out.append(d)
             h.send(200, out); return True
         m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/forward-many", path)
