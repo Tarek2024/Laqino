@@ -3,6 +3,8 @@ name: Admin RX gate (temp, no deploy)
 # بوابة مؤقتة لفرع التوجيه المباشر: نفس أمر البوابة في deploy.yml (bash run_tests.sh) بالحرف،
 # بلا أي نشر وبلا أي سيكرت إنتاج. تُحذف بعد التأكد من الأخضر قبل الدمج.
 on:
+  push:
+    branches: [feat/admin-flutter-app]
   workflow_dispatch:
 
 permissions:
