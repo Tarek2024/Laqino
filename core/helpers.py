@@ -36,6 +36,49 @@ class E(Exception):
     @property
     def err_code(s): return s.err or err_code(s.code)
 
+# ---------------------------------------------------------------------------
+# كتالوج أكواد الفشل — المصدر الوحيد للأسماء (سيرفر + سجل الأخطاء + لوحة الإدارة).
+# مراجَع على الكود الفعلي (يوسف، 7 ديسمبر 2026). أي كود جديد يتضاف هنا الأول.
+# severity: info | warning | error | critical
+# ---------------------------------------------------------------------------
+_SEV_BY_STATUS = {400: "warning", 401: "info", 402: "warning", 403: "warning", 404: "info", 405: "error",
+                  409: "warning", 413: "warning", 415: "warning", 422: "warning", 429: "info", 500: "critical", 503: "error"}
+_MSG_BY_STATUS = {400: "طلب غير صالح", 401: "سجّل الدخول تاني", 402: "رصيد غير كافٍ", 403: "مش مسموح تعمل ده",
+                  404: "غير موجود", 405: "طريقة غير مدعومة", 409: "في تعارض، حدّث وحاول تاني", 413: "حجم كبير",
+                  415: "نوع ملف غير مدعوم", 422: "قيم غير صالحة", 429: "محاولات كتير، حاول بعد شوية",
+                  500: "حصلت مشكلة عندنا، حاول تاني", 503: "الخدمة واقفة دلوقتي"}
+# أكواد خاصة: code -> (http أو 0 لو مش HTTP, message_ar ثابتة, severity)
+CUSTOM_CODES = {
+    "account_suspended": (403, "حسابك موقوف، تواصل مع الدعم", "warning"),
+    "REGION_INACTIVE": (400, "المنطقة غير مفعّلة", "warning"),
+    "REGION_UNRESOLVED": (400, "مش قادرين نحدد منطقة التوصيل لطلبك — اختار منطقة أو فعّل الموقع", "warning"),
+    "OUT_OF_REGION": (403, "المحل أو الصيدلية في منطقة تانية", "warning"),
+    "CLAIM_REQUIRED": (409, "احجز الروشتة الأول (استلام) وبعدها سعّرها", "warning"),
+    "CLAIM_MODE_ACTIVE": (409, "وضع الحجز مفعّل — التحويل بيبقى لصيدلية واحدة بس", "warning"),
+    "REGION_MISMATCH": (201, "الموقع الجغرافي في منطقة تانية عن منطقة الطلب", "warning"),
+    "NO_COURIER_COVERAGE": (201, "مفيش مندوب معتمد بيغطي المنطقة دي دلوقتي", "warning"),
+    "REGION_FEE_MISSING": (400, "أجرة التوصيل مش متحددة للمنطقة دي", "warning"),
+    "SAVE_CONFIRM_CANCELLED": (0, "الحفظ اتلغى — مفيش أي تغيير اتسجل", "info"),
+    "ORDER_SEARCH_EXPIRED": (0, "محدش قبل الطلب خلال مدة البحث", "warning"),
+    "NETWORK_UNREACHABLE": (0, "مفيش اتصال بالسيرفر — جرّب تاني", "info"),
+}
+
+
+def error_catalog():
+    """الكتالوج كامل: أكواد الحالة + الأكواد الخاصة، بشكل موحّد للّوج وللوحة."""
+    out = {}
+    for st, code in ERR_CODES.items():
+        out[code] = {"code": code, "http": int(st), "message_ar": _MSG_BY_STATUS.get(st, ""), "severity": _SEV_BY_STATUS.get(st, "error")}
+    for code, (http, msg, sev) in CUSTOM_CODES.items():
+        out[code] = {"code": code, "http": int(http), "message_ar": msg, "severity": sev}
+    return out
+
+
+def catalog_entry(code):
+    """(http, message_ar, severity) لكود معروف، أو None لو مش في الكتالوج (يُسجَّل كغير مصنّف)."""
+    e = error_catalog().get(str(code or ""))
+    return (e["http"], e["message_ar"], e["severity"]) if e else None
+
 WEAK_ADMIN_PW = {"password", "password1", "password123", "admin123", "admin12345", "adminadmin", "12345678", "123456789", "1234567890", "0123456789", "qwertyuiop", "1q2w3e4r5t", "letmein123", "changeme123", "laqino123", "laqino12345"}
 
 PHONE = re.compile(r"^01[0125]\d{8}$")
