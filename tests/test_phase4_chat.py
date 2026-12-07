@@ -102,8 +102,17 @@ with sync_playwright() as playwright:
     page.locator("a.back").click()
     page.wait_for_url("**/market.html#/chats", timeout=10000)
     page.get_by_text("محادثة واجهة المستخدم", exact=False).wait_for(state="visible", timeout=10000)
-    ok("conversation appears in the user's chat list after the first real message",
-       page.get_by_text("محادثة واجهة المستخدم", exact=False).count() >= 1)
+    # الوصول لـ#/chats بيترسم مرتين ورا بعض (رندر أولي، وبعده فورًا رندر بيمسح #app ويعيد بناءه)،
+    # فأخذ عيّنة count() مرة واحدة كان بيقع في الفراغ بينهم ويفشل عشوائيًا (~40% من التشغيلات:
+    # 2 من 5 على main و2 من 5 على فرع الإصلاحات). بنعيد المحاولة لحد 10 ثواني بدل عيّنة واحدة.
+    # التأكيد نفسه ما اتخففش: لازم المحادثة تظهر في القايمة فعلًا، وإلا التست بيفشل.
+    appear = 0
+    for _ in range(100):
+        appear = page.get_by_text("محادثة واجهة المستخدم", exact=False).count()
+        if appear:
+            break
+        page.wait_for_timeout(100)
+    ok("conversation appears in the user's chat list after the first real message", appear >= 1)
     page.goto(BASE + f"/market.html#/l/{Lbrowser}", wait_until="domcontentloaded")
     page.get_by_role("button", name="راسل البائع").wait_for(state="visible", timeout=10000)
     page.get_by_role("button", name="راسل البائع").click()
