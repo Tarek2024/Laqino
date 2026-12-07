@@ -74,7 +74,9 @@ except Exception: valid = False
 claims = json.loads(pad(bd))
 ok("VAPID JWT signature verifies with the advertised public key", valid and json.loads(pad(hd))["alg"] == "ES256")
 ok("JWT aud = push origin, exp within 12h, key matches /push/key", claims["aud"] == "http://127.0.0.1:8796" and 0 < claims["exp"] - time.time() <= 12 * 3600 + 5 and key == call("GET", "/courier/push/key", None, A)[1]["key"])
-ok("woken courier is NOT dispatch-eligible while heartbeat stale (no offer, 403 accept)", call("GET", "/courier/available", None, A)[1] == [] and call("POST", f"/courier/orders/{o['id']}/accept", None, A)[0] == 403)
+# قرار المالك (7 ديسمبر 2026 — مرجعه cart.py:827-833): المندوب المتاح بياخد العرض حتى لو التطبيق مقفول (النبضة مش بوابة استقبال)،
+# والقبول لسه بيشترط اتصال حديث. قبل القرار كان الشرط هنا قايمة فاضية (== []).
+ok("owner decision 7/12: woken receiving courier sees the offer while his heartbeat is stale, but accept is still 403", o['id'] in [x["id"] for x in call("GET", "/courier/available", None, A)[1]] and call("POST", f"/courier/orders/{o['id']}/accept", None, A)[0] == 403)
 ok("opening app (resume) with stale heartbeat restores the technical connection of a receiving courier", call("POST", "/courier/heartbeat", {"resume": True}, A)[0] == 200 and call("GET", "/courier/status", None, A)[1]["online"] is True)
 ok("resume reconnects a receiving courier even if last_seen is >12h old or 0 (no connect button needed)", (q("UPDATE couriers SET last_seen=0 WHERE user_id=?", di), call("POST", "/courier/heartbeat", {"resume": True}, D), call("GET", "/courier/status", None, D)[1]["online"])[2] is True)
 ok("resume NEVER re-enables a courier who stopped receiving (is_available stays 0)", (call("POST", "/courier/heartbeat", {"resume": True}, C), q("SELECT is_available FROM couriers WHERE user_id=?", ci)[0][0], call("GET", "/courier/status", None, C)[1]["receiving"])[1:] == (0, False))

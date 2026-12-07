@@ -40,7 +40,9 @@ ok("status endpoint explains offline reason", "لا توجد إشارة اتصا
 for t in (A, B, E0): call("POST", "/courier/online", {"online": True}, t)
 ok("online toggle sets heartbeat; status online", call("GET", "/courier/status", None, A)[1]["online"] is True)
 ok("order reaches online eligible couriers A and B", o1 in ids(A) and o1 in ids(B))
-ok("offline (never connected) courier C gets no offer", ids(C) == [] and not q("SELECT 1 FROM order_offers WHERE courier_id=?", ci))
+# قرار المالك (7 ديسمبر 2026 — مرجعه cart.py:827-833): النبضة مؤشر للوحة الإدارة مش بوابة استقبال، فالمندوب المتاح
+# اللي مافتحش التطبيق بياخد العرض. قبل القرار كان الشرط هنا ids(C) == [] ومفيش صف عرض.
+ok("owner decision 7/12: available courier C who never connected still gets the offer (presence is not a dispatch gate)", o1 in ids(C) and bool(q("SELECT 1 FROM order_offers WHERE courier_id=?", ci)))
 ok("unapproved courier D blocked (403)", call("GET", "/courier/available", None, D)[0] == 403 and call("POST", f"/courier/orders/{o1}/accept", None, D)[0] == 403)
 ok("zero-balance courier gets no offer and 402 on accept", ids(E0) == [] and call("POST", f"/courier/orders/{o1}/accept", None, E0)[0] == 402)
 ok("insufficient balance reason shown", "رصيدك غير كافٍ" in " ".join(call("GET", "/courier/status", None, E0)[1]["reasons"]))
@@ -52,7 +54,10 @@ def go(t): res.append(call("POST", f"/courier/orders/{o1}/accept", None, t)[0])
 th = [threading.Thread(target=go, args=(t,)) for t in (A, B)]; [x.start() for x in th]; [x.join() for x in th]
 ok("two simultaneous accepts: exactly one 200 and one 409", sorted(res) == [200, 409])
 win = q("SELECT courier_id FROM delivery_orders WHERE id=?", o1)[0][0]; lose = B if win == ai else A; loseid = bi if win == ai else ai
-ok("order has a single courier; offers marked accepted/lost", sorted(r[0] for r in q("SELECT status FROM order_offers WHERE order_id=?", o1)) == ["accepted", "lost"])
+# بعد قرار المالك (7 ديسمبر) المندوب المتاح غير المتصل بقى بياخد عرض كمان، فعدد الصفوف مش ثابت على 2.
+# التأكيد الباقي: قبول واحد بالظبط، وكل العروض التانية مقفولة (lost) — مفيش عرض مفتوح بعد القبول.
+_sts = sorted(r[0] for r in q("SELECT status FROM order_offers WHERE order_id=?", o1))
+ok("order has a single courier; offers marked accepted/lost", _sts.count("accepted") == 1 and set(_sts) <= {"accepted", "lost"} and len(_sts) >= 2)
 av = call("GET", "/courier/available", None, lose)[1]
 ok("losing courier sees 'taken by another courier' marker, not an actionable offer", [x for x in av if x["id"] == o1 and x["taken"] == 1] and o1 not in ids(lose))
 ok("losing courier cannot accept later (409)", call("POST", f"/courier/orders/{o1}/accept", None, lose)[0] == 409)
@@ -107,7 +112,9 @@ ok("same request_key returns the same order (no duplicate)", k2[0] == 200 and k2
 for t, n in ((cu, "customer"), (A, "courier")):
     ok(n + " cannot use admin delivery endpoints", all(call(m, p, d, t)[0] == 403 for m, p, d in (("GET", "/admin/delivery-settings", None), ("POST", "/admin/delivery-settings", {"offer_timeout": 20}), ("GET", "/admin/couriers/online", None), ("GET", f"/admin/orders/{o1}/offers", None))))
 ok("admin sees online couriers incl. real presence", {x["user_id"]: x["online"] for x in call("GET", "/admin/couriers/online", None, at)[1]}[ai] is True)
-ok("admin sees offer log for order (accepted + lost)", sorted(x["status"] for x in call("GET", f"/admin/orders/{o1}/offers", None, at)[1]) == ["accepted", "lost"])
+# نفس سبب السطر فوق: عدد صفوف العروض مش ثابت على 2 بعد قرار 7 ديسمبر. المقصود: قبول واحد وكل الباقي lost.
+_sts2 = sorted(x["status"] for x in call("GET", f"/admin/orders/{o1}/offers", None, at)[1])
+ok("admin sees offer log for order (accepted + lost)", _sts2.count("accepted") == 1 and set(_sts2) <= {"accepted", "lost"} and len(_sts2) >= 2)
 ok("admin settings validated and applied", call("POST", "/admin/delivery-settings", {"offer_timeout": 5}, at)[0] == 400 and call("POST", "/admin/delivery-settings", {"offer_timeout": 20, "heartbeat_ttl": 60}, at)[0] == 200 and call("GET", "/admin/delivery-settings", None, at)[1]["offer_timeout"] == 20)
 ok("heartbeat endpoint keeps courier online", call("POST", "/courier/heartbeat", None, A)[0] == 200)
 print("ALL OK")
