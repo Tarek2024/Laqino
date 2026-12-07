@@ -23,7 +23,7 @@ com = open("static/js/community.js", encoding="utf-8").read()
 ok("index.js: فشل تحميل المحافظات بيقول للمستخدم", "تعذّر تحميل المحافظات" in idx and "catch(e){}}" not in idx.split("api('/regions?parent_id=1')")[1][:260])
 ok("pharmacy.js: فشل أصناف العرض بيقول للمستخدم مش صفوف فاضية", "تعذّر تحميل أصناف العرض" in pha)
 ok("shop.js: فشل طلبات المحل بيتفرّق عن «غير مفعّل»", "_err" in shp and "تعذّر تحميل بيانات طلبات التوصيل" in shp)
-ok("courier.js: فشل التحديث بيظهر بانر بإعادة المحاولة", "id=\"c_err\"" in cor and "تعذّر تحديث بياناتك" in cor)
+ok("courier.js: فشل التحديث بيظهر بانر «بيانات قديمة» بدل السكوت", "NETERR=1;if(LST)setSec('c_top',topHtml(LST))" in cor and "تعذّر تحديث البيانات الآن" in cor)
 ok("community.js: فشل تحميل بلاغاتي/تظلماتي بيقول للمستخدم", "failed.push('بلاغاتك')" in com and "تعذّر تحميل" in com)
 
 server.init("01000000000", "AdminPass123")
