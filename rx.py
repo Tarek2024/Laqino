@@ -373,13 +373,13 @@ def _distribution_regions(c):
 
 
 def _distribution_eligible(c, region_id):
-    """صيدليات مؤهلة للتوزيع: معتمدة + التوزيع مفعّل عندها (distribution_enabled=1) + منطقتها (أو منطقة متداخلة)
+    """صيدليات مؤهلة للتوزيع: معتمدة + التوزيع مفعّل عندها (distribution_enabled=1) + مفتوحة (is_open=1) + منطقتها (أو منطقة متداخلة)
     داخل rx_distribution_regions. القائمة الفاضية = مفيش ولا صيدلية مؤهلة (مش معناها كل الصيدليات)."""
     rel = gsearch._related(c, region_id)
     if not rel: return []
     allowed = _distribution_regions(c)
     if allowed and not (allowed & set(rel)): return []
-    return [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel)), tuple(rel))]
+    return [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND is_open=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel)), tuple(rel))]
 
 
 def _note_region_blocked(c, region_id, allowed):
@@ -409,21 +409,21 @@ def _claim_candidates(c, rx_id):
     row = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND status!='closed' AND (file_id IS NOT NULL OR (kind='item' AND EXISTS (SELECT 1 FROM rx_prescription_items i WHERE i.prescription_id=prescriptions.id)))", (rx_id,)).fetchone()
     if not row: return []
     if _broadcast_on(c):
-        # الوضع التلقائي: كل الصيدليات المعتمدة والمشاركة في منطقة العميل (وما يتداخل معها) بلا سقف عددي.
+        # الوضع التلقائي: كل الصيدليات المعتمدة والمشاركة والمفتوحة في منطقة العميل (وما يتداخل معها) بلا سقف عددي.
         rel = gsearch._related(c, row['region_id'])
         if not rel: return []
         allowed = _distribution_regions(c)  # المراكز المسموح بالتوزيع فيها (settings.rx_distribution_regions): تُقارن بعلاقة منطقة الروشتة (سلف/فرع)
         if allowed and not (allowed & set(rel)):
             _note_region_blocked(c, row['region_id'], allowed)  # أثر واضح للأدمن بدل الصمت (بلا تغيير سلوك)
             return []
-        return [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel)), tuple(rel))]
+        return [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND is_open=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel)), tuple(rel))]
     # مفتاح التحويل التلقائي العام يوجّه الروشتات الجديدة لصيدليات المنطقة المشاركة،
     # بصرف النظر عن وضع التوجيه اليدوي القديم. كل طلب يظل محجوزًا لصيدلية واحدة فقط.
     has_claim_history = bool(c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone())
     if _setting(c, "rx_claim_mode", 0) != 1 and (_setting(c, "rx_auto_forward", 0) == 1 or has_claim_history):
         rel = gsearch._related(c, row['region_id'])
         if not rel: return []
-        sql = "SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel))
+        sql = "SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND is_open=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel))
         return [r[0] for r in c.execute(sql, tuple(rel))]
     mode_row = c.execute("SELECT value FROM settings WHERE key='rx_routing_mode'").fetchone()
     mode = mode_row[0] if mode_row else 'direct'
@@ -442,7 +442,7 @@ def _claim_candidates(c, rx_id):
     rel = gsearch._related(c, row['region_id'])
     if not rel: return []
     # لا نختصر البحث لأول 8 صيدليات؛ نمرّ على كل الصيدليات المشاركة المؤهلة بالتتابع.
-    sql = "SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?"*len(rel))
+    sql = "SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND is_open=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?"*len(rel))
     return [r[0] for r in c.execute(sql, tuple(rel))]
 
 
