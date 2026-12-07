@@ -1,0 +1,37 @@
+name: Admin RX gate (temp, no deploy)
+
+# بوابة مؤقتة لفرع التوجيه المباشر: نفس أمر البوابة في deploy.yml (bash run_tests.sh) بالحرف،
+# بلا أي نشر وبلا أي سيكرت إنتاج. تُحذف بعد التأكد من الأخضر قبل الدمج.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-rx-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LAQINO_WA_VERIFY: "0"
+
+jobs:
+  python-gate:
+    name: Full Python gate (no deploy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: Full python suite (blocks on any failure)
+        run: bash run_tests.sh
