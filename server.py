@@ -952,7 +952,7 @@ def medical_push(uid, kind="rx.update", rx_id=None):
             try:
                 if c.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone() or fcm.has_tokens(c, uid):
                     # نوع إشعار الروشتة يحدد صاحب الوجهة: عروض/اعتماد الصيدلية مقابل رد العميل.
-                    target = "/pharmacy.html" if kind in ("rx.offer", "rx.approved", "rx.rejected") else "/"
+                    target = ("/pharmacy.html#rx=%d" % int(rx_id)) if kind in ("rx.offer", "rx.approved", "rx.rejected") and rx_id else ("/pharmacy.html" if kind in ("rx.offer", "rx.approved", "rx.rejected") else "/")
                     # oid = رقم الروشتة + oid_kind='prescription': نفس شكل إشعارات الطلبات (oid/oid_kind) عشان التطبيق يفتح الروشتة نفسها.
                     # إضافة فقط: العملاء القديمة بتتجاهل المفاتيح اللي مش بتعرفها.
                     _push_to_users(c, [uid], 3600, kind="medical", target=target, oid=rx_id, oid_kind="prescription")
@@ -2039,8 +2039,10 @@ class H(BaseHTTPRequestHandler):
                 ep = str(self.body().get("endpoint", "")).strip(); r = c.execute("SELECT user_id FROM push_subs WHERE endpoint=?", (ep,)).fetchone() if 0 < len(ep) <= 600 else None
                 medical = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND kind LIKE 'rx.%'", (r["user_id"],)).fetchone()[0] if r else 0
                 orders = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND kind='provider.product_order'", (r["user_id"],)).fetchone()[0] if r else 0  # م87: طلبات منتجات جديدة عند الصيدلية (عدد فقط)
+                rx_row = c.execute("SELECT ref_id FROM notifications WHERE user_id=? AND read_at IS NULL AND kind LIKE 'rx.%' AND ref_type='prescription' AND ref_id IS NOT NULL ORDER BY id DESC LIMIT 1", (r["user_id"],)).fetchone() if r else None
+                rx_url = ("/pharmacy.html#rx=%d" % int(rx_row[0])) if (rx_row and c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (r["user_id"],)).fetchone()) else None  # لينك بناء للسيرفر: الإشعار يفتح الروشتة نفسها (البوش نفسه يفضل بلا بيانات)
                 return self.send(200, {"pending": push_pending(c, r["user_id"]) if r else 0, "chat": chat.unread_total(c, r["user_id"]) if r else 0,
-                                       "medical": medical, "orders": orders, "courier": bool(r and c.execute("SELECT 1 FROM couriers WHERE user_id=? AND status='approved'", (r["user_id"],)).fetchone())})  # counts/flags only, never data
+                                       "medical": medical, "orders": orders, "rx_url": rx_url, "courier": bool(r and c.execute("SELECT 1 FROM couriers WHERE user_id=? AND status='approved'", (r["user_id"],)).fetchone())})  # counts/flags only, never data
             if method == "GET" and path == "/api/push/key":  # Phase 4: any logged-in user (chat wake-ups); same VAPID key as the courier route
                 self.need(u); return self.send(200, {"key": vapid_keys(c)[1]})
             if method == "POST" and path == "/api/push/subscribe":
@@ -3338,7 +3340,12 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and m:
                 self.need(u, "admin", "staff"); pid_ = self.body().get("provider_id"); pid = int(m[1])
                 if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (pid_,)).fetchone() or not c.execute("SELECT 1 FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (pid,)).fetchone(): raise E(400, "صيدلية معتمدة وروشتة متاحة مطلوبتان")
-                c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (pid, pid_)); c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=?", (pid,)); audit(c, u["id"], "prescription.forward", str(pid), {"provider": pid_}); c.commit(); return self.send(200, {"ok": True})
+                # قرار المالك (7 ديسمبر 2026): التحويل = نقل، مش إضافة — ومفيش تحويل بعد ما صيدلية تستلم أو ترد.
+                why = rx.transfer_block_reason(c, pid)
+                if why: raise E(409, why)
+                res = rx.admin_transfer(c, pid, [int(pid_)])
+                audit(c, u["id"], "prescription.forward", str(pid), {"provider": int(pid_), "added": res["added"], "already": res["already"], "moved_from": res["moved_from"]})
+                c.commit(); return self.send(200, res)
             if method == "GET" and path == "/api/provider/prescriptions":
                 prov(); out=[]
                 try: rx.refresh_claims(c); c.commit()

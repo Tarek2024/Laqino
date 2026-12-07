@@ -208,8 +208,11 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
     if (pharmacy == null || !mounted) return;
     setState(() => _workingId = item.id);
     try {
-      await widget.api.forwardPrescription(item.id, pharmacy.userId);
-      _toast('تم توجيه الروشتة #${item.id} لـ${pharmacy.name}');
+      final res = await widget.api.forwardPrescription(item.id, pharmacy.userId);
+      final parts = <String>['تم تحويل الروشتة #${item.id} لـ${pharmacy.name}'];
+      if (res.movedFrom.isNotEmpty) parts.add('اتسحبت من ${res.movedFrom.length} صيدلية');
+      if (res.added == 0 && res.offersOpened == 0) parts.add('كانت عندها بالفعل');
+      _toast(parts.join(' — '));
       await reload();
     } on ApiException catch (e) {
       if (e.isAuthError) {

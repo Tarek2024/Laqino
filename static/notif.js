@@ -103,6 +103,14 @@
         else location.href = '/#req/' + n.ref_type + '/' + (+n.ref_id);
       });
     }
+    if (lk === 'pharmacy' && n.ref_type === 'prescription' && +n.ref_id > 0) {   // تحويل/عرض روشتة: افتح تاب الروشتات على الروشتة نفسها ومظللة
+      var rxUrl = '/pharmacy.html#rx=' + (+n.ref_id);
+      return done.then(function () {
+        if (location.pathname === '/pharmacy.html') {
+          if (typeof window.rxFocus === 'function') window.rxFocus(+n.ref_id); else location.hash = 'rx=' + (+n.ref_id);
+        } else location.href = rxUrl;
+      });
+    }
     done.then(function () { if (L && location.pathname !== L[0]) location.href = L[0]; });
   }
   function markAll() {

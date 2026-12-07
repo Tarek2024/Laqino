@@ -408,3 +408,25 @@ class OrderCourier {
         isAvailable: j['is_available'] != 0,
       );
 }
+
+/// نتيجة التحويل الإداري للروشتة — من `POST /api/admin/prescriptions/<id>/forward`.
+/// التحويل نقل: المستهدف بس يفضل عنده صلاحية، والباقي بيتسحب (movedFrom).
+class RxTransfer {
+  const RxTransfer({this.added = 0, this.already = 0, this.offersOpened = 0, this.movedFrom = const []});
+  final int added;
+  final int already;
+  final int offersOpened;
+  final List<int> movedFrom;
+
+  factory RxTransfer.fromJson(Map<String, dynamic> j) {
+    int n(Object? v) => v is num ? v.toInt() : 0;
+    return RxTransfer(
+      added: n(j['added']),
+      already: n(j['already']),
+      offersOpened: n(j['offers_opened']),
+      movedFrom: j['moved_from'] is List
+          ? (j['moved_from'] as List).whereType<num>().map((e) => e.toInt()).toList()
+          : const [],
+    );
+  }
+}
