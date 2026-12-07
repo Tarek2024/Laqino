@@ -389,12 +389,14 @@ def admin_transfer(c, rx_id, provider_ids, now=None):
         closed_offers = c.execute("UPDATE rx_offers SET state='taken' WHERE prescription_id=? AND provider_id IN (%s) AND state='open'" % qm, (rx_id, *moved_from)).rowcount
         c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND provider_id IN (%s) AND status='active'" % qm, (now, rx_id, *moved_from))
     added = already = offered = 0
+    claim_mode = _setting(c, "rx_claim_mode", 0) == 1
     for pid in approved:
         # الصلاحية الأول عشان trigger rx_access يبعت إشعاره المعتاد (provider.prescription) زي مساره الطبيعي
         n = c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (rx_id, pid)).rowcount
-        cur = c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) VALUES(?,?,?,'open') ON CONFLICT(prescription_id,provider_id) DO UPDATE SET state='open',offered_at=excluded.offered_at WHERE rx_offers.state!='open'", (rx_id, pid, now))
-        added += n; already += 0 if n else 1; offered += cur.rowcount
-        if n or cur.rowcount:  # إشعار واحد لكل تحويل فعلي — ومفيش تكرار لو الـtrigger بعت
+        # العرض المفتوح (حجز) في وضع الحجز بس؛ في وضع التوزيع الصلاحية لوحدها هي التوزيع ومفيش عروض
+        cur = c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) VALUES(?,?,?,'open') ON CONFLICT(prescription_id,provider_id) DO UPDATE SET state='open',offered_at=excluded.offered_at WHERE rx_offers.state!='open'", (rx_id, pid, now)) if claim_mode else None
+        added += n; already += 0 if n else 1; offered += (cur.rowcount if cur else 0)
+        if n or (cur and cur.rowcount):  # إشعار واحد لكل تحويل فعلي — ومفيش تكرار لو الـtrigger بعت
             has = c.execute("SELECT 1 FROM notifications WHERE user_id=? AND ref_type='prescription' AND ref_id=? AND kind IN ('provider.prescription','rx.offer')", (pid, rx_id)).fetchone()
             if not has:
                 _notify(c, pid, "rx.offer", "طلب روشتة جديد في منطقتك", "أول صيدلية تقبل الطلب تحصل على حجز مؤقت — روشتة #%d" % rx_id, "pharmacy", rx_id)
