@@ -202,7 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
             selectedIcon: _unread > 0
                 ? Badge(label: Text('$_unread'), child: const Icon(Icons.notifications))
                 : const Icon(Icons.notifications),
-            label: 'الإشعارات',
+            label: 'التنبيهات',
           ),
         ],
       ),

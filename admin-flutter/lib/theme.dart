@@ -29,7 +29,7 @@ ThemeData adminTheme() {
       backgroundColor: Colors.white,
       indicatorColor: kNavy.withValues(alpha: 0.12),
       labelTextStyle: WidgetStateProperty.all(
-        const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
