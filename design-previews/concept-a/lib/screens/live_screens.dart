@@ -158,6 +158,9 @@ class LiveCartPage extends StatefulWidget {
 
 class _LiveCartPageState extends State<LiveCartPage> {
   final _addr = TextEditingController();
+  /// C1-02: رسالة التحقق بتاعة العنوان بتظهر على الحقل نفسه (errorText) مش
+  /// سناك تحت الشاشة بس — «اطلب توصيل» بعنوان فاضي مايرجعش ساكت.
+  String? _addrError;
   bool _busy = false;
   List<api.CartOrder>? _orders;
   /// سلة السيرفر: ردود الصيدليات (cart_rx) بتعيش هناك مش في CartModel المحلي.
@@ -302,9 +305,11 @@ class _LiveCartPageState extends State<LiveCartPage> {
       return;
     }
     if (_addr.text.trim().length < 5) {
+      setState(() => _addrError = tr('اكتب عنوان التسليم بالتفصيل'));
       showAppSnack(context, 'اكتب عنوان التسليم بالتفصيل', icon: Icons.info_outline);
       return;
     }
+    if (_addrError != null) setState(() => _addrError = null);
     setState(() => _busy = true);
     try {
       for (final l in cart.shopLines) {
@@ -797,8 +802,14 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       TextField(
                         key: const Key('cart_delivery_address'),
                         controller: _addr,
+                        onChanged: (_) {
+                          if (_addrError != null) {
+                            setState(() => _addrError = null);
+                          }
+                        },
                         decoration: InputDecoration(
                           labelText: tr('عنوان التسليم'),
+                          errorText: _addrError,
                           prefixIcon: const Icon(
                               Icons.location_on_outlined,
                               color: AppColors.orange),

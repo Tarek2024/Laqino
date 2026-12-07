@@ -2252,4 +2252,22 @@ const Map<String, String> enStrings = {
   'عندك {0} روشتة فيها ردود في تاب «خلصت»':
       'You have {0} prescription(s) with replies in the Finished tab',
   'شوف الردود ({0})': 'See replies ({0})',
+  // D-05: اعتذار صيدلية حاملة حجز (release-claim)
+  'معاك حجز على الطلب — باقي {0} دقيقة': 'You hold this request — {0} min left',
+  'اعتذار عن الطلب': 'Decline the request',
+  'اعتذار عن الطلب؟': 'Decline this request?',
+  'هيتحوّل فورًا لصيدلية تانية ومش هيرجعلك تاني. لو ردّيت على الطلب بالفعل، عدّل تسعيرتك بدل الاعتذار.':
+      'It moves to the next pharmacy right away and will not come back to you. If you already replied, edit your quote instead of declining.',
+  'اعتذرت عن الطلب — اتحوّل لصيدلية تانية':
+      'You declined the request — it moved to another pharmacy',
+  'اعتذرت عن الطلب — مفيش صيدلية تانية متاحة دلوقتي':
+      'You declined the request — no other pharmacy is available right now',
+  // C1-01: محل مقفول ماياخدش أصناف في السلة
+  'المحل مقفول حاليًا — مش بياخد طلبات دلوقتي. هتقدر تضيف أصناف لما يفتح.':
+      'This shop is closed right now and is not taking orders. You can add items once it opens.',
+  'المحل «{0}» مقفول حاليًا — مش بياخد طلبات دلوقتي.':
+      'The shop "{0}" is closed right now and is not taking orders.',
+  // رقم المؤسسة في طلب الاستلام (صيدلية/محل) للمندوب
+  'المحل —': 'Shop —',
+  'الصيدلية —': 'Pharmacy —',
 };

@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_ready, nav_goto  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 # المرحلة 16: اختبار متصفح حقيقي (Chromium بحجم هاتف) لنماذج الإدارة وبطاقات المستخدم. يُتخطى إن لم يتوفر playwright/Pillow/Chromium.
 # يضبط LAQINO_SHOTS=<مجلد> لحفظ لقطات الشاشة. البيانات في قاعدة مؤقتة فقط.
 import os, json, threading, urllib.request, urllib.error, tempfile, time, io, sys
@@ -14,9 +15,8 @@ assert os.path.realpath(server.DB).startswith(os.path.realpath(_TMP)) and os.pat
 from http.server import ThreadingHTTPServer
 
 def _nv(pg, sel):
-    # mobile nav is an accordion: open the button's group before clicking
-    pg.locator(sel).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}")
-    pg.click(sel)
+    # mobile nav is a drawer + accordion: open the drawer and the button's group, then click
+    nav_goto(pg, sel)
 
 
 server.init("01000000000", "AdminPass123")
@@ -49,7 +49,7 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 390, "height": 800}, is_mobile=True, has_touch=True, locale="ar-EG"); pg = ctx.new_page()
     pg.on("pageerror", lambda e: errs.append("ADMIN " + str(e) + " | " + str(getattr(e, "stack", ""))[:300])); pg.on("dialog", lambda d: d.accept())
     # ---------------- الإدارة ----------------
-    pg.goto(BASE + "/admin.html"); pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click('button:has-text("دخول")'); pg.wait_for_selector("nav button")
+    pg.goto(BASE + "/admin.html"); pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click('button:has-text("دخول")'); nav_ready(pg)
     _nv(pg, 'nav button:has-text("الأطباء والتخصصات")'); pg.wait_for_selector("#dn")
     ok("doctor form shows an empty-photo placeholder and no remove button", pg.locator("#dpv .phe").count() == 1 and pg.locator("#dpx").is_hidden())
     pg.set_input_files("#dpf", bad); pg.wait_for_timeout(200)
@@ -81,7 +81,7 @@ with sync_playwright() as p:
     pg.click('#v button:has-text("إضافة")'); pg.wait_for_selector("img.th")
     nl = [x for x in call("GET", "/admin/labs", None, at)[1] if x["name_ar"] == "معمل النور للتحاليل"][0]; ok("lab saved with logo", nl["photo_file_id"] and "بنجاح" in pg.inner_text("#err"))
     call("POST", f"/admin/labs/{nl['id']}/publish", {"published": True}, at)
-    pg.reload(); pg.wait_for_selector("nav button"); _nv(pg, 'nav button:has-text("المعامل")'); pg.wait_for_selector("img.th"); pg.click(f'button[onclick="el({nl["id"]})"]'); pg.wait_for_selector("#lpv img")
+    pg.reload(); nav_ready(pg); _nv(pg, 'nav button:has-text("المعامل")'); pg.wait_for_selector("img.th"); pg.click(f'button[onclick="el({nl["id"]})"]'); pg.wait_for_selector("#lpv img")
     pg.click("#lpx"); ok("remove button clears preview and explains", pg.locator("#lpv .phe").count() == 1 and "ستُزال" in pg.inner_text("#lpm"))
     pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
     ok("lab photo removed on save; data kept", call("GET", f"/labs/{nl['id']}")[1]["photo_url"] is None and call("GET", f"/labs/{nl['id']}")[1]["tests"] == "سكر، دهون، وظائف كبد")

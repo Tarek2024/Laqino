@@ -618,6 +618,10 @@ class LaqinoApi {
       (await _call('POST', '/provider/prescriptions/$id/release', {})) as Map;
   Future<Map> providerPrescriptionReserve(int id, {int hours = kRxReserveHours}) async =>
       (await _call('POST', '/provider/prescriptions/$id/reserve', {'hours': hours})) as Map;
+  /// اعتذار صيدلية حاملة حجز (D-05): بيحرر الحجز فورًا وبيحوّل الطلب للصيدلية اللي بعدها
+  /// بنفس مسار انتهاء المهلة (rx.py: release_claim). بيرجع {ok, next_provider}.
+  Future<Map> providerPrescriptionReleaseClaim(int id) async =>
+      (await _call('POST', '/provider/prescriptions/$id/release-claim', {})) as Map;
   Future<Map> prescriptionReservation(int id) async =>
       (await _call('GET', '/medical/prescriptions/$id/reservations')) as Map;
 

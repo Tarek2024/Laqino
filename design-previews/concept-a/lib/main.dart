@@ -54,6 +54,8 @@ void main() {
     await AppSettings.instance.load();
     installApiErrorLocalizer();
     await live.init();
+    // السلة المحفوظة محليًا بترجع قبل أول فريم (F-01) — نفس سلوك الويب في cart-store.js.
+    await CartModel.shared.load();
     runApp(const LaqinoConceptA());
   }, (error, stack) => CrashLog.record(error, stack, where: 'zone'));
 }

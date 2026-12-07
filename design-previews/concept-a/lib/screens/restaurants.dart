@@ -759,6 +759,17 @@ class _RestaurantPageState extends State<RestaurantPage> {
 
   /// صنف بخيارات: شيت الاختيار الأول (إلزامي/إضافات). صنف عادي: يتضاف علطول.
   Future<void> _addItem(MenuItem m) async {
+    // C1-01: محل مقفول ماياخدش أصناف في السلة — الرسالة بتظهر من أول خطوة
+    // بدل ما العميل يكمل للدفع ويترفض 409 في الآخر.
+    if (!widget.restaurant.open) {
+      showAppSnack(
+          context,
+          trArgs('المحل «{0}» مقفول حاليًا — مش بياخد طلبات دلوقتي.', [
+            widget.restaurant.name
+          ]),
+          icon: Icons.storefront_outlined);
+      return;
+    }
     if (m.groups.isEmpty) {
       widget.cart.add(m, shop: widget.restaurant.name, shopId: widget.restaurant.id);
       showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.name]), icon: Icons.shopping_cart_outlined);
@@ -1020,6 +1031,33 @@ class _RestaurantPageState extends State<RestaurantPage> {
                           trArgs('{0} صنف', [r.itemCount]), AppColors.orange),
                     ],
                   ),
+                  // C1-01: المحل الجديد بيتولد مقفول لحد ما صاحبه يفتحه — بنقولها
+                  // هنا قبل ما العميل يبني سلة ويوصل للدفع ويتترفض 409.
+                  if (!r.open)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Container(
+                        key: const Key('shop_closed_banner'),
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.amber.withValues(alpha: .14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.storefront_outlined,
+                                size: 18, color: AppColors.amber),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                  tr('المحل مقفول حاليًا — مش بياخد طلبات دلوقتي. هتقدر تضيف أصناف لما يفتح.'),
+                                  style: caption),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

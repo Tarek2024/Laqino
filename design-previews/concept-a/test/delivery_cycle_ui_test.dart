@@ -561,11 +561,19 @@ void main() {
           token: cust.token,
           body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة اختبار'}) as Map;
       rxId = rx['id'] as int;
-      // الإدارة توجّه الروشتة للصيدلية (نفس مسار main: forward-many) وبعدها ترد الصيدلية
+      // الإدارة توجّه الروشتة للصيدلية (نفس مسار main: forward-many) وبعدها ترد الصيدلية.
+      // وضع الحجز (claim_mode) بقى مفعّل تلقائيًا على أي منطقة جديدة، وforward-many بيرفض
+      // بـ409 CLAIM_MODE_ACTIVE وقتها — فبنحوّل التوزيع لوضع manual للخطوة دي بس (نفس زرار
+      // الإدارة) ونرجّعه auto بعدها. التحويل اليدوي نفسه هو اللي بنختبره.
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
+      Future<void> setDistMode(String mode) async {
+        await _raw(url, 'POST', '/admin/rx/distribution-mode', token: adm.token, body: {'mode': mode});
+      }
+      await setDistMode('manual');
       await _raw(url, 'POST', '/admin/prescriptions/$rxId/forward-many',
           token: adm.token, body: {'provider_ids': [pharmacyId]});
+      await setDistMode('auto');
       await pharmacy.providerPrescriptionRespond(rxId, status: 'available', price: 40);
     });
     live.client = cust; live.active = true;

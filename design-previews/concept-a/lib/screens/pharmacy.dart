@@ -353,8 +353,20 @@ class _PharmacyTabState extends State<PharmacyTab> {
   /// انتهى البحث من غير أي رد من الصيدليات: مش «قيد المراجعة» ولا «بنستنى
   /// الرد» — مفيش حد هيرد، فالروشتة بتتقفل وتنزل تاب «خلصت».
   bool _rxSearchEnded(api.Prescription r) => r.stage == 'search_ended';
+
+  /// روشتة مستنية قرار العميل (D-07/C1-09): السيرفر بيقفل البحث بـ stage=completed
+  /// لما يوصل رد كامل معتمد — لكن العميل لسه ما اختارش عرض ولا طلب توصيل. دي روشتة
+  /// جارية مش خلصة: لو حطّيناها تحت «خلصت» بتختفي من التاب الافتراضي والعميل
+  /// مش بيلاقي الرد اللي مستني قراره.
+  bool _rxAwaitingChoice(api.Prescription r) =>
+      r.stage == 'completed' &&
+      r.status != 'closed' &&
+      r.offers.any((o) => o.deliveryOrderId == null);
+
   bool _rxFinished(api.Prescription r) =>
-      r.stage == 'completed' || r.stage == 'closed' || _rxSearchEnded(r);
+      r.status == 'closed' ||
+      _rxSearchEnded(r) ||
+      (r.stage == 'completed' && !_rxAwaitingChoice(r));
   bool _rxHasReply(api.Prescription r) => r.offers.isNotEmpty && !_rxFinished(r);
 
   /// روشتات منتهية بس فيها رد متسعّر — عشان الرسالة الفاضية ما تقولش «مفيش»

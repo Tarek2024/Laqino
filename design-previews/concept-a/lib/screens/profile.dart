@@ -129,6 +129,19 @@ class _ProfileTabState extends State<ProfileTab> {
     'staff': 'إدارة',
   };
 
+  /// شارة الدور بتتبني من صلاحيات الحساب الفعلية (صيدلية/محل/مندوب) مش من
+  /// عمود users.role لوحده: حساب الصيدلية دوره customer في /me، فكانت الشارة
+  /// بتطلع «عميل» أو «مستخدم» لحساب صيدلية معتمد (D-02). الأدمن/الموظف ليهم
+  /// الأولوية لأنهم بيدخلوا من لوحة الويب.
+  String _roleLabel() {
+    final r = live.userRole;
+    if (r == 'admin' || r == 'staff') return _roleLabels[r]!;
+    if (live.canPharmacy) return 'صيدلية';
+    if (live.canShop) return 'صاحب محل';
+    if (live.isCourierAccount) return 'مندوب';
+    return _roleLabels[r] ?? 'عميل';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -201,7 +214,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         ),
                         Text(
                             live.active
-                                ? '${live.userPhone ?? ''} • ${tr(_roleLabels[live.userRole] ?? 'مستخدم')}'
+                                ? '${live.userPhone ?? ''} • ${tr(_roleLabel())}'
                                 : '01012345678 • ${tr('عميل موثّق')}',
                             style: t(12,
                                 weight: FontWeight.w600,

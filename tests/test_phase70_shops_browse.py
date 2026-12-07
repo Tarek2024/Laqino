@@ -32,10 +32,10 @@ c, r = call("GET", "/shops"); ok("off: public list is empty and says disabled", 
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
 ok("no region -> empty list with needs_region", call("GET", "/shops")[1] == {"enabled": True, "items": [], "needs_region": True, "scope": "none"})
 S = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": 3}, own)[1]["id"]
-S2 = call("POST", "/shops/apply", {"type_id": 2, "name_ar": "سوبر الخير", "address": "شارع السلام", "phone": "01012345679", "region_id": Z4}, user("01080000004"))[1]["id"]
+own2 = user("01080000004"); S2 = call("POST", "/shops/apply", {"type_id": 2, "name_ar": "سوبر الخير", "address": "شارع السلام", "phone": "01012345679", "region_id": Z4}, own2)[1]["id"]
 c, r = call("GET", "/shops?region_id=3"); ok("pending shops are not listed", c == 200 and r["enabled"] and r["items"] == [])
 for i in (S, S2): call("POST", "/admin/shops/%d/review" % i, {"status": "approved"}, at)
-call("POST", "/owner/shops/%d/open" % S, {}, own)
+call("POST", "/owner/shops/%d/open" % S, {}, own); call("POST", "/owner/shops/%d/close" % S2, {}, own2)  # C1-01: الاتنين بيتولدوا مفتوحين — بنقفل التاني عشان ترتيب «المفتوح أولًا» يفضل معنى
 
 # 2) الفلاتر والترتيب (المفتوح أولًا)
 c, r = call("GET", "/shops?region_id=3"); ok("approved shops listed, open first", c == 200 and [x["id"] for x in r["items"]] == [S, S2] and r["items"][0]["is_open"] and not r["items"][1]["is_open"])

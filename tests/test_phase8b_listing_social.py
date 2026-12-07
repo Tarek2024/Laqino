@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_ready, nav_goto  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 # المرحلة 8ب: مفضلة الإعلانات وبلاغاتها (lsocial.py) — الـAPI والصلاحيات وعدّاد «نظرة عامة»، وواجهة السوق والإدارة في Chromium بمقاس هاتف.
 import os, sys, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3, re
 _TMP = tempfile.mkdtemp(prefix="laqino-p8b-")
@@ -125,7 +126,7 @@ with sync_playwright() as p:
     ok("browser: anonymous favoriting asks to log in (no crash)", pg3.locator("text=سجّل").count() >= 1)
     # لوحة الإدارة: بلاغ جديد يظهر في تبويب الإعلانات بأزرار القرار، والنص يُهرَّب
     sql("delete from listing_reports"); rep(other, L, "other", "<img src=x onerror=window.__y=1> مضلل")
-    ap = page(at, "/admin.html", key="zz"); ap.wait_for_selector("nav"); (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(ap, "nav button[data-k=listings]"); ap.wait_for_selector("text=بلاغات الإعلانات (1)")
+    ap = page(at, "/admin.html", key="zz"); nav_ready(ap); nav_goto(ap, "nav button[data-k=listings]"); ap.wait_for_selector("text=بلاغات الإعلانات (1)")
     ok("admin UI: report card shows reason/details/reporter; injected HTML did not run; no horizontal scroll", "مضلل" in ap.inner_text("#v") and ap.evaluate("window.__y === undefined") and ap.locator("#v img").count() == 0 and ap.locator("button:has-text('إخفاء الإعلان')").count() == 1 and noscroll(ap))
     ap.click("button:has-text('إخفاء الإعلان')"); ap.wait_for_selector("text=بلاغات الإعلانات (0)")
     ok("admin UI: 'hide listing' hides it and clears the queue", sql("select status from listings where id=?", (L,))[0][0] == "hidden" and sql("select count(*) from listing_reports where status='open'")[0][0] == 0)

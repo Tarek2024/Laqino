@@ -1522,6 +1522,50 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     );
   }
 
+  /// دقايق الحجز الباقية من claim_expires_at (السيرفر بيرجّعها في قايمة روشتات الصيدلية):
+  /// null = مفيش حجز نشط باسم الصيدلية، فمفيش زرار اعتذار.
+  int? _claimMinutesLeft(dynamic expiresAt) {
+    if (expiresAt is! num || expiresAt <= 0) return null;
+    final left =
+        expiresAt.toInt() - DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (left <= 0) return null;
+    return (left / 60).ceil();
+  }
+
+  /// اعتذار الصيدلية عن حجزها (D-05): الحجز بيتحرر فورًا على السيرفر والطلب
+  /// بيتحوّل للصيدلية اللي بعدها بنفس مسار انتهاء المهلة.
+  Future<void> _releaseClaim(int id) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('rx_release_claim_dialog'),
+        title: Text(tr('اعتذار عن الطلب؟')),
+        content: Text(tr(
+            'هيتحوّل فورًا لصيدلية تانية ومش هيرجعلك تاني. لو ردّيت على الطلب بالفعل، عدّل تسعيرتك بدل الاعتذار.')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(tr('رجوع'))),
+          TextButton(
+              key: const Key('rx_release_claim_confirm'),
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(tr('اعتذر'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _runLive(() async {
+      final r = await live.client.providerPrescriptionReleaseClaim(id);
+      if (!mounted) return;
+      showAppSnack(
+          context,
+          r['next_provider'] == true
+              ? tr('اعتذرت عن الطلب — اتحوّل لصيدلية تانية')
+              : tr('اعتذرت عن الطلب — مفيش صيدلية تانية متاحة دلوقتي'));
+    });
+    await _refreshLive();
+  }
+
   /// تبويب الروشتات الحي: /provider/prescriptions + رد بعرض سعر.
   Widget _liveRxTab() {
     if (_liveRxs.isEmpty) {
@@ -1556,6 +1600,53 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                       Text(_ago(rx['created_at']), style: caption),
                     ],
                   ),
+                  // D-05: الصيدلية الحاملة حجز شايفة المدة الباقية وزرار اعتذار — من غيره كانت الحالة الوحيدة إنها تستنى المهلة.
+                  if (_claimMinutesLeft(rx['claim_expires_at']) != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      key: Key('rx_claim_banner_$id'),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          color: AppColors.orange.withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(10)),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.timer_outlined,
+                                    size: 16, color: AppColors.orange),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                    child: Text(
+                                        trArgs('معاك حجز على الطلب — باقي {0} دقيقة',
+                                            [_claimMinutesLeft(rx['claim_expires_at'])]),
+                                        style: caption)),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 40,
+                              width: double.infinity,
+                              child: OutlinedButton(
+                                key: Key('rx_release_claim_$id'),
+                                onPressed: _actionBusy
+                                    ? null
+                                    : () => _releaseClaim(id),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(color: AppColors.red),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                ),
+                                child: Text(tr('اعتذار عن الطلب'),
+                                    style: t(13,
+                                        weight: FontWeight.w800,
+                                        color: AppColors.red)),
+                              ),
+                            ),
+                          ]),
+                    ),
+                  ],
                   if ('${rx['note'] ?? ''}'.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text('${rx['note']}', style: body),

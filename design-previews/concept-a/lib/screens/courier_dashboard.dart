@@ -10,6 +10,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
 import '../live.dart';
 import '../page.dart';
+import 'courier_request_widgets.dart';
 import '../theme.dart';
 import 'cart_panels.dart';
 import 'join.dart' show CourierApplyPage;
@@ -1700,8 +1701,15 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   Text(trArgs('سعر الأوردر: {0} ج', [(pdPrice as num).round()]), key: const Key('courier_pd_price'), style: body),
                 if (pdNote != null && '$pdNote'.trim().isNotEmpty)
                   Text(trArgs('التفاصيل: {0}', [pdNote]), key: const Key('courier_pd_note'), style: caption),
+                // قرار المالك (7 ديسمبر 2026): رقم الصيدلية/المحل للمندوب عشان يرن عليه —
+                // الرقم ده أصلاً هو customer_phone في طلب الاستلام (المؤسسة هي صاحب الطلب)،
+                // فبقى لينك اتصال بدل نص جاف.
                 if (custPhone != null)
-                  Text(trArgs(isShop ? 'المحل — {0}' : 'الصيدلية — {0}', ['$custPhone']), style: caption),
+                  Row(children: [
+                    Text(tr(isShop ? 'المحل —' : 'الصيدلية —'), style: caption),
+                    courierPhoneLink('$custPhone',
+                        key: Key('courier_pickup_place_phone_$id')),
+                  ]),
                 const SizedBox(height: 8),
                 Text('لا أجرة داخل التطبيق لهذا الطلب', key: const Key('courier_no_fare'), style: caption),
               ] else ...[
