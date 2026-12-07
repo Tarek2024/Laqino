@@ -175,6 +175,10 @@ class _HomeScreenState extends State<HomeScreen> {
             onUnreadChanged: (unread) {
               if (unread != _unread) setState(() => _unread = unread);
             },
+            onShowNeeds: () {
+              setState(() => _tab = 1);
+              _rxKey.currentState?.selectNeeds();
+            },
           ),
         ],
       ),

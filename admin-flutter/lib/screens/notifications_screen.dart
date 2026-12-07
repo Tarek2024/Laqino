@@ -12,11 +12,15 @@ class NotificationsScreen extends StatefulWidget {
     required this.api,
     required this.onSessionExpired,
     this.onUnreadChanged,
+    this.onShowNeeds,
   });
 
   final AdminApi api;
   final VoidCallback onSessionExpired;
   final ValueChanged<int>? onUnreadChanged;
+
+  /// الضغط على شارة «N محتاج تدخل» بيفتح تاب الروشتات مفلتر عليهم.
+  final VoidCallback? onShowNeeds;
 
   @override
   NotificationsScreenState createState() => NotificationsScreenState();
@@ -93,15 +97,29 @@ class NotificationsScreenState extends State<NotificationsScreen> {
                   ),
                   if (feed.needs > 0) ...[
                     const SizedBox(width: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFB26A00).withValues(alpha: 0.12),
+                    Tooltip(
+                      message: 'افتح الروشتات المحتاجة تدخل',
+                      child: InkWell(
+                        onTap: widget.onShowNeeds,
                         borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${feed.needs} محتاج تدخل',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFB26A00)),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFB26A00).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${feed.needs} محتاج تدخل',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFB26A00)),
+                              ),
+                              const SizedBox(width: 3),
+                              const Icon(Icons.chevron_left, size: 15, color: Color(0xFFB26A00)),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],

@@ -19,14 +19,19 @@ class PrescriptionsScreen extends StatefulWidget {
 }
 
 class PrescriptionsScreenState extends State<PrescriptionsScreen> {
-  static const Map<String, String> _filters = {
+  /// فلتر «محتاج تدخل»: الروشتة لسه مفتوحة وعدّت المهلة من غير رد.
+  /// نفس مهلة السيرفر (STUCK_RX_MIN = 20 دقيقة في admin_notifications).
+  static const String needsFilter = 'needs';
+  static const int needsAfterMinutes = 20;
+
+  static const Map<String, String> _statusLabels = {
     'pending': 'بانتظار التوزيع',
     'forwarded': 'عند الصيدليات',
     'closed': 'مغلقة',
   };
 
-  String _status = 'pending';
-  List<RxItem> _items = const [];
+  final Map<String, List<RxItem>> _cache = {};
+  String _filter = 'pending';
   bool _busy = true;
   String? _error;
   int? _workingId;
@@ -37,19 +42,45 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
     reload();
   }
 
+  /// روشتة محتاجة تدخل = لسه مفتوحة وعدّت 20 دقيقة من غير رد صيدلية.
+  static bool needsAction(RxItem item, {DateTime? now}) {
+    if (item.status == 'closed') return false;
+    if (item.createdAt <= 0) return true;
+    final n = now ?? DateTime.now();
+    final at = DateTime.fromMillisecondsSinceEpoch(item.createdAt * 1000);
+    return n.difference(at).inMinutes >= needsAfterMinutes;
+  }
+
+  /// المفتوح كله (بانتظار التوزيع + عند الصيدليات) اللي عدّى المهلة، الأقدم الأول.
+  List<RxItem> get _needs {
+    final all = <RxItem>[...?_cache['pending'], ...?_cache['forwarded']];
+    return all.where((i) => needsAction(i)).toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  }
+
+  List<RxItem> get _visible => _filter == needsFilter ? _needs : (_cache[_filter] ?? const <RxItem>[]);
+
+  /// بتتنادى من شاشة التنبيهات لما حد يدوس على «N محتاج تدخل».
+  void selectNeeds() => _changeFilter(needsFilter);
+
+  Future<void> _ensure(String status) async {
+    if (_cache.containsKey(status)) return;
+    _cache[status] = await widget.api.prescriptions(status);
+  }
+
   Future<void> reload() async {
     if (!mounted) return;
     setState(() {
-      _busy = _items.isEmpty;
+      _busy = true;
       _error = null;
     });
     try {
-      final list = await widget.api.prescriptions(_status);
+      _cache.clear();
+      // المفتوح دايمًا عشان عدّاد «محتاج تدخل»، والمغلق بس لو الفلتر عليه.
+      await _ensure('pending');
+      await _ensure('forwarded');
+      if (_filter == 'closed') await _ensure('closed');
       if (!mounted) return;
-      setState(() {
-        _items = list;
-        _busy = false;
-      });
+      setState(() => _busy = false);
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isAuthError) {
@@ -69,14 +100,37 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
     }
   }
 
-  void _changeStatus(String status) {
-    if (status == _status) return;
+  Future<void> _changeFilter(String filter) async {
+    if (filter == _filter) return;
+    final loaded = filter == needsFilter || _cache.containsKey(filter);
     setState(() {
-      _status = status;
-      _items = const [];
-      _busy = true;
+      _filter = filter;
+      _error = null;
+      _busy = !loaded;
     });
-    reload();
+    if (filter == 'closed' && !_cache.containsKey('closed')) {
+      try {
+        await _ensure('closed');
+        if (!mounted) return;
+        setState(() => _busy = false);
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        if (e.isAuthError) {
+          widget.onSessionExpired();
+          return;
+        }
+        setState(() {
+          _busy = false;
+          _error = e.message;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _error = 'حصل خطأ غير متوقع، حاول تاني';
+        });
+      }
+    }
   }
 
   void _toast(String message) {
@@ -147,6 +201,10 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final chips = <MapEntry<String, String>>[
+      MapEntry(needsFilter, 'محتاج تدخل (${_needs.length})'),
+      ..._statusLabels.entries,
+    ];
     return RefreshIndicator(
       onRefresh: reload,
       child: Column(
@@ -156,13 +214,13 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              children: _filters.entries
+              children: chips
                   .map((e) => Padding(
                         padding: const EdgeInsets.only(left: 8),
                         child: ChoiceChip(
                           label: Text(e.value),
-                          selected: _status == e.key,
-                          onSelected: (_) => _changeStatus(e.key),
+                          selected: _filter == e.key,
+                          onSelected: (_) => _changeFilter(e.key),
                         ),
                       ))
                   .toList(),
@@ -175,21 +233,22 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
   }
 
   Widget _body() {
-    if (_busy && _items.isEmpty) {
+    final items = _visible;
+    if (_busy && items.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_error != null && _items.isEmpty) {
+    if (_error != null && items.isEmpty) {
       return ErrorState(message: _error!, onRetry: reload);
     }
-    if (_items.isEmpty) {
-      return const EmptyState(text: 'مفيش روشتات في القسم ده');
+    if (items.isEmpty) {
+      return EmptyState(text: _filter == needsFilter ? 'مفيش روشتات محتاجة تدخل دلوقتي' : 'مفيش روشتات في القسم ده');
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 18),
-      itemCount: _items.length,
+      itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, i) {
-        final item = _items[i];
+        final item = items[i];
         return _RxCard(
           api: widget.api,
           item: item,
