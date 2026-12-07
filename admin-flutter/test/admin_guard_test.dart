@@ -58,6 +58,26 @@ class FakeApi implements AdminApi {
   @override
   Future<List<RxItem>> prescriptions(String status) async => rxItems;
 
+  List<CartOrder> cartItems = const [];
+
+  @override
+  Future<List<CartOrder>> cartOrders({String status = 'all'}) async => cartItems;
+
+  @override
+  Future<List<Courier>> cartCouriers({int? orderId}) async => const [];
+
+  @override
+  Future<void> cartCancel(int id, String reason) async {}
+
+  @override
+  Future<void> cartAssign(int id, int courierId, {double? fee}) async {}
+
+  @override
+  Future<void> cartComplete(int id, String reason) async {}
+
+  @override
+  Future<void> cartShopDelivery(int id, {String? reason}) async {}
+
   @override
   Future<List<Pharmacy>> pharmacies() async => const [
         Pharmacy(id: 3, userId: 33, name: 'صيدلية النور', region: 'الرياض', isOpen: true, inDistribution: true),

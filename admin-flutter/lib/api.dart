@@ -34,6 +34,20 @@ abstract class AdminApi {
 
   Future<List<RxItem>> prescriptions(String status);
 
+  /// طلبات السلة (تعدد المحلات) — نفس مصدر لوحة الويب: /api/admin/cart-orders.
+  Future<List<CartOrder>> cartOrders({String status = 'all'});
+
+  /// المناديب المعتمدين لاختيار مندوب في التعيين اليدوي.
+  Future<List<Courier>> cartCouriers({int? orderId});
+
+  Future<void> cartCancel(int id, String reason);
+
+  Future<void> cartAssign(int id, int courierId, {double? fee});
+
+  Future<void> cartComplete(int id, String reason);
+
+  Future<void> cartShopDelivery(int id, {String? reason});
+
   Future<List<Pharmacy>> pharmacies();
 
   /// توجيه الروشتة لصيدلية معيّنة (بيشتغل في الوضع اليدوي والتلقائي).
@@ -153,6 +167,38 @@ class HttpAdminApi implements AdminApi {
         .map((e) => RxItem.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
+
+  @override
+  Future<List<CartOrder>> cartOrders({String status = 'all'}) async {
+    final body = await _get('/api/admin/cart-orders', {'status': status});
+    if (body is! List) throw ApiException(500, 'رد غير متوقع من السيرفر');
+    return body.whereType<Map>().map((e) => CartOrder.fromJson(Map<String, dynamic>.from(e))).toList();
+  }
+
+  @override
+  Future<List<Courier>> cartCouriers({int? orderId}) async {
+    final body = await _get('/api/admin/cart-couriers', orderId == null ? null : {'order_id': '$orderId'});
+    if (body is! List) throw ApiException(500, 'رد غير متوقع من السيرفر');
+    return body.whereType<Map>().map((e) => Courier.fromJson(Map<String, dynamic>.from(e))).toList();
+  }
+
+  @override
+  Future<void> cartCancel(int id, String reason) => _post('/api/admin/cart/orders/$id/cancel', {'reason': reason});
+
+  @override
+  Future<void> cartAssign(int id, int courierId, {double? fee}) => _post(
+        '/api/admin/cart/orders/$id/assign',
+        {'courier_id': courierId, if (fee != null) 'fee': fee},
+      );
+
+  @override
+  Future<void> cartComplete(int id, String reason) => _post('/api/admin/cart/orders/$id/complete', {'reason': reason});
+
+  @override
+  Future<void> cartShopDelivery(int id, {String? reason}) => _post(
+        '/api/admin/cart/orders/$id/shop-delivery',
+        {if (reason != null && reason.isNotEmpty) 'reason': reason},
+      );
 
   @override
   Future<List<Pharmacy>> pharmacies() async {

@@ -26,10 +26,30 @@ class OrdersScreenState extends State<OrdersScreen> {
     'cancelled': 'ملغي',
   };
 
+  static const Map<String, String> _cartFilters = {
+    'open': 'المفتوحة',
+    'all': 'الكل',
+  };
+
+  /// حالات طلب السلة اللي لسه مفتوحة (نفس CART_ADMIN_OPEN في cart.py).
+  static const Set<String> _cartOpen = {
+    'searching',
+    'assigned',
+    'collecting',
+    'heading_customer',
+    'arrived',
+  };
+
+  String _mode = 'cart';
   List<DeliveryOrder> _all = const [];
+  List<CartOrder> _cart = const [];
   bool _busy = true;
+  bool _cartBusy = true;
   String? _error;
+  String? _cartError;
   String _filter = 'all';
+  String _cartFilter = 'open';
+  int? _working;
 
   @override
   void initState() {
@@ -38,6 +58,10 @@ class OrdersScreenState extends State<OrdersScreen> {
   }
 
   Future<void> reload() async {
+    await Future.wait<void>([_loadDelivery(), _loadCart()]);
+  }
+
+  Future<void> _loadDelivery() async {
     if (!mounted) return;
     setState(() {
       _busy = _all.isEmpty;
@@ -69,6 +93,38 @@ class OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
+  Future<void> _loadCart() async {
+    if (!mounted) return;
+    setState(() {
+      _cartBusy = _cart.isEmpty;
+      _cartError = null;
+    });
+    try {
+      final list = await widget.api.cartOrders();
+      if (!mounted) return;
+      setState(() {
+        _cart = list;
+        _cartBusy = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.isAuthError) {
+        widget.onSessionExpired();
+        return;
+      }
+      setState(() {
+        _cartBusy = false;
+        _cartError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _cartBusy = false;
+        _cartError = 'حصل خطأ غير متوقع، حاول تاني';
+      });
+    }
+  }
+
   List<DeliveryOrder> get _visible {
     if (_filter == 'all') return _all;
     if (_filter == 'live') {
@@ -77,33 +133,187 @@ class OrdersScreenState extends State<OrdersScreen> {
     return _all.where((o) => o.status == _filter).toList();
   }
 
+  List<CartOrder> get _cartVisible =>
+      _cartFilter == 'open' ? _cart.where((o) => _cartOpen.contains(o.status)).toList() : _cart;
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<String?> _askReason({
+    required String title,
+    required String hint,
+    String confirm = 'تنفيذ',
+    bool optional = false,
+  }) async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => _ReasonDialog(title: title, hint: hint, confirm: confirm),
+    );
+    if (text == null) return null;
+    if (!optional && text.length < 3) {
+      _toast('اكتب 3 حروف على الأقل');
+      return null;
+    }
+    return text;
+  }
+
+  Future<void> _run(Future<void> Function() action, String okMessage) async {
+    try {
+      await action();
+      _toast(okMessage);
+      await _loadCart();
+    } on ApiException catch (e) {
+      if (e.isAuthError) {
+        widget.onSessionExpired();
+        return;
+      }
+      _toast(e.message);
+    } catch (_) {
+      _toast('حصل خطأ، حاول تاني');
+    } finally {
+      if (mounted) setState(() => _working = null);
+    }
+  }
+
+  Future<void> _cartCancel(CartOrder o) async {
+    final reason = await _askReason(title: 'إلغاء طلب السلة #${o.id}', hint: 'سبب الإلغاء (هيوصل للعميل والمندوب)', confirm: 'إلغاء الطلب');
+    if (reason == null || !mounted) return;
+    setState(() => _working = o.id);
+    await _run(() => widget.api.cartCancel(o.id, reason), 'تم إلغاء الطلب #${o.id}');
+  }
+
+  Future<void> _cartComplete(CartOrder o) async {
+    final reason = await _askReason(title: 'إكمال يدوي للطلب #${o.id}', hint: 'سبب الإغلاق كـ«تم التسليم يدوي»', confirm: 'إكمال');
+    if (reason == null || !mounted) return;
+    setState(() => _working = o.id);
+    await _run(() => widget.api.cartComplete(o.id, reason), 'تم إكمال الطلب #${o.id}');
+  }
+
+  Future<void> _cartShopDelivery(CartOrder o) async {
+    final reason = await _askReason(
+      title: 'تسليم من المحل — طلب #${o.id}',
+      hint: 'ملاحظة اختيارية',
+      confirm: 'تسليم من المحل',
+      optional: true,
+    );
+    if (reason == null || !mounted) return;
+    setState(() => _working = o.id);
+    await _run(() => widget.api.cartShopDelivery(o.id, reason: reason), 'الطلب #${o.id} اتقفل كمُسلَّم من المحل');
+  }
+
+  Future<void> _cartAssign(CartOrder o) async {
+    final courier = await showModalBottomSheet<Courier>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _CourierSheet(api: widget.api, orderId: o.id, onSessionExpired: widget.onSessionExpired),
+    );
+    if (courier == null || !mounted) return;
+    final feeText = await _askReason(
+      title: 'أجرة مقترحة للمندوب (اختياري)',
+      hint: 'سيبها فاضية والمندوب هيقترح الأجرة',
+      confirm: 'تعيين',
+      optional: true,
+    );
+    if (feeText == null || !mounted) return;
+    double? fee;
+    if (feeText.isNotEmpty) {
+      fee = double.tryParse(feeText);
+      if (fee == null || fee <= 0) {
+        _toast('أجرة غير صالحة');
+        return;
+      }
+    }
+    setState(() => _working = o.id);
+    await _run(() => widget.api.cartAssign(o.id, courier.id, fee: fee), 'تم تعيين ${courier.name} على الطلب #${o.id}');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final visible = _visible;
+    final cartVisible = _cartVisible;
     return RefreshIndicator(
       onRefresh: reload,
       child: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Text('طلبات السلة'),
+                    selected: _mode == 'cart',
+                    onSelected: (_) => setState(() => _mode = 'cart'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Text('طلبات التوصيل'),
+                    selected: _mode == 'delivery',
+                    onSelected: (_) => setState(() => _mode = 'delivery'),
+                  ),
+                ),
+              ],
+            ),
+          ),
           SizedBox(
             height: 56,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              children: _filters.entries
+              children: (_mode == 'cart' ? _cartFilters : _filters)
+                  .entries
                   .map((e) => Padding(
                         padding: const EdgeInsets.only(left: 8),
                         child: ChoiceChip(
                           label: Text(e.value),
-                          selected: _filter == e.key,
-                          onSelected: (_) => setState(() => _filter = e.key),
+                          selected: (_mode == 'cart' ? _cartFilter : _filter) == e.key,
+                          onSelected: (_) => setState(() {
+                            if (_mode == 'cart') {
+                              _cartFilter = e.key;
+                            } else {
+                              _filter = e.key;
+                            }
+                          }),
                         ),
                       ))
                   .toList(),
             ),
           ),
-          Expanded(child: _body(visible)),
+          Expanded(child: _mode == 'cart' ? _cartBody(cartVisible) : _body(_visible)),
         ],
       ),
+    );
+  }
+
+  Widget _cartBody(List<CartOrder> visible) {
+    if (_cartBusy && _cart.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_cartError != null && _cart.isEmpty) {
+      return ErrorState(message: _cartError!, onRetry: _loadCart);
+    }
+    if (visible.isEmpty) {
+      return const EmptyState(text: 'مفيش طلبات سلة في القسم ده');
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 18),
+      itemCount: visible.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, i) {
+        final o = visible[i];
+        return _CartCard(
+          order: o,
+          busy: _working == o.id,
+          onCancel: () => _cartCancel(o),
+          onAssign: () => _cartAssign(o),
+          onComplete: () => _cartComplete(o),
+          onShopDelivery: () => _cartShopDelivery(o),
+        );
+      },
     );
   }
 
@@ -112,7 +322,7 @@ class OrdersScreenState extends State<OrdersScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (_error != null && _all.isEmpty) {
-      return ErrorState(message: _error!, onRetry: reload);
+      return ErrorState(message: _error!, onRetry: _loadDelivery);
     }
     if (visible.isEmpty) {
       return const EmptyState(text: 'مفيش طلبات في القسم ده');
@@ -162,6 +372,265 @@ class OrdersScreenState extends State<OrdersScreen> {
                 child: Text('اعتراض العميل: ${o.dispute}', style: const TextStyle(fontSize: 13)),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// حوار سبب/ملاحظة — بيملك الـcontroller بنفسه عشان ما يتصفّاش قبل ما الحوار يقفل.
+class _ReasonDialog extends StatefulWidget {
+  const _ReasonDialog({required this.title, required this.hint, required this.confirm});
+
+  final String title;
+  final String hint;
+  final String confirm;
+
+  @override
+  State<_ReasonDialog> createState() => _ReasonDialogState();
+}
+
+class _ReasonDialogState extends State<_ReasonDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLines: 2,
+        decoration: InputDecoration(hintText: widget.hint),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: Text(widget.confirm),
+        ),
+      ],
+    );
+  }
+}
+
+/// كارت طلب السلة مع الأكشنات المسموحة في حالته.
+class _CartCard extends StatelessWidget {
+  const _CartCard({
+    required this.order,
+    required this.busy,
+    required this.onCancel,
+    required this.onAssign,
+    required this.onComplete,
+    required this.onShopDelivery,
+  });
+
+  final CartOrder order;
+  final bool busy;
+  final VoidCallback onCancel;
+  final VoidCallback onAssign;
+  final VoidCallback onComplete;
+  final VoidCallback onShopDelivery;
+
+  @override
+  Widget build(BuildContext context) {
+    final stops = order.stops.isEmpty ? '—' : order.stops.join('  ←  ');
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('سلة #${order.id}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+              const Spacer(),
+              StatusChip(status: order.status),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(Icons.person_outline, size: 16, color: Color(0xFF5B6B84)),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  order.customerName.isEmpty ? 'عميل غير معروف' : order.customerName,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (order.region.isNotEmpty)
+                Text(order.region, style: const TextStyle(fontSize: 12, color: Color(0xFF5B6B84))),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(stops, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Color(0xFF5B6B84))),
+          if (order.dropoff.isNotEmpty)
+            Text('← ${order.dropoff}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Color(0xFF5B6B84))),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.payments_outlined, size: 16, color: Color(0xFF5B6B84)),
+              const SizedBox(width: 4),
+              Text(money(order.fee), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(width: 14),
+              const Icon(Icons.schedule, size: 16, color: Color(0xFF5B6B84)),
+              const SizedBox(width: 4),
+              Text(timeAgo(order.createdAt), style: const TextStyle(fontSize: 13, color: Color(0xFF5B6B84))),
+              const Spacer(),
+              if ((order.courierName ?? '').isNotEmpty)
+                Flexible(
+                  child: Text(
+                    order.courierName!,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF1B7F3B), fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          ),
+          if (order.open) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (order.canAssign)
+                  FilledButton.tonalIcon(
+                    onPressed: busy ? null : onAssign,
+                    icon: const Icon(Icons.person_add_alt, size: 18),
+                    label: const Text('تعيين مندوب'),
+                  ),
+                if (order.canComplete)
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : onComplete,
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('إكمال يدوي'),
+                  ),
+                if (order.canShopDelivery)
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : onShopDelivery,
+                    icon: const Icon(Icons.storefront_outlined, size: 18),
+                    label: const Text('تسليم من المحل'),
+                  ),
+                if (order.canCancel)
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : onCancel,
+                    icon: const Icon(Icons.close, size: 18),
+                    label: const Text('إلغاء'),
+                    style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFB3261E)),
+                  ),
+              ],
+            ),
+          ],
+          if (busy) ...[
+            const SizedBox(height: 8),
+            const LinearProgressIndicator(minHeight: 2),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// اختيار مندوب للتعيين اليدوي.
+class _CourierSheet extends StatefulWidget {
+  const _CourierSheet({required this.api, required this.orderId, required this.onSessionExpired});
+
+  final AdminApi api;
+  final int orderId;
+  final VoidCallback onSessionExpired;
+
+  @override
+  State<_CourierSheet> createState() => _CourierSheetState();
+}
+
+class _CourierSheetState extends State<_CourierSheet> {
+  List<Courier> _list = const [];
+  bool _busy = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final list = await widget.api.cartCouriers(orderId: widget.orderId);
+      if (!mounted) return;
+      setState(() {
+        _list = list;
+        _busy = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.isAuthError) {
+        widget.onSessionExpired();
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'حصل خطأ، حاول تاني';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('اختار مندوب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 10),
+            if (_busy)
+              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+            else if (_error != null)
+              ErrorState(message: _error!, onRetry: _load)
+            else if (_list.isEmpty)
+              const EmptyState(text: 'مفيش مناديب معتمدين')
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _list.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, i) {
+                    final c = _list[i];
+                    return ListTile(
+                      title: Text(c.name.isEmpty ? 'مندوب #${c.id}' : c.name),
+                      subtitle: Text([
+                        if (c.region.isNotEmpty) c.region,
+                        if (c.available != null) 'رصيد ${money(c.available)}',
+                        if (c.coversOrder) 'بيغطي المنطقة',
+                      ].join(' · ')),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () => Navigator.of(context).pop(c),
+                    );
+                  },
+                ),
+              ),
           ],
         ),
       ),

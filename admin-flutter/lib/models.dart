@@ -222,3 +222,109 @@ class Feed {
             : const <FeedItem>[],
       );
 }
+
+/// طلب سلة (تعدد محلات/صيدليات) — من `GET /api/admin/cart-orders`.
+class CartOrder {
+  const CartOrder({
+    required this.id,
+    required this.status,
+    this.customerName = '',
+    this.customerPhone = '',
+    this.courierName,
+    this.region = '',
+    this.dropoff = '',
+    this.note = '',
+    this.fee = 0,
+    this.commission = 0,
+    this.createdAt = 0,
+    this.waitingMinutes,
+    this.open = false,
+    this.canCancel = false,
+    this.canAssign = false,
+    this.canComplete = false,
+    this.canShopDelivery = false,
+    this.stops = const <String>[],
+  });
+
+  final int id;
+  final String status;
+  final String customerName;
+  final String customerPhone;
+  final String? courierName;
+  final String region;
+  final String dropoff;
+  final String note;
+  final num fee;
+  final num commission;
+  final int createdAt;
+  final int? waitingMinutes;
+  final bool open;
+  final bool canCancel;
+  final bool canAssign;
+  final bool canComplete;
+  final bool canShopDelivery;
+
+  /// أسماء محطات الطلب (محلات/صيدليات) بالترتيب.
+  final List<String> stops;
+
+  static CartOrder fromJson(Map<String, dynamic> j) {
+    final cust = j['customer'];
+    final cour = j['courier'];
+    final can = j['can'];
+    final stops = j['stops'];
+    bool flag(String k) => can is Map && can[k] == true;
+    return CartOrder(
+      id: _asInt(j['id']) ?? 0,
+      status: _asString(j['status']),
+      customerName: cust is Map ? _asString(cust['name']) : '',
+      customerPhone: cust is Map ? _asString(cust['phone']) : '',
+      courierName: cour is Map ? _asString(cour['name']) : null,
+      region: _asString(j['region_name']),
+      dropoff: _asString(j['dropoff_text']),
+      note: _asString(j['note']),
+      fee: _asNum(j['fee']) ?? 0,
+      commission: _asNum(j['commission']) ?? 0,
+      createdAt: _asInt(j['created_at']) ?? 0,
+      waitingMinutes: _asInt(j['waiting_minutes']),
+      open: j['open'] == true,
+      canCancel: flag('cancel'),
+      canAssign: flag('assign'),
+      canComplete: flag('complete'),
+      canShopDelivery: flag('shop_delivery'),
+      stops: stops is List
+          ? stops
+              .map((s) => s is Map ? _asString(s['name']) : '')
+              .where((s) => s.isNotEmpty)
+              .toList()
+          : const <String>[],
+    );
+  }
+}
+
+/// مندوب للتعيين اليدوي — من `GET /api/admin/cart-couriers`.
+class Courier {
+  const Courier({
+    required this.id,
+    this.name = '',
+    this.phone = '',
+    this.region = '',
+    this.coversOrder = false,
+    this.available,
+  });
+
+  final int id;
+  final String name;
+  final String phone;
+  final String region;
+  final bool coversOrder;
+  final num? available;
+
+  static Courier fromJson(Map<String, dynamic> j) => Courier(
+        id: _asInt(j['id']) ?? 0,
+        name: _asString(j['name']),
+        phone: _asString(j['phone']),
+        region: _asString(j['region_name']),
+        coversOrder: j['covers_order'] == true,
+        available: _asNum(j['available']),
+      );
+}

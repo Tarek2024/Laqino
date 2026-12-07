@@ -6,6 +6,7 @@ const Map<String, String> kStatusLabels = {
   'assigned': 'معيّن',
   'heading_pickup': 'في الطريق للاستلام',
   'picked_up': 'مع المندوب',
+  'collecting': 'بيجمع الطلب',
   'heading_customer': 'في الطريق للعميل',
   'arrived': 'وصل',
   'awaiting_confirmation': 'بانتظار تأكيد',
