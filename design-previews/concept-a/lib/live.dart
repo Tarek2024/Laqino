@@ -231,12 +231,15 @@ class Live extends ChangeNotifier {
 
   Future<void> loadNearbyPharmacies() async {
     if (!active) return;
+    final gen = ++_nearbyGen;
+    bool stale() => gen != _nearbyGen; // اتحمّلت بعده قايمة أحدث (منطقة أحدث)
     nearbyLoading = true;
     nearbyFailed = false;
     notifyListeners();
     try {
       // ensureGpsRegion بتحل الإحداثيات والمنطقة مع بعض (من غير برومبت).
       await ensureGpsRegion();
+      if (stale()) return;
       final rid = listRegionId;
       if (rid == null) {
         // مفيش منطقة: قايمة فاضية وحالة واضحة، مش كل الصيدليات ومش سبينر.
@@ -248,6 +251,7 @@ class Live extends ChangeNotifier {
               lat: gpsLat, lng: gpsLng, regionId: rid))
           .whereType<Map>()
           .toList();
+      if (stale()) return; // رد المنطقة القديمة وصل متأخر
       // السيرفر ممكن يقول needs_region مع with_meta=1 (المنطقة اتشالت من
       // النص أو مش مفعّلة): بنعرض حالة اختيار المنطقة بقايمة فاضية، مش نتايج
       // نصها صح — نفس سلوك المحلات.
@@ -255,12 +259,14 @@ class Live extends ChangeNotifier {
       pharmaciesNeedRegion = needs;
       nearbyPharmacies = needs ? const [] : rows;
     } catch (_) {
-      nearbyFailed = true;
+      if (!stale()) nearbyFailed = true;
       rethrow;
     } finally {
-      nearbyLoading = false;
-      nearbyLoaded = true;
-      notifyListeners();
+      if (!stale()) {
+        nearbyLoading = false;
+        nearbyLoaded = true;
+        notifyListeners();
+      }
     }
   }
 
@@ -817,23 +823,35 @@ class Live extends ChangeNotifier {
   /// أنواع المحلات من GET /shop-types بترتيب main (id, slug, name_ar).
   List<Map> shopTypeList = [];
 
+  /// رقم آخر تحميل لكل قايمة: التحميل الجديد بيبطل اللي قبله، فأي رد قديم
+  /// (منطقة قديمة) يرجع بعد التحويل مايكتبش فوق قوايم المنطقة الجديدة.
+  /// ده كان بيخلي القوايم تفضل «منطقة ورا» بعد تغيير المنطقة (عيب 7 ديسمبر 2026).
+  int _shopsGen = 0;
+  int _nearbyGen = 0;
+  int _marketGen = 0;
+
   Future<void> loadShops({bool forceRegion = false}) async {
+    final gen = ++_shopsGen;
     shopsLoading = true;
     shopsFailed = false;
     notifyListeners();
     try {
-      await _loadShopsImpl(forceRegion);
+      await _loadShopsImpl(forceRegion, gen);
     } catch (_) {
-      shopsFailed = true;
+      if (gen == _shopsGen) shopsFailed = true;
       rethrow;
     } finally {
-      shopsLoading = false;
-      notifyListeners();
+      if (gen == _shopsGen) {
+        shopsLoading = false;
+        notifyListeners();
+      }
     }
   }
 
-  Future<void> _loadShopsImpl([bool forceRegion = false]) async {
+  Future<void> _loadShopsImpl([bool forceRegion = false, int? gen]) async {
+    bool stale() => gen != null && gen != _shopsGen; // اتحمّلت بعده قايمة أحدث
     await ensureGpsRegion(force: forceRegion);
+    if (stale()) return;
     var rid = listRegionId;
     if (rid == null) {
       // مفيش منطقة نفلتر بيها: منعرضش كل المحلات.
@@ -844,6 +862,7 @@ class Live extends ChangeNotifier {
     }
     shopsNeedRegion = false;
     final shops = await client.shops(regionId: rid);
+    if (stale()) return; // رد المنطقة القديمة وصل متأخر: ممنوع يكتب فوق الجديد
     // السيرفر بيرجع needs_region=true (items فاضية) لما المنطقة اللي بعتناها
     // مش بتغطي حاجة: محاولة واحدة بـforce، وبعدها حالة «محتاجين منطقتك».
     if (client.lastShopsNeedsRegion) {
@@ -865,6 +884,7 @@ class Live extends ChangeNotifier {
         slugById[(t['id'] as num).toInt()] = '${t['slug'] ?? ''}';
       }
     } catch (_) {}
+    if (stale()) return;
     var i = 0;
     restaurants = [
       for (final s in shops)
@@ -896,6 +916,8 @@ class Live extends ChangeNotifier {
 
   /// Souq listings (approved only) + the server's souq categories as chips.
   Future<void> loadMarket() async {
+    final gen = ++_marketGen;
+    bool stale() => gen != _marketGen;
     final cats = await client.categories();
     final souq = cats.where((c) => c.section == 'souq' && c.parentId != null).toList();
     final names = {for (final c in souq) c.id: c.name};
@@ -932,6 +954,7 @@ class Live extends ChangeNotifier {
             for (final f in l.imageIds) client.listingImageUrl(l.id, f)
           ]);
     }
+    if (stale()) return; // رد منطقة قديمة: ممنوع يكتب فوق إعلانات المنطقة الجديدة
     marketAds = [for (final l in ls) toAd(l)];
     featuredAds = [for (final l in feat) toAd(l)];
     notifyListeners();

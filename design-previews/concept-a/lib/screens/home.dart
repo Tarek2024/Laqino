@@ -219,12 +219,21 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   /// بعد الدواير: (4) مطاعم قريبة منك، (5) أحدث إعلانات السوق، (6) صيدليات قريبة منك.
-  Widget _homeStrips() {
+  /// «مطاعم قريبة منك»: القايمة بتتحسب وقت البناء (getter) — جوه الـListenableBuilder
+  /// تحت — مش قبله. إعادة تحميل القوايم بعد تغيير المنطقة بتوصل بإشعار live، والحساب
+  /// برة الـbuilder كان بيسيب الشريط على قايمة المنطقة القديمة لحد أي rebuild غير متعلق
+  /// بالمنطقة (عيب مؤكد 7 ديسمبر 2026).
+  List<Restaurant> get _stripRestaurants {
     final all = _nearest; // مرتّبة بإعداد «ترتيب المطاعم» (زر الفلتر)
-    final rs = (live.active && restaurants.any((r) => r.typeSlug == 'restaurants'))
+    return (live.active && restaurants.any((r) => r.typeSlug == 'restaurants'))
         ? all.where((r) => r.typeSlug == 'restaurants').toList()
         : all;
-    final pharm = _pharmacyItems();
+  }
+
+  /// صيدليات الشريط: نفس السبب — بتتحسب وقت البناء من live.
+  get _stripPharmacyItems => _pharmacyItems();
+
+  Widget _homeStrips() {
     return ListenableBuilder(
       listenable: live,
       builder: (_, __) => Column(
@@ -239,7 +248,7 @@ class _HomeTabState extends State<HomeTab> {
               widget.onGoToTab(_tabRestaurants);
             },
             chips: [
-              for (final r in rs.take(12))
+              for (final r in _stripRestaurants.take(12))
                 PharmacyChip(
                   name: r.name,
                   addr: r.region,
@@ -287,9 +296,9 @@ class _HomeTabState extends State<HomeTab> {
               keyName: 'home_strip_pharmacies',
               title: 'صيدليات قريبة منك',
               action: 'كل الصيدليات',
-              onAction: () => _push(AllPharmaciesPage(items: pharm)),
+              onAction: () => _push(AllPharmaciesPage(items: _stripPharmacyItems)),
               chips: [
-                for (final p in pharm.take(12))
+                for (final p in _stripPharmacyItems.take(12))
                   PharmacyChip(
                     name: p.name,
                     addr: p.addr,
@@ -299,7 +308,7 @@ class _HomeTabState extends State<HomeTab> {
                     // الضغطة تفتح صفحة الصيدلية نفسها (زي شريط تبويب صحة).
                     onTap: p.id > 0
                         ? () => _push(LivePharmacyPage(pharmacyId: p.id, name: p.name))
-                        : () => _push(AllPharmaciesPage(items: pharm)),
+                        : () => _push(AllPharmaciesPage(items: _stripPharmacyItems)),
                   )
               ],
               emptyText: 'مفيش صيدليات معتمدة في منطقتك لسه',
