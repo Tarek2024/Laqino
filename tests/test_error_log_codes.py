@@ -103,4 +103,12 @@ need = {"فلتر الكود": "erl-c", "فلتر المنطقة": "erl-r", "ت�
 missing = [k for k, v in need.items() if v not in scr]
 ok("شاشة سجل الأخطاء فيها: %s" % (", ".join(need) if not missing else "ناقص " + ", ".join(missing)), not missing)
 ok("عدّاد التبويب في القائمة الجانبية من /admin/overview", "OV.errors" in src and "k==='errlog'" in src)
+# 11) عيب القفل (7 ديسمبر): 4xx بعد UPDATE بصفر صفوف لازم يرد فورًا.
+# قبل الإصلاح كان التسجيل بيفتح اتصال تاني جوه send() وقت ما اتصال الطلب ماسك قفل الكتابة،
+# فالرد كان بيستنى 10 ثواني (busy_timeout) والعميل بيفصل. الإصلاح: الكتابة مؤجّلة لبعد c.close().
+_t0 = time.time()
+st, body = call("POST", "/admin/errors/999999/status", {"status": "seen"}, at)
+_dt = time.time() - _t0
+ok("404 بعد UPDATE بصفر صفوف رد في %.2f ثانية (مش 10 ثواني قفل)" % _dt, st == 404 and _dt < 2.0)
+ok("والصف اتسجل بعد ما الرد خرج", bool(rows("not_found")))
 print("DONE")
