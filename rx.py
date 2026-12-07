@@ -598,13 +598,19 @@ def release_claim(c, rx_id, provider_id, now=None):
         raise OfferError(409, "انتهت مهلة الحجز — الطلب اتحوّل لصيدلية تانية")
     if c.execute("SELECT 1 FROM prescription_responses WHERE prescription_id=? AND provider_id=?", (rx_id, provider_id)).fetchone():
         raise OfferError(409, "ردّيت على الطلب بالفعل — عدّل تسعيرتك بدل الاعتذار")
+    # نطاق الأصناف الناقصة بيتقرأ قبل تحرير الحجز: بعد التحويل مابقاش active،
+    # فلو قريناه بعدين الصيدلية اللي بعدها تاخد الروشتة كاملة بدل الناقص بس.
+    prior_scope = requested_items_fn(c, rx_id, provider_id)
     c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND provider_id=? AND status='active'", (now, rx_id, provider_id))
+    # outcome المحاولة: الصيدلية عندها صف 'claimed' أصلًا، فالـINSERT OR IGNORE لوحده
+    # مابيغيّرش حاجة — التحديث الأول عشان تقارير المحاولات تشوف الاعتذار.
+    c.execute("UPDATE rx_claim_attempts SET outcome='released' WHERE prescription_id=? AND provider_id=?", (rx_id, provider_id))
     c.execute("INSERT OR IGNORE INTO rx_claim_attempts VALUES(?,?,?,'released')", (rx_id, provider_id, now))
     try: c.execute("UPDATE rx_offers SET state='declined' WHERE prescription_id=? AND provider_id=? AND state='open'", (rx_id, provider_id))
     except sqlite3.OperationalError: pass  # قواعد بيانات قديمة بلا جدول العروض
     try: c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,'rx.claim_released',?,?,?)", (provider_id, str(rx_id), json.dumps({'provider_id': provider_id, 'released_at': now}), now))
     except Exception: pass
-    nxt = _claim_next(c, rx_id, now)
+    nxt = _claim_next(c, rx_id, now, requested_items=prior_scope or None)
     maybe_notify_search_end(c, rx_id, now)
     return {"next_provider": bool(nxt)}
 

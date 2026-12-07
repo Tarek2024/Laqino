@@ -111,4 +111,36 @@ assert call(U(P[3]), "POST", "/api/provider/prescriptions/%d/release-claim" % r2
 assert call(CUST, "POST", "/api/provider/prescriptions/%d/release-claim" % r2)[0] == 403
 assert call(None, "POST", "/api/provider/prescriptions/%d/release-claim" % r2)[0] == 401
 print("PASS حدود الحماية: بلا حجز 409، حساب مش صيدلية 403، بلا تسجيل 401")
+
+# ---- 6) رد جزئي معتمد: الصيدلية الحاملة اعتذرت → اللي بعدها تاخد الأصناف الناقصة بس
+r4 = new_rx(); assert rx.auto_forward(c, r4) == 1
+assert call(U(P[0]), "POST", "/api/provider/prescriptions/%d/accept" % r4)[0] == 200
+scope = [{"name": "بنادول", "qty": 2}]
+rx._set_requested_items(c, r4, P[0], scope, now); c.commit()
+scope_now = lambda pid: [(x["name"], int(x["qty"])) for x in (rx.requested_items_fn(c, r4, pid) or [])]
+want = [("بنادول", 2)]
+assert scope_now(P[0]) == want, scope_now(P[0])
+code, out = call(U(P[0]), "POST", "/api/provider/prescriptions/%d/release-claim" % r4)
+assert code == 200 and out["next_provider"] is True, (code, out)
+assert scope_now(P[1]) == want, (
+    "الصيدلية اللي بعدها لازم تاخد الأصناف الناقصة بس، مش الروشتة كاملة", scope_now(P[1]))
+# نطاق الصيدلية المعتذرة بيفضل متسجل (أثر للتدقيق) — بيتقرأ بس لما تكون هي الحاملة النشطة.
+assert q1("SELECT outcome FROM rx_claim_attempts WHERE prescription_id=? AND provider_id=?", r4, P[0]) == "released", "outcome المحاولة بقى released (التقارير تشوف الاعتذار)"
+print("PASS الاعتذار بعد رد جزئي: اللي بعدها بتاخد الأصناف الناقصة بس، والمحاولة مسجّلة released")
+
+# ---- 7) monitor_row: حالات الصيدليات القديمة زي ما هي، وreleased زي expired
+r5 = new_rx(); assert rx.auto_forward(c, r5) == 1
+assert call(U(P[0]), "POST", "/api/provider/prescriptions/%d/accept" % r5)[0] == 200
+slot = lambda pid: next(x for x in rx.monitor_row(c, r5)["pharmacies"] if x["provider_id"] == pid)
+assert slot(P[0])["state"] == "reserved", slot(P[0])
+print("PASS monitor_row: حجز نشط = reserved")
+c.execute("UPDATE rx_claims SET status='expired' WHERE prescription_id=? AND provider_id=?", (r5, P[0])); c.commit()
+assert slot(P[0])["state"] == "claim_expired", slot(P[0])
+print("PASS monitor_row: حجز منتهي بالمهلة = claim_expired")
+c.execute("UPDATE rx_claims SET status='released' WHERE prescription_id=? AND provider_id=?", (r5, P[0])); c.commit()
+assert slot(P[0])["state"] == "claim_expired", slot(P[0])
+print("PASS monitor_row: حجز متحرر باعتذار = claim_expired (زي المنتهي بالمهلة)")
+c.execute("UPDATE rx_claim_attempts SET outcome='declined' WHERE prescription_id=? AND provider_id=?", (r5, P[0])); c.commit()
+assert slot(P[0])["state"] == "declined", slot(P[0])
+print("PASS monitor_row: محاولة مرفوضة = declined")
 print("ALL PASS release-claim (D-05)")
