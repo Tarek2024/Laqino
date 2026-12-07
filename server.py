@@ -998,6 +998,63 @@ def push_stop_order(oid):
     """Called right after an order is accepted / cancelled by the customer: wakes the repeat loop so it sends the final sweep immediately."""
     with _PUSH_LOCK: st = _PUSH_LOOPS.get(oid)
     if st: st["stop"] = True; st["evt"].set()
+def expire_stuck_searches(c=None, oid=None):
+    """طلب دليفري عدّت نافذة البحث بتاعته (search_timeout، 300 ثانية افتراضيًا) ولسه status='searching' ومحدش قبله
+    -> إلغاء بحالة 'cancelled' + إشعار واضح للعميل + سطر في الـaudit. من غير أي DELETE، ومن غير أي لمس للأجرة أو التوزيع.
+
+    الإلغاء مشروط بـstatus='searching' وcourier_id IS NULL في نفس الـUPDATE، فطلب اتقبل في نفس اللحظة مستحيل يتلغي.
+    بيتنادى من تلات أماكن: (1) نهاية حلقة الإرسال المتكرر لما الوقت يخلص، (2) sweep دوري كل دقيقة كاحتياطي
+    (لو الحلقة ماتت مع restart أو مفيش مناديب خالص)، (3) مرة عند الإقلاع بعد push_resume.
+    c اختياري: لو متبعتش بيفتح اتصال بنفسه. بيرجع [(order_id, customer_id)] للطلبات اللي اتلغت."""
+    own = c is None
+    if own: c = db()
+    done = []
+    try:
+        win = int(cfg(c, "search_timeout", 300)); now = int(time.time())
+        started = "(CASE WHEN search_started_at>0 THEN search_started_at ELSE created_at END)"
+        sql = ("SELECT id,customer_id,%s AS started FROM delivery_orders "
+               "WHERE status='searching' AND courier_id IS NULL AND %s+?<=?" % (started, started))
+        args = [win, now]
+        if oid is not None: sql += " AND id=?"; args.append(oid)
+        rows = c.execute(sql, tuple(args)).fetchall()
+        for r in rows:
+            if not c.execute("UPDATE delivery_orders SET status='cancelled',updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL", (now, r["id"])).rowcount:
+                continue  # اتقبل/اتغير في نفس اللحظة: منلمسوش
+            c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,NULL,'searching','cancelled',?)", (r["id"], now))
+            # إشعار صريح بالسبب (غير إشعار تغيير الحالة العام اللي بيجي من الـtrigger)
+            c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) "
+                      "SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM notifications WHERE user_id=? AND kind=? AND ref_type='order' AND ref_id=?)",
+                      (r["customer_id"], "order.no_courier", "محدش قبل طلب التوصيل",
+                       "طلب #%d — انتهت مدة البحث بدون قبول من أي مندوب. تقدر تعيد الطلب في أي وقت." % r["id"],
+                       "orders", "order", r["id"], now, r["customer_id"], "order.no_courier", r["id"]))
+            audit(c, None, "order.search_expired", str(r["id"]), {"window": win, "waited": now - int(r["started"] or now)})
+            done.append((r["id"], r["customer_id"]))
+        c.commit()
+    finally:
+        if own: c.close()
+    for _oid, _uid in done:  # بره المعاملة: إيقاف حلقة الإرسال + إيقاظ جهاز العميل (بلا بيانات)
+        try: push_stop_order(_oid)
+        except Exception: pass
+        try: _user_event_push(_uid, "order_update", "/", oid=_oid, oid_kind="delivery")
+        except Exception: pass
+    return done
+
+
+def search_expiry_worker(stop_event=None, interval=None, db_factory=None):
+    """Sweep دوري: أي طلب دليفري عدّت نافذة بحثه ولسه searching بيتلغي (احتياطي مستقل عن حلقات الإرسال).
+    الإلغاء نفسه idempotent (UPDATE مشروط بالحالة) فتشغيل أكتر من عملية على نفس القاعدة آمن."""
+    stop_event = stop_event or threading.Event()
+    interval = max(5, int(interval if interval is not None else os.environ.get("LAQINO_SEARCH_EXPIRY_SWEEP_SECONDS", "60")))
+    db_factory = db_factory or db
+    while not stop_event.is_set():
+        try:
+            n = len(expire_stuck_searches(db_factory()))
+            if n: print("search expiry sweep: %d order(s) cancelled (no courier accepted)" % n, flush=True)
+        except Exception as e:
+            print("search expiry sweep failed:", e, file=sys.stderr)
+        if stop_event.wait(interval): break
+
+
 def push_new_order(oid):
     def run():
         st = gen = None
@@ -1025,7 +1082,11 @@ def push_new_order(oid):
                     o = c.execute("SELECT status,created_at,search_started_at FROM delivery_orders WHERE id=?", (oid,)).fetchone(); now = int(time.time()); win = int(cfg(c, "search_timeout", 300))
                     if not o: break
                     left = (o["search_started_at"] if o["search_started_at"] > 0 else o["created_at"]) + win - now
-                    if o["status"] != "searching" or st["stop"] or left <= 0: break
+                    if o["status"] != "searching" or st["stop"]: break
+                    if left <= 0:  # نافذة البحث خلصت ومحدش قبل: إلغاء بحالة + إشعار + تدقيق بدل ما يفضل searching للأبد
+                        try: expire_stuck_searches(c, oid)
+                        except Exception as e: print("search expiry (loop) failed:", e, file=sys.stderr)
+                        break
                     tg = push_targets(c, oid)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
                     if tg: _push_to_users(c, tg, max(30, left)); st["notified"].update(tg)
                 finally: c.close()
@@ -3482,5 +3543,8 @@ if __name__ == "__main__":
     init(os.environ.get("LAQINO_ADMIN_PHONE"), os.environ.get("LAQINO_ADMIN_PASSWORD"))
     try: print("push resume: %d searching order(s) re-armed" % len(push_resume()))
     except Exception as e: print("push resume failed:", e, file=sys.stderr)
+    try: print("search expiry: %d stale searching order(s) cancelled at boot" % len(expire_stuck_searches()))
+    except Exception as e: print("search expiry at boot failed:", e, file=sys.stderr)
+    threading.Thread(target=search_expiry_worker, name="delivery-search-expiry", daemon=True).start()
     threading.Thread(target=rx_claim_worker, name="rx-claim-deadlines", daemon=True).start()
     ThreadingHTTPServer((os.environ.get("HOST", "0.0.0.0"), int(os.environ.get("PORT", 8000))), H).serve_forever()
