@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_goto, nav_ready  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 """المرحلة 23 — واجهة استيراد Excel في لوحة الإدارة (Chromium حقيقي، قاعدة مؤقتة، هاتف 390px)."""
 import os, sys, json, time, tempfile, threading, io, urllib.request, urllib.error
 try:
@@ -12,9 +13,8 @@ import server
 from http.server import ThreadingHTTPServer
 
 def _nv(pg, sel):
-    # mobile nav is an accordion: open the button's group before clicking
-    pg.locator(sel).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}")
-    pg.click(sel)
+    # mobile nav is a drawer + accordion: open the drawer and the button's group, then click
+    nav_goto(pg, sel)
 
 
 server.init("01000000000", "AdminPass123")
@@ -28,7 +28,7 @@ f = _T + "/in.xlsx"; wb.save(f)
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_context(viewport={"width": 390, "height": 844}, locale="ar-EG", service_workers="block", accept_downloads=True).new_page(); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(BASE + "/admin.html"); pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click("#app button"); pg.wait_for_selector("nav")
+    pg.goto(BASE + "/admin.html"); pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click("#app button"); nav_ready(pg)
     for tab, label in (("doctors", "الأطباء"), ("labs", "المعامل")):
         _nv(pg, "nav button[data-k=%s]" % tab); pg.wait_for_selector("#impcard", timeout=8000)
         ok("[%s] import card appended under the existing screen" % tab, pg.locator("#impcard").count() == 1 and pg.locator("#v .card").count() >= 2)

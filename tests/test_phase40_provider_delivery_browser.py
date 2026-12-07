@@ -4,6 +4,7 @@ import os, sys, json, threading, urllib.request, urllib.error, tempfile, time, s
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
 from testutil import apply_docs, seed_zones
+from ui_nav import nav_ready
 from http.server import ThreadingHTTPServer
 try:
     from playwright.sync_api import sync_playwright
@@ -71,7 +72,7 @@ p.screenshot(path=os.path.join(tempfile.gettempdir(), "dl_done.png"))
 p.locator(".dl-x").first.click(); p.wait_for_selector("#dll:has-text('ملغي')")
 ok("pharmacy cancels the open request from the card", sql("SELECT COUNT(*) FROM delivery_orders WHERE status='cancelled'") == [(1,)])
 # الإدارة
-ap, _ = page(at); ap.goto(BASE + "/admin.html"); ap.fill("#p", "01000000000"); ap.fill("#w", "AdminPass123"); ap.click('button:has-text("دخول")'); ap.wait_for_selector("nav button")
+ap, _ = page(at); ap.goto(BASE + "/admin.html"); ap.fill("#p", "01000000000"); ap.fill("#w", "AdminPass123"); ap.click('button:has-text("دخول")'); nav_ready(ap)
 ap.evaluate("tab='homeui';shell()"); ap.wait_for_selector("#feat-pd", timeout=15000)
 ok("admin card reflects current switch (on)", ap.is_checked("#pd-on"))
 ap.fill("#pd-comm", "7"); ap.click("#feat-pd button:has-text('حفظ')")
