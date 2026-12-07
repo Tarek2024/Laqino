@@ -223,10 +223,12 @@ ok("second message within the gap is throttled (no extra hook or push)", second_
 chat.PUSH_GAP = 0; call("POST", f"/chats/{Tq}/messages", {"text": "ثالث"}, tk[B1])
 ok("push hook runs again once the gap allows", len(HOOK_CALLS) == 1)
 st = call("POST", "/push/state", {"endpoint": EP("seller")})[1]
-ok("push state returns counts/flags only (chat unread, medical unread, product orders, pending, courier)", set(st) == {"pending", "chat", "medical", "orders", "courier"} and st["pending"] == 0 and st["medical"] >= 0 and st["orders"] == 0 and st["courier"] is False and st["chat"] >= 3)
+import re as _re
+ok("push state returns counts/flags only (chat unread, medical unread, product orders, pending, courier, rx_url)", set(st) == {"pending", "chat", "medical", "orders", "courier", "rx_url"} and st["pending"] == 0 and st["medical"] >= 0 and st["orders"] == 0 and st["courier"] is False and st["chat"] >= 3)  # قرار المالك 7 ديسمبر 2026: rx_url اتضاف عشان الإشعار يفتح الروشتة
+ok("push state rx_url إما null أو لينك روشتة بالصيغة الصح — ومفيش أي بيانات حساسة في الرد", (st["rx_url"] is None or (isinstance(st["rx_url"], str) and _re.fullmatch(r"/pharmacy\.html#rx=\d+", st["rx_url"]))) and all(isinstance(v, (int, float, bool, str, type(None))) for v in st.values()))
 call("GET", f"/chats/{Tq}", None, tk[SELLER])
 ok("reading the thread lowers the unread count by its 3 messages", call("POST", "/push/state", {"endpoint": EP("seller")})[1]["chat"] == st["chat"] - 3)
-ok("unknown endpoint -> zeros (no information leak)", call("POST", "/push/state", {"endpoint": EP("nobody")})[1] == {"pending": 0, "chat": 0, "medical": 0, "orders": 0, "courier": False})
+ok("unknown endpoint -> zeros (no information leak)", call("POST", "/push/state", {"endpoint": EP("nobody")})[1] == {"pending": 0, "chat": 0, "medical": 0, "orders": 0, "courier": False, "rx_url": None})
 call("POST", "/push/unsubscribe", {"endpoint": EP("seller")}, tk[SELLER]); HITS.clear(); chat.PUSH_GAP = 0
 call("POST", f"/chats/{Tq}/messages", {"text": "بعد الإيقاف"}, tk[B1]); time.sleep(1.0)
 ok("after unsubscribe no push is sent; the message still succeeds", HITS == [])

@@ -83,9 +83,12 @@ assert q1("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='provider
 ok("توجيه يدوي: إشعار واحد للصيدلية حتى مع تكرار التوجيه وإعادة الصلاحية")
 
 # C) ردّين من صيدليتين في الوضع اليدوي = إشعارين للعميل (واحد لكل رد)، ما فيش تكرار
+# قرار المالك 7 ديسمبر 2026: التحويل الإداري = نقل — المستهدفون بس يفضل عندهم وصول.
+assert call(ADMIN, "POST", "/api/admin/prescriptions/%d/forward-many" % r2, {"provider_ids": [P[3], P[4]]})[0] == 200
+assert call(U(P[5]), "POST", "/api/provider/prescriptions/%d/quote" % r2, {"items": full, "confirm_all": True})[0] == 404, "الصيدلية غير المستهدفة لازم تفقد الوصول (تحويل = نقل)"
 quote(P[3], r2, full, confirm_all=True); quote(P[4], r2, partial, confirm_all=True)
 assert cust_n("rx.quote", r2) == 2, cust_n("rx.quote", r2)
-ok("الوضع اليدوي: ردّين = إشعارين، واحد لكل رد")
+ok("الوضع اليدوي: المستهدفتان سعّرت → إشعارين للعميل، وغير المستهدفة 404 (تحويل = نقل)")
 
 # D) اعتماد الإدارة اليدوي: لا إشعار للعميل عند وصول الرد، وإشعار واحد عند الاعتماد
 assert call(ADMIN, "POST", "/api/admin/rx/manual-review", {"enabled": True})[0] == 200
