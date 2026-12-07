@@ -369,11 +369,60 @@ class _RegionSheetState extends State<_RegionSheet> {
   List<Region>? _items;
   bool _loading = true;
   String? _error;
+  /// id المنطقة اللي بنسأل السيرفر عن أبنائها دلوقتي (سبينر على الصف).
+  int? _probingId;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// بيعرض مستوى واحد: بيحط المسار الحقيقي على كل صف من الـtrail.
+  void _show(List<Region> fetched) {
+    final prefix = _trail.map((t) => t.name).join(' — ');
+    setState(() {
+      _items = [
+        for (final r in fetched)
+          r.copyWith(
+              pathOverride: prefix.isEmpty ? r.name : '$prefix — ${r.name}')
+      ];
+      _loading = false;
+    });
+  }
+
+  /// ضغطة على منطقة. الحقيقة من السيرفر مش من `level`: لو الرد مفيهوش
+  /// `has_children` (زي /api/regions في الإنتاج) بنسأل السيرفر عن أبنائها
+  /// قبل ما نقرر. رجّع `[]` = دي آخر مستوى، والاختيار يتم فورًا — مفيش
+  /// شاشة فاضية ولا تاب تأكيد زيادة.
+  Future<void> _tap(Region r) async {
+    if (r.serverHasChildren == true) {
+      setState(() => _trail = [..._trail, r]);
+      _load();
+      return;
+    }
+    if (r.serverHasChildren == false) {
+      Navigator.of(context).pop(r);
+      return;
+    }
+    setState(() => _probingId = r.id);
+    try {
+      final kids = await live.loadRegions(parentId: r.id);
+      if (!mounted) return;
+      setState(() => _probingId = null);
+      if (kids.isEmpty) {
+        Navigator.of(context).pop(r);
+      } else {
+        setState(() => _trail = [..._trail, r]);
+        _show(kids);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _probingId = null;
+        _error = 'تعذّر تحميل المناطق';
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -384,20 +433,11 @@ class _RegionSheetState extends State<_RegionSheet> {
     try {
       final fetched = await live.loadRegions(
           parentId: _trail.isEmpty ? null : _trail.last.id);
-      // Same demo-tree fallback issue as the region screen: stamp the
-      // real path from the drill trail (see region.dart).
-      final prefix = _trail.map((t) => t.name).join(' — ');
-      final items = [
-        for (final r in fetched)
-          r.copyWith(
-              pathOverride: prefix.isEmpty ? r.name : '$prefix — ${r.name}')
-      ];
       if (!mounted) return;
-      setState(() {
-        _items = items;
-        _loading = false;
-      });
-      if (items.isEmpty && _trail.isNotEmpty && Navigator.of(context).canPop()) {
+      _show(fetched);
+      if (fetched.isEmpty &&
+          _trail.isNotEmpty &&
+          Navigator.of(context).canPop()) {
         Navigator.of(context).pop(_trail.last);
       }
     } catch (_) {
@@ -480,19 +520,18 @@ class _RegionSheetState extends State<_RegionSheet> {
                           return ListTile(
                             title: Text(r.name,
                                 style: t(14, weight: FontWeight.w700)),
-                            trailing: r.hasChildren
-                                ? Icon(Icons.chevron_left,
-                                    color: AppColors.muted)
-                                : const Icon(Icons.check_circle_outline,
-                                    color: AppColors.green),
-                            onTap: () {
-                              if (r.hasChildren) {
-                                setState(() => _trail = [..._trail, r]);
-                                _load();
-                              } else {
-                                Navigator.of(context).pop(r);
-                              }
-                            },
+                            trailing: _probingId == r.id
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2))
+                                : r.hasChildren
+                                    ? Icon(Icons.chevron_left,
+                                        color: AppColors.muted)
+                                    : const Icon(Icons.check_circle_outline,
+                                        color: AppColors.green),
+                            onTap: () => _tap(r),
                           );
                         },
                       ),

@@ -336,8 +336,30 @@ class Live extends ChangeNotifier {
 
   /// قايمة المناطق من السيرفر للزائر وللمسجّل — نفس الـendpoint العلني
   /// (`GET /api/regions`). مفيش قايمة ديمو فاضية تخلّي الشاشة تقف.
-  Future<List<Region>> loadRegions({int? parentId}) =>
-      RegionApi(client).regions(parentId: parentId);
+  ///
+  /// نداء المناطق في الإنتاج بيفشل أحيانًا على الشبكة (لوج 7 ديسمبر 2026:
+  /// 12 محاولة فاشلة من 13 — urlopen error / Remote end closed). فبنجرّب
+  /// [attempts] مرات بتراجع بسيط قبل ما نعلن الفشل. الفشل النهائي بيترمي
+  /// (مش بيرجع قايمة فاضية) عشان الشاشة تعرض رسالة + إعادة محاولة، ومفيش
+  /// شاشة تفضل على التحميل للأبد.
+  Future<List<Region>> loadRegions({int? parentId, int attempts = 3}) async {
+    Object? last;
+    for (var i = 0; i < attempts; i++) {
+      try {
+        return await RegionApi(client).regions(parentId: parentId);
+      } on api.ApiError catch (e) {
+        // 401/404 مش مشكلة شبكة — التكرار مش هيفيد.
+        if (e.status != 0) rethrow;
+        last = e;
+      } catch (e) {
+        last = e;
+      }
+      if (i + 1 < attempts) {
+        await Future<void>.delayed(Duration(milliseconds: 300 * (i + 1)));
+      }
+    }
+    throw last!;
+  }
 
   /// مسح المنطقة المختارة محليًا (زائر اختار قبل التسجيل والسيرفر رفض منطقته):
   /// بوابة المنطقة ترجع تظهر بدل قوايم فاضية.

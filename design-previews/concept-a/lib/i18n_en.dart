@@ -2270,4 +2270,15 @@ const Map<String, String> enStrings = {
   // رقم المؤسسة في طلب الاستلام (صيدلية/محل) للمندوب
   'المحل —': 'Shop —',
   'الصيدلية —': 'Pharmacy —',
+  // لوج أسباب الفشل (app_cause_log) + تحذير عدم تغطية المندوب (delivery).
+  'مفيش اتصال بالسيرفر — جرّب تاني': 'No connection to the server — try again',
+  'خطأ {0}': 'Error {0}',
+  'مفيش مندوب متاح في منطقتك دلوقتي':
+      'No courier is available in your area right now',
+  'مفيش مندوب متاح في «{0}» دلوقتي':
+      'No courier is available in «{0}» right now',
+  'مفيش مندوب متاح في منطقتك دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».':
+      'No courier is available in your area right now — the order keeps waiting until someone accepts it or it is cancelled after 5 minutes. You can cancel it yourself from «My Orders».',
+  'مفيش مندوب متاح في «{0}» دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».':
+      'No courier is available in «{0}» right now — the order keeps waiting until someone accepts it or it is cancelled after 5 minutes. You can cancel it yourself from «My Orders».',
 };

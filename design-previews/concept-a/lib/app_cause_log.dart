@@ -4,6 +4,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_version.dart';
+import 'i18n.dart';
 import 'live.dart';
 
 /// سطر واحد في لوج أسباب الفشل — نفس عقد الكتالوج (7 ديسمبر 2026):
@@ -217,8 +218,8 @@ class AppCauseLog {
             ? (net ? 'NETWORK_UNREACHABLE' : 'HTTP_${f.status}')
             : f.code!,
         messageAr: net
-            ? 'مفيش اتصال بالسيرفر — جرّب تاني'
-            : (f.message.isEmpty ? 'خطأ ${f.status}' : f.message),
+            ? tr('مفيش اتصال بالسيرفر — جرّب تاني')
+            : (f.message.isEmpty ? trArgs('خطأ {0}', [f.status]) : f.message),
         httpStatus: f.status,
         method: f.method,
         endpoint: f.path,

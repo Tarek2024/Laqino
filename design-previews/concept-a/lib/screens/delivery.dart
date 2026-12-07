@@ -333,7 +333,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
       code: 'NO_COURIER_COVERAGE',
       messageAr: region.isEmpty
           ? 'مفيش مندوب متاح في منطقتك دلوقتي'
-          : 'مفيش مندوب متاح في «$region» دلوقتي',
+          : trArgs('مفيش مندوب متاح في «{0}» دلوقتي', [region]),
       httpStatus: 201,
       method: 'POST',
       endpoint: '/delivery/orders',
