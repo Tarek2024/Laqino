@@ -430,6 +430,9 @@ void main() {
 
   testWidgets('تاب السوق: hub الماركت المعتمد (مطاعم/متاجر) مش الشاشة القديمة', (t) async {
     live.client = cust; live.active = true;
+    // الذهبية مرجع بصري: نثبّت المنطقة عشان شارة الهيدر تعرض اسم منطقة واقعي بدل CTA «اختر منطقتك»
+    // (عزل التستات بيصفّر live.currentRegion لكل تست — سطر 214)
+    live.currentRegion = const Region(3, 'مركز الرياض', level: 3);
     await t.binding.setSurfaceSize(const Size(430, 1200));
     await t.pumpWidget(wrapPage(MarketHubTab(cart: CartModel())));
     await settle(t);
@@ -573,8 +576,8 @@ void main() {
       await setDistMode('manual');
       await _raw(url, 'POST', '/admin/prescriptions/$rxId/forward-many',
           token: adm.token, body: {'provider_ids': [pharmacyId]});
-      await setDistMode('auto');
       await pharmacy.providerPrescriptionRespond(rxId, status: 'available', price: 40);
+      await setDistMode('auto');
     });
     live.client = cust; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 2600));
@@ -744,6 +747,10 @@ void main() {
     late int phB, shopB;
     late String phBPhone;
     late api.LaqinoApi shopBClient;
+    // صيدلية خاصة بالتصوير: حساب جديد = صفر طلبات وصفر توصيلات، فالذهبية بتتصوّر على
+    // حالة فاضية ثابتة ومش بتتأثر بداتا التستات اللي قبله (كانت بتترعش مع كل تغيير داتا).
+    late int phC;
+    late api.LaqinoApi phCClient;
     await t.runAsync(() async {
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
@@ -769,9 +776,19 @@ void main() {
       await _raw(url, 'POST', '/admin/provider-delivery/$phB/toggle', token: adm.token, body: {'enabled': false});
       await _raw(url, 'POST', '/admin/shop-delivery/$shopSid/toggle', token: adm.token, body: {'enabled': true});
       await _raw(url, 'POST', '/admin/shop-delivery/$shopB/toggle', token: adm.token, body: {'enabled': false});
+      // صيدلية التصوير: جديدة ومفتوحة للمندوب، وبلا أي طلبات أو توصيلات
+      final pc = api.LaqinoApi(base: url);
+      final cPhone = '0115${((DateTime.now().millisecondsSinceEpoch + 11) % 10000000).toString().padLeft(7, '0')}';
+      await pc.register(cPhone, 'صيدلية تصوير', 'password1');
+      await pc.login(cPhone, 'password1');
+      phC = (await pc.me())['id'] as int;
+      await pc.providerApply(nameAr: 'صيدلية تصوير', regionId: 3, address: 'شارع التصوير 1');
+      await _raw(url, 'POST', '/admin/providers/$phC/review', token: adm.token, body: {'status': 'approved'});
+      await _raw(url, 'POST', '/admin/provider-delivery/$phC/toggle', token: adm.token, body: {'enabled': true});
+      phCClient = pc;
     });
-    // ---- صيدلية مفتوحة: الزر ظاهر
-    live.client = pharmacy; live.active = true;
+    // ---- صيدلية مفتوحة (حساب مخصص للتصوير، داتا فاضية ثابتة): الزر ظاهر
+    live.client = phCClient; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 2400));
     await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
     await settle(t);
@@ -819,7 +836,7 @@ void main() {
       await adm.login('01000000001', 'adminpass1');
       await _raw(url, 'POST', '/admin/provider-delivery', token: adm.token, body: {'enabled': false, 'commission': 0});
     });
-    live.client = pharmacy; live.active = true;
+    live.client = phCClient; live.active = true;
     await t.pumpWidget(wrapPage(const PharmacyDashboardScreen()));
     await settle(t);
     await t.tap(find.text('توصيلات', skipOffstage: false));

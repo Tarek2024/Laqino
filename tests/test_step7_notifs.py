@@ -6,6 +6,14 @@ import server, notif
 from http.server import ThreadingHTTPServer
 from imgutil import png
 server.init("01000000000", "AdminPass123")
+
+# قرار المالك (7 ديسمبر 2026): الافتراضي بقى تلقائي (claim_mode=1 + routing=automatic + distribution=auto) — commit 50dc60a.
+# السيناريو ده بيختبر المسار اليدوي القديم، فبيحدّد شرطه صراحةً؛ الفحوصات نفسها ما اتغيّرتش.
+import sqlite3 as _sq3
+_c = _sq3.connect(os.environ["LAQINO_DB"])
+for _k, _v in (("rx_claim_mode", "0"), ("rx_distribution_mode", "manual")):
+    _c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (_k, _v))
+_c.commit(); _c.close()
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
 BASE = "http://127.0.0.1:%d" % srv.server_address[1]; DB = os.environ["LAQINO_DB"]
 def call(m, p, d=None, t=None):
@@ -44,13 +52,17 @@ s_, r = call("POST", "/medical/prescriptions", {"file_ids": [f], "region_id": 3}
 for who, uid in (("admin", 1), ("staff", sid)):
     r = nt(uid, "admin.rx_new"); ok(who + " notified of pending prescription", len(r) == 1 and r[0][2] == "admin:rx" and r[0][4] == R and "#%d" % R in r[0][1])
 ok("customer and pharmacies get no admin.rx_new", not any(nt(x, "admin.rx_new") for x in (cid, a, b)))
-# ---- الوضع اليدوي (الافتراضي): لا صيدلية تُشعَر بالروشتة
+# ---- الوضع اليدوي (مثبّت في أول التست بقرار المالك 7 ديسمبر 2026): لا صيدلية تُشعَر بالروشتة
 ok("distribution mode defaults to manual", call("GET", "/admin/rx/distribution-mode", None, at)[1]["mode"] == "manual")
 ok("manual mode: no pharmacy notified of the pending prescription", not any(x[4] == R for uid in (a, b, c_) for x in nt(uid, "provider.prescription")))
 # ---- الوضع التلقائي الجديد: يلزم تفعيل مشاركة الصيدليات (distribution_enabled) من الإدارة؛ الافتراضي مغلق
 e_tok, e_ = user("01055550007", "صيدلي هـ")
 call("POST", "/providers/apply", {"name_ar": "صيدلية هـ", "region_id": 3, "address": "x"}, e_tok); assert call("POST", "/admin/providers/%d/review" % e_, {"status": "approved"}, at)[0] == 200
-ok("pharmacies are not enrolled in distribution by default", sql("SELECT COUNT(*) FROM providers WHERE distribution_enabled=1")[0][0] == 0)
+# قرار المالك (7 ديسمبر 2026، server.py:3008): الصيدلية الجديدة بتبدأ مشاركة في التوزيع (distribution_enabled=1)؛
+# قبل كده كانت بتتسجّل مقفولة. التوقع القديم اتغيّر بقرار المالك، والفحوصات اللي بعده زي ما هي.
+ok("new pharmacy starts enrolled in distribution (owner decision 7 Dec 2026)", sql("SELECT distribution_enabled FROM providers WHERE user_id=?", (e_,))[0][0] == 1)
+sql("UPDATE providers SET distribution_enabled=0 WHERE user_id=?", (e_,))   # e_ لازم تبقى غير مشاركة لفحوصات التوزيع اللي جاية
+ok("admin un-enroll is honored", sql("SELECT distribution_enabled FROM providers WHERE user_id=?", (e_,))[0][0] == 0)
 for uid in (a, c_): assert call("POST", "/admin/providers/%d/settings" % uid, {"distribution_enabled": 1}, at)[0] == 200   # c_ مشاركة لكن في منطقة غير متداخلة؛ e_ تبقى غير مشاركة
 ok("admin settings API refuses a region that is not governorate/markaz/village/zone (phase 57 allows governorate)", call("POST", "/admin/providers/%d/settings" % b, {"distribution_enabled": 1, "region_id": 1}, at)[0] == 400)
 sql("UPDATE providers SET distribution_enabled=1 WHERE user_id=?", (b,))   # b مسجّلة على مستوى المحافظة (منطقة أب) لاختبار تداخل المناطق؛ لا يقبلها واجهة الإعدادات عمدًا
@@ -65,7 +77,10 @@ ok("auto mode: open rx_offers for the same pharmacies", sorted(x[0] for x in sql
 ok("auto-forward: pharmacies notified of the prescription (once each)", all(len([x for x in nt(uid, "rx.offer") if x[4] == R2]) == 1 for uid in (a, b)))
 ok("auto mode: unrelated-region, non-participating and pending pharmacies not notified", not any(x[4] == R2 for uid in (c_, e_, d_) for x in nt(uid, "rx.offer")))
 ok("auto mode: no access rows for them either", sql("SELECT COUNT(*) FROM prescription_access WHERE prescription_id=? AND provider_id IN (?,?,?)", (R2, c_, e_, d_))[0][0] == 0)
-ok("auto-forward: admin and staff NOT notified (nothing to forward)", not any(x[4] == R2 for uid in (1, sid) for x in nt(uid, "admin.rx_new")))
+# قرار المالك (7 ديسمبر 2026): الإدارة بتتبلّغ بكل روشتة جديدة حتى اللي بتتوزّع تلقائيًا — نفس النوع ونفس النص
+for who, uid in (("admin", 1), ("staff", sid)):
+    r = [x for x in nt(uid, "admin.rx_new") if x[4] == R2]
+    ok(who + " notified of the auto-distributed prescription too", len(r) == 1 and r[0][0] == "روشتة جديدة بانتظار التوجيه" and "#%d" % R2 in r[0][1] and r[0][2] == "admin:rx")
 ok("auto mode: customer gets neither provider.prescription nor admin.rx_new", not any(x[4] == R2 for k in ("provider.prescription", "admin.rx_new") for x in nt(cid, k)))
 # ---- الرجوع لليدوي: روشتة جديدة تعود للإدارة ولا تُشعَر الصيدليات
 assert call("POST", "/admin/rx/distribution-mode", {"mode": "manual"}, at)[0] == 200

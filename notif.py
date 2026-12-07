@@ -138,12 +138,17 @@ def inquiry_created(c, inquiry_id, region_ids):
     return len(ids)
 
 @_safe
-def prescription_pending(c, rx_id):
-    """روشتة جديدة لم تُوجَّه لأي صيدلية (لا توجيه تلقائي) -> الإدارة والموظفون لتوجيهها. لا شيء إن كانت وُجّهت فعلًا."""
+def prescription_pending(c, rx_id, always=False):
+    """روشتة جديدة -> الإدارة والموظفون. لا شيء إن كانت وُجّهت فعلًا، إلا لو always=True (قرار المالك 7 ديسمبر 2026:
+    الأدمن بيوصله إشعار بكل روشتة جديدة حتى اللي بتتوزّع تلقائيًا فورًا). نفس النوع ونفس النص في الحالتين،
+    وإشعار واحد لكل روشتة لكل مستخدم — حارس NOT EXISTS يمنع التكرار لو اتندت أكتر من مرة."""
     r = c.execute("SELECT status FROM prescriptions WHERE id=?", (rx_id,)).fetchone()
-    if not r or r["status"] != "pending": return 0
-    n = c.execute("INSERT OR IGNORE INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) "
-                  "SELECT id,'admin.rx_new','روشتة جديدة بانتظار التوجيه','روشتة #'||?,'admin:rx','prescription',?,CAST(strftime('%s','now') AS INTEGER) FROM users WHERE role IN('admin','staff')", (rx_id, rx_id)).rowcount
+    if not r: return 0
+    if r["status"] != "pending" and not always: return 0
+    n = c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) "
+                  "SELECT id,'admin.rx_new','روشتة جديدة بانتظار التوجيه','روشتة #'||?,'admin:rx','prescription',?,CAST(strftime('%s','now') AS INTEGER) FROM users "
+                  "WHERE role IN('admin','staff') AND NOT EXISTS (SELECT 1 FROM notifications nx WHERE nx.user_id=users.id AND nx.kind='admin.rx_new' AND nx.ref_id=?)",
+                  (rx_id, rx_id, rx_id)).rowcount
     c.commit(); return n
 
 PREFIX = "ntf_"
