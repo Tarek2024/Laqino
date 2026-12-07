@@ -17,6 +17,7 @@ const _dt=t=>{if(t==null||t==='')return '—';if(typeof t=='string'&&/^\d{4}-\d{
 const _fail=m=>{const x=document.getElementById('err');if(x){x.className='';x.textContent=String((m&&m.message)||m)}};
 const _okm=m=>{const x=document.getElementById('err');if(x){x.className='good';x.textContent=String(m)}};
 const _can=m=>{const x=document.getElementById('err');if(x){x.className='warn';x.textContent=String(m)}};
+const _loadOr=async(p,msg)=>{try{return await p}catch(e){_fail(msg+' — '+String((e&&e.message)||e||''));return null}};
 const host=()=>document.getElementById('v');
 const render=h=>{const x=host();if(x)x.innerHTML=h};
 const loading=()=>render('<div class="card"><small>جارٍ التحميل…</small></div>');
@@ -99,7 +100,7 @@ async function rMetrics(){loading();if(!guard('metrics'))return;
  render(h)}
 /* 2) الدعوات والبذور (خ7) */
 async function rInvites(){loading();if(!guard('invites'))return;
- let areas=[];try{const a=await _api(P+'/areas');areas=a.items||a||[]}catch(e){}
+ let _a=await _loadOr(_api(P+'/areas'),'تعذّر تحميل مناطق الدايرة'),areas=(_a&&(_a.items||_a))||[]
  let h=card('توليد كودات دعوة (بذور)','<small>الكودات تظهر <b>مرة واحدة فقط</b> عند التوليد — انسخها فورًا. الحد الشهري: جار 2 / جدع 5 / ابن بلد 10.</small>');
  if(canW('invites')){
   h+='<div class="card"><form data-cf="invites.gen"><div class="ca-filters"><label>المنطقة<select name="area_id" required>'+areas.map(a=>'<option value="'+_esc(a.id)+'">'+_esc(a.name)+'</option>').join('')+'</select></label><label>العدد<input name="count" type="number" min="1" max="50" value="10" required></label><button class="s">توليد</button></div></form><div id="ca-codes"></div></div>';
@@ -171,7 +172,7 @@ function areaLead(id){const f=qs('#ca-areact');if(!f)return;
 async function rPickup(){loading();if(!guard('pickup'))return;
  let l;try{l=await _api(P+'/pickup-points')}catch(e){return render(errView(e))}
  const items=l.items||l||[];
- let areas=[];try{const a=await _api(P+'/areas');areas=a.items||a||[]}catch(e){}
+ let _a=await _loadOr(_api(P+'/areas'),'تعذّر تحميل مناطق الدايرة'),areas=(_a&&(_a.items||_a))||[]
  let h=card('محلات التسليم','<small>محلات معتمدة كنقاط استلام داخل كل منطقة (تُقرأ من جدول shops الحالي قراءة فقط).</small>');
  if(canW('pickup'))h+='<div class="card"><form data-cf="pickup:add"><div class="ca-filters"><label>المنطقة<select name="area_id">'+areas.map(a=>'<option value="'+_esc(a.id)+'">'+_esc(a.name)+'</option>').join('')+'</select></label><label>رقم المحل (shop_id)<input name="shop_id" type="number" required></label><button class="s">ربط</button></div></form></div>';
  h+=tbl(['المحل','المنطقة','الحالة','إجراء'],items.map(x=>'<tr><td><b>'+_esc(x.shop_name||('#'+x.shop_id))+'</b></td><td>'+_esc(x.area_name||'—')+'</td><td>'+chip(x.active?'مفعّل':'موقوف',x.active?'on':'off')+'</td><td>'+(canW('pickup')?btn('pickup:toggle',x.active?'إيقاف':'تفعيل',x.active?'r':'s','data-id="'+_esc(x.id)+'" data-active="'+(x.active?1:0)+'"'):'<small class="ca-muted">قراءة</small>')+'</td></tr>'));
@@ -255,7 +256,7 @@ async function tplEdit(id){try{const t=await _api(P+'/templates/'+id);const box=
  const FT=[['text','نص'],['textarea','نص طويل'],['number','رقم'],['select','اختيار']];
  const fields=(t.fields||[]).map((f,i)=>'<tr><td>'+(i+1)+'</td><td><input type="hidden" name="fk" value="'+_esc(f.key||'')+'"><input name="fl" value="'+_esc(f.label||f.key)+'"></td><td><select name="ft">'+FT.map(([v,l])=>'<option value="'+v+'"'+(f.type==v?' selected':'')+'>'+l+'</option>').join('')+'</select></td><td><input name="fo" value="'+_esc((f.options||[]).join(','))+'" placeholder="اختيارات بفواصل"></td><td><input type="checkbox" name="fr" '+(f.required?'checked':'')+'></td></tr>').join('');
  box.innerHTML='<div class="card" style="border:2px solid var(--navy)"><b>تعديل قالب: '+_esc(t.name)+'</b><form data-cf="tpl:save" data-id="'+_esc(t.id)+'"><div class="ca-wrap"><table class="ca-tbl"><thead><tr><th>#</th><th>اسم الحقل</th><th>النوع</th><th>اختيارات (select)</th><th>مطلوب</th></tr></thead><tbody>'+fields+'</tbody></table></div><div class="row" style="margin-top:6px">'+btn('tpl:addfield','＋ حقل','s')+'<button class="s">نشر (نسخة جديدة)</button></div><small>النشر يستبدل القالب بنسخة جديدة ويبقي الطلبات المفتوحة على نسختها.</small></form></div>';
- let ar=[];try{const x=await _api(P+'/areas');ar=x.items||x||[]}catch(e){}
+ let _ar=await _loadOr(_api(P+'/areas'),'تعذّر تحميل مناطق الدايرة'),ar=(_ar&&(_ar.items||_ar))||[]
  const on={};(t.areas||[]).forEach(a=>{on[a.area_id]=a.active});
  box.innerHTML+='<div class="card"><b>المناطق اللي القالب ظاهر فيها: '+_esc(t.name)+'</b><form data-cf="tpl:areas" data-id="'+_esc(t.id)+'">'+(ar.length?ar.map(a=>'<label style="display:block"><input type="checkbox" name="ar" value="'+_esc(a.id)+'" '+(on[a.id]?'checked':'')+' style="width:auto"> '+_esc(a.name)+' <small>#'+_esc(a.id)+'</small></label>').join(''):'<small>مفيش مناطق.</small>')+'<button class="s">حفظ المناطق</button></form></div>'}catch(e){_fail(e)}}
 /* 14) الإعدادات: مفاتيح التفعيل والحدود (خ6، خ14) */
@@ -266,7 +267,7 @@ async function rSettings(){loading();if(!guard('settings'))return;
  let h=card('مفاتيح التفعيل والحدود','<small>أي تغيير يتسجل في التدقيق بقيمة قبل/بعد (community.settings.update) ويحتاج تأكيد المدير.</small>');
  if(canW('settings')){h+='<div class="card"><form data-cf="settings:save">'+tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td>'+(k==FLAG?'<select name="'+k+'"><option value="0"'+(String(s[k])!='1'?' selected':'')+'>0 — مطفي</option><option value="1"'+(String(s[k])=='1'?' selected':'')+'>1 — شغال</option></select>':'<input name="'+k+'" value="'+_esc(s[k]??'')+'">')+'</td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'))+'<div class="ca-note">تغيير مفاتيح التفعيل يحتاج تأكيد المدير ويُسجل قبل/بعد.</div><button class="s">حفظ الإعدادات</button></form></div>'}
  else h+=tbl(['المفتاح','القيمة','الوصف'],Object.keys(LBL_SET).map(k=>'<tr><td><code>'+k+'</code></td><td><b>'+_esc(s[k]??'—')+'</b></td><td><small>'+_esc(LBL_SET[k])+'</small></td></tr>'));
- if(canW('settings')){let ad=[];if(S.role=='admin'){try{ad=(await _api('/admin/users?q=')).filter(x=>x.role=='admin')}catch(e){}}
+ if(canW('settings')){let ad=[];if(S.role=='admin'){ad=((await _loadOr(_api('/admin/users?q='),'تعذّر تحميل قائمة الأدمن'))||[]).filter(x=>x.role=='admin')}
   const cur=String(s.community_owner_user_id||'');
   h+='<div class="card"><b>مالك الدايرة</b><p><small>المالك الحالي: رقم <b>'+_esc(cur||'—')+'</b>. المالك لازم يكون مستخدم بدور admin، وتغييره للمالك الحالي فقط ويتسجل في التدقيق.</small></p>'+(S.owner?'<form data-cf="owner:save"><label style="display:block;margin:6px 0">اختر من الأدمن<br><select name="owner_pick"><option value="">— اختر —</option>'+ad.map(x=>'<option value="'+(+x.id)+'"'+(String(x.id)==cur?' selected':'')+'>#'+(+x.id)+' — '+_esc(x.name||'')+'</option>').join('')+'</select></label><label style="display:block;margin:6px 0">أو اكتب رقم المستخدم (ID)<br><input name="owner_id" type="number" min="1" step="1" inputmode="numeric"></label><button class="s">حفظ المالك</button></form>':'<div class="ca-note">تغيير المالك متاح للمالك الحالي فقط.</div>')+'</div>'}
  render(h)}
