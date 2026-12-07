@@ -59,14 +59,14 @@ ThemeData adminTheme() {
     // شيب الفلاتر: نص غامق على أبيض، والمختار خلفية كحلي فاتحة + علامة صح.
     chipTheme: ChipThemeData(
       labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: kNavyDeep),
-      secondaryLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: kNavyDeep),
+      secondaryLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Colors.white),
       backgroundColor: Colors.white,
-      selectedColor: kNavy.withValues(alpha: 0.14),
+      selectedColor: kNavy,
       disabledColor: const Color(0xFFEDF1F7),
       side: const BorderSide(color: Color(0xFFB9C6DB), width: 1.1),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       showCheckmark: true,
-      checkmarkColor: kNavyDeep,
+      checkmarkColor: Colors.white,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       labelPadding: const EdgeInsets.symmetric(horizontal: 2),
     ),
