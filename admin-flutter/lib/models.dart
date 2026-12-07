@@ -1,0 +1,224 @@
+/// نماذج البيانات اللي بترجع من السيرفر (نفس شكل ردود /api).
+library;
+
+int? _asInt(dynamic v) {
+  if (v == null) return null;
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  return int.tryParse('$v');
+}
+
+num? _asNum(dynamic v) {
+  if (v == null) return null;
+  if (v is num) return v;
+  return num.tryParse('$v');
+}
+
+String _asString(dynamic v) => v == null ? '' : '$v';
+
+class Session {
+  const Session({
+    required this.token,
+    required this.role,
+    this.name = '',
+    this.phone = '',
+  });
+
+  final String token;
+  final String role;
+  final String name;
+  final String phone;
+
+  Session copyWith({String? role, String? name, String? phone}) => Session(
+        token: token,
+        role: role ?? this.role,
+        name: name ?? this.name,
+        phone: phone ?? this.phone,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'token': token,
+        'role': role,
+        'name': name,
+        'phone': phone,
+      };
+
+  static Session? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final token = json['token'];
+    if (token is! String || token.isEmpty) return null;
+    return Session(
+      token: token,
+      role: _asString(json['role']),
+      name: _asString(json['name']),
+      phone: _asString(json['phone']),
+    );
+  }
+}
+
+/// طلب دليفري — من `GET /api/admin/orders`.
+class DeliveryOrder {
+  const DeliveryOrder({
+    required this.id,
+    required this.status,
+    this.fee,
+    this.commission,
+    this.originType = '',
+    this.pickup = '',
+    this.dropoff = '',
+    this.customer = '',
+    this.courier,
+    this.createdAt = 0,
+    this.dispute,
+  });
+
+  final int id;
+  final String status;
+  final num? fee;
+  final num? commission;
+  final String originType;
+  final String pickup;
+  final String dropoff;
+  final String customer;
+  final String? courier;
+  final int createdAt;
+  final String? dispute;
+
+  static DeliveryOrder fromJson(Map<String, dynamic> j) => DeliveryOrder(
+        id: _asInt(j['id']) ?? 0,
+        status: _asString(j['status']),
+        fee: _asNum(j['fee']),
+        commission: _asNum(j['commission']),
+        originType: _asString(j['origin_type']),
+        pickup: _asString(j['pickup_text']),
+        dropoff: _asString(j['dropoff_text']),
+        customer: _asString(j['customer']),
+        courier: (j['courier'] == null || '${j['courier']}'.isEmpty) ? null : '${j['courier']}',
+        createdAt: _asInt(j['created_at']) ?? 0,
+        dispute: (j['dispute'] == null || '${j['dispute']}'.isEmpty) ? null : '${j['dispute']}',
+      );
+}
+
+/// روشتة — من `GET /api/admin/prescriptions`.
+class RxItem {
+  const RxItem({
+    required this.id,
+    required this.status,
+    this.note = '',
+    this.customer = '',
+    this.createdAt = 0,
+    this.images = const <int>[],
+  });
+
+  final int id;
+  final String status;
+  final String note;
+  final String customer;
+  final int createdAt;
+  final List<int> images;
+
+  static RxItem fromJson(Map<String, dynamic> j) => RxItem(
+        id: _asInt(j['id']) ?? 0,
+        status: _asString(j['status']),
+        note: _asString(j['note']),
+        customer: _asString(j['customer']),
+        createdAt: _asInt(j['created_at']) ?? 0,
+        images: (j['images'] is List)
+            ? (j['images'] as List).map(_asInt).whereType<int>().toList()
+            : const <int>[],
+      );
+}
+
+/// صيدلية معتمدة — من `GET /api/admin/providers?status=approved`.
+class Pharmacy {
+  const Pharmacy({
+    required this.id,
+    required this.userId,
+    this.name = '',
+    this.region = '',
+    this.isOpen = false,
+    this.inDistribution = false,
+  });
+
+  final int id;
+
+  /// رقم حساب الصيدلية — هو اللي بيتحط في `provider_id` عند التوجيه.
+  final int userId;
+  final String name;
+  final String region;
+  final bool isOpen;
+  final bool inDistribution;
+
+  static Pharmacy fromJson(Map<String, dynamic> j) => Pharmacy(
+        id: _asInt(j['id']) ?? 0,
+        userId: _asInt(j['user_id']) ?? 0,
+        name: _asString(j['name_ar']).isEmpty ? _asString(j['name']) : _asString(j['name_ar']),
+        region: _asString(j['region_name']),
+        isOpen: _asInt(j['is_open']) == 1,
+        inDistribution: _asInt(j['distribution_enabled']) == 1,
+      );
+}
+
+/// صف في جرس اللوحة — من `GET /api/admin/notifications`.
+class FeedItem {
+  const FeedItem({
+    required this.kind,
+    required this.id,
+    this.title = '',
+    this.status = '',
+    this.customer = '',
+    this.party = '',
+    this.region = '',
+    this.amount,
+    this.needs,
+    this.minutes,
+    this.at = 0,
+  });
+
+  final String kind;
+  final int id;
+  final String title;
+  final String status;
+  final String customer;
+  final String party;
+  final String region;
+  final num? amount;
+  final String? needs;
+  final int? minutes;
+  final int at;
+
+  bool get isRx => kind == 'rx';
+
+  static FeedItem fromJson(Map<String, dynamic> j) => FeedItem(
+        kind: _asString(j['kind']),
+        id: _asInt(j['id']) ?? 0,
+        title: _asString(j['title']),
+        status: _asString(j['status']),
+        customer: _asString(j['customer']),
+        party: _asString(j['party']),
+        region: _asString(j['region']),
+        amount: _asNum(j['amount']),
+        needs: (j['needs'] == null || '${j['needs']}'.isEmpty) ? null : '${j['needs']}',
+        minutes: _asInt(j['minutes']),
+        at: _asInt(j['at']) ?? 0,
+      );
+}
+
+class Feed {
+  const Feed({this.unread = 0, this.needs = 0, this.items = const <FeedItem>[]});
+
+  final int unread;
+  final int needs;
+  final List<FeedItem> items;
+
+  static Feed fromJson(Map<String, dynamic> j) => Feed(
+        unread: _asInt(j['unread']) ?? 0,
+        needs: _asInt(j['needs']) ?? 0,
+        items: (j['items'] is List)
+            ? (j['items'] as List)
+                .whereType<Map>()
+                .map((e) => FeedItem.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+            : const <FeedItem>[],
+      );
+}
