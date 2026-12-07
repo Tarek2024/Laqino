@@ -49,20 +49,16 @@ def new_rx():
     c.commit(); return r
 q1 = lambda sql, *a: c.execute(sql, a).fetchone()[0]
 
-# ---- 1) الوضع محفوظ في قاعدة البيانات، والافتراضي الجديد تلقائي (7 ديسمبر 2026)، وقاعدة قديمة فيها manual بتفضل manual
+# ---- 1) الوضع محفوظ في قاعدة البيانات، والافتراضي الجديد تلقائي (قرار المالك 7 ديسمبر 2026)
 assert call(ADMIN, "GET", "/api/admin/rx/distribution-mode")[1]["mode"] == "auto"  # الافتراضي الجديد
 assert call(CUST, "POST", "/api/admin/rx/distribution-mode", {"mode": "auto"})[0] in (401, 403)
-# قاعدة قديمة: القيمة محفوظة manual — إعادة server.init() (INSERT OR IGNORE) ما بتغيّرهاش
-c.execute("INSERT INTO settings(key,value) VALUES('rx_distribution_mode','manual') ON CONFLICT(key) DO UPDATE SET value='manual'"); c.commit()
-server.init("01000000000", "AdminPass123")
-assert call(ADMIN, "GET", "/api/admin/rx/distribution-mode")[1]["mode"] == "manual"
-assert rx.distribution_mode(server.db()) == "manual"
-r0 = new_rx(); assert rx.auto_forward(c, r0) == 0 and q1("SELECT COUNT(*) FROM rx_offers") == 0
+# الافتراضي بقى تلقائي: الرفع بيوزّع فعلًا على المؤهلات (قبل القرار كان الافتراضي يدوي ومش بيوزّع)
+r0 = new_rx(); assert rx.auto_forward(c, r0) == 1 and q1("SELECT COUNT(*) FROM rx_offers WHERE prescription_id=?", r0) == 10
 assert call(ADMIN, "POST", "/api/admin/rx/distribution-mode", {"mode": "bad"})[0] == 400
 code, info = call(ADMIN, "POST", "/api/admin/rx/distribution-mode", {"mode": "auto"})
 assert code == 200 and info["mode"] == "auto" and info["eligible_pharmacies"] == 10, info
 assert rx.distribution_mode(server.db()) == "auto"
-print("PASS الوضع التلقائي/اليدوي محفوظ في قاعدة البيانات، والافتراضي تلقائي، وmanual المحفوظ ما اتغيّرش")
+print("PASS الوضع التلقائي/اليدوي محفوظ في قاعدة البيانات، والافتراضي الجديد تلقائي وبيوزّع، واليدوي بيوقف التوزيع")
 
 # ---- 2) بث متزامن لكل المؤهلات (10 > 8) دون المعطّلة/غير المعتمدة، بلا حجز مسبق
 r1 = new_rx(); assert rx.auto_forward(c, r1) == 1
@@ -173,3 +169,12 @@ r3 = new_rx(); assert rx.auto_forward(c, r3) == 0 and q1("SELECT COUNT(*) FROM r
 assert q1("SELECT COUNT(*) FROM audit_log WHERE action='rx.distribution_mode'") == 2
 print("PASS التحويل لليدوي يحفظ الطلبات والردود والعروض ولا يوزّع الجديد تلقائيًا، ويُسجَّل في التدقيق")
 c.close()
+
+# ---- قاعدة قديمة فيها manual: إعادة تشغيل server.init() (INSERT OR IGNORE) ما بتغيّرش القيمة المحفوظة
+# (في آخر الملف عشان إعادة التشغيل بتشغّل الـbackfill اللي بيفتح الصيدليات المعتمدة المقفولة، وده مش موضوع الفحوصات اللي فوق)
+_c2 = server.db()
+_c2.execute("INSERT INTO settings(key,value) VALUES('rx_distribution_mode','manual') ON CONFLICT(key) DO UPDATE SET value='manual'"); _c2.commit(); _c2.close()
+server.init("01000000000", "AdminPass123")
+assert call(ADMIN, "GET", "/api/admin/rx/distribution-mode")[1]["mode"] == "manual"
+assert rx.distribution_mode(server.db()) == "manual"
+print("PASS قاعدة قديمة فيها manual فضلت manual بعد إعادة التشغيل")

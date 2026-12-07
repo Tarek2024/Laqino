@@ -9,6 +9,13 @@ import server, rx
 from http.server import ThreadingHTTPServer
 from imgutil import png
 server.init('01000000000', 'AdminPass123')
+# قرار المالك (7 ديسمبر 2026): الافتراضي بقى تلقائي (claim_mode=1 + distribution=auto).
+# السيناريو ده بيبدأ من الوضع اليدوي القديم، فبيحدّد شرطه صراحةً — الفحوصات نفسها ما اتغيّرتش.
+import sqlite3 as _sq3
+_c = _sq3.connect(os.environ['LAQINO_DB'])
+for _k, _v in (("rx_claim_mode", "0"), ("rx_distribution_mode", "manual")):
+    _c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (_k, _v))
+_c.commit(); _c.close()
 _m = sqlite3.connect(os.environ['LAQINO_DB']); _m.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('rx_manual_review','1')"); _m.commit(); _m.close()
 httpd = ThreadingHTTPServer(('127.0.0.1', 0), server.H); threading.Thread(target=httpd.serve_forever, daemon=True).start()
 BASE = 'http://127.0.0.1:%s' % httpd.server_address[1]; DB = os.environ['LAQINO_DB']

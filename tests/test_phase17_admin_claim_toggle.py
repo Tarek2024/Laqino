@@ -25,7 +25,9 @@ def call(method,path,data=None,token=None):
 _,login=call('POST','/api/login',{'phone':'01000000000','password':'AdminPass123'})
 token=login['token']
 st,r=call('GET','/api/admin/rx/routing-settings',token=token)
-assert st==200 and r['settings'].get('rx_claim_mode','0')=='0', (st,r)
+# قرار المالك (7 ديسمبر 2026): الافتراضي بقى claim_mode=1 + routing=automatic + distribution=auto؛
+# التوقع القديم ('0') اتغيّر بقرار المالك، والفحوصات اللي بعده زي ما هي
+assert st==200 and r['settings'].get('rx_claim_mode','0')=='1', (st,r)
 st,r=call('POST','/api/admin/rx/routing-settings',{'claim_mode':True,'routing_mode':'direct','direct_provider_id':pid,'claim_timeout_minutes':10,'total_timeout_minutes':60,'distribution_regions':[],'distribution_provider_ids':[]},token)
 assert st==200 and r['settings']['rx_claim_mode']=='1', (st,r)
 st,r=call('POST','/api/admin/rx/routing-settings',{'claim_mode':'yes','routing_mode':'direct','direct_provider_id':pid,'claim_timeout_minutes':10,'total_timeout_minutes':60,'distribution_regions':[],'distribution_provider_ids':[]},token)
@@ -60,6 +62,6 @@ assert n==1, n
 print('PASS claim mode: quote without a claim returns 409 CLAIM_REQUIRED')
 print('PASS claim mode: forward-many returns 409 CLAIM_MODE_ACTIVE and grants no access')
 srv.shutdown();srv.server_close()
-print('PASS claim mode remains disabled by default and can be explicitly enabled by admin')
+print('PASS claim mode defaults to enabled (owner decision 7 Dec 2026) and can be toggled by admin')
 print('PASS invalid claim mode rejected and changes audited')
 print('PASS admin UI exposes an explicit confirmation before enabling')
