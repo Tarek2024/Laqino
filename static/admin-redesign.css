@@ -54,6 +54,7 @@ h3{color:var(--navy)}
 #err:empty{display:none}
 #err{border-radius:12px;padding:10px 14px;margin:0 0 12px;background:#FCE8E6;color:#9C2520;font-weight:700}
 #err.good{background:#E4F6EA;color:#176B38}
+#err.warn{background:#FFF4E5;color:#8A5A00}
 #v.ld{padding:20px}
 .bad-t{color:#9C2520;font-weight:700}
 .adm-scrim{display:none}
