@@ -106,6 +106,15 @@ def _note(c, uid, kind, title, body=None, link=None, oid=None):
     except sqlite3.Error: pass
 
 
+def _cancel_courier_notes(c, oid, title, courier_id, watching):
+    """إشعار إلغاء لكل مندوب له علاقة بالطلب: المسند لو موجود + المناديب اللي الطلب كان معروض عليهم.
+    قبل كده الإشعار كان بيتنده بـcourier_id بس؛ ولما يكون NULL (طلب اتلغى وهو مش مسند)
+    مفيش حد بياخده والطلب يفضل في قايمة المناديب. بيرجّع قايمة المستلمين للـpush."""
+    ids = [x for x in dict.fromkeys([courier_id] + list(watching)) if x]
+    for cid in ids: _note(c, cid, "cart.cancelled", title, None, "courier", oid)
+    return ids
+
+
 def _push(uids, kind, target, ttl=3600, oid=None):
     """إيقاظ خارجي best effort في خيط منفصل (يفتح اتصاله بنفسه)؛ لا يحمل بيانات."""
     uids = [x for x in uids if x]
@@ -341,9 +350,11 @@ def _reject_stop(c, oid, sid, actor, reason, from_states, table="cart_stops"):
     o = c.execute("SELECT customer_id,courier_id,status FROM cart_orders WHERE id=?", (oid,)).fetchone()
     _ev(c, oid, actor, "stop_rejected", {"stop_id": sid, "reason": reason[:200], "stop_type": stop_type})
     if live[0] == 0:
+        watching = _courier_targets(c, oid) if o["status"] == "searching" else []  # قبل الإلغاء: الطلب كان لسه معروض عليهم
         c.execute("UPDATE cart_orders SET status='cancelled',items_total=0,updated_at=? WHERE id=?", (now, oid)); _ev(c, oid, actor, "cancelled", {"why": "all_stops_rejected"})
-        _note(c, o["customer_id"], "cart.cancelled", "اتلغى طلبك لأن كل المحلات اعتذرت", None, "orders", oid); _note(c, o["courier_id"], "cart.cancelled", "اتلغت رحلة السلة", None, "courier", oid)
-        _push([o["customer_id"], o["courier_id"]], "cart_update", "/", oid=oid)
+        _note(c, o["customer_id"], "cart.cancelled", "اتلغى طلبك لأن كل المحلات اعتذرت", None, "orders", oid)
+        couriers = _cancel_courier_notes(c, oid, "اتلغت رحلة السلة", o["courier_id"], watching)
+        _push([o["customer_id"]] + couriers, "cart_update", "/", oid=oid)
     else:
         c.execute("UPDATE cart_orders SET items_total=?,updated_at=? WHERE id=?", (round(live[1], 2), now, oid))
         _note(c, o["customer_id"], "cart.stop_rejected", "محل اعتذر عن جزء من طلبك", "الأجرة زي ما هي وباقي المحلات كمّلت", "orders", oid); _push([o["customer_id"]], "cart_update", "/", oid=oid)
@@ -730,8 +741,10 @@ def handle(h, c, u, method, path, q):
             if act == "cancel":
                 picked = _picked_any(c, oid)
                 if o["status"] not in ("searching", "assigned", "collecting") or picked: c.rollback(); return err(409, "لا يمكن الإلغاء بعد استلام المندوب من محل")
+                watching = _courier_targets(c, oid) if o["status"] == "searching" else []  # قبل الإلغاء: الطلب كان لسه معروض عليهم
                 c.execute("UPDATE cart_orders SET status='cancelled',updated_at=? WHERE id=?", (now, oid)); _ev(c, oid, u["id"], "cancelled", {"by": "customer"})
-                _note(c, o["courier_id"], "cart.cancelled", "العميل لغى رحلة السلة", None, "courier", oid); audit("cart.cancel", str(oid)); c.commit(); _push([o["courier_id"]], "cart_update", "/", oid=oid); return ok({"status": "cancelled"})
+                couriers = _cancel_courier_notes(c, oid, "العميل لغى رحلة السلة", o["courier_id"], watching)
+                audit("cart.cancel", str(oid)); c.commit(); _push(couriers, "cart_update", "/", oid=oid); return ok({"status": "cancelled"})
             if o["fare_status"] != "proposed": c.rollback(); return err(409, "لا توجد أجرة مقترحة بانتظار ردّك")
             if o["status"] != "assigned":  # الأجرة موجودة فعلًا لكن الطلب مش بانتظار الرد (اتلغى/اتقفل) — الرسالة القديمة «لا توجد أجرة» كانت مضللة
                 c.rollback()
