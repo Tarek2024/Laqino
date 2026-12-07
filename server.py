@@ -3081,8 +3081,11 @@ class H(BaseHTTPRequestHandler):
                 if rid != old['region_id'] and not c.execute("SELECT 1 FROM regions WHERE id=? AND level IN ('governorate','markaz')", (rid,)).fetchone(): raise E(400, "اختر محافظة أو مركزًا أو منطقة صالحة")  # المرحلة 57: ربط الصيدلية بمحافظة كاملة
                 lat, lng = old['lat'], old['lng']
                 if 'lat' in d or 'lng' in d: lat, lng = geo_pair(d.get('lat'), d.get('lng'))
-                enabled = int(bool(d.get('distribution_enabled', old['distribution_enabled'])))
-                if enabled and old['status'] != 'approved': raise E(400, "لا يمكن إشراك صيدلية غير معتمدة في التوزيع")
+                _req_enabled = d.get('distribution_enabled', None)
+                enabled = int(bool(old['distribution_enabled'] if _req_enabled is None else _req_enabled))
+                # الشرط على الطلب الصريح بس: صيدلية لسه pending بقت بتتولد مشاركة (الافتراضي الجديد)، وده مش «إشراك»
+                # يمنع تعديل بياناتها (الاسم الإنجليزي/العنوان/المنطقة) قبل الاعتماد
+                if _req_enabled is not None and bool(_req_enabled) and old['status'] != 'approved': raise E(400, "لا يمكن إشراك صيدلية غير معتمدة في التوزيع")
                 if 'name_en' in d:  # الإدارة تصحّح الاسم الإنجليزي؛ غياب المفتاح لا يمس القيمة الحالية
                     c.execute('UPDATE providers SET name_en=? WHERE user_id=?', (_en_name(d.get('name_en')), pid))
                 if 'address_en' in d:  # العنوان الإنجليزي: فاضي = مسح (NULL)، غياب المفتاح لا يمس القيمة الحالية
