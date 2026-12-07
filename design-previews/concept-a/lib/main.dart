@@ -183,7 +183,9 @@ class _RootShellState extends State<RootShell> {
                 builder: (_) => DeliveryPage(
                     forceCanvas: qp['map'] == 'canvas',
                     regionName: live.regionCenterName,
-                    regionSlug: live.regionCenterSlug)));
+                    regionSlug: live.regionCenterSlug,
+                    regionLat: live.regionCenterLat,
+                    regionLng: live.regionCenterLng)));
           case 'drugsearch':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) =>
