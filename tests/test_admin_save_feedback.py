@@ -24,6 +24,7 @@ css = open("static/admin-redesign.css", encoding="utf-8").read()
 ok("في ستايل واضح لرسالة الإلغاء (#err.warn)", "#err.warn" in css)
 adm_js = open("static/js/admin.js", encoding="utf-8").read()
 ok("api() بينقل كود خطأ السيرفر (e.code) بدل نص بس", "e.code=j.code" in adm_js)
+ok("الإلغاء بيتبلّغ لسجل الأخطاء بالكود SAVE_CONFIRM_CANCELLED", "errReport('SAVE_CONFIRM_CANCELLED'" in adm_js and "window.errReport=" in adm_js)
 com_js = open("static/js/community-admin.js", encoding="utf-8").read()
 ok("errView بيميّز «غير موجود» بالكود مش بالنص العربي بس", "e.code==='not_found'" in com_js)
 
@@ -83,6 +84,7 @@ try:
         msg = pg.inner_text("#err")
         ok("حوار ملغي: مفيش POST للتوجيه (قبل %d، بعد %d)" % (before, n("routing-settings")), n("routing-settings") == before)
         ok("حوار ملغي: المستخدم شاف «اتلغى» مش سكوت (%r)" % msg, "اتلغى" in msg)
+        ok("حوار ملغي: اتبعت تسجيل SAVE_CONFIRM_CANCELLED للسجل", any("/app/error" in u and "SAVE_CONFIRM_CANCELLED" in (d or "") for _, u, d in posts))
 
         pg.evaluate("window.confirm=()=>true")
         pg.click('button:has-text("حفظ إعدادات توجيه الروشتات")'); pg.wait_for_timeout(800)
