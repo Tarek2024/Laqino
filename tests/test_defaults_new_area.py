@@ -22,9 +22,25 @@ def setting(k):
 
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 
-# (1+2) افتراضيات توزيع الروشتات: اترجعت مؤقتًا — 3 ملفات تست قديمة بتفترض الافتراضي القديم
-# (manual/0): test_phase53_rx_broadcast_accept، test_phase47_rx_missing_items، test_phase3_rx.
-# محتاجة قرار المالك قبل ما تتغيّر (تحديث التستات دي أو سيب الافتراضي زي ما هو).
+# (1) قرار المالك (7 ديسمبر 2026): منطقة جديدة تبدأ تلقائي — الافتراضي الجديد للروشتات
+ok("fresh DB: rx_claim_mode defaults to 1", setting("rx_claim_mode") == "1")
+ok("fresh DB: rx_routing_mode defaults to automatic", setting("rx_routing_mode") == "automatic")
+ok("fresh DB: rx_distribution_mode defaults to auto", setting("rx_distribution_mode") == "auto")
+
+
+# (2) قاعدة موجودة بقيمها ما تتغيّرش: نكتب القيم القديمة ثم نعيد server.init() (INSERT OR IGNORE)
+def setv(k, v):
+    c = sqlite3.connect(DB)
+    c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, v))
+    c.commit(); c.close()
+
+
+for _k, _v in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"), ("rx_distribution_mode", "manual")):
+    setv(_k, _v)
+server.init("01000000000", "AdminPass123")
+ok("existing rx_claim_mode=0 kept after re-init (INSERT OR IGNORE)", setting("rx_claim_mode") == "0")
+ok("existing rx_routing_mode=direct kept after re-init", setting("rx_routing_mode") == "direct")
+ok("existing rx_distribution_mode=manual kept after re-init", setting("rx_distribution_mode") == "manual")
 
 # 3) محل جديد بيتولد مفتوح — من المسار الحقيقي (POST /api/shops/apply)
 class H:

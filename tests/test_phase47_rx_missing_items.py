@@ -43,7 +43,7 @@ def add_user(phone,name,role,region_id):
 try:
     admin=call('POST','/login',{'phone':'01000000000','password':'AdminPass123'})[1]['token']
     c=server.db(); mk=c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad'").fetchone(); rid=int(mk['id'])
-    for k,v in [('rx_claim_mode','1'),('rx_routing_mode','automatic'),('rx_distribution_regions',json.dumps([rid])),('rx_claim_timeout_minutes','10'),('rx_total_timeout_minutes','60')]:
+    for k,v in [('rx_claim_mode','1'),('rx_routing_mode','automatic'),('rx_distribution_mode','manual'),('rx_distribution_regions',json.dumps([rid])),('rx_claim_timeout_minutes','10'),('rx_total_timeout_minutes','60')]:  # وضع يدوي صراحةً: السيناريو ده بيحجز مباشرةً على أول صيدلية، مش بيوزّع تلقائي
         c.execute('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(k,v))
     c.execute('INSERT INTO region_fees(region_id,fee) VALUES(?,20) ON CONFLICT(region_id) DO UPDATE SET fee=excluded.fee',(rid,)); c.commit(); c.close()
     cust_id=add_user('01012345678','عميل الاختبار','customer',rid)

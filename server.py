@@ -409,8 +409,11 @@ def init(admin_phone=None, admin_pw=None):
     c.execute("CREATE TRIGGER IF NOT EXISTS rx_access_sent_at_upd AFTER UPDATE ON prescription_access WHEN NEW.sent_at IS OLD.sent_at "
               "BEGIN UPDATE prescription_access SET sent_at=CAST(strftime('%s','now') AS INTEGER) "
               "WHERE prescription_id=NEW.prescription_id AND provider_id=NEW.provider_id; END")
-    # Administrative settings are additive and disabled by default; no existing live request is rewritten.
-    for key, value in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"),
+    # Administrative settings are additive; INSERT OR IGNORE فقط — أي قاعدة فيها القيم بالفعل ما بتتغيّرش.
+    # قرار المالك (7 ديسمبر 2026): منطقة/نظام جديد يبدأ تلقائي — rx_claim_mode=1 + rx_routing_mode=automatic
+    # + rx_distribution_mode=auto من أول يوم، مش لازم حد يحوّله يدوي.
+    for key, value in (("rx_claim_mode", "1"), ("rx_routing_mode", "automatic"),
+                       ("rx_distribution_mode", "auto"),
                        ("rx_direct_provider_id", ""), ("rx_claim_timeout_minutes", "10"),
                        ("rx_total_timeout_minutes", "60")):
         c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', (key, value))

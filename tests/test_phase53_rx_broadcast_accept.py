@@ -49,15 +49,20 @@ def new_rx():
     c.commit(); return r
 q1 = lambda sql, *a: c.execute(sql, a).fetchone()[0]
 
-# ---- 1) الوضع محفوظ في قاعدة البيانات، والافتراضي يدوي ولا يوزّع
-assert call(ADMIN, "GET", "/api/admin/rx/distribution-mode")[1]["mode"] == "manual"
+# ---- 1) الوضع محفوظ في قاعدة البيانات، والافتراضي الجديد تلقائي (7 ديسمبر 2026)، وقاعدة قديمة فيها manual بتفضل manual
+assert call(ADMIN, "GET", "/api/admin/rx/distribution-mode")[1]["mode"] == "auto"  # الافتراضي الجديد
 assert call(CUST, "POST", "/api/admin/rx/distribution-mode", {"mode": "auto"})[0] in (401, 403)
+# قاعدة قديمة: القيمة محفوظة manual — إعادة server.init() (INSERT OR IGNORE) ما بتغيّرهاش
+c.execute("INSERT INTO settings(key,value) VALUES('rx_distribution_mode','manual') ON CONFLICT(key) DO UPDATE SET value='manual'"); c.commit()
+server.init("01000000000", "AdminPass123")
+assert call(ADMIN, "GET", "/api/admin/rx/distribution-mode")[1]["mode"] == "manual"
+assert rx.distribution_mode(server.db()) == "manual"
 r0 = new_rx(); assert rx.auto_forward(c, r0) == 0 and q1("SELECT COUNT(*) FROM rx_offers") == 0
 assert call(ADMIN, "POST", "/api/admin/rx/distribution-mode", {"mode": "bad"})[0] == 400
 code, info = call(ADMIN, "POST", "/api/admin/rx/distribution-mode", {"mode": "auto"})
 assert code == 200 and info["mode"] == "auto" and info["eligible_pharmacies"] == 10, info
 assert rx.distribution_mode(server.db()) == "auto"
-print("PASS الوضع التلقائي/اليدوي محفوظ في قاعدة البيانات، والافتراضي يدوي")
+print("PASS الوضع التلقائي/اليدوي محفوظ في قاعدة البيانات، والافتراضي تلقائي، وmanual المحفوظ ما اتغيّرش")
 
 # ---- 2) بث متزامن لكل المؤهلات (10 > 8) دون المعطّلة/غير المعتمدة، بلا حجز مسبق
 r1 = new_rx(); assert rx.auto_forward(c, r1) == 1

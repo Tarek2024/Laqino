@@ -9,6 +9,12 @@ from imgutil import png
 server.init("01000000000", "AdminPass123")
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8793), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
 BASE = "http://127.0.0.1:8793"; DB = os.environ["LAQINO_DB"]
+# الافتراضي الجديد (7 ديسمبر 2026) بقى تلقائي (claim_mode=1 + distribution=auto)، والسيناريو ده عن
+# وضع التوزيع اليدوي (forward-many) — فبيحدّد شرطه صراحةً هنا. الفحوصات نفسها ما اتغيّرتش.
+_c = sqlite3.connect(DB)
+for _k, _v in (("rx_claim_mode", "0"), ("rx_distribution_mode", "manual")):
+    _c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (_k, _v))
+_c.commit(); _c.close()
 def call(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
