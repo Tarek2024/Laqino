@@ -85,3 +85,7 @@ with sync_playwright() as p:
     ctx = b.new_context(service_workers="block"); pg = ctx.new_page(); pg.route("**/fonts.*/**", lambda r: r.abort()); pg.goto(BASE + "/admin.html"); pg.wait_for_timeout(600)
     ok("admin login screen: no bell", not pg.locator(".lqn-b").is_visible()); ctx.close(); b.close()
 print("ALL PASS")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+sys.stdout.flush(); sys.stderr.flush(); os._exit(0)

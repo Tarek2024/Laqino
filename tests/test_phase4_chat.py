@@ -250,3 +250,7 @@ ok("index.html: creation form has contact-mode chooser and sends contact_mode", 
 ok("index.html: card shows chat button unless phone-only, phone button unless chat-only", "onclick=\"cm(${l.id})\"" in I and "l.contact_mode=='phone'?''" in I and "l.contact_mode=='chat'?''" in I and "window.cm=run" in I)
 ok("public list payload carries contact_mode (no phone)", all("contact_mode" in x and "phone" not in x for x in call("GET", "/listings")[1]))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+sys.stdout.flush(); sys.stderr.flush(); os._exit(0)

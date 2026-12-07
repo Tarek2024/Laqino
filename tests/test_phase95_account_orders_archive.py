@@ -238,3 +238,7 @@ with sync_playwright() as playwright:
 
 httpd.shutdown()
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+sys.stdout.flush(); sys.stderr.flush(); os._exit(0)

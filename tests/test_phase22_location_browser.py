@@ -173,3 +173,7 @@ with sync_playwright() as p:
     ok("no background polling: GPS read count unchanged after 5 s", pg.evaluate("window.__gp") == n == 1 and pg.evaluate("window.__wp") == 0)
     pg.ctx.close(); b.close()
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+sys.stdout.flush(); sys.stderr.flush(); os._exit(0)

@@ -151,3 +151,7 @@ with sync_playwright() as p:
     ok("desktop profile opens", "ملف المندوب" in w.inner_text("#cpv")); w.keyboard.press("Escape")
     b.close()
 print("ALL PASS")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+sys.stdout.flush(); sys.stderr.flush(); os._exit(0)
