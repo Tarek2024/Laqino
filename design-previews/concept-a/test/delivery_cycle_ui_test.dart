@@ -561,11 +561,36 @@ void main() {
           token: cust.token,
           body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة اختبار'}) as Map;
       rxId = rx['id'] as int;
-      // الإدارة توجّه الروشتة للصيدلية (نفس مسار main: forward-many) وبعدها ترد الصيدلية
+      // الإدارة توجّه الروشتة للصيدلية (نفس مسار main: forward-many) وبعدها ترد الصيدلية.
+      // وضع الحجز (claim_mode) بقى مفعّل تلقائيًا على أي منطقة جديدة، وforward-many بيرفض
+      // بـ409 CLAIM_MODE_ACTIVE وقتها — فبنقفل الوضع للخطوة دي بس ونرجّعه زي ما كان بعدها.
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
+      final rsRaw = await _raw(url, 'GET', '/admin/rx/routing-settings', token: adm.token) as Map;
+      final rs = ((rsRaw['settings'] ?? rsRaw) as Map);
+      int _i(dynamic v, int d) => v is num ? v.toInt() : (int.tryParse('$v') ?? d);
+      List _l(dynamic v) {
+        if (v is List) return v;
+        if (v is String && v.trim().isNotEmpty) {
+          try { final d = jsonDecode(v); if (d is List) return d; } catch (_) {}
+        }
+        return const [];
+      }
+      Future<void> setClaimMode(bool on) => _raw(url, 'POST', '/admin/rx/routing-settings',
+          token: adm.token,
+          body: {
+            'claim_mode': on,
+            'routing_mode': rs['rx_routing_mode'] ?? 'automatic',
+            'direct_provider_id': rs['rx_direct_provider_id'] ?? '',
+            'claim_timeout_minutes': _i(rs['rx_claim_timeout_minutes'], 10),
+            'total_timeout_minutes': _i(rs['rx_total_timeout_minutes'], 60),
+            'distribution_regions': _l(rs['rx_distribution_regions']),
+            'distribution_provider_ids': _l(rs['rx_distribution_provider_ids']),
+          });
+      await setClaimMode(false);
       await _raw(url, 'POST', '/admin/prescriptions/$rxId/forward-many',
           token: adm.token, body: {'provider_ids': [pharmacyId]});
+      await setClaimMode(true);
       await pharmacy.providerPrescriptionRespond(rxId, status: 'available', price: 40);
     });
     live.client = cust; live.active = true;
