@@ -354,6 +354,56 @@ def forward(c, rx_id, provider_ids):
     return n
 
 
+def transfer_block_reason(c, rx_id, now=None):
+    """سبب رفض التحويل الإداري — None = التحويل مسموح. قرار المالك: مفيش تحويل بعد الاستلام أو الرد."""
+    now = int(now or time.time())
+    r = c.execute("SELECT status FROM prescriptions WHERE id=?", (rx_id,)).fetchone()
+    if not r: return "روشتة غير موجودة"
+    if r["status"] == "closed": return "الروشتة مغلقة"
+    if c.execute("SELECT 1 FROM prescription_responses WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone():
+        return "صيدلية ردّت/سعّرت الروشتة بالفعل — مفيش تحويل بعد الرد"
+    if c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND (status='completed' OR (status='active' AND expires_at>?)) LIMIT 1", (rx_id, now)).fetchone():
+        return "صيدلية استلمت الروشتة (حجز) — مفيش تحويل بعد الاستلام"
+    if c.execute("SELECT 1 FROM rx_partial_accepts WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone():
+        return "العميل قبل عرض جزئي على الروشتة — مفيش تحويل بعد القبول"
+    if c.execute("SELECT 1 FROM medical_delivery_links WHERE source_type='prescription' AND source_id=? LIMIT 1", (rx_id,)).fetchone():
+        return "العميل طلب توصيل على الروشتة — مفيش تحويل بعد الطلب"
+    return None
+
+
+def admin_transfer(c, rx_id, provider_ids, now=None):
+    """تحويل إداري = نقل: المستهدفون بس يفضل عندهم صلاحية + عرض مفتوح (يقدر يحجز ويسعّر)،
+    والباقي بتتسحب صلاحيته وتتقفل عروضه المفتوحة ويتحرر حجزه. لا commit هنا."""
+    now = int(now or time.time())
+    ids = sorted({int(x) for x in (provider_ids or []) if not isinstance(x, bool)})
+    if not ids: raise OfferError(400, "اختر صيدلية واحدة على الأقل")
+    approved = [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND user_id IN (%s)" % ",".join("?" * len(ids)), tuple(ids))]
+    if not approved: raise OfferError(400, "الصيدليات المختارة مش معتمدة")
+    target = set(approved)
+    before = [r[0] for r in c.execute("SELECT provider_id FROM prescription_access WHERE prescription_id=?", (rx_id,))]
+    moved_from = sorted(p for p in before if p not in target)
+    closed_offers = 0
+    if moved_from:
+        qm = ",".join("?" * len(moved_from))
+        c.execute("DELETE FROM prescription_access WHERE prescription_id=? AND provider_id IN (%s)" % qm, (rx_id, *moved_from))
+        closed_offers = c.execute("UPDATE rx_offers SET state='taken' WHERE prescription_id=? AND provider_id IN (%s) AND state='open'" % qm, (rx_id, *moved_from)).rowcount
+        c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND provider_id IN (%s) AND status='active'" % qm, (now, rx_id, *moved_from))
+    added = already = offered = 0
+    claim_mode = _setting(c, "rx_claim_mode", 0) == 1
+    for pid in approved:
+        # الصلاحية الأول عشان trigger rx_access يبعت إشعاره المعتاد (provider.prescription) زي مساره الطبيعي
+        n = c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (rx_id, pid)).rowcount
+        # العرض المفتوح (حجز) في وضع الحجز بس؛ في وضع التوزيع الصلاحية لوحدها هي التوزيع ومفيش عروض
+        cur = c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) VALUES(?,?,?,'open') ON CONFLICT(prescription_id,provider_id) DO UPDATE SET state='open',offered_at=excluded.offered_at WHERE rx_offers.state!='open'", (rx_id, pid, now)) if claim_mode else None
+        added += n; already += 0 if n else 1; offered += (cur.rowcount if cur else 0)
+        if n or (cur and cur.rowcount):  # إشعار واحد لكل تحويل فعلي — ومفيش تكرار لو الـtrigger بعت
+            has = c.execute("SELECT 1 FROM notifications WHERE user_id=? AND ref_type='prescription' AND ref_id=? AND kind IN ('provider.prescription','rx.offer')", (pid, rx_id)).fetchone()
+            if not has:
+                _notify(c, pid, "rx.offer", "طلب روشتة جديد في منطقتك", "أول صيدلية تقبل الطلب تحصل على حجز مؤقت — روشتة #%d" % rx_id, "pharmacy", rx_id)
+    c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=? AND status='pending'", (rx_id,))
+    return {"ok": True, "added": added, "already": already, "moved_from": moved_from, "offers_opened": offered, "closed_offers": closed_offers}
+
+
 def _region_pharmacies(c, region_id, limit=None):
     rel = gsearch._related(c, region_id)
     if not rel: return []
@@ -1423,22 +1473,29 @@ def handle(h, c, u, method, path, q):
         m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/forward-many", path)
         if method == "POST" and m:
             rid = int(m[1]); d = h.body()
-            if _setting(c, "rx_claim_mode", 0) == 1:  # وضع الحجز: توزيع متعدد على أكتر من صيدلية ممنوع (مفيش access جديد)
-                h.send(409, {"code": "CLAIM_MODE_ACTIVE", "error": "وضع الحجز مفعّل — الروشتة بتتعرض تلقائيًا على صيدليات المنطقة، ومحتاج تحوّل لوضع التوزيع بس لو عايز تختار أكتر من صيدلية"})
+            raw_ids = d.get("provider_ids")
+            single = isinstance(raw_ids, list) and len(raw_ids) == 1 and d.get("auto") not in (True, 1, "1", "true")
+            if _setting(c, "rx_claim_mode", 0) == 1 and not single:  # وضع الحجز: التحويل لصيدلية واحدة بس — تقدر تحجز وتسعّر عليها لوحدها
+                h.send(409, {"code": "CLAIM_MODE_ACTIVE", "error": "وضع الحجز مفعّل — التحويل بيبقى لصيدلية واحدة بس، والروشتة بتتعرض عليها لوحدها وتقدر تحجز وتسعّر"})
                 return True
-            rx = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (rid,)).fetchone()
-            if not rx: return err(400, "روشتة متاحة مطلوبة")
+            rrow = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (rid,)).fetchone()
+            if not rrow: return err(400, "روشتة متاحة مطلوبة")
             # قرار المالك (7 ديسمبر 2026): auto:true يحترم distribution_enabled وrx_distribution_regions — مش أي صيدلية معتمدة في المنطقة
-            if d.get("auto") in (True, 1, "1", "true"): ids = _distribution_eligible(c, rx["region_id"])
+            if d.get("auto") in (True, 1, "1", "true"): ids = _distribution_eligible(c, rrow["region_id"])
             else:
                 raw = d.get("provider_ids")
                 if not isinstance(raw, list) or not raw or len(raw) > MAX_MANY: return err(400, "اختر صيدلية واحدة إلى %d صيدليات" % MAX_MANY)
                 try: ids = sorted({int(x) for x in raw if not isinstance(x, bool)})
                 except (TypeError, ValueError): return err(400, "صيدليات غير صالحة")
             if not ids: return err(409, "لا توجد صيدليات معتمدة في منطقة الروشتة")
-            n = forward(c, rid, ids)
-            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "prescription.forward", str(rid), json.dumps({"providers": ids, "added": n}), now))
-            c.commit(); h.send(200, {"ok": True, "added": n, "providers": len(ids)}); return True
+            why = transfer_block_reason(c, rid, now)
+            if why: return err(409, why)
+            try:
+                res = admin_transfer(c, rid, ids, now)
+            except OfferError as e:
+                return err(e.code, e.msg)
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "prescription.forward", str(rid), json.dumps({"providers": ids, "added": res["added"], "already": res["already"], "moved_from": res["moved_from"]}, ensure_ascii=False), now))
+            c.commit(); h.send(200, {**res, "providers": len(ids)}); return True
         m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/reopen-and-forward", path)
         if method == "POST" and m:
             # قرار المالك (7 ديسمبر 2026): «عايز أكشن في مشكلة» — الأدمن يعيد فتح روشتة محدش قبلها ويحوّلها،

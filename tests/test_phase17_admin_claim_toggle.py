@@ -54,7 +54,7 @@ assert st==409 and r.get('code')=='CLAIM_REQUIRED', (st,r)
 st,r=call('POST','/api/admin/prescriptions/%d/forward-many'%rxid,{'provider_ids':[p2,pid]},token=token)
 assert st==409 and r.get('code')=='CLAIM_MODE_ACTIVE', (st,r)
 msg = r.get('error','')
-assert 'تلقائي' in msg and 'صيدلية واحدة' not in msg, msg  # الرسالة بتشرح إن العرض تلقائي في وضع الحجز، ومش بتوجّه لعمل مش موجود
+assert 'وضع الحجز' in msg and 'صيدلية واحدة' in msg, msg  # م89: التحويل في وضع الحجز لصيدلية واحدة بس — الرسالة بتقول كده صريح
 c=server.db()
 try: n=c.execute("SELECT COUNT(*) FROM prescription_access WHERE prescription_id=?",(rxid,)).fetchone()[0]
 finally:c.close()

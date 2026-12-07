@@ -69,7 +69,7 @@ abstract class AdminApi {
   Future<List<Pharmacy>> pharmacies();
 
   /// توجيه الروشتة لصيدلية معيّنة (بيشتغل في الوضع اليدوي والتلقائي).
-  Future<void> forwardPrescription(int rxId, int providerUserId);
+  Future<RxTransfer> forwardPrescription(int rxId, int providerUserId);
 
   /// إغلاق/رفض الروشتة بسبب مكتوب.
   Future<void> rejectPrescription(int rxId, String reason);
@@ -255,8 +255,9 @@ class HttpAdminApi implements AdminApi {
   }
 
   @override
-  Future<void> forwardPrescription(int rxId, int providerUserId) async {
-    await _post('/api/admin/prescriptions/$rxId/forward', {'provider_id': providerUserId});
+  Future<RxTransfer> forwardPrescription(int rxId, int providerUserId) async {
+    final body = await _post('/api/admin/prescriptions/$rxId/forward', {'provider_id': providerUserId});
+    return RxTransfer.fromJson(body is Map ? Map<String, dynamic>.from(body) : const <String, dynamic>{});
   }
 
   @override

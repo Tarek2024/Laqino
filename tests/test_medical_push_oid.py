@@ -59,5 +59,5 @@ calls.clear(); server._push_to_users = lambda cc, uids, ttl, **kw: calls.append(
 try:
     server.medical_push(uid, 'rx.offer', 77); time.sleep(0.9)  # إشعار صيدلية: نفس الرقم، وجهة لوحة الصيدلية
 finally: server._push_to_users = real
-ok("pharmacy-side rx push carries the number and the pharmacy target", calls == [([uid], {'kind': 'medical', 'target': '/pharmacy.html', 'oid': 77, 'oid_kind': 'prescription'})])
+ok("pharmacy-side rx push carries the number and the pharmacy deep link", calls == [([uid], {'kind': 'medical', 'target': '/pharmacy.html#rx=77', 'oid': 77, 'oid_kind': 'prescription'})])  # م89: الإشعار يفتح الروشتة نفسها مش الصفحة الرئيسية
 print("ALL MEDICAL PUSH OID TESTS PASSED")

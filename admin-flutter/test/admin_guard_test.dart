@@ -108,8 +108,9 @@ class FakeApi implements AdminApi {
   final List<String> rejected = [];
 
   @override
-  Future<void> forwardPrescription(int rxId, int providerUserId) async {
+  Future<RxTransfer> forwardPrescription(int rxId, int providerUserId) async {
     forwarded.add('$rxId:$providerUserId');
+    return const RxTransfer();
   }
 
   @override
