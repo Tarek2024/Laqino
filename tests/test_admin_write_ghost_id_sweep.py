@@ -86,8 +86,14 @@ if skipped:
     print("\nمحتاجة كيس يدوي (في القائمة المنسّقة):")
     for p in sorted(skipped): print("  - %s" % p)
 after = counts()
-changed = {k: (before[k], after[k]) for k in before if before.get(k) != after.get(k)}
-print("جداول اتغيّرت أعدادها بالفحص: %d %s" % (len(changed), changed or ""))
+# قرار المالك (7 ديسمبر 2026، عبر main): error_log مستثنى من المقارنة وبس — سجل تشخيصي
+# السيرفر بيكتب فيه كل 4xx على /api بالتصميم، فالـ404 اللي الفحص نفسه بيولّدها بتتسجل فيه.
+# أي جدول تاني بيفضل داخل المقارنة. الـ77 فحص بتوع الـ404 زي ما هي.
+DIAG_ONLY = {"error_log"}
+if before.get("error_log") != after.get("error_log"):
+    print("error_log زاد بالفحص (متوقع، مش جزء من المقارنة): %s -> %s" % (before.get("error_log"), after.get("error_log")))
+changed = {k: (before[k], after[k]) for k in before if k not in DIAG_ONLY and before.get(k) != after.get(k)}
+print("جداول اتغيّرت أعدادها بالفحص (من غير error_log): %d %s" % (len(changed), changed or ""))
 assert not changed, "الفحص غيّر بيانات فعلية: %s" % changed
 assert not bad, "مسارات بترد 200 على صف مش موجود: " + ", ".join(p for p, _ in bad)
 print("\nALL PASS (المسح الشامل: مفيش 200 على id مش موجود)")
