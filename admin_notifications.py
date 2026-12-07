@@ -121,6 +121,7 @@ def feed(c, u, limit=30):
                            "(SELECT COUNT(*) FROM prescription_access a WHERE a.prescription_id=p.id) sent_to,"
                            "(SELECT COUNT(*) FROM prescription_responses x WHERE x.prescription_id=p.id) resp "
                            "FROM prescriptions p LEFT JOIN users u ON u.id=p.customer_id LEFT JOIN regions r ON r.id=p.region_id "
+                           "WHERE p.archived_at IS NULL "
                            "ORDER BY p.created_at DESC, p.id DESC LIMIT 200"):
             mins = _mins(now, r["created_at"]); need = None
             if r["status"] == "forwarded" and not r["resp"] and mins >= STUCK_RX_MIN: need = "من غير رد صيدلية من %d دقيقة" % mins

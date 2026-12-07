@@ -405,6 +405,10 @@ def init(admin_phone=None, admin_pw=None):
         ,'ALTER TABLE labs ADD COLUMN hours_en TEXT'
         # وقت إرسال الروشتة لكل صيدلية (إضافة فقط، nullable): كان ناقصًا فتقرير المتابعة كان يستنتج وقت الإرسال من created_at بتاع الروشتة
         ,'ALTER TABLE prescription_access ADD COLUMN sent_at INTEGER'
+        # أرشفة الروشتة من الأدمن (قرار المالك 7 ديسمبر 2026): عمودان اختياريان فقط — بلا إعادة بناء ولا حذف،
+        # والصفوف القديمة تفضل NULL = مش مؤرشفة.
+        ,'ALTER TABLE prescriptions ADD COLUMN archived_at INTEGER'
+        ,'ALTER TABLE prescriptions ADD COLUMN archived_by INTEGER'
     ):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
@@ -436,6 +440,10 @@ def init(admin_phone=None, admin_pw=None):
                        ("rx_direct_provider_id", ""), ("rx_claim_timeout_minutes", "10"),
                        ("rx_total_timeout_minutes", "60")):
         c.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', (key, value))
+    # إخفاء الروشتة عند صيدلية بعينها (مش أرشفة): صف واحد لكل (صيدلية، روشتة). بيأثر على قايمة الصيدلية دي بس،
+    # والأدمن والعميل ما بيتأثروش. إضافة فقط، بلا أي تغيير على جداول قائمة.
+    c.execute('CREATE TABLE IF NOT EXISTS rx_hidden(provider_id INTEGER NOT NULL, prescription_id INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(provider_id, prescription_id))')
+    c.execute('CREATE INDEX IF NOT EXISTS ix_rx_hidden_prescription ON rx_hidden(prescription_id)')
     c.execute('CREATE INDEX IF NOT EXISTS ix_providers_region_distribution ON providers(region_id,status,distribution_enabled)')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_order_reqkey ON delivery_orders(customer_id,request_key) WHERE request_key IS NOT NULL')
     # قرار الـ user (a15): الاستفسار يُقفل عند اختيار العميل صيدلية وينتهي بحد زمني —
@@ -3239,12 +3247,33 @@ class H(BaseHTTPRequestHandler):
                     raise
             if method == "GET" and path == "/api/medical/prescriptions":
                 self.need(u); out=[]
-                for r in c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? ORDER BY id DESC", (u["id"],)).fetchall():
+                for r in c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? AND archived_at IS NULL ORDER BY id DESC", (u["id"],)).fetchall():
                     hid=rx.hidden_provider_ids(c, r["id"]); d={**dict(r), "responses": [x for x in resp_rows("prescription_responses", "prescription_id", r["id"]) if int(x["provider_id"]) not in hid], "stage": rx.customer_stage(c, r["id"], r["status"]), "images": rx.images_of(c, r["id"])}; d["research_left"]=rx.research_left(c, r["id"]) if d["stage"]=="search_ended" else 0
                     d["aggregate_status"]=rx.customer_aggregate(c,r["id"]); d["routing_state"]=rx.routing_state(c,r["id"]); out.append(d)
                 return self.send(200, out)
             if method == "GET" and path == "/api/admin/prescriptions":
-                self.need(u, "admin", "staff"); return self.send(200, [{**dict(r), "images": rx.images_of(c, r["id"])} for r in c.execute("SELECT p.id,p.file_id,p.note,p.status,p.region_id,p.created_at,u.name customer FROM prescriptions p JOIN users u ON u.id=p.customer_id WHERE p.status=? ORDER BY p.id", (q.get("status", ["pending"])[0],))])
+                self.need(u, "admin", "staff"); return self.send(200, [{**dict(r), "images": rx.images_of(c, r["id"])} for r in c.execute("SELECT p.id,p.file_id,p.note,p.status,p.region_id,p.created_at,u.name customer FROM prescriptions p JOIN users u ON u.id=p.customer_id WHERE p.status=? AND p.archived_at IS NULL ORDER BY p.id", (q.get("status", ["pending"])[0],))])
+            m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/archive", path)
+            if method == "POST" and m:
+                # أرشفة حقيقية: الصفوف والصور بتفضل مكانها، والروشتة بتخرج من قوايم العرض (أدمن/صيدلية/عميل/عدّاد needs).
+                self.need(u, "admin", "staff"); rid = int(m[1]); reason = str((self.body() or {}).get("reason", "")).strip()
+                if len(reason) < 3: raise E(400, "سبب الأرشفة مطلوب (3 حروف على الأقل)")
+                row = c.execute("SELECT archived_at FROM prescriptions WHERE id=?", (rid,)).fetchone()
+                if not row: raise E(404, "روشتة غير موجودة")
+                if row["archived_at"]: raise E(409, "الروشتة مؤرشفة بالفعل")
+                now_ = int(time.time())
+                c.execute("UPDATE prescriptions SET archived_at=?,archived_by=? WHERE id=?", (now_, u["id"], rid))
+                audit(c, u["id"], "prescription.archive", str(rid), {"reason": reason}); c.commit()
+                return self.send(200, {"ok": True, "id": rid, "archived_at": now_})
+            m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/unarchive", path)
+            if method == "POST" and m:
+                self.need(u, "admin", "staff"); rid = int(m[1])
+                row = c.execute("SELECT archived_at FROM prescriptions WHERE id=?", (rid,)).fetchone()
+                if not row: raise E(404, "روشتة غير موجودة")
+                if not row["archived_at"]: raise E(409, "الروشتة مش مؤرشفة")
+                c.execute("UPDATE prescriptions SET archived_at=NULL,archived_by=NULL WHERE id=?", (rid,))
+                audit(c, u["id"], "prescription.unarchive", str(rid), {}); c.commit()
+                return self.send(200, {"ok": True, "id": rid})
             m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/forward", path)
             if method == "POST" and m:
                 self.need(u, "admin", "staff"); pid_ = self.body().get("provider_id"); pid = int(m[1])
@@ -3254,12 +3283,22 @@ class H(BaseHTTPRequestHandler):
                 prov(); out=[]
                 try: rx.refresh_claims(c); c.commit()
                 except Exception: pass
-                for r in c.execute("SELECT p.id,p.file_id,p.note,p.created_at,x.status my_status,x.price my_price,x.review my_review,x.review_reason my_review_reason FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id AND p.status!='closed' AND (p.file_id IS NOT NULL OR (p.kind='item' AND EXISTS (SELECT 1 FROM rx_prescription_items ri WHERE ri.prescription_id=p.id))) LEFT JOIN prescription_responses x ON x.prescription_id=p.id AND x.provider_id=a.provider_id WHERE a.provider_id=? ORDER BY p.id DESC", (u["id"],)):
+                for r in c.execute("SELECT p.id,p.file_id,p.note,p.created_at,x.status my_status,x.price my_price,x.review my_review,x.review_reason my_review_reason FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id AND p.status!='closed' AND p.archived_at IS NULL AND (p.file_id IS NOT NULL OR (p.kind='item' AND EXISTS (SELECT 1 FROM rx_prescription_items ri WHERE ri.prescription_id=p.id))) LEFT JOIN prescription_responses x ON x.prescription_id=p.id AND x.provider_id=a.provider_id WHERE a.provider_id=? AND NOT EXISTS (SELECT 1 FROM rx_hidden h WHERE h.prescription_id=p.id AND h.provider_id=a.provider_id) ORDER BY p.id DESC", (u["id"],)):
                     d=dict(r); d["images"]=rx.images_of(c,r["id"]); d["requested_items"]=rx.requested_items(c,r["id"],u["id"])
                     o=c.execute("SELECT state FROM rx_offers WHERE prescription_id=? AND provider_id=?",(r["id"],u["id"])).fetchone(); d["offer_state"]=o[0] if o else None  # open = معروض على كل صيدليات المنطقة ولم تقبله هذه الصيدلية بعد
                     cl=c.execute("SELECT expires_at FROM rx_claims WHERE prescription_id=? AND provider_id=? AND status='active' AND expires_at>?",(r["id"],u["id"],int(time.time()))).fetchone(); d["claim_expires_at"]=cl[0] if cl else None
                     out.append(d)
                 return self.send(200, out)
+            m = re.fullmatch(r"/api/provider/prescriptions/(\d+)/(hide|unhide)", path)
+            if method == "POST" and m:
+                # إخفاء عند الصيدلية دي بس — مش أرشفة: الأدمن والعميل ما بيتأثروش، والصفوف بتفضل مكانها.
+                prov(); rid = int(m[1])
+                if not c.execute("SELECT 1 FROM prescription_access WHERE prescription_id=? AND provider_id=?", (rid, u["id"])).fetchone(): raise E(404, "غير موجود")
+                if m[2] == "hide":
+                    c.execute("INSERT OR IGNORE INTO rx_hidden(provider_id,prescription_id,created_at) VALUES(?,?,?)", (u["id"], rid, int(time.time())))
+                else:
+                    c.execute("DELETE FROM rx_hidden WHERE provider_id=? AND prescription_id=?", (u["id"], rid))
+                c.commit(); return self.send(200, {"ok": True, "id": rid, "hidden": m[2] == "hide"})
             m = re.fullmatch(r"/api/provider/prescriptions/(\d+)/respond", path)
             if method == "POST" and m:
                 prov()
