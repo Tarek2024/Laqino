@@ -3016,7 +3016,7 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/admin/rx/routing-settings":
                 self.need(u, "admin")
                 if method == "GET":
-                    settings = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('rx_claim_mode','rx_routing_mode','rx_direct_provider_id','rx_claim_timeout_minutes','rx_total_timeout_minutes','rx_distribution_regions')")}
+                    settings = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('rx_claim_mode','rx_routing_mode','rx_direct_provider_id','rx_claim_timeout_minutes','rx_total_timeout_minutes','rx_distribution_regions','rx_distribution_mode')")}
                     # تطبيع قيم قديمة/نصية: "auto" = "automatic"، والمعرّف الفاضي أو 0 = null (كان بيوصل للواجهة كنص "")
                     if str(settings.get('rx_routing_mode') or '').strip() == 'auto': settings['rx_routing_mode'] = 'automatic'
                     _dp = str(settings.get('rx_direct_provider_id') or '').strip()
@@ -3034,6 +3034,15 @@ class H(BaseHTTPRequestHandler):
                     d = self.body()
                     mode = str(d.get('routing_mode','direct'))
                     if mode not in ('direct','automatic'): raise E(400, 'وضع التوجيه غير صالح')
+                    # قرار المالك (7 ديسمبر 2026): الأدمن لازم يقدر يبدّل يدوي/تلقائي في الروشتات من اللوحة.
+                    raw_dist = d.get('distribution_mode', None)
+                    if raw_dist is None:
+                        _dm = c.execute("SELECT value FROM settings WHERE key='rx_distribution_mode'").fetchone()
+                        distribution_mode = str((_dm[0] if _dm else '') or 'auto').strip() or 'auto'
+                        if distribution_mode not in ('auto', 'manual'): distribution_mode = 'auto'
+                    elif str(raw_dist).strip() in ('auto', 'automatic', '1', 'true', 'on'): distribution_mode = 'auto'
+                    elif str(raw_dist).strip() in ('manual', '0', 'false', 'off'): distribution_mode = 'manual'
+                    else: raise E(400, 'وضع توزيع الروشتات غير صالح')
                     current_claim_mode = str(cfg(c, 'rx_claim_mode', 0))
                     raw_claim_mode = d.get('claim_mode', current_claim_mode)
                     if raw_claim_mode in (True, 1, '1', 'true', 'on'): claim_mode = '1'
@@ -3061,13 +3070,13 @@ class H(BaseHTTPRequestHandler):
                         except (TypeError,ValueError): raise E(400,'معرّف صيدلية غير صالح')
                         if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'",(pid,)).fetchone(): raise E(400,'الصيدليات المشاركة يجب أن تكون معتمدة')
                         if pid not in selected_providers: selected_providers.append(pid)
-                    values={'rx_claim_mode':claim_mode,'rx_routing_mode':mode,'rx_direct_provider_id':str(direct or ''),'rx_claim_timeout_minutes':str(claim_timeout),'rx_total_timeout_minutes':str(total_timeout),'rx_distribution_regions':json.dumps(clean)}
+                    values={'rx_claim_mode':claim_mode,'rx_routing_mode':mode,'rx_direct_provider_id':str(direct or ''),'rx_claim_timeout_minutes':str(claim_timeout),'rx_total_timeout_minutes':str(total_timeout),'rx_distribution_regions':json.dumps(clean),'rx_distribution_mode':distribution_mode}
                     for k,val in values.items(): c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(k,val))
                     # قرار المالك (7 ديسمبر 2026): الحفظ بيفتح المحدّد بس — الصيدليات اللي الأدمن مقالش عليها حاجة في الحفظ ده ما بتتلمسش
                     # (القفل بقى من إعدادات الصيدلية نفسها، وهو المسجَّل في audit_log اللي الـbackfill بيعتمد عليه)
                     if selected_providers:
                         c.execute("UPDATE providers SET distribution_enabled=1 WHERE status='approved' AND user_id IN (%s)" % ','.join('?'*len(selected_providers)), tuple(selected_providers))
-                    audit(c,u['id'],'settings.rx_routing',None,{'mode':mode,'claim_mode':claim_mode,'direct_provider_id':direct or None,'claim_timeout_minutes':claim_timeout,'total_timeout_minutes':total_timeout,'distribution_regions':clean,'distribution_provider_ids':selected_providers})
+                    audit(c,u['id'],'settings.rx_routing',None,{'mode':mode,'claim_mode':claim_mode,'direct_provider_id':direct or None,'claim_timeout_minutes':claim_timeout,'total_timeout_minutes':total_timeout,'distribution_regions':clean,'distribution_provider_ids':selected_providers,'distribution_mode':distribution_mode})
                     c.commit(); return self.send(200,{'ok':True,'settings':values})
                 raise E(405,'طريقة غير مدعومة')
             m = re.fullmatch(r"/api/admin/providers/(\d+)/settings", path)
