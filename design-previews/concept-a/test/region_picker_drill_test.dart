@@ -96,19 +96,13 @@ void main() {
     expect(find.text('الدقي - تجربة'), findsOneWidget,
         reason: 'قائمة المراكز ظهرت');
 
-    // 4) الضغط على المركز (مالوش أبناء): لازم يظهر صف تأكيد صريح بدل السكوت.
+    // 4) leaf: picked immediately, no extra confirm row.
     await t.tap(find.text('الدقي - تجربة'));
     await settle(t);
-    expect(fake.calls, contains('GET /regions?parent_id=29'),
-        reason: 'الضغط على المركز بيطلب أبناءه');
-    final confirmTile = find.textContaining('اختر «');
-    expect(confirmTile, findsOneWidget,
-        reason: 'مركز بلا أبناء لازم يعرض صف تأكيد صريح');
-    await t.tap(confirmTile);
-    await settle(t);
-    expect(picked, isNotNull, reason: 'المنطقة اتاختارت');
+    expect(fake.calls, contains('GET /regions?parent_id=29'));
+    expect(find.textContaining('اختر «'), findsNothing);
+    expect(picked, isNotNull);
     expect(picked!.id, 29);
-    expect(picked!.lat, closeTo(30.0384, 1e-9),
-        reason: 'إحداثيات المنطقة نفسها لازم تكون متاحة للتطبيق');
+    expect(picked!.lat, closeTo(30.0384, 1e-9));
   });
 }

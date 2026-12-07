@@ -397,6 +397,9 @@ class _RegionSheetState extends State<_RegionSheet> {
         _items = items;
         _loading = false;
       });
+      if (items.isEmpty && _trail.isNotEmpty && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(_trail.last);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -425,7 +428,7 @@ class _RegionSheetState extends State<_RegionSheet> {
               children: [
                 if (_trail.isNotEmpty)
                   IconButton(
-                    icon: Icon(Icons.arrow_forward_ios,
+                    icon: Icon(Icons.arrow_back_ios,
                         size: 18, color: AppColors.heading),
                     onPressed: () {
                       setState(() =>

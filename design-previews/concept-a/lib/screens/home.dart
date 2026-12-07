@@ -626,7 +626,8 @@ class _HomeTabState extends State<HomeTab> {
                 builder: (_, n, __) => _headerCircle(
                   icon: Icons.notifications_outlined,
                   // متصل: عدّاد حقيقي من السيرفر. ديمو: النقطة زي ما كانت.
-                  dot: live.active ? false : true,
+                  // Guest: no permanent dot (owner report 7 Dec 2026).
+                  dot: !live.active && (live.userPhone?.isNotEmpty ?? false),
                   badge: live.active ? n : 0,
                   onTap: widget.onBell ?? () => onGoToTab(4),
                 ),
