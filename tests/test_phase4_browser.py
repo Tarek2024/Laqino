@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_goto, nav_ready  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 # المرحلة 4 في Chromium حقيقي (playwright) بمقاس موبايل: محادثة مشترٍ/بائع، منع حقن HTML، اختيار طريقة التواصل من السوق ومن «إعلاناتي»، وتبويب بلاغات الإدارة.
 # يُتخطى بأمان إن لم يتوفر playwright/Chromium. لا يغطي Web Push الحقيقي (يحتاج خدمة دفع حقيقية).
 import os, sys, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
@@ -7,9 +8,8 @@ import server
 from http.server import ThreadingHTTPServer
 
 def _nv(pg, sel):
-    # mobile nav is an accordion: open the button's group before clicking
-    pg.locator(sel).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}")
-    pg.click(sel)
+    # mobile nav is a drawer + accordion: open the drawer and the button's group, then click
+    nav_goto(pg, sel)
 
 
 try:
@@ -77,7 +77,7 @@ with sync_playwright() as p:
     ip.evaluate("go(1)"); time.sleep(.8)
     ok("index creation flow loads without JS errors", not errs)
     # ---- إدارة: تبويب بلاغات المحادثات
-    ap = page(None, "/admin.html", 360, 740); ap.fill("#p", "01000000000"); ap.fill("#w", "AdminPass123"); ap.click("button:has-text('دخول')"); ap.wait_for_selector("nav button")
+    ap = page(None, "/admin.html", 360, 740); ap.fill("#p", "01000000000"); ap.fill("#w", "AdminPass123"); ap.click("button:has-text('دخول')"); nav_ready(ap)
     _nv(ap, "nav button:has-text('بلاغات المحادثات')"); ap.wait_for_selector("text=ألفاظ مسيئة")
     ok("admin tab lists the open chat report", "غسالة للبيع" in ap.inner_text("#v") and noscroll(ap))
     ap.click("button:has-text('عرض المحادثة')"); ap.wait_for_selector("text=نعم متاحة")

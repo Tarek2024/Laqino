@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_ready  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 # المرحلة 7: نظرة عامة للإدارة (overview.py + تبويب «نظرة عامة» وعدّادات التبويبات). قاعدة مؤقتة معزولة.
 from pagesrc import page_text
 import os, re, json, tempfile, threading, time, sys, sqlite3, urllib.request, urllib.error
@@ -75,14 +76,14 @@ with sync_playwright() as p:
     except Exception: print("SKIP browser tests (Chromium not installed)"); print("ALL PASS"); sys.exit(0)
     errs = []
     pg = b.new_context(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True, locale="ar-EG").new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(BASE + "/admin.html"); pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click('button:has-text("دخول")'); pg.wait_for_selector("nav button")
+    pg.goto(BASE + "/admin.html"); pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click('button:has-text("دخول")'); nav_ready(pg)
     pg.wait_for_selector(".ov"); 
-    ok("browser: lands on overview (button highlighted)", pg.locator("nav button").first.get_attribute("class") == "on" and "نظرة عامة" in pg.locator("nav button").first.inner_text())
+    ok("browser: lands on overview (button highlighted)", pg.locator("nav button").first.get_attribute("class") == "on" and "نظرة عامة" in pg.locator("nav button").first.text_content())
     ok("browser: summary card states the pending total", "بند بانتظار القرار" in pg.inner_text("#v"))
     ok("browser: rows show only areas with pending items", pg.locator(".ov").count() >= 5 and "بلاغات على إعلانات" not in pg.inner_text("#v"))
     pg.locator("button.ov:has-text('طلبات شحن')").click(); pg.wait_for_timeout(500)
     ok("browser: tapping a row opens that section", pg.locator("nav button[data-k=topups]").get_attribute("class") == "on")
     pg.wait_for_timeout(700)
-    ok("browser: nav badge shows the topups count (2)", pg.locator("nav button[data-k=topups] .bd").count() == 1 and pg.locator("nav button[data-k=topups] .bd").inner_text().strip() == "2")
+    ok("browser: nav badge shows the topups count (2)", pg.locator("nav button[data-k=topups] .bd").count() == 1 and pg.locator("nav button[data-k=topups] .bd").text_content().strip() == "2")
     ok("browser: no sideways scroll, no JS errors", pg.evaluate("document.documentElement.scrollWidth<=innerWidth") and not errs); b.close()
 print("ALL PASS")

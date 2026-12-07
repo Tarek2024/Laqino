@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_ready, nav_goto  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 # الخطوة 4 في Chromium حقيقي (مقاس موبايل): العميل يرفع 3 صور، الإدارة تحوّل، الصيدلية ترى الصور وتسعّر،
 # الإدارة تعتمد الرد من تبويب الروشتات، ثم يظهر للعميل. يُتخطى بأمان إن لم يتوفر playwright/Chromium.
 import os, sys, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3, shutil
@@ -67,8 +68,8 @@ with sync_playwright() as pw:
     pc.evaluate("go(4)"); pc.wait_for_timeout(900)
     ok("customer sees no quote yet but a review notice", "تُراجعها الإدارة" in pc.inner_text("body") and "باراسيتامول" not in pc.inner_text("body"))
     # ---- الإدارة
-    pa = page_for("", "/admin.html", region=False); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); pa.wait_for_selector("nav", timeout=8000)
-    (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(pa, "nav button[data-k='rx']"); pa.wait_for_selector("text=ردود الصيدليات بانتظار الاعتماد (1)", timeout=8000); pa.wait_for_timeout(600)
+    pa = page_for("", "/admin.html", region=False); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); nav_ready(pa, 8000)
+    nav_goto(pa, "nav button[data-k='rx']"); pa.wait_for_selector("text=ردود الصيدليات بانتظار الاعتماد (1)", timeout=8000); pa.wait_for_timeout(600)
     ok("admin tab: pending response + all 3 images + tracking line", pa.locator("img[data-f]").count() >= 3 and "صيدلية الشفاء: استلمت ← اطّلعت" in pa.inner_text("body").replace("\n", " ") and "ردّت" in pa.inner_text("body"))
     pa.click("button:has-text('اعتماد وإظهار للعميل')"); pa.wait_for_selector("text=ردود الصيدليات بانتظار الاعتماد (0)", timeout=8000)
     ok("approval from the UI", sql("SELECT review FROM prescription_responses")[0][0] == "approved")

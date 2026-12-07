@@ -83,8 +83,15 @@ h3{color:var(--navy)}
 /* جرس الإشعارات (notif.js) مصمم لشريط كحلي؛ الشريط الآن أبيض */
 header.adm-top .lqn-b{background:var(--navy)!important;color:#fff!important;box-shadow:none}
 header.adm-top .lqn-c{border-color:#fff}
-header.adm-top{flex-wrap:nowrap}
+header.adm-top{flex-wrap:nowrap!important}  /* theme.css بيحطّ wrap على body:not(.app) header، فالشريط كان بينزل سطر تاني على 360 */
+header.adm-top>*{flex-shrink:0}
+header.adm-top>b:not(#pendCount){min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 @media(max-width:860px){header.adm-top{padding:8px 10px!important;gap:8px}header.adm-top>img{display:none}header.adm-top b:not(#pendCount){font-size:.95rem;white-space:nowrap}}
+/* 360px: هوامش وفراغات أضيق عشان الشريط يفضل سطر واحد والمحتوى يبدأ من أول الشاشة */
+@media(max-width:480px){header.adm-top{padding:8px 6px!important;gap:4px}header.adm-top .lq-hb{gap:4px}
+ header.adm-top .pend-chip>span{display:none}  /* الشريط الضيق: أيقونة + عدّاد بس، عشان الزراير كلها تفضل على الشاشة */
+ header.adm-top>b:not(#pendCount){max-width:76px}}
+@media(max-width:400px){header.adm-top>b:not(#pendCount){display:none}}  /* 360: العنوان بيتشال، الأزرار كلها بتفضل */
 
 /* الشاشات الضيقة جدًا: نفس الدرج، بس هوامش أضيق. سهم المجموعات ظاهر من 860px وطالع */
 .nav-chev{display:none}
