@@ -6,10 +6,10 @@ import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../cart.dart';
 import '../data.dart';
+import '../guest_gate.dart';
 import '../live.dart';
 import 'delivery_live.dart';
 import 'pharmacy_live.dart';
-import 'login.dart';
 import 'tracking.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -835,22 +835,31 @@ class _LiveCartPageState extends State<LiveCartPage> {
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('سجّل دخولك عشان تبعت الطلب. السلة محفوظة لحد ما تدخل.',
+                                Text('لازم تسجيل دخول عشان تبعت الطلب. السلة محفوظة لحد ما تدخل.',
                                     key: const Key('cart_login_needed'), style: caption),
                                 const SizedBox(height: 10),
-                                // الزائر كان بيشوف النص من غير أي طريق للدخول.
+                                // نفس رسالة الدخول الزرقاء اللي في أي فعل تاني
+                                // (قرار المالك 8 ديسمبر 2026).
                                 SizedBox(
                                   width: double.infinity,
-                                  child: OrangeButton(
+                                  child: FilledButton.icon(
                                     key: const Key('cart_login_btn'),
-                                    label: tr('سجّل دخول'),
-                                    icon: Icons.login,
-                                    onTap: _busy
+                                    label: Text(tr('تسجيل الدخول'),
+                                        style: t(15,
+                                            weight: FontWeight.w800,
+                                            color: Colors.white)),
+                                    icon: const Icon(Icons.login, size: 20),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: kLoginBlue,
+                                      minimumSize: const Size.fromHeight(48),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12)),
+                                    ),
+                                    onPressed: _busy
                                         ? null
                                         : () async {
-                                            await Navigator.of(context).push(MaterialPageRoute(
-                                                builder: (_) => LoginScreen(
-                                                    onLogin: () => Navigator.of(context).pop())));
+                                            await openLoginScreen(context: context);
                                             if (mounted) setState(() {});
                                           },
                                   ),

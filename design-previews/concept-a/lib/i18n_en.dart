@@ -2289,4 +2289,22 @@ const Map<String, String> enStrings = {
   'مفيش مناطق مفعّلة دلوقتي': 'No active regions right now',
   'الإدارة لسه مافتحتش أي منطقة للتسجيل. جرّب تاني بعد شوية أو كلّم الدعم.':
       'No region is open for sign-up yet. Try again in a while or contact support.',
+  // وضع الزائر (قرار المالك 8 ديسمبر 2026): تصفح من غير حساب، والأفعال بتطلب دخول.
+  'لازم تسجيل دخول': 'Sign in required',
+  'لازم تسجيل دخول — {0}': 'Sign in required — {0}',
+  'دخول': 'Sign in',
+  'زائر': 'Guest',
+  'تصفح بدون حساب — سجّل دخولك عشان تطلب وتشتري':
+      'Browsing without an account — sign in to order and buy',
+  'سجّل دخولك أو اعمل حساب': 'Sign in or create an account',
+  'عشان تطلب وترفع روشتة وتنشر إعلان':
+      'So you can order, upload a prescription and post a listing',
+  'تسجيل الدخول / إنشاء حساب': 'Sign in / Create account',
+  'الإضافة للسلة': 'adding to cart',
+  'طلب دليفري': 'courier request',
+  'لازم تسجيل دخول عشان تبعت الطلب. السلة محفوظة لحد ما تدخل.':
+      'Sign in to place the order. Your cart is saved until you do.',
+  'رفع روشتة': 'uploading a prescription',
+  'التواصل مع البائع': 'contacting the seller',
+  'المفضلة': 'Favorites',
 };

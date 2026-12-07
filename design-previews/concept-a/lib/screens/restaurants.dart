@@ -8,6 +8,7 @@ import 'region.dart';
 import 'item_options_sheet.dart';
 import '../cart.dart';
 import '../data.dart';
+import '../guest_gate.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -38,7 +39,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
     // التاب بيحمّل المحلات بنفسه لو فاضية، مش بيفترض إن الرئيسية أو الدخول حمّلوها.
     // أول فتح للتاب: بنحاول نحل المنطقة فورًا (force) — نفس سبب تاب المعامل:
     // المنطقة لو مش متحلّة السيرفر بيرجع /api/shops فاضي.
-    if (live.active && restaurants.isEmpty && !live.shopsLoading) {
+    if (live.browsing && restaurants.isEmpty && !live.shopsLoading) {
       // من غير force: حل المنطقة بياخد لحد 8 ثواني ومش بيغيّر الفلتر — القايمة بتترسم فورًا
       _load();
     }
@@ -93,7 +94,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   /// النتايج تبقى فاضية خالص: الشرائح تفضل فوق الحالة الفاضية عشان العميل
   /// يقدر يبدّل القسم بدل ما يعلق على قسم فاضي.
   bool get _bar {
-    if (!live.active) return false;
+    if (!live.browsing) return false;
     final ids = <int>{for (final r in restaurants) r.typeId};
     if (ids.length > 1) return true;
     return ids.isEmpty && live.shopTypeList.length > 1;
@@ -132,8 +133,8 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   static const sorts = ['الكل', 'المفتوح أولًا', 'الأكثر أصنافًا', 'أبجديًا'];
 
   List<Restaurant> get _list {
-    final base = live.active ? restaurants.where(_inSel).toList() : restaurants;
-    var list = (live.active || _chip == 'الكل')
+    final base = live.browsing ? restaurants.where(_inSel).toList() : restaurants;
+    var list = (live.browsing || _chip == 'الكل')
         ? List<Restaurant>.from(base)
         : base.where((r) => r.type.contains(_chip) || r.name.contains(_chip)).toList();
     switch (_sort) {
@@ -279,7 +280,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
               // Category chips are static demo categories (the server has no
               // shop categories): hidden in live mode. The sort button stays —
               // its sorts work on live server fields (open, itemCount, name).
-              if (!live.active)
+              if (!live.browsing)
               Expanded(
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
@@ -310,7 +311,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                   },
                 ),
               ),
-              if (live.active && _bar)
+              if (live.browsing && _bar)
                 Expanded(
                   child: ListView.separated(
                     key: const Key('shop_type_bar'),
@@ -352,11 +353,11 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
         ),
         const SizedBox(height: 12),
         Expanded(
-          child: (list.isEmpty && live.active && live.shopsLoading)
+          child: (list.isEmpty && live.browsing && live.shopsLoading)
               ? const Center(
                   key: Key('shops_loading'),
                   child: CircularProgressIndicator())
-              : (list.isEmpty && live.active && live.shopsFailed)
+              : (list.isEmpty && live.browsing && live.shopsFailed)
               ? Center(
                   key: const Key('shops_error'),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -370,7 +371,7 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
                                 weight: FontWeight.w800,
                                 color: AppColors.orange))),
                   ]))
-              : list.isEmpty && live.active && live.shopsNeedRegion
+              : list.isEmpty && live.browsing && live.shopsNeedRegion
               ? Center(
                   key: const Key('shops_need_region'),
                   child: Padding(
@@ -568,7 +569,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
   @override
   void initState() {
     super.initState();
-    if (live.active && widget.restaurant.id > 0) {
+    if (live.browsing && widget.restaurant.id > 0) {
       live.client.shopProfile(widget.restaurant.id).then((p) {
         if (mounted) setState(() => _prof = p);
       }).catchError((_) {});
@@ -759,6 +760,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
 
   /// صنف بخيارات: شيت الاختيار الأول (إلزامي/إضافات). صنف عادي: يتضاف علطول.
   Future<void> _addItem(MenuItem m) async {
+    // إضافة للسلة فعل تنفيذي: الزائر بياخد رسالة الدخول الزرقاء قبل ما يتبنى طلب.
+    if (!requireLogin(context, action: tr('الإضافة للسلة'))) return;
     // C1-01: محل مقفول ماياخدش أصناف في السلة — الرسالة بتظهر من أول خطوة
     // بدل ما العميل يكمل للدفع ويترفض 409 في الآخر.
     if (!widget.restaurant.open) {
@@ -1111,7 +1114,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
           ),
           // عدد النتايج بعد الفلترة: بيبان بس لما يكون فيه قسم أو بحث شغال،
           // عشان الفرق يبقى واضح على الشاشة.
-          if (live.active && (_cat != 0 || _q.isNotEmpty) && !_menuLoading)
+          if (live.browsing && (_cat != 0 || _q.isNotEmpty) && !_menuLoading)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -1124,13 +1127,13 @@ class _RestaurantPageState extends State<RestaurantPage> {
             ),
           // شرايط الأقسام: أقسام المنيو الحقيقية من السيرفر في وضع السيرفر،
           // والشرايط التجريبية في البريفيو بس.
-          if (!live.active || _cats.isNotEmpty)
+          if (!live.browsing || _cats.isNotEmpty)
             SliverPersistentHeader(
               pinned: true,
               delegate: _StickyChipsDelegate(
-                  live.active ? _liveChipRow() : _chipRow()),
+                  live.browsing ? _liveChipRow() : _chipRow()),
             ),
-          if (live.active && !_menuLoading && _menu.isEmpty)
+          if (live.browsing && !_menuLoading && _menu.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),

@@ -1,4 +1,5 @@
 import '../live.dart';
+import '../guest_gate.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../ui.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -391,6 +392,9 @@ class _DeliveryPageState extends State<DeliveryPage> {
   }
 
   void _confirm() {
+    // طلب دليفري فعل تنفيذي: الزائر بياخد رسالة الدخول الزرقاء (حتى لو وصل
+    // للشاشة من رابط عميق).
+    if (!requireLogin(context, action: tr('طلب دليفري'))) return;
     if (live.active) {
       if (!_sending) _confirmLive();
       return;
