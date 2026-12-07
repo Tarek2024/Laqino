@@ -3262,9 +3262,12 @@ class H(BaseHTTPRequestHandler):
                 if not row: raise E(404, "روشتة غير موجودة")
                 if row["archived_at"]: raise E(409, "الروشتة مؤرشفة بالفعل")
                 now_ = int(time.time())
+                # قرار المالك 7 ديسمبر 2026: «اقفلها لو في توزيع، لو مفيش خلاص» — الأرشفة بتقفل الروشتة
+                # اللي لسه شغالة (status='closed' + فك الحجز النشط)، والمقفولة أصلًا بتتأرشف بس.
+                closed = rx.close_for_archive(c, rid, now_)
                 c.execute("UPDATE prescriptions SET archived_at=?,archived_by=? WHERE id=?", (now_, u["id"], rid))
-                audit(c, u["id"], "prescription.archive", str(rid), {"reason": reason}); c.commit()
-                return self.send(200, {"ok": True, "id": rid, "archived_at": now_})
+                audit(c, u["id"], "prescription.archive", str(rid), dict({"reason": reason}, **({"closed": closed} if closed else {}))); c.commit()
+                return self.send(200, dict({"ok": True, "id": rid, "archived_at": now_, "closed": bool(closed)}, **(closed or {})))
             m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/unarchive", path)
             if method == "POST" and m:
                 self.need(u, "admin", "staff"); rid = int(m[1])

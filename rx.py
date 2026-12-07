@@ -595,6 +595,20 @@ def decline_offer(c, rx_id, provider_id, now=None):
     maybe_notify_search_end(c, rx_id, now)
 
 
+def close_for_archive(c, rx_id, now=None):
+    """أرشفة روشتة لسه في التوزيع (قرار المالك 7 ديسمبر 2026): «اقفلها لو في توزيع، لو مفيش خلاص».
+    الأرشفة كمان تقفل الروشتة: status='closed' + أي حجز نشط يتحوّل 'released' + العروض المفتوحة تتقفل.
+    روشتة مقفولة أصلًا = مفيش أي تغيير في الحالة (الأرشفة بس). بترجع تفاصيل اللي اتغيّر للتسجيل في audit،
+    أو None لو الحالة مقفولة أصلًا. مش منطق توزيع جديد: نفس أقفال المسارات القائمة."""
+    now = int(now or time.time())
+    row = c.execute("SELECT status FROM prescriptions WHERE id=?", (rx_id,)).fetchone()
+    if not row or row['status'] == 'closed': return None
+    released = c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND status='active'", (now, rx_id)).rowcount
+    expired = c.execute("UPDATE rx_offers SET state='expired' WHERE prescription_id=? AND state='open'", (rx_id,)).rowcount
+    c.execute("UPDATE prescriptions SET status='closed' WHERE id=?", (rx_id,))
+    return {"from_status": row['status'], "released_claims": released, "expired_offers": expired}
+
+
 def release_claim(c, rx_id, provider_id, now=None):
     """اعتذار الصيدلية عن حجز نشط لسه ما ردّتش عليه: الحجز بيتحرر فورًا بدل ما تستنى مهلة الحجز،
     والطلب بيتحوّل للصيدلية اللي بعدها بنفس مسار انتهاء المهلة (_claim_next) — مش منطق توزيع جديد.
