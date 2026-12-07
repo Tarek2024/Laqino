@@ -1018,6 +1018,18 @@ def shop_order_push(uid):
     threading.Thread(target=run, daemon=True).start()
 chat.UPLOADS = UP  # صور المحادثة تُحفظ في مجلد الرفع نفسه
 exchange.UP = UP
+def mutate(c, sql, args, table, row_id, col="id", msg_missing="غير موجود", msg_state="الحالة اتغيرت، حدّث الصفحة"):
+    """UPDATE/DELETE إداري: صفر صفوف = 404 لو الصف مش موجود، و409 لو موجود بس حالته ما اسمحتش بالتغيير.
+
+    قبل كده المسارات كانت بتخلط الحالتين (409 «الحالة اتغيرت» لصف مش موجود أصلًا، فالرسالة تضلّل)،
+    أو بتكتب من غير ما تتأكد إن فيه صف اتغيّر فترد 200 على لا شيء. أي مسار كتابة إداري جديد يستخدم دي.
+    """
+    n = c.execute(sql, args).rowcount
+    if n: return n
+    if c.execute("SELECT 1 FROM %s WHERE %s=?" % (table, col), (row_id,)).fetchone(): raise E(409, msg_state)
+    raise E(404, msg_missing)
+
+
 def push_stop_order(oid):
     """Called right after an order is accepted / cancelled by the customer: wakes the repeat loop so it sends the final sweep immediately."""
     with _PUSH_LOCK: st = _PUSH_LOOPS.get(oid)
@@ -1551,8 +1563,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"]), "path_objects": region_path_objects(c, r["id"]), "path_en": [x["name_en"] for x in region_path_objects(c, r["id"])]} if r else None), "distance_km": dist, "state": state})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/coords", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))  # null/null = مسح الإحداثيات
-                if not c.execute("SELECT 1 FROM regions WHERE id=?", (rid,)).fetchone(): raise E(404, "غير موجود")
-                c.execute("UPDATE regions SET lat=?,lng=? WHERE id=?", (la, ln, rid)); audit(c, u["id"], "region.coords", str(rid), {"lat": la, "lng": ln}); c.commit(); return self.send(200, {"ok": True})
+                mutate(c, "UPDATE regions SET lat=?,lng=? WHERE id=?", (la, ln, rid), "regions", rid)
+                audit(c, u["id"], "region.coords", str(rid), {"lat": la, "lng": ln}); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/admin/regions":
                 self.need(u, "admin"); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))
                 if d.get("level") not in REGION_LEVELS: raise E(400, "مستوى المنطقة غير صالح")  # قرار المالك: لا مستوى «قرية»
@@ -1901,8 +1913,7 @@ class H(BaseHTTPRequestHandler):
                 if st not in ("approved", "rejected"): raise E(400, "حالة غير صالحة")
                 if st == "rejected" and not d.get("reason"): raise E(400, "اذكر سبب الرفض")
                 owner = c.execute("SELECT user_id FROM listings WHERE id=? AND status='pending'", (int(m[1]),)).fetchone()
-                n = c.execute("UPDATE listings SET status=?,reject_reason=? WHERE id=? AND status='pending'", (st, d.get("reason"), int(m[1]))).rowcount
-                if not n: raise E(409, "الإعلان غير قيد المراجعة")
+                mutate(c, "UPDATE listings SET status=?,reject_reason=? WHERE id=? AND status='pending'", (st, d.get("reason"), int(m[1])), "listings", int(m[1]), msg_state="الإعلان غير قيد المراجعة")
                 audit(c, u["id"], "listing." + st, m[1], d); c.commit()
                 if owner: _user_event_push(owner["user_id"], "market", "/market.html")
                 return self.send(200, {"ok": True})
@@ -2574,7 +2585,8 @@ class H(BaseHTTPRequestHandler):
                 if st not in ("approved", "rejected"): raise E(400, "حالة غير صالحة")
                 if st == "rejected" and not d.get("reason"): raise E(400, "اذكر سبب الرفض")
                 t = c.execute("SELECT * FROM topup_requests WHERE id=?", (tid,)).fetchone()
-                if not t or not c.execute("UPDATE topup_requests SET status=?,reason=?,reviewed_by=? WHERE id=? AND status='pending'", (st, d.get("reason"), u["id"], tid)).rowcount: raise E(409, "الطلب غير قيد المراجعة")
+                if not t: raise E(404, "غير موجود")
+                mutate(c, "UPDATE topup_requests SET status=?,reason=?,reviewed_by=? WHERE id=? AND status='pending'", (st, d.get("reason"), u["id"], tid), "topup_requests", tid, msg_state="الطلب غير قيد المراجعة")
                 if st == "approved": c.execute("INSERT INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (t["courier_id"], "topup", t["amount"], "topup", tid, int(time.time())))
                 audit(c, u["id"], "topup." + st, str(tid), d); c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/delivery/orders/(\d+)/rate", path)
@@ -2993,8 +3005,9 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "user.role", str(uid), {"from": t["role"], "to": role}); c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/orders/(\d+)/(cancel|reassign)", path)
             if method == "POST" and m:
-                self.need(u, "admin"); oid = int(m[1]); o = c.execute("SELECT status FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+                self.need(u, "admin"); oid = int(m[1]); o = c.execute("SELECT status,customer_id,courier_id FROM delivery_orders WHERE id=?", (oid,)).fetchone()
                 if not o: raise E(404, "غير موجود")
+                why = re.sub(r"\s+", " ", str((self.body() or {}).get("reason") or "")).strip()[:200]  # سبب اختياري من الأدمن — بيوصل للعميل والمندوب
                 frm, to, ccl = (("searching", "assigned", "heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation", "disputed"), "cancelled", "") if m[2] == "cancel" else (("assigned", "heading_pickup"), "searching", ",courier_id=NULL,fare_status='none'")
                 now = int(time.time()); ccl += ",search_started_at=%d" % now if m[2] == "reassign" else ""  # إعادة التعيين = بحث جديد كامل (نافذة بحث جديدة)
                 if not c.execute("UPDATE delivery_orders SET status=?,updated_at=?" + ccl + " WHERE id=? AND status IN (%s)" % ",".join("?" * len(frm)), (to, now, oid, *frm)).rowcount: raise E(409, "لا يمكن تنفيذ ذلك في الحالة الحالية")
@@ -3003,8 +3016,19 @@ class H(BaseHTTPRequestHandler):
                 if m[2] == "cancel":  # المرحلة 28: العمولة تُخصم عند التسليم، فإلغاء الإدارة بعدها يعكسها تلقائيًا (مرة واحدة) كما كان الإلغاء = لا عمولة
                     ent = c.execute("SELECT user_id,amount FROM wallet_entries WHERE kind='commission' AND ref_type='order' AND ref_id=?", (oid,)).fetchone()
                     if ent and c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (ent["user_id"], "reversal", -ent["amount"], "order", oid, now)).rowcount: audit(c, u["id"], "order.reverse_commission", str(oid), {"reason": "إلغاء إداري", "amount": -ent["amount"], "auto": True})
+                if m[2] == "cancel":  # 7 ديسمبر: الإلغاء الإداري كان بيحفظ الحالة وبس — العميل والمندوب ما كانش بيوصلهم push ولا سبب الإلغاء (نفس عيب مسار السلة)
+                    _why_txt = ("طلب #%d — الإدارة لغت الطلب" % oid) + ((": " + why) if why else "")
+                    for _uid, _title, _link, _rt in ((o["customer_id"], "اتلغى طلب التوصيل من الإدارة", "orders", "order"),
+                                                     (o["courier_id"], "اتلغى الطلب اللي معاك من الإدارة", "courier", "courier_order")):
+                        if not _uid: continue
+                        c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM notifications WHERE user_id=? AND kind=? AND ref_type=? AND ref_id=?)",
+                                  (_uid, "order.admin_cancel", _title, _why_txt, _link, _rt, oid, now, _uid, "order.admin_cancel", _rt, oid))
                 c.commit()
                 if m[2] == "reassign": push_new_order(oid)  # نبّه المناديب مثل الطلب الجديد
+                if m[2] == "cancel":
+                    push_stop_order(oid)  # وقّف حلقة الإرسال المتكرر فورًا بدل ما تستنى الجولة الجاية
+                    if o["customer_id"]: order_update_push(o["customer_id"], oid)
+                    if o["courier_id"]: courier_order_push(o["courier_id"], oid)
                 return self.send(200, {"status": to})
             m = re.fullmatch(r"/api/admin/orders/(\d+)/couriers", path)
             if method == "GET" and m:
