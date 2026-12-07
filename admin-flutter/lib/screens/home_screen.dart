@@ -188,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const NavigationDestination(
             icon: Icon(Icons.delivery_dining_outlined),
             selectedIcon: Icon(Icons.delivery_dining),
-            label: 'طلبات الدليفري',
+            label: 'الطلبات',
           ),
           const NavigationDestination(
             icon: Icon(Icons.medication_outlined),

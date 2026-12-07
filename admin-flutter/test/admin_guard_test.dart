@@ -164,7 +164,7 @@ void main() {
 
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.byType(LoginScreen), findsNothing);
-    expect(find.text('طلبات الدليفري'), findsOneWidget);
+    expect(find.text('الطلبات'), findsOneWidget);
     expect(find.text('الروشتات'), findsOneWidget);
     expect(find.text('الإشعارات'), findsOneWidget);
   });
