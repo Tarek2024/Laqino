@@ -2284,4 +2284,9 @@ const Map<String, String> enStrings = {
   // آثار منتقي المنطقة في لوج الأسباب (REGION_SHEET_OPEN / REGION_TAP).
   'فتح منتقي المنطقة': 'Opened the region picker',
   'ضغط على منطقة': 'Tapped a region',
+  'صفوف المناطق اللي وصلت': 'Region rows received',
+  // شيت المنتقي لما السيرفر يرجّع صفر مناطق مفعّلة (إصلاح يوسف 8352db1).
+  'مفيش مناطق مفعّلة دلوقتي': 'No active regions right now',
+  'الإدارة لسه مافتحتش أي منطقة للتسجيل. جرّب تاني بعد شوية أو كلّم الدعم.':
+      'No region is open for sign-up yet. Try again in a while or contact support.',
 };

@@ -390,6 +390,14 @@ class _RegionSheetState extends State<_RegionSheet> {
 
   /// بيعرض مستوى واحد: بيحط المسار الحقيقي على كل صف من الـtrail.
   void _show(List<Region> fetched) {
+    // عدد الصفوف اللي وصلت فعلاً من السيرفر لهذا المستوى (0 = شيت فاضي).
+    AppCauseLog.record(
+      code: 'REGION_LEVEL_ROWS',
+      messageAr: tr('صفوف المناطق اللي وصلت'),
+      method: 'GET',
+      endpoint: '/regions?parent_id=${_trail.isEmpty ? '' : _trail.last.id}',
+      requestId: 'rows=${fetched.length}',
+    );
     final prefix = _trail.map((t) => t.name).join(' — ');
     setState(() {
       _items = [
@@ -516,7 +524,17 @@ class _RegionSheetState extends State<_RegionSheet> {
                         body: '',
                         actionLabel: 'إعادة المحاولة',
                         onAction: _load)
-                    : _items!.isEmpty && _trail.isNotEmpty
+                    : _items!.isEmpty && _trail.isEmpty
+                        // جذور فاضية من السيرفر: قبل كده كان بيطلع شيت أبيض فاضي بلا أي رسالة،
+                        // واللي بيشوفه بيفتكره «منتقي ميت». الرسالة + إعادة المحاولة بتوضّح السبب.
+                        ? _CenteredNote(
+                            icon: Icons.location_off_outlined,
+                            title: tr('مفيش مناطق مفعّلة دلوقتي'),
+                            body: tr(
+                                'الإدارة لسه مافتحتش أي منطقة للتسجيل. جرّب تاني بعد شوية أو كلّم الدعم.'),
+                            actionLabel: tr('إعادة المحاولة'),
+                            onAction: _load)
+                        : _items!.isEmpty && _trail.isNotEmpty
                         ? ListView(
                             children: [
                               ListTile(
