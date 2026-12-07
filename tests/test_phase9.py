@@ -20,6 +20,9 @@ def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 cust, other, ph1, ph2, ph3 = user("01012345678"), user("01099999999"), user("01011111111"), user("01022222222"), user("01033333333")
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+_c = _sq3.connect(os.environ["LAQINO_DB"])
+for _k, _v in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"), ("rx_distribution_mode", "manual")): _c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (_k, _v))
+_c.commit(); _c.close()  # السيناريو ده بيختبر مسار التوزيع اليدوي؛ الافتراضي الجديد (auto) بيتغطى في test_rx_* — تثبيت صريح مش skip
 uid = lambda t: call("GET", "/me", None, t)[1]["id"]
 for t, n in ((ph1, "صيدلية الأمل"), (ph2, "صيدلية النور")):
     call("POST", "/providers/apply", {"name_ar": n, "region_id": 3, "address": "الرياض"}, t); call("POST", f"/admin/providers/{uid(t)}/review", {"status": "approved"}, at)

@@ -31,6 +31,9 @@ def ui(page, token, steps):
 def sql(q, *a):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+_c = _sq3.connect(os.environ["LAQINO_DB"])
+for _k, _v in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"), ("rx_distribution_mode", "manual")): _c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (_k, _v))
+_c.commit(); _c.close()  # السيناريو ده بيختبر مسار التوزيع اليدوي؛ الافتراضي الجديد (auto) بيتغطى في test_rx_* — تثبيت صريح مش skip
 P1, P2, CU, CU2, CR = "01011110001", "01011110002", "01011110003", "01011110004", "01011110005"
 tk = {p: user(p) for p in (P1, P2, CU, CU2, CR)}; uid = lambda p: call("GET", "/me", None, tk[p])[1]["id"]
 for p, n, a in ((P1, "صيدلية الأمل", "شارع النيل 5"), (P2, "صيدلية النور", None)):
