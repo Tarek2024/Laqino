@@ -3,6 +3,9 @@ let T=localStorage.getItem('t')||'',HOLD=false;const m=document.getElementById('
 const api=async(p,o={})=>{const r=await fetch('/api'+p,{...o,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T}});const j=await r.json();if(!r.ok)throw j.error;return j};
 const pc=x=>x==null?'—':Math.round(x*100)+'%',v=x=>x==null?'—':x;
 const esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// قرار المالك (7 ديسمبر 2026): كود التسليم يقبل أرقام عربية-هندية (٦٩٩٥٢٢) وإنجليزية (699522).
+// بنوحّد العربي لـASCII قبل الإرسال — السيرفر بيقارن أرقام ASCII.
+const normCode=s=>String(s==null?'':s).replace(/[\u0660-\u0669]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x0660+48)).replace(/[\u06F0-\u06F9]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x06F0+48)).replace(/[^0-9]/g,'');
 const ST={assigned:'تم قبول الطلب',heading_pickup:'في الطريق للاستلام',picked_up:'تم الاستلام',heading_customer:'في الطريق للعميل',arrived:'وصلت للعميل',awaiting_confirmation:'بانتظار تأكيد العميل',completed:'مكتمل',cancelled:'ملغي',disputed:'متنازع عليه'};
 const NX={assigned:['heading_pickup','أنا في الطريق للاستلام'],heading_pickup:['picked_up','تم استلام الطلب'],picked_up:['heading_customer','في الطريق للعميل'],heading_customer:['arrived','وصلت للعميل'],arrived:['awaiting_confirmation','تم التسليم']};
 const TS={pending:'قيد المراجعة',approved:'تمت الموافقة',rejected:'مرفوض'},KD={topup:'شحن',commission:'عمولة',reversal:'استرداد',adjustment:'تعديل من الإدارة'};
@@ -60,7 +63,7 @@ function profCard(st){const nm=PF&&PF.name?PF.name:'مندوب';return `<span cl
 function avShrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);const k=Math.min(1,480/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);cv.toBlob(b=>b?ok(b):no(),'image/jpeg',.85)};im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
 async function avPick(inp){const f=inp.files&&inp.files[0];inp.value='';if(!f)return;HOLD=true;const er=()=>document.getElementById('av_err');try{if(!/^image\//.test(f.type))throw 'اختر صورة JPG أو PNG';const b=await avShrink(f).catch(()=>{throw 'الصورة تالفة أو غير مدعومة'});const data=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(b)});const up=await api('/files',{method:'POST',body:JSON.stringify({data})});await api('/courier/avatar',{method:'POST',body:JSON.stringify({file_id:up.id})});AVU=null}catch(e){HOLD=false;await load();if(er())er().textContent=String(e);return}HOLD=false;load()}
 async function rej(id){try{await api('/courier/orders/'+id+'/reject',{method:'POST',body:'{}'})}catch(e){alert(e)}load(FA)}
-async function hov(id){const c=document.getElementById('hc'+id).value.trim();try{await api('/courier/orders/'+id+'/handover',{method:'POST',body:JSON.stringify({code:c})});alert('تم إغلاق الطلب')}catch(e){alert(e)}load(FA)}
+async function hov(id){const c=normCode(document.getElementById('hc'+id).value);try{await api('/courier/orders/'+id+'/handover',{method:'POST',body:JSON.stringify({code:c})});alert('تم إغلاق الطلب')}catch(e){alert(e)}load(FA)}
 setInterval(()=>{if(T&&REC&&!document.hidden)api('/courier/heartbeat',{method:'POST',body:'{}'}).catch(()=>{})},15000);  // الاتصال التقني يتجدد ما دامت اللوحة ظاهرة واستقبال الطلبات مفعّلًا (لا يغيّر الاختيار الدائم)
 setInterval(()=>{document.querySelectorAll('[data-exp]').forEach(e=>{const t=Math.max(0,Math.round((+e.dataset.exp-Date.now())/1000));const c=e.querySelector('.cd');if(c)c.textContent=t})},1000);
 setInterval(tick,5000);
@@ -96,7 +99,7 @@ async function cfare(id){try{await api('/cart/courier/'+id+'/fare',{method:'POST
 async function cctr(id,ok){try{await api('/cart/courier/'+id+'/counter/'+(ok?'accept':'decline'),{method:'POST',body:'{}'})}catch(e){alert(e)}load(FA)}
 async function cpick(id,sid,kind){const seg=kind=='pharmacy'?'rx-stops':kind=='pharmacy_product'?'product-stops':'stops';try{await api('/cart/courier/'+id+'/'+seg+'/'+sid+'/picked',{method:'POST',body:'{}'})}catch(e){alert(e)}load(FA)}
 async function cadv(id,to){try{await api('/cart/courier/'+id+'/advance',{method:'POST',body:JSON.stringify({to:to})})}catch(e){alert(e)}load(FA)}
-async function chov(id){try{await api('/cart/courier/'+id+'/handover',{method:'POST',body:JSON.stringify({code:X('chc'+id).value.trim()})});alert('تم تسليم طلب السلة')}catch(e){alert(e)}load(FA)}
+async function chov(id){try{await api('/cart/courier/'+id+'/handover',{method:'POST',body:JSON.stringify({code:normCode(X('chc'+id).value)})});alert('تم تسليم طلب السلة')}catch(e){alert(e)}load(FA)}
 async function crel(id){if(!confirm('هل تريد التخلي عن طلب السلة؟ يؤثر ذلك على نسبة التخلي لديك.'))return;try{await api('/cart/courier/'+id+'/release',{method:'POST',body:'{}'})}catch(e){alert(e)}load(FA)}
 async function topup(){const g=i=>document.getElementById(i).value;try{await api('/courier/topups',{method:'POST',body:JSON.stringify({amount:parseFloat(g('ta')),transfer_ref:g('tr').trim(),note:g('tn')})});alert('تم إرسال طلب الشحن للمراجعة')}catch(e){alert(e)}load(['c_topup','c_bal','c_ent'])}
 // ---- standalone account flow: login / register / apply / application status (no need to visit the customer page)
