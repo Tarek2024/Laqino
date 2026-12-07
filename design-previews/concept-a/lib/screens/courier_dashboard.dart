@@ -1923,10 +1923,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           ),
           const SizedBox(height: 12),
           TextField(
+            key: Key('courier_code_$id'),
             controller: _codeController,
             keyboardType: TextInputType.number,
             inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
+              const DigitsOnlyFormatter(),
               LengthLimitingTextInputFormatter(6),
             ],
             onChanged: (_) => setState(() => _codeError = null),
@@ -1956,7 +1957,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   ? () => _runLive(() async {
                         try {
                           await live.client.courierHandover(
-                              id, _codeController.text.trim());
+                              id, normalizeDigits(_codeController.text.trim()));
                         } on api.ApiError catch (e) {
                           if (mounted) {
                             setState(() => _codeError = e.message);
@@ -2123,10 +2124,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           ),
           const SizedBox(height: 12),
           TextField(
+            key: const Key('courier_code_demo'),
             controller: _codeController,
             keyboardType: TextInputType.number,
             inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
+              const DigitsOnlyFormatter(),
               LengthLimitingTextInputFormatter(6),
             ],
             onChanged: (_) => setState(() => _codeError = null),

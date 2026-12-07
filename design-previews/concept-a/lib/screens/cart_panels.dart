@@ -825,6 +825,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBinding
                   key: Key('cart_code_$id'),
                   controller: codeCtl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: const [DigitsOnlyFormatter()],
                   decoration: InputDecoration(
                     labelText: tr('كود التسليم'),
                     isDense: true,
@@ -841,7 +842,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBinding
                       ? null
                       : () => _run(
                           () async => live.client.cartCourierHandover(
-                              id, codeCtl.text.trim()),
+                              id, normalizeDigits(codeCtl.text.trim())),
                           'تم تسليم الطلب'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.green,

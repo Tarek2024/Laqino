@@ -6,6 +6,7 @@
 library;
 
 import 'package:flutter/material.dart' as m;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'i18n.dart';
@@ -15,6 +16,41 @@ export 'package:flutter/material.dart' hide Text;
 // الترجمة متاحة لأي شاشة بتستورد ui.dart
 export 'i18n.dart'
     show tr, trArgs, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, entityTitle, notifKindText, installApiErrorLocalizer;
+
+/// أرقام عربية-هندية (٠-٩) وفارسية (۰-۹) → أرقام ASCII.
+/// قرار المالك (7 ديسمبر 2026): كود التسليم لازم يقبل ٦٩٩٥٢٢ و699522 زي بعض.
+String normalizeDigits(String s) {
+  final b = StringBuffer();
+  for (final r in s.runes) {
+    if (r >= 0x0660 && r <= 0x0669) {
+      b.writeCharCode(0x30 + (r - 0x0660));
+    } else if (r >= 0x06F0 && r <= 0x06F9) {
+      b.writeCharCode(0x30 + (r - 0x06F0));
+    } else {
+      b.writeCharCode(r);
+    }
+  }
+  return b.toString();
+}
+
+/// فورماتر للأرقام: بيحوّل العربي لـASCII الأول وبعدين بيرمي أي حاجة مش رقم.
+/// `FilteringTextInputFormatter.digitsOnly` لوحده بيرمي الأرقام العربية كلها،
+/// فالمستخدم بيكتب وما بيدخلش حاجة.
+class DigitsOnlyFormatter extends TextInputFormatter {
+  const DigitsOnlyFormatter();
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    final out = normalizeDigits(newValue.text).replaceAll(RegExp(r'[^0-9]'), '');
+    if (out == newValue.text) return newValue;
+    return TextEditingValue(
+      text: out,
+      selection: TextSelection.collapsed(
+          offset: out.length.clamp(0, out.length)),
+    );
+  }
+}
+
 
 /// اتجاه القراءة بيتبع اللغة المختارة (عربي rtl / إنجليزي ltr) بدل ما
 /// يتثبّت على rtl. أي شاشة كانت بتلف نفسها في Directionality(rtl) تستخدم دي.
