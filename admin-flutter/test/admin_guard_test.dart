@@ -166,7 +166,7 @@ void main() {
     expect(find.byType(LoginScreen), findsNothing);
     expect(find.text('الطلبات'), findsOneWidget);
     expect(find.text('الروشتات'), findsOneWidget);
-    expect(find.text('الإشعارات'), findsOneWidget);
+    expect(find.text('التنبيهات'), findsOneWidget);
   });
 
   testWidgets('دخول من الفورم بحساب عميل → رسالة رفض ويفضل على شاشة الدخول', (tester) async {
