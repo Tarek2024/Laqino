@@ -12,10 +12,11 @@
 'use strict';
 const P='/admin/community';
 const _esc=(typeof esc=='function')?esc:x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const _api=(typeof api=='function')?api:async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw j.error||('خطأ '+r.status);return j};
+const _api=(typeof api=='function')?api:async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json();if(!r.ok){const e=new Error(typeof j.error==='string'?j.error:('خطأ '+r.status));e.code=j.code;e.status=r.status;throw e}return j};
 const _dt=t=>{if(t==null||t==='')return '—';if(typeof t=='string'&&/^\d{4}-\d{2}-\d{2}/.test(t)){const d=new Date(t.replace(' ','T').slice(0,19)+'Z');return isNaN(d)?t.slice(0,16):d.toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'})}return (typeof dt=='function')?dt(t):new Date((+t>1e12?+t:+t*1000)).toLocaleString('ar-EG')};
-const _fail=m=>{const x=document.getElementById('err');if(x){x.className='';x.textContent=String(m)}};
+const _fail=m=>{const x=document.getElementById('err');if(x){x.className='';x.textContent=String((m&&m.message)||m)}};
 const _okm=m=>{const x=document.getElementById('err');if(x){x.className='good';x.textContent=String(m)}};
+const _can=m=>{const x=document.getElementById('err');if(x){x.className='warn';x.textContent=String(m)}};
 const host=()=>document.getElementById('v');
 const render=h=>{const x=host();if(x)x.innerHTML=h};
 const loading=()=>render('<div class="card"><small>جارٍ التحميل…</small></div>');
@@ -23,7 +24,7 @@ const empty=t=>'<div class="card"><small>'+_esc(t)+'</small></div>';
 const noAccess=()=>empty('هذه الشاشة غير متاحة لدورك.');
 /* أخطاء التحميل: «غير موجود» من الخادم = الدايرة مطفية (مش مشكلة صلاحيات)؛ 403 فقط = غير متاح لدورك؛ غير كده نعرض الخطأ الحقيقي مع إعادة المحاولة */
 const disabledView=()=>'<div class="card"><b>الدايرة غير مفعّلة حاليًا</b><p><small>مفتاح <code>community_enabled</code> مطفي، فشاشات الدايرة مقفولة من الخادم ولا تُعرض بيانات. فعّل الدايرة من هنا أو من «الإعدادات» لما تكون جاهز.</small></p>'+(S.role=='admin'||S.role=='manager'?'<button type="button" data-ca="cm:enable">تفعيل الدايرة الآن</button>':'<small>التفعيل للمدير فقط.</small>')+'</div>';
-const errView=e=>{const m=String(e&&e.message||e||'');if(m==='غير موجود')return disabledView();if(/مالكش صلاحية|403/.test(m))return noAccess();return '<div class="card"><b>تعذّر تحميل الشاشة</b><p class="bad-t">'+_esc(m||'خطأ غير معروف')+'</p><button type="button" class="s" data-ca="cm:retry">إعادة المحاولة</button></div>'};
+const errView=e=>{const m=String(e&&e.message||e||'');if((e&&e.code==='not_found')||m==='غير موجود'||/^Not found$/i.test(m))return disabledView();if(/مالكش صلاحية|403/.test(m))return noAccess();return '<div class="card"><b>تعذّر تحميل الشاشة</b><p class="bad-t">'+_esc(m||'خطأ غير معروف')+'</p><button type="button" class="s" data-ca="cm:retry">إعادة المحاولة</button></div>'};
 const card=(t,b)=>'<div class="card"><b>'+t+'</b>'+(b?'<div style="margin-top:6px">'+b+'</div>':'')+'</div>';
 const qs=(s,el)=>(el||document).querySelector(s);
 const qsa=(s,el)=>[...(el||document).querySelectorAll(s)];
@@ -295,16 +296,16 @@ const CLICK={
  'mem:status':el=>memberStatus(el.dataset.id),
  'area:status':el=>areaStatus(el.dataset.id),
  'area:lead':el=>areaLead(el.dataset.id),
- 'cm:enable':async()=>{if(!confirm('تفعيل الدايرة للمستخدمين؟ يتسجل في التدقيق.'))return;await _api(P+'/settings',{community_enabled:1});_okm('تم تفعيل الدايرة');open(S.tab)},
+ 'cm:enable':async()=>{if(!confirm('تفعيل الدايرة للمستخدمين؟ يتسجل في التدقيق.'))return _can('اتلغى — مفيش أي تغيير اتحفظ');await _api(P+'/settings',{community_enabled:1});_okm('تم تفعيل الدايرة');open(S.tab)},
  'cm:retry':()=>open(S.tab),
  'pickup:toggle':async el=>{try{await _api(P+'/pickup-points/'+el.dataset.id+'/status',{active:el.dataset.active=='1'?false:true});_okm('تم');rPickup()}catch(e){_fail(e)}},
  'req:mod':el=>reqModerate(el.dataset.id),
- 'fund:approve':async el=>{if(!confirm('اعتماد القيد؟ الاعتماد يحتاج شخصًا غير منشئه.'))return;try{await _api(P+'/fund/'+el.dataset.id+'/approve',{});_okm('تم الاعتماد');rFund()}catch(e){_fail(e)}},
+ 'fund:approve':async el=>{if(!confirm('اعتماد القيد؟ الاعتماد يحتاج شخصًا غير منشئه.'))return _can('اتلغى — مفيش أي تغيير اتحفظ');try{await _api(P+'/fund/'+el.dataset.id+'/approve',{});_okm('تم الاعتماد');rFund()}catch(e){_fail(e)}},
  'tpl:edit':el=>tplEdit(el.dataset.id),
  'tpl:toggle':async el=>{try{await _api(P+'/templates/'+el.dataset.id+'/toggle',{active:el.dataset.active=='1'?false:true});_okm('تم');rTemplates()}catch(e){_fail(e)}},
 
  'tpl:addfield':el=>{const tb=el.closest('form').querySelector('tbody');const n=tb.rows.length+1;tb.insertAdjacentHTML('beforeend','<tr><td>'+n+'</td><td><input type="hidden" name="fk" value=""><input name="fl"></td><td><select name="ft"><option value="text">نص</option><option value="textarea">نص طويل</option><option value="number">رقم</option><option value="select">اختيار</option></select></td><td><input name="fo" placeholder="اختيارات بفواصل"></td><td><input type="checkbox" name="fr"></td></tr>')},
- 'team:del':async el=>{if(!confirm('إزالة العضو من فريق الدايرة؟'))return;try{await _api(P+'/team/remove',{user_id:num(el.dataset.id),role:el.dataset.role});_okm('تمت الإزالة');rTeam()}catch(e){_fail(e)}}
+ 'team:del':async el=>{if(!confirm('إزالة العضو من فريق الدايرة؟'))return _can('اتلغى — مفيش أي تغيير اتحفظ');try{await _api(P+'/team/remove',{user_id:num(el.dataset.id),role:el.dataset.role});_okm('تمت الإزالة');rTeam()}catch(e){_fail(e)}}
 };
 const FORM={
  'invites.gen':async f=>{const r=await _api(P+'/invites/generate',{area_id:num(val('area_id',f)),count:num(val('count',f))});qs('#ca-codes').innerHTML='<div class="card"><b>الكودات (تظهر الآن فقط):</b><br>'+(r.codes||[]).map(c=>'<span class="ca-codebox">'+_esc(c)+'</span>').join('')+'</div>';_okm('تم توليد الكودات — انسخها الآن')},
@@ -313,7 +314,7 @@ const FORM={
  'area:add':async f=>{await _api(P+'/areas',{name:val('name',f),pack:val('pack',f)});_okm('تمت الإضافة');rAreas()},
  'area:status':async f=>{await _api(P+'/areas/'+f.dataset.id+'/status',{status:val('status',f)});_okm('تم تحديث الحالة');rAreas()},
  'area:lead':async f=>{await _api(P+'/areas/'+f.dataset.id+'/lead',{member_id:num(val('member_id',f))});_okm('تم تعيين كبير الحتة (مسجل في التدقيق)');f.reset()},
- 'mem:status':async f=>{const a=val('action',f);if(a=='ban'&&!confirm('تأكيد الحظر النهائي؟ الحظر للمدير فقط ويُسجل.'))return;
+ 'mem:status':async f=>{const a=val('action',f);if(a=='ban'&&!confirm('تأكيد الحظر النهائي؟ الحظر للمدير فقط ويُسجل.'))return _can('اتلغى — مفيش أي تغيير اتحفظ');
   await _api(P+'/members/'+f.dataset.id+'/status',{action:a,days:num(val('days',f))||undefined,reason:val('reason',f)});_okm('تم تنفيذ الإجراء');rMembers()},
  'req:mod':async f=>{const a=val('action',f),r=val('reason',f);if(a!='approve'&&!r)return _fail('السبب إلزامي للرفض/الإخفاء');
   await _api(P+'/requests/'+f.dataset.id+'/moderate',{action:a,reason:r||undefined});_okm('تم');rRequests()},
@@ -329,10 +330,10 @@ const FORM={
  'tpl:add':async f=>{await _api(P+'/templates',{name:val('name',f),category:val('category',f),women_only:chk('women_only',f),fields:[{key:'details',label:'التفاصيل',type:'textarea',required:true}]});_okm('تمت الإضافة، عدّل الحقول من زر تعديل');rTemplates()},
  'tpl:save':async f=>{const K=qsa('[name=fk]',f),L=qsa('[name=fl]',f),T=qsa('[name=ft]',f),R=qsa('[name=fr]',f),O=qsa('[name=fo]',f);
   const fields=[];L.forEach((x,i)=>{if(!x.value.trim())return;const o={key:(K[i]&&K[i].value)||('f'+(i+1)+'_'+Date.now().toString(36)),label:x.value.trim(),type:T[i].value,required:!!R[i].checked};if(o.type=='select'&&O[i]&&O[i].value.trim())o.options=O[i].value.split(',').map(z=>z.trim()).filter(Boolean);fields.push(o)});
-  if(!confirm('النشر ينشئ نسخة جديدة وتبقى الطلبات المفتوحة على نسختها. متابعة؟'))return;
+  if(!confirm('النشر ينشئ نسخة جديدة وتبقى الطلبات المفتوحة على نسختها. متابعة؟'))return _can('اتلغى — مفيش أي تغيير اتحفظ');
   await _api(P+'/templates/'+f.dataset.id+'/publish',{fields});_okm('تم النشر كنسخة جديدة');rTemplates()},
- 'owner:save':async f=>{const a=val('owner_pick',f),b=val('owner_id',f),v=b||a;if(!/^\d+$/.test(v)||+v<1)return _fail('اختر مالكًا أو اكتب رقم مستخدم صحيح');if(a&&b&&a!==b)return _fail('اختر من القائمة أو اكتب الرقم، مش الاتنين مختلفين');if(!confirm('تأكيد نقل ملكية الدايرة إلى المستخدم رقم '+v+'؟ يُسجل في التدقيق.'))return;await _api(P+'/settings',{community_owner_user_id:+v});_okm('تم حفظ المالك');rSettings()},
- 'settings:save':async f=>{const o={};Object.keys(LBL_SET).forEach(k=>{o[k]=val(k,f)});for(const k in RNG_SET){const r=RNG_SET[k],t=o[k];if(!/^\d+$/.test(t)||+t<r[0]||+t>r[1])return _fail(LBL_SET[k]+': لازم رقم صحيح بين '+r[0]+' و'+r[1])}if(!confirm('تأكيد حفظ الإعدادات؟ يُسجل التغيير قبل/بعد.'))return;await _api(P+'/settings',o);_okm('تم حفظ الإعدادات');rSettings()},
+ 'owner:save':async f=>{const a=val('owner_pick',f),b=val('owner_id',f),v=b||a;if(!/^\d+$/.test(v)||+v<1)return _fail('اختر مالكًا أو اكتب رقم مستخدم صحيح');if(a&&b&&a!==b)return _fail('اختر من القائمة أو اكتب الرقم، مش الاتنين مختلفين');if(!confirm('تأكيد نقل ملكية الدايرة إلى المستخدم رقم '+v+'؟ يُسجل في التدقيق.'))return _can('اتلغى — مفيش أي تغيير اتحفظ');await _api(P+'/settings',{community_owner_user_id:+v});_okm('تم حفظ المالك');rSettings()},
+ 'settings:save':async f=>{const o={};Object.keys(LBL_SET).forEach(k=>{o[k]=val(k,f)});for(const k in RNG_SET){const r=RNG_SET[k],t=o[k];if(!/^\d+$/.test(t)||+t<r[0]||+t>r[1])return _fail(LBL_SET[k]+': لازم رقم صحيح بين '+r[0]+' و'+r[1])}if(!confirm('تأكيد حفظ الإعدادات؟ يُسجل التغيير قبل/بعد.'))return _can('اتلغى — مفيش أي تغيير اتحفظ');await _api(P+'/settings',o);_okm('تم حفظ الإعدادات');rSettings()},
  'team:add':async f=>{await _api(P+'/team',{user_id:num(val('user_id',f)),role:val('role',f)});_okm('تمت الإضافة');rTeam()},
  'mem:reveal':async f=>{const r=await _api(P+'/members/'+f.dataset.id+'/reveal-identity',{reason:val('reason',f)});qs('#ca-reveal').innerHTML='<div class="ca-reveal"><b>هوية العضو (ظهرت لمرة واحدة — الكشف مسجل):</b><p>الاسم: <b>'+_esc(r.name)+'</b><br>التليفون: <b>'+_esc(r.phone)+'</b></p><small>لا تنسخ البيانات إلا لغرض السبب المسجل.</small></div>'}
 };
