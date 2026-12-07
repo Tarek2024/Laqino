@@ -65,3 +65,7 @@ ok("settings tab shows the stock-freshness card with default 24", "مدة اعت
 r = ui("admin", at, [{"js": "tab='settings';shell()", "wait": 800}, {"js": S("sh", "36") + ";go('/admin/settings/stock-fresh',{hours:+document.getElementById('sh').value})", "wait": 900, "snap": "v"}])
 ok("saved from the UI and reflected", q("select value from settings where key='stock_fresh_hours'")[0][0] == "36" and 'value="36"' in r["v"])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

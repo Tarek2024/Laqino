@@ -58,3 +58,7 @@ for k in ("souq", "dr", "rx"):
 r = page(cust, [{"js": "window.gq='احمد';go(5)", "wait": 900}, {"js": "gsAll('dr')", "snap": "v", "wait": 1500}, {"js": "0", "snap": "dres", "wait": 50}])
 ok("doctors 'show all' pre-fills the box and runs the doctor search", 'value="احمد"' in r["v"] and "أحمد محمود" in r["dres"] and "خالد مخفي" not in r["dres"])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

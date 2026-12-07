@@ -41,3 +41,7 @@ ts = [threading.Thread(target=f) for f in (a, b)]; [t.start() for t in ts]; [t.j
 w = call("GET", "/courier/wallet", None, cr)[1]; won = [k for k, c in r2 if c == 200]
 ok("approve vs reject race: one winner, balance consistent", len(won) == 1 and w["balance"] == (150 if won == ["a"] else 100))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

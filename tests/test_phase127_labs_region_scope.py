@@ -61,3 +61,7 @@ ok("بلا فلتر منطقة بيرجع كل المنشور", set(ids("/labs")
 ok("البحث بالاسم لسه شغال", ids("/labs?q=كفر الشيخ") == [lab_gov2])
 ok("قيمة منطقة غير صالحة 400 مش انهيار", call("GET", "/labs?region_id=x")[0] == 400)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

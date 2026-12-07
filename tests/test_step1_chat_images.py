@@ -144,3 +144,7 @@ ok("service worker cache is at least v41", int(_re.search(r'laqino-v(\d+)', sw).
 ok("sw never caches /api/ responses (chat images stay private)", 'u.pathname.startsWith("/api/")) return' in sw)
 ok("Dockerfile still copies chat.py", "chat.py" in open(os.path.join(HERE, "Dockerfile"), encoding="utf-8").read())
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

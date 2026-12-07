@@ -54,3 +54,7 @@ code = code777
 r = page("admin", at, [{"js": "tab='wa';shell()", "wait": 1000}, {"js": "document.getElementById('wc01177770000register').value='%s';wac('01177770000','register')" % code, "snap": "v", "wait": 1200}])
 ok("admin confirms with the code from the message; it leaves the pending list", not r["errs"] and "01177770000" not in r["v"] and call("POST", "/verify/status", {"phone": "01177770000"})[1]["verified"] is True)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

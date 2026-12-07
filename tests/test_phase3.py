@@ -40,3 +40,7 @@ ok("other user cannot delete", call("POST", f"/listings/{lid}/delete", {}, b)[0]
 ok("my listings isolated", len(call("GET", "/my/listings", None, a)[1]) == 1 and call("GET", "/my/listings", None, b)[1] == [])
 ok("owner deletes", call("POST", f"/listings/{lid}/delete", {}, a)[0] == 200 and call("GET", "/listings")[1] == [])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

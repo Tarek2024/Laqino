@@ -82,3 +82,7 @@ ok("phase 28: no region price requirement; an inactive/garbage region_id is igno
 ok("the online markaz courier sees the village order", (v["id"], 0) in ids(c1))
 ok("and can accept it", call("POST", f"/courier/orders/{v['id']}/accept", {}, c1)[0] == 200)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

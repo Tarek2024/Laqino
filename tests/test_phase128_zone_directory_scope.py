@@ -61,3 +61,7 @@ ok("مفيش تسريب من صف الدولة: المحافظة التانية 
 ok("ومنطقة تانية (مركز تاني) مش شايفة دكتور المركز", doc_m not in ids("/doctors?region_id=%d" % M2))
 ok("مفيش تكرار في النتايج", len(ids("/labs?region_id=%d" % G)) == len(set(ids("/labs?region_id=%d" % G))) and len(ids("/doctors?region_id=%d" % G)) == len(set(ids("/doctors?region_id=%d" % G))))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

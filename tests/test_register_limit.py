@@ -42,3 +42,7 @@ ok("rows older than 24h are pruned", rows("old|x") == 0)
 server.throttle_clear()
 ok("throttle_clear empties table", rows("reg|8.8.8.8") == 0 and reg("8.8.8.8") == 201)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

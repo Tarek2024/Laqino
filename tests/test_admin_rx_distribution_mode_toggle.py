@@ -78,3 +78,7 @@ ok("save without the field keeps manual", c == 200 and stored() == "manual")
 d = q("SELECT detail FROM audit_log WHERE action='settings.rx_routing' ORDER BY id DESC LIMIT 1")[0][0]
 ok("audit_log carries distribution_mode", json.loads(d).get("distribution_mode") == "manual")
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

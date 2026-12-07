@@ -156,3 +156,7 @@ s, r = call("GET", f"/medical/pharmacies/{u1}"); ok("global list off: pharmacy p
 ok("global list off: owner and admin routes unchanged", call("GET", "/provider/products", None, ph1)[0] == 200 and call("GET", "/admin/products?status=approved", None, at)[0] == 200 and len(call("GET", "/admin/products?status=approved", None, at)[1]) >= 1)
 ok("global list back on without code", call("POST", "/admin/features", {"products_global_list": True}, at)[1].get("products_global_list") is True and call("GET", "/medical/products?region_id=3")[1]["total"] >= 1)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

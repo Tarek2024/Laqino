@@ -28,3 +28,7 @@ ok("customer saves region", call("POST", "/me/region", {"region_id": r["id"]}, c
 ok("region persisted", call("GET", "/me", None, ct)[1]["region_id"] == r["id"])
 ok("role cannot be self-assigned", call("POST", "/register", {"phone": "01112345678", "name": "x", "password": "password1", "role": "admin"})[0] == 201 and call("GET", "/me", None, call("POST", "/login", {"phone": "01112345678", "password": "password1"})[1]["token"])[1]["role"] == "customer")
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

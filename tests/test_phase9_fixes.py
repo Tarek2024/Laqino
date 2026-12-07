@@ -51,3 +51,7 @@ ok("success resets counter for others", (call("POST", "/login", {"phone": "01099
 server.throttle_clear()
 ok("after window/reset, correct login works", call("POST", "/login", {"phone": "01011111111", "password": "password1"})[0] == 200)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

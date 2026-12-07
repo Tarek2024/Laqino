@@ -59,3 +59,7 @@ p = subprocess.run([sys.executable, "server.py"], cwd=HERE, env=weak, capture_ou
 ok("weak admin password refuses to start on a fresh database (exit != 0)", p.returncode != 0 and "كلمة مرور المدير" in (p.stdout + p.stderr))
 shutil.rmtree(TMP, ignore_errors=True)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

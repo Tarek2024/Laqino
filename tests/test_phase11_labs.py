@@ -48,3 +48,7 @@ ok("unpublish hides it", call("POST", f"/admin/labs/{l1}/publish", {"published":
 ok("admin list shows state; changes audited", all("is_published" in x for x in call("GET", "/admin/labs", None, at)[1]) and sqlite3.connect(DB).execute("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'lab.%'").fetchone()[0] >= 8)
 ok("survives restart (data in SQLite)", sqlite3.connect(DB).execute("SELECT COUNT(*) FROM labs").fetchone()[0] == 5)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

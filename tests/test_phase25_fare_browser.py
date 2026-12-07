@@ -112,3 +112,7 @@ with sync_playwright() as p:
     for pg in [cp, c2p, cu]: ok("no JS errors on page: " + pg.url.split("/")[-1], not pg.errs or print(pg.errs))
     b.close()
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)
