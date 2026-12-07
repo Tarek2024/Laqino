@@ -331,7 +331,22 @@ class LaqinoApi {
           message: 'تعذّر الاتصال بالسيرفر'));
       rethrow;
     }
-    final res = await http.Response.fromStream(streamed);
+    // قراءة الجسم كمان ليها timeout: الـtimeout اللي فوق بيغطي وصول الهيدرز
+    // بس، ولو الاتصال وقف وسط الجسم الـFuture بيفضل معلّق للأبد (شاشة تحميل
+    // أبدية، مفيش خطأ، مفيش إعادة محاولة). لوج 7 ديسمبر: Remote end closed.
+    final http.Response res;
+    try {
+      res = await http.Response.fromStream(streamed)
+          .timeout(const Duration(seconds: 20));
+    } catch (e) {
+      _reportFailure(ApiFailure(
+          method: method,
+          path: path,
+          status: 0,
+          code: 'NETWORK_UNREACHABLE',
+          message: 'تعذّر الاتصال بالسيرفر'));
+      throw ApiError(0, 'تعذّر الاتصال بالسيرفر', 'NETWORK_UNREACHABLE');
+    }
     final text = utf8.decode(res.bodyBytes);
     final data = text.isEmpty ? null : jsonDecode(text);
     if (res.statusCode >= 300) {

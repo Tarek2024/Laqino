@@ -14,6 +14,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/join.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// نفس شكل الصف اللي راجع من الإنتاج بالحرف (بدون has_children).
 Map<String, dynamic> _row(int id, String level, String ar,
@@ -84,6 +85,7 @@ Future<void> settle(WidgetTester t) async {
 void main() {
   testWidgets('منتقي المنطقة: مصر ← الجيزة ← الدقي (ردود الإنتاج الحقيقية)',
       (t) async {
+    SharedPreferences.setMockInitialValues({});
     final fake = FakeRegionApi();
     live.client = fake;
     Region? picked;
@@ -94,8 +96,9 @@ void main() {
     // 1) فتح الشيت: نداء الجذور من غير parent_id، وبيظهر صف مصر الوحيد.
     await t.tap(find.text('اختار منطقتك'));
     await settle(t);
-    expect(fake.calls, ['GET /regions'],
-        reason: 'الفتح بينادي الجذور مرة واحدة بس');
+    expect(fake.calls.where((c) => c.startsWith('GET /regions')).toList(),
+        ['GET /regions'],
+        reason: 'الفتح بينادي الجذور مرة واحدة بس (لوج الأسباب بيروح لـ/app/error)');
     expect(find.text('مصر'), findsWidgets, reason: 'الشيت فتح وفيه جذر مصر');
 
     // 2) مصر → المحافظات الخمسة.
@@ -133,6 +136,7 @@ void main() {
 
   testWidgets('السيرفر قال has_children=false: اختيار فوري من غير أي نداء زيادة',
       (t) async {
+    SharedPreferences.setMockInitialValues({});
     final fake = FakeRegionApi()..explicitHasChildren = {1: false};
     live.client = fake;
     Region? picked;
@@ -145,7 +149,8 @@ void main() {
     await settle(t);
     expect(picked, isNotNull, reason: 'has_children=false من السيرفر = اختيار');
     expect(picked!.id, 1);
-    expect(fake.calls, ['GET /regions'],
+    expect(fake.calls.where((c) => c.startsWith('GET /regions')).toList(),
+        ['GET /regions'],
         reason: 'مفيش أي نداء أبناء زيادة لما السيرفر قال إنها ورقة');
   });
 }

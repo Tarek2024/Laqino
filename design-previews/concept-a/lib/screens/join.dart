@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
 import '../data.dart';
+import '../app_cause_log.dart';
 import '../live.dart';
 import '../theme.dart';
 
@@ -310,6 +311,15 @@ class RegionPickerField extends StatefulWidget {
 
 class _RegionPickerFieldState extends State<RegionPickerField> {
   Future<void> _openSheet() async {
+    // أثر في اللوج: نعرف بالدليل إن الشيت اتفتح (شكوى 7 ديسمبر: 9 ضغطات
+    // على الصفوف من غير أي نداء ولا تغيير في الشاشة).
+    await AppCauseLog.record(
+      code: 'REGION_SHEET_OPEN',
+      messageAr: tr('فتح منتقي المنطقة'),
+      method: 'GET',
+      endpoint: '/regions',
+    );
+    if (!mounted) return;
     final picked = await showModalBottomSheet<Region>(
       context: context,
       isScrollControlled: true,
@@ -396,6 +406,15 @@ class _RegionSheetState extends State<_RegionSheet> {
   /// قبل ما نقرر. رجّع `[]` = دي آخر مستوى، والاختيار يتم فورًا — مفيش
   /// شاشة فاضية ولا تاب تأكيد زيادة.
   Future<void> _tap(Region r) async {
+    // أثر في اللوج قبل أي نداء: لو الضغطة مش بتوصل، السطر ده مش هيظهر.
+    await AppCauseLog.record(
+      code: 'REGION_TAP',
+      messageAr: tr('ضغط على منطقة'),
+      method: 'GET',
+      endpoint: '/regions?parent_id=${r.id}',
+      regionId: r.id,
+    );
+    if (!mounted) return;
     if (r.serverHasChildren == true) {
       setState(() => _trail = [..._trail, r]);
       _load();

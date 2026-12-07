@@ -2281,4 +2281,7 @@ const Map<String, String> enStrings = {
       'No courier is available in your area right now — the order keeps waiting until someone accepts it or it is cancelled after 5 minutes. You can cancel it yourself from «My Orders».',
   'مفيش مندوب متاح في «{0}» دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».':
       'No courier is available in «{0}» right now — the order keeps waiting until someone accepts it or it is cancelled after 5 minutes. You can cancel it yourself from «My Orders».',
+  // آثار منتقي المنطقة في لوج الأسباب (REGION_SHEET_OPEN / REGION_TAP).
+  'فتح منتقي المنطقة': 'Opened the region picker',
+  'ضغط على منطقة': 'Tapped a region',
 };

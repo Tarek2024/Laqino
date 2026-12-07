@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/join.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FlakyRegionApi extends api.LaqinoApi {
   FlakyRegionApi({this.failures = 0, this.alwaysFail = false})
@@ -49,6 +50,7 @@ Future<void> settle(WidgetTester t) async {
 
 void main() {
   test('نداء فاشل مرتين بينجح في التالتة (إعادة محاولة تلقائية)', () async {
+    SharedPreferences.setMockInitialValues({});
     final fake = FlakyRegionApi(failures: 2);
     live.client = fake;
     final rows = await live.loadRegions();
@@ -58,6 +60,7 @@ void main() {
   });
 
   test('فشل دائم: بيرمي بعد 3 محاولات (مش بيرجع قايمة فاضية)', () async {
+    SharedPreferences.setMockInitialValues({});
     final fake = FlakyRegionApi(alwaysFail: true);
     live.client = fake;
     await expectLater(live.loadRegions(), throwsA(isA<api.ApiError>()));
@@ -66,6 +69,7 @@ void main() {
 
   testWidgets('الشيت: فشل دائم يعرض رسالة + إعادة محاولة، مش تحميل للأبد',
       (t) async {
+    SharedPreferences.setMockInitialValues({});
     final fake = FlakyRegionApi(alwaysFail: true);
     live.client = fake;
     await t.pumpWidget(host(Scaffold(
