@@ -18,6 +18,7 @@ from core.helpers import (
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
+    error_catalog, catalog_entry, ERR_CODES,
 )
 import domains.features
 
@@ -1193,6 +1194,50 @@ def _en_name(v):
 
 
 ACCESS_LOG = os.environ.get("LAQINO_ACCESS_LOG", "0") == "1"  # لوج وصول اختياري: مسار + IP + User-Agent + user id فقط، بلا body ولا توكن — مقفول افتراضيًا
+def _errlog_write(row):
+    """كتابة صف واحد في سجل الأخطاء باتصال مستقل — تُنادى بعد قفل اتصال الطلب فقط."""
+    ec = db()
+    try:
+        errorlog.record(ec, "server", **row); ec.commit()
+    finally: ec.close()
+
+
+def _errlog_defer(handler, row):
+    """تأجيل الكتابة لآخر الطلب: الكتابة على اتصال تاني وقت ما اتصال الطلب ماسك قفل الكتابة
+    بتستنى 10 ثواني (deadlock) — حصل فعلًا مع 404 بعد UPDATE بصفر صفوف. بنكتب بعد c.close()."""
+    pending = getattr(handler, "_errlog_pending", None)
+    if pending is None: _errlog_write(row)  # رد خارج route (بلا اتصال مفتوح) — كتابة مباشرة
+    else: pending.append(row)
+
+
+def _errlog_flush(handler):
+    rows = getattr(handler, "_errlog_pending", None)
+    handler._errlog_pending = None
+    for row in (rows or ()):
+        try: _errlog_write(row)
+        except Exception as _e: print("ERRLOG", _e, file=sys.stderr)  # best effort: ما يكسرش الرد
+
+
+def _errlog_response(handler, code, obj):
+    """سجل الأخطاء: كل رد 4xx على مسار API يتسجل بكوده ومساره — نقطة واحدة تغطي كل الرفض
+    (سواء جه من E أو من وحدة بترجع (status, obj)). 5xx بيتسجل في معالج الاستثناء مع الـstack.
+    best effort تمامًا: أي عطل في التسجيل ما يغيّرش الرد ولا يوقفه."""
+    try:
+        if not (400 <= int(code) < 500): return
+        if not str(getattr(handler, "path", "") or "").startswith("/api/"): return
+        body = obj if isinstance(obj, dict) else {}
+        path = str(handler.path).split("?")[0]
+        code_ = str(body.get("code") or err_code(code))
+        ent = catalog_entry(code_) or (int(code), None, "error")
+        _errlog_defer(handler, dict(path=path, endpoint=path, kind="http", code=code_, http_status=int(code),
+                                    method=getattr(handler, "command", None), message=(ent[1] or body.get("error") or body.get("message")),
+                                    severity=ent[2], user_id=getattr(handler, "_uid", None), role=getattr(handler, "_role", None),
+                                    region_id=getattr(handler, "_region", None),
+                                    request_id=(handler.headers.get("Idempotency-Key") if getattr(handler, "headers", None) else None)))
+    except Exception as _e:  # best effort: الرد ما يتأثرش، بس العطل يبان في اللوج مش يتخفي
+        print("ERRLOG", _e, file=sys.stderr)
+
+
 class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
@@ -1203,6 +1248,7 @@ class H(BaseHTTPRequestHandler):
         if raw is None and isinstance(obj, dict) and prefs.wants_en(self.headers):  # X-Lang: en -> رسائل النجاح/الخطأ بالإنجليزي
             for k in ("error", "message", "msg"):
                 if isinstance(obj.get(k), str): obj = {**obj, k: prefs.tr(obj[k], "en")}
+        _errlog_response(self, code, obj)  # سجل الأخطاء: كل 4xx على /api يتسجل (رسالة عربية من الكتالوج)
         b = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code); self.send_header("Content-Type", ctype + ("; charset=utf-8" if "json" in ctype or "text" in ctype else ""))
         self.send_header("Content-Length", str(len(b))); self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("X-Frame-Options", "DENY"); self.send_header("Referrer-Policy", "same-origin")
@@ -1361,9 +1407,10 @@ class H(BaseHTTPRequestHandler):
             # the service worker and the html shell must always revalidate so updates reach installed apps; assets may be cached briefly
             cc = "no-cache" if f.endswith((".js", ".html", ".css", ".webmanifest")) else "public, max-age=3600"
             return self.send(200, None, MIME.get(os.path.splitext(f)[1]) or mimetypes.guess_type(f)[0] or "application/octet-stream", open(f, "rb").read(), {"Cache-Control": cc})
-        c = db()
+        c = db(); self._errlog_pending = []  # صفوف سجل الأخطاء بتتكتب بعد c.close() (تجنّب انتظار قفل الكتابة)
         try:
             u = self.user(c); _u0 = u
+            self._uid = (u["id"] if u else None); self._role = (u["role"] if u else None); self._region = (u["region_id"] if u else None)  # سجل الأخطاء: مين ضرب الفشل
             u = staffperms.apply(c, u, method, path, E); self._aud = (_u0, method, path); self._aud_body = None  # فتح/قفل تبويب لموظف معيّن (بدون صف = بلا تغيير)
             if staffperms.handle(self, c, u, method, path, q, E, audit) is not False: return
             if push_broadcast.handle(self, c, u, method, path, q): return  # «إشعار عرض»: مسارات البث الإداري + صورة الإشعار العامة
@@ -2013,6 +2060,9 @@ class H(BaseHTTPRequestHandler):
                 if not couriers_covering(c, rid, vt):
                     _rn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (rid,)).fetchone()
                     coverage_warning = {"code": "NO_COURIER_COVERAGE", "region_id": int(rid), "region_name": _rn[0] if _rn else None}
+                    errorlog.record(c, "server", path=path, endpoint=path, kind="warning", code="NO_COURIER_COVERAGE", http_status=201,
+                                    method="POST", message=catalog_entry("NO_COURIER_COVERAGE")[1], severity="warning",
+                                    user_id=u["id"], role=u["role"], region_id=int(rid), request_id=str(d.get("request_key") or "")[:64] or None)  # تحذير 2xx يتسجل بكوده (كان بيضيع)
                 pk, dr = str(d.get("pickup_text", "")).strip(), str(d.get("dropoff_text", "")).strip()
                 if len(pk) < 3 or len(dr) < 3: raise E(400, "عنوان الاستلام والتسليم مطلوبان")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
@@ -3540,10 +3590,17 @@ class H(BaseHTTPRequestHandler):
                 d = self.body()
                 _rip = self.real_ip() or self.lip()
                 if throttled(c, "apperr|" + str(_rip), 30, 3600): raise E(429, "محاولات كثيرة، حاول لاحقًا")
+                _code = str(d.get("code") or "").strip()[:60] or None
+                _ent = catalog_entry(_code) if _code else None
+                if _code and not _ent: raise E(400, "كود غير معروف")
                 _msg = str(d.get("message") or "")[:500]
-                if not _msg.strip(): raise E(400, "الرسالة مطلوبة")
+                if not _msg.strip():
+                    if not _ent: raise E(400, "الرسالة مطلوبة")
+                    _msg = _ent[1]  # الكود وحده يكفي: الرسالة العربية من الكتالوج (التجميع بالكود مش بالنص)
                 _eid = errorlog.record(c, "app", path=d.get("screen"), kind=d.get("kind"), message=_msg, stack=d.get("stack"),
-                                       app_version=d.get("app_version"), region_id=d.get("region_id"), user_id=(u["id"] if u else None))
+                                       app_version=d.get("app_version"), region_id=d.get("region_id"), user_id=(u["id"] if u else None),
+                                       code=_code, http_status=(_ent[0] or None) if _ent else None, method=d.get("method"), endpoint=d.get("endpoint"),
+                                       role=(u["role"] if u else None), severity=(_ent[2] if _ent else "error"), request_id=d.get("request_id"))
                 c.commit(); return self.send(201, {"ok": True, "id": _eid})
             if method == "GET" and path == "/api/admin/en-missing":  # «ناقص إنجليزي»: قراءة فقط، أدمن فقط
                 self.need(u, "admin")
@@ -3577,8 +3634,12 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/admin/errors":  # قراءة فقط للأدمن/الستاف
                 self.need(u, "admin", "staff")
                 rows, total = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
-                                               since=(q.get("since", [None])[0]), until=(q.get("until", [None])[0]), limit=(q.get("limit", [50])[0]), offset=(q.get("offset", [0])[0]))
-                return self.send(200, {"items": rows, "total": total})
+                                               since=(q.get("since", [None])[0]), until=(q.get("until", [None])[0]), limit=(q.get("limit", [50])[0]), offset=(q.get("offset", [0])[0]),
+                                               code=(q.get("code", [None])[0]), region_id=(q.get("region_id", [None])[0]))
+                return self.send(200, {"items": rows, "total": total, "counts": errorlog.counts(c), "codes": sorted(error_catalog().values(), key=lambda x: (x["severity"] != "critical", x["code"]))})
+            if method == "GET" and path == "/api/admin/errors/codes":  # كتالوج الأكواد نفسه (مصدر واحد للوحة واللوج)
+                self.need(u, "admin", "staff")
+                return self.send(200, {"codes": sorted(error_catalog().values(), key=lambda x: x["code"]), "status_codes": dict(ERR_CODES)})
             m = re.fullmatch(r"/api/admin/errors/(\d+)/status", path)
             if method == "POST" and m:  # زر «تم/اتصلّح» في تبويب سجل الأخطاء: أدمن/ستاف، مع audit
                 self.need(u, "admin", "staff")
@@ -3596,14 +3657,15 @@ class H(BaseHTTPRequestHandler):
                 _uid = None
                 try: _uid = (u["id"] if u else None)
                 except Exception: _uid = None
-                _ec = db()
-                try:
-                    errorlog.record(_ec, "server", path=getattr(self, "path", None) or "", kind=type(e).__name__, message=str(e), stack=_tb.format_exc(), user_id=_uid, region_id=(u["region_id"] if u else None))
-                    _ec.commit()
-                finally: _ec.close()
+                # مؤجّل لآخر الطلب: الاتصال ده غالبًا ماسك قفل كتابة بعد فشل جزئي، والكتابة عليه من اتصال تاني بتستنى 10 ثواني
+                _errlog_defer(self, dict(path=getattr(self, "path", None) or "", kind=type(e).__name__, message=str(e), stack=_tb.format_exc(),
+                                         user_id=_uid, region_id=(u["region_id"] if u else None), method=getattr(self, "command", None),
+                                         role=getattr(self, "_role", None)))
             except Exception: pass
             self.send(500, {"error": "حدث خطأ غير متوقع"})
-        finally: c.close()
+        finally:
+            c.close()
+            _errlog_flush(self)
     def do_GET(self): self.route("GET")
     def do_POST(self): self.route("POST")
     def do_DELETE(self): self.route("DELETE")  # «الدايرة»: حذف صور البطاقات (المالك) وحذف عضو فريق

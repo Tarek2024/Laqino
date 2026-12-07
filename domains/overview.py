@@ -42,4 +42,7 @@ def handle(h, c, u, method, path, q):
     now = int(time.time()); since = now - 86400  # آخر 24 ساعة (لا «اليوم» كي لا يتأثر بالمنطقة الزمنية)
     pend = {k: _count(c, sql) for k, _, _, sql in PENDING}
     tot = {k: _count(c, sql, (since,) if "?" in sql else ()) for k, sql in TOTALS}
-    h.send(200, {"pending": pend, "total_pending": sum(pend.values()), "totals": tot, "items": META, "at": now}); return True
+    # عدّاد «سجل الأخطاء» في الهيدر: صفوف جديدة + مرات ظهورها (جدول مفقود = 0، زي باقي العدّادات)
+    errs = {"new": _count(c, "SELECT COUNT(*) FROM error_log WHERE status='new'"),
+            "new_hits": _count(c, "SELECT COALESCE(SUM(count),0) FROM error_log WHERE status='new'")}
+    h.send(200, {"pending": pend, "total_pending": sum(pend.values()), "totals": tot, "items": META, "errors": errs, "at": now}); return True
