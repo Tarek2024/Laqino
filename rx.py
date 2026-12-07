@@ -372,6 +372,16 @@ def _distribution_regions(c):
     return {int(x) for x in v if isinstance(x, int) and not isinstance(x, bool)} if isinstance(v, list) else set()
 
 
+def _distribution_eligible(c, region_id):
+    """صيدليات مؤهلة للتوزيع: معتمدة + التوزيع مفعّل عندها (distribution_enabled=1) + منطقتها (أو منطقة متداخلة)
+    داخل rx_distribution_regions. القائمة الفاضية = مفيش ولا صيدلية مؤهلة (مش معناها كل الصيدليات)."""
+    rel = gsearch._related(c, region_id)
+    if not rel: return []
+    allowed = _distribution_regions(c)
+    if allowed and not (allowed & set(rel)): return []
+    return [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=1 AND region_id IN (%s) ORDER BY user_id" % ",".join("?" * len(rel)), tuple(rel))]
+
+
 def _note_region_blocked(c, region_id, allowed):
     """توزيع متوقف في منطقة: مناطق التوزيع المفعّلة (rx_distribution_regions) لا تشملها ولا أي سلف/فرع ليها.
     صف audit_log + سطر لوج، مرة واحدة لكل منطقة كل 6 ساعات. بيتكتب على اتصال المستدعي نفسه (نفس معاملته،
@@ -554,7 +564,9 @@ def accept_offer(c, rx_id, provider_id, now=None):
         if int(active['provider_id']) == int(provider_id): return {"expires_at": int(active['expires_at']), "already": True}
         raise OfferError(409, "سبقتك صيدلية أخرى إلى هذا الطلب")
     if offer['state'] != 'open': raise OfferError(409, "لم يعد هذا العرض متاحًا لصيدليتك")
-    if c.execute("SELECT 1 FROM rx_claim_attempts WHERE prescription_id=? AND provider_id=?", (rx_id, provider_id)).fetchone(): raise OfferError(409, "سبق لصيدليتك التعامل مع هذا الطلب")
+    # محاولة في جولة سابقة (قبل إعادة الفتح من الأدمن: created_at بيتصفّر) ما بتمنعش القبول تاني — نفس الجولة بس هي اللي بتمنع
+    attempt = c.execute("SELECT attempted_at FROM rx_claim_attempts WHERE prescription_id=? AND provider_id=?", (rx_id, provider_id)).fetchone()
+    if attempt and int(attempt['attempted_at']) >= int(p['created_at']): raise OfferError(409, "سبق لصيدليتك التعامل مع هذا الطلب")
     c.execute("UPDATE rx_claims SET status='expired',released_at=? WHERE prescription_id=? AND status='active' AND expires_at<=?", (now, rx_id, now))
     timeout = int(_setting(c, 'rx_claim_timeout_minutes', 10))
     try: c.execute("INSERT INTO rx_claims(prescription_id,provider_id,claimed_at,expires_at,status) VALUES(?,?,?,?, 'active')", (rx_id, provider_id, now, now + timeout * 60))
@@ -1402,7 +1414,8 @@ def handle(h, c, u, method, path, q):
                 return True
             rx = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND file_id IS NOT NULL AND status!='closed'", (rid,)).fetchone()
             if not rx: return err(400, "روشتة متاحة مطلوبة")
-            if d.get("auto") in (True, 1, "1", "true"): ids = _region_pharmacies(c, rx["region_id"])
+            # قرار المالك (7 ديسمبر 2026): auto:true يحترم distribution_enabled وrx_distribution_regions — مش أي صيدلية معتمدة في المنطقة
+            if d.get("auto") in (True, 1, "1", "true"): ids = _distribution_eligible(c, rx["region_id"])
             else:
                 raw = d.get("provider_ids")
                 if not isinstance(raw, list) or not raw or len(raw) > MAX_MANY: return err(400, "اختر صيدلية واحدة إلى %d صيدليات" % MAX_MANY)
@@ -1412,4 +1425,51 @@ def handle(h, c, u, method, path, q):
             n = forward(c, rid, ids)
             c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "prescription.forward", str(rid), json.dumps({"providers": ids, "added": n}), now))
             c.commit(); h.send(200, {"ok": True, "added": n, "providers": len(ids)}); return True
+        m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/reopen-and-forward", path)
+        if method == "POST" and m:
+            # قرار المالك (7 ديسمبر 2026): «عايز أكشن في مشكلة» — الأدمن يعيد فتح روشتة محدش قبلها ويحوّلها،
+            # حتى في وضع الحجز (rx_claim_mode=1) اللي كان بيقفل التدخل اليدوي تمامًا، ولو المهلة الكلية خلصت.
+            if u["role"] != "admin": return err(403, "ليس لديك صلاحية")
+            rid = int(m[1]); d = h.body()
+            row = c.execute("SELECT id,region_id,status,customer_id,created_at FROM prescriptions WHERE id=?", (rid,)).fetchone()
+            if not row: return err(404, "روشتة غير موجودة")
+            if row["status"] == "closed": return err(409, "الروشتة مغلقة")
+            eligible = _distribution_eligible(c, row["region_id"])
+            if not eligible: return err(400, "مفيش صيدلية مؤهلة في منطقة الروشتة (لازم معتمدة + التوزيع مفعّل عندها + المنطقة ضمن مناطق التوزيع)")
+            if d.get("auto") in (True, 1, "1", "true"):
+                ids = list(eligible)
+            else:
+                raw = d.get("provider_ids")
+                if not isinstance(raw, list) or not raw or len(raw) > MAX_MANY: return err(400, "اختر صيدلية واحدة إلى %d صيدليات" % MAX_MANY)
+                try: wanted = sorted({int(x) for x in raw if not isinstance(x, bool)})
+                except (TypeError, ValueError): return err(400, "صيدليات غير صالحة")
+                keep = set(eligible); ids = [pid for pid in wanted if pid in keep]
+                if not ids: return err(400, "الصيدليات المختارة مش مؤهلة (لازم معتمدة + التوزيع مفعّل + داخل مناطق التوزيع)")
+            # جولة شغالة (المهلة الكلية لسه ما خلصتش) وفيها عرض مفتوح للصيدليات المختارة = مفيش حاجة جديدة تتحوّل.
+            # جولة ميتة (المهلة خلصت) = كل عروضها القديمة بتتقفل وتتفتح من جديد، فالتدخل بيفرق فعلًا.
+            alive = (now - int(row["created_at"])) < max(1, int(_setting(c, 'rx_total_timeout_minutes', 60))) * 60
+            if alive:
+                already = {r[0] for r in c.execute("SELECT provider_id FROM rx_offers WHERE prescription_id=? AND state='open'", (rid,))}
+                if set(ids) <= already: return err(400, "الصيدليات المختارة عندها عرض مفتوح في جولة شغالة — مفيش حاجة جديدة تتحوّل")
+            if not c.in_transaction: c.execute('BEGIN IMMEDIATE')
+            # 1) إقفال القديم بحالة واضحة — بلا أي DELETE، والتاريخ يفضل موجود
+            closed_claims = c.execute("UPDATE rx_claims SET status='expired',released_at=? WHERE prescription_id=? AND status='active'", (now, rid)).rowcount
+            closed_offers = c.execute("UPDATE rx_offers SET state='expired' WHERE prescription_id=? AND state='open'", (rid,)).rowcount
+            # 2) تصفير العداد: created_at=الآن فالمهلة الكلية (60 دقيقة) تبدأ من جديد، والبحث يرجع نشط
+            c.execute("UPDATE prescriptions SET created_at=? WHERE id=?", (now, rid))
+            added = 0
+            for pid in ids:
+                cur = c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) VALUES(?,?,?,'open') ON CONFLICT(prescription_id,provider_id) DO UPDATE SET state='open',offered_at=excluded.offered_at WHERE rx_offers.state!='open'", (rid, pid, now))
+                added += cur.rowcount
+                c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (rid, pid))
+                _notify(c, pid, "rx.offer", "طلب روشتة جديد في منطقتك", "أول صيدلية تقبل الطلب تحصل على حجز مؤقت — روشتة #%d" % rid, "pharmacy", rid)
+            c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=? AND status='pending'", (rid,))
+            # 3) إشعار العميل إن فيه عرض جديد على روشتته (عشان ميتلخبطش لو كان فاكرها خلصت)
+            _notify(c, row["customer_id"], "rx.reopened", "فيه عرض جديد على روشتتك", "إدارة لاقينو أعادت فتح البحث على روشتة #%d — صيدلية بتشوف طلبك دلوقتي." % rid, "medical", rid)
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "prescription.reopen_and_forward", str(rid), json.dumps({"provider_ids": ids, "added": added, "closed_claims": closed_claims, "closed_offers": closed_offers}, ensure_ascii=False), now))
+            if not added:
+                c.rollback()
+                return err(400, "مفيش عرض جديد اتعمل — الصيدليات المختارة عندها عرض مفتوح في الجولة الحالية")
+            c.commit()
+            h.send(200, {"ok": True, "added": added, "providers": len(ids), "created_at": now, "closed_claims": closed_claims, "closed_offers": closed_offers, "search_state": search_state(c, rid, now)}); return True
     return False

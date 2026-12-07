@@ -31,8 +31,9 @@ rid=c.execute("INSERT INTO regions(name_ar,slug,level,is_active,sort) VALUES('م
 cust,cid=user('01022220001'); ph1,pid1=user('01022220002'); ph2,pid2=user('01022220003'); stf,sid=user('01022220004')
 c.execute("UPDATE users SET region_id=? WHERE id IN (?,?,?,?)",(rid,cid,pid1,pid2,sid))
 c.execute("UPDATE users SET role='medical_provider' WHERE id IN (?,?)",(pid1,pid2))
-c.execute("INSERT INTO providers(user_id,name_ar,kind,region_id,address,status,created_at) VALUES(?,'صيدلية أ','pharmacy',?,'ش','approved',?)",(pid1,rid,now))
-c.execute("INSERT INTO providers(user_id,name_ar,kind,region_id,address,status,created_at) VALUES(?,'صيدلية ب','pharmacy',?,'ش','approved',?)",(pid2,rid,now))
+# الصيدليتين هنا مجرد طرف في شاشة المتابعة: مقفولتين عن التوزيع صراحةً عشان إدخال access يدوي في التست ما يتعارضش مع التوزيع التلقائي
+c.execute("INSERT INTO providers(user_id,name_ar,kind,region_id,address,status,created_at,distribution_enabled) VALUES(?,'صيدلية أ','pharmacy',?,'ش','approved',?,0)",(pid1,rid,now))
+c.execute("INSERT INTO providers(user_id,name_ar,kind,region_id,address,status,created_at,distribution_enabled) VALUES(?,'صيدلية ب','pharmacy',?,'ش','approved',?,0)",(pid2,rid,now))
 c.execute("UPDATE users SET role='staff' WHERE id=?",(sid,)); c.commit()
 
 def feed(t=at): return call('GET','/admin/notifications?limit=100',None,t)[1]

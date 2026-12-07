@@ -125,9 +125,14 @@ ok("expired prescription refuses quotes (409)", call("POST", f"/provider/prescri
 R3 = new_rx(); ok("distribution mode is admin-only", call("POST", "/admin/rx/distribution-mode", {"mode": "auto"}, cust)[0] == 403 and call("GET", "/admin/rx/distribution-mode", None, cust)[0] == 403)
 ok("distribution mode defaults to manual", call("GET", "/admin/rx/distribution-mode", None, at)[1]["mode"] == "manual")
 ok("invalid distribution mode rejected", call("POST", "/admin/rx/distribution-mode", {"mode": "x"}, at)[0] == 400)
+# قرار المالك (7 ديسمبر 2026): الصيدلية المعتمدة بقت بتستقبل تلقائي — فبنقفل التلاتة صراحةً عشان نختبر حالة «مفيش صيدلية مشاركة»
+for n in "abc": assert call("POST", f"/admin/providers/{ids[n]}/settings", {"distribution_enabled": 0}, at)[0] == 200
+ok("auto mode without enrolled pharmacies forwards nothing (all three closed by the admin)", call("POST", "/admin/rx/distribution-mode", {"mode": "auto"}, at)[1]["eligible_pharmacies"] == 0 and sql("SELECT COUNT(*) FROM prescription_access WHERE prescription_id=?", (new_rx(fresh_cust()),))[0][0] == 0)
+call("POST", "/admin/rx/distribution-mode", {"mode": "manual"}, at)
+# قرار المالك (7 ديسمبر 2026): auto:true بقى يحترم distribution_enabled وrx_distribution_regions
+for n in "ab": assert call("POST", f"/admin/providers/{ids[n]}/settings", {"distribution_enabled": 1}, at)[0] == 200
 s, r = call("POST", f"/admin/prescriptions/{R3}/forward-many", {"auto": True}, at)
-ok("manual auto=true forwards to approved pharmacies of the region only (a,b; not c in another markaz)", s == 200 and sorted(x[0] for x in sql("SELECT provider_id FROM prescription_access WHERE prescription_id=?", (R3,))) == sorted([ids["a"], ids["b"]]))
-ok("auto mode without enrolled pharmacies forwards nothing (distribution_enabled defaults to 0)", call("POST", "/admin/rx/distribution-mode", {"mode": "auto"}, at)[1]["eligible_pharmacies"] == 0 and sql("SELECT COUNT(*) FROM prescription_access WHERE prescription_id=?", (new_rx(fresh_cust()),))[0][0] == 0)
+ok("manual auto=true forwards to approved + distribution_enabled pharmacies of the region only (a,b; not c in another markaz)", s == 200 and sorted(x[0] for x in sql("SELECT provider_id FROM prescription_access WHERE prescription_id=?", (R3,))) == sorted([ids["a"], ids["b"]]))
 call("POST", "/admin/rx/distribution-mode", {"mode": "manual"}, at)
 for n in "abc": assert call("POST", f"/admin/providers/{ids[n]}/settings", {"distribution_enabled": 1}, at)[0] == 200
 ok("enable auto distribution mode", call("POST", "/admin/rx/distribution-mode", {"mode": "auto"}, at)[1]["mode"] == "auto" and call("GET", "/admin/rx/distribution-mode", None, at)[1]["eligible_pharmacies"] == 3)

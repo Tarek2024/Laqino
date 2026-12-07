@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS ratings(order_id INTEGER PRIMARY KEY REFERENCES deliv
  stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5), comment TEXT, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS providers(user_id INTEGER PRIMARY KEY REFERENCES users(id), name_ar TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'pharmacy' CHECK(kind IN('pharmacy')),
  region_id INTEGER NOT NULL REFERENCES regions(id), address TEXT, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','approved','suspended','rejected')), created_at INTEGER NOT NULL,
- lat REAL, lng REAL, distribution_enabled INTEGER NOT NULL DEFAULT 0 CHECK(distribution_enabled IN(0,1)), logo_file_id INTEGER, cover_file_id INTEGER);
+ lat REAL, lng REAL, distribution_enabled INTEGER NOT NULL DEFAULT 1 CHECK(distribution_enabled IN(0,1)), logo_file_id INTEGER, cover_file_id INTEGER);
 CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES users(id), path TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS provider_stock(provider_id INTEGER NOT NULL REFERENCES providers(user_id), name_norm TEXT NOT NULL, medicine_name TEXT NOT NULL, available INTEGER NOT NULL, price REAL, confirmed_at INTEGER NOT NULL, PRIMARY KEY(provider_id,name_norm));
 CREATE TABLE IF NOT EXISTS medicine_inquiries(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
@@ -330,6 +330,17 @@ def auto_backup(keep=5):
         for f in old[:-keep]: os.remove(os.path.join(d, f))
         return dst
     except Exception as e: print("AUTO BACKUP WARNING:", e, file=sys.stderr); return None
+def _admin_closed_distribution(c, pid):
+    """True لو آخر إعداد أدمن للصيدلية دي (audit_log.provider.settings) بيقول distribution_enabled=0.
+    يعني الأدمن قافل الاستقبال بنفسه، فالاعتماد التلقائي والـbackfill ما بيفتحوهوش."""
+    try:
+        row = c.execute("SELECT detail FROM audit_log WHERE action='provider.settings' AND target=? ORDER BY id DESC LIMIT 1", (str(pid),)).fetchone()
+        if not row or not row[0]: return False
+        return int(json.loads(row[0]).get('distribution_enabled') or 0) == 0
+    except Exception:
+        return False
+
+
 def init(admin_phone=None, admin_pw=None):
     bk = auto_backup()
     if bk: print("auto-backup:", bk)
@@ -398,6 +409,14 @@ def init(admin_phone=None, admin_pw=None):
         try: c.execute(ddl)
         except sqlite3.OperationalError as e:
             if 'duplicate column name' not in str(e).lower(): raise
+    # قرار المالك (7 ديسمبر 2026): الصيدلية المعتمدة كانت بتفضل مقفولة عن استقبال الروشتات لحد تدخل يدوي.
+    # backfill إضافي (مش هدمي): المعتمد والمقفول يتفتح — باستثناء أي صيدلية الأدمن قافلها بنفسه (آخر provider.settings بيقول 0).
+    _bf_ids = [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND distribution_enabled=0").fetchall()]
+    _bf_open = [pid for pid in _bf_ids if not _admin_closed_distribution(c, pid)]
+    for _pid in _bf_open:
+        c.execute("UPDATE providers SET distribution_enabled=1 WHERE user_id=?", (_pid,))
+    if _bf_open:
+        print("[RX-DISTRIBUTION] backfill: فتح استقبال الروشتات لـ %d صيدلية معتمدة (منهم %d كان الأدمن قافلهم فاتسابوا)" % (len(_bf_open), len(_bf_ids) - len(_bf_open)), flush=True)
     # وقت الإرسال لكل صيدلية: الصفوف القديمة تاخد created_at بتاع الروشتة كقيمة مبدئية (مرة واحدة؛ الشرط بيخلي إعادة التشغيل بلا أثر)،
     # وأي إرسال جديد بعد كده يتسجّل وقته تلقائيًا من trigger — فمفيش نقطة إدراج محتاجة تتعدّل.
     c.execute("UPDATE prescription_access SET sent_at=(SELECT p.created_at FROM prescriptions p WHERE p.id=prescription_access.prescription_id) WHERE sent_at IS NULL")
@@ -2985,7 +3004,8 @@ class H(BaseHTTPRequestHandler):
                 if 'address_en' in d:  # العنوان الإنجليزي اختياري: فاضي = NULL، والحد 200 حرف زي العربي
                     address_en = re.sub(r"\s+", " ", str(d.get('address_en') or "")).strip() or None
                     if address_en and len(address_en) > 200: raise E(400, "العنوان الإنجليزي: 200 حرف كحد أقصى")
-                try: c.execute("INSERT INTO providers(user_id,name_ar,name_en,region_id,address,address_en,created_at) VALUES(?,?,?,?,?,?,?)", (u["id"], nm, name_en, d["region_id"], str(d.get("address", ""))[:200], address_en, int(time.time())))
+                # قرار المالك (7 ديسمبر 2026): صيدلية جديدة بتتسجّل مشاركة في التوزيع من الأول (الاعتماد بيفتح الاستقبال تلقائيًا)
+                try: c.execute("INSERT INTO providers(user_id,name_ar,name_en,region_id,address,address_en,created_at,distribution_enabled) VALUES(?,?,?,?,?,?,?,1)", (u["id"], nm, name_en, d["region_id"], str(d.get("address", ""))[:200], address_en, int(time.time())))
                 except sqlite3.IntegrityError: raise E(409, "طلبك مقدّم بالفعل")
                 c.commit(); return self.send(201, {"status": "pending"})
             if method == "GET" and path == "/api/admin/providers":
@@ -3043,7 +3063,10 @@ class H(BaseHTTPRequestHandler):
                         if pid not in selected_providers: selected_providers.append(pid)
                     values={'rx_claim_mode':claim_mode,'rx_routing_mode':mode,'rx_direct_provider_id':str(direct or ''),'rx_claim_timeout_minutes':str(claim_timeout),'rx_total_timeout_minutes':str(total_timeout),'rx_distribution_regions':json.dumps(clean)}
                     for k,val in values.items(): c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(k,val))
-                    c.execute("UPDATE providers SET distribution_enabled=CASE WHEN status='approved' AND user_id IN (%s) THEN 1 ELSE 0 END" % (','.join('?'*len(selected_providers)) if selected_providers else 'NULL'), tuple(selected_providers))
+                    # قرار المالك (7 ديسمبر 2026): الحفظ بيفتح المحدّد بس — الصيدليات اللي الأدمن مقالش عليها حاجة في الحفظ ده ما بتتلمسش
+                    # (القفل بقى من إعدادات الصيدلية نفسها، وهو المسجَّل في audit_log اللي الـbackfill بيعتمد عليه)
+                    if selected_providers:
+                        c.execute("UPDATE providers SET distribution_enabled=1 WHERE status='approved' AND user_id IN (%s)" % ','.join('?'*len(selected_providers)), tuple(selected_providers))
                     audit(c,u['id'],'settings.rx_routing',None,{'mode':mode,'claim_mode':claim_mode,'direct_provider_id':direct or None,'claim_timeout_minutes':claim_timeout,'total_timeout_minutes':total_timeout,'distribution_regions':clean,'distribution_provider_ids':selected_providers})
                     c.commit(); return self.send(200,{'ok':True,'settings':values})
                 raise E(405,'طريقة غير مدعومة')
@@ -3081,6 +3104,9 @@ class H(BaseHTTPRequestHandler):
                 if st not in ("approved", "suspended", "rejected"): raise E(400, "حالة غير صالحة")
                 if not c.execute("UPDATE providers SET status=? WHERE user_id=?", (st, int(m[1]))).rowcount: raise E(404, "غير موجود")
                 c.execute("UPDATE users SET role=? WHERE id=? AND role IN('customer','medical_provider')", ("medical_provider" if st == "approved" else "customer", int(m[1])))
+                # قرار المالك (7 ديسمبر 2026): الاعتماد بيفتح استقبال الروشتات تلقائيًا — إلا لو الأدمن قافله بنفسه من إعدادات الصيدلية
+                if st == "approved" and not _admin_closed_distribution(c, int(m[1])):
+                    c.execute("UPDATE providers SET distribution_enabled=1 WHERE user_id=?", (int(m[1]),))
                 audit(c, u["id"], "provider." + st, m[1]); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/files":
                 self.need(u); d = self.body(6_000_000)
