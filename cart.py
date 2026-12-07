@@ -127,6 +127,16 @@ def _cancel_owner_notes(c, oid, title):
     return owners
 
 
+def _close_stops_on_cancel(c, oid, reason="الطلب اتلغى"):
+    """عيب مؤكد بالدليل (7 ديسمبر 2026): الإلغاء كان بيغيّر حالة الطلب بس، فمحطة
+    الطلب تفضل stop_status='new' — قايمة المحل تعرضها «New» مع زرار «Accept stop»
+    لطلب ملغي. الإلغاء بيقفل المحطات الحية في الجداول الثلاثة (حالة متسقة في
+    القاعدة)، وreject_reason بيقول إن السبب إلغاء مش اعتذار محل.
+    لازم يتنده بعد _cancel_owner_notes: دي بتختار المحطات بـstop_status!='rejected'."""
+    for table in ("cart_stops", "cart_rx_stops", "cart_product_stops"):
+        c.execute("UPDATE " + table + " SET stop_status='rejected',reject_reason=? WHERE cart_order_id=? AND stop_status IN ('new','accepted','ready')", (reason[:200], oid))
+
+
 def _push(uids, kind, target, ttl=3600, oid=None):
     """إيقاظ خارجي best effort في خيط منفصل (يفتح اتصاله بنفسه)؛ لا يحمل بيانات."""
     uids = [x for x in uids if x]
@@ -459,6 +469,7 @@ def handle(h, c, u, method, path, q):
             audit("cart.admin_cancel", str(oid), {"reason": why, "from": o["status"]})
             _note(c, o["customer_id"], "cart.cancelled", "اتلغى طلبك من الإدارة", why[:200], "orders", oid)
             if o["courier_id"]: _note(c, o["courier_id"], "cart.cancelled", "اتلغت رحلة السلة من الإدارة", why[:200], "courier", oid)
+            _close_stops_on_cancel(c, oid, "الإدارة لغت الطلب")  # المحطات الحية تتقفل مع الإلغاء (عيب 7 ديسمبر)
             c.commit(); _push([o["customer_id"], o["courier_id"]], "cart_update", "/", oid=oid)
             return ok({"status": "cancelled"})
         if act == "assign":
@@ -760,6 +771,7 @@ def handle(h, c, u, method, path, q):
                 c.execute("UPDATE cart_orders SET status='cancelled',updated_at=? WHERE id=?", (now, oid)); _ev(c, oid, u["id"], "cancelled", {"by": "customer"})
                 couriers = _cancel_courier_notes(c, oid, "العميل لغى رحلة السلة", o["courier_id"], watching)
                 owners = _cancel_owner_notes(c, oid, "العميل لغى طلب السلة")  # المحلات والصيدليات اللي في الطلب
+                _close_stops_on_cancel(c, oid, "العميل لغى الطلب")  # بعد إشعار الأصحاب: المحطات الحية تتقفل (عيب 7 ديسمبر)
                 audit("cart.cancel", str(oid)); c.commit(); _push(couriers, "cart_update", "/", oid=oid)
                 if owners: _push(owners, "shop", "/shop.html#o")
                 return ok({"status": "cancelled"})
@@ -795,7 +807,10 @@ def handle(h, c, u, method, path, q):
         if e: return err(*e)
         if m[2] is None:
             if method != "GET": return False
-            rows = c.execute("SELECT s.*,o.status order_status,o.fare_status,o.created_at order_created FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.shop_id=? ORDER BY s.id DESC LIMIT 50", (sid,)).fetchall()
+            # عيب 7 ديسمبر: محطات الطلبات الملغية مبتظهرش للمحل — نفس قاعدة قايمة الصيدلية
+            # (cart_rx.py / cart_products.py). ده بيغطي كمان الصفوف القديمة اللي اتلغت قبل
+            # ما الإلغاء يبدأ يقفل المحطات.
+            rows = c.execute("SELECT s.*,o.status order_status,o.fare_status,o.created_at order_created FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.shop_id=? AND o.status!='cancelled' ORDER BY s.id DESC LIMIT 50", (sid,)).fetchall()
             return ok([{"stop_id": r["id"], "order_id": r["cart_order_id"], "status": r["stop_status"], "order_status": r["order_status"], "items": json.loads(r["items_json"]), "items_total": r["items_total"], "note": r["note"], "created_at": r["created_at"], "multi": c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_product_stops WHERE cart_order_id=?)", (r["cart_order_id"], r["cart_order_id"], r["cart_order_id"])).fetchone()[0] > 1} for r in rows])
         if method != "POST": return False
         stid, act = int(m[2]), m[3]
