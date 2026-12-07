@@ -108,6 +108,7 @@ class RxItem {
     this.customer = '',
     this.createdAt = 0,
     this.images = const <int>[],
+    this.archived = false,
   });
 
   final int id;
@@ -117,12 +118,16 @@ class RxItem {
   final int createdAt;
   final List<int> images;
 
+  /// مؤرشفة (soft) — بتظهر في تاب «مؤرشفة» بس.
+  final bool archived;
+
   static RxItem fromJson(Map<String, dynamic> j) => RxItem(
         id: _asInt(j['id']) ?? 0,
         status: _asString(j['status']),
         note: _asString(j['note']),
         customer: _asString(j['customer']),
         createdAt: _asInt(j['created_at']) ?? 0,
+        archived: j['archived'] == true || _asInt(j['archived_at']) != null,
         images: (j['images'] is List)
             ? (j['images'] as List).map(_asInt).whereType<int>().toList()
             : const <int>[],

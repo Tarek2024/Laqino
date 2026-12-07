@@ -40,6 +40,12 @@ abstract class AdminApi {
   /// المناديب المعتمدين لاختيار مندوب في التعيين اليدوي.
   Future<List<Courier>> cartCouriers({int? orderId});
 
+  /// أرشفة الروشتة (soft) — `POST /api/admin/prescriptions/<id>/archive` بجسم `{reason}`.
+  Future<void> archivePrescription(int id, String reason);
+
+  /// استرجاع روشتة مؤرشفة — `POST /api/admin/prescriptions/<id>/unarchive`.
+  Future<void> unarchivePrescription(int id);
+
   Future<void> cartCancel(int id, String reason);
 
   Future<void> cartAssign(int id, int courierId, {double? fee});
@@ -167,6 +173,13 @@ class HttpAdminApi implements AdminApi {
         .map((e) => RxItem.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
+
+  @override
+  Future<void> archivePrescription(int id, String reason) =>
+      _post('/api/admin/prescriptions/$id/archive', {'reason': reason});
+
+  @override
+  Future<void> unarchivePrescription(int id) => _post('/api/admin/prescriptions/$id/unarchive', {});
 
   @override
   Future<List<CartOrder>> cartOrders({String status = 'all'}) async {

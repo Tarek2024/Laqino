@@ -63,6 +63,14 @@ class FakeApi implements AdminApi {
   @override
   Future<List<CartOrder>> cartOrders({String status = 'all'}) async => cartItems;
 
+  final List<String> archived = [];
+
+  @override
+  Future<void> archivePrescription(int id, String reason) async => archived.add('archive:$id');
+
+  @override
+  Future<void> unarchivePrescription(int id) async => archived.add('unarchive:$id');
+
   @override
   Future<List<Courier>> cartCouriers({int? orderId}) async => const [];
 
@@ -232,6 +240,9 @@ void main() {
   });
 
   testWidgets('الروشتة فيها أكشن توجيه وإغلاق في الوضعين (يدوي وتلقائي)', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final api = FakeApi()
       ..rxItems = const [
         RxItem(id: 10, status: 'pending', customer: 'أحمد', createdAt: 1790000000, images: [1]),

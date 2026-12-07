@@ -28,6 +28,7 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
     'pending': 'بانتظار التوزيع',
     'forwarded': 'عند الصيدليات',
     'closed': 'مغلقة',
+    'archived': 'مؤرشفة',
   };
 
   final Map<String, List<RxItem>> _cache = {};
@@ -108,9 +109,9 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
       _error = null;
       _busy = !loaded;
     });
-    if (filter == 'closed' && !_cache.containsKey('closed')) {
+    if (filter != needsFilter && !_cache.containsKey(filter)) {
       try {
-        await _ensure('closed');
+        await _ensure(filter);
         if (!mounted) return;
         setState(() => _busy = false);
       } on ApiException catch (e) {
@@ -143,6 +144,56 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => RxImageScreen(api: widget.api, images: item.images, title: 'روشتة #${item.id}'),
     ));
+  }
+
+  /// أرشفة (soft): بتخفي الروشتة من كل القوايم، مش بتمسح صورها، وينفع ترجعها.
+  Future<void> _archive(RxItem item) async {
+    if (_workingId != null) return;
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (context) => _ArchiveDialog(rxId: item.id),
+    );
+    if (reason == null || !mounted) return;
+    if (reason.length < 3) {
+      _toast('اكتب سبب الأرشفة (3 حروف على الأقل)');
+      return;
+    }
+    setState(() => _workingId = item.id);
+    try {
+      await widget.api.archivePrescription(item.id, reason);
+      _toast('تم أرشفة الروشتة #${item.id}');
+      await reload();
+    } on ApiException catch (e) {
+      if (e.isAuthError) {
+        widget.onSessionExpired();
+        return;
+      }
+      _toast(e.message);
+    } catch (_) {
+      _toast('حصل خطأ، حاول تاني');
+    } finally {
+      if (mounted) setState(() => _workingId = null);
+    }
+  }
+
+  Future<void> _unarchive(RxItem item) async {
+    if (_workingId != null) return;
+    setState(() => _workingId = item.id);
+    try {
+      await widget.api.unarchivePrescription(item.id);
+      _toast('رجّعت الروشتة #${item.id} للقوايم');
+      await reload();
+    } on ApiException catch (e) {
+      if (e.isAuthError) {
+        widget.onSessionExpired();
+        return;
+      }
+      _toast(e.message);
+    } catch (_) {
+      _toast('حصل خطأ، حاول تاني');
+    } finally {
+      if (mounted) setState(() => _workingId = null);
+    }
   }
 
   /// توجيه الروشتة لصيدلية: متاح في الوضع اليدوي والتلقائي، وفي أي وقت قبل الإغلاق.
@@ -253,11 +304,66 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
           api: widget.api,
           item: item,
           busy: _workingId == item.id,
+          archived: _filter == 'archived' || item.archived,
           onTap: () => _open(item),
           onForward: () => _forward(item),
           onReject: () => _reject(item),
+          onArchive: () => _archive(item),
+          onUnarchive: () => _unarchive(item),
         );
       },
+    );
+  }
+}
+
+
+/// تأكيد الأرشفة: نص واضح + سبب إلزامي.
+class _ArchiveDialog extends StatefulWidget {
+  const _ArchiveDialog({required this.rxId});
+
+  final int rxId;
+
+  @override
+  State<_ArchiveDialog> createState() => _ArchiveDialogState();
+}
+
+class _ArchiveDialogState extends State<_ArchiveDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('أرشفة الروشتة #${widget.rxId}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'الأرشفة تخفي الروشتة من كل القوايم، مش بتمسح صورها، وينفع ترجعها.',
+            style: TextStyle(fontSize: 13, color: Color(0xFF5B6B84)),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLines: 2,
+            decoration: const InputDecoration(hintText: 'سبب الأرشفة (إلزامي)'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: const Text('أرشفة'),
+        ),
+      ],
     );
   }
 }
@@ -267,17 +373,23 @@ class _RxCard extends StatelessWidget {
     required this.api,
     required this.item,
     required this.busy,
+    this.archived = false,
     required this.onTap,
     required this.onForward,
     required this.onReject,
+    required this.onArchive,
+    required this.onUnarchive,
   });
 
   final AdminApi api;
   final RxItem item;
   final bool busy;
+  final bool archived;
   final VoidCallback onTap;
   final VoidCallback onForward;
   final VoidCallback onReject;
+  final VoidCallback onArchive;
+  final VoidCallback onUnarchive;
 
   @override
   Widget build(BuildContext context) {
@@ -344,27 +456,51 @@ class _RxCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: (busy || closed) ? null : onForward,
-                      icon: const Icon(Icons.send_outlined, size: 18),
-                      label: const Text('توجيه لصيدلية'),
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(42)),
+              if (archived)
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: busy ? null : onUnarchive,
+                        icon: const Icon(Icons.unarchive_outlined, size: 18),
+                        label: const Text('استرجاع'),
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(42)),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: (busy || closed) ? null : onReject,
-                      icon: const Icon(Icons.close, size: 18),
-                      label: const Text('إغلاق'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(42)),
+                  ],
+                )
+              else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: (busy || closed) ? null : onForward,
+                        icon: const Icon(Icons.send_outlined, size: 18),
+                        label: const Text('توجيه لصيدلية'),
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(42)),
+                      ),
                     ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: (busy || closed) ? null : onReject,
+                        icon: const Icon(Icons.close, size: 18),
+                        label: const Text('إغلاق'),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(42)),
+                      ),
+                    ),
+                  ],
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: busy ? null : onArchive,
+                    icon: const Icon(Icons.archive_outlined, size: 18),
+                    label: const Text('أرشفة'),
+                    style: TextButton.styleFrom(foregroundColor: const Color(0xFF5B6B84)),
                   ),
-                ],
-              ),
+                ),
+              ],
               if (busy) ...[
                 const SizedBox(height: 8),
                 const LinearProgressIndicator(minHeight: 2),
