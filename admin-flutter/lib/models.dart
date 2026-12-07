@@ -68,8 +68,14 @@ class DeliveryOrder {
     this.dropoff = '',
     this.customer = '',
     this.courier,
+    this.courierId,
     this.createdAt = 0,
     this.dispute,
+    this.regionId = 0,
+    this.vehicleType = '',
+    this.fareStatus = '',
+    this.searchStartedAt = 0,
+    this.version = 0,
   });
 
   final int id;
@@ -81,8 +87,16 @@ class DeliveryOrder {
   final String dropoff;
   final String customer;
   final String? courier;
+  final int? courierId;
   final int createdAt;
   final String? dispute;
+  final int regionId;
+  final String vehicleType;
+  final String fareStatus;
+  final int searchStartedAt;
+
+  /// رقم نسخة الطلب — بيتبعت مع أي تعيين/تحويل من الأدمن عشان يمنع تعارض أدمنين.
+  final int version;
 
   static DeliveryOrder fromJson(Map<String, dynamic> j) => DeliveryOrder(
         id: _asInt(j['id']) ?? 0,
@@ -94,8 +108,14 @@ class DeliveryOrder {
         dropoff: _asString(j['dropoff_text']),
         customer: _asString(j['customer']),
         courier: (j['courier'] == null || '${j['courier']}'.isEmpty) ? null : '${j['courier']}',
+        courierId: _asInt(j['courier_id']),
         createdAt: _asInt(j['created_at']) ?? 0,
         dispute: (j['dispute'] == null || '${j['dispute']}'.isEmpty) ? null : '${j['dispute']}',
+        regionId: _asInt(j['region_id']) ?? 0,
+        vehicleType: _asString(j['vehicle_type']),
+        fareStatus: _asString(j['fare_status']),
+        searchStartedAt: _asInt(j['search_started_at']) ?? 0,
+        version: _asInt(j['version']) ?? 0,
       );
 }
 
@@ -331,5 +351,60 @@ class Courier {
         region: _asString(j['region_name']),
         coversOrder: j['covers_order'] == true,
         available: _asNum(j['available']),
+      );
+}
+
+/// مندوب في شاشة تعيين/تحويل طلب توصيل — مع سبب المنع لو مش متاح للطلب ده.
+class OrderCourier {
+  const OrderCourier({
+    required this.id,
+    this.name = '',
+    this.phone = '',
+    this.region = '',
+    this.vehicle = '',
+    this.coversOrder = false,
+    this.availableBalance,
+    this.blocked,
+    this.rejectedBefore = false,
+    this.isAvailable = true,
+  });
+
+  final int id;
+  final String name;
+  final String phone;
+  final String region;
+  final String vehicle;
+  final bool coversOrder;
+  final num? availableBalance;
+  final String? blocked;
+  final bool rejectedBefore;
+  final bool isAvailable;
+
+  String get blockedText {
+    switch (blocked) {
+      case 'region':
+        return 'مش بيغطي منطقة الطلب';
+      case 'vehicle':
+        return 'مركبته مش مناسبة للطلب';
+      case 'balance':
+        return 'رصيده ما يغطيش العمولة';
+      case 'counter_offer':
+        return 'فيه قاومة أجرة معلقة';
+      default:
+        return '';
+    }
+  }
+
+  static OrderCourier fromJson(Map<String, dynamic> j) => OrderCourier(
+        id: _asInt(j['id']) ?? 0,
+        name: _asString(j['name']),
+        phone: _asString(j['phone']),
+        region: _asString(j['region_name']),
+        vehicle: _asString(j['vehicle_type']),
+        coversOrder: j['covers_order'] == true,
+        availableBalance: _asNum(j['available_balance']),
+        blocked: (j['blocked'] == null || '${j['blocked']}'.isEmpty) ? null : '${j['blocked']}',
+        rejectedBefore: j['rejected_before'] == true,
+        isAvailable: j['is_available'] != 0,
       );
 }

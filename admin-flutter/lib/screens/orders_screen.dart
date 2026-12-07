@@ -230,6 +230,82 @@ class OrdersScreenState extends State<OrdersScreen> {
     await _run(() => widget.api.cartAssign(o.id, courier.id, fee: fee), 'تم تعيين ${courier.name} على الطلب #${o.id}');
   }
 
+  /// نفس _run بس بيحدّث قايمة طلبات التوصيل.
+  Future<void> _runDelivery(Future<void> Function() action, String okMessage) async {
+    try {
+      await action();
+      _toast(okMessage);
+      await _loadDelivery();
+    } on ApiException catch (e) {
+      if (e.isAuthError) {
+        widget.onSessionExpired();
+        return;
+      }
+      _toast(e.message);
+    } catch (_) {
+      _toast('حصل خطأ، حاول تاني');
+    } finally {
+      if (mounted) setState(() => _working = null);
+    }
+  }
+
+  /// تعيين مندوب (transfer=false) أو تحويل الطلب لمندوب تاني (transfer=true).
+  Future<void> _assignDelivery(DeliveryOrder o, {required bool transfer}) async {
+    final courier = await showModalBottomSheet<OrderCourier>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _OrderCourierSheet(api: widget.api, orderId: o.id, onSessionExpired: widget.onSessionExpired),
+    );
+    if (courier == null || !mounted) return;
+    if (courier.blocked != null) {
+      _toast('المندوب ده مش متاح: ${courier.blockedText}');
+      return;
+    }
+    String? reason;
+    if (transfer) {
+      reason = await _askReason(
+        title: 'تغيير مندوب الطلب #${o.id}',
+        hint: 'سبب التغيير (بيتسجل في سجل الإدارة)',
+        confirm: 'تحويل الطلب',
+      );
+      if (reason == null || !mounted) return;
+    }
+    setState(() => _working = o.id);
+    await _runDelivery(
+      () => widget.api.assignOrder(o.id, courier.id, expectedVersion: o.version, reason: reason),
+      transfer ? 'الطلب #${o.id} اتحوّل لـ${courier.name}' : 'تم تعيين ${courier.name} على الطلب #${o.id}',
+    );
+  }
+
+  Future<void> _reassignDelivery(DeliveryOrder o) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('إعادة إسناد الطلب #${o.id}'),
+        content: const Text('هيرجع الطلب للبحث من جديد ويتعرض على كل المناديب.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إعادة الإسناد')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() => _working = o.id);
+    await _runDelivery(() => widget.api.reassignOrder(o.id), 'الطلب #${o.id} رجع للبحث');
+  }
+
+  Future<void> _cancelDelivery(DeliveryOrder o) async {
+    final reason = await _askReason(
+      title: 'إلغاء طلب التوصيل #${o.id}',
+      hint: 'سبب الإلغاء',
+      confirm: 'إلغاء الطلب',
+    );
+    if (reason == null || !mounted) return;
+    setState(() => _working = o.id);
+    await _runDelivery(() => widget.api.cancelOrder(o.id, reason), 'تم إلغاء الطلب #${o.id}');
+  }
+
   @override
   Widget build(BuildContext context) {
     final cartVisible = _cartVisible;
@@ -331,7 +407,18 @@ class OrdersScreenState extends State<OrdersScreen> {
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 18),
       itemCount: visible.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, i) => _OrderCard(order: visible[i], onTap: () => _details(visible[i])),
+      itemBuilder: (context, i) {
+        final o = visible[i];
+        return _OrderCard(
+          order: o,
+          busy: _working == o.id,
+          onTap: () => _details(o),
+          onAssign: () => _assignDelivery(o, transfer: false),
+          onTransfer: () => _assignDelivery(o, transfer: true),
+          onReassign: () => _reassignDelivery(o),
+          onCancel: () => _cancelDelivery(o),
+        );
+      },
     );
   }
 
@@ -543,6 +630,118 @@ class _CartCard extends StatelessWidget {
   }
 }
 
+/// اختيار مندوب لتعيين/تحويل طلب توصيل — الممنوع بيبان رمادي مع السبب.
+class _OrderCourierSheet extends StatefulWidget {
+  const _OrderCourierSheet({required this.api, required this.orderId, required this.onSessionExpired});
+
+  final AdminApi api;
+  final int orderId;
+  final VoidCallback onSessionExpired;
+
+  @override
+  State<_OrderCourierSheet> createState() => _OrderCourierSheetState();
+}
+
+class _OrderCourierSheetState extends State<_OrderCourierSheet> {
+  List<OrderCourier> _list = const [];
+  bool _busy = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final list = await widget.api.orderCouriers(widget.orderId);
+      if (!mounted) return;
+      setState(() {
+        _list = list;
+        _busy = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.isAuthError) {
+        widget.onSessionExpired();
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'حصل خطأ، حاول تاني';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('اختار مندوب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 4),
+            const Text(
+              'المناديب الممنوعين بيبانوا رمادي مع السبب',
+              style: TextStyle(fontSize: 12, color: Color(0xFF5B6B84)),
+            ),
+            const SizedBox(height: 12),
+            if (_busy)
+              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+            else if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
+              )
+            else if (_list.isEmpty)
+              const Padding(padding: EdgeInsets.all(12), child: Text('مفيش مناديب معتمدين'))
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _list.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, i) {
+                    final c = _list[i];
+                    final blocked = c.blocked != null;
+                    return ListTile(
+                      enabled: !blocked,
+                      leading: Icon(
+                        blocked ? Icons.block : Icons.person_outline,
+                        color: blocked ? const Color(0xFFB3261E) : const Color(0xFF1B7F3B),
+                      ),
+                      title: Text(c.name.isEmpty ? 'مندوب #${c.id}' : c.name),
+                      subtitle: Text(
+                        [
+                          if (c.region.isNotEmpty) c.region,
+                          if (c.availableBalance != null) 'متاح ${money(c.availableBalance)}',
+                          if (c.rejectedBefore) 'رفض الطلب قبل كده',
+                          if (blocked) c.blockedText,
+                        ].join(' · '),
+                        style: TextStyle(fontSize: 12, color: blocked ? const Color(0xFFB3261E) : const Color(0xFF5B6B84)),
+                      ),
+                      onTap: () => Navigator.pop(context, c),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// اختيار مندوب للتعيين اليدوي.
 class _CourierSheet extends StatefulWidget {
   const _CourierSheet({required this.api, required this.orderId, required this.onSessionExpired});
@@ -639,13 +838,34 @@ class _CourierSheetState extends State<_CourierSheet> {
 }
 
 class _OrderCard extends StatelessWidget {
-  const _OrderCard({required this.order, required this.onTap});
+  const _OrderCard({
+    required this.order,
+    required this.onTap,
+    this.busy = false,
+    this.onAssign,
+    this.onTransfer,
+    this.onReassign,
+    this.onCancel,
+  });
 
   final DeliveryOrder order;
   final VoidCallback onTap;
+  final bool busy;
+  final VoidCallback? onAssign;
+  final VoidCallback? onTransfer;
+  final VoidCallback? onReassign;
+  final VoidCallback? onCancel;
+
+  bool get _searching => order.status == 'searching';
+  bool get _assigned => order.status == 'assigned' || order.status == 'heading_pickup';
 
   @override
   Widget build(BuildContext context) {
+    final started = order.searchStartedAt > 0 ? order.searchStartedAt : order.createdAt;
+    final waited = DateTime.now().millisecondsSinceEpoch ~/ 1000 - started;
+    final waiting = _searching && waited > 60;
+    final lateSearch = waiting && waited > 10 * 60;
+    const muted = Color(0xFF5B6B84);
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
@@ -672,18 +892,18 @@ class _OrderCard extends StatelessWidget {
                 '${order.pickup.isEmpty ? '—' : order.pickup}  ←  ${order.dropoff.isEmpty ? '—' : order.dropoff}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF5B6B84)),
+                style: const TextStyle(fontSize: 13, color: muted),
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
-                  const Icon(Icons.payments_outlined, size: 16, color: Color(0xFF5B6B84)),
+                  const Icon(Icons.payments_outlined, size: 16, color: muted),
                   const SizedBox(width: 4),
                   Text(money(order.fee), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                   const SizedBox(width: 14),
-                  const Icon(Icons.schedule, size: 16, color: Color(0xFF5B6B84)),
+                  const Icon(Icons.schedule, size: 16, color: muted),
                   const SizedBox(width: 4),
-                  Text(timeAgo(order.createdAt), style: const TextStyle(fontSize: 13, color: Color(0xFF5B6B84))),
+                  Text(timeAgo(order.createdAt), style: const TextStyle(fontSize: 13, color: muted)),
                   const Spacer(),
                   if (order.courier != null)
                     Flexible(
@@ -695,6 +915,60 @@ class _OrderCard extends StatelessWidget {
                     ),
                 ],
               ),
+              if (waiting) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.timer_outlined, size: 14, color: lateSearch ? const Color(0xFFB3261E) : muted),
+                    const SizedBox(width: 4),
+                    Text(
+                      'بيدور ${timeAgo(started)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: lateSearch ? const Color(0xFFB3261E) : muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (_searching || _assigned) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (_searching)
+                      FilledButton.tonalIcon(
+                        onPressed: busy ? null : onAssign,
+                        icon: const Icon(Icons.person_add_alt, size: 18),
+                        label: const Text('تعيين مندوب'),
+                      ),
+                    if (_assigned)
+                      FilledButton.tonalIcon(
+                        onPressed: busy ? null : onTransfer,
+                        icon: const Icon(Icons.swap_horiz, size: 18),
+                        label: const Text('تغيير المندوب'),
+                      ),
+                    if (_assigned)
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : onReassign,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('إعادة إسناد'),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : onCancel,
+                      icon: const Icon(Icons.close, size: 18),
+                      label: const Text('إلغاء'),
+                      style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFB3261E)),
+                    ),
+                  ],
+                ),
+              ],
+              if (busy) ...[
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(minHeight: 2),
+              ],
             ],
           ),
         ),
@@ -702,3 +976,5 @@ class _OrderCard extends StatelessWidget {
     );
   }
 }
+
+

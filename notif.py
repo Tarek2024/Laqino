@@ -69,6 +69,11 @@ def _triggers():
         _ins("NEW.courier_id", "order.fare", "وافق العميل على الأجرة — ابدأ التوصيل", body="'طلب رقم ' || NEW.id", link="courier", ref_type="courier_order", ref_id="NEW.id"))
     T["order_unassigned"] = ("AFTER UPDATE OF courier_id ON delivery_orders", "WHEN OLD.courier_id IS NOT NULL AND (NEW.courier_id IS NULL OR NEW.courier_id != OLD.courier_id) AND NEW.status NOT IN ('completed','cancelled','disputed')",
         _ins("OLD.courier_id", "order.released", "لم يعد الطلب مسندًا إليك", body="'طلب رقم ' || OLD.id", link="courier", ref_type="courier_order", ref_id="OLD.id"))
+    # --- م88: تعيين/تحويل الطلب من الأدمن: إشعار للمندوب الجديد، وإشعار للعميل عند التحويل بين مندوبين ---
+    T["order_assigned_new"] = ("AFTER UPDATE OF courier_id ON delivery_orders", "WHEN NEW.courier_id IS NOT NULL AND (OLD.courier_id IS NULL OR OLD.courier_id != NEW.courier_id) AND NEW.status NOT IN ('completed','cancelled','disputed')",
+        _ins("NEW.courier_id", "order.courier", "اتسند إليك طلب توصيل", body="'طلب رقم ' || NEW.id", link="courier", ref_type="courier_order", ref_id="NEW.id"))
+    T["order_reassigned"] = ("AFTER UPDATE OF courier_id ON delivery_orders", "WHEN OLD.courier_id IS NOT NULL AND NEW.courier_id IS NOT NULL AND NEW.courier_id != OLD.courier_id AND NEW.status NOT IN ('completed','cancelled','disputed')",
+        _ins("NEW.customer_id", "order.status", "تم تغيير مندوب طلبك وطلبك مستمر بشكل طبيعي", body="'طلب رقم ' || NEW.id", link="orders", ref_type="order", ref_id="NEW.id"))
     # --- رد صيدلية على استفسار دواء / روشتة (للعميل) ---
     # phase-59: ردود الروشتات خرجت من هنا عمدًا. الـtrigger العام كان يُشعر العميل بـ«صيدلية تطلب تأكيدًا منك» لحظة وصول أي رد جزئي
     # (حتى والبحث شغال والرد مخفي)، فيسرّب الرد المؤجَّل. إشعار «وصلك رد على روشتتك» يُرسَل من rx.py بشروطه (الكامل فورًا، والجزئي عند نهاية البحث).

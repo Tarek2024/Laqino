@@ -159,7 +159,7 @@ CREATE INDEX IF NOT EXISTS ix_mdl ON medical_delivery_links(source_type,source_i
 CREATE INDEX IF NOT EXISTS ix_cat_section ON categories(section,parent_id);
 CREATE INDEX IF NOT EXISTS ix_regions_parent ON regions(parent_id);
 CREATE TABLE IF NOT EXISTS order_offers(order_id INTEGER NOT NULL REFERENCES delivery_orders(id), courier_id INTEGER NOT NULL REFERENCES users(id),
- status TEXT NOT NULL DEFAULT 'offered' CHECK(status IN('offered','rejected','expired','accepted','lost')), offered_at INTEGER NOT NULL, responded_at INTEGER, rounds INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(order_id,courier_id));
+ status TEXT NOT NULL DEFAULT 'offered' CHECK(status IN('offered','rejected','expired','accepted','lost','admin_pulled')), offered_at INTEGER NOT NULL, responded_at INTEGER, rounds INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(order_id,courier_id));
 CREATE TABLE IF NOT EXISTS specialties(id INTEGER PRIMARY KEY, name_ar TEXT NOT NULL UNIQUE, name_norm TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS doctors(id INTEGER PRIMARY KEY, name_ar TEXT NOT NULL, name_norm TEXT NOT NULL, specialty_id INTEGER NOT NULL REFERENCES specialties(id), region_id INTEGER NOT NULL REFERENCES regions(id),
  clinic_name TEXT, address TEXT, schedule TEXT, phone TEXT, whatsapp TEXT, bio TEXT, is_published INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
@@ -369,9 +369,24 @@ def init(admin_phone=None, admin_pw=None):
                 'ALTER TABLE phone_verifications ADD COLUMN salt TEXT',  # P0: أكواد تحقق واتساب تُخزَّن كهاش PBKDF2 بملح؛ الصفوف القديمة (salt NULL) تُقارن كنص حتى انتهائها (10 دقائق)
                 # إعلانات الرئيسية: عمود منطقة اختياري (NULL = يظهر في كل المناطق). إضافة فقط، بلا لمس أي صف موجود
                 'ALTER TABLE home_campaigns ADD COLUMN region_id INTEGER REFERENCES regions(id)',
-                'ALTER TABLE product_orders ADD COLUMN completed_at INTEGER'):  # المهمة 7: إضافة فقط (بدون إعادة بناء الجدول) — وقت تسليم طلب المنتجات
+                'ALTER TABLE product_orders ADD COLUMN completed_at INTEGER',
+                # م88 (تعيين/تحويل الطلب من الأدمن): رقم نسخة الطلب يمنع تعارض أدمنين. إضافة عمود فقط، كل الصفوف تبدأ من 0
+                'ALTER TABLE delivery_orders ADD COLUMN version INTEGER NOT NULL DEFAULT 0'):  # المهمة 7: إضافة فقط (بدون إعادة بناء الجدول) — وقت تسليم طلب المنتجات
         try: c.execute(ddl)
         except sqlite3.OperationalError: pass
+    # م88: «اتسحب من الأدمن» حالة سادسة في سجل العروض. SQLite مابيعدّلش CHECK، فالجدول بيتبني من جديد مرة واحدة
+    # لو الـCHECK القديم لسه مكانه. آمن للتكرار: بعد الترقية الشرط مش هيتحقق تاني.
+    try:
+        _oo = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='order_offers'").fetchone()
+        if _oo and "admin_pulled" not in (_oo[0] or ""):
+            c.execute("ALTER TABLE order_offers RENAME TO order_offers_legacy")
+            c.execute("""CREATE TABLE order_offers(order_id INTEGER NOT NULL REFERENCES delivery_orders(id), courier_id INTEGER NOT NULL REFERENCES users(id),
+ status TEXT NOT NULL DEFAULT 'offered' CHECK(status IN('offered','rejected','expired','accepted','lost','admin_pulled')), offered_at INTEGER NOT NULL, responded_at INTEGER, rounds INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(order_id,courier_id))""")
+            c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at,rounds) SELECT order_id,courier_id,status,offered_at,responded_at,rounds FROM order_offers_legacy")
+            c.execute("DROP TABLE order_offers_legacy")
+            c.commit()
+    except sqlite3.Error as _e:
+        print("order_offers migration skipped:", _e, file=sys.stderr)
     # الأسماء الإنجليزية الاختيارية (إضافة فقط، بلا إعادة كتابة أي صف): null = مفيش إنجليزي والواجهة بتقع على العربي.
     # بتبان بالـ PRAGMA قبل الإضافة فإعادة التشغيل آمنة، وبتترمي لو فشلت بدل ما تعدّي في صمت.
     for _tbl, _col in (("categories", "name_en"), ("providers", "name_en"), ("listings", "title_en")):
@@ -2777,7 +2792,7 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/admin/orders":
                 self.need(u, "admin", "staff"); st = q.get("status", [None])[0]
                 if st in (None, "", "all"): st = None  # "all" = بلا فلتر (كانت بتتقارن كحالة حرفية فترجع فاضية)
-                return self.send(200, [dict(r) for r in c.execute("SELECT o.id,o.status,o.fee,o.commission,o.comm_type,o.comm_value,o.origin_type,o.pickup_text,o.dropoff_text,o.created_at,cu.name customer,co.name courier,(SELECT detail FROM audit_log WHERE action='order.dispute' AND target=CAST(o.id AS TEXT) ORDER BY id DESC LIMIT 1) dispute FROM delivery_orders o JOIN users cu ON cu.id=o.customer_id LEFT JOIN users co ON co.id=o.courier_id WHERE (?1 IS NULL OR o.status=?1) ORDER BY o.id DESC LIMIT 100", (st,))])
+                return self.send(200, [dict(r) for r in c.execute("SELECT o.id,o.status,o.fee,o.commission,o.comm_type,o.comm_value,o.origin_type,o.pickup_text,o.dropoff_text,o.created_at,o.courier_id,o.region_id,o.vehicle_type,o.fare_status,o.search_started_at,o.version,cu.name customer,co.name courier,(SELECT detail FROM audit_log WHERE action='order.dispute' AND target=CAST(o.id AS TEXT) ORDER BY id DESC LIMIT 1) dispute FROM delivery_orders o JOIN users cu ON cu.id=o.customer_id LEFT JOIN users co ON co.id=o.courier_id WHERE (?1 IS NULL OR o.status=?1) ORDER BY o.id DESC LIMIT 100", (st,))])
             if method == "POST" and path == "/api/admin/users/activate":
                 self.need(u, "admin")
                 d = self.body(); ph = str(d.get("phone", "")).strip(); nm = str(d.get("name", "")).strip()
@@ -2865,6 +2880,80 @@ class H(BaseHTTPRequestHandler):
                 c.commit()
                 if m[2] == "reassign": push_new_order(oid)  # نبّه المناديب مثل الطلب الجديد
                 return self.send(200, {"status": to})
+            m = re.fullmatch(r"/api/admin/orders/(\d+)/couriers", path)
+            if method == "GET" and m:
+                self.need(u, "admin"); oid = int(m[1])
+                o = c.execute("SELECT region_id,vehicle_type,status,commission FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+                if not o: raise E(404, "غير موجود")
+                try: pend = bool(c.execute("SELECT 1 FROM fare_counters WHERE kind='delivery' AND order_id=? AND status='pending'", (oid,)).fetchone())
+                except sqlite3.Error: pend = False
+                out = []
+                for r in c.execute("SELECT cr.user_id id,u.name,u.phone,cr.region_id,cr.vehicle_type,cr.is_available,cr.last_seen,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM couriers cr JOIN users u ON u.id=cr.user_id LEFT JOIN regions rg ON rg.id=cr.region_id WHERE cr.status='approved' AND u.role='courier' ORDER BY cr.is_available DESC,u.name LIMIT 300").fetchall():
+                    d = dict(r); covers = False
+                    if r["region_id"]:
+                        covers = bool(c.execute("SELECT 1 FROM regions rr WHERE rr.id=? AND (rr.id IN " + COVER + " OR rr.id IN " + COVER_REV + ")", (o["region_id"], r["region_id"], r["region_id"])).fetchone())
+                    _bal, free = wallet_free(c, r["id"])
+                    d["covers_order"] = covers; d["available_balance"] = round(free, 2)
+                    d["rejected_before"] = bool(c.execute("SELECT 1 FROM order_offers WHERE order_id=? AND courier_id=? AND status='rejected'", (oid, r["id"])).fetchone())
+                    d["blocked"] = ("counter_offer" if pend else "region" if not covers else
+                                    "vehicle" if (r["vehicle_type"] or "") != (o["vehicle_type"] or "") else
+                                    "balance" if free < float(o["commission"] or 0) else None)
+                    out.append(d)
+                return self.send(200, out)
+            m = re.fullmatch(r"/api/admin/orders/(\d+)/assign", path)
+            if method == "POST" and m:  # م88: تعيين مندوب لطلب في البحث، أو تحويل الطلب من مندوب لمندوب قبل الاستلام
+                self.need(u, "admin"); oid = int(m[1]); d_ = self.body()
+                try: cid = int(d_.get("courier_id") or 0)
+                except (TypeError, ValueError): raise E(400, "اختار مندوب")
+                try: exp_v = int(d_.get("expected_version"))
+                except (TypeError, ValueError): raise E(400, "حدّث الصفحة — الطلب اتغيّر")
+                why = re.sub(r"\s+", " ", str(d_.get("reason") or "")).strip()[:500]
+                if not cid: raise E(400, "اختار مندوب")
+                c.commit(); c.execute("BEGIN IMMEDIATE"); now = int(time.time())
+                try:
+                    o = c.execute("SELECT status,courier_id,customer_id,region_id,vehicle_type,commission,version FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+                    if not o: raise E(404, "غير موجود")
+                    if o["version"] != exp_v: raise E(409, "حدّث الصفحة — الطلب اتغيّر")
+                    st, old_c = o["status"], o["courier_id"]
+                    if st == "searching" and not old_c: mode = "assign"
+                    elif st in ("assigned", "heading_pickup") and old_c and old_c != cid:
+                        mode = "transfer"
+                        if len(why) < 3: raise E(400, "اكتب سبب تغيير المندوب")
+                    elif old_c == cid: raise E(409, "الطلب مسند للمندوب ده بالفعل")
+                    else: raise E(409, "مش ممكن دلوقتي — الطلب في حالة «%s»" % _ORDER_STATUS_AR.get(st, st))
+                    cr = c.execute("SELECT cr.user_id,cr.region_id,cr.vehicle_type,u.name FROM couriers cr JOIN users u ON u.id=cr.user_id WHERE cr.user_id=? AND cr.status='approved' AND u.role='courier'", (cid,)).fetchone()
+                    if not cr: raise E(404, "المندوب غير موجود أو غير معتمد")
+                    if (cr["vehicle_type"] or "") != (o["vehicle_type"] or ""): raise E(409, "الطلب محتاج نوع مركبة مختلف عن مركبة المندوب")
+                    if not c.execute("SELECT 1 FROM regions rr WHERE rr.id=? AND (rr.id IN " + COVER + " OR rr.id IN " + COVER_REV + ")", (o["region_id"], cr["region_id"], cr["region_id"])).fetchone():
+                        audit(c, u["id"], "order.admin_assign_denied", str(oid), {"courier_id": cid, "why": "out_of_region"}); c.commit()
+                        raise E(409, "المندوب «%s» مش بيغطي منطقة الطلب — اختار مندوب من نفس المنطقة أو منطقة مجاورة" % (cr["name"] or ""))
+                    try:
+                        if c.execute("SELECT 1 FROM fare_counters WHERE kind='delivery' AND order_id=? AND status='pending'", (oid,)).fetchone():
+                            raise E(409, "فيه قاومة أجرة معلقة على الطلب — لازم تتقفل الأول")
+                    except sqlite3.Error: pass
+                    _bal, free = wallet_free(c, cid)
+                    if free < float(o["commission"] or 0):
+                        audit(c, u["id"], "order.admin_assign_denied", str(oid), {"courier_id": cid, "why": "insufficient_balance", "available": free, "commission": o["commission"]}); c.commit()
+                        raise E(409, "رصيد المندوب المتاح %s ج ما يغطيش عمولة الطلب %s ج — اشحن محفظته أو اختار مندوب تاني" % (("%.2f" % float(free)).rstrip("0").rstrip("."), ("%.2f" % float(o["commission"] or 0)).rstrip("0").rstrip(".")))
+                    if mode == "assign":
+                        n = c.execute("UPDATE delivery_orders SET status='assigned',courier_id=?,version=version+1,updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL AND version=?", (cid, now, oid, exp_v)).rowcount
+                    else:  # تحويل قبل الاستلام فقط: نفس مجموعة الحالات اللي بيسمح بيها التحرير التلقائي في sweep
+                        n = c.execute("UPDATE delivery_orders SET courier_id=?,version=version+1,updated_at=? WHERE id=? AND status IN('assigned','heading_pickup') AND courier_id=? AND version=?", (cid, now, oid, old_c, exp_v)).rowcount
+                    if not n: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+                    if mode == "transfer":
+                        c.execute("UPDATE order_offers SET status='admin_pulled',responded_at=? WHERE order_id=? AND courier_id=? AND status='accepted'", (now, oid, old_c))
+                    c.execute("UPDATE order_offers SET status='lost',responded_at=? WHERE order_id=? AND courier_id!=? AND status IN('offered','expired')", (now, oid, cid))
+                    c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at) VALUES(?,?,'accepted',?,?) ON CONFLICT(order_id,courier_id) DO UPDATE SET status='accepted',responded_at=excluded.responded_at", (oid, cid, now, now))
+                    if mode == "assign": ev(oid, "searching", "assigned")
+                    audit(c, u["id"], "order.admin_" + mode, str(oid), {"courier_id": cid, "from_courier": old_c, "from_status": st, "reason": why or None, "version": exp_v + 1})
+                    c.commit()
+                except E: c.rollback() if c.in_transaction else None; raise
+                except sqlite3.Error: c.rollback() if c.in_transaction else None; raise
+                # بعد الحفظ فقط: إشعارات خارجية (الإشعارات الداخلية كتبتها triggers جوه نفس المعاملة)
+                if mode == "assign": push_stop_order(oid)
+                if old_c: courier_order_push(old_c, oid)
+                courier_order_push(cid, oid); order_update_push(o["customer_id"], oid)
+                return self.send(200, {"ok": True, "mode": mode, "courier_id": cid, "version": exp_v + 1})
             m = re.fullmatch(r"/api/delivery/orders/(\d+)/dispute", path)
             if method == "POST" and m:
                 self.need(u); oid = int(m[1]); why = str(self.body().get("reason", "")).strip()

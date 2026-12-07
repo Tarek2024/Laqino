@@ -54,6 +54,18 @@ abstract class AdminApi {
 
   Future<void> cartShopDelivery(int id, {String? reason});
 
+  /// مناديب طلب توصيل مع سبب المنع لو مش متاح للطلب ده.
+  Future<List<OrderCourier>> orderCouriers(int id);
+
+  /// تعيين مندوب لطلب في البحث، أو تحويله من مندوب لمندوب قبل الاستلام.
+  Future<void> assignOrder(int id, int courierId, {required int expectedVersion, String? reason});
+
+  /// إعادة الطلب للبحث من جديد.
+  Future<void> reassignOrder(int id);
+
+  /// إلغاء طلب توصيل بسبب.
+  Future<void> cancelOrder(int id, String reason);
+
   Future<List<Pharmacy>> pharmacies();
 
   /// توجيه الروشتة لصيدلية معيّنة (بيشتغل في الوضع اليدوي والتلقائي).
@@ -206,6 +218,25 @@ class HttpAdminApi implements AdminApi {
 
   @override
   Future<void> cartComplete(int id, String reason) => _post('/api/admin/cart/orders/$id/complete', {'reason': reason});
+
+  @override
+  Future<List<OrderCourier>> orderCouriers(int id) async {
+    final body = await _get('/api/admin/orders/$id/couriers');
+    if (body is! List) throw ApiException(500, 'رد غير متوقع من السيرفر');
+    return body.whereType<Map>().map((e) => OrderCourier.fromJson(Map<String, dynamic>.from(e))).toList();
+  }
+
+  @override
+  Future<void> assignOrder(int id, int courierId, {required int expectedVersion, String? reason}) => _post(
+        '/api/admin/orders/$id/assign',
+        {'courier_id': courierId, 'expected_version': expectedVersion, if (reason != null && reason.isNotEmpty) 'reason': reason},
+      );
+
+  @override
+  Future<void> reassignOrder(int id) => _post('/api/admin/orders/$id/reassign', const <String, dynamic>{});
+
+  @override
+  Future<void> cancelOrder(int id, String reason) => _post('/api/admin/orders/$id/cancel', {'reason': reason});
 
   @override
   Future<void> cartShopDelivery(int id, {String? reason}) => _post(

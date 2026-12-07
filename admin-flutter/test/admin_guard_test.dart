@@ -72,6 +72,19 @@ class FakeApi implements AdminApi {
   Future<void> unarchivePrescription(int id) async => archived.add('unarchive:$id');
 
   @override
+  Future<List<OrderCourier>> orderCouriers(int id) async => const <OrderCourier>[];
+
+  @override
+  Future<void> assignOrder(int id, int courierId, {required int expectedVersion, String? reason}) async =>
+      archived.add('assign:$id:$courierId:$expectedVersion');
+
+  @override
+  Future<void> reassignOrder(int id) async => archived.add('reassign:$id');
+
+  @override
+  Future<void> cancelOrder(int id, String reason) async => archived.add('cancel:$id');
+
+  @override
   Future<List<Courier>> cartCouriers({int? orderId}) async => const [];
 
   @override
