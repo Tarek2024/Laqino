@@ -115,6 +115,18 @@ def _cancel_courier_notes(c, oid, title, courier_id, watching):
     return ids
 
 
+def _cancel_owner_notes(c, oid, title):
+    """إشعار أصحاب المحطات الحية (محل/صيدلية) إن العميل لغى الطلب — نفس مستقبلي cart.stop_new عند الإنشاء.
+    قبل كده إلغاء العميل كان بيبلّغ المندوب بس، فالمحل يفضل مستني طلب العميل لغاه.
+    المحطة المرفوضة صاحبها مش محتاج يعرف. بيرجّع قايمة المستلمين للـpush."""
+    body = "طلب رقم %d" % oid; owners = []
+    for r in c.execute("SELECT DISTINCT sh.owner_id FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? AND s.stop_status!='rejected'", (oid,)):
+        if r[0] and r[0] not in owners: _note(c, r[0], "cart.cancelled", title, body, "shoporders", oid); owners.append(r[0])
+    for r in c.execute("SELECT DISTINCT provider_id FROM cart_rx_stops WHERE cart_order_id=? AND stop_status!='rejected' UNION SELECT DISTINCT provider_id FROM cart_product_stops WHERE cart_order_id=? AND stop_status!='rejected'", (oid, oid)):
+        if r[0] and r[0] not in owners: _note(c, r[0], "cart.cancelled", title, body, "pharmacy", oid); owners.append(r[0])
+    return owners
+
+
 def _push(uids, kind, target, ttl=3600, oid=None):
     """إيقاظ خارجي best effort في خيط منفصل (يفتح اتصاله بنفسه)؛ لا يحمل بيانات."""
     uids = [x for x in uids if x]
@@ -744,7 +756,10 @@ def handle(h, c, u, method, path, q):
                 watching = _courier_targets(c, oid) if o["status"] == "searching" else []  # قبل الإلغاء: الطلب كان لسه معروض عليهم
                 c.execute("UPDATE cart_orders SET status='cancelled',updated_at=? WHERE id=?", (now, oid)); _ev(c, oid, u["id"], "cancelled", {"by": "customer"})
                 couriers = _cancel_courier_notes(c, oid, "العميل لغى رحلة السلة", o["courier_id"], watching)
-                audit("cart.cancel", str(oid)); c.commit(); _push(couriers, "cart_update", "/", oid=oid); return ok({"status": "cancelled"})
+                owners = _cancel_owner_notes(c, oid, "العميل لغى طلب السلة")  # المحلات والصيدليات اللي في الطلب
+                audit("cart.cancel", str(oid)); c.commit(); _push(couriers, "cart_update", "/", oid=oid)
+                if owners: _push(owners, "shop", "/shop.html#o")
+                return ok({"status": "cancelled"})
             if o["fare_status"] != "proposed": c.rollback(); return err(409, "لا توجد أجرة مقترحة بانتظار ردّك")
             if o["status"] != "assigned":  # الأجرة موجودة فعلًا لكن الطلب مش بانتظار الرد (اتلغى/اتقفل) — الرسالة القديمة «لا توجد أجرة» كانت مضللة
                 c.rollback()

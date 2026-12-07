@@ -56,7 +56,7 @@ ok("(a) both couriers see it as available", len(call("GET", "/cart/courier/avail
 ok("(a) customer cancels", call("POST", f"/cart/orders/{O1}/cancel", {}, cust)[1] == {"status": "cancelled"})
 ok("(a) courier 1 got the cancellation notice", len(cancel_notices(c1, "العميل لغى رحلة السلة")) == 1)
 ok("(a) courier 2 got it too (order was on both lists, nobody was assigned)", len(cancel_notices(c2, "العميل لغى رحلة السلة")) == 1)
-ok("(a) the notice is written on a real courier account, not an empty user_id", sql("SELECT COUNT(*) FROM notifications WHERE kind='cart.cancelled' AND user_id IN (?,?)", u1, u2)[0][0] == 2 and sql("SELECT COUNT(*) FROM notifications WHERE kind='cart.cancelled' AND user_id NOT IN (?,?)", u1, u2)[0][0] == 0)
+ok("(a) the notice is written on a real courier account, not an empty user_id", sql("SELECT COUNT(*) FROM notifications WHERE kind='cart.cancelled' AND link='courier' AND user_id IN (?,?)", u1, u2)[0][0] == 2 and sql("SELECT COUNT(*) FROM notifications WHERE kind='cart.cancelled' AND link='courier' AND user_id NOT IN (?,?)", u1, u2)[0][0] == 0)
 ok("(a) the cancelled order left both courier lists", call("GET", "/cart/courier/available", None, c1)[1] == [] and call("GET", "/cart/courier/available", None, c2)[1] == [])
 
 # ---- (ب) إلغاء بسبب مهلة/اعتذار المحل والطلب مش مسند: نفس الإشعار
