@@ -583,6 +583,32 @@ def decline_offer(c, rx_id, provider_id, now=None):
     maybe_notify_search_end(c, rx_id, now)
 
 
+def release_claim(c, rx_id, provider_id, now=None):
+    """اعتذار الصيدلية عن حجز نشط لسه ما ردّتش عليه: الحجز بيتحرر فورًا بدل ما تستنى مهلة الحجز،
+    والطلب بيتحوّل للصيدلية اللي بعدها بنفس مسار انتهاء المهلة (_claim_next) — مش منطق توزيع جديد.
+    الاعتذار بعد الرد مرفوض: رد الصيدلية هو موقفها، وتعدّله من شاشة التسعير."""
+    now = int(now or time.time())
+    if not c.in_transaction: c.execute('BEGIN IMMEDIATE')
+    p = c.execute("SELECT status,created_at FROM prescriptions WHERE id=?", (rx_id,)).fetchone()
+    if not p or p['status'] == 'closed': raise OfferError(404, "غير موجود")
+    active = c.execute("SELECT provider_id,expires_at FROM rx_claims WHERE prescription_id=? AND status='active'", (rx_id,)).fetchone()
+    if not active or int(active['provider_id']) != int(provider_id):
+        raise OfferError(409, "مفيش حجز نشط باسم صيدليتك على الطلب ده — يمكن المهلة خلصت واتحوّل لصيدلية تانية")
+    if int(active['expires_at']) <= now:
+        raise OfferError(409, "انتهت مهلة الحجز — الطلب اتحوّل لصيدلية تانية")
+    if c.execute("SELECT 1 FROM prescription_responses WHERE prescription_id=? AND provider_id=?", (rx_id, provider_id)).fetchone():
+        raise OfferError(409, "ردّيت على الطلب بالفعل — عدّل تسعيرتك بدل الاعتذار")
+    c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND provider_id=? AND status='active'", (now, rx_id, provider_id))
+    c.execute("INSERT OR IGNORE INTO rx_claim_attempts VALUES(?,?,?,'released')", (rx_id, provider_id, now))
+    try: c.execute("UPDATE rx_offers SET state='declined' WHERE prescription_id=? AND provider_id=? AND state='open'", (rx_id, provider_id))
+    except sqlite3.OperationalError: pass  # قواعد بيانات قديمة بلا جدول العروض
+    try: c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,'rx.claim_released',?,?,?)", (provider_id, str(rx_id), json.dumps({'provider_id': provider_id, 'released_at': now}), now))
+    except Exception: pass
+    nxt = _claim_next(c, rx_id, now)
+    maybe_notify_search_end(c, rx_id, now)
+    return {"next_provider": bool(nxt)}
+
+
 def _past_deadline(c, rx_id, now):
     p = c.execute("SELECT created_at FROM prescriptions WHERE id=?", (rx_id,)).fetchone()
     return bool(p) and now >= int(p['created_at']) + max(1, int(_setting(c, 'rx_total_timeout_minutes', 60))) * 60
@@ -942,7 +968,7 @@ def monitor_row(c, rx_id, now=None):
         elif cl and cl["status"] == "active" and int(cl["expires_at"]) > now: e.update(state="reserved", reserved_until=int(cl["expires_at"]))
         elif offers.get(pid) == "declined" or attempts.get(pid) == "declined": e["state"] = "declined"
         elif offers.get(pid) == "open": e["state"] = "offered"
-        elif cl and cl["status"] in ("active", "expired"): e.update(state="claim_expired", reserved_until=int(cl["expires_at"]))
+        elif cl and cl["status"] in ("active", "expired", "released"): e.update(state="claim_expired", reserved_until=int(cl["expires_at"]))  # released = الصيدلية اعتذرت والحجز اتحرر فورًا
         elif offers.get(pid) == "taken": e["state"] = "taken"
         elif offers.get(pid) == "expired": e["state"] = "offer_expired"
     d["pharmacies"] = sorted(ph.values(), key=lambda x: (x["pharmacy"] or "", x["provider_id"]))
@@ -996,6 +1022,19 @@ def handle(h, c, u, method, path, q):
                 h.send(200, {"ok": True, "expires_at": r["expires_at"], "claim_minutes": int(_setting(c, 'rx_claim_timeout_minutes', 10)), "requested_items": requested_items(c, rid, u["id"])}); return True
             decline_offer(c, rid, u["id"], now); c.commit()
             h.send(200, {"ok": True}); return True
+        except OfferError as e:
+            try: c.rollback()
+            except Exception: pass
+            return err(e.code, e.msg)
+    m = re.fullmatch(r"/api/provider/prescriptions/(\d+)/release-claim", path)
+    if m and method == "POST":
+        # اعتذار صيدلية حاملة حجز (D-05): نفس شروط مسار accept/decline، وبيحرر الحجز فورًا.
+        if not u: return err(401, "سجّل الدخول أولًا")
+        if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone(): return err(403, "حساب الصيدلية غير معتمد")
+        rid = int(m[1])
+        try:
+            r = release_claim(c, rid, u["id"], now); c.commit()
+            h.send(200, {"ok": True, "next_provider": r["next_provider"]}); return True
         except OfferError as e:
             try: c.rollback()
             except Exception: pass
