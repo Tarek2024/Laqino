@@ -66,16 +66,13 @@ jobs:
       - name: Check Firebase config (admin client present)
         working-directory: admin-flutter
         run: |
-          python3 - <<'PY'
-          import json, sys
-          d = json.load(open("android/app/google-services.json", encoding="utf-8"))
-          names = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in d.get("client", [])]
-          print("Firebase project:", d.get("project_info", {}).get("project_id"))
-          print("clients:", names)
-          if "com.tarekmarket.app.admin" not in names:
-              print("::error::google-services.json مالوش client للباكدج com.tarekmarket.app.admin — الإشعارات مش هتشتغل")
-              sys.exit(1)
-          PY
+          set -eu
+          test -f android/app/google-services.json
+          if ! grep -q '"com.tarekmarket.app.admin"' android/app/google-services.json; then
+            echo "::error::google-services.json مالوش client للباكدج com.tarekmarket.app.admin — الإشعارات مش هتشتغل"
+            exit 1
+          fi
+          echo "Firebase config ok: admin client present"
 
       - name: Configure release signing
         env:
@@ -90,12 +87,12 @@ jobs:
             exit 0
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > admin-flutter/android/app/admin-keystore.jks
-          cat > admin-flutter/android/keystore.properties <<EOF
-          storeFile=admin-keystore.jks
-          storePassword=${ANDROID_KEYSTORE_PASSWORD}
-          keyAlias=${ANDROID_KEY_ALIAS}
-          keyPassword=${ANDROID_KEY_PASSWORD}
-          EOF
+          {
+            echo "storeFile=admin-keystore.jks"
+            echo "storePassword=${ANDROID_KEYSTORE_PASSWORD}"
+            echo "keyAlias=${ANDROID_KEY_ALIAS}"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD}"
+          } > admin-flutter/android/keystore.properties
           echo "signed build: yes"
 
       - name: Build release APK
