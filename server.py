@@ -2146,7 +2146,10 @@ class H(BaseHTTPRequestHandler):
                     "has_documents": c.execute("SELECT COUNT(*) FROM courier_documents WHERE courier_id=? AND kind IN('id_front','id_back')", (u["id"],)).fetchone()[0] >= 2})
             if method == "GET" and path == "/api/courier/available":
                 cr = courier(); now = int(time.time())
-                if not is_online(c, cr):
+                # قرار المالك (7 ديسمبر 2026): النبضة/آخر ظهور مؤشر للوحة الإدارة إن المندوب فاتح التطبيق — مش بوابة لاستقبال الطلبات.
+                # نفس القرار مطبَّق في مسار السلة (cart.py:827-833): البوابة الباقية هي is_available + الاعتماد (courier() فوق) + المنطقة + الرصيد.
+                # القبول لسه بيشترط presence عبر offline_reason في /courier/orders/<id>/accept — العرض بيتعمل للمتاح، والقبول محتاج فتح التطبيق.
+                if not cr["is_available"]:
                     c.commit(); rs_ = offline_reason(c, cr)
                     if q.get("why", [""])[0] == "1": return self.send(200, {"items": [], "reason": rs_[0], "message": rs_[1]})  # opt-in (?why=1): old clients keep getting a bare []
                     return self.send(200, [])
