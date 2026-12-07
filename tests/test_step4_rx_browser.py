@@ -78,7 +78,7 @@ with sync_playwright() as pw:
     # ---- الإدارة
     pa = page_for("", "/admin.html", region=False); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); nav_ready(pa, 8000)
     nav_goto(pa, "nav button[data-k='rx']"); pa.wait_for_selector("text=ردود الصيدليات بانتظار الاعتماد (1)", timeout=8000); pa.wait_for_timeout(600)
-    ok("admin tab: pending response + all 3 images + tracking line", pa.locator("img[data-f]").count() >= 3 and "صيدلية الشفاء: استلمت ← اطّلعت" in pa.inner_text("body").replace("\n", " ") and "ردّت" in pa.inner_text("body"))
+    ok("admin tab: pending response + all 3 images + tracking line", pa.locator("img[data-f]").count() >= 3 and "صيدلية الشفاء: اتبعتتلها ← اطّلعت" in pa.inner_text("body").replace("\n", " ") and "ردّت" in pa.inner_text("body"))
     pa.click("button:has-text('اعتماد وإظهار للعميل')"); pa.wait_for_selector("text=ردود الصيدليات بانتظار الاعتماد (0)", timeout=8000)
     ok("approval from the UI", sql("SELECT review FROM prescription_responses")[0][0] == "approved")
     pc.evaluate("go(4)"); pc.wait_for_selector("[onclick^='qo(']", timeout=8000); pc.click("[onclick^='qo(']"); pc.wait_for_selector("text=باراسيتامول", timeout=8000); pc.click("button:has-text('رجوع للردود')"); pc.wait_for_selector("text=وصلت ردود", timeout=8000)
