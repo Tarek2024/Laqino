@@ -64,7 +64,7 @@ def main():
     calls = []
     fcm.service_account = lambda: {"project_id": "test-project"}
 
-    def fake_send(sa, token, kind, ttl, target=None):
+    def fake_send(sa, token, kind, ttl, target=None, oid=None, oid_kind=None, timeout=10):
         calls.append((token, kind, ttl, target))
         return 200, False
 
