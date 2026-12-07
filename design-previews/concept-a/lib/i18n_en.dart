@@ -2267,4 +2267,7 @@ const Map<String, String> enStrings = {
       'This shop is closed right now and is not taking orders. You can add items once it opens.',
   'المحل «{0}» مقفول حاليًا — مش بياخد طلبات دلوقتي.':
       'The shop "{0}" is closed right now and is not taking orders.',
+  // رقم المؤسسة في طلب الاستلام (صيدلية/محل) للمندوب
+  'المحل —': 'Shop —',
+  'الصيدلية —': 'Pharmacy —',
 };
