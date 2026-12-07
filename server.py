@@ -1581,7 +1581,8 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u['id'], 'region.update', str(rid), {'name_ar':name,'name_en':nen,'slug':slug,'level':level,'parent_id':parent}); c.commit(); return self.send(200, {'ok':True})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/active", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); a = int(bool(self.body().get("is_active")))
-                c.execute("UPDATE regions SET is_active=? WHERE id=?", (a, rid)); audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
+                if not c.execute("UPDATE regions SET is_active=? WHERE id=?", (a, rid)).rowcount: raise E(404, "المنطقة غير موجودة")  # صف مش موجود = 404 مش 200 صامت
+                audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/categories":
                 sec = q.get("section", [None])[0]; allv = q.get("all", ["0"])[0] == "1" and u and u["role"] in ("admin", "staff")
                 sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
@@ -1657,6 +1658,7 @@ class H(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/admin/categories/(\d+)/fields", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body()
+                if not c.execute("SELECT 1 FROM categories WHERE id=?", (int(m[1]),)).fetchone(): raise E(404, "التصنيف غير موجود")  # حقل لتصنيف مش موجود = 404 مش رسالة "بيانات غير صالحة"
                 try:
                     opts = json.dumps(d["options"], ensure_ascii=False) if d.get("options") else None
                     if d.get("type") == "select" and not opts: raise E(400, "حقل الاختيار يحتاج قائمة خيارات")
