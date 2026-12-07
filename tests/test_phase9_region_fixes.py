@@ -62,3 +62,7 @@ ok("30h-old stock is fresh under a 48h window", len(call("GET", "/medical/search
 call("POST", "/admin/settings/stock-fresh", {"hours": 24}, at)
 ok("30h-old stock is stale under a 24h window", len(call("GET", "/medical/search?q=panadol&region_id=3")[1]) == 0)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

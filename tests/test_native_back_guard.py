@@ -34,3 +34,7 @@ with sync_playwright() as p:
     pg.go_back(); pg.wait_for_timeout(500); ok("native: back returns to home", pg.url.rstrip("/") == BASE)
     b.close()
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

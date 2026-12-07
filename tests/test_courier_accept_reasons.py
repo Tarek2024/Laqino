@@ -44,8 +44,10 @@ ok("2c. closed courier is not a push target and has nothing pending", server.pus
 call("POST", "/courier/online", {"online": True}, A); q("UPDATE couriers SET last_seen=? WHERE user_id=?", int(time.time()) - 3600, ai)
 code, body = call("POST", f"/courier/orders/{oid}/accept", {}, A)
 ok("3. switch on but stale heartbeat: accept -> 403 with the 'connection lost' message", code == 403 and body["error"] == "الاتصال انقطع، افتح اللوحة")
+# قرار المالك (7 ديسمبر 2026 — مرجعه cart.py:827-833): النبضة مؤشر للوحة الإدارة مش بوابة استقبال، فالمندوب المتاح
+# بااتصال قديم بياخد العرض. قبل القرار كان السطر ده بيشترط {"items": [], "reason": "connection_lost"}. القبول لسه 403 (تست 3 فوق).
 b3 = call("GET", "/courier/available?why=1", None, A)[1]
-ok("3b. ?why=1 reason is connection_lost", b3["reason"] == "connection_lost" and b3["items"] == [])
+ok("3b. owner decision 7/12: stale heartbeat no longer hides the offer from a funded receiving courier (accept still 403 above)", oid in [x["id"] for x in b3])
 # balance
 code, body = call("POST", f"/courier/orders/{oid}/accept", {}, Z)
 ok("4. online courier with no balance: accept -> 402 and nothing assigned", code == 402 and q("SELECT courier_id FROM delivery_orders WHERE id=?", oid)[0][0] is None)

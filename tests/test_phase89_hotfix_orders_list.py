@@ -34,3 +34,7 @@ ok("plain order carries no shop fields", all(k not in rows[0] for k in ("items_t
 s, _ = call("POST", f"/delivery/orders/{oid}/fare/approve", {"fee": 18}, cust); ok("approve fare", s == 200)
 s, rows = call("GET", "/delivery/orders", None, cust); ok("approved (active): 200", s == 200 and rows[0]["fare_status"] == "approved")
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

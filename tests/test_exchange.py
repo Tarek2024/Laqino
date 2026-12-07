@@ -126,3 +126,7 @@ ok("SQL-injection-looking query text is harmless", call("GET", "/provider/exchan
 ok("XSS-looking title is stored as text (UI escapes with esc())", call("POST", "/provider/exchange", deal(title="<img src=x onerror=alert(1)> دواء", image_file_ids=[img(pa)]), pa)[0] == 200)
 ok("init() is idempotent (second install keeps data)", (exchange.install(__import__("sqlite3").connect(DB)), sql("SELECT COUNT(*) FROM exchange_deals")[0][0] > 0)[1])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

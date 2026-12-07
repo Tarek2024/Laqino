@@ -74,3 +74,7 @@ ok("the only failed requests are the third user being refused the thread (404)",
 errs = [e for e in errs if "status of 404" not in e]
 ok("no JS errors in any of the pages", not errs)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

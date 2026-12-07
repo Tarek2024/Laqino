@@ -56,3 +56,7 @@ med = ui("index", cu, [{"js": "go(4)", "wait": 900, "snap": "v"}])["v"]
 ok("medical tab links to the pharmacy page", 'href="/pharmacy.html"' in med)
 with urllib.request.urlopen(BASE + "/pharmacy.html") as x: ok("pharmacy page is served", x.status == 200 and "لوحة الصيدلية" in x.read().decode())
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

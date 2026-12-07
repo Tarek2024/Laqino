@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
 import '../data.dart';
+import '../app_cause_log.dart';
 import '../live.dart';
 import '../theme.dart';
 
@@ -310,6 +311,15 @@ class RegionPickerField extends StatefulWidget {
 
 class _RegionPickerFieldState extends State<RegionPickerField> {
   Future<void> _openSheet() async {
+    // أثر في اللوج: نعرف بالدليل إن الشيت اتفتح (شكوى 7 ديسمبر: 9 ضغطات
+    // على الصفوف من غير أي نداء ولا تغيير في الشاشة).
+    await AppCauseLog.record(
+      code: 'REGION_SHEET_OPEN',
+      messageAr: tr('فتح منتقي المنطقة'),
+      method: 'GET',
+      endpoint: '/regions',
+    );
+    if (!mounted) return;
     final picked = await showModalBottomSheet<Region>(
       context: context,
       isScrollControlled: true,
@@ -369,11 +379,77 @@ class _RegionSheetState extends State<_RegionSheet> {
   List<Region>? _items;
   bool _loading = true;
   String? _error;
+  /// id المنطقة اللي بنسأل السيرفر عن أبنائها دلوقتي (سبينر على الصف).
+  int? _probingId;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// بيعرض مستوى واحد: بيحط المسار الحقيقي على كل صف من الـtrail.
+  void _show(List<Region> fetched) {
+    // عدد الصفوف اللي وصلت فعلاً من السيرفر لهذا المستوى (0 = شيت فاضي).
+    AppCauseLog.record(
+      code: 'REGION_LEVEL_ROWS',
+      messageAr: tr('صفوف المناطق اللي وصلت'),
+      method: 'GET',
+      endpoint: '/regions?parent_id=${_trail.isEmpty ? '' : _trail.last.id}',
+      requestId: 'rows=${fetched.length}',
+    );
+    final prefix = _trail.map((t) => t.name).join(' — ');
+    setState(() {
+      _items = [
+        for (final r in fetched)
+          r.copyWith(
+              pathOverride: prefix.isEmpty ? r.name : '$prefix — ${r.name}')
+      ];
+      _loading = false;
+    });
+  }
+
+  /// ضغطة على منطقة. الحقيقة من السيرفر مش من `level`: لو الرد مفيهوش
+  /// `has_children` (زي /api/regions في الإنتاج) بنسأل السيرفر عن أبنائها
+  /// قبل ما نقرر. رجّع `[]` = دي آخر مستوى، والاختيار يتم فورًا — مفيش
+  /// شاشة فاضية ولا تاب تأكيد زيادة.
+  Future<void> _tap(Region r) async {
+    // أثر في اللوج قبل أي نداء: لو الضغطة مش بتوصل، السطر ده مش هيظهر.
+    await AppCauseLog.record(
+      code: 'REGION_TAP',
+      messageAr: tr('ضغط على منطقة'),
+      method: 'GET',
+      endpoint: '/regions?parent_id=${r.id}',
+      regionId: r.id,
+    );
+    if (!mounted) return;
+    if (r.serverHasChildren == true) {
+      setState(() => _trail = [..._trail, r]);
+      _load();
+      return;
+    }
+    if (r.serverHasChildren == false) {
+      Navigator.of(context).pop(r);
+      return;
+    }
+    setState(() => _probingId = r.id);
+    try {
+      final kids = await live.loadRegions(parentId: r.id);
+      if (!mounted) return;
+      setState(() => _probingId = null);
+      if (kids.isEmpty) {
+        Navigator.of(context).pop(r);
+      } else {
+        setState(() => _trail = [..._trail, r]);
+        _show(kids);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _probingId = null;
+        _error = 'تعذّر تحميل المناطق';
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -384,19 +460,13 @@ class _RegionSheetState extends State<_RegionSheet> {
     try {
       final fetched = await live.loadRegions(
           parentId: _trail.isEmpty ? null : _trail.last.id);
-      // Same demo-tree fallback issue as the region screen: stamp the
-      // real path from the drill trail (see region.dart).
-      final prefix = _trail.map((t) => t.name).join(' — ');
-      final items = [
-        for (final r in fetched)
-          r.copyWith(
-              pathOverride: prefix.isEmpty ? r.name : '$prefix — ${r.name}')
-      ];
       if (!mounted) return;
-      setState(() {
-        _items = items;
-        _loading = false;
-      });
+      _show(fetched);
+      if (fetched.isEmpty &&
+          _trail.isNotEmpty &&
+          Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(_trail.last);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -425,7 +495,7 @@ class _RegionSheetState extends State<_RegionSheet> {
               children: [
                 if (_trail.isNotEmpty)
                   IconButton(
-                    icon: Icon(Icons.arrow_forward_ios,
+                    icon: Icon(Icons.arrow_back_ios,
                         size: 18, color: AppColors.heading),
                     onPressed: () {
                       setState(() =>
@@ -454,7 +524,17 @@ class _RegionSheetState extends State<_RegionSheet> {
                         body: '',
                         actionLabel: 'إعادة المحاولة',
                         onAction: _load)
-                    : _items!.isEmpty && _trail.isNotEmpty
+                    : _items!.isEmpty && _trail.isEmpty
+                        // جذور فاضية من السيرفر: قبل كده كان بيطلع شيت أبيض فاضي بلا أي رسالة،
+                        // واللي بيشوفه بيفتكره «منتقي ميت». الرسالة + إعادة المحاولة بتوضّح السبب.
+                        ? _CenteredNote(
+                            icon: Icons.location_off_outlined,
+                            title: tr('مفيش مناطق مفعّلة دلوقتي'),
+                            body: tr(
+                                'الإدارة لسه مافتحتش أي منطقة للتسجيل. جرّب تاني بعد شوية أو كلّم الدعم.'),
+                            actionLabel: tr('إعادة المحاولة'),
+                            onAction: _load)
+                        : _items!.isEmpty && _trail.isNotEmpty
                         ? ListView(
                             children: [
                               ListTile(
@@ -477,19 +557,18 @@ class _RegionSheetState extends State<_RegionSheet> {
                           return ListTile(
                             title: Text(r.name,
                                 style: t(14, weight: FontWeight.w700)),
-                            trailing: r.hasChildren
-                                ? Icon(Icons.chevron_left,
-                                    color: AppColors.muted)
-                                : const Icon(Icons.check_circle_outline,
-                                    color: AppColors.green),
-                            onTap: () {
-                              if (r.hasChildren) {
-                                setState(() => _trail = [..._trail, r]);
-                                _load();
-                              } else {
-                                Navigator.of(context).pop(r);
-                              }
-                            },
+                            trailing: _probingId == r.id
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2))
+                                : r.hasChildren
+                                    ? Icon(Icons.chevron_left,
+                                        color: AppColors.muted)
+                                    : const Icon(Icons.check_circle_outline,
+                                        color: AppColors.green),
+                            onTap: () => _tap(r),
                           );
                         },
                       ),

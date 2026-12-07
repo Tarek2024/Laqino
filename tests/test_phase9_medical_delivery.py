@@ -133,3 +133,7 @@ ok("UI creates the order; tab then shows it instead of the button", sql("select 
 r = ui("pharmacy", tk[P1], [{"snap": "m", "wait": 900}])
 ok("pharmacy page lists delivery refs with medicine, no customer identity", f"M{inq4}" in r["m"] and "دواء4" in r["m"] and "طلبات توصيل من عملاء" in r["m"] and r["errs"] == [] and CU not in r["m"])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

@@ -25,3 +25,7 @@ db.execute("DELETE FROM push_subs"); db.commit(); swept.clear(); armed.clear()
 server.push_resume(); time.sleep(.2)
 ok("no subscribers -> no sweep, order still re-armed", swept == [] and armed == [fresh])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

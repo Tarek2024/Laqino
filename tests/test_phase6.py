@@ -27,3 +27,7 @@ ok("phase 28: no default price => percent commission is 0 until a fare exists", 
 ok("admin sees tricky customer name raw (page escapes it)", call("GET", "/admin/orders", None, at)[1][0]["customer"] == "<b>x</b>")
 ok("admin lists regions incl. inactive", (lambda rs: len(rs) >= 1 and all(x["parent_id"] == 2 for x in rs) and 3 in [x["id"] for x in rs])(call("GET", "/regions?all=1&parent_id=2", None, at)[1]))  # المراكز الحقيقية للمحافظة مبذورة الآن، لا مركز واحد
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

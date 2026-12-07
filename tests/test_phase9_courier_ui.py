@@ -64,3 +64,7 @@ r = ui(cr, [{"call": "acc", "args": [o2]}, {"confirm": True, "call": "rel", "arg
 ok("release via UI returns order to searching", call("GET", "/delivery/orders", None, cu)[1][0]["status"] == "searching" and f"acc({o2})" in r["r"])
 ok("single commission entry overall", sqlite3.connect(os.environ["LAQINO_DB"]).execute("select count(*) from wallet_entries where kind='commission'").fetchone()[0] == 1)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

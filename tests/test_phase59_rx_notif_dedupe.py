@@ -77,7 +77,9 @@ assert call(ADMIN, "POST", "/api/admin/rx/distribution-mode", {"mode": "manual"}
 r2 = new_rx(); c.commit()
 for _ in range(2): assert call(ADMIN, "POST", "/api/admin/prescriptions/%d/forward-many" % r2, {"provider_ids": [P[3], P[4]]})[0] == 200
 c.execute("DELETE FROM prescription_access WHERE prescription_id=? AND provider_id=?", (r2, P[3])); c.commit()
-assert call(ADMIN, "POST", "/api/admin/prescriptions/%d/forward-many" % r2, {"provider_ids": [P[3]]})[0] == 200
+# م89: التحويل لصيدلية واحدة بقى «توجيه مباشر» بيسحب صلاحية الباقي. الاختبار هدفه تكرار الإرسال لنفس الصيدليات
+# وإعادة إضافة الصلاحية بعد حذفها، فالتحويل هنا متعدد (توزيع عادي) — نفس السيناريو ونفس هدف فحص التكرار.
+assert call(ADMIN, "POST", "/api/admin/prescriptions/%d/forward-many" % r2, {"provider_ids": [P[3], P[4]]})[0] == 200
 assert pharm_new(P[3], r2) == 1 and pharm_new(P[4], r2) == 1, (pharm_new(P[3], r2), pharm_new(P[4], r2))
 assert q1("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='provider.prescription'", P[3]) == 1
 ok("توجيه يدوي: إشعار واحد للصيدلية حتى مع تكرار التوجيه وإعادة الصلاحية")

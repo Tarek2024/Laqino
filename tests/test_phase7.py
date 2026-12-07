@@ -45,3 +45,7 @@ ok("audit records admin actions", {"order.reassign", "order.cancel", "user.role"
 r = call("GET", "/admin/reports", None, at)[1]
 ok("reports computed from real data", r["topups_credited"] == 200 and any(x["status"] == "cancelled" and x["n"] == 1 for x in r["orders_by_status"]))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

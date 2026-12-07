@@ -56,3 +56,7 @@ ok("الرد فيه الحالة والإجمالي", ex.get("status") == "new" 
 ok("كلام العميل ما فيهوش «مفتاح»", "مفتاح" not in r3.get("error", ""))
 ok("مافيش طلب مكرر اتعمل من التعارض", cnt() == 1)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

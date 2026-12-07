@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS notifications(
   read_at INTEGER);
 CREATE INDEX IF NOT EXISTS ix_notif_user ON notifications(user_id,id);
 CREATE INDEX IF NOT EXISTS ix_notif_unread ON notifications(user_id,read_at);
+-- م89: جدول التوجيه الإداري المباشر. يُعرَّف هنا (نفس DDL بتاع rx.py) لأن trigger «rx_access» بيستثني
+-- الروشتات المثبتة، وnotif.install بيشتغل قبل rx.install في init — فمن غير التعريف ده الـtrigger بيفشل وقت التنفيذ.
+CREATE TABLE IF NOT EXISTS rx_direct(prescription_id INTEGER PRIMARY KEY, provider_id INTEGER NOT NULL, set_by INTEGER, set_at INTEGER NOT NULL);
 """
 
 def _ins(user, kind, title, body="NULL", link="NULL", ref_type="NULL", ref_id="NULL", frm="", where=""):
@@ -90,6 +93,7 @@ def _triggers():
     T["rx_access"] = ("AFTER INSERT ON prescription_access", "",
         _ins("NEW.provider_id", "provider.prescription", "روشتة جديدة وُجّهت إلى صيدلية", link="pharmacy", ref_type="prescription", ref_id="NEW.prescription_id",
              where="WHERE NOT EXISTS (SELECT 1 FROM rx_offers o WHERE o.prescription_id=NEW.prescription_id AND o.provider_id=NEW.provider_id) "
+                   "AND NOT EXISTS (SELECT 1 FROM rx_direct d WHERE d.prescription_id=NEW.prescription_id) "
                    "AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id=NEW.provider_id AND n.ref_type='prescription' AND n.ref_id=NEW.prescription_id AND n.kind IN ('provider.prescription','rx.offer'))"))
     # --- مراجعة طلب شحن رصيد المندوب ---
     T["topup_review"] = ("AFTER UPDATE OF status ON topup_requests", "WHEN OLD.status IS NOT NEW.status AND NEW.status IN ('approved','rejected')",

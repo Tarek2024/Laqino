@@ -115,3 +115,7 @@ ok("late flag computed from the shop threshold", D["summary"]["late"] >= 1 and a
 # ---- 5) الصيدلية لم تتأثر: مساراتها وبياناتها منفصلة
 ok("pharmacy endpoints untouched by shop orders (no leakage)", call("GET", "/provider/delivery-dashboard", None, own)[0] in (403, 404) and sql("SELECT COUNT(*) FROM delivery_orders WHERE origin_type='provider_pickup'")[0][0] == 0)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

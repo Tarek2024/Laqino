@@ -41,9 +41,11 @@ CREATE INDEX IF NOT EXISTS ix_rx_claim_provider ON rx_claims(provider_id,status,
 CREATE TABLE IF NOT EXISTS rx_claim_attempts(prescription_id INTEGER NOT NULL REFERENCES prescriptions(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id), attempted_at INTEGER NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(prescription_id,provider_id));
 CREATE TABLE IF NOT EXISTS rx_search_links(parent_prescription_id INTEGER NOT NULL REFERENCES prescriptions(id), child_prescription_id INTEGER NOT NULL UNIQUE REFERENCES prescriptions(id), search_kind TEXT NOT NULL CHECK(search_kind IN ('typed_items','item_photo')), created_at INTEGER NOT NULL, PRIMARY KEY(parent_prescription_id,child_prescription_id));
 CREATE INDEX IF NOT EXISTS ix_rx_search_parent ON rx_search_links(parent_prescription_id,created_at);
-CREATE TABLE IF NOT EXISTS rx_offers(prescription_id INTEGER NOT NULL REFERENCES prescriptions(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id), offered_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN('open','accepted','taken','declined','expired')), PRIMARY KEY(prescription_id,provider_id));
+CREATE TABLE IF NOT EXISTS rx_offers(prescription_id INTEGER NOT NULL REFERENCES prescriptions(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id), offered_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN('open','accepted','taken','declined','expired','withdrawn','admin_direct')), PRIMARY KEY(prescription_id,provider_id));
 CREATE INDEX IF NOT EXISTS ix_rx_offers_open ON rx_offers(state,prescription_id);
 CREATE TABLE IF NOT EXISTS rx_partial_accepts(prescription_id INTEGER PRIMARY KEY REFERENCES prescriptions(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id), accepted_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rx_direct(prescription_id INTEGER PRIMARY KEY REFERENCES prescriptions(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id), set_by INTEGER, set_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_rx_direct_provider ON rx_direct(provider_id);
 """
 
 
@@ -63,8 +65,29 @@ END""",
 END""")
 
 
+OFFERS_DDL = ("CREATE TABLE rx_offers(prescription_id INTEGER NOT NULL REFERENCES prescriptions(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id), "
+              "offered_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN('open','accepted','taken','declined','expired','withdrawn','admin_direct')), PRIMARY KEY(prescription_id,provider_id))")
+
+
+def _migrate_offer_states(c):
+    """م89: توسيع CHECK بتاع rx_offers بحالتين إداريتين (withdrawn / admin_direct). SQLite مابيسمحش بتعديل CHECK،
+    فإعادة بناء مرة واحدة فقط لو الـCHECK الحالي ما فيهوش القيمتين، مع نسخ الصفوف بالأعمدة بالاسم. آمنة للتكرار."""
+    row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='rx_offers'").fetchone()
+    if not row or not row[0]: return
+    sql = row[0]
+    if "'withdrawn'" in sql and "'admin_direct'" in sql: return
+    if not c.in_transaction: c.execute("BEGIN IMMEDIATE")
+    c.execute("ALTER TABLE rx_offers RENAME TO rx_offers_old")
+    c.execute(OFFERS_DDL)
+    c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) SELECT prescription_id,provider_id,offered_at,state FROM rx_offers_old")
+    c.execute("DROP TABLE rx_offers_old")
+    c.execute("CREATE INDEX IF NOT EXISTS ix_rx_offers_open ON rx_offers(state,prescription_id)")
+    c.commit()
+
+
 def install(c):
     c.executescript(SCHEMA)
+    _migrate_offer_states(c)
     # Keep the legacy rx_quote_items column count unchanged so the previous application version can be restored safely.
     c.execute("INSERT OR IGNORE INTO rx_quote_item_status(prescription_id,provider_id,line_no,item_status) SELECT prescription_id,provider_id,line_no,CASE WHEN available=1 THEN 'available' ELSE 'unavailable' END FROM rx_quote_items")
     have = [r[1] for r in c.execute("PRAGMA table_info(prescription_responses)")]
@@ -215,8 +238,34 @@ def _broadcast_on(c):
     return distribution_mode(c) == "auto" and _setting(c, "rx_claim_mode", 0) == 1
 
 
-def _claim_mode_for_request(c, rx_id=None):
-    """حجز الصيدلية يكون مفعّلًا صراحةً أو للروشتات التي بدأت بالفعل عبر مسار الحجز."""
+def rx_pin(c, rx_id, pins=None):
+    """صيدلية التوجيه المباشر للروشتة (rx_direct) أو None. pins = خريطة محمّلة مسبقًا لتفادي N+1 في اللستات."""
+    if pins is not None: return pins.get(int(rx_id))
+    r = c.execute("SELECT provider_id FROM rx_direct WHERE prescription_id=?", (int(rx_id),)).fetchone()
+    return int(r[0]) if r else None
+
+
+def pins_map(c, rx_ids=None):
+    """خريطة {prescription_id: provider_id} باستعلام واحد — للستات والقوايم (ممنوع استعلام لكل صف)."""
+    if rx_ids is None:
+        return {int(r[0]): int(r[1]) for r in c.execute("SELECT prescription_id,provider_id FROM rx_direct")}
+    ids = sorted({int(x) for x in rx_ids})
+    if not ids: return {}
+    q = ",".join("?" * len(ids))
+    return {int(r[0]): int(r[1]) for r in c.execute("SELECT prescription_id,provider_id FROM rx_direct WHERE prescription_id IN (%s)" % q, tuple(ids))}
+
+
+def rx_route(c, rx_id, pins=None):
+    """مصدر الحقيقة الواحد لمسار الروشتة: direct (توجيه إداري مباشر) / claim (توزيع وحجز) / legacy (يدوي قديم)."""
+    if rx_pin(c, rx_id, pins) is not None: return "direct"
+    return "claim" if _claim_mode_for_request(c, rx_id, pins) else "legacy"
+
+
+def _claim_mode_for_request(c, rx_id=None, pins=None):
+    """حجز الصيدلية يكون مفعّلًا صراحةً أو للروشتات التي بدأت بالفعل عبر مسار الحجز.
+    م89: الروشتة المثبتة بتوجيه إداري مباشر (rx_direct) خارج منطق الحجز والعروض تمامًا."""
+    if rx_id is not None and rx_pin(c, rx_id, pins) is not None:
+        return False
     if _setting(c, "rx_claim_mode", 0) == 1:
         return True
     if rx_id is None:
@@ -371,37 +420,77 @@ def transfer_block_reason(c, rx_id, now=None):
     return None
 
 
-def admin_transfer(c, rx_id, provider_ids, now=None):
-    """تحويل إداري = نقل: المستهدفون بس يفضل عندهم صلاحية + عرض مفتوح (يقدر يحجز ويسعّر)،
-    والباقي بتتسحب صلاحيته وتتقفل عروضه المفتوحة ويتحرر حجزه. لا commit هنا."""
+def _notify_direct_once(c, pid, rx_id, now):
+    """إشعار «موجهة إليك مباشرة» بعد الـcommit — مرة واحدة لكل (صيدلية، روشتة) بعد آخر set_at.
+    الحالة اللي مالهاش INSERT في prescription_access (الصيدلية كانت واخداها بالفعل) مالهاش trigger، فالإشعار هنا صريح."""
+    last = c.execute("SELECT MAX(created_at) FROM notifications WHERE user_id=? AND kind='rx.direct' AND ref_type='prescription' AND ref_id=?", (int(pid), int(rx_id))).fetchone()[0]
+    pin = c.execute("SELECT set_at FROM rx_direct WHERE prescription_id=?", (int(rx_id),)).fetchone()
+    if last and pin and int(last) >= int(pin[0]): return 0
+    _notify(c, int(pid), "rx.direct", "روشتة موجهة إليك مباشرة من الإدارة", "روشتة #%d — رد عليها من غير حجز" % int(rx_id), "pharmacy", int(rx_id))
+    return 1
+
+
+def admin_transfer(c, rx_id, provider_ids, now=None, actor_id=None):
+    """م89: التحويل الإداري = توجيه مباشر. صيدلية واحدة بتتثبت في rx_direct وبتاخد صلاحية بس —
+    مفيش عرض ولا حجز ولا مهلة، والروشتة بتخرج من منطق التوزيع (كل مساراته بتستثني المثبتة).
+    التحويل لصيدلية تانية = تحديث الـpin مش مسحه. كل الكتابة في معاملة واحدة (BEGIN IMMEDIATE) والإشعار بعد الـcommit."""
     now = int(now or time.time())
     ids = sorted({int(x) for x in (provider_ids or []) if not isinstance(x, bool)})
     if not ids: raise OfferError(400, "اختر صيدلية واحدة على الأقل")
     approved = [r[0] for r in c.execute("SELECT user_id FROM providers WHERE status='approved' AND user_id IN (%s)" % ",".join("?" * len(ids)), tuple(ids))]
     if not approved: raise OfferError(400, "الصيدليات المختارة مش معتمدة")
+    if not c.in_transaction: c.execute("BEGIN IMMEDIATE")
+    why = transfer_block_reason(c, rx_id, now)
+    if why: raise OfferError(409, why)
     target = set(approved)
+    direct = len(target) == 1
+    previous_pin = rx_pin(c, rx_id)
+    if not direct and previous_pin is not None:
+        # تحويل متعدد = رجوع للتوزيع العادي، فالتوجيه المباشر القديم يتمسح (زي «إعادة بحث»)
+        c.execute("DELETE FROM rx_direct WHERE prescription_id=?", (rx_id,))
+        try:
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (actor_id, "prescription.route_clear", str(rx_id), json.dumps({"reason": "multi_forward"}, ensure_ascii=False), now))
+        except Exception: pass
+    if direct:
+        # ١) الـpin الأول — قبل أي تحرير، عشان مفيش لحظة يكون فيها الطلب حر ويتفتح لصيدلية تالتة
+        c.execute("INSERT INTO rx_direct(prescription_id,provider_id,set_by,set_at) VALUES(?,?,?,?) "
+                  "ON CONFLICT(prescription_id) DO UPDATE SET provider_id=excluded.provider_id,set_by=excluded.set_by,set_at=excluded.set_at",
+                  (rx_id, next(iter(target)), actor_id, now))
     before = [r[0] for r in c.execute("SELECT provider_id FROM prescription_access WHERE prescription_id=?", (rx_id,))]
     moved_from = sorted(p for p in before if p not in target)
-    closed_offers = 0
+    released = withdrawn = 0
     if moved_from:
         qm = ",".join("?" * len(moved_from))
+        # ٢) تحرير حجز الصيدليات اللي خرجت، ٣) سحب صلاحيتها، ٤) إقفال عروضها بحالة صريحة (مش taken: دي مش «خسارة لمنافس»)
+        released = c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND provider_id IN (%s) AND status='active'" % qm, (now, rx_id, *moved_from)).rowcount
         c.execute("DELETE FROM prescription_access WHERE prescription_id=? AND provider_id IN (%s)" % qm, (rx_id, *moved_from))
-        closed_offers = c.execute("UPDATE rx_offers SET state='taken' WHERE prescription_id=? AND provider_id IN (%s) AND state='open'" % qm, (rx_id, *moved_from)).rowcount
-        c.execute("UPDATE rx_claims SET status='released',released_at=? WHERE prescription_id=? AND provider_id IN (%s) AND status='active'" % qm, (now, rx_id, *moved_from))
-    added = already = offered = 0
-    claim_mode = _setting(c, "rx_claim_mode", 0) == 1
+        withdrawn = c.execute("UPDATE rx_offers SET state='withdrawn' WHERE prescription_id=? AND provider_id IN (%s) AND state='open'" % qm, (rx_id, *moved_from)).rowcount
+    if direct:
+        qm_t = ",".join("?" * len(target))
+        # عرض مفتوح للصيدلية المستهدفة يتقفل admin_direct — الواجهة بتعرض فورم التسعير مش «احجز»
+        c.execute("UPDATE rx_offers SET state='admin_direct' WHERE prescription_id=? AND provider_id IN (%s) AND state='open'" % qm_t, (rx_id, *target))
+    added = already = 0
     for pid in approved:
-        # الصلاحية الأول عشان trigger rx_access يبعت إشعاره المعتاد (provider.prescription) زي مساره الطبيعي
         n = c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)", (rx_id, pid)).rowcount
-        # العرض المفتوح (حجز) في وضع الحجز بس؛ في وضع التوزيع الصلاحية لوحدها هي التوزيع ومفيش عروض
-        cur = c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) VALUES(?,?,?,'open') ON CONFLICT(prescription_id,provider_id) DO UPDATE SET state='open',offered_at=excluded.offered_at WHERE rx_offers.state!='open'", (rx_id, pid, now)) if claim_mode else None
-        added += n; already += 0 if n else 1; offered += (cur.rowcount if cur else 0)
-        if n or (cur and cur.rowcount):  # إشعار واحد لكل تحويل فعلي — ومفيش تكرار لو الـtrigger بعت
-            has = c.execute("SELECT 1 FROM notifications WHERE user_id=? AND ref_type='prescription' AND ref_id=? AND kind IN ('provider.prescription','rx.offer')", (pid, rx_id)).fetchone()
-            if not has:
-                _notify(c, pid, "rx.offer", "طلب روشتة جديد في منطقتك", "أول صيدلية تقبل الطلب تحصل على حجز مؤقت — روشتة #%d" % rx_id, "pharmacy", rx_id)
+        added += n; already += 0 if n else 1
     c.execute("UPDATE prescriptions SET status='forwarded' WHERE id=? AND status='pending'", (rx_id,))
-    return {"ok": True, "added": added, "already": already, "moved_from": moved_from, "offers_opened": offered, "closed_offers": closed_offers}
+    try:
+        c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)",
+                  (actor_id, "prescription.route_direct" if direct else "prescription.forward", str(rx_id),
+                   json.dumps({"provider_id": next(iter(target)) if direct else None, "previous_provider_id": previous_pin,
+                               "action": ("update" if previous_pin else "set") if direct else "multi",
+                               "moved_from": moved_from, "claim_released": released, "offers_withdrawn": withdrawn,
+                               "direct": direct}, ensure_ascii=False), now))
+    except Exception: pass
+    c.commit()  # ٥) الـcommit قبل أي إشعار
+    if direct:
+        _notify_direct_once(c, next(iter(target)), rx_id, now)
+    for pid in moved_from:
+        _notify(c, pid, "rx.withdrawn", "اتسحبت الروشتة — الإدارة وجّهتها لصيدلية تانية", "روشتة #%d" % rx_id, "pharmacy", rx_id)
+    c.commit()
+    return {"ok": True, "added": added, "already": already, "moved_from": moved_from,
+            "offers_opened": 0, "closed_offers": withdrawn, "claim_released": released,
+            "route": "direct" if direct else "legacy", "pin_provider": next(iter(target)) if direct else None}
 
 
 def _region_pharmacies(c, region_id, limit=None):
@@ -456,6 +545,7 @@ def _note_region_blocked(c, region_id, allowed):
 
 
 def _claim_candidates(c, rx_id):
+    if rx_pin(c, rx_id) is not None: return []  # م89: توجيه إداري مباشر — خارج التوزيع تمامًا
     row = c.execute("SELECT region_id FROM prescriptions WHERE id=? AND status!='closed' AND (file_id IS NOT NULL OR (kind='item' AND EXISTS (SELECT 1 FROM rx_prescription_items i WHERE i.prescription_id=prescriptions.id)))", (rx_id,)).fetchone()
     if not row: return []
     if _broadcast_on(c):
@@ -500,6 +590,7 @@ def _claim_next(c, rx_id, now=None, requested_items=None):
     """يحجز صيدلية واحدة فقط؛ إذا وصل رد جزئي معتمد يوجّه الأصناف غير المؤكدة وحدها."""
     now = int(now or time.time())
     if not c.in_transaction: c.execute('BEGIN IMMEDIATE')
+    if rx_pin(c, rx_id) is not None: return None  # م89: مثبتة بتوجيه مباشر — مفيش حجز ولا سحب صلاحية
     total_minutes = int(_setting(c, 'rx_total_timeout_minutes', 60))
     # Typed missing-item searches have no mandatory prescription image; their explicit item list is the search scope.
     kind_row = c.execute("SELECT kind FROM prescriptions WHERE id=?", (rx_id,)).fetchone()
@@ -713,11 +804,11 @@ def best_partial(c, rx_id):
     return _partial_view(min(cands, key=key))
 
 
-def search_state(c, rx_id, now=None):
+def search_state(c, rx_id, now=None, pins=None):
     """حالة البحث للعميل. الانتهاء لا يُستنتج من الوقت وحده: لا حجز نشط، لا عروض مفتوحة، لا صيدليات لم تُجرّب، ولا رد بانتظار الإدارة.
     المهلة الكلية سقف أمان فقط (تُغلق العروض المفتوحة عند بلوغها)."""
     now = int(now or time.time())
-    if not _claim_mode_for_request(c, rx_id): return "not_enabled"
+    if not _claim_mode_for_request(c, rx_id, pins): return "not_enabled"
     if aggregate_status(c, rx_id) == "complete": return "complete"
     over = _past_deadline(c, rx_id, now)
     if c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND status='active' AND expires_at>?", (rx_id, now)).fetchone(): return "searching"
@@ -827,9 +918,10 @@ def auto_approve_response(c, rx_id, provider_id, status, now=None):
     return True
 
 
-def routing_state(c, rx_id, now=None):
+def routing_state(c, rx_id, now=None, pins=None):
     now = int(now or time.time())
-    if not _claim_mode_for_request(c, rx_id): return 'legacy'
+    if rx_pin(c, rx_id, pins) is not None: return 'direct'
+    if not _claim_mode_for_request(c, rx_id, pins): return 'legacy'
     overall = aggregate_status(c, rx_id)
     if overall == 'complete': return 'complete'
     if c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND status='active' AND expires_at>?", (rx_id, now)).fetchone(): return 'searching'
@@ -849,10 +941,11 @@ def refresh_claims(c, now=None):
     ids = [r[0] for r in c.execute(
         "SELECT DISTINCT cl.prescription_id FROM rx_claims cl "
         "JOIN prescriptions p ON p.id=cl.prescription_id "
-        "WHERE cl.status='active' AND (cl.expires_at<=? OR p.created_at<=?)",
+        "WHERE cl.status='active' AND (cl.expires_at<=? OR p.created_at<=?) "
+        "AND NOT EXISTS (SELECT 1 FROM rx_direct d WHERE d.prescription_id=cl.prescription_id)",
         (now, now-total_minutes*60)).fetchall()]
     # عروض البث المفتوحة التي بلغت سقف الأمان بلا قبول: تُغلق ويُبلَّغ العميل.
-    for (rid,) in c.execute("SELECT DISTINCT o.prescription_id FROM rx_offers o JOIN prescriptions p ON p.id=o.prescription_id WHERE o.state='open' AND p.status!='closed' AND p.created_at<=?", (now-total_minutes*60,)).fetchall():
+    for (rid,) in c.execute("SELECT DISTINCT o.prescription_id FROM rx_offers o JOIN prescriptions p ON p.id=o.prescription_id WHERE o.state='open' AND p.status!='closed' AND p.created_at<=? AND NOT EXISTS (SELECT 1 FROM rx_direct d WHERE d.prescription_id=o.prescription_id)", (now-total_minutes*60,)).fetchall():
         if rid not in ids: ids.append(rid)
     for rid in ids:
         _claim_next(c, rid, now)
@@ -878,6 +971,26 @@ def refresh_claims(c, now=None):
                 _end_notice(c, rid, now)
     if ids: c.commit()
     return len(ids)
+
+
+def stuck_direct_alerts(c, now=None):
+    """م89: روشتة مثبتة على صيدلية مش معتمدة (اتوقفت أو اتحذفت) = محتاجة تدخل، مش معلقة بصمت.
+    إشعار واحد لكل (روشتة) لكل حساب أدمن/موظف، وبيتكرر لو ظهرت صيدلية تانية متوقفة لنفس الروشتة بعد إصلاحها."""
+    now = int(now or time.time())
+    rows = c.execute("SELECT d.prescription_id,d.provider_id FROM rx_direct d JOIN prescriptions p ON p.id=d.prescription_id "
+                     "LEFT JOIN providers pr ON pr.user_id=d.provider_id "
+                     "WHERE p.status!='closed' AND COALESCE(pr.status,'')!='approved'").fetchall()
+    n = 0
+    for row in rows:
+        rid, pid = int(row[0]), int(row[1])
+        if c.execute("SELECT 1 FROM notifications WHERE kind='admin.rx_direct_stuck' AND ref_type='prescription' AND ref_id=? AND body LIKE ?", (rid, "%%#%d)%%" % pid)).fetchone():
+            continue
+        for a in c.execute("SELECT id FROM users WHERE role IN ('admin','staff')").fetchall():
+            _notify(c, a[0], "admin.rx_direct_stuck", "روشتة موجهة لصيدلية متوقفة",
+                    "روشتة #%d — الصيدلية المستهدفة (#%d) مش معتمدة، محتاجة تدخل" % (rid, pid), "admin:rx", rid)
+        n += 1
+    if n: c.commit()
+    return n
 
 
 def auto_forward(c, rx_id):
@@ -962,11 +1075,11 @@ def hidden_provider_ids(c, rx_id, now=None):
     return {int(d["provider_id"]) for d in quotes_for(c, rx_id)} - vis
 
 
-def customer_stage(c, rx_id, status, now=None):
+def customer_stage(c, rx_id, status, now=None, pins=None):
     """phase-59: المرحلة اللي العميل يشوفها. «وصلت ردود» ما تظهرش إلا لو في رد ظاهر له فعلًا؛ الرد الجزئي المخفي أثناء البحث يفضل «عند الصيدليات»."""
     st = stage_of(c, rx_id, status)
     if st == "quoted" and not customer_quotes(c, rx_id, now): return "at_pharmacies"
-    if st in ("at_pharmacies", "review") and _claim_mode_for_request(c, rx_id) and search_state(c, rx_id, now) == "ended_none": return "search_ended"  # قراره 15:44: قايمة العميل بطلت «عند الصيدليات» بعد انتهاء البحث بلا رد — مفتاح جديد ترجمته في index.js
+    if st in ("at_pharmacies", "review") and _claim_mode_for_request(c, rx_id, pins) and search_state(c, rx_id, now, pins) == "ended_none": return "search_ended"  # قراره 15:44: قايمة العميل بطلت «عند الصيدليات» بعد انتهاء البحث بلا رد — مفتاح جديد ترجمته في index.js
     return st
 
 
@@ -1013,17 +1126,17 @@ def child_reply_source(c, parent_id, provider_id):
     return None
 
 
-def customer_aggregate(c, rx_id, now=None):
+def customer_aggregate(c, rx_id, now=None, pins=None):
     """phase-59: ملخص التوافر للعميل. أثناء البحث (أو بانتظار اعتماد رد) ما يتقالش «توافر جزئي» ولا «لا يوجد توافر مؤكد» لأن الردود دي لسه مخفية."""
     agg = aggregate_status(c, rx_id)
-    if agg in ("partial", "unavailable") and _claim_mode_for_request(c, rx_id) and search_state(c, rx_id, now) in ("searching", "awaiting_partial_approval"): return "unknown"
+    if agg in ("partial", "unavailable") and _claim_mode_for_request(c, rx_id, pins) and search_state(c, rx_id, now, pins) in ("searching", "awaiting_partial_approval"): return "unknown"
     return agg
 
 
 MONITOR_PAGE = 50
 
 
-def monitor_row(c, rx_id, now=None):
+def monitor_row(c, rx_id, now=None, pins=None):
     """شاشة المتابعة (قراءة فقط): كل صيدلية ارتبطت بالروشتة وحالتها، وحالة البحث والنواقص. دوال قراءة فقط بلا أي كتابة ولا تجديد حجوزات."""
     now = int(now or time.time())
     p = c.execute("SELECT p.id,p.status,p.kind,p.created_at,p.note,p.file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name,us.name customer FROM prescriptions p JOIN regions g ON g.id=p.region_id JOIN users us ON us.id=p.customer_id WHERE p.id=?", (rx_id,)).fetchone()
@@ -1051,10 +1164,16 @@ def monitor_row(c, rx_id, now=None):
         elif offers.get(pid) == "declined" or attempts.get(pid) == "declined": e["state"] = "declined"
         elif offers.get(pid) == "open": e["state"] = "offered"
         elif cl and cl["status"] in ("active", "expired", "released"): e.update(state="claim_expired", reserved_until=int(cl["expires_at"]))  # released = الصيدلية اعتذرت والحجز اتحرر فورًا
+        elif offers.get(pid) == "admin_direct": e["state"] = "admin_direct"
+        elif offers.get(pid) == "withdrawn": e["state"] = "withdrawn"
         elif offers.get(pid) == "taken": e["state"] = "taken"
         elif offers.get(pid) == "expired": e["state"] = "offer_expired"
+    _pin = rx_pin(c, rx_id, pins)
+    if _pin is not None and _pin in ph and ph[_pin]["state"] == "received": ph[_pin]["state"] = "direct"
     d["pharmacies"] = sorted(ph.values(), key=lambda x: (x["pharmacy"] or "", x["provider_id"]))
-    d["search_state"] = search_state(c, rx_id, now)
+    d["routing"] = rx_route(c, rx_id, pins)
+    d["direct_provider_id"] = _pin
+    d["search_state"] = search_state(c, rx_id, now, pins)
     d["aggregate_status"] = aggregate_status(c, rx_id)
     rem = _remaining_items(c, rx_id)
     if rem is None:  # لا قائمة أصناف مرجعية للروشتة: النواقص = غير المتوفر/غير المحسوم في أفضل عرض جزئي معتمد
@@ -1081,7 +1200,8 @@ def monitor_list(c, status="all", before=None, now=None):
     ids = [r[0] for r in c.execute(sql, tuple(args) + (MONITOR_PAGE + 1,))]
     more = len(ids) > MONITOR_PAGE; ids = ids[:MONITOR_PAGE]
     total = c.execute("SELECT COUNT(*) FROM prescriptions WHERE archived_at IS NULL" + (" AND status=?" if status != "all" else ""), (status,) if status != "all" else ()).fetchone()[0]
-    return {"items": [monitor_row(c, i, now) for i in ids], "has_more": more, "next_before": ids[-1] if more else None, "total": total, "page_size": MONITOR_PAGE}
+    pins = pins_map(c, ids)
+    return {"items": [monitor_row(c, i, now, pins) for i in ids], "has_more": more, "next_before": ids[-1] if more else None, "total": total, "page_size": MONITOR_PAGE}
 
 
 def handle(h, c, u, method, path, q):
@@ -1098,6 +1218,9 @@ def handle(h, c, u, method, path, q):
         if not u: return err(401, "سجّل الدخول أولًا")
         if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone(): return err(403, "حساب الصيدلية غير معتمد")
         rid = int(m[1])
+        _pin = rx_pin(c, rid)
+        if _pin is not None and int(_pin) == int(u["id"]):
+            h.send(409, {"code": "ROUTED_DIRECT", "error": "الروشتة موجهة لصيدليتك مباشرة — سعّرها من غير حجز"}); return True
         try:
             if m[2] == "accept":
                 r = accept_offer(c, rid, u["id"], now); c.commit()
@@ -1127,6 +1250,11 @@ def handle(h, c, u, method, path, q):
         if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone(): return err(403, "حساب الصيدلية غير معتمد")
         rid = int(m[1])
         rx = c.execute("SELECT p.id,p.status,p.created_at,p.file_id FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id WHERE a.prescription_id=? AND a.provider_id=?", (rid, u["id"])).fetchone()
+        _pin = rx_pin(c, rid)
+        if _pin is not None and int(_pin) != int(u["id"]):
+            # 403 للصيدلية المرتبطة بالروشتة بس؛ صيدلية مالهاش صلاحية تاخد 404 زي قبل كده (ما نكشفش وجودها)
+            if c.execute("SELECT 1 FROM prescription_access WHERE prescription_id=? AND provider_id=?", (rid, u["id"])).fetchone():
+                h.send(403, {"code": "ROUTED_DIRECT_OTHER", "error": "الروشتة موجهة لصيدلية تانية — مش مسموح لك ترد عليها"}); return True
         if _claim_mode_for_request(c, rid):
             claim = c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND provider_id=? AND status='active' AND expires_at>?", (rid, u["id"], now)).fetchone()
             if not claim:
@@ -1322,7 +1450,10 @@ def handle(h, c, u, method, path, q):
                     for _q in customer_quotes(c, int(_ch[0]), now):
                         _q["delivery_source_id"] = int(_ch[0]); quotes.append(_q)
             bp = best_partial(c, rid); sstate = search_state(c, rid, now)
+            _pin = rx_pin(c, rid)
+            _pname = (c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) FROM providers WHERE user_id=?", (_pin,)).fetchone() or [None])[0] if _pin else None
             h.send(200, {"id": rid, "status": rx["status"], "stage": customer_stage(c, rid, rx["status"], now), "images": images_of(c, rid), "quotes": quotes,
+                 "routing": "direct" if _pin else rx_route(c, rid), "direct_pharmacy": ({"id": _pin, "name": _pname} if _pin else None),
                  "has_reply": bool(quotes) or bool(pend), "awaiting_reply": (not quotes) and not pend and not timed_out,  # بند 4: العميل يعرف إن الرد وصل بدل «بنستنى الرد»
                 "partial_delivery_enabled": partial_delivery_enabled(c), "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": (lambda z: z[0] if z else None)(c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rid,)).fetchone()), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
         if m[2] == "remaining" and method == "POST":
@@ -1491,10 +1622,9 @@ def handle(h, c, u, method, path, q):
             why = transfer_block_reason(c, rid, now)
             if why: return err(409, why)
             try:
-                res = admin_transfer(c, rid, ids, now)
+                res = admin_transfer(c, rid, ids, now, actor_id=u["id"])
             except OfferError as e:
                 return err(e.code, e.msg)
-            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "prescription.forward", str(rid), json.dumps({"providers": ids, "added": res["added"], "already": res["already"], "moved_from": res["moved_from"]}, ensure_ascii=False), now))
             c.commit(); h.send(200, {**res, "providers": len(ids)}); return True
         m = re.fullmatch(r"/api/admin/prescriptions/(\d+)/reopen-and-forward", path)
         if method == "POST" and m:
@@ -1523,6 +1653,10 @@ def handle(h, c, u, method, path, q):
                 already = {r[0] for r in c.execute("SELECT provider_id FROM rx_offers WHERE prescription_id=? AND state='open'", (rid,))}
                 if set(ids) <= already: return err(400, "الصيدليات المختارة عندها عرض مفتوح في جولة شغالة — مفيش حاجة جديدة تتحوّل")
             if not c.in_transaction: c.execute('BEGIN IMMEDIATE')
+            # 0) مسح التوجيه المباشر: «إعادة بحث» هي المكان الوحيد اللي بيمسح الـpin (التحويل لصيدلية تانية بيحدّثه)
+            pin_cleared = c.execute("DELETE FROM rx_direct WHERE prescription_id=?", (rid,)).rowcount
+            if pin_cleared:
+                c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "prescription.route_clear", str(rid), json.dumps({"reason": "reopen_and_forward"}, ensure_ascii=False), now))
             # 1) إقفال القديم بحالة واضحة — بلا أي DELETE، والتاريخ يفضل موجود
             closed_claims = c.execute("UPDATE rx_claims SET status='expired',released_at=? WHERE prescription_id=? AND status='active'", (now, rid)).rowcount
             closed_offers = c.execute("UPDATE rx_offers SET state='expired' WHERE prescription_id=? AND state='open'", (rid,)).rowcount

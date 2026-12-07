@@ -220,3 +220,7 @@ ok("report image bytes served to manager", _st == 200 and _by[:4] == b"\x89PNG")
 ok("report image: no-store, no download header, audited", "no-store" in (_hd.get("Cache-Control") or "") and _hd.get("Content-Disposition") is None and dbx().execute("SELECT COUNT(*) FROM community_audit WHERE action='community.report_image_view'").fetchone()[0] >= 1)
 ok("reports listing exposes has_image", any(x["id"] == rep2["id"] and x.get("has_image") for x in call("GET", "/admin/community/reports", None, at)[1]))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

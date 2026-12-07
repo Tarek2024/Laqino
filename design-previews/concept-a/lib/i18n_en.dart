@@ -2270,4 +2270,23 @@ const Map<String, String> enStrings = {
   // رقم المؤسسة في طلب الاستلام (صيدلية/محل) للمندوب
   'المحل —': 'Shop —',
   'الصيدلية —': 'Pharmacy —',
+  // لوج أسباب الفشل (app_cause_log) + تحذير عدم تغطية المندوب (delivery).
+  'مفيش اتصال بالسيرفر — جرّب تاني': 'No connection to the server — try again',
+  'خطأ {0}': 'Error {0}',
+  'مفيش مندوب متاح في منطقتك دلوقتي':
+      'No courier is available in your area right now',
+  'مفيش مندوب متاح في «{0}» دلوقتي':
+      'No courier is available in «{0}» right now',
+  'مفيش مندوب متاح في منطقتك دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».':
+      'No courier is available in your area right now — the order keeps waiting until someone accepts it or it is cancelled after 5 minutes. You can cancel it yourself from «My Orders».',
+  'مفيش مندوب متاح في «{0}» دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».':
+      'No courier is available in «{0}» right now — the order keeps waiting until someone accepts it or it is cancelled after 5 minutes. You can cancel it yourself from «My Orders».',
+  // آثار منتقي المنطقة في لوج الأسباب (REGION_SHEET_OPEN / REGION_TAP).
+  'فتح منتقي المنطقة': 'Opened the region picker',
+  'ضغط على منطقة': 'Tapped a region',
+  'صفوف المناطق اللي وصلت': 'Region rows received',
+  // شيت المنتقي لما السيرفر يرجّع صفر مناطق مفعّلة (إصلاح يوسف 8352db1).
+  'مفيش مناطق مفعّلة دلوقتي': 'No active regions right now',
+  'الإدارة لسه مافتحتش أي منطقة للتسجيل. جرّب تاني بعد شوية أو كلّم الدعم.':
+      'No region is open for sign-up yet. Try again in a while or contact support.',
 };

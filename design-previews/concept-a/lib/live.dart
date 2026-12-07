@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
 import 'i18n.dart';
 import 'region_api.dart';
+import 'app_cause_log.dart';
 import 'push.dart';
 
 /// Live connection to a Laqino test server (Ahmed). The URL comes from
@@ -302,6 +303,26 @@ class Live extends ChangeNotifier {
     return slug.isEmpty ? null : slug;
   }
 
+  /// إحداثيات المنطقة المختارة كما رجّعها السيرفر (الحي نفسه أولًا، وبعده
+  /// أقرب سلف عنده إحداثيات). الخريطة بتفتح عليها بدل جدول أسماء ثابت في
+  /// الكود — الجدول مش عارف أسماء الإنتاج فكان بيرجع لمركز مصر.
+  double? get regionCenterLat => _regionCoord()?.$1;
+  double? get regionCenterLng => _regionCoord()?.$2;
+
+  (double, double)? _regionCoord() {
+    final r = currentRegion;
+    if (r == null) return null;
+    if (r.lat != null && r.lng != null && (r.lat != 0 || r.lng != 0)) {
+      return (r.lat!, r.lng!);
+    }
+    for (final a in r.ancestors.reversed) {
+      final la = (a['lat'] as num?)?.toDouble();
+      final ln = (a['lng'] as num?)?.toDouble();
+      if (la != null && ln != null) return (la, ln);
+    }
+    return null;
+  }
+
   static const _kRegionId = 'saved_region_id';
   static const _kRegionPath = 'saved_region_path';
   static const _kRegionAnc = 'saved_region_ancestors';
@@ -315,8 +336,30 @@ class Live extends ChangeNotifier {
 
   /// قايمة المناطق من السيرفر للزائر وللمسجّل — نفس الـendpoint العلني
   /// (`GET /api/regions`). مفيش قايمة ديمو فاضية تخلّي الشاشة تقف.
-  Future<List<Region>> loadRegions({int? parentId}) =>
-      RegionApi(client).regions(parentId: parentId);
+  ///
+  /// نداء المناطق في الإنتاج بيفشل أحيانًا على الشبكة (لوج 7 ديسمبر 2026:
+  /// 12 محاولة فاشلة من 13 — urlopen error / Remote end closed). فبنجرّب
+  /// [attempts] مرات بتراجع بسيط قبل ما نعلن الفشل. الفشل النهائي بيترمي
+  /// (مش بيرجع قايمة فاضية) عشان الشاشة تعرض رسالة + إعادة محاولة، ومفيش
+  /// شاشة تفضل على التحميل للأبد.
+  Future<List<Region>> loadRegions({int? parentId, int attempts = 3}) async {
+    Object? last;
+    for (var i = 0; i < attempts; i++) {
+      try {
+        return await RegionApi(client).regions(parentId: parentId);
+      } on api.ApiError catch (e) {
+        // 401/404 مش مشكلة شبكة — التكرار مش هيفيد.
+        if (e.status != 0) rethrow;
+        last = e;
+      } catch (e) {
+        last = e;
+      }
+      if (i + 1 < attempts) {
+        await Future<void>.delayed(Duration(milliseconds: 300 * (i + 1)));
+      }
+    }
+    throw last!;
+  }
 
   /// مسح المنطقة المختارة محليًا (زائر اختار قبل التسجيل والسيرفر رفض منطقته):
   /// بوابة المنطقة ترجع تظهر بدل قوايم فاضية.
@@ -457,6 +500,7 @@ class Live extends ChangeNotifier {
       savedTok = p.getString(_kTok);
     } catch (_) {}
     client = api.LaqinoApi(base: baseUrl);
+    AppCauseLog.attach(client);  // كل نداء فاشل بيتسجل في لوج الأسباب
     // استرجاع الجلسة: 401 = توكن غلط → خروج ومسح. أي فشل تاني (شبكة أو
     // سيرفر واقع) مش سبب نطلّع بيه العميل من حسابه — نسيب التوكن ونعرض
     // حالة «مفيش نت» بزرار إعادة محاولة.
@@ -576,6 +620,7 @@ class Live extends ChangeNotifier {
     if (!u.startsWith('http')) u = 'https://$u';
     baseUrl = u.replaceFirst(RegExp(r'/+$'), '');
     client = api.LaqinoApi(base: baseUrl);
+    AppCauseLog.attach(client);  // كل نداء فاشل بيتسجل في لوج الأسباب
     active = false;
     try {
       (await SharedPreferences.getInstance()).setString(_kUrl, baseUrl);

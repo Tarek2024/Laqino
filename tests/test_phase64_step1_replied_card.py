@@ -83,3 +83,7 @@ with sync_playwright() as pw:
     br.close()
 ok("لا أخطاء JS ولا 4xx/5xx في أي صفحة", not errs and not bad)
 print("ALL OK")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

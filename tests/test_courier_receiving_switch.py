@@ -47,7 +47,9 @@ q("UPDATE couriers SET last_seen=? WHERE user_id=?", int(time.time()) - 30 * 360
 oid = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[1]["id"]; time.sleep(.8)
 ok("2. app closed >12h (last_seen 30h old) and also never connected (last_seen 0): both are push targets, real push delivered", sorted(targets(oid)) == sorted([ai, bi]) and {"/a", "/b"} <= set(HITS))
 ok("2b. push_pending counts the order for a stale/never-connected receiving courier (sw.js shows the alert)", pending(ai) == 1 and pending(bi) == 1)
-ok("2c. no dispatch loosening: stale courier gets no offer and cannot accept until the connection resumes", call("GET", "/courier/available", None, A)[1] == [] and call("POST", f"/courier/orders/{oid}/accept", None, A)[0] == 403)
+# قرار المالك (7 ديسمبر 2026 — مرجعه cart.py:827-833): النبضة مؤشر للوحة الإدارة مش بوابة استقبال.
+# العرض بيتعمل للمتاح حتى لو التطبيق مقفول، والقبول لسه بيشترط اتصال حديث. قبل القرار كان الشرط هنا قايمة فاضية (== []).
+ok("2c. owner decision 7/12: a receiving courier whose app is closed gets the offer (presence is an admin indicator, not a dispatch gate) but still cannot accept until the connection resumes", oid in [x["id"] for x in call("GET", "/courier/available", None, A)[1]] and call("POST", f"/courier/orders/{oid}/accept", None, A)[0] == 403)
 # 3) فتح الإشعار: يتجدد الاتصال تلقائيًا ويرى الطلب ويقبله
 ok("3. opening the panel (heartbeat resume) reconnects without pressing connect; is_available unchanged", call("POST", "/courier/heartbeat", {"resume": True}, A) == (200, {"online": True, "receiving": True}))
 ok("3b. the order is now visible to him", oid in [x["id"] for x in call("GET", "/courier/available", None, A)[1]])

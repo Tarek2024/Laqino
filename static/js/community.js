@@ -622,12 +622,12 @@ const renderNotifs = async () => {
 const renderAppeals = async () => {
   setHeader('بلاغاتي وتظلماتي', true); showFab(false);
   el('m').innerHTML = skelCards(2);
-  let reports = [], appeals = [], pens = [];
-  try { reports = await api('/reports/mine'); } catch (e) { }
-  try { appeals = await api('/appeals/mine'); } catch (e) { }
+  let reports = [], appeals = [], pens = [], failed = [];
+  try { reports = await api('/reports/mine'); } catch (e) { failed.push('بلاغاتك'); }
+  try { appeals = await api('/appeals/mine'); } catch (e) { failed.push('تظلماتك'); }
   try { pens = await api('/penalties/mine'); } catch (e) { /* v1.1 */ }
   const AP_ST = { open: 'قيد النظر', pending: 'قيد النظر', accepted: 'اتقبل', rejected: 'اترفض' };
-  el('m').innerHTML = `
+  el('m').innerHTML = (failed.length ? `<div class="crd"><p class="mut">تعذّر تحميل ${esc(failed.join(' و'))} من السيرفر — حدّث الصفحة وحاول تاني.</p></div>` : '') + `
     <div class="crd">
       <h3>عقوبات وتظلم</h3>
       ${pens.length ? pens.map(x => `

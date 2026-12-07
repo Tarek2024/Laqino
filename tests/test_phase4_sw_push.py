@@ -36,3 +36,7 @@ ok("offline on a known NON-courier: never a courier alert", one("offline_known_n
 ok("no subscription (state unknown): neutral, never the order alert; old server without chat field behaves as idle", one("no_subscription")["tag"] == "laqino-generic" and one("old_server_no_chat_field")["silent"])
 ok("notification click opens the url carried by the notification (default courier page)", R["click_chat"]["opened"] == "/market.html#/chats" and R["click_default"]["opened"] == "/courier.html")
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

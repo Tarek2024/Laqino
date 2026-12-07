@@ -88,15 +88,15 @@ void main() {
     }
 
     await t.enterText(find.widgetWithText(TextField, 'اسم الصيدلية'), 'صيدلية النور');
-    // المحافظة عندها أبناء: التاب الأول بيدخل جواها، والتاني بيختارها نفسها —
-    // نفس مسار العميل الحقيقي.
+    // السيرفر بيرجّع أبناء فاضية للمحافظة: الضغطة الواحدة بقت كفاية —
+    // المنتقي بيسأل السيرفر وبيختار فورًا، مفيش تاب تأكيد زيادة.
     await t.tap(find.byType(RegionPickerField));
     await t.pumpAndSettle();
     expect(find.byType(ListTile), findsWidgets, reason: 'الشيت فتح وفيه مناطق');
     await t.tap(find.widgetWithText(ListTile, 'القاهرة'));
     await t.pumpAndSettle();
-    await t.tap(find.textContaining('اختر «القاهرة»'));
-    await t.pumpAndSettle();
+    expect(find.textContaining('اختر «'), findsNothing,
+        reason: 'مفيش تاب تأكيد زيادة بعد الاختيار الفوري');
     expect(find.text('القاهرة'), findsWidgets, reason: 'المنطقة اتاختارت');
 
     await t.enterText(

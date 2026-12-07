@@ -100,3 +100,7 @@ ok("once the order is finished the pin is no longer shown to the courier", call(
 st, _ = call("POST", "/medical/delivery", {"source_type": "inquiry", "source_id": 1, "provider_id": 1, "dropoff_text": "عنوان", "dropoff_lat": 99, "dropoff_lng": 1}, cu)
 ok("medical delivery rejects a bad pin before anything else", st == 400)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

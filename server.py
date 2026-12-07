@@ -18,6 +18,7 @@ from core.helpers import (
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
+    error_catalog, catalog_entry, ERR_CODES,
 )
 import domains.features
 
@@ -1017,6 +1018,18 @@ def shop_order_push(uid):
     threading.Thread(target=run, daemon=True).start()
 chat.UPLOADS = UP  # صور المحادثة تُحفظ في مجلد الرفع نفسه
 exchange.UP = UP
+def mutate(c, sql, args, table, row_id, col="id", msg_missing="غير موجود", msg_state="الحالة اتغيرت، حدّث الصفحة"):
+    """UPDATE/DELETE إداري: صفر صفوف = 404 لو الصف مش موجود، و409 لو موجود بس حالته ما اسمحتش بالتغيير.
+
+    قبل كده المسارات كانت بتخلط الحالتين (409 «الحالة اتغيرت» لصف مش موجود أصلًا، فالرسالة تضلّل)،
+    أو بتكتب من غير ما تتأكد إن فيه صف اتغيّر فترد 200 على لا شيء. أي مسار كتابة إداري جديد يستخدم دي.
+    """
+    n = c.execute(sql, args).rowcount
+    if n: return n
+    if c.execute("SELECT 1 FROM %s WHERE %s=?" % (table, col), (row_id,)).fetchone(): raise E(409, msg_state)
+    raise E(404, msg_missing)
+
+
 def push_stop_order(oid):
     """Called right after an order is accepted / cancelled by the customer: wakes the repeat loop so it sends the final sweep immediately."""
     with _PUSH_LOCK: st = _PUSH_LOOPS.get(oid)
@@ -1193,6 +1206,50 @@ def _en_name(v):
 
 
 ACCESS_LOG = os.environ.get("LAQINO_ACCESS_LOG", "0") == "1"  # لوج وصول اختياري: مسار + IP + User-Agent + user id فقط، بلا body ولا توكن — مقفول افتراضيًا
+def _errlog_write(row):
+    """كتابة صف واحد في سجل الأخطاء باتصال مستقل — تُنادى بعد قفل اتصال الطلب فقط."""
+    ec = db()
+    try:
+        errorlog.record(ec, "server", **row); ec.commit()
+    finally: ec.close()
+
+
+def _errlog_defer(handler, row):
+    """تأجيل الكتابة لآخر الطلب: الكتابة على اتصال تاني وقت ما اتصال الطلب ماسك قفل الكتابة
+    بتستنى 10 ثواني (deadlock) — حصل فعلًا مع 404 بعد UPDATE بصفر صفوف. بنكتب بعد c.close()."""
+    pending = getattr(handler, "_errlog_pending", None)
+    if pending is None: _errlog_write(row)  # رد خارج route (بلا اتصال مفتوح) — كتابة مباشرة
+    else: pending.append(row)
+
+
+def _errlog_flush(handler):
+    rows = getattr(handler, "_errlog_pending", None)
+    handler._errlog_pending = None
+    for row in (rows or ()):
+        try: _errlog_write(row)
+        except Exception as _e: print("ERRLOG", _e, file=sys.stderr)  # best effort: ما يكسرش الرد
+
+
+def _errlog_response(handler, code, obj):
+    """سجل الأخطاء: كل رد 4xx على مسار API يتسجل بكوده ومساره — نقطة واحدة تغطي كل الرفض
+    (سواء جه من E أو من وحدة بترجع (status, obj)). 5xx بيتسجل في معالج الاستثناء مع الـstack.
+    best effort تمامًا: أي عطل في التسجيل ما يغيّرش الرد ولا يوقفه."""
+    try:
+        if not (400 <= int(code) < 500): return
+        if not str(getattr(handler, "path", "") or "").startswith("/api/"): return
+        body = obj if isinstance(obj, dict) else {}
+        path = str(handler.path).split("?")[0]
+        code_ = str(body.get("code") or err_code(code))
+        ent = catalog_entry(code_) or (int(code), None, "error")
+        _errlog_defer(handler, dict(path=path, endpoint=path, kind="http", code=code_, http_status=int(code),
+                                    method=getattr(handler, "command", None), message=(ent[1] or body.get("error") or body.get("message")),
+                                    severity=ent[2], user_id=getattr(handler, "_uid", None), role=getattr(handler, "_role", None),
+                                    region_id=getattr(handler, "_region", None),
+                                    request_id=(handler.headers.get("Idempotency-Key") if getattr(handler, "headers", None) else None)))
+    except Exception as _e:  # best effort: الرد ما يتأثرش، بس العطل يبان في اللوج مش يتخفي
+        print("ERRLOG", _e, file=sys.stderr)
+
+
 class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
@@ -1203,6 +1260,7 @@ class H(BaseHTTPRequestHandler):
         if raw is None and isinstance(obj, dict) and prefs.wants_en(self.headers):  # X-Lang: en -> رسائل النجاح/الخطأ بالإنجليزي
             for k in ("error", "message", "msg"):
                 if isinstance(obj.get(k), str): obj = {**obj, k: prefs.tr(obj[k], "en")}
+        _errlog_response(self, code, obj)  # سجل الأخطاء: كل 4xx على /api يتسجل (رسالة عربية من الكتالوج)
         b = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code); self.send_header("Content-Type", ctype + ("; charset=utf-8" if "json" in ctype or "text" in ctype else ""))
         self.send_header("Content-Length", str(len(b))); self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("X-Frame-Options", "DENY"); self.send_header("Referrer-Policy", "same-origin")
@@ -1361,9 +1419,10 @@ class H(BaseHTTPRequestHandler):
             # the service worker and the html shell must always revalidate so updates reach installed apps; assets may be cached briefly
             cc = "no-cache" if f.endswith((".js", ".html", ".css", ".webmanifest")) else "public, max-age=3600"
             return self.send(200, None, MIME.get(os.path.splitext(f)[1]) or mimetypes.guess_type(f)[0] or "application/octet-stream", open(f, "rb").read(), {"Cache-Control": cc})
-        c = db()
+        c = db(); self._errlog_pending = []  # صفوف سجل الأخطاء بتتكتب بعد c.close() (تجنّب انتظار قفل الكتابة)
         try:
             u = self.user(c); _u0 = u
+            self._uid = (u["id"] if u else None); self._role = (u["role"] if u else None); self._region = (u["region_id"] if u else None)  # سجل الأخطاء: مين ضرب الفشل
             u = staffperms.apply(c, u, method, path, E); self._aud = (_u0, method, path); self._aud_body = None  # فتح/قفل تبويب لموظف معيّن (بدون صف = بلا تغيير)
             if staffperms.handle(self, c, u, method, path, q, E, audit) is not False: return
             if push_broadcast.handle(self, c, u, method, path, q): return  # «إشعار عرض»: مسارات البث الإداري + صورة الإشعار العامة
@@ -1504,8 +1563,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"]), "path_objects": region_path_objects(c, r["id"]), "path_en": [x["name_en"] for x in region_path_objects(c, r["id"])]} if r else None), "distance_km": dist, "state": state})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/coords", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))  # null/null = مسح الإحداثيات
-                if not c.execute("SELECT 1 FROM regions WHERE id=?", (rid,)).fetchone(): raise E(404, "غير موجود")
-                c.execute("UPDATE regions SET lat=?,lng=? WHERE id=?", (la, ln, rid)); audit(c, u["id"], "region.coords", str(rid), {"lat": la, "lng": ln}); c.commit(); return self.send(200, {"ok": True})
+                mutate(c, "UPDATE regions SET lat=?,lng=? WHERE id=?", (la, ln, rid), "regions", rid)
+                audit(c, u["id"], "region.coords", str(rid), {"lat": la, "lng": ln}); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/admin/regions":
                 self.need(u, "admin"); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))
                 if d.get("level") not in REGION_LEVELS: raise E(400, "مستوى المنطقة غير صالح")  # قرار المالك: لا مستوى «قرية»
@@ -1534,7 +1593,8 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u['id'], 'region.update', str(rid), {'name_ar':name,'name_en':nen,'slug':slug,'level':level,'parent_id':parent}); c.commit(); return self.send(200, {'ok':True})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/active", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); a = int(bool(self.body().get("is_active")))
-                c.execute("UPDATE regions SET is_active=? WHERE id=?", (a, rid)); audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
+                if not c.execute("UPDATE regions SET is_active=? WHERE id=?", (a, rid)).rowcount: raise E(404, "المنطقة غير موجودة")  # صف مش موجود = 404 مش 200 صامت
+                audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/categories":
                 sec = q.get("section", [None])[0]; allv = q.get("all", ["0"])[0] == "1" and u and u["role"] in ("admin", "staff")
                 sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
@@ -1610,6 +1670,7 @@ class H(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/admin/categories/(\d+)/fields", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body()
+                if not c.execute("SELECT 1 FROM categories WHERE id=?", (int(m[1]),)).fetchone(): raise E(404, "التصنيف غير موجود")  # حقل لتصنيف مش موجود = 404 مش رسالة "بيانات غير صالحة"
                 try:
                     opts = json.dumps(d["options"], ensure_ascii=False) if d.get("options") else None
                     if d.get("type") == "select" and not opts: raise E(400, "حقل الاختيار يحتاج قائمة خيارات")
@@ -1852,8 +1913,7 @@ class H(BaseHTTPRequestHandler):
                 if st not in ("approved", "rejected"): raise E(400, "حالة غير صالحة")
                 if st == "rejected" and not d.get("reason"): raise E(400, "اذكر سبب الرفض")
                 owner = c.execute("SELECT user_id FROM listings WHERE id=? AND status='pending'", (int(m[1]),)).fetchone()
-                n = c.execute("UPDATE listings SET status=?,reject_reason=? WHERE id=? AND status='pending'", (st, d.get("reason"), int(m[1]))).rowcount
-                if not n: raise E(409, "الإعلان غير قيد المراجعة")
+                mutate(c, "UPDATE listings SET status=?,reject_reason=? WHERE id=? AND status='pending'", (st, d.get("reason"), int(m[1])), "listings", int(m[1]), msg_state="الإعلان غير قيد المراجعة")
                 audit(c, u["id"], "listing." + st, m[1], d); c.commit()
                 if owner: _user_event_push(owner["user_id"], "market", "/market.html")
                 return self.send(200, {"ok": True})
@@ -2013,6 +2073,9 @@ class H(BaseHTTPRequestHandler):
                 if not couriers_covering(c, rid, vt):
                     _rn = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (rid,)).fetchone()
                     coverage_warning = {"code": "NO_COURIER_COVERAGE", "region_id": int(rid), "region_name": _rn[0] if _rn else None}
+                    errorlog.record(c, "server", path=path, endpoint=path, kind="warning", code="NO_COURIER_COVERAGE", http_status=201,
+                                    method="POST", message=catalog_entry("NO_COURIER_COVERAGE")[1], severity="warning",
+                                    user_id=u["id"], role=u["role"], region_id=int(rid), request_id=str(d.get("request_key") or "")[:64] or None)  # تحذير 2xx يتسجل بكوده (كان بيضيع)
                 pk, dr = str(d.get("pickup_text", "")).strip(), str(d.get("dropoff_text", "")).strip()
                 if len(pk) < 3 or len(dr) < 3: raise E(400, "عنوان الاستلام والتسليم مطلوبان")
                 check_limit(c, "orders", u["id"], "لديك طلبات توصيل مفتوحة كثيرة، أكمل أو ألغِ بعضها أولًا")
@@ -2146,7 +2209,10 @@ class H(BaseHTTPRequestHandler):
                     "has_documents": c.execute("SELECT COUNT(*) FROM courier_documents WHERE courier_id=? AND kind IN('id_front','id_back')", (u["id"],)).fetchone()[0] >= 2})
             if method == "GET" and path == "/api/courier/available":
                 cr = courier(); now = int(time.time())
-                if not is_online(c, cr):
+                # قرار المالك (7 ديسمبر 2026): النبضة/آخر ظهور مؤشر للوحة الإدارة إن المندوب فاتح التطبيق — مش بوابة لاستقبال الطلبات.
+                # نفس القرار مطبَّق في مسار السلة (cart.py:827-833): البوابة الباقية هي is_available + الاعتماد (courier() فوق) + المنطقة + الرصيد.
+                # القبول لسه بيشترط presence عبر offline_reason في /courier/orders/<id>/accept — العرض بيتعمل للمتاح، والقبول محتاج فتح التطبيق.
+                if not cr["is_available"]:
                     c.commit(); rs_ = offline_reason(c, cr)
                     if q.get("why", [""])[0] == "1": return self.send(200, {"items": [], "reason": rs_[0], "message": rs_[1]})  # opt-in (?why=1): old clients keep getting a bare []
                     return self.send(200, [])
@@ -2519,7 +2585,8 @@ class H(BaseHTTPRequestHandler):
                 if st not in ("approved", "rejected"): raise E(400, "حالة غير صالحة")
                 if st == "rejected" and not d.get("reason"): raise E(400, "اذكر سبب الرفض")
                 t = c.execute("SELECT * FROM topup_requests WHERE id=?", (tid,)).fetchone()
-                if not t or not c.execute("UPDATE topup_requests SET status=?,reason=?,reviewed_by=? WHERE id=? AND status='pending'", (st, d.get("reason"), u["id"], tid)).rowcount: raise E(409, "الطلب غير قيد المراجعة")
+                if not t: raise E(404, "غير موجود")
+                mutate(c, "UPDATE topup_requests SET status=?,reason=?,reviewed_by=? WHERE id=? AND status='pending'", (st, d.get("reason"), u["id"], tid), "topup_requests", tid, msg_state="الطلب غير قيد المراجعة")
                 if st == "approved": c.execute("INSERT INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (t["courier_id"], "topup", t["amount"], "topup", tid, int(time.time())))
                 audit(c, u["id"], "topup." + st, str(tid), d); c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/delivery/orders/(\d+)/rate", path)
@@ -2938,8 +3005,9 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "user.role", str(uid), {"from": t["role"], "to": role}); c.commit(); return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/orders/(\d+)/(cancel|reassign)", path)
             if method == "POST" and m:
-                self.need(u, "admin"); oid = int(m[1]); o = c.execute("SELECT status FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+                self.need(u, "admin"); oid = int(m[1]); o = c.execute("SELECT status,customer_id,courier_id FROM delivery_orders WHERE id=?", (oid,)).fetchone()
                 if not o: raise E(404, "غير موجود")
+                why = re.sub(r"\s+", " ", str((self.body() or {}).get("reason") or "")).strip()[:200]  # سبب اختياري من الأدمن — بيوصل للعميل والمندوب
                 frm, to, ccl = (("searching", "assigned", "heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation", "disputed"), "cancelled", "") if m[2] == "cancel" else (("assigned", "heading_pickup"), "searching", ",courier_id=NULL,fare_status='none'")
                 now = int(time.time()); ccl += ",search_started_at=%d" % now if m[2] == "reassign" else ""  # إعادة التعيين = بحث جديد كامل (نافذة بحث جديدة)
                 if not c.execute("UPDATE delivery_orders SET status=?,updated_at=?" + ccl + " WHERE id=? AND status IN (%s)" % ",".join("?" * len(frm)), (to, now, oid, *frm)).rowcount: raise E(409, "لا يمكن تنفيذ ذلك في الحالة الحالية")
@@ -2948,8 +3016,19 @@ class H(BaseHTTPRequestHandler):
                 if m[2] == "cancel":  # المرحلة 28: العمولة تُخصم عند التسليم، فإلغاء الإدارة بعدها يعكسها تلقائيًا (مرة واحدة) كما كان الإلغاء = لا عمولة
                     ent = c.execute("SELECT user_id,amount FROM wallet_entries WHERE kind='commission' AND ref_type='order' AND ref_id=?", (oid,)).fetchone()
                     if ent and c.execute("INSERT OR IGNORE INTO wallet_entries(user_id,kind,amount,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,?)", (ent["user_id"], "reversal", -ent["amount"], "order", oid, now)).rowcount: audit(c, u["id"], "order.reverse_commission", str(oid), {"reason": "إلغاء إداري", "amount": -ent["amount"], "auto": True})
+                if m[2] == "cancel":  # 7 ديسمبر: الإلغاء الإداري كان بيحفظ الحالة وبس — العميل والمندوب ما كانش بيوصلهم push ولا سبب الإلغاء (نفس عيب مسار السلة)
+                    _why_txt = ("طلب #%d — الإدارة لغت الطلب" % oid) + ((": " + why) if why else "")
+                    for _uid, _title, _link, _rt in ((o["customer_id"], "اتلغى طلب التوصيل من الإدارة", "orders", "order"),
+                                                     (o["courier_id"], "اتلغى الطلب اللي معاك من الإدارة", "courier", "courier_order")):
+                        if not _uid: continue
+                        c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM notifications WHERE user_id=? AND kind=? AND ref_type=? AND ref_id=?)",
+                                  (_uid, "order.admin_cancel", _title, _why_txt, _link, _rt, oid, now, _uid, "order.admin_cancel", _rt, oid))
                 c.commit()
                 if m[2] == "reassign": push_new_order(oid)  # نبّه المناديب مثل الطلب الجديد
+                if m[2] == "cancel":
+                    push_stop_order(oid)  # وقّف حلقة الإرسال المتكرر فورًا بدل ما تستنى الجولة الجاية
+                    if o["customer_id"]: order_update_push(o["customer_id"], oid)
+                    if o["courier_id"]: courier_order_push(o["courier_id"], oid)
                 return self.send(200, {"status": to})
             m = re.fullmatch(r"/api/admin/orders/(\d+)/couriers", path)
             if method == "GET" and m:
@@ -3126,7 +3205,10 @@ class H(BaseHTTPRequestHandler):
                     "completed_fees": one("SELECT COALESCE(SUM(fee),0) FROM delivery_orders WHERE status='completed'"), "commission_collected": one("SELECT COALESCE(-SUM(amount),0) FROM wallet_entries WHERE kind='commission'"),
                     "topups_credited": one("SELECT COALESCE(SUM(amount),0) FROM wallet_entries WHERE kind='topup'"), "adjustments_net": one("SELECT COALESCE(SUM(amount),0) FROM wallet_adjustments"), "pending_topups": one("SELECT COUNT(*) FROM topup_requests WHERE status='pending'"),
                     "listings_by_status": rows("SELECT status,COUNT(*) n FROM listings GROUP BY status"), "users_by_role": rows("SELECT role,COUNT(*) n FROM users GROUP BY role"),
-                    "completed_by_region": rows("SELECT r.name_ar region,COUNT(*) n FROM delivery_orders o JOIN regions r ON r.id=o.region_id WHERE o.status='completed' GROUP BY r.id")})
+                    "completed_by_region": rows("SELECT r.name_ar region,COUNT(*) n FROM delivery_orders o JOIN regions r ON r.id=o.region_id WHERE o.status='completed' GROUP BY r.id"),
+                    "rx_by_route": rows("SELECT CASE WHEN d.prescription_id IS NOT NULL THEN 'direct' WHEN EXISTS(SELECT 1 FROM rx_claims c2 WHERE c2.prescription_id=p.id) THEN 'claim' ELSE 'legacy' END route, COUNT(*) n FROM prescriptions p LEFT JOIN rx_direct d ON d.prescription_id=p.id GROUP BY 1"),
+                    "rx_offers_by_state": rows("SELECT state,COUNT(*) n FROM rx_offers GROUP BY state"),
+                    "rx_direct_response": rows("SELECT COUNT(*) n, COALESCE(AVG((x.first_at - d.set_at)/60.0),0) avg_minutes FROM rx_direct d JOIN (SELECT prescription_id, MIN(COALESCE(reviewed_at,updated_at)) first_at FROM prescription_responses WHERE review='approved' GROUP BY prescription_id) x ON x.prescription_id=d.prescription_id")})
             if method == "GET" and path == "/api/delivery/fee":
                 f = region_fee(c, q.get("region_id", [0])[0])
                 return self.send(200, {"available": bool(f)})  # السعر لا يظهر للعميل قبل اقتراح المندوب
@@ -3399,9 +3481,11 @@ class H(BaseHTTPRequestHandler):
                     raise
             if method == "GET" and path == "/api/medical/prescriptions":
                 self.need(u); out=[]
-                for r in c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? AND archived_at IS NULL ORDER BY id DESC", (u["id"],)).fetchall():
-                    hid=rx.hidden_provider_ids(c, r["id"]); d={**dict(r), "responses": [x for x in resp_rows("prescription_responses", "prescription_id", r["id"]) if int(x["provider_id"]) not in hid], "stage": rx.customer_stage(c, r["id"], r["status"]), "images": rx.images_of(c, r["id"])}; d["research_left"]=rx.research_left(c, r["id"]) if d["stage"]=="search_ended" else 0
-                    d["aggregate_status"]=rx.customer_aggregate(c,r["id"]); d["routing_state"]=rx.routing_state(c,r["id"]); out.append(d)
+                _rows = c.execute("SELECT id,file_id,note,status,created_at,kind FROM prescriptions WHERE customer_id=? AND archived_at IS NULL ORDER BY id DESC", (u["id"],)).fetchall()
+                _pins = rx.pins_map(c, [r["id"] for r in _rows])  # م89: استعلام واحد لكل الروشتات — ممنوع استعلام pin لكل صف
+                for r in _rows:
+                    hid=rx.hidden_provider_ids(c, r["id"]); d={**dict(r), "responses": [x for x in resp_rows("prescription_responses", "prescription_id", r["id"]) if int(x["provider_id"]) not in hid], "stage": rx.customer_stage(c, r["id"], r["status"], pins=_pins), "images": rx.images_of(c, r["id"])}; d["research_left"]=rx.research_left(c, r["id"]) if d["stage"]=="search_ended" else 0
+                    d["aggregate_status"]=rx.customer_aggregate(c,r["id"],pins=_pins); d["routing_state"]=rx.routing_state(c,r["id"],pins=_pins); d["routing"]=rx.rx_route(c, r["id"], _pins); out.append(d)
                 return self.send(200, out)
             if method == "GET" and path == "/api/admin/prescriptions":
                 self.need(u, "admin", "staff"); return self.send(200, [{**dict(r), "images": rx.images_of(c, r["id"])} for r in c.execute("SELECT p.id,p.file_id,p.note,p.status,p.region_id,p.created_at,u.name customer FROM prescriptions p JOIN users u ON u.id=p.customer_id WHERE p.status=? AND p.archived_at IS NULL ORDER BY p.id", (q.get("status", ["pending"])[0],))])
@@ -3436,8 +3520,7 @@ class H(BaseHTTPRequestHandler):
                 # قرار المالك (7 ديسمبر 2026): التحويل = نقل، مش إضافة — ومفيش تحويل بعد ما صيدلية تستلم أو ترد.
                 why = rx.transfer_block_reason(c, pid)
                 if why: raise E(409, why)
-                res = rx.admin_transfer(c, pid, [int(pid_)])
-                audit(c, u["id"], "prescription.forward", str(pid), {"provider": int(pid_), "added": res["added"], "already": res["already"], "moved_from": res["moved_from"]})
+                res = rx.admin_transfer(c, pid, [int(pid_)], actor_id=u["id"])
                 c.commit(); return self.send(200, res)
             if method == "GET" and path == "/api/provider/prescriptions":
                 prov(); out=[]
@@ -3462,7 +3545,11 @@ class H(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/provider/prescriptions/(\d+)/respond", path)
             if method == "POST" and m:
                 prov()
-                if int(({r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings")}).get("rx_claim_mode", "0")) == 1:
+                _pin = rx.rx_pin(c, int(m[1]))
+                if _pin is not None and int(_pin) != int(u["id"]) and c.execute("SELECT 1 FROM prescription_access WHERE prescription_id=? AND provider_id=?", (int(m[1]), u["id"])).fetchone():
+                    raise E(403, "الروشتة موجهة لصيدلية تانية — مش مسموح لك ترد عليها")
+                # م89: الروشتة المثبتة بتوجيه مباشر مالهاش حجز، فشرط الحجز في الوضع التلقائي ما يسريش عليها
+                if _pin is None and int(({r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings")}).get("rx_claim_mode", "0")) == 1:
                     rx.refresh_claims(c); c.commit()
                     if not c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND provider_id=? AND status='active' AND expires_at>?", (int(m[1]), u["id"], int(time.time()))).fetchone(): raise E(404, "انتهت مهلة الحجز أو لم يعد الطلب مخصصًا لصيدليتك")
                 if not c.execute("SELECT 1 FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id WHERE a.prescription_id=? AND a.provider_id=? AND p.status!='closed'", (int(m[1]), u["id"])).fetchone(): raise E(404, "غير موجود")
@@ -3537,10 +3624,17 @@ class H(BaseHTTPRequestHandler):
                 d = self.body()
                 _rip = self.real_ip() or self.lip()
                 if throttled(c, "apperr|" + str(_rip), 30, 3600): raise E(429, "محاولات كثيرة، حاول لاحقًا")
+                _code = str(d.get("code") or "").strip()[:60] or None
+                _ent = catalog_entry(_code) if _code else None
+                if _code and not _ent: raise E(400, "كود غير معروف")
                 _msg = str(d.get("message") or "")[:500]
-                if not _msg.strip(): raise E(400, "الرسالة مطلوبة")
+                if not _msg.strip():
+                    if not _ent: raise E(400, "الرسالة مطلوبة")
+                    _msg = _ent[1]  # الكود وحده يكفي: الرسالة العربية من الكتالوج (التجميع بالكود مش بالنص)
                 _eid = errorlog.record(c, "app", path=d.get("screen"), kind=d.get("kind"), message=_msg, stack=d.get("stack"),
-                                       app_version=d.get("app_version"), region_id=d.get("region_id"), user_id=(u["id"] if u else None))
+                                       app_version=d.get("app_version"), region_id=d.get("region_id"), user_id=(u["id"] if u else None),
+                                       code=_code, http_status=(_ent[0] or None) if _ent else None, method=d.get("method"), endpoint=d.get("endpoint"),
+                                       role=(u["role"] if u else None), severity=(_ent[2] if _ent else "error"), request_id=d.get("request_id"))
                 c.commit(); return self.send(201, {"ok": True, "id": _eid})
             if method == "GET" and path == "/api/admin/en-missing":  # «ناقص إنجليزي»: قراءة فقط، أدمن فقط
                 self.need(u, "admin")
@@ -3574,8 +3668,12 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/admin/errors":  # قراءة فقط للأدمن/الستاف
                 self.need(u, "admin", "staff")
                 rows, total = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
-                                               since=(q.get("since", [None])[0]), until=(q.get("until", [None])[0]), limit=(q.get("limit", [50])[0]), offset=(q.get("offset", [0])[0]))
-                return self.send(200, {"items": rows, "total": total})
+                                               since=(q.get("since", [None])[0]), until=(q.get("until", [None])[0]), limit=(q.get("limit", [50])[0]), offset=(q.get("offset", [0])[0]),
+                                               code=(q.get("code", [None])[0]), region_id=(q.get("region_id", [None])[0]))
+                return self.send(200, {"items": rows, "total": total, "counts": errorlog.counts(c), "codes": sorted(error_catalog().values(), key=lambda x: (x["severity"] != "critical", x["code"]))})
+            if method == "GET" and path == "/api/admin/errors/codes":  # كتالوج الأكواد نفسه (مصدر واحد للوحة واللوج)
+                self.need(u, "admin", "staff")
+                return self.send(200, {"codes": sorted(error_catalog().values(), key=lambda x: x["code"]), "status_codes": dict(ERR_CODES)})
             m = re.fullmatch(r"/api/admin/errors/(\d+)/status", path)
             if method == "POST" and m:  # زر «تم/اتصلّح» في تبويب سجل الأخطاء: أدمن/ستاف، مع audit
                 self.need(u, "admin", "staff")
@@ -3593,14 +3691,15 @@ class H(BaseHTTPRequestHandler):
                 _uid = None
                 try: _uid = (u["id"] if u else None)
                 except Exception: _uid = None
-                _ec = db()
-                try:
-                    errorlog.record(_ec, "server", path=getattr(self, "path", None) or "", kind=type(e).__name__, message=str(e), stack=_tb.format_exc(), user_id=_uid, region_id=(u["region_id"] if u else None))
-                    _ec.commit()
-                finally: _ec.close()
+                # مؤجّل لآخر الطلب: الاتصال ده غالبًا ماسك قفل كتابة بعد فشل جزئي، والكتابة عليه من اتصال تاني بتستنى 10 ثواني
+                _errlog_defer(self, dict(path=getattr(self, "path", None) or "", kind=type(e).__name__, message=str(e), stack=_tb.format_exc(),
+                                         user_id=_uid, region_id=(u["region_id"] if u else None), method=getattr(self, "command", None),
+                                         role=getattr(self, "_role", None)))
             except Exception: pass
             self.send(500, {"error": "حدث خطأ غير متوقع"})
-        finally: c.close()
+        finally:
+            c.close()
+            _errlog_flush(self)
     def do_GET(self): self.route("GET")
     def do_POST(self): self.route("POST")
     def do_DELETE(self): self.route("DELETE")  # «الدايرة»: حذف صور البطاقات (المالك) وحذف عضو فريق
@@ -3663,6 +3762,8 @@ def rx_claim_worker(stop_event=None, interval=None, db_factory=None):
             c = db_factory()
             if _rx_worker_acquire_lease(c, owner, lease_seconds=max(30, interval * 4)):
                 processed = rx.refresh_claims(c)
+                try: rx.stuck_direct_alerts(c)
+                except Exception: pass
                 if c.in_transaction: c.commit()
                 if processed:
                     print("rx claim worker: processed %d expired claim(s)" % processed, file=sys.stderr)

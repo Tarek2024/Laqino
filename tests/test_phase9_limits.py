@@ -55,3 +55,7 @@ ok("6th open prescription -> 429", call("POST", "/medical/prescriptions", {"file
 ok("deleting a prescription image frees a slot", call("POST", f"/files/{pf[0][0]}/delete", {}, third)[0] == 200 and call("POST", "/medical/prescriptions", {"file_id": f, "region_id": 3}, third)[0] == 201)
 ok("429 carries an Arabic error message", "مفتوحة" in call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "المخبز", "dropoff_text": "البيت"}, cu)[1].get("error", ""))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

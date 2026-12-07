@@ -72,3 +72,7 @@ ok("customer sees prescription answer", call("GET", "/medical/prescriptions", No
 ok("other user cannot delete file", call("POST", f"/files/{fid}/delete", {}, other)[0] == 404)
 ok("owner deletes image; request closed, pharmacy loses access", call("POST", f"/files/{fid}/delete", {}, cust)[0] == 200 and call("GET", "/provider/prescriptions", None, ph1)[1] == [] and call("GET", f"/files/{fid}", None, cust, raw=True)[0] == 404 and call("GET", "/medical/prescriptions", None, cust)[1][0]["status"] == "closed")
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

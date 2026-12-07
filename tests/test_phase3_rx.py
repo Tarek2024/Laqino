@@ -157,3 +157,7 @@ ok("customer UI: comparison + close wired, without cheapest badge", all(x in ix 
 ok("every UI string is escaped through esc() for pharmacy/customer data", all(x in ix for x in ("esc(x.pharmacy)", "esc(i.name)")) and "esc(it.name" in ph)
 ok("service worker cache version >= v32", (lambda m: bool(m) and int(m.group(1)) >= 32)(__import__("re").search(r'const V = "laqino-v(\d+)"', sw)))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

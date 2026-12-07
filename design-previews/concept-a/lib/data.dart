@@ -348,6 +348,10 @@ class Region {
   final int level; // demo tree: 0 = governorate, 1 = city/center, 2 = district
   final String? levelName; // server level string, null for demo regions
   final bool hasChildren;
+  /// هل السيرفر قال بنفسه إن للمنطقة أبناء (`has_children` في الرد)؟
+  /// null = الرد مفيهوش الحقل، يعني مجهول — وساعتها الأبناء بيتأكدوا من نداء
+  /// السيرفر نفسه، مش من `level`.
+  final bool? serverHasChildren;
   final String? slug;
   final bool isActive;
   final double? lat;
@@ -365,6 +369,7 @@ class Region {
       required this.level,
       this.levelName,
       this.hasChildren = false,
+      this.serverHasChildren,
       this.slug,
       this.isActive = true,
       this.lat,
@@ -431,6 +436,7 @@ class Region {
           level: level,
           levelName: levelName,
           hasChildren: hasChildren,
+          serverHasChildren: serverHasChildren,
           slug: slug,
           isActive: isActive,
           lat: lat,
@@ -510,6 +516,9 @@ class Region {
         hasChildren: j['has_children'] is bool
             ? j['has_children'] as bool
             : _levelHasChildren(j['level']),
+        serverHasChildren: j['has_children'] is bool
+            ? j['has_children'] as bool
+            : null,
         slug: j['slug'] as String?,
         isActive: j['is_active'] != false,
         lat: (j['lat'] as num?)?.toDouble(),

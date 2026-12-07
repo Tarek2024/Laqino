@@ -278,10 +278,36 @@ class Prescription {
       [for (final x in (j['responses'] ?? [])) RxOffer.fromJson(x)]);
 }
 
+/// فشل نداء واحد للسيرفر — بيتسجل في لوج الأسباب بتاع التطبيق
+/// (code + endpoint + الحالة). status = 0 معناها مفيش رد خالص (شبكة/مهلة).
+class ApiFailure {
+  final String method;
+  final String path;
+  final int status;
+  final String? code;
+  final String message;
+  const ApiFailure(
+      {required this.method,
+      required this.path,
+      required this.status,
+      this.code,
+      required this.message});
+  Map<String, dynamic> toJson() => {
+        'method': method,
+        'path': path,
+        'status': status,
+        if (code != null) 'code': code,
+        'message': message,
+      };
+}
+
 class LaqinoApi {
   final String base;
   final http.Client _c;
   String? token;
+  /// بيتنده على كل فشل (رد غير 2xx أو انقطاع شبكة) قبل ما الاستثناء يطلع
+  /// للشاشة. التطبيق بيوصّله بلوج الأسباب؛ وممنوع يرمي استثناء.
+  void Function(ApiFailure)? onFailure;
   LaqinoApi({String? base, http.Client? client, this.token})
       : base = (base ?? kApiBase).replaceFirst(RegExp(r'/+$'), ''),
         _c = client ?? http.Client();
@@ -293,15 +319,51 @@ class LaqinoApi {
     if (headers != null) headers.forEach((k, v) => req.headers[k] = v);
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
     if (body != null) req.body = jsonEncode(body);
-    final res = await http.Response.fromStream(await _c.send(req).timeout(const Duration(seconds: 20)));
+    http.StreamedResponse streamed;
+    try {
+      streamed = await _c.send(req).timeout(const Duration(seconds: 20));
+    } catch (e) {
+      _reportFailure(ApiFailure(
+          method: method,
+          path: path,
+          status: 0,
+          code: 'NETWORK_UNREACHABLE',
+          message: 'تعذّر الاتصال بالسيرفر'));
+      rethrow;
+    }
+    // قراءة الجسم كمان ليها timeout: الـtimeout اللي فوق بيغطي وصول الهيدرز
+    // بس، ولو الاتصال وقف وسط الجسم الـFuture بيفضل معلّق للأبد (شاشة تحميل
+    // أبدية، مفيش خطأ، مفيش إعادة محاولة). لوج 7 ديسمبر: Remote end closed.
+    final http.Response res;
+    try {
+      res = await http.Response.fromStream(streamed)
+          .timeout(const Duration(seconds: 20));
+    } catch (e) {
+      _reportFailure(ApiFailure(
+          method: method,
+          path: path,
+          status: 0,
+          code: 'NETWORK_UNREACHABLE',
+          message: 'تعذّر الاتصال بالسيرفر'));
+      throw ApiError(0, 'تعذّر الاتصال بالسيرفر', 'NETWORK_UNREACHABLE');
+    }
     final text = utf8.decode(res.bodyBytes);
     final data = text.isEmpty ? null : jsonDecode(text);
     if (res.statusCode >= 300) {
       final code = data is Map && data['code'] is String ? data['code'] as String : null;
-      throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}', code,
-          data is Map ? data : null);
+      final msg = data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}';
+      _reportFailure(ApiFailure(
+          method: method, path: path, status: res.statusCode, code: code, message: msg));
+      throw ApiError(res.statusCode, msg, code, data is Map ? data : null);
     }
     return data;
+  }
+
+  /// اللوج ما يوقفش الطلب: أي استثناء من المستمع بيتاكل.
+  void _reportFailure(ApiFailure f) {
+    try {
+      onFailure?.call(f);
+    } catch (_) {}
   }
 
   /// Escape hatch for test tooling (play courier/shop on a test server). Not for app screens.

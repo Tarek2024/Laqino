@@ -31,3 +31,7 @@ def cats(rid): return call("GET", "/categories?browse=1&region_id=%d" % rid)[1]
 ok("ساكن الحي بيشوف تصنيف إعلاناته على المركز اللي فوقه", child in [x["id"] for x in cats(Z2)])
 ok("والمركز نفسه لسه شايفه", child in [x["id"] for x in cats(MARKAZ)])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

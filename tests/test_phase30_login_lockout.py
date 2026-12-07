@@ -38,3 +38,7 @@ try: data = sk.recv(10)
 except socket.timeout: data = None
 ok("idle connection is closed by the server within the timeout (%.1fs)" % (time.time() - t0), data == b"" and time.time() - t0 < 5)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

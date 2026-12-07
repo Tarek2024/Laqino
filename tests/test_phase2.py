@@ -31,3 +31,7 @@ ok("hide category", call("POST", f"/admin/categories/{cid}", {"is_active": False
 ok("hidden category and fields gone", call("GET", "/categories?section=souq")[1] == [] and call("GET", f"/categories/{cid}/fields")[1] == [])
 ok("admin still sees hidden", len(call("GET", "/categories?section=souq&all=1", None, at)[1]) == 2)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

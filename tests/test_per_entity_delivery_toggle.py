@@ -57,3 +57,7 @@ call("POST", "/admin/shop-delivery", {"enabled": False, "commission": 0}, at)
 ok("global stays master: entity on + global off -> 403", call("POST", f"/owner/shops/{S}/delivery-request", {}, own)[0] == 403)
 ok("and GET shows disabled", call("GET", f"/owner/shops/{S}/delivery-requests", None, own)[1]["enabled"] is False)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

@@ -88,3 +88,7 @@ with sync_playwright() as p:
     ok("courier bell survives 5s re-render", pg.locator("#ph-end .lqn-b").is_visible()); ctx.close()
     b.close()
 print("ALL PASS")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

@@ -82,3 +82,7 @@ ok("hide", call("POST", f"/admin/community/requests/{r4}/moderate", {"action": "
 ok("owner notified of moderation", has(m2, "اتخفى"))
 ok("no sensitive data in notes", all("جار" not in b and "قرية" not in b for t in (m1, m2, m3) for b, _ in notes(t)))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

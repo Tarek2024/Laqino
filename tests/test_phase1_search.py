@@ -56,3 +56,7 @@ r = cl("اوجمنتين", "R=3"); ok("UI: Arabic-variant medicine query shows p
 r = cl("اطفال", "var _f=fetch;fetch=(u,o)=>String(u).includes('/search')?Promise.reject(new Error('x')):_f(u,o)"); ok("UI: /search failing shows one error section; other sections still render", not r["errs"] and "تعذّر البحث في الأدوية" in r["v"] and r["v"].count("تعذّر البحث في") == 1 and "أحمد محمود" in r["v"])
 sw = open(os.path.join(D, "static", "sw.js"), encoding="utf8").read(); ok("sw.js cache version >=v28 and caches market.html", (lambda m: bool(m) and int(m.group(1)) >= 28)(__import__("re").search(r"laqino-v(\d+)", sw)) and '"/market.html"' in sw)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)
