@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../polling.dart';
 import '../ui.dart';
+import 'courier_request_widgets.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
 import '../theme.dart';
@@ -589,11 +590,18 @@ class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBinding
         for (final s in stops)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Row(children: [
-              Expanded(
-                  child: Text(trArgs('محطة {0} — {1}', [s['seq'] ?? '', s['shop_name'] ?? '']),
-                      style: body)),
-              _badge(cartStopLabel('${s['stop_status'] ?? 'new'}'), AppColors.navy),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                    child: Text(trArgs('محطة {0} — {1}', [s['seq'] ?? '', s['shop_name'] ?? '']),
+                        style: body)),
+                _badge(cartStopLabel('${s['stop_status'] ?? 'new'}'), AppColors.navy),
+              ]),
+              // قرار المالك (7 ديسمبر 2026): المندوب بيرن على المحل/الصيدلية بنفسه —
+              // الرقم بييجي في رد الطلب للمندوب بس (shop_phone)، والضغط بيفتح الاتصال.
+              if ('${s['shop_phone'] ?? ''}'.trim().isNotEmpty)
+                courierPhoneLink('${s['shop_phone']}',
+                    key: Key('cart_shop_call_${s['stop_type'] ?? 'shop'}_${s['id']}')),
             ]),
           ),
       ],

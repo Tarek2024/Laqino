@@ -234,16 +234,19 @@ def _route_km(stops, drop_lat, drop_lng):
 
 
 def _order_view(c, o, for_role, uid=None):
-    stops = [dict(s) for s in c.execute("SELECT s.id,s.seq,s.shop_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,sh.name_ar shop_name,sh.name_en shop_name_en,sh.address shop_address,sh.lat shop_lat,sh.lng shop_lng FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],))]
+    stops = [dict(s) for s in c.execute("SELECT s.id,s.seq,s.shop_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,sh.name_ar shop_name,sh.name_en shop_name_en,sh.address shop_address,sh.phone shop_phone,sh.lat shop_lat,sh.lng shop_lng FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],))]
     for s in stops: s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "shop"
-    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.prescription_id,s.parent_prescription_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address,p.lat shop_lat,p.lng shop_lng FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
+    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.prescription_id,s.parent_prescription_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address,pu.phone shop_phone,p.lat shop_lat,p.lng shop_lng FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id LEFT JOIN users pu ON pu.id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
         s = dict(s); s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "pharmacy"; s["pharmacy_name"] = s["shop_name"]; s["pharmacy_name_en"] = s["shop_name_en"]; stops.append(s)
     # محطة منتجات صيدلية (cart_products.py): نفس حقول محطة الصيدلية بلا prescription_id، ونوعها pharmacy_product عشان التطبيق يوجّه استلامها للمسار الصح
-    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address,p.lat shop_lat,p.lng shop_lng FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
+    for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address,pu.phone shop_phone,p.lat shop_lat,p.lng shop_lng FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id LEFT JOIN users pu ON pu.id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
         s = dict(s); s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "pharmacy_product"; s["pharmacy_name"] = s["shop_name"]; s["pharmacy_name_en"] = s["shop_name_en"]; s["prescription_id"] = None; stops.append(s)
     stops.sort(key=lambda s: s["seq"])
     dist = _route_km(stops, o["dropoff_lat"], o["dropoff_lng"])  # مسافة الرحلة (خط مستقيم): محطة ← محطة ← عنوان التسليم
     for s in stops: s.pop("shop_lat", None); s.pop("shop_lng", None)  # الإحداثيات للفحص الداخلي فقط، ما تتسرّبش في الرد
+    # رقم المحل/الصيدلية للمندوب بس (قرار المالك 7 ديسمبر 2026: المندوب بيرن على المحل ويجهّز الطلب) — مش للعميل.
+    if for_role not in ("courier", "admin"):
+        for s in stops: s.pop("shop_phone", None)
     out = {"id": o["id"], "status": o["status"], "fare_status": o["fare_status"], "fee": o["fee"] if o["fare_status"] in ("proposed", "approved") else None, "reference_fee": o["fee"] if o["fare_status"] in ("none", "draft") else None,
            "items_total": o["items_total"], "created_at": o["created_at"], "updated_at": o["updated_at"], "stops": stops, "dropoff_text": o["dropoff_text"] if for_role != "public" else None, "distance_km": dist}
     if for_role in ("courier", "public"): out["commission"] = o["commission"]  # عمولة المندوب على الطلب — نفس الرقم اللي بيحسبه حاجز الرصيد عند القبول
