@@ -430,6 +430,9 @@ void main() {
 
   testWidgets('تاب السوق: hub الماركت المعتمد (مطاعم/متاجر) مش الشاشة القديمة', (t) async {
     live.client = cust; live.active = true;
+    // الذهبية مرجع بصري: نثبّت المنطقة عشان شارة الهيدر تعرض اسم منطقة واقعي بدل CTA «اختر منطقتك»
+    // (عزل التستات بيصفّر live.currentRegion لكل تست — سطر 214)
+    live.currentRegion = const Region(3, 'مركز الرياض', level: 3);
     await t.binding.setSurfaceSize(const Size(430, 1200));
     await t.pumpWidget(wrapPage(MarketHubTab(cart: CartModel())));
     await settle(t);
