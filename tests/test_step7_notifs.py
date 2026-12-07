@@ -77,7 +77,10 @@ ok("auto mode: open rx_offers for the same pharmacies", sorted(x[0] for x in sql
 ok("auto-forward: pharmacies notified of the prescription (once each)", all(len([x for x in nt(uid, "rx.offer") if x[4] == R2]) == 1 for uid in (a, b)))
 ok("auto mode: unrelated-region, non-participating and pending pharmacies not notified", not any(x[4] == R2 for uid in (c_, e_, d_) for x in nt(uid, "rx.offer")))
 ok("auto mode: no access rows for them either", sql("SELECT COUNT(*) FROM prescription_access WHERE prescription_id=? AND provider_id IN (?,?,?)", (R2, c_, e_, d_))[0][0] == 0)
-ok("auto-forward: admin and staff NOT notified (nothing to forward)", not any(x[4] == R2 for uid in (1, sid) for x in nt(uid, "admin.rx_new")))
+# قرار المالك (7 ديسمبر 2026): الإدارة بتتبلّغ بكل روشتة جديدة حتى اللي بتتوزّع تلقائيًا — نفس النوع ونفس النص
+for who, uid in (("admin", 1), ("staff", sid)):
+    r = [x for x in nt(uid, "admin.rx_new") if x[4] == R2]
+    ok(who + " notified of the auto-distributed prescription too", len(r) == 1 and r[0][0] == "روشتة جديدة بانتظار التوجيه" and "#%d" % R2 in r[0][1] and r[0][2] == "admin:rx")
 ok("auto mode: customer gets neither provider.prescription nor admin.rx_new", not any(x[4] == R2 for k in ("provider.prescription", "admin.rx_new") for x in nt(cid, k)))
 # ---- الرجوع لليدوي: روشتة جديدة تعود للإدارة ولا تُشعَر الصيدليات
 assert call("POST", "/admin/rx/distribution-mode", {"mode": "manual"}, at)[0] == 200

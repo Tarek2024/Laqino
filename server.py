@@ -3230,7 +3230,7 @@ class H(BaseHTTPRequestHandler):
                     check_limit(c, "prescriptions", u["id"], "لديك روشتات مفتوحة كثيرة، احذف صورة روشتة منتهية أولًا")
                     kind = str(d.get("kind", "rx"));
                     if kind not in ("rx", "item"): raise E(400, "نوع الطلب غير صالح")
-                    cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,created_at,kind) VALUES(?,?,?,?,?,?)", (u["id"], _rid, fids[0], str(d.get("note", ""))[:300], int(time.time()), kind)); rx.set_images(c, cur.lastrowid, fids); c.commit(); rx.auto_forward(c, cur.lastrowid); notif.prescription_pending(c, cur.lastrowid); fcm.notify_admins(c, "admin_rx", oid=cur.lastrowid, oid_kind="prescription")
+                    cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,created_at,kind) VALUES(?,?,?,?,?,?)", (u["id"], _rid, fids[0], str(d.get("note", ""))[:300], int(time.time()), kind)); rx.set_images(c, cur.lastrowid, fids); c.commit(); rx.auto_forward(c, cur.lastrowid); notif.prescription_pending(c, cur.lastrowid, always=True); fcm.notify_admins(c, "admin_rx", oid=cur.lastrowid, oid_kind="prescription")
                     _body = {"id": cur.lastrowid, "status": "pending"}
                     idempotency.finish(c, u, "/api/medical/prescriptions", _ik, 201, _body)
                     return self.send(201, _body)
