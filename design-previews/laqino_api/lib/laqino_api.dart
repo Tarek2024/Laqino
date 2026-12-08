@@ -793,6 +793,9 @@ class LaqinoApi {
     return (await _call('GET', '/medical/products?${Uri(queryParameters: qs).query}')) as Map;
   }
   String productImageUrl(int offerId, int fileId) => '$base/api/medical/products/$offerId/images/$fileId';
+  /// صورة قسم طبي (قرار المالك 8 ديسمبر 2026): القسم كيان إداري، وصورته تظهر في التطبيق.
+  String categoryImageUrl(int categoryId, int fileId) =>
+      '$base/api/medical/categories/$categoryId/image/$fileId';
   /// طلب منتجات من صيدلية (توصيل): [{offer_id, qty}] + عنوان التسليم.
   Future<Map> orderFromPharmacy(int providerId, {required List<Map<String, dynamic>> items, required String dropoffText, String? note, String? requestKey, int? regionId}) =>
       _call('POST', '/medical/pharmacies/$providerId/order', {

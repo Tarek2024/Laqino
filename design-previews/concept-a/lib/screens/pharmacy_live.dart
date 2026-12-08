@@ -36,6 +36,87 @@ IconData categoryIcon(String name) {
   return Icons.category_outlined;
 }
 
+/// أسماء الأيقونات المتفق عليها مع السيرفر (قرار 8 ديسمبر 2026).
+/// أي اسم تاني أو فاضي → أيقونة القسم المحلية بالاسم، وأخيرًا أيقونة افتراضية.
+const _iconSlugs = <String, IconData>{
+  'medication': Icons.medication_outlined,
+  'vitamins': Icons.eco_outlined,
+  'cosmetics': Icons.face_retouching_natural,
+  'skincare': Icons.spa_outlined,
+  'mother-child': Icons.child_care_outlined,
+  'first-aid': Icons.healing_outlined,
+  'family-planning': Icons.family_restroom_outlined,
+  'fitness': Icons.fitness_center_outlined,
+  'equipment': Icons.medical_services_outlined,
+  'hair': Icons.content_cut_outlined,
+  'dental': Icons.sentiment_satisfied_outlined,
+};
+
+/// قسم في شاشة الصيدلية: الاسم + الأيقونة + صورة القسم (لو موجودة) + عدد المنتجات.
+class PharmacySection {
+  final int id;
+  final String name;
+  final IconData icon;
+  final String? imageUrl;
+  final int count;
+  const PharmacySection(
+      {required this.id,
+      required this.name,
+      required this.icon,
+      required this.count,
+      this.imageUrl});
+}
+
+/// بيبني أقسام الصيدلية من رد السيرفر.
+/// الأصل: `categories: [{id, name, icon, image_file_id}]` مرتبة بالـsort (عقد
+/// 8 ديسمبر 2026) — والتطبيق بيرسم صورة القسم لو موجودة، وأيقونته لو مفيش،
+/// والـmapping المحلي كآخر fallback.
+/// لو الرد لسه مفيهوش `categories`، بنجمّع من `category` اللي على كل منتج
+/// (السلوك القديم) عشان الشاشة متقعش على سيرفر قديم.
+List<PharmacySection> buildPharmacySections(Map? page, List items) {
+  final rows = items.whereType<Map>().toList();
+  int countOf(int? id, String name) => rows.where((x) {
+        final cid = (x['category_id'] as num?)?.toInt();
+        if (id != null && cid != null) return cid == id;
+        return '${x['category'] ?? ''}'.trim() == name;
+      }).length;
+
+  final raw = (page?['categories'] as List?) ?? const [];
+  if (raw.whereType<Map>().isNotEmpty) {
+    final out = <PharmacySection>[];
+    for (final c in raw.whereType<Map>()) {
+      final id = (c['id'] as num?)?.toInt() ?? 0;
+      final name = '${c['name'] ?? c['name_ar'] ?? ''}'.trim();
+      if (name.isEmpty) continue;
+      final n = countOf(id, name);
+      if (n == 0) continue; // القسم الفاضي مش بيظهر
+      final slug = '${c['icon'] ?? ''}'.trim();
+      final fid = (c['image_file_id'] as num?)?.toInt();
+      out.add(PharmacySection(
+        id: id,
+        name: name,
+        icon: _iconSlugs[slug] ?? categoryIcon(name),
+        count: n,
+        imageUrl: (id > 0 && fid != null && fid > 0)
+            ? live.client.categoryImageUrl(id, fid)
+            : null,
+      ));
+    }
+    return out;
+  }
+
+  final counts = <String, int>{};
+  for (final x in rows) {
+    final c = '${x['category'] ?? ''}'.trim();
+    if (c.isNotEmpty) counts[c] = (counts[c] ?? 0) + 1;
+  }
+  return [
+    for (final e in counts.entries)
+      PharmacySection(
+          id: 0, name: e.key, icon: categoryIcon(e.key), count: e.value),
+  ];
+}
+
 /// صفحة صيدلية حقيقية (main: GET /api/medical/pharmacies/<id>) — عروضها المنشورة،
 /// والطلب منها (POST /medical/pharmacies/<id>/order) مع عنوان التسليم.
 class LivePharmacyPage extends StatefulWidget {
@@ -170,6 +251,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     required IconData icon,
     required bool selected,
     required VoidCallback onTap,
+    String? imageUrl,
   }) {
     return Padding(
       padding: const EdgeInsets.only(left: 8),
@@ -190,7 +272,25 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                   : null,
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 16, color: selected ? Colors.white : AppColors.orange),
+              if (imageUrl != null)
+                ClipOval(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: SquareImage(
+                      image: netImage(imageUrl, cacheWidth: 80),
+                      width: 20,
+                      height: 20,
+                      padding: EdgeInsets.zero,
+                      radius: 20,
+                      errorBuilder: (_, __, ___) => Icon(icon,
+                          size: 16,
+                          color: selected ? Colors.white : AppColors.orange),
+                    ),
+                  ),
+                )
+              else
+                Icon(icon, size: 16, color: selected ? Colors.white : AppColors.orange),
               const SizedBox(width: 6),
               Text(label,
                   style: t(12.5,
@@ -203,8 +303,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     );
   }
 
-  /// كارت قسم: أيقونة برتقالية واسم القسم وعدد منتجاته — شكل شبكة الأقسام
-  /// المرجعي. الضغط بيختار القسم فيتفلتر تحته المنتجات.
+  /// كارت قسم في الشبكة (شكل مرجعي من المالك 8 ديسمبر 2026): صورة القسم لو
+  /// موجودة، وإلا أيقونته، والاسم وعدد المنتجات. الضغط بيختار القسم.
   Widget _sectionCard({
     required Key key,
     required String label,
@@ -213,47 +313,18 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     required bool selected,
     required VoidCallback onTap,
     int? count,
-  }) {
-    return SizedBox(
-      width: width,
-      height: width * 0.86,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: key,
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            decoration: BoxDecoration(
-              color: selected ? AppColors.navy : AppColors.card,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: selected ? AppColors.navy : AppColors.line),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 26, color: selected ? Colors.white : AppColors.orange),
-                const SizedBox(height: 6),
-                Text(label,
-                    style: t(11.5, weight: FontWeight.w800,
-                        color: selected ? Colors.white : AppColors.ink),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
-                if (count != null) ...[
-                  const SizedBox(height: 2),
-                  Text(trArgs('{0} منتج', [count]),
-                      style: t(9.5, weight: FontWeight.w700,
-                          color: selected ? Colors.white70 : AppColors.muted)),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+    String? imageUrl,
+  }) =>
+      PharmacySectionCard(
+        cardKey: key,
+        label: label,
+        icon: icon,
+        width: width,
+        selected: selected,
+        onTap: onTap,
+        count: count,
+        imageUrl: imageUrl,
+      );
 
   Widget _productCard(Map x, double w) {
     final id = (x['id'] as num?)?.toInt() ?? 0;
@@ -406,14 +477,10 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   @override
   Widget build(BuildContext context) {
     final q = _search.text.trim();
-    // أقسام الصيدلية من منتجاتها نفسها: كل قسم بعدد منتجاته.
-    // القسم اللي مفيش فيه منتج مش بيظهر أصلاً (مفيش قسم فاضي في الشبكة).
-    final catCounts = <String, int>{};
-    for (final x in _items.whereType<Map>()) {
-      final c = '${x['category'] ?? ''}'.trim();
-      if (c.isNotEmpty) catCounts[c] = (catCounts[c] ?? 0) + 1;
-    }
-    final cats = catCounts.keys.toList();
+    // أقسام الصيدلية: من مصفوفة categories في رد السيرفر (مرتبة بالـsort)،
+    // وإلا من تصنيف المنتجات نفسها. القسم الفاضي مش بيظهر.
+    final sections = buildPharmacySections(_ph, _items);
+    final cats = [for (final s in sections) s.name];
     final items = _items
         .whereType<Map>()
         .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || '${x['category']}' == _cat))
@@ -468,15 +535,16 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                                 width: w,
                                 selected: _cat == null,
                                 onTap: () => setState(() => _cat = null)),
-                            for (final c in cats)
+                            for (final s in sections)
                               _sectionCard(
-                                  key: Key('ph_cat_$c'),
-                                  label: c,
-                                  count: catCounts[c] ?? 0,
-                                  icon: categoryIcon(c),
+                                  key: Key('ph_cat_${s.name}'),
+                                  label: s.name,
+                                  count: s.count,
+                                  icon: s.icon,
+                                  imageUrl: s.imageUrl,
                                   width: w,
-                                  selected: _cat == c,
-                                  onTap: () => setState(() => _cat = c)),
+                                  selected: _cat == s.name,
+                                  onTap: () => setState(() => _cat = s.name)),
                           ]);
                         }),
                         const SizedBox(height: 16),
@@ -498,13 +566,14 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                                   icon: Icons.apps_outlined,
                                   selected: false,
                                   onTap: () => setState(() => _cat = null)),
-                              for (final c in cats)
+                              for (final s in sections)
                                 _catPill(
-                                    key: Key('ph_chip_$c'),
-                                    label: c,
-                                    icon: categoryIcon(c),
-                                    selected: _cat == c,
-                                    onTap: () => setState(() => _cat = c)),
+                                    key: Key('ph_chip_${s.name}'),
+                                    label: s.name,
+                                    icon: s.icon,
+                                    imageUrl: s.imageUrl,
+                                    selected: _cat == s.name,
+                                    onTap: () => setState(() => _cat = s.name)),
                             ],
                           ),
                         ),
@@ -774,6 +843,94 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
                         ]),
         ),
       ]),
+    );
+  }
+}
+
+/// كارت قسم في شبكة أقسام الصيدلية — ودجت مستقل عشان ينرندر لوحده في المعاينة.
+class PharmacySectionCard extends StatelessWidget {
+  final Key cardKey;
+  final String label;
+  final IconData icon;
+  final double width;
+  final bool selected;
+  final VoidCallback onTap;
+  final int? count;
+  final String? imageUrl;
+  const PharmacySectionCard({
+    super.key,
+    required this.cardKey,
+    required this.label,
+    required this.icon,
+    required this.width,
+    required this.selected,
+    required this.onTap,
+    this.count,
+    this.imageUrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      height: width * 0.86,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: cardKey,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.navy : AppColors.card,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: selected ? AppColors.navy : AppColors.line),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // صورة القسم لو موجودة (cover مع قص من الجناب)، وأيقونته لو مفيش.
+                if (imageUrl != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: width - 16,
+                      height: width * 0.42,
+                      child: SquareImage(
+                        image: netImage(imageUrl!, cacheWidth: 320),
+                        width: width - 16,
+                        height: width * 0.42,
+                        padding: EdgeInsets.zero,
+                        radius: 12,
+                        errorBuilder: (_, __, ___) => Icon(icon,
+                            size: 26,
+                            color: selected ? Colors.white : AppColors.orange),
+                      ),
+                    ),
+                  )
+                else
+                  Icon(icon, size: 26, color: selected ? Colors.white : AppColors.orange),
+                const SizedBox(height: 6),
+                Text(label,
+                    style: t(11.5,
+                        weight: FontWeight.w800,
+                        color: selected ? Colors.white : AppColors.ink),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis),
+                if (count != null) ...[
+                  const SizedBox(height: 2),
+                  Text(trArgs('{0} منتج', [count!]),
+                      style: t(9.5,
+                          weight: FontWeight.w700,
+                          color: selected ? Colors.white70 : AppColors.muted)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
