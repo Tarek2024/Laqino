@@ -2169,7 +2169,8 @@ class H(BaseHTTPRequestHandler):
                 c.commit(); return self.send(200, {"online": is_online(c, cr), "receiving": bool(cr["is_available"])})
             if method == "POST" and path == "/api/push/state":  # public on purpose: sw.js cannot read the login token. Keyed by the device's own push endpoint; answers with a COUNT only
                 ep = str(self.body().get("endpoint", "")).strip(); r = c.execute("SELECT user_id FROM push_subs WHERE endpoint=?", (ep,)).fetchone() if 0 < len(ep) <= 600 else None
-                medical = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND kind LIKE 'rx.%'", (r["user_id"],)).fetchone()[0] if r else 0
+                # رد الصيدلية على استفسار دواء (kind='medical.inquiry') بقى بيوقّظ الجهاز كمان — لازم يتعدّ هنا، وإلا sw.js ما يلاقيش حاجة فيعرض «لا توجد طلبات متاحة الآن» بدل تنبيه طبي
+                medical = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND (kind LIKE 'rx.%' OR kind LIKE 'medical.%')", (r["user_id"],)).fetchone()[0] if r else 0
                 orders = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND kind='provider.product_order'", (r["user_id"],)).fetchone()[0] if r else 0  # م87: طلبات منتجات جديدة عند الصيدلية (عدد فقط)
                 rx_row = c.execute("SELECT ref_id FROM notifications WHERE user_id=? AND read_at IS NULL AND kind LIKE 'rx.%' AND ref_type='prescription' AND ref_id IS NOT NULL ORDER BY id DESC LIMIT 1", (r["user_id"],)).fetchone() if r else None
                 rx_url = ("/pharmacy.html#rx=%d" % int(rx_row[0])) if (rx_row and c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (r["user_id"],)).fetchone()) else None  # لينك بناء للسيرفر: الإشعار يفتح الروشتة نفسها (البوش نفسه يفضل بلا بيانات)
@@ -3234,9 +3235,18 @@ class H(BaseHTTPRequestHandler):
                     except (TypeError, ValueError): price = 0
                     if not math.isfinite(price) or price <= 0 or price > 1000000: raise E(400, "أدخل السعر عند تأكيد التوفر")
                 else: price = None
+                # رد الاستفسار: نقرأ الرد السابق قبل الكتابة، عشان البوش يتبعت مرة واحدة لكل تغيير حقيقي (رد متكرر بنفس الحالة والسعر = بلا بوش)
+                prev = c.execute("SELECT status,price FROM %s WHERE %s=? AND provider_id=?" % (table, col), (pid_, u["id"])).fetchone() if table == "inquiry_responses" else None
                 c.execute("INSERT INTO %s(%s,provider_id,status,price,note,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(%s,provider_id) DO UPDATE SET status=excluded.status,price=excluded.price,note=excluded.note,updated_at=excluded.updated_at" % (table, col, col), (pid_, u["id"], st, price, str(d.get("note", ""))[:300], int(time.time())))
                 if table == "prescription_responses": rx.auto_approve_response(c, pid_, u["id"], st)  # المرحلة 57: اعتماد تلقائي كمسار /quote (إلا لو الاعتماد اليدوي مفعّل)
-                c.commit(); return self.send(200, {"ok": True})
+                c.commit()
+                # بند ١ (8 ديسمبر 2026): رد الصيدلية على استفسار دواء كان بيكتب صف في inquiry_responses وبس، والعميل ما كانش بيوصله أي بوش
+                # غير لما يفتح التطبيق. الإشعار الداخلي بيتكتب من trigger في notif.py (kind='medical.inquiry') — هنا البوش بس، من غير صف إشعار تاني.
+                # idempotent بنفس شرط الـtrigger: بوش واحد للرد الجديد أو لتغيير الحالة/السعر، والرد المتكرر بنفس القيم ما يبعتش تاني.
+                if table == "inquiry_responses" and (prev is None or prev["status"] != st or prev["price"] != price):
+                    cust = c.execute("SELECT customer_id FROM medicine_inquiries WHERE id=?", (pid_,)).fetchone()
+                    if cust: medical_push(cust["customer_id"])
+                return self.send(200, {"ok": True})
             def resp_rows(table, col, id_): return [dict(r) for r in c.execute("SELECT x.provider_id,p.name_ar pharmacy,x.status,x.price,x.note,x.updated_at,(SELECT d.order_id FROM medical_delivery_links d JOIN delivery_orders o ON o.id=d.order_id WHERE d.source_type=? AND d.source_id=x.%s AND d.provider_id=x.provider_id AND o.status!='cancelled' ORDER BY d.order_id DESC LIMIT 1) delivery_order_id FROM %s x JOIN providers p ON p.user_id=x.provider_id WHERE x.%s=?%s ORDER BY x.updated_at DESC" % (col, table, col, " AND x.review='approved'" if table == "prescription_responses" else ""), ("inquiry" if table == "inquiry_responses" else "prescription", id_))]
             if method == "POST" and path == "/api/providers/apply":
                 self.need(u); d = self.body(); nm = str(d.get("name_ar", "")).strip()
