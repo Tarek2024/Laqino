@@ -90,13 +90,14 @@ const int kNow = 1796760000; // 8 ديسمبر 2026، 10 م بتوقيت الق�
 
 Feed buildFeed() => Feed(
       unread: 5,
-      needs: 3,
-      total: 6,
-      counts: const <String, int>{'all': 6, 'rx': 1, 'delivery': 3, 'cart': 1, 'courier': 1, 'partial': 1, 'needs': 3},
+      needs: 4,
+      total: 8,
+      counts: const <String, int>{'all': 8, 'rx': 1, 'delivery': 3, 'cart': 1, 'courier': 2, 'product': 1, 'partial': 1, 'needs': 4},
       items: <FeedItem>[
         // ١) طلب دليفري لسه بيدوّر على مندوب
         const FeedItem(
           kind: 'delivery', id: 1, status: 'searching', customer: 'منى عبد الرحمن',
+          phone: '01044440001',
           party: 'مطعم النور — الدقي', originName: 'مطعم النور', region: 'مركز الدقي',
           needs: 'من غير مندوب من 32 دقيقة', minutes: 32, at: kNow, amount: 25,
           pickup: 'مطعم النور — الدقي', dropoff: '٧ شارع الجيزة — الدور ٣',
@@ -145,6 +146,22 @@ Feed buildFeed() => Feed(
                 at: kNow - 900, shape: 'partial', available: 3, total: 5, price: 180, review: 'approved'),
             OpsPharmacy(pharmacy: 'صيدلية النور', state: 'سكت', region: 'مركز الدقي', pool: 'received', at: kNow - 1500),
           ],
+        ),
+        // ٧) طلب منتجات لسه مستني قبول الصيدلية (مفيش مندوب ولا طلب دليفري لسه)
+        const FeedItem(
+          kind: 'product', id: 7, status: 'new', pre: true, customer: 'منى عبد الرحمن',
+          phone: '01044440001', party: 'صيدلية الرحمة', originName: 'صيدلية الرحمة',
+          origin: 'product_order', originLabel: 'طلب منتجات من صيدلية',
+          region: 'مركز الدقي', amount: 120, at: kNow - 4200,
+          needs: 'مستني قبول الصيدلية من 20 دقيقة', minutes: 20,
+          dropoff: '١٢ شارع التحرير',
+        ),
+        // ٨) المحل بيطلب مندوب يستلم منه — بلا أجرة داخل التطبيق
+        const FeedItem(
+          kind: 'courier', id: 8, status: 'searching', customer: 'مطعم البركة',
+          origin: 'shop_pickup', originLabel: 'طلب مندوب من محل', originName: 'مطعم البركة',
+          party: 'مطعم البركة', region: 'مركز الدقي', at: kNow - 120, minutes: 2,
+          noFeeInApp: true, fee: 0, fareStatus: 'approved', phone: '01044440008',
         ),
       ],
     );
@@ -345,9 +362,11 @@ void main() {
       'unread': 3,
       'needs': 2,
       'total': 40,
-      'counts': <String, dynamic>{'all': 40, 'rx': 5, 'delivery': 30, 'cart': 4, 'courier': 1, 'partial': 2, 'needs': 2},
+      'truncated': true,
+      'counts': <String, dynamic>{'all': 40, 'rx': 5, 'delivery': 30, 'cart': 4, 'courier': 1, 'product': 2, 'partial': 2, 'needs': 2},
       'items': <dynamic>[
-        <String, dynamic>{'kind': 'delivery', 'id': 7, 'status': 'searching', 'version': 9, 'courier_id': 3, 'fare_pending': true},
+        <String, dynamic>{'kind': 'delivery', 'id': 7, 'status': 'searching', 'version': 9, 'courier_id': 3, 'fare_pending': true,
+          'phone': '01000000007', 'fee': 0, 'no_fee_in_app': true, 'rx_kind': 'rx', 'pre': false},
       ],
     });
     expect(f.total, 40);
@@ -355,10 +374,14 @@ void main() {
     expect(f.counts['delivery'], 30);
     expect(f.counts['cart'], 4);
     expect(f.counts['needs'], 2);
+    expect(f.counts['product'], 2);
+    expect(f.truncated, isTrue, reason: 'السيرفر بيقول لو قصّ عند 200 صف');
     final it = f.items.single;
     expect(it.version, 9);
     expect(it.courierId, 3);
     expect(it.farePending, isTrue);
+    expect(it.phone, '01000000007');
+    expect(it.noFeeInApp, isTrue);
     expect(it.canAssignCourier, isFalse, reason: 'قاومة أجرة معلقة بتقفل التعيين');
   });
 
@@ -366,7 +389,10 @@ void main() {
     FeedItem mk(String kind, String status, {bool farePending = false}) =>
         FeedItem(kind: kind, id: 1, status: status, farePending: farePending);
     expect(mk('delivery', 'disputed').canResolveDispute, isTrue);
-    expect(mk('delivery', 'disputed').canCompleteManual, isTrue);
+    expect(mk('delivery', 'disputed').canCompleteManual, isFalse,
+        reason: 'الاعتراض بيتحسم بـ«حسم الاعتراض» عشان يتسجل القرار والعمولة');
+    expect(mk('product', 'new').canCancel, isFalse);
+    expect(mk('product', 'new').canAssignCourier, isFalse);
     expect(mk('delivery', 'awaiting_confirmation').canCompleteManual, isTrue);
     expect(mk('delivery', 'picked_up').canTransferCourier, isFalse);
     expect(mk('cart', 'searching').canShopDelivery, isTrue);
@@ -396,7 +422,8 @@ void main() {
     await tapText(tester, 'محتاج تدخل');
     await tapText(tester, '#9');
     expect(find.textContaining('حسم الاعتراض', findRichText: true), findsWidgets);
-    expect(find.textContaining('إكمال يدوي', findRichText: true), findsWidgets);
+    // «إكمال يدوي» مش بيتعرض على المعترض عليه: بيحسم فلوس من غير ما يسجل قرار الاعتراض
+    expect(find.textContaining('إكمال يدوي', findRichText: true), findsNothing);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/12-disputed.png'));
   });
 
@@ -422,5 +449,96 @@ void main() {
     expect(find.textContaining('تعيين مندوب', findRichText: true), findsNothing);
     expect(find.textContaining('دورك للقراءة بس', findRichText: true), findsWidgets);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/13-staff-readonly.png'));
+  });
+
+  testWidgets('كل عدّاد = عدد الصفوف اللي الفلتر بيعرضها من نفس الرد', (tester) async {
+    if (!fontsReady) {
+      markTestSkipped('خط NotoKufiArabic مش موجود على الجهاز ده — الـgoldens بتتعمل محليًا');
+      return;
+    }
+    final api = FakeApi(buildFeed());
+    await pumpHub(tester, api, size: const Size(1200, 4000));
+    for (final f in <List<String>>[
+      <String>['الكل', 'all'],
+      <String>['روشتات', 'rx'],
+      <String>['طلبات دليفري', 'delivery'],
+      <String>['طلبات سلة', 'cart'],
+      <String>['طلبات مندوب', 'courier'],
+      <String>['طلبات منتجات', 'product'],
+      <String>['ردود جزئية', 'partial'],
+      <String>['محتاج تدخل', 'needs'],
+    ]) {
+      final pill = find.textContaining('${f[0]} (');
+      expect(pill, findsWidgets, reason: 'فلتر «${f[0]}» مش موجود');
+      final label = tester.widget<Text>(pill.first).data!;
+      final n = int.parse(RegExp(r'\((\d+)\)').firstMatch(label)!.group(1)!);
+      await tapText(tester, '${f[0]} (');
+      final shown = find.byType(Card).evaluate().length;
+      expect(shown, n, reason: 'العدّاد «${f[1]}» بيقول $n والفلتر بيعرض $shown صف');
+    }
+  });
+
+  testWidgets('عدّاد مش موجود في الرد بيتحسب من الصفوف (مش صفر)', (tester) async {
+    final feed = Feed(
+      total: 3,
+      items: const <FeedItem>[
+        FeedItem(kind: 'delivery', id: 1, status: 'searching', at: kNow),
+        FeedItem(kind: 'delivery', id: 2, status: 'assigned', at: kNow - 60),
+        FeedItem(kind: 'cart', id: 3, status: 'searching', at: kNow - 120),
+      ],
+    );
+    await pumpHub(tester, FakeApi(feed));
+    expect(find.textContaining('طلبات دليفري (2)'), findsOneWidget);
+    expect(find.textContaining('طلبات سلة (1)'), findsOneWidget);
+    expect(find.textContaining('طلبات منتجات (0)'), findsOneWidget);
+    expect(find.textContaining('محتاج تدخل (0)'), findsOneWidget);
+  });
+
+  testWidgets('طلب منتجات مستني قبول الصيدلية: مفيش أزرار تدخل', (tester) async {
+    if (!fontsReady) {
+      markTestSkipped('خط NotoKufiArabic مش موجود على الجهاز ده — الـgoldens بتتعمل محليًا');
+      return;
+    }
+    final api = FakeApi(buildFeed());
+    await pumpHub(tester, api);
+    await tapText(tester, 'طلبات منتجات');
+    await tapText(tester, '#7');
+    expect(find.textContaining('مستني قبول الصيدلية', findRichText: true), findsWidgets);
+    expect(find.textContaining('تعيين مندوب', findRichText: true), findsNothing);
+    expect(find.textContaining('إلغاء', findRichText: true), findsNothing);
+    expect(find.textContaining('تليفون العميل', findRichText: true), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/14-product-pre-accept.png'));
+  });
+
+  testWidgets('طلب مندوب من محل بلا أجرة داخل التطبيق', (tester) async {
+    if (!fontsReady) {
+      markTestSkipped('خط NotoKufiArabic مش موجود على الجهاز ده — الـgoldens بتتعمل محليًا');
+      return;
+    }
+    // فيد بصفر واحد عشان نضمن إن «لسه ما اتحددتش» مش جاية من كارت تاني في الليستة
+    final feed = Feed(
+      total: 1,
+      counts: const <String, int>{'all': 1, 'courier': 1},
+      items: const <FeedItem>[
+        FeedItem(kind: 'courier', id: 8, status: 'searching', customer: 'مطعم البركة',
+            origin: 'shop_pickup', originLabel: 'طلب مندوب من محل', originName: 'مطعم البركة',
+            party: 'مطعم البركة', region: 'مركز الدقي', at: kNow, minutes: 2,
+            noFeeInApp: true, fee: 0, fareStatus: 'approved', phone: '01044440008'),
+      ],
+    );
+    final api = FakeApi(feed);
+    await pumpHub(tester, api);
+    await tapText(tester, '#8');
+    expect(find.textContaining('بلا أجرة داخل التطبيق', findRichText: true), findsWidgets);
+    expect(find.textContaining('لسه ما اتحددتش', findRichText: true), findsNothing);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/15-shop-pickup-no-fee.png'));
+  });
+
+  testWidgets('حالة الصيدلية في البحث عربي مش إنجليزي خام', (tester) async {
+    final api = FakeApi(buildFeed());
+    await pumpHub(tester, api);
+    await tapText(tester, 'ردود جزئية');
+    expect(find.textContaining('الحجز: ردت', findRichText: true), findsWidgets);
+    expect(find.textContaining('الحجز: received', findRichText: true), findsNothing);
   });
 }

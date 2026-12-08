@@ -6,67 +6,9 @@ import '../theme.dart';
 import '../models.dart';
 
 /// مركز العمليات (طلب المالك 8 ديسمبر 2026): ليستة واحدة للروشتات وطلبات الدليفري وطلبات المندوب
-/// من صيدلية/محل، بفلاتر فوقها وصفوف بتتوسّع في مكانها. كل البيانات من `GET /api/admin/notifications`
-/// وكل إجراء من الـendpoints الموجودة — مفيش أي تغيير على السيرفر.
-const Map<String, String> kStatusAr = {
-  'searching': 'بندور على مندوب',
-  'assigned': 'مندوب قبل الطلب',
-  'heading_pickup': 'في الطريق للاستلام',
-  'picked_up': 'مع المندوب',
-  'heading_customer': 'في الطريق للعميل',
-  'arrived': 'وصل',
-  'awaiting_confirmation': 'بانتظار تأكيد',
-  'disputed': 'عليه اعتراض',
-  'completed': 'مكتمل',
-  'cancelled': 'ملغي',
-  'collecting': 'بيجمع من المحطات',
-  // حالات الروشتة (prescriptions.status)
-  'pending': 'مستنية التوزيع',
-  'forwarded': 'اتبعتت للصيدليات',
-  'closed': 'مقفولة',
-};
-const Map<String, String> kKindAr = {
-  'rx': 'روشتة',
-  'delivery': 'طلب دليفري',
-  'cart': 'طلب سلة',
-  'courier': 'طلب مندوب',
-};
-const Map<String, String> kShapeAr = {'full': 'رد كامل', 'partial': 'رد جزئي', 'refused': 'رفض'};
-/// قيم fare_status في الباك إند (none/draft/proposed/approved) — بقت بالعربي بدل ما تطلع خام.
-const Map<String, String> kFareAr = {
-  'none': 'لسه محددة',
-  'draft': 'المندوب بيحدد الأجرة',
-  'proposed': 'مقترحة للعميل — مستنية موافقته',
-  'approved': 'معتمدة',
-};
-
-const Map<String, String> kReviewAr = {
-  'approved': 'معتمد',
-  'pending': 'بانتظار اعتماد الإدارة',
-  'rejected': 'مرفوض'
-};
-const Map<String, String> kSearchAr = {
-  'searching': 'البحث شغال',
-  'awaiting_partial_approval': 'رد بانتظار اعتماد الإدارة',
-  'ended_partial': 'البحث انتهى — فيه أفضل رد جزئي',
-  'partial_accepted': 'العميل قبل رد جزئي',
-  'ended_none': 'البحث انتهى بلا رد',
-  'complete': 'اكتمل',
-  'not_enabled': 'توزيع يدوي — مستنية تحويل',
-};
-const Map<String, String> kStopAr = {
-  'new': 'مستنية رد المحل',
-  'accepted': 'المحل قبل',
-  'ready': 'جاهز للاستلام',
-  'picked': 'اتاخد من المحل',
-  'rejected': 'اعتذر / انتهت المهلة',
-};
-const Map<String, String> kOriginAr = {
-  'provider_pickup': 'صيدلية',
-  'shop_order': 'محل',
-  'product_order': 'منتجات صيدلية',
-};
-
+/// من صيدلية/محل وطلبات المنتجات، بفلاتر فوقها وصفوف بتتوسّع في مكانها. كل البيانات من
+/// `GET /api/admin/notifications` وكل إجراء من الـendpoints الموجودة.
+/// كل النصوص العربية للحالات في `labels.dart` — مفيش خرايط ترجمة جوه الشاشة.
 class OpsHubScreen extends StatefulWidget {
   const OpsHubScreen({
     super.key,
@@ -107,6 +49,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     ['delivery', 'طلبات دليفري'],
     ['cart', 'طلبات سلة'],
     ['courier', 'طلبات مندوب'],
+    ['product', 'طلبات منتجات'],
     ['partial', 'ردود جزئية'],
     ['needs', 'محتاج تدخل'],
   ];
@@ -118,6 +61,13 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     if (_kind == 'cart') {
       return const ['all', 'new', 'searching', 'assigned', 'collecting', 'heading_customer', 'arrived', 'completed', 'cancelled'];
     }
+    if (_kind == 'rx') {
+      // حالات الروشتة + «بحث نواقص» (prescriptions.kind='item')
+      return const ['all', 'pending', 'forwarded', 'closed', 'items'];
+    }
+    if (_kind == 'product') {
+      return const ['all', 'new'];
+    }
     return const ['all'];
   }
 
@@ -128,11 +78,14 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     if (all.length <= 1) return all;
     final present = <String>{};
     for (final i in (_feed?.items ?? const <FeedItem>[])) {
-      if (_matchesKind(i)) present.add(i.status);
+      if (_matchesKind(i)) present.add(_statusKey(i));
     }
     if (_status != 'all') present.add(_status);
     return all.where((s) => s == 'all' || present.contains(s)).toList();
   }
+
+  /// مفتاح الحالة اللي بيتفلتر بيه — «بحث نواقص» مش حالة في السيرفر لكنه نوع روشتة.
+  static String _statusKey(FeedItem i) => (i.isRx && i.rxKind == 'item') ? 'items' : i.status;
 
   @override
   void initState() {
@@ -172,6 +125,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         return i.isCart;
       case 'courier':
         return i.isCourierRequest;
+      case 'product':
+        return i.isProduct;
       case 'partial':
         return i.partial;
       case 'needs':
@@ -181,10 +136,36 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     }
   }
 
-  List<FeedItem> get _visible {
-    final items = (_feed?.items ?? const <FeedItem>[]).where(_matchesKind).toList();
-    if (_status == 'all') return items;
-    return items.where((i) => i.status == _status).toList();
+  bool _matchesStatus(FeedItem i, String s) {
+    if (s == 'all') return true;
+    if (s == 'items') return i.isRx && i.rxKind == 'item';
+    return i.status == s;
+  }
+
+  List<FeedItem> get _visible => (_feed?.items ?? const <FeedItem>[])
+      .where(_matchesKind)
+      .where((i) => _matchesStatus(i, _status))
+      .toList();
+
+  /// عدّاد الفلتر: من `counts` بتاع السيرفر (نفس شرط الفلتر)، ولو المفتاح مش موجود
+  /// في الرد بيتحسب من الصفوف بدل ما يبان صفر غلط.
+  int _count(String key) {
+    final c = _feed?.counts;
+    if (c != null && c.containsKey(key)) return c[key]!;
+    return (_feed?.items ?? const <FeedItem>[]).where((i) => _matchesCount(i, key)).length;
+  }
+
+  static bool _matchesCount(FeedItem i, String key) {
+    switch (key) {
+      case 'all':
+        return true;
+      case 'partial':
+        return i.partial;
+      case 'needs':
+        return i.needs != null;
+      default:
+        return i.kind == key;
+    }
   }
 
   /// تاريخ/وقت بالعربي من غير أي اعتماد على بيانات لغة intl (اللي مش محمّلة في التطبيق).
@@ -357,7 +338,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     );
   }
 
-  /// إكمال يدوي لطلب توصيل (بانتظار تأكيد العميل / عليه اعتراض).
+  /// إكمال يدوي لطلب توصيل بانتظار تأكيد العميل.
+  /// مش متاح على الطلب اللي عليه اعتراض: ده بيتحسم بـ«حسم الاعتراض» عشان يتسجل القرار والعمولة.
   Future<void> _completeManual(FeedItem item) async {
     final why = await _askText(title: 'إكمال يدوي للطلب #${item.id}', hint: 'سبب الإكمال اليدوي (هيتسجل في الأوديت)');
     if (why == null || why.length < 3) {
@@ -419,15 +401,21 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                 child: Text('اختار مندوب لطلب السلة #${item.id}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               ),
               ...couriers.map((c) {
-                // نفس منطق شيت طلب التوصيل: الممنوع بيبان وسببه ومش بيتداس عليه
-                final blocked = (c.coversKnown && !c.coversOrder) ? 'مش بيغطي منطقة الطلب' : '';
+                // نفس منطق شيت طلب التوصيل: الممنوع بيبان وسببه ومش بيتداس عليه.
+                // (١) منطقة مش مغطاة (٢) رصيده المتاح أقل من عمولة الطلب
+                var blocked = '';
+                if (c.coversKnown && !c.coversOrder) {
+                  blocked = 'مش بيغطي منطقة الطلب';
+                } else if (c.available != null && item.commission > 0 && c.available! < item.commission) {
+                  blocked = 'رصيده ${money(c.available)} أقل من عمولة الطلب ${money(item.commission)}';
+                }
                 return ListTile(
                   dense: true,
                   leading: const Icon(Icons.shopping_basket_outlined),
                   title: Text(c.name),
                   subtitle: Text([
                     if (c.region.isNotEmpty) c.region,
-                    if (c.available != null) 'الرصيد المتاح ${c.available!.toStringAsFixed(0)} ج',
+                    if (c.available != null) 'الرصيد المتاح ${money(c.available)}',
                     if (blocked.isNotEmpty) blocked,
                   ].join(' · ')),
                   enabled: blocked.isEmpty,
@@ -464,8 +452,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final counts = _feed?.counts ?? const <String, int>{};
     final items = _visible;
+    final feed = _feed;
     return Column(
       children: [
         Padding(
@@ -477,10 +465,16 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('مركز العمليات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    // «محتاج تدخل» هنا نفس رقم حبته بالظبط (نفس الليستة ونفس الشرط)
                     Text(
-                      'إجمالي ${_feed?.total ?? 0} · معروض ${_feed?.items.length ?? 0} · محتاج تدخل ${_feed?.needs ?? 0}',
+                      'إجمالي ${feed?.total ?? 0} · معروض ${feed?.items.length ?? 0} · محتاج تدخل ${_count('needs')}',
                       style: const TextStyle(fontSize: 11.5, color: Colors.black54),
                     ),
+                    if (feed?.truncated == true)
+                      const Text(
+                        'فيه أحداث أقدم من آخر 200 لكل نوع — الأرقام على اللي في الصفحة بس',
+                        style: TextStyle(fontSize: 11, color: Color(0xFFB26A00)),
+                      ),
                   ],
                 ),
               ),
@@ -496,9 +490,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
             runSpacing: 6,
             children: _kindFilters.map((f) {
               final sel = _kind == f[0];
-              final n = counts[f[0]] ?? 0;
               return _Pill(
-                label: '${f[1]} ($n)',
+                label: '${f[1]} (${_count(f[0])})',
                 selected: sel,
                 onTap: () => setState(() {
                   _kind = f[0];
@@ -516,8 +509,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
               runSpacing: 6,
               children: _shownStatuses.map((s) {
                 final sel = _status == s;
-                final label = s == 'all' ? 'كل الحالات' : statusLabel(s);
-                final n = (_feed?.items ?? const <FeedItem>[]).where(_matchesKind).where((i) => s == 'all' || i.status == s).length;
+                final label = s == 'all' ? 'كل الحالات' : (s == 'items' ? kRxKindAr['item']! : statusLabel(s));
+                final n = (_feed?.items ?? const <FeedItem>[]).where(_matchesKind).where((i) => _matchesStatus(i, s)).length;
                 return _Pill(
                   label: '$label ($n)',
                   selected: sel,
@@ -567,6 +560,21 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         ),
       );
 
+  /// اسم الجهة في الكارت: طلب السلة محطات (مش محل واحد)، وطلب المنتجات صيدلية.
+  static String _partyLabel(FeedItem i) {
+    if (i.isCart) return 'المحطات';
+    if (i.isProduct) return 'الصيدلية';
+    if (i.isCourierRequest) return 'الطلب من';
+    return 'المحل';
+  }
+
+  /// الأجرة: «لسه ما اتحددتش» غير «بلا أجرة داخل التطبيق» (طلب مندوب من مؤسسة بأجرة صفر معتمدة).
+  static String _fareLabel(FeedItem i) {
+    if (i.fare != null) return money(i.fare);
+    if (i.noFeeInApp) return 'بلا أجرة داخل التطبيق';
+    return 'لسه ما اتحددتش';
+  }
+
   Widget _card(FeedItem i) {
     final key = '${i.kind}${i.id}';
     final open = _open.contains(key);
@@ -577,7 +585,12 @@ class OpsHubScreenState extends State<OpsHubScreen> {
             ? const Color(0xFF8A5A00)
             : i.isCart
                 ? const Color(0xFF0B5FA5)
-                : const Color(0xFF1B3A6B);
+                : i.isProduct
+                    ? const Color(0xFF6A1B9A)
+                    : const Color(0xFF1B3A6B);
+    final kindText = i.isRx && i.rxKind == 'item'
+        ? kRxKindAr['item']!
+        : (i.isCourierRequest && i.originLabel.isNotEmpty) ? i.originLabel : (kKindAr[i.kind] ?? i.kind);
     return Card(
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
@@ -597,7 +610,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(color: kindColor.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)),
                     child: Text(
-                      (i.isCourierRequest && i.originLabel.isNotEmpty) ? i.originLabel : (kKindAr[i.kind] ?? i.kind),
+                      kindText,
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: kindColor),
                     ),
                   ),
@@ -617,18 +630,27 @@ class OpsHubScreenState extends State<OpsHubScreen> {
               children: [
                 if (i.isRx) ...[
                   _row('العميل', i.customer.isEmpty ? '—' : i.customer),
+                  if (i.phone.isNotEmpty) _row('تليفون العميل', i.phone),
                   _row('صيدليات', i.party.isEmpty ? '—' : i.party),
                   _row('الحالة', statusLabel(i.status)),
                   if (kSearchAr[i.searchState] != null) _row('البحث', kSearchAr[i.searchState]!),
                 ] else ...[
                   _row(i.isCourierRequest ? 'صاحب الطلب' : 'العميل', i.customer.isEmpty ? '—' : i.customer),
-                  _row(i.isCourierRequest ? 'الطلب من' : 'المحل', (i.originName.isNotEmpty ? i.originName : (i.party.isNotEmpty ? i.party : '—'))),
-                  _row('الحالة', statusLabel(i.status)),
-                  _row('المندوب', i.accepted ? (i.courier.isEmpty ? 'اتعيّن' : i.courier) : 'لسه محدش قبل'),
-                  if (i.isCart && i.amount != null) _row('قيمة الطلب', money(i.amount)),
-                  _row('الأجرة', i.fare != null ? money(i.fare) : 'لسه ما اتحددتش'),
+                  if (i.phone.isNotEmpty) _row('تليفون العميل', i.phone),
+                  _row(_partyLabel(i), (i.originName.isNotEmpty ? i.originName : (i.party.isNotEmpty ? i.party : '—'))),
+                  _row('الحالة', i.pre ? 'مستني قبول الصيدلية' : statusLabel(i.status)),
+                  if (!i.isProduct)
+                    _row('المندوب', i.accepted ? (i.courier.isEmpty ? 'اتعيّن' : i.courier) : 'لسه محدش اتعيّن'),
+                  if (i.isCart || i.isProduct) _row('قيمة الطلب', money(i.amount)),
+                  if (!i.isProduct) _row('الأجرة', _fareLabel(i)),
                   if (i.isCourierRequest && i.pdPrice != null && i.pdPrice! >= 0) _row('السعر المعروض', money(i.pdPrice)),
                 ],
+                if (i.pre)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text('مستني قبول الصيدلية — مفيش مندوب ولا أزرار تدخل لسه',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF6A1B9A), fontWeight: FontWeight.w600)),
+                  ),
                 if (i.needs != null)
                   Container(
                     margin: const EdgeInsets.only(top: 6),
@@ -669,7 +691,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                                   if (p.shape.isNotEmpty) '${kShapeAr[p.shape] ?? p.shape} — ${p.available}/${p.total} صنف',
                                   if (p.price != null) money(p.price),
                                   if (p.review.isNotEmpty) kReviewAr[p.review] ?? p.review,
-                                  if (p.pool.isNotEmpty) 'الحجز: ${p.pool}',
+                                  if (p.pool.isNotEmpty) 'الحجز: ${poolLabel(p.pool)}',
                                   if (p.reservedUntil > 0) 'محجوزة لحد ${_time(p.reservedUntil)}',
                                   if (p.sentAt > 0) 'اتبعتت ${_time(p.sentAt)}',
                                   if (p.at > 0) 'آخر حدث ${_time(p.at)}',
@@ -696,12 +718,15 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                     _row('رد جزئي', '${i.partialCount}'),
                     _row('رفض', '${i.refused}'),
                     _row('سكتت', '${i.silent}'),
+                    _row('اطّلعت بلا رد', '${i.seenNoReply}'),
                     _row('انتهت مهلتها', '${i.expired}'),
                     if (i.flag.isNotEmpty) _row('تنبيه المرفق', i.flag),
                   ] else ...[
                     if (i.originLabel.isNotEmpty) _row('نوع الطلب', i.originLabel),
-                    _row('المحل / الصيدلية', i.originName.isNotEmpty ? i.originName : (i.pickup.isNotEmpty ? i.pickup : (i.party.isNotEmpty ? i.party : '—'))),
-                    if (i.acceptedAt > 0) _row('وقت القبول', _time(i.acceptedAt)),
+                    if (i.originName.isNotEmpty) _row(_partyLabel(i), i.originName)
+                    else if (i.pickup.isNotEmpty) _row(_partyLabel(i), i.pickup)
+                    else if (i.party.isNotEmpty) _row(_partyLabel(i), i.party),
+                    if (i.acceptedAt > 0) _row('وقت التعيين', _time(i.acceptedAt)),
                     if (i.fare != null && i.fareStatus.isNotEmpty) _row('حالة الأجرة', kFareAr[i.fareStatus] ?? i.fareStatus),
                     if (i.offerFee != null) _row('عرض العميل', money(i.offerFee)),
                     if (i.dropoff.isNotEmpty) _row('عنوان التسليم', i.dropoff),
@@ -716,7 +741,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                             child: Row(children: [
                               Expanded(child: Text(s.shop, style: const TextStyle(fontSize: 12.5))),
                               Text(kStopAr[s.state] ?? s.state, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                              if (s.total != null) ...[const SizedBox(width: 8), Text('${s.total} ج', style: const TextStyle(fontSize: 12))],
+                              if (s.total != null) ...[const SizedBox(width: 8), Text(money(s.total), style: const TextStyle(fontSize: 12))],
                             ]),
                           )),
                     ],
@@ -727,7 +752,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                       child: Text('فيه قاومة أجرة معلقة — التعيين والتبديل مقفولين لحد ما تتقفل',
                           style: TextStyle(fontSize: 12, color: Color(0xFFB26A00), fontWeight: FontWeight.w600)),
                     ),
-                  if (widget.canAct) ...[
+                  if (widget.canAct && !i.isProduct) ...[
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -795,7 +820,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                           ),
                       ],
                     ),
-                  ] else
+                  ] else if (!i.isProduct)
                     const Padding(
                       padding: EdgeInsets.only(top: 8),
                       child: Text('دورك للقراءة بس — أزرار التدخل للإدارة', style: TextStyle(fontSize: 12, color: Colors.black54)),

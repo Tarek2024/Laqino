@@ -117,6 +117,21 @@ def reply(prid, pid, status, price, items):
 rx_part = new_rx(); reply(rx_part, p1, 'needs_confirmation', 180, [('بنادول', 'available'), ('أوجمntين', 'unavailable'), ('فيتامين', 'available')])
 rx_full = new_rx(); reply(rx_full, p2, 'available', 240, [('بنادول', 'available'), ('أوجمنتين', 'available')])
 
+# ---------- حالات إضافية: استلام من محل، طلب منتجات لسه مستني القبول، رد جزئي رفضته الإدارة ----------
+o_pick = order('shop_pickup', sown, 'مطعم البركة — الدقي', ago=600, fare_status='approved', code='900005')
+c.execute("INSERT INTO shop_delivery_links(order_id,shop_id,kind,items_json,items_total,note,created_at) VALUES(?,?,'shop_pickup','[]',0,'',?)", (o_pick, sid, now - 600))
+c.commit()
+c.execute("INSERT INTO product_orders(customer_id,provider_id,items_json,items_total,note,dropoff_text,status,created_at,updated_at) "
+          "VALUES(?,?,'[]',120,'','١٢ شارع التحرير','new',?,?)", (cid, p2, now - 3000, now - 3000))
+c.commit()
+rx_rej = new_rx(ago=1200)
+c.execute("INSERT INTO prescription_access(prescription_id,provider_id,sent_at) VALUES(?,?,?)", (rx_rej, p1, now - 1100))
+c.execute("INSERT INTO prescription_responses(prescription_id,provider_id,status,price,review,updated_at) VALUES(?,?,'needs_confirmation',90,'rejected',?)", (rx_rej, p1, now - 600))
+c.execute("UPDATE prescription_responses SET review='rejected' WHERE prescription_id=? AND provider_id=?", (rx_rej, p1))  # الترigger بيحطها pending
+c.execute("INSERT INTO rx_quote_items(prescription_id,provider_id,line_no,name,qty,unit_price,available) VALUES(?,?,0,'بنادول',1,20,1)", (rx_rej, p1))
+c.execute("INSERT INTO rx_quote_item_status(prescription_id,provider_id,line_no,item_status) VALUES(?,?,0,'available')", (rx_rej, p1))
+c.commit()
+
 # ---------- القراءة فقط: لقطة قبل/بعد ----------
 snap_sql = ("SELECT COUNT(*) FROM delivery_orders", "SELECT COUNT(*) FROM cart_orders",
             "SELECT COALESCE(SUM(fee),0) FROM delivery_orders", "SELECT COALESCE(SUM(items_total),0) FROM cart_orders")
@@ -161,17 +176,53 @@ ok('٤ب. عدّاد الصيدليات: اتبعتت لواحدة، ردّت و
 it = next(i for i in f['items'] if i['kind'] == 'rx' and i['id'] == rx_full)
 ok('٤ج. الرد الكامل مش بيتحسب «ردود جزئية»', it.get('partial') is False and (it.get('rx_counts') or {}).get('partial') == 0, it.get('rx_counts'))
 
-# ---------- ٥) عدّادات الفلاتر ----------
+# ---------- ٥) عدّادات الفلاتر: كل عدّاد = عدد الصفوف اللي الفلتر بيعرضها من نفس الرد ----------
 C = f.get('counts') or {}
 items = f['items']
-exp = {'all': len(items),
-       'rx': sum(1 for i in items if i['kind'] == 'rx'),
-       'delivery': sum(1 for i in items if i['kind'] in ('delivery', 'cart')),
-       'courier': sum(1 for i in items if i['kind'] == 'courier'),
-       'partial': sum(1 for i in items if i.get('partial')),
-       'needs': sum(1 for i in items if i.get('needs'))}
-ok('٥. عدّادات الفلاتر الستة مطابقة للليستة', C == exp, {'got': C, 'exp': exp})
-ok('٥ب. فلتر «طلبات مندوب» فيه التلاتة (صيدلية لسه + صيدلية مسندة + محل)', C.get('courier') == 3, C.get('courier'))
-ok('٥ج. فلتر «ردود جزئية» فيه روشتة واحدة بس', C.get('partial') == 1, C.get('partial'))
+
+def match(i, k):
+    if k == 'all': return True
+    if k == 'partial': return bool(i.get('partial'))
+    if k == 'needs': return bool(i.get('needs'))
+    return i['kind'] == k
+
+exp = {k: sum(1 for i in items if match(i, k)) for k in ('all', 'rx', 'delivery', 'cart', 'courier', 'product', 'partial', 'needs')}
+ok('٥. كل عدّاد مطابق لعدد صفوفه من نفس الرد', C == exp, {'got': C, 'exp': exp})
+ok('٥ب. «طلبات دليفري» مش بتجمع السلة معاها', C.get('delivery') == sum(1 for i in items if i['kind'] == 'delivery'), (C.get('delivery'), [i['kind'] for i in items]))
+ok('٥ج. «طلبات سلة» عندها عدّاد لوحده (مش صفر)', C.get('cart') == 2, C.get('cart'))
+ok('٥د. «طلبات مندوب» فيها الصيدلية اللي لسه + المسندة + المحل + الاستلام من محل', C.get('courier') == 4, C.get('courier'))
+ok('٥هـ. «ردود جزئية» فيها روشتة واحدة بس', C.get('partial') == 1, C.get('partial'))
+ok('٥و. «محتاج تدخل» في الهيدر = نفس رقم الحبة', f.get('needs') == C.get('needs'), (f.get('needs'), C.get('needs')))
+
+# ---------- ٦) حقول معلومة ناقصة/مضللة ----------
+it = row(f, 'delivery', o_cust)
+ok('٦. تليفون العميل موجود في الفيد', it is not None and it.get('phone') == '01044440001', it and it.get('phone'))
+it = row(f, 'cart', co_live)
+ok('٦ب. طلب السلة: عنوان التسليم مش فاضي',
+   it is not None and it.get('dropoff') == '١٢ شارع التحرير', it and (it.get('dropoff'), it.get('details')))
+it = row(f, 'courier', o_pick)
+ok('٦ج. «استلام من محل» نوعه صح ومش «طلب دليفري»',
+   it is not None and it.get('origin') == 'shop_pickup' and it.get('origin_label') == 'طلب مندوب من محل', it and (it.get('origin'), it.get('origin_label')))
+ok('٦د. اسم المحل جاي من shop_delivery_links (استلام كمان)', it is not None and it.get('origin_name') == 'مطعم البركة', it and it.get('origin_name'))
+ok('٦هـ. أجرة صفر معتمدة = «بلا أجرة داخل التطبيق» مش «لسه ما اتحددتش»',
+   it is not None and it.get('no_fee_in_app') is True and it.get('fare') is None, it and (it.get('no_fee_in_app'), it.get('fare'), it.get('fare_status')))
+it = next((i for i in items if i['kind'] == 'product'), None)
+ok('٦و. طلب منتجات لسه مستني قبول الصيدلية ظاهر', it is not None and it.get('pre') is True and it.get('status') == 'new', it and (it.get('pre'), it.get('status')))
+ok('٦ز. ومالوش مندوب ولا أجرة لسه', it is not None and it.get('courier_id') == 0 and it.get('fare') is None, it and (it.get('courier_id'), it.get('fare')))
+it = row(f, 'courier', o_asg)
+ok('٦ح. وقت التعيين = آخر حدث تعيين (MAX) مش أقدمه', it is not None and it.get('accepted_at') == now - 600, it and it.get('accepted_at'))
+ok('٦ط. الفيد بيقول لو قصّ عند 200 صف', f.get('truncated') is False, f.get('truncated'))
+
+# ---------- ٧) الروشتات: الاستبعاد والعدّادات ----------
+rx_ids = [i['id'] for i in items if i['kind'] == 'rx']
+ok('٧. روشتة محطة السلة مش ظاهرة روشتة مستقلة', rx_for_stop not in rx_ids, rx_ids)
+it = next((i for i in items if i['kind'] == 'rx' and i['id'] == rx_rej), None)
+ok('٧ب. رد جزئي رفضته الإدارة مش «ردود جزئية»', it is not None and it.get('partial') is False, it and (it.get('partial'), it.get('rx_counts')))
+it = next(i for i in items if i['kind'] == 'rx' and i['id'] == rx_part)
+k2 = it.get('rx_counts') or {}
+ok('٧ج. «سكتت» و«اطّلعت بلا رد» عدّادين منفصلين', 'silent' in k2 and 'seen' in k2, k2)
+it = next(i for i in items if i['kind'] == 'rx' and i['id'] == rx_full)
+ph0 = (it.get('pharmacies') or [{}])[0]
+ok('٧د. «آخر حدث» مش نفس وقت «اتبعتت» لما الصيدلية ردت', ph0.get('at') != ph0.get('sent_at'), ph0)
 
 print('\n' + ('ALL PASS' if not fails else 'FAILED=%d' % len(fails)))

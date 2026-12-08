@@ -220,13 +220,19 @@ class FeedItem {
     this.title = '',
     this.status = '',
     this.customer = '',
+    this.phone = '',
     this.party = '',
     this.region = '',
     this.amount,
+    this.fee = 0,
+    this.commission = 0,
     this.needs,
     this.minutes,
     this.at = 0,
     this.partial = false,
+    this.rxKind = 'rx',
+    this.pre = false,
+    this.noFeeInApp = false,
     this.searchState = '',
     this.origin = '',
     this.originLabel = '',
@@ -248,6 +254,7 @@ class FeedItem {
     this.partialCount = 0,
     this.refused = 0,
     this.silent = 0,
+    this.seenNoReply = 0,
     this.expired = 0,
     this.pharmacies = const <OpsPharmacy>[],
     this.stops = const <OpsStop>[],
@@ -261,18 +268,36 @@ class FeedItem {
   final String title;
   final String status;
   final String customer;
+
+  /// تليفون العميل من الفيد — الأدمن بيتصل من غير ما يفتح شاشة تانية.
+  final String phone;
   final String party;
   final String region;
   final num? amount;
+
+  /// الأجرة الخام (`fee`) — بتفرّق «لسه ما اتحددتش» عن «بلا أجرة داخل التطبيق».
+  final num fee;
+
+  /// عمولة الطلب (طلب السلة) — المندوب اللي رصيده أقل منها ما ينفعش يتعيّن.
+  final num commission;
   final String? needs;
   final int? minutes;
   final int at;
   final bool partial;
+
+  /// prescriptions.kind: 'rx' روشتة أو 'item' بحث نواقص.
+  final String rxKind;
+
+  /// طلب منتجات لسه مستني قبول الصيدلية (مفيش طلب دليفري ولا مندوب لسه).
+  final bool pre;
+
+  /// طلب مندوب من مؤسسة بلا أجرة داخل التطبيق (fee=0 معتمدة).
+  final bool noFeeInApp;
   final String searchState, origin, originLabel, originName, pickup, dropoff, details, courier, fareStatus, pdNote, flag;
   final bool accepted;
   final int acceptedAt;
   final num? fare, offerFee, pdPrice;
-  final int sent, replied, partialCount, refused, silent, expired;
+  final int sent, replied, partialCount, refused, silent, seenNoReply, expired;
   final List<OpsPharmacy> pharmacies;
   final List<OpsStop> stops;
 
@@ -290,12 +315,15 @@ class FeedItem {
   bool get isCourierRequest => kind == 'courier';
   bool get isDelivery => kind == 'delivery';
 
+  /// طلب منتجات مستني قبول الصيدلية — مفيش مندوب ولا طلب دليفري لسه، فمفيش أزرار تدخل.
+  bool get isProduct => kind == 'product';
+
   /// الإجراءات المسموحة من السيرفر فعلًا — نفس قواعد assign/reassign/cancel/complete.
   /// التعيين/التبديل بيتقفلوا لو فيه قاومة أجرة معلقة (السيرفر بيرفض 409).
-  bool get canAssignCourier => !isRx && !isCart && status == 'searching' && !farePending;
-  bool get canTransferCourier => !isRx && !isCart && (status == 'assigned' || status == 'heading_pickup') && !farePending;
+  bool get canAssignCourier => !isRx && !isCart && !isProduct && status == 'searching' && !farePending;
+  bool get canTransferCourier => !isRx && !isCart && !isProduct && (status == 'assigned' || status == 'heading_pickup') && !farePending;
   bool get canReassignCourier => canTransferCourier;
-  bool get canCancel => isRx
+  bool get canCancel => (isRx || isProduct)
       ? false
       : isCart
           ? kCartOpen.contains(status)
@@ -303,7 +331,7 @@ class FeedItem {
   bool get canCartAssign => isCart && status == 'searching';
   bool get canCartComplete => isCart && kCartCompleteFrom.contains(status);
   bool get canShopDelivery => isCart && status == 'searching';
-  bool get canCompleteManual => !isRx && !isCart && (status == 'awaiting_confirmation' || status == 'disputed');
+  bool get canCompleteManual => !isRx && !isCart && !isProduct && status == 'awaiting_confirmation';
   bool get canResolveDispute => !isRx && !isCart && status == 'disputed';
 
   /// حالات طلب السلة اللي السيرفر بيقبل فيها الإلغاء (cart.py: CART_ADMIN_OPEN).
@@ -320,13 +348,19 @@ class FeedItem {
       title: _asString(j['title']),
       status: _asString(j['status']),
       customer: _asString(j['customer']),
+      phone: _asString(j['phone']),
       party: _asString(j['party']),
       region: _asString(j['region']),
       amount: _asNum(j['amount']),
+      fee: _asNum(j['fee']) ?? 0,
+      commission: _asNum(j['commission']) ?? 0,
       needs: (j['needs'] == null || '${j['needs']}'.isEmpty) ? null : '${j['needs']}',
       minutes: _asInt(j['minutes']),
       at: _asInt(j['at']) ?? 0,
       partial: j['partial'] == true,
+      rxKind: _asString(j['rx_kind']).isEmpty ? 'rx' : _asString(j['rx_kind']),
+      pre: j['pre'] == true,
+      noFeeInApp: j['no_fee_in_app'] == true,
       searchState: _asString(j['search_state']),
       origin: _asString(j['origin']),
       originLabel: _asString(j['origin_label']),
@@ -348,6 +382,7 @@ class FeedItem {
       partialCount: _asInt(k['partial']) ?? 0,
       refused: _asInt(k['refused']) ?? 0,
       silent: _asInt(k['silent']) ?? 0,
+      seenNoReply: _asInt(k['seen']) ?? 0,
       expired: _asInt(k['expired']) ?? 0,
       pharmacies: (j['pharmacies'] is List)
           ? (j['pharmacies'] as List).whereType<Map>().map((e) => OpsPharmacy.fromJson(Map<String, dynamic>.from(e))).toList()
@@ -369,6 +404,7 @@ class Feed {
     this.items = const <FeedItem>[],
     this.counts = const <String, int>{},
     this.total = 0,
+    this.truncated = false,
   });
 
   final int unread;
@@ -381,10 +417,14 @@ class Feed {
   /// إجمالي الأحداث على السيرفر (مش طول الصفحة) — عشان يبان إن فيه أكتر من اللي معروض.
   final int total;
 
+  /// السيرفر قرأ أحدث 200 صف لكل قسم ووقف — الأرقام على اللي وصله، واللي أقدم منه مش محسوب.
+  final bool truncated;
+
   static Feed fromJson(Map<String, dynamic> j) => Feed(
         unread: _asInt(j['unread']) ?? 0,
         needs: _asInt(j['needs']) ?? 0,
         total: _asInt(j['total']) ?? 0,
+        truncated: j['truncated'] == true,
         counts: (j['counts'] is Map)
             ? (j['counts'] as Map).map((k, v) => MapEntry('$k', _asInt(v) ?? 0))
             : const <String, int>{},

@@ -24,11 +24,23 @@ RxItem _rx(int id, String status, int minutesAgo) => RxItem(
       images: const [1],
     );
 
+/// فيد مركز العمليات — المصدر الوحيد لقاعدة «محتاج تدخل» في التطبيق كله.
+Feed _feed({List<int> needs = const <int>[], List<int> quiet = const <int>[]}) => Feed(
+      needs: needs.length,
+      total: needs.length + quiet.length,
+      items: <FeedItem>[
+        for (final id in needs)
+          FeedItem(kind: 'rx', id: id, status: 'forwarded', needs: 'من غير رد صيدلية من 45 دقيقة'),
+        for (final id in quiet) FeedItem(kind: 'rx', id: id, status: 'forwarded'),
+      ],
+    );
+
 class _Api implements AdminApi {
-  _Api({this.byStatus = const {}, this.feed});
+  _Api({this.byStatus = const {}, this.feed, this.feedFails = false});
 
   final Map<String, List<RxItem>> byStatus;
   final Feed? feed;
+  final bool feedFails;
   final List<String> calls = <String>[];
 
   @override
@@ -44,7 +56,10 @@ class _Api implements AdminApi {
   }
 
   @override
-  Future<Feed> notifications({int limit = 30}) async => feed ?? const Feed();
+  Future<Feed> notifications({int limit = 30}) async {
+    if (feedFails) throw ApiException(500, 'السيرفر وقع');
+    return feed ?? const Feed();
+  }
 
   @override
   Future<Uint8List> image(int fileId) async => _png;
@@ -53,47 +68,54 @@ class _Api implements AdminApi {
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
 
+Future<void> _pump(WidgetTester tester, AdminApi api) async {
+  await tester.pumpWidget(MaterialApp(
+    home: Scaffold(body: PrescriptionsScreen(api: api, onSessionExpired: () {})),
+  ));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   // الكاش static: لازم يتفضّى بين الاختبارات.
   setUp(AdminImageCache.clear);
 
-  test('قاعدة «محتاج تدخل»: مفتوحة وعدّت 20 دقيقة بس', () {
-    final now = DateTime(2026, 12, 7, 12, 0);
-    RxItem at(int minutesAgo, String status) => RxItem(
-          id: 1,
-          status: status,
-          createdAt: now.subtract(Duration(minutes: minutesAgo)).millisecondsSinceEpoch ~/ 1000,
-        );
-    expect(PrescriptionsScreenState.needsAction(at(5, 'pending'), now: now), isFalse); // لسه جديدة
-    expect(PrescriptionsScreenState.needsAction(at(21, 'pending'), now: now), isTrue);
-    expect(PrescriptionsScreenState.needsAction(at(120, 'forwarded'), now: now), isTrue);
-    expect(PrescriptionsScreenState.needsAction(at(600, 'closed'), now: now), isFalse); // مقفولة مش محتاجة حد
+  testWidgets('قاعدة «محتاج تدخل» واحدة: حكم السيرفر مش عمر الروشتة', (tester) async {
+    // ١) مفتوحة من 45 دقيقة والسيرفر مش علّمها (صيدلية ردت مثلًا) → مش محتاجة تدخل
+    // ٢) مفتوحة من 3 دقايق والسيرفر علّمها (رد بانتظار اعتماد الإدارة) → محتاجة تدخل
+    final api = _Api(
+      byStatus: {
+        'pending': [_rx(1, 'pending', 45)],
+        'forwarded': [_rx(2, 'forwarded', 3)],
+      },
+      feed: _feed(needs: [2], quiet: [1]),
+    );
+    await _pump(tester, api);
+    expect(find.text('محتاج تدخل (1)'), findsOneWidget);
+
+    await tester.tap(find.text('محتاج تدخل (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('روشتة #2'), findsOneWidget);
+    expect(find.text('روشتة #1'), findsNothing, reason: 'الروشتة القديمة اللي السيرفر ما علّماهاش مش محتاجة');
   });
 
-  testWidgets('شيب «محتاج تدخل» بيفلتر فعلًا والرقم مطابق لعدد النتائج', (tester) async {
-    final api = _Api(byStatus: {
-      'pending': [_rx(1, 'pending', 5), _rx(2, 'pending', 45)],
-      'forwarded': [_rx(3, 'forwarded', 90)],
-      'closed': [_rx(4, 'closed', 500)],
-    });
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: PrescriptionsScreen(api: api, onSessionExpired: () {})),
-    ));
-    await tester.pumpAndSettle();
-
-    // البداية: بانتظار التوزيع، والعدّاد 2 (رقم 2 و3 بس)
-    expect(find.text('روشتة #1'), findsOneWidget);
-    expect(find.text('روشتة #2'), findsOneWidget);
+  testWidgets('رقم الشيب = عدد الصفوف اللي الفلتر بيعرضها', (tester) async {
+    final api = _Api(
+      byStatus: {
+        'pending': [_rx(1, 'pending', 5), _rx(2, 'pending', 45)],
+        'forwarded': [_rx(3, 'forwarded', 90)],
+        'closed': [_rx(4, 'closed', 500)],
+      },
+      feed: _feed(needs: [2, 3], quiet: [1]),
+    );
+    await _pump(tester, api);
     expect(find.text('محتاج تدخل (2)'), findsOneWidget);
 
     await tester.tap(find.text('محتاج تدخل (2)'));
     await tester.pumpAndSettle();
-
-    // بعد الفلترة: المحتاج تدخل بس، والعدد = الرقم اللي على الشيب
     expect(find.textContaining('روشتة #'), findsNWidgets(2));
     expect(find.text('روشتة #2'), findsOneWidget);
     expect(find.text('روشتة #3'), findsOneWidget);
-    expect(find.text('روشتة #1'), findsNothing); // لسه جديدة
+    expect(find.text('روشتة #1'), findsNothing);
     expect(find.text('روشتة #4'), findsNothing); // مقفولة
 
     // والرجوع لـ«مغلقة» بيحمّل القسم ده لوحده
@@ -106,18 +128,28 @@ void main() {
   });
 
   testWidgets('مفيش روشتات محتاجة تدخل', (tester) async {
-    final api = _Api(byStatus: {
-      'pending': [_rx(1, 'pending', 3)],
-      'forwarded': const <RxItem>[],
-    });
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: PrescriptionsScreen(api: api, onSessionExpired: () {})),
-    ));
-    await tester.pumpAndSettle();
+    final api = _Api(
+      byStatus: {
+        'pending': [_rx(1, 'pending', 3)],
+        'forwarded': const <RxItem>[],
+      },
+      feed: _feed(),
+    );
+    await _pump(tester, api);
     expect(find.text('محتاج تدخل (0)'), findsOneWidget);
     await tester.tap(find.text('محتاج تدخل (0)'));
     await tester.pumpAndSettle();
     expect(find.text('مفيش روشتات محتاجة تدخل دلوقتي'), findsOneWidget);
+  });
+
+  testWidgets('لو الفيد وقع: مفيش رقم وهمي — رسالة وإعادة محاولة', (tester) async {
+    final api = _Api(byStatus: {'pending': [_rx(1, 'pending', 60)]}, feedFails: true);
+    await _pump(tester, api);
+    expect(find.text('محتاج تدخل (؟)'), findsOneWidget);
+    await tester.tap(find.text('محتاج تدخل (؟)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('السيرفر وقع'), findsWidgets);
+    expect(find.textContaining('حاول تاني'), findsWidgets);
   });
 
   testWidgets('شارة «محتاج تدخل» في التنبيهات بتفتح فلتر الروشتات', (tester) async {
