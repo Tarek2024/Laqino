@@ -100,14 +100,19 @@ function startAdPager(){
     host.appendChild(dots);
   }
   const paint=()=>{if(!dots)return;Array.from(dots.children).forEach((b,i)=>{b.classList.toggle('on',i===n);b.setAttribute('aria-current',i===n?'true':'false')})};
-  const goTo=i=>{slides[i].scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});n=i;paint()};
+  // التنقل بسكرول التراك الأفقي نفسه، مش scrollIntoView (اللي ممكن يزحّط
+  // الصفحة رأسيًا كمان): بنقيس الفرق بين مركز الكارت ومركز التراك ونحرّكه.
+  const goTo=(i,instant)=>{const c=slides[i],r=c.getBoundingClientRect(),tr=track.getBoundingClientRect();
+    const d=(r.left+r.width/2)-(tr.left+tr.width/2);
+    if(Math.abs(d)>0.5)track.scrollTo({left:track.scrollLeft+d,behavior:instant?'auto':'smooth'});
+    n=i;paint()};
   const stop=()=>{stopped=true;clearInterval(window.__adTimer);window.__adTimer=null};
   ['pointerdown','touchstart','wheel'].forEach(ev=>track.addEventListener(ev,stop,{passive:true,once:true}));
   track.addEventListener('scroll',()=>{const tr=track.getBoundingClientRect(),mid=tr.left+tr.width/2;let best=0,bd=1e9;
     slides.forEach((sl,i)=>{const r=sl.getBoundingClientRect(),d=Math.abs((r.left+r.width/2)-mid);if(d<bd){bd=d;best=i}});
     if(best!==n){n=best;paint()}},{passive:true});
   // أول كارت يبقى ملزوق في نص الشاشة بالظبط من أول لحظة (مفيش جزء من اللي بعده).
-  slides[0].scrollIntoView({block:'nearest',inline:'center'});
+  goTo(0,true);
   if(slides.length>1&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
     window.__adTimer=setInterval(()=>{if(stopped||document.hidden)return;goTo((n+1)%slides.length)},6000);
   }
