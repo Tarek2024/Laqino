@@ -1,7 +1,8 @@
-// «اطلب المتاح» في كارت رد الصيدلية (تاب الصحة) لازم يمشي على مسار السلة:
-// الرد يدخل السلة (POST /api/cart/rx-reply) والسلة بتتفتح — مش طلب دليفري
-// مستقل (POST /api/medical/delivery → delivery_orders بأجرة 0).
-// والأصناف اللي في السلة قبلها بتفضل مكانها.
+// مساران مختلفان في تاب «الصحة» (قرار المالك 8 ديسمبر 2026، 6:51 م):
+//   - «اطلب المتاح» في كارت الرد = خيار منفصل: حوار عنوان التسليم ثم طلب
+//     دليفري مستقل (POST /api/medical/delivery). مش بيمس السلة.
+//   - «أضف للسلة» = الرد يدخل السلة (POST /api/cart/rx-reply) والسلة بتتفتح،
+//     والأصناف اللي في السلة قبلها بتفضل مكانها (rxOrderFromCart).
 //   flutter test test/pharmacy_cart_reply_flow_test.dart
 import 'package:concept_a/cart.dart';
 import 'package:concept_a/data.dart';
@@ -84,7 +85,7 @@ void main() {
     AppSettings.instance.resetForTest();
   });
 
-  testWidgets('«اطلب المتاح» بينادي مسار السلة مش /delivery/orders', (t) async {
+  testWidgets('«اطلب المتاح» بيفتح حوار عنوان التسليم ومش بيمس السلة', (t) async {
     final fl = FontLoader('Cairo')
       ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
       ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
@@ -113,22 +114,27 @@ void main() {
     await t.tap(find.text('اطلب المتاح'));
     await settle(t);
 
-    // المسار الصح: الرد دخل السلة، ومفيش طلب دليفري مستقل
-    expect(f.calls, contains('cart.rxReply.55.7'));
-    expect(f.calls.where((c) => c.startsWith('medical')), isEmpty);
-    // السلة اتفتحت
-    expect(find.byType(LiveCartPage), findsOneWidget);
-    // والصنف اللي كان في السلة لسه موجود
-    expect(CartModel.shared.lines.length, before);
+    // المسار المباشر: حوار عنوان التسليم، مفيش سلة ومفيش rx-reply
+    expect(find.byKey(const Key('rx_delivery_dialog')), findsOneWidget,
+        reason: '«اطلب المتاح» بيفتح حوار عنوان التسليم');
+    expect(find.byKey(const Key('rx_delivery_address')), findsOneWidget);
+    expect(find.byType(LiveCartPage), findsNothing, reason: '«اطلب المتاح» مش بيفتح السلة');
+    expect(f.calls.where((c) => c.startsWith('cart.rxReply')), isEmpty,
+        reason: '«اطلب المتاح» مش بيضيف للسلة');
+    expect(CartModel.shared.lines.length, before, reason: 'السلة ما اتغيرتش');
     expect(CartModel.shared.lines.first.name, 'شاورما');
+
+    await t.tap(find.text('إلغاء'));
+    await settle(t);
+    expect(find.byKey(const Key('rx_delivery_dialog')), findsNothing);
 
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
 
   testWidgets('الدالة المشتركة rxOrderFromCart: تضيف للسلة وتفتحها بلا delivery_orders', (t) async {
-    // «اختر العرض» و«اطلب المتاح» بيمشوا على نفس الدالة دي، فده بيغطي المسار
-    // المشترك اللي الاتنين بيستخدموه.
+    // «أضف للسلة» في تاب «شوف الرد» بيمشي على الدالة دي، فده بيغطي المسار
+    // المشترك اللي الزرار بيستدعيه.
     final f = _Api();
     live.client = f;
     live.active = true;

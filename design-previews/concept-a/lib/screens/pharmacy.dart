@@ -114,9 +114,10 @@ class _PharmacyTabState extends State<PharmacyTab> {
         orElse: () => Pharmacy(name, region, open: open),
       );
 
-  /// «اطلب المتاح» في كارت رد الصيدلية: الرد يدخل السلة والسلة بتتفتح (نفس
-  /// مسار شاشة الرد) — مش طلب دليفري مستقل. لو فيه طلب توصيل قديم اتعمل على
-  /// نفس الرد قبل كده، بنفتح متابعته بدل ما نعمل واحد تاني.
+  /// «اختر العرض» في تاب «شوف الرد»: الرد يدخل السلة والسلة بتتفتح (نفس مسار
+  /// شاشة الرد) — مش طلب دليفري مستقل. لو فيه طلب توصيل قديم اتعمل على نفس
+  /// الرد قبل كده، بنفتح متابعته بدل ما نعمل واحد تاني.
+  /// («اطلب المتاح» في كارت الرد رجع للطلب المباشر بقرار المالك — _pharmacyDeliveryTap.)
   Future<void> _orderAvailableFromCart(int rxId, api.RxOffer o) async {
     final existing = o.deliveryOrderId;
     if (existing != null) {
@@ -525,8 +526,14 @@ class _PharmacyTabState extends State<PharmacyTab> {
               child: SizedBox(
                 height: 40,
                 child: FilledButton(
+                  // قرار المالك (8 ديسمبر 6:51): «اطلب المتاح» خيار منفصل —
+                  // حوار عنوان التسليم + طلب دليفري مستقل، مش السلة.
                   onPressed: (o != null && o.status == 'available')
-                      ? () => _orderAvailableFromCart(r.id, o)
+                      ? () => _pharmacyDeliveryTap(context,
+                          sourceId: r.id,
+                          providerId: o.providerId,
+                          pharmacy: o.pharmacy,
+                          existingOrderId: o.deliveryOrderId)
                       : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.orange,

@@ -18,6 +18,7 @@ import 'package:concept_a/screens/market_hub.dart';
 import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/pharmacy_dashboard.dart';
 import 'package:concept_a/screens/pharmacy.dart';
+import 'package:concept_a/screens/rx_customer.dart';
 import 'package:concept_a/cart.dart';
 import 'package:concept_a/data.dart';
 
@@ -143,6 +144,10 @@ void main() {
     await cour.courierApply(regionId: 3, idFrontFileId: f1, idBackFileId: f2);
     final admin = api.LaqinoApi(base: url);
     await admin.login('01000000001', 'adminpass1');
+    // سلة الروشتات مفتوحة لكل الملف (نفس زرار الإدارة في لوحة التحكم): مسار
+    // السلة بيرجع 404 من /api/cart/rx-reply لو المفتاح مقفول (cart_rx.py:32
+    // افتراضيًا 0) والسلة ما بتتفتحش — فالتست لازم يشغّل المفتاح قبل ما يختبر.
+    await _raw(url!, 'POST', '/admin/cart/rx', token: admin.token, body: {'enabled': true});
     final me = ((await _raw(url!, 'GET', '/admin/couriers', token: admin.token)) as List).cast<Map>().firstWhere((x) => x['phone'] == kPhone);
     await _raw(url, 'POST', '/admin/couriers/${me['user_id']}/review', token: admin.token, body: {'status': 'approved'});
     await cour.courierSetOnline(true);
@@ -555,26 +560,21 @@ void main() {
   }, skip: skip);
 
 
-  testWidgets('دورة الصيدلية المالية من الواجهة: روشتة ← عرض صيدلية ← «اطلب المتاح» ← السلة ← مندوب ← أجرة ← تسليم ← مكتمل', (t) async {
+  testWidgets('«اطلب المتاح» من كارت رد الصيدلية: حوار عنوان التسليم + طلب توصيل مستقل (مش السلة)', (t) async {
     late int rxId;
     await t.runAsync(() async {
-      final fid = await cust.uploadFileBase64(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==');
+      final fid = await cust.uploadFileBase64(_png);
       final rx = await _raw(url!, 'POST', '/medical/prescriptions',
           token: cust.token,
-          body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة اختبار'}) as Map;
+          body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة توصيل مباشر'}) as Map;
       rxId = rx['id'] as int;
-      // الإدارة توجّه الروشتة للصيدلية (نفس مسار main: forward-many) وبعدها ترد الصيدلية.
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
-      Future<void> setDistMode(String mode) async {
-        await _raw(url, 'POST', '/admin/rx/distribution-mode', token: adm.token, body: {'mode': mode});
-      }
-      await setDistMode('manual');
+      await _raw(url, 'POST', '/admin/rx/distribution-mode', token: adm.token, body: {'mode': 'manual'});
       await _raw(url, 'POST', '/admin/prescriptions/$rxId/forward-many',
           token: adm.token, body: {'provider_ids': [pharmacyId]});
       await pharmacy.providerPrescriptionRespond(rxId, status: 'available', price: 40);
-      await setDistMode('auto');
+      await _raw(url, 'POST', '/admin/rx/distribution-mode', token: adm.token, body: {'mode': 'auto'});
     });
     live.client = cust; live.active = true;
     await t.binding.setSurfaceSize(const Size(430, 2600));
@@ -582,35 +582,89 @@ void main() {
     await settle(t);
     await t.pump(const Duration(milliseconds: 900));
     await settle(t);
-    expect(find.text('اطلب المتاح', skipOffstage: false), findsWidgets, reason: 'عرض الصيدلية لازم يظهر للعميل');
+    expect(find.text('اطلب المتاح', skipOffstage: false), findsWidgets,
+        reason: 'عرض الصيدلية لازم يظهر للعميل');
     await t.ensureVisible(find.text('اطلب المتاح', skipOffstage: false).first);
     await settle(t);
-    // المسار الصح (مراجعة 8 ديسمبر 2026): «اطلب المتاح» يدخل الرد السلة ويفتحها —
-    // مفيش طلب دليفري مستقل (delivery_orders) ومفيش حوار عنوان.
+    final before = ((await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List))!).length;
     await t.tap(find.text('اطلب المتاح', skipOffstage: false).first);
     await settle(t);
-    await t.pump(const Duration(seconds: 1));
+    // قرار المالك (6:51): «اطلب المتاح» خيار منفصل — حوار عنوان التسليم وطلب
+    // دليفري لوحده، مش السلة.
+    expect(find.byKey(const Key('rx_delivery_dialog'), skipOffstage: false), findsOneWidget,
+        reason: '«اطلب المتاح» بيفتح حوار عنوان التسليم');
+    expect(find.byKey(const Key('rx_delivery_address'), skipOffstage: false), findsOneWidget);
+    expect(find.byType(LiveCartPage), findsNothing, reason: '«اطلب المتاح» مش بيفتح السلة');
+    await t.enterText(find.byKey(const Key('rx_delivery_address')), 'شارع الهرم 40 — الدور التالت');
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_delivery_send')));
+    await settle(t);
+    final orders = ((await t.runAsync(() async =>
+            (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List))!)
+        .cast<Map>();
+    expect(orders.length, before + 1, reason: '«اطلب المتاح» بيعمل طلب توصيل مستقل للروشتة');
+    expect(orders.where((o) => '${o['dropoff_text']}'.contains('شارع الهرم 40')).length, 1,
+        reason: 'الطلب الجديد هو اللي فيه عنوان التسليم اللي اتكتب في الحوار');
+    await unpump(t);
+    await t.binding.setSurfaceSize(null);
+  }, skip: skip);
+
+  testWidgets('دورة الصيدلية المالية على مسار السلة: «شوف الرد» ← «أضف للسلة» ← «اطلب توصيل» ← السلة ← مندوب ← أجرة ← تسليم ← مكتمل', (t) async {
+    late int rxId;
+    final quote = <String, dynamic>{
+      'provider_id': pharmacyId,
+      'pharmacy': 'صيدلية الواجهة',
+      'status': 'available',
+      'price': 40,
+      'note': '',
+      'updated_at': 0,
+      // الرد كامل وحديث: ده شرط ظهور زرار السلة في شاشة «شوف الرد».
+      'complete': true,
+      'fresh': true,
+      'items': <dynamic>[],
+    };
+    await t.runAsync(() async {
+      final fid = await cust.uploadFileBase64(_png);
+      final rx = await _raw(url!, 'POST', '/medical/prescriptions',
+          token: cust.token,
+          body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة اختبار'}) as Map;
+      rxId = rx['id'] as int;
+      final adm = api.LaqinoApi(base: url!);
+      await adm.login('01000000001', 'adminpass1');
+      await _raw(url, 'POST', '/admin/rx/distribution-mode', token: adm.token, body: {'mode': 'manual'});
+      await _raw(url, 'POST', '/admin/prescriptions/$rxId/forward-many',
+          token: adm.token, body: {'provider_ids': [pharmacyId]});
+      await pharmacy.providerPrescriptionRespond(rxId, status: 'available', price: 40);
+      await _raw(url, 'POST', '/admin/rx/distribution-mode', token: adm.token, body: {'mode': 'auto'});
+    });
+    live.client = cust; live.active = true;
+    await t.binding.setSurfaceSize(const Size(430, 1600));
+    await t.pumpWidget(wrap(RxQuoteDetailScreen(rxId: rxId, quote: quote)));
+    await settle(t);
+    expect(find.byKey(const Key('rx_quote_add_cart')), findsOneWidget,
+        reason: 'شاشة «شوف الرد» فيها «أضف للسلة»');
+    await t.tap(find.byKey(const Key('rx_quote_add_cart')));
+    await settle(t);
+    expect(find.text('في السلة ✓'), findsOneWidget, reason: '«أضف للسلة» ضاف الرد للسلة');
+    final legacyBefore = ((await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List))!).length;
+    await t.tap(find.byKey(const Key('rx_quote_open_cart')));
     await settle(t);
     expect(find.byType(LiveCartPage), findsOneWidget,
-        reason: '«اطلب المتاح» لازم يفتح السلة مش /delivery/orders');
+        reason: '«اطلب توصيل» بيفتح سلة التطبيق');
     await unpump(t);
-    // الدورة المالية على مسار السلة نفسه: إضافة الرد ثم الدفع من السلة.
-    final checkoutRes = await t.runAsync(() async {
-      await cust.clearCart();
-      await cust.cartRxReply(rxId, pharmacyId);
-      return cust.checkout('شارع الهرم 40 — الدور التالت',
-          'rx-cycle-${DateTime.now().microsecondsSinceEpoch}',
-          regionId: 3);
-    });
+    // الدورة المالية من السلة: الرد اللي اتضاف من الواجهة فوق هو صنف الطلب.
+    final checkoutRes = await t.runAsync(() async => cust.checkout(
+        'شارع الهرم 40 — الدور التالت', 'rx-cycle-${DateTime.now().microsecondsSinceEpoch}',
+        regionId: 3));
     final oid = (checkoutRes! as Map)['id'] as int;
-    // الصيدلية تقبل محطتها وتجهّزها من مسارها
     final stops = await t.runAsync(() => pharmacy.cartProviderStops());
     final stop = (stops! as List).cast<Map>().firstWhere((x) => x['order_id'] == oid);
     await t.runAsync(() async {
       await pharmacy.cartProviderStopAct(stop['stop_id'] as int, 'accept');
       await pharmacy.cartProviderStopAct(stop['stop_id'] as int, 'ready');
     });
-    // المندوب: قبول ← أجرة ← موافقة العميل ← استلام المحطة ← تسليم بالكود
     await t.runAsync(() async {
       await cour.courierSetOnline(true);
       await cour.courierHeartbeat();
@@ -626,6 +680,9 @@ void main() {
     final done = await t.runAsync(() async =>
         (await _raw(url!, 'GET', '/cart/orders/$oid', token: cust.token)) as Map);
     expect(done!['status'], 'completed', reason: 'الطلب لازم يقفل مسلَّم');
+    final legacyAfter = ((await t.runAsync(() async =>
+        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List))!).length;
+    expect(legacyAfter, legacyBefore, reason: 'مسار السلة ما بيعملش delivery_order مستقل');
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 
