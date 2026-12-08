@@ -68,6 +68,26 @@ void main() {
     expect(controller.value.getMaxScaleOnAxis(), 1.0);
   });
 
+  testWidgets('الصورة بتتمدد على مساحة العرض وبتتوسّط رأسياً وأفقياً', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: RxImageScreen(api: _Api(), images: const [11], title: 'روشتة #5'),
+    ));
+    await tester.pumpAndSettle();
+
+    final viewport = tester.getRect(find.byType(PageView));
+    final img = tester.getRect(find.byType(Image).first);
+    // الصورة بتاخد مساحة العرض كلها: مش أصغر من الشاشة ولا متزحلقة على جنب
+    expect(img.width, moreOrLessEquals(viewport.width, epsilon: 1));
+    expect(img.height, moreOrLessEquals(viewport.height, epsilon: 1));
+    expect(img.center.dx, moreOrLessEquals(viewport.center.dx, epsilon: 1));
+    expect(img.center.dy, moreOrLessEquals(viewport.center.dy, epsilon: 1));
+
+    // التكبير والتلميح لسه موجودين
+    final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    expect(viewer.scaleEnabled, isTrue);
+    expect(find.text('لمس مزدوج للتكبير'), findsOneWidget);
+  });
+
   testWidgets('التنقّل بين صور الروشتة بالأسهم', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: RxImageScreen(api: _Api(), images: const [11, 12], title: 'روشتة #5'),
