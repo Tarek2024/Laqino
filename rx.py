@@ -180,13 +180,20 @@ def is_completed(c, rx_id):
     return bool(c.execute("SELECT 1 FROM rx_completed WHERE prescription_id=?", (rx_id,)).fetchone())
 
 
+def _completed_at(c, rx_id):
+    if not _ensure_completed(c): return None
+    r = c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rx_id,)).fetchone()
+    return r[0] if r else None
+
+
 def mark_completed(c, rx_id, provider_id, now=None):
     """يقفل البحث للروشتة: يُنهي الحجز النشط، يُغلق أي عروض مفتوحة، ويسحب الصلاحية من باقي الصيدليات (عدا من لها طلب توصيل).
     يرجع True لو هذه أول مرة. آمن عند التكرار."""
     now = int(now or time.time())
-    _ensure_completed(c)
-    if c.execute("SELECT 1 FROM rx_completed WHERE prescription_id=?", (rx_id,)).fetchone(): return False
-    c.execute("INSERT OR IGNORE INTO rx_completed(prescription_id,provider_id,completed_at) VALUES(?,?,?)", (rx_id, int(provider_id), now))
+    has_tbl = _ensure_completed(c)  # قاعدة قديمة بلا الجدول = مش مكتمل، مش استثناء (مفيش DDL على مسار الطلب)
+    if has_tbl and c.execute("SELECT 1 FROM rx_completed WHERE prescription_id=?", (rx_id,)).fetchone(): return False
+    if has_tbl:
+        c.execute("INSERT OR IGNORE INTO rx_completed(prescription_id,provider_id,completed_at) VALUES(?,?,?)", (rx_id, int(provider_id), now))
     c.execute("UPDATE rx_claims SET status='completed',released_at=? WHERE prescription_id=? AND status='active'", (now, rx_id))
     try: c.execute("UPDATE rx_offers SET state='taken' WHERE prescription_id=? AND state='open'", (rx_id,))
     except sqlite3.OperationalError: pass  # قواعد بيانات قديمة بلا جدول العروض
@@ -205,6 +212,8 @@ def mark_completed(c, rx_id, provider_id, now=None):
 def open_prescription_count(c, customer_id):
     """عدد الروشتات المفتوحة للعميل (لحد الإساءة): المغلقة والمكتملة لا تُحتسب."""
     _ensure_completed(c)
+    if not _ensure_completed(c):
+        return c.execute("SELECT COUNT(*) FROM prescriptions WHERE customer_id=? AND status!='closed'", (customer_id,)).fetchone()[0]
     return c.execute("SELECT COUNT(*) FROM prescriptions WHERE customer_id=? AND status!='closed' AND id NOT IN (SELECT prescription_id FROM rx_completed)", (customer_id,)).fetchone()[0]
 
 
@@ -1468,7 +1477,7 @@ def handle(h, c, u, method, path, q):
             h.send(200, {"id": rid, "status": rx["status"], "stage": customer_stage(c, rid, rx["status"], now), "images": images_of(c, rid), "quotes": quotes,
                  "routing": "direct" if _pin else rx_route(c, rid), "direct_pharmacy": ({"id": _pin, "name": _pname} if _pin else None),
                  "has_reply": bool(quotes) or bool(pend), "awaiting_reply": (not quotes) and not pend and not timed_out,  # بند 4: العميل يعرف إن الرد وصل بدل «بنستنى الرد»
-                "partial_delivery_enabled": partial_delivery_enabled(c), "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": (lambda z: z[0] if z else None)(c.execute("SELECT completed_at FROM rx_completed WHERE prescription_id=?", (rid,)).fetchone()), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
+                "partial_delivery_enabled": partial_delivery_enabled(c), "pending_review": pend, "pharmacies": ph, "timed_out": timed_out, "no_reply": timed_out and not quotes and not pend, "elapsed_seconds": elapsed, "total_timeout_minutes": total_minutes, "best_partial_provider_id": bp['provider_id'] if bp else None, "best_partial": bp if sstate in ("ended_partial", "partial_accepted") else None, "search_state": sstate, "completed": is_completed(c, rid), "completed_at": _completed_at(c, rid), "partial_accepted_provider_id": (lambda z: z[0] if z else None)(c.execute("SELECT provider_id FROM rx_partial_accepts WHERE prescription_id=?", (rid,)).fetchone()), "remaining_enabled": _claim_mode_for_request(c, rid), "aggregate_status": customer_aggregate(c, rid, now), "routing_state": routing_state(c, rid, now), "parent_prescription_id": (lambda z: z[0] if z else None)(c.execute("SELECT parent_prescription_id FROM rx_search_links WHERE child_prescription_id=?", (rid,)).fetchone()), "child_searches": [dict(x) for x in c.execute("SELECT p.id,p.status,p.created_at,l.search_kind FROM rx_search_links l JOIN prescriptions p ON p.id=l.child_prescription_id WHERE l.parent_prescription_id=? ORDER BY l.created_at,p.id", (rid,)).fetchall()], "remaining_items": _remaining_items(c, rid) or []}); return True
         if m[2] == "remaining" and method == "POST":
             if rx['status'] == 'closed': return err(409, 'الطلب مغلق بالفعل')
             if not _claim_mode_for_request(c, rid): return err(409, 'ميزة البحث عن باقي الأصناف غير مفعّلة بعد')
