@@ -22,6 +22,13 @@ class AppSettings extends ChangeNotifier {
   bool _dark = false;
 
   AppLang get lang => _lang;
+  /// مصدر واحد لتغيير اللغة: أي كتابة للغة بتظبط كمان لغة الطلبات (هيدر X-Lang)
+  /// اللي السيرفر بيختار بيها اسم التخصص/المنطقة.
+  void _setLang(AppLang l) {
+    _lang = l;
+    api.LaqinoApi.lang = l == AppLang.en ? 'en' : 'ar';
+  }
+
   bool get isArabic => _lang == AppLang.ar;
   bool get dark => _dark;
   TextDirection get direction =>
@@ -32,8 +39,8 @@ class AppSettings extends ChangeNotifier {
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     final l = p.getString(_kLang);
-    if (l == 'en') _lang = AppLang.en;
-    if (l == 'ar') _lang = AppLang.ar;
+    if (l == 'en') _setLang(AppLang.en);
+    if (l == 'ar') _setLang(AppLang.ar);
     _dark = p.getBool(_kDark) ?? false;
   }
 
@@ -43,7 +50,7 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setLang(AppLang l) async {
     if (_lang == l) return;
-    _lang = l;
+    _setLang(l);
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setString(_kLang, l == AppLang.en ? 'en' : 'ar');
@@ -73,10 +80,10 @@ class AppSettings extends ChangeNotifier {
   Future<void> applyRemote({String? lang, String? theme}) async {
     var changed = false;
     if (lang == 'en' && _lang != AppLang.en) {
-      _lang = AppLang.en;
+      _setLang(AppLang.en);
       changed = true;
     } else if (lang == 'ar' && _lang != AppLang.ar) {
-      _lang = AppLang.ar;
+      _setLang(AppLang.ar);
       changed = true;
     }
     if (theme != null) {
@@ -95,7 +102,7 @@ class AppSettings extends ChangeNotifier {
 
   /// للاختبارات: نرجع الحالة الافتراضية من غير لمس التخزين.
   void resetForTest({AppLang lang = AppLang.ar, bool dark = false}) {
-    _lang = lang;
+    _setLang(lang);
     _dark = dark;
   }
 }

@@ -216,10 +216,34 @@ def image_dimensions(raw):
 
 def _b64u(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
-def norm_ar(t):
+def norm_ar(t, strip_title=True):
     t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", str(t or "")).translate(_AR).lower()
-    t = re.sub(r"^(دكتور|دكتوره|د\.|د)\s+", "", re.sub(r"\s+", " ", t).strip())
+    t = re.sub(r"\s+", " ", t).strip()
+    if strip_title: t = re.sub(r"^(دكتور|دكتوره|د\.|د)\s+", "", t)
     return t.strip()
+
+# ألقاب وأسماء أنواع نشاط بنكتبها في البحث وهي مش جزء من اسم الحاجة نفسها: «دكتور أحمد قطب» = «أحمد قطب».
+# (مطبّعة بنفس تطبيع norm_ar: ة→ه، أ/إ/آ→ا، بلا تشكيل، حروف صغيرة.)
+Q_TITLES = frozenset(("دكتور", "دكتوره", "د", "طبيب", "صيدليه", "مطعم", "محل", "معمل", "سوق"))
+
+def split_query(t):
+    """(كلمات البحث، كلمات اللقب/النوع). اللقب/النوع بيتشال من أول الاستعلام وآخره بس («صيدلية النور»، «الشام مطعم»)؛
+    في النص بيفضل كلمة عادية («أبو سوق»). ولو الاستعلام كله ألقاب («دكتور») ما بنشيلش حاجة: الكلمات = [] والنوع = كلها."""
+    ws = norm_ar(t, False).split()
+    is_k = lambda w: w.strip(".") in Q_TITLES
+    if ws and all(is_k(w) for w in ws): return [], {w.strip(".") for w in ws}
+    lo, hi, kinds = 0, len(ws), set()
+    while lo < hi and is_k(ws[lo]): kinds.add(ws[lo].strip(".")); lo += 1
+    while hi > lo and is_k(ws[hi - 1]): kinds.add(ws[hi - 1].strip(".")); hi -= 1
+    return ws[lo:hi], kinds
+
+def search_kinds(t):
+    """كلمات اللقب/النوع في طرفي الاستعلام — تحدد القسم المطلوب («صيدلية النور» = الصيدليات بس)."""
+    return split_query(t)[1]
+
+def norm_search(t):
+    """تطبيع استعلام بحث: norm_ar ثم حذف اللقب/النوع من الطرفين فقط (مش من النص) قبل التقطيع."""
+    return " ".join(split_query(t)[0])
 
 def toint(v, default=0):
     try: return int(v)

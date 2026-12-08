@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
 import notif, account, client_extras, errorlog, staffperms, admin_notifications, idempotency, region_scope, region_cleanup
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
+from core import name_en as _names  # نفس الموديول باسم تاني: بعض الدوال فيها متغير محلي اسمه name_en
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 from urllib.request import urlopen
@@ -17,7 +18,7 @@ from core.rebuild import rebuild_table
 from core import guarded_sqlite  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
 ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
-    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
+    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, norm_search, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password, image_dimensions,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
@@ -63,6 +64,15 @@ def _community_handle(h, c, u, method, path, q):
 
 import domains.regions
 import domains.prefs as prefs
+
+def _dsel(en=False):
+    """SELECT الأطباء مع تخصص/منطقة بلغة الطلب (ترتيب الأعمدة بس، مش تعديل داتا)."""
+    sp = name_en.name_sql("s", en)
+    rg = name_en.name_sql("rg", en)
+    return ("SELECT d.*," + sp + " specialty," + rg + " region_name FROM doctors d"
+            " JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id")
+
+
 DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 
@@ -219,6 +229,37 @@ def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
     except (IndexError, KeyError, TypeError): return False
+def file_refs(c, fid):
+    """كل الأعمدة اللي لسه بتشاور على الملف ده — مكتشفة من الـschema نفسها (أي عمود
+    اسمه file_id أو بينتهي بـ_file_id في أي جدول)، فأي جدول جديد بيتحسب تلقائيًا."""
+    refs = []
+    try: tabs = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    except Exception: return refs
+    for t in tabs:
+        try: cols = [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)]
+        except Exception: continue
+        for col in cols:
+            if col == "file_id" or col.endswith("_file_id"):
+                try:
+                    if c.execute("SELECT 1 FROM %s WHERE %s=? LIMIT 1" % (t, col), (fid,)).fetchone(): refs.append("%s.%s" % (t, col))
+                except Exception: pass
+    return refs
+
+
+def drop_file(c, fid):
+    """حذف ملف إداري (صف + قرص) — بس لو مفيش أي مرجع تاني ليه.
+    لو الملف لسه مستخدم في مكان تاني (قسم تاني، لوجو محل/صيدلية، منتج، دكتور، معمل...)
+    بننفض عمود القسم بس وبنسيب الملف على القرص — زي drop_photo — عشان مايبقاش فيه
+    logo_file_id بيشاور على ملف ممسوح (404 للأبد). عيب المراجع 8 ديسمبر 2026."""
+    row = c.execute("SELECT path FROM files WHERE id=?", (fid,)).fetchone()
+    if not row: return
+    # ما بنلمسش أي عمود هنا: اللي بيحذف القسم/يغيّر صورته بيفكّ مرجعه هو الأول، وأي
+    # مرجع فاضل (قسم تاني، لوجو، منتج...) معناه الملف لسه مستخدم — بنسيبه ونخرج.
+    if file_refs(c, fid):
+        return
+    try: os.remove(os.path.join(UP, row["path"]))
+    except OSError: pass
+    c.execute("DELETE FROM files WHERE id=?", (fid,)); c.commit()
 def audit(c, actor, action, target=None, detail=None):
     c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (actor, action, target, json.dumps(detail, ensure_ascii=False), int(time.time())))
 def charge_commission(c, oid):
@@ -392,6 +433,8 @@ def init(admin_phone=None, admin_pw=None):
                 "ALTER TABLE categories ADD COLUMN description TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE categories ADD COLUMN display_mode TEXT NOT NULL DEFAULT 'auto'",
+                # صورة القسم (قرار المالك 8 ديسمبر 2026): عمود إضافي فقط nullable، والأيقونة النصية تفضل احتياطيًا.
+                "ALTER TABLE categories ADD COLUMN image_file_id INTEGER REFERENCES files(id)",
                 # الموقع الموحد (المرحلة 22): إحداثيات اختيارية للمناطق (تحدّدها الإدارة) وموقع تسليم اختياري على طلب التوصيل
                 'ALTER TABLE regions ADD COLUMN lat REAL', 'ALTER TABLE regions ADD COLUMN lng REAL',
                 'ALTER TABLE delivery_orders ADD COLUMN dropoff_lat REAL', 'ALTER TABLE delivery_orders ADD COLUMN dropoff_lng REAL',
@@ -1666,8 +1709,8 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/categories":
                 sec = q.get("section", [None])[0]; allv = q.get("all", ["0"])[0] == "1" and u and u["role"] in ("admin", "staff")
-                sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
-                rows = [dict(r) for r in c.execute(sql, (sec,))]
+                sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active,image_file_id FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
+                rows = [{**dict(r), "image_url": ("/api/medical/categories/%d/image/%d" % (r["id"], r["image_file_id"])) if r["image_file_id"] else None} for r in c.execute(sql, (sec,))]
                 if q.get("browse", ["0"])[0] == "1" and not allv:  # browsing view: hide categories with no approved listing (in the user's region if given); posting still sees every active category
                     rid = toint(q.get("region_id", [0])[0])
                     _cscope = region_scope_governorate(c, rid) if rid else []  # كان COVER (نزول فقط): تصنيف إعلاناته على المركز كان بيختفي عن ساكن الحي
@@ -1678,6 +1721,15 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 adm = int(bool(u and u["role"] in ("admin", "staff")))  # admins also see the fields of hidden categories
                 return self.send(200, [dict(r) for r in c.execute("SELECT f.* FROM category_fields f JOIN categories k ON k.id=f.category_id WHERE f.category_id=? AND (k.is_active=1 OR ?) ORDER BY f.sort,f.id", (int(m[1]), adm))])
+            m = re.fullmatch(r"/api/medical/categories/(\d+)/image/(\d+)", path)
+            if method == "GET" and m:  # صورة القسم (عقد فلاتر): الملف لازم يكون صورة القسم نفسه، وعامة للقسم المفعّل الظاهر فقط زي صور المنتجات
+                r = c.execute("SELECT k.id,k.is_active,f.path,f.mime FROM categories k JOIN files f ON f.id=k.image_file_id WHERE k.id=? AND k.image_file_id=?", (int(m[1]), int(m[2]))).fetchone()
+                if not r: raise E(404, "غير موجود")
+                public = bool(r["is_active"]) and market.is_visible_category(c, r["id"])
+                if not public and not (u and u["role"] in ("admin", "staff")): raise E(404, "غير موجود")
+                try: raw = open(os.path.join(UP, r["path"]), "rb").read()
+                except OSError: raise E(404, "غير موجود")
+                return self.send(200, None, r["mime"], raw, {"Cache-Control": "public, max-age=3600" if public else "private, no-store"})
             if method == "POST" and path == "/api/admin/categories":
                 self.need(u, "admin"); d = self.body()
                 if d.get("parent_id") is not None:
@@ -1687,6 +1739,9 @@ class H(BaseHTTPRequestHandler):
                 try: cur = c.execute("INSERT INTO categories(parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active) VALUES(?,?,?,?,?,?,?,?,?,?)", (d.get("parent_id"), d.get("section"), d.get("slug"), d.get("name_ar"), name_en, str(d.get("description") or "")[:500], str(d.get("icon") or "")[:40], d.get("display_mode") if d.get("display_mode") in ("auto","categories","content","both") else "auto", int(d.get("sort") or 0), int(bool(d.get("is_active")))))
                 except sqlite3.Error: raise E(400, "بيانات التصنيف غير صالحة")
                 audit(c, u["id"], "category.create", str(cur.lastrowid), d); c.commit(); return self.send(201, {"id": cur.lastrowid})
+            if method == "GET" and path == "/api/admin/categories/counts":  # عدّ المنتجات والإعلانات لكل قسم — شاشة الأقسام بتستخدمه قبل الحذف
+                self.need(u, "admin")
+                return self.send(200, {str(r["id"]): {"products": r["products"], "products_all": r["products_all"], "listings": r["listings"]} for r in c.execute("SELECT k.id,(SELECT COUNT(*) FROM product_offers o WHERE o.category_id=k.id AND o.status!='deleted') products,(SELECT COUNT(*) FROM product_offers o WHERE o.category_id=k.id) products_all,(SELECT COUNT(*) FROM listings l WHERE l.category_id=k.id) listings FROM categories k")})
             if method == "POST" and path == "/api/admin/categories/reorder":  # {"ids":[...]} — كلها أبناء أب واحد؛ الترتيب = ترتيب القائمة
                 self.need(u, "admin"); ids = self.body().get("ids")
                 if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids): raise E(400, "قائمة الترتيب غير صالحة")
@@ -1701,18 +1756,29 @@ class H(BaseHTTPRequestHandler):
                 if not cat: raise E(404, "التصنيف غير موجود")
                 if cat["parent_id"] is None: raise E(409, "لا يمكن حذف جذر القسم")
                 if c.execute("SELECT 1 FROM categories WHERE parent_id=?", (cid,)).fetchone(): raise E(409, "التصنيف فيه تصنيفات فرعية؛ احذفها أو انقلها أولًا")
+                offers_all, offers_live = products.offer_counts_in_category(c, cid)  # قرار المالك 8/12: قسم فيه منتجات ما ينحذفش، والرسالة تقول العدد — مفيش حذف منتجات تلقائي
+                if offers_all: raise E(409, "القسم فيه %d منتج (%d منها غير محذوف)؛ ما ينحذفش نهائيًا. انقل المنتجات لقسم تاني أو عطّل القسم بدل الحذف" % (offers_all, offers_live))
                 live, total = market.listing_counts(c, cid)
                 if total: raise E(409, "عليه %d إعلان (%d منها غير محذوف)؛ لا يُحذف نهائيًا، عطّله بدلًا من ذلك" % (total, live))
-                c.execute("DELETE FROM categories WHERE id=?", (cid,)); audit(c, u["id"], "category.delete", str(cid)); c.commit(); return self.send(200, {"ok": True})
+                img = c.execute("SELECT image_file_id FROM categories WHERE id=?", (cid,)).fetchone()["image_file_id"]
+                c.execute("DELETE FROM categories WHERE id=?", (cid,)); audit(c, u["id"], "category.delete", str(cid)); c.commit()
+                if img: drop_file(c, img)  # صورة القسم بتتشال مع القسم (ملف إداري مش مستخدم في حاجة تانية)
+                return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/categories/(\d+)", path)
             if method == "POST" and m:
-                self.need(u, "admin"); d = self.body(); cid = int(m[1]); ch = {k: d[k] for k in ("name_ar", "name_en", "description", "icon", "display_mode", "sort", "is_active") if k in d}
+                self.need(u, "admin"); d = self.body(); cid = int(m[1]); ch = {k: d[k] for k in ("name_ar", "name_en", "description", "icon", "display_mode", "sort", "is_active", "image_file_id") if k in d}
                 cat = c.execute("SELECT id,parent_id,section FROM categories WHERE id=?", (cid,)).fetchone()
                 if not cat: raise E(404, "التصنيف غير موجود")
                 if not ch and "parent_id" not in d: raise E(400, "لا توجد تعديلات")
                 if "name_en" in ch: ch["name_en"] = _en_name(ch["name_en"])
                 if "description" in ch: ch["description"] = str(ch["description"] or "")[:500]
                 if "icon" in ch: ch["icon"] = str(ch["icon"] or "")[:40]
+                if "image_file_id" in ch and ch["image_file_id"] is not None:  # صورة القسم: ملف رفعه نفس الأدمن، JPG أو PNG، وnull بيشيلها
+                    fid = ch["image_file_id"]
+                    if isinstance(fid, bool) or not isinstance(fid, int): raise E(400, "الصورة غير صالحة")
+                    f = c.execute("SELECT id,owner_id,mime FROM files WHERE id=?", (fid,)).fetchone()
+                    if not f or f["owner_id"] != u["id"]: raise E(404, "الصورة غير موجودة")
+                    if f["mime"] not in ("image/jpeg", "image/png"): raise E(400, "الصيغة المدعومة: JPG أو PNG")
                 if "display_mode" in ch and ch["display_mode"] not in ("auto", "categories", "content", "both"): raise E(400, "طريقة العرض غير صالحة")
                 if "name_ar" in ch:
                     ch["name_ar"] = str(ch["name_ar"] or "").strip()
@@ -1733,9 +1799,12 @@ class H(BaseHTTPRequestHandler):
                         if live and d.get("confirm") is not True: raise E(409, "في التصنيف %d إعلان؛ أعد الطلب مع confirm=true لتأكيد النقل" % live)
                         ch["parent_id"] = npar
                 if not ch: raise E(400, "لا توجد تعديلات")
+                old_img = c.execute("SELECT image_file_id FROM categories WHERE id=?", (cid,)).fetchone()["image_file_id"]
                 c.execute("UPDATE categories SET " + ",".join(k + "=?" for k in ch) + " WHERE id=?", (*ch.values(), cid))
                 live, _ = market.listing_counts(c, cid)
-                audit(c, u["id"], "category.update", m[1], ch); c.commit(); return self.send(200, {"ok": True, "affected_listings": live})
+                audit(c, u["id"], "category.update", m[1], ch); c.commit()
+                if "image_file_id" in ch and old_img and old_img != ch["image_file_id"]: drop_file(c, old_img)  # الصورة القديمة بتتشال بعد ما التعديل اتسجل (بس لو الصورة نفسها هي اللي اتغيرت)
+                return self.send(200, {"ok": True, "affected_listings": live})
             m = re.fullmatch(r"/api/admin/categories/(\d+)/fields", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body()
@@ -2827,7 +2896,9 @@ class H(BaseHTTPRequestHandler):
                     d.update(phone=r["phone"], whatsapp=r["whatsapp"], photo_file_id=r["photo_file_id"])
                     if "is_published" in r.keys(): d["is_published"] = r["is_published"]
                 return d
-            DSEL = "SELECT d.*,COALESCE(NULLIF(s.name_en,''),s.name_ar) specialty,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM doctors d JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id"
+            # ترتيب اسم التخصص والمنطقة حسب لغة الطلب: طلب عربي → العربي الأول،
+            # طلب إنجليزي → الإنجليزي الأول. الداتا نفسها ما بتتغيّرش، الاختيار بس.
+            DSEL = _dsel(prefs.wants_en(self.headers))
             PUBW = " d.is_published=1 AND s.is_active=1 AND rg.is_active=1"
             def doc_clean(d, cur=None):
                 g = lambda k: str(d.get(k, cur[k] if cur is not None and k in cur.keys() and cur[k] is not None else "") if k in d or cur is not None else "").strip()
@@ -2895,7 +2966,7 @@ class H(BaseHTTPRequestHandler):
                 except sqlite3.IntegrityError: raise E(409, "التخصص موجود")
                 audit(c, u["id"], "specialty.update", m[1], {"name": nm, "is_active": act}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/doctors":
-                qq = norm_ar(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])
+                qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
                 _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
@@ -2907,9 +2978,20 @@ class H(BaseHTTPRequestHandler):
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
+                _dtotal = len(out)  # سقف على الرد: الافتراضي 100 والأقصى 200، و?offset= للصفحة التالية؛ X-Total-Count/X-Has-More بيقولوا إن فيه أكتر
+                _dlim = min(max(toint(q.get("limit", [100])[0], 100), 1), 200); _doff = max(toint(q.get("offset", [0])[0], 0), 0)
+                out = out[_doff:_doff + _dlim]
                 _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone() if _drid else None
-                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None),
-                                 extra={"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")} if _drid else None)
+                _dx = {"X-Total-Count": str(_dtotal), "X-Has-More": "1" if _doff + len(out) < _dtotal else "0"}
+                if _drid: _dx.update({"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")})
+                # _tag_or بتكتب region_name من العمود العربي؛ لطلب إنجليزي بنمرّر كاش
+                # بأسماء المناطق بلغة الطلب، فمافيش تغيير في _tag_or نفسها ولا في الشكل.
+                _rc = {}
+                if prefs.wants_en(self.headers):
+                    for _rr in {r["region_id"] for _, _, r in out}:
+                        _q1 = c.execute("SELECT " + _names.name_sql("", True) + " FROM regions WHERE id=?", (_rr,)).fetchone()
+                        if _q1: _rc[_rr] = _q1[0]
+                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None, _rc or None), extra=_dx)
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
@@ -2972,7 +3054,7 @@ class H(BaseHTTPRequestHandler):
                 if not v["address"]: raise E(409, "أدخل عنوان المعمل قبل النشر")
                 if not (v["phone"] or v["whatsapp"]): raise E(409, "أدخل رقم هاتف أو واتساب قبل النشر")
             if method == "GET" and path == "/api/labs":
-                toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
+                toks = norm_search(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
                 _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
                 if _lrid0:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل

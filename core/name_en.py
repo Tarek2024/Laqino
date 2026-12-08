@@ -64,3 +64,15 @@ def localize(obj):
     if isinstance(obj, list):
         return [localize(x) for x in obj]
     return obj
+
+
+def name_sql(alias, en=False):
+    """تعبير SQL لاسم الصف حسب لغة الطلب — اختيار بس، والداتا ما بتتغيّرش.
+
+    طلب عربي → العربي الأول (ورجع للإنجليزي لو العربي فاضي)، وطلب إنجليزي → العكس.
+    alias زي "s" أو "rg" (بيتكتب "s." قبل العمود).
+    """
+    a = (alias + ".") if alias else ""
+    if en:
+        return "COALESCE(NULLIF(%sname_en,''),%sname_ar)" % (a, a)
+    return "COALESCE(NULLIF(%sname_ar,''),%sname_en)" % (a, a)
