@@ -69,20 +69,50 @@ OFFERS_DDL = ("CREATE TABLE rx_offers(prescription_id INTEGER NOT NULL REFERENCE
               "offered_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN('open','accepted','taken','declined','expired','withdrawn','admin_direct')), PRIMARY KEY(prescription_id,provider_id))")
 
 
+def _recover_offer_leftover(c):
+    """بقايا محاولة ترحيل قديمة: لو rx_offers_old لسه موجود، انقل صفوفه اللي مش موجودة في rx_offers وامسحه.
+    لا يحذف صفًا موجودًا ولا يكرّر (idempotent). يُستدعى داخل معاملة الترحيل فقط."""
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rx_offers_old'").fetchone(): return
+    c.execute("INSERT OR IGNORE INTO rx_offers(prescription_id,provider_id,offered_at,state) "
+              "SELECT prescription_id,provider_id,offered_at,state FROM rx_offers_old")
+    c.execute("DROP TABLE rx_offers_old")
+
+
 def _migrate_offer_states(c):
     """م89: توسيع CHECK بتاع rx_offers بحالتين إداريتين (withdrawn / admin_direct). SQLite مابيسمحش بتعديل CHECK،
-    فإعادة بناء مرة واحدة فقط لو الـCHECK الحالي ما فيهوش القيمتين، مع نسخ الصفوف بالأعمدة بالاسم. آمنة للتكرار."""
+    فإعادة بناء مرة واحدة فقط لو الـCHECK الحالي ما فيهوش القيمتين، مع نسخ الصفوف بالأعمدة بالاسم. آمنة للتكرار.
+
+    عيب 8 ديسمبر 2026 (500: no such table: main.rx_offers_old): من SQLite 3.25 الـRENAME بيصلّح أجسام الـtriggers
+    والـviews اللي بتشاور على الجدول، فـntf_rx_access (notif.py، بيتعمل قبل rx.install) بقى بيقرأ من rx_offers_old،
+    وبعد DROP أي INSERT في prescription_access بيرمي «no such table: main.rx_offers_old» — يعني التحويل كله يقف.
+    الحل: legacy_alter_table=ON حوالين إعادة البناء (الاسم يتغيّر بس والـtriggers تفضل على rx_offers)،
+    وقراءة الحالة جوه نفس المعاملة بعد أخذ القفل، واسترجاع أي بقايا محاولة قديمة."""
     row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='rx_offers'").fetchone()
     if not row or not row[0]: return
-    sql = row[0]
-    if "'withdrawn'" in sql and "'admin_direct'" in sql: return
+    if "'withdrawn'" in row[0] and "'admin_direct'" in row[0]:
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rx_offers_old'").fetchone():
+            if not c.in_transaction: c.execute("BEGIN IMMEDIATE")
+            _recover_offer_leftover(c); c.commit()
+        return
     if not c.in_transaction: c.execute("BEGIN IMMEDIATE")
-    c.execute("ALTER TABLE rx_offers RENAME TO rx_offers_old")
-    c.execute(OFFERS_DDL)
-    c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) SELECT prescription_id,provider_id,offered_at,state FROM rx_offers_old")
-    c.execute("DROP TABLE rx_offers_old")
-    c.execute("CREATE INDEX IF NOT EXISTS ix_rx_offers_open ON rx_offers(state,prescription_id)")
-    c.commit()
+    # إعادة القراءة بعد القفل: عملية تانية (container/worker على نفس الملف) ممكن تكون رحّلت قبلنا
+    row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='rx_offers'").fetchone()
+    if not row or not row[0] or ("'withdrawn'" in row[0] and "'admin_direct'" in row[0]):
+        _recover_offer_leftover(c); c.commit(); return
+    c.execute("PRAGMA legacy_alter_table=ON")  # الـRENAME يغيّر الاسم بس — مفيش إعادة كتابة لأجسام الـtriggers/views
+    try:
+        _recover_offer_leftover(c)
+        c.execute("ALTER TABLE rx_offers RENAME TO rx_offers_old")
+        c.execute(OFFERS_DDL)
+        c.execute("INSERT INTO rx_offers(prescription_id,provider_id,offered_at,state) SELECT prescription_id,provider_id,offered_at,state FROM rx_offers_old")
+        c.execute("DROP TABLE rx_offers_old")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_rx_offers_open ON rx_offers(state,prescription_id)")
+        c.commit()
+    except Exception:
+        if c.in_transaction: c.rollback()
+        raise
+    finally:
+        c.execute("PRAGMA legacy_alter_table=OFF")
 
 
 def install(c):
