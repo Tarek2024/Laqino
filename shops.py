@@ -341,20 +341,17 @@ def handle(h, c, u, method, path, q):
         allr = (g("all_regions") or "").strip() == "1" and bool(u) and u["role"] in ("admin", "staff")
         la, ln = geo_pair(g("lat"), g("lng"))  # اختياري: عند تمريرهما تُحسب distance_km ويُرتَّب بالأقرب
         rid = None
-        if allr:
-            pass
-        elif g("region_id"):
-            rid = _int(int(g("region_id"))) if g("region_id").isdigit() and len(g("region_id")) <= 9 else None
-            if rid is None: return err(400, "قيمة الفلتر غير صالحة")
-            rid = region_scope.usable(c, rid)  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق (نفس سلوك «مفيش منطقة»)
-        elif la is not None and callable(_H.get("resolve_region")):
-            try:
-                _r, _d, _st = _H["resolve_region"](c, la, ln)
-                if _r: rid = region_scope.usable(c, int(_r["id"]))
-            except Exception: rid = None
-        if not allr and not rid and u and u["region_id"]: rid = int(u["region_id"])
-        if not allr and not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة (أو يفعّل «كل المناطق»)
-            return ok({"enabled": True, "items": [], "needs_region": True, "scope": "none"})
+        if not allr:
+            if g("region_id") and not (g("region_id").isdigit() and len(g("region_id")) <= 9): return err(400, "قيمة الفلتر غير صالحة")
+            # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id المُتحقَّق منه، أو منطقته كزائر — مش بارام حر.
+            rid = region_scope.list_region(c, u, q, getattr(h, "headers", None))
+            if not rid and la is not None and callable(_H.get("resolve_region")):
+                try:
+                    _r, _d, _st = _H["resolve_region"](c, la, ln)
+                    if _r: rid = region_scope.usable(c, int(_r["id"]))
+                except Exception: rid = None
+            if not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة (أو يفعّل «كل المناطق»)
+                return ok({"enabled": True, "items": [], "needs_region": True, "scope": "none"})
         if rid is not None:
             rel = _related(c, rid)
             w.append("s.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel

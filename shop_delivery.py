@@ -13,6 +13,7 @@
 # المفتاح settings.shop_delivery_enabled (مطفي افتراضيًا ويشترط أيضًا shops_enabled) + settings.shop_delivery_commission (عمولة ثابتة على المندوب لطلب «المحل يطلب مندوب» فقط؛ 0 = مجانية).
 import re, json, time, secrets, sqlite3
 import notif, shops, provider_delivery as pd
+import region_scope
 
 PICKUP, ORDER = "shop_pickup", "shop_order"  # قيم delivery_orders.origin_type
 MAX_LINES, MAX_QTY, MAX_PER_HOUR = 20, 50, 10
@@ -195,6 +196,9 @@ def handle(h, c, u, method, path, q):
             if not shops.enabled(c): return ok({"enabled": False, "shop": None, "items": []})
             s = c.execute("SELECT s.id,s.name_ar,s.name_en,s.region_id,s.is_open,t.name_ar type_name FROM shops s JOIN shop_types t ON t.id=s.type_id WHERE s.id=? AND s.status='approved'", (sid,)).fetchone()
             if not s or not shops.region_ok(c, s["region_id"]): return err(404, "المحل غير موجود")
+            # نفس بوابة /profile بالظبط: الزائر لازم يبعت منطقته (region_id أو هيدر X-Region-Id) — رقم المحل ما يبقاش يفتح منيو أي منطقة.
+            _g = region_scope.gate(c, u, s["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))
+            if _g: return (h.send(403, _g), True)[1]
             # تحميل تدريجي: لا نرسل كل أصناف المحل وصورها واختياراتها في أول زيارة.
             # حد الصفحة مضبوط من الخادم حتى لو أرسل العميل قيمة أكبر.
             def _query_int(key, default, minimum, maximum):

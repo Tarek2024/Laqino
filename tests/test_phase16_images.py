@@ -39,9 +39,9 @@ up = lambda tok, data: call("POST", "/files", {"data": b64(data)}, tok)
 files_on_disk = lambda: set(os.listdir(server.UP))
 
 # ---------- 2) السجلات القديمة بلا صور ----------
-pl = call("GET", "/doctors")[1]; ok("old doctor listed publicly with photo_url null", len(pl) == 1 and pl[0]["photo_url"] is None and "photo_file_id" not in pl[0] and "phone" not in pl[0])
+pl = call("GET", "/doctors?region_id=3")[1]; ok("old doctor listed publicly with photo_url null", len(pl) == 1 and pl[0]["photo_url"] is None and "photo_file_id" not in pl[0] and "phone" not in pl[0])
 ok("old doctor has no public photo (404)", call("GET", "/doctors/1/photo", None, None, True)[0] == 404)
-ok("old lab listed publicly with photo_url null", call("GET", "/labs")[1][0]["photo_url"] is None and call("GET", "/labs/1/photo", None, None, True)[0] == 404)
+ok("old lab listed publicly with photo_url null", call("GET", "/labs?region_id=3")[1][0]["photo_url"] is None and call("GET", "/labs/1/photo", None, None, True)[0] == 404)
 ok("old doctor can still be edited without touching photo", call("POST", "/admin/doctors/1", {"bio": "نبذة جديدة"}, at)[0] == 200 and call("GET", "/doctors/1?region_id=3")[1]["bio"] == "نبذة جديدة")
 
 # ---------- 3) طبيب بصورة: إضافة -> تعديل الصورة -> عرض للمستخدم ----------
@@ -56,7 +56,7 @@ ok("admin can preview the unpublished photo through /files", call("GET", f"/file
 ok("publish works with a photo", call("POST", f"/admin/doctors/{did}/publish", {"published": True}, at)[0] == 200)
 s, body, h = call("GET", f"/doctors/{did}/photo", None, None, True)
 ok("published photo is public (no login) and is an image", s == 200 and h["Content-Type"] == "image/png" and body[:4] == b"\x89PNG" and "max-age" in h["Cache-Control"] and h["X-Content-Type-Options"] == "nosniff")
-pub = call("GET", "/doctors?q=" + urllib.request.quote("سارة"))[1]; det = call("GET", f"/doctors/{did}?region_id=3")[1]
+pub = call("GET", "/doctors?q=" + urllib.request.quote("سارة") + "&region_id=3")[1]; det = call("GET", f"/doctors/{did}?region_id=3")[1]
 ok("Arabic search returns the doctor with photo_url; no secrets leak", len(pub) == 1 and pub[0]["photo_url"] == adm["photo_url"] and det["photo_url"] == adm["photo_url"] and not ({"phone", "whatsapp", "photo_file_id", "is_published"} & set(det)))
 # تعديل بيانات فقط: الصورة تبقى
 ok("text-only edit keeps the photo", call("POST", f"/admin/doctors/{did}", {"clinic_name": "عيادة الشفاء الجديدة"}, at)[0] == 200 and call("GET", f"/doctors/{did}?region_id=3")[1]["photo_url"] == adm["photo_url"])
@@ -78,8 +78,8 @@ ok("lab created with a photo/logo", s == 201 and call("GET", "/admin/labs", None
 ok("unpublished lab photo not public", call("GET", f"/labs/{lid}/photo", None, None, True)[0] == 404)
 call("POST", f"/admin/labs/{lid}/publish", {"published": True}, at)
 s, body, h = call("GET", f"/labs/{lid}/photo", None, None, True); ok("published lab photo is public", s == 200 and body == imgL and h["Content-Type"] == "image/png")
-lp = [x for x in call("GET", "/labs")[1] if x["id"] == lid][0]; ok("lab list has photo_url, no number", lp["photo_url"].startswith(f"/api/labs/{lid}/photo?v=") and "phone" not in lp)
-ok("lab text-only edit keeps photo", call("POST", f"/admin/labs/{lid}", {"hours": "9-5"}, at)[0] == 200 and [x for x in call("GET", "/labs")[1] if x["id"] == lid][0]["photo_url"] == lp["photo_url"])
+lp = [x for x in call("GET", "/labs?region_id=3")[1] if x["id"] == lid][0]; ok("lab list has photo_url, no number", lp["photo_url"].startswith(f"/api/labs/{lid}/photo?v=") and "phone" not in lp)
+ok("lab text-only edit keeps photo", call("POST", f"/admin/labs/{lid}", {"hours": "9-5"}, at)[0] == 200 and [x for x in call("GET", "/labs?region_id=3")[1] if x["id"] == lid][0]["photo_url"] == lp["photo_url"])
 imgL2 = png_bytes(); fl2 = up(at, imgL2)[1]["id"]
 ok("lab photo replaced and old removed", call("POST", f"/admin/labs/{lid}", {"photo_file_id": fl2}, at)[0] == 200 and call("GET", f"/labs/{lid}/photo", None, None, True)[1] == imgL2 and server.db().execute("SELECT 1 FROM files WHERE id=?", (fl,)).fetchone() is None)
 ok("lab photo removed", call("POST", f"/admin/labs/{lid}", {"photo_file_id": ""}, at)[0] == 200 and call("GET", f"/labs/{lid}/photo", None, None, True)[0] == 404)

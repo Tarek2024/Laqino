@@ -8,8 +8,8 @@ from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8974; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-def call(m, p, d=None, t=None):
-    r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+def call(m, p, d=None, t=None, hd=None):
+    r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"X-Region-Id": "3"} if hd is None else hd), **({"Authorization": "Bearer " + t} if t else {})}, method=m)  # زي الكلاينت: منطقة الطلب في الهيدر (بوابة الزائر بقت تشترط منطقة)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
@@ -25,7 +25,7 @@ call("POST", "/admin/shops-settings", {"enabled": True}, at); call("POST", "/adm
 for r in (3, Z4): call("POST", "/admin/region-fees", {"region_id": r, "fee": 30}, at)
 mk = lambda t, rid, nm: (lambda s: (call("POST", "/admin/shops/%d/review" % s, {"status": "approved"}, at), call("POST", "/owner/shops/%d/open" % s, {}, t), call("POST", "/owner/shops/%d/items" % s, {"name_ar": "صنف", "price": 10}, t), s)[3])(call("POST", "/shops/apply", {"type_id": 1, "name_ar": nm, "address": "شارع النصر", "phone": "01012345678", "region_id": rid}, t)[1]["id"])
 S3, S4 = mk(o1, 3, "محل ثلاثة"), mk(o2, Z4, "محل أربعة")
-IT = {s: call("GET", "/shops/%d/menu" % s)[1]["items"][0]["id"] for s in (S3, S4)}
+IT = {S3: call("GET", "/shops/%d/menu" % S3)[1]["items"][0]["id"], S4: call("GET", "/shops/%d/menu?region_id=%d" % (S4, Z4))[1]["items"][0]["id"]}
 iid = lambda s: IT[s]
 GOOD = lambda s, **k: {"items": [{"item_id": iid(s), "qty": 1}], "dropoff_text": "شارع الجمهورية 5", **k}
 ordr = lambda s, **k: call("POST", "/shops/%d/order" % s, GOOD(s, **k), cu)
@@ -38,11 +38,11 @@ ok("empty body rejected", call("POST", "/admin/shops-settings", {}, at)[0] == 40
 ok("regions only (no enabled) keeps the switch on", call("POST", "/admin/shops-settings", {"regions": [3]}, at)[1] == {"enabled": True, "regions": [3]})
 
 # 2) التفعيل التدريجي: منطقة 3 فقط
-ok("list only shows region 3", [x["id"] for x in call("GET", "/shops?region_id=3")[1]["items"]] == [S3] and call("GET", "/shops")[1]["items"] == [])
-ok("menu of an out-of-region shop is 404", call("GET", "/shops/%d/menu" % S4)[0] == 404 and call("GET", "/shops/%d/menu" % S3)[0] == 200)
+ok("list only shows region 3", [x["id"] for x in call("GET", "/shops?region_id=3")[1]["items"]] == [S3] and call("GET", "/shops", None, None, hd={"X-Region-Id": ""})[1]["items"] == [])
+ok("menu of an out-of-region shop is refused (403 بوابة المنطقة / 404 إعدادات المحلات)", call("GET", "/shops/%d/menu" % S4)[0] in (403, 404) and call("GET", "/shops/%d/menu" % S3)[0] == 200)
 ok("order from an out-of-region shop is 404", call("POST", "/shops/%d/order" % S4, {"items": [{"item_id": 1, "qty": 1}], "dropoff_text": "شارع الجمهورية 5"}, cu)[0] == 404)
 call("POST", "/admin/shops-settings", {"regions": []}, at)
-ok("empty list = all regions again", len(call("GET", "/shops?region_id=3")[1]["items"]) == 2 and call("GET", "/shops/%d/menu" % S4)[0] == 200)
+ok("empty list = all regions again", len(call("GET", "/shops?region_id=3")[1]["items"]) == 2 and call("GET", "/shops/%d/menu?region_id=%d" % (S4, Z4))[0] == 200)
 
 # 3) الطلب: سباق المفتاح المتكرر (8 خيوط بنفس المفتاح) → طلب واحد فقط
 res = []

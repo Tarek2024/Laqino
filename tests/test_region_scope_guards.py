@@ -152,8 +152,8 @@ ok("عميل في قرية 2 + all_regions=1: نطاقه العادي بس (%s)"
 s, r = shops("?all_regions=1", cn)
 ok("عميل بلا منطقة + all_regions=1: فاضي + needs_region (%s)" % (r,), r["items"] == [] and r.get("needs_region") is True)
 s, r = shops("?all_regions=1&region_id=%d" % V3, c1)
-ok("عميل + all_regions=1 + region_id صريح: all_regions بيتجاهل، وregion_id الصريح شغال زي الأول (%s)" % [x["id"] for x in r["items"]],
-   s == 200 and [x["id"] for x in r["items"]] == [S_V3] and r.get("scope") != "all")
+ok("عميل + all_regions=1 + region_id لمنطقة تانية: الباراميتر الحر بيتجاهل، ونطاقه من حسابه (%s)" % [x["id"] for x in r["items"]],
+   s == 200 and [x["id"] for x in r["items"]] == [S_V1] and r.get("scope") != "all")
 s, r = shops("?all_regions=1", at)
 ok("أدمن + all_regions=1: كل المحلات + scope=all (%s)" % sorted(x["id"] for x in r["items"]),
    s == 200 and sorted(x["id"] for x in r["items"]) == sorted([S_V1, S_V2, S_CLOSED, S_V3]) and r.get("scope") == "all")
@@ -325,6 +325,86 @@ ok("shops.js: لسه بتبعت all_regions=1 للأدمن", "if(ALL)qs.push('al
 ok("shops.js: بتبعت المنطقة في هيدر X-Region-Id لبوابة الزائر", 'rgHdr' in _sj and "X-Region-Id" in _sj)
 ok("index.js: بتبعت المنطقة في هيدر X-Region-Id لبوابة الزائر", "X-Region-Id" in _ij)
 ok("market.js: بتبعت المنطقة في هيدر X-Region-Id", "X-Region-Id" in open("static/js/market.js", encoding="utf-8").read())
+
+
+# =========================================================
+# البند 6 (تكملة بقرار المالك): النطاق من الحساب/الهيدر بس + منيو المحل + الأسلاف المقفولة
+# =========================================================
+print("\n== البند 6: النطاق من الحساب مش من بارام حر", flush=True)
+
+# (أ) الأطباء والمعامل: بلا منطقة = فاضي + إشارة، مش القايمة الوطنية
+s, r, h = call("GET", "/doctors")
+ok("الأطباء: زائر بلا منطقة -> [] + X-Needs-Region (%s / %s)" % (r, h.get("X-Needs-Region")), s == 200 and r == [] and h.get("X-Needs-Region") == "1")
+s, r, h = call("GET", "/labs")
+ok("المعامل: زائر بلا منطقة -> [] + X-Needs-Region (%s / %s)" % (r, h.get("X-Needs-Region")), s == 200 and r == [] and h.get("X-Needs-Region") == "1")
+s, r, h = call("GET", "/doctors", None, cn)
+ok("الأطباء: عميل بلا منطقة -> [] (مش القايمة الوطنية) (%s)" % r, s == 200 and r == [])
+s, r, h = call("GET", "/labs", None, cn)
+ok("المعامل: عميل بلا منطقة -> [] (%s)" % r, s == 200 and r == [])
+ok("والمسار الشرعي: زائر بمنطقة القرية لسه بيشوف دكاترتها (%s)" % ids("/doctors?region_id=%d" % V1),
+   ids("/doctors?region_id=%d" % V1) == [D_V1])
+ok("والمسار الشرعي: زائر بمنطقة القرية لسه بيشوف معملها", ids("/labs?region_id=%d" % V1) == [L_V1])
+
+# (ب) عميل مسجّل: region_id الحر لمنطقة تانية ما بيغيّرش نطاقه — لا في القوايم ولا في العدّادات
+def _items(path):
+    body = call("GET", path + "?region_id=%d" % V3, None, c1)[1]
+    return body["items"] if isinstance(body, dict) else body
+ok("المحلات: عميل قرية 1 + region_id=قرية تانية -> محله هو (%s)" % [x["id"] for x in _items("/shops")], [x["id"] for x in _items("/shops")] == [S_V1])
+ok("الأطباء: عميل قرية 1 + region_id=قرية تانية -> دكاترته (%s)" % [x["id"] for x in _items("/doctors")], [x["id"] for x in _items("/doctors")] == [D_V1])
+ok("المعامل: عميل قرية 1 + region_id=قرية تانية -> معمله (%s)" % [x["id"] for x in _items("/labs")], [x["id"] for x in _items("/labs")] == [L_V1])
+ok("الصيدليات: عميل قرية 1 + region_id=قرية تانية -> صيدليته (%s)" % [x["id"] for x in _items("/medical/pharmacies")], [x["id"] for x in _items("/medical/pharmacies")] == [P_V1])
+ok("السوق: عميل قرية 1 + region_id=قرية تانية -> إعلان قريته (%s)" % [x["id"] for x in _items("/listings")], [x["id"] for x in _items("/listings")] == [LST_V1])
+ok("إعلانات الرئيسية: عميل قرية 1 + region_id=قرية تانية -> بانر منطقته/العام (%s)" % [x["title"] for x in _items("/home-campaigns")],
+   [x["title"] for x in _items("/home-campaigns")] == ["بانر عام"])
+s, r = shops("?region_id=%d" % V3, c2)
+ok("المحلات: عميل قرية 2 + region_id=قرية تانية -> محله هو (%s)" % [x["id"] for x in r["items"]], [x["id"] for x in r["items"]] == [S_V2])
+s, r, h = call("GET", "/medical/pharmacies?with_meta=1&region_id=%d" % V3, None, c1)
+ok("الصيدليات with_meta: عميل + بارام حر -> region_id بتاعه هو (%s)" % {k: r.get(k) for k in ("scope", "region_id")},
+   r.get("scope") == "region" and r.get("region_id") == V1)
+
+# (ج) الهيدر المُتحقَّق منه هو اللي بيوسّع النطاق لو الحساب بلا منطقة
+s, r, h = call("GET", "/doctors", None, cn, {"X-Region-Id": str(V1)})
+ok("الأطباء: عميل بلا منطقة + هيدر منطقته -> دكاترتها (%s)" % [x["id"] for x in r], [x["id"] for x in r] == [D_V1])
+s, r, h = call("GET", "/doctors", None, cn, {"X-Region-Id": str(ROOT)})
+ok("الأطباء: هيدر بصف الدولة مرفوض -> [] (%s)" % r, r == [])
+s, r, _h = call("GET", "/shops", None, None, {"X-Region-Id": str(V3)})
+ok("المحلات: زائر بهيدر X-Region-Id بس (بلا بارام) -> محلات المنطقة (%s)" % [x["id"] for x in r.get("items", [])],
+   [x["id"] for x in r.get("items", [])] == [S_V3])
+s, r, _h = call("GET", "/shops", None, None, {"X-Region-Id": str(ROOT)})
+ok("المحلات: هيدر بصف الدولة مرفوض -> فاضي + needs_region (%s)" % (r,), r.get("items") == [] and r.get("needs_region") is True)
+
+# (د) منيو المحل: نفس بوابة /profile بالظبط
+s, r = det("/shops/%d/menu" % S_V1)
+ok("منيو: زائر بلا منطقة -> 403 REGION_REQUIRED (%s %s)" % (s, r.get("code") if isinstance(r, dict) else r), s == 403 and r.get("code") == "REGION_REQUIRED")
+s, r = det("/shops/%d/menu?region_id=%d" % (S_V1, V2))
+ok("منيو: زائر بمنطقة تانية -> 403 OUT_OF_REGION (%s %s)" % (s, r.get("code") if isinstance(r, dict) else r), s == 403 and r.get("code") == "OUT_OF_REGION")
+s, r = det("/shops/%d/menu?region_id=%d" % (S_V1, V1))
+ok("منيو: زائر بمنطقة المحل -> 200 وفيه أصنافه (%s)" % s, s == 200 and isinstance(r, dict) and "items" in r)
+s, r = det("/shops/%d/menu" % S_V1, c1)
+ok("منيو: عميل نفس المنطقة -> 200 (%s)" % s, s == 200 and "items" in r)
+s, r = det("/shops/%d/menu" % S_V3, c1)
+ok("منيو: عميل منطقة تانية -> 403 OUT_OF_REGION (%s %s)" % (s, r.get("code") if isinstance(r, dict) else r), s == 403 and r.get("code") == "OUT_OF_REGION")
+s, r = det("/shops/%d/menu" % S_V1, at)
+ok("منيو: الأدمن -> 200 زي الأول (%s)" % s, s == 200)
+
+# (هـ) الأسلاف المقفولة تخرج من النطاق كمان
+G3 = region(ROOT, "governorate", "gd-gov3", "محافظة الأسلاف")
+M3 = region(G3, "markaz", "gd-m3", "مركز مقفول")
+V4 = region(M3, "zone", "gd-v4", "قرية تحت مركز مقفول")
+S_M3 = shop("محل المركز المقفول", M3)
+c4, C4 = newuser(); call("POST", "/me/region", {"region_id": V4}, c4)
+ok("قبل الإقفال: القرية بتشوف محل المركز اللي فوقها (%s)" % [x["id"] for x in shops("", c4)[1]["items"]],
+   S_M3 in [x["id"] for x in shops("", c4)[1]["items"]])
+call("POST", "/admin/regions/%d/active" % M3, {"is_active": False}, at)
+_c = sqlite3.connect(DB); _c.row_factory = sqlite3.Row
+SC_V4 = region_scope.scope(_c, V4); SC_G3 = region_scope.scope(_c, G3); _c.close()
+ok("scope(القرية) ما فيهوش المركز المقفول (%s)" % SC_V4, M3 not in SC_V4)
+ok("scope(القرية) فيه القرية والمحافظة المفعّلة (%s)" % SC_V4, V4 in SC_V4 and G3 in SC_V4)
+ok("scope(المحافظة) ما فيهوش المركز المقفول، وفروعه المفعّلة لسه فيه (%s)" % SC_G3, M3 not in SC_G3 and V4 in SC_G3)
+ok("والمحتوى: القرية ما بقتش تشوف محل المركز المقفول (%s)" % [x["id"] for x in shops("", c4)[1]["items"]],
+   S_M3 not in [x["id"] for x in shops("", c4)[1]["items"]])
+ok("الأدمن لسه شايف محل المركز المقفول", S_M3 in [x["id"] for x in call("GET", "/admin/shops?status=all", None, at)[1]])
+call("POST", "/admin/regions/%d/active" % M3, {"is_active": True}, at)
 
 print(("\nFAILED: %s" % json.dumps(F, ensure_ascii=False)) if F else "\nALL PASSED")
 sys.exit(1 if F else 0)
