@@ -9,11 +9,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
-Future<void> _boot(WidgetTester t) async {
+/// تحميل الخطوط مرة واحدة قبل أي تست — مش جوه جسم التست، وإلا فلاتر بترمي
+/// «An animation is still running even after the widget tree was disposed».
+Future<void> _loadFonts() async {
   final fl = FontLoader('Cairo')
     ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
   await fl.load();
+}
+
+Future<void> _boot(WidgetTester t) async {
   t.view.physicalSize = const Size(430, 1600);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
@@ -41,6 +46,7 @@ Future<void> _pump(WidgetTester t, {int id = 7}) async {
 }
 
 void main() {
+  setUpAll(_loadFonts);
   tearDown(() => RestaurantPage.debugMenuLoader = null);
 
   testWidgets('محل بأقسام: التابات من السيرفر والفلترة بـcategory_id',
@@ -96,7 +102,7 @@ void main() {
       (t) async {
     await _boot(t);
     RestaurantPage.debugMenuLoader = (id, {categoryId, q = ''}) async =>
-        throw Exception('404 المحل غير موجود');
+        throw api.ApiError(404, 'غير موجود');
     await _pump(t, id: 999);
     expect(find.byKey(const Key('menu_error')), findsOneWidget);
     expect(find.text('المحل غير موجود'), findsOneWidget);

@@ -256,8 +256,17 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const Key('campaign_cta_3')), findsOneWidget);
 
-    await expectLater(
-        find.byKey(const Key('shot')), matchesGoldenFile('goldens/campaign_card.png'));
+    // قياسات بدل جولدن بكسل: الجولدن كان بيفرق ٢.٤٪ بين الأجهزة بسبب الرستر.
+    final hostRect = t.getRect(find.byKey(const Key('shot')));
+    final cardRect = t.getRect(find.byKey(const Key('campaign_card_3')));
+    expect(cardRect.left, greaterThanOrEqualTo(hostRect.left - 0.5),
+        reason: 'الكارت طالع من شمال الحاوية');
+    expect(cardRect.right, lessThanOrEqualTo(hostRect.right + 0.5),
+        reason: 'الكارت طالع من يمين الحاوية');
+    final ctaRect = t.getRect(find.byKey(const Key('campaign_cta_3')));
+    expect(ctaRect.height, greaterThanOrEqualTo(40),
+        reason: 'زرار الإعلان لازم يبقى قابل للضغط (40 بكسل على الأقل)');
+    expect(ctaRect.width, greaterThan(0));
   });
 
   testWidgets('التلات إعلانات بنفس المقاس مهما كانت نسبة الصورة الأصلية',
@@ -317,8 +326,20 @@ void main() {
       expect(s.width / s.height, closeTo(16 / 9, 0.01),
           reason: 'صورة الإعلان ${a['id']} مش 16:9');
     }
-    await expectLater(find.byKey(const Key('shot3')),
-        matchesGoldenFile('goldens/campaign_cards_all.png'));
+    // قياسات بدل جولدن بكسل: كل الكروت نفس المقاس وجوه الشاشة.
+    final hostRect = t.getRect(find.byKey(const Key('shot3')));
+    final sizes = [
+      for (final a in liveAds) t.getSize(find.byKey(Key('campaign_image_${a['id']}')))
+    ];
+    for (final s in sizes) {
+      expect(s.width, closeTo(sizes.first.width, 0.5), reason: 'عرض الكروت مش متساوي');
+      expect(s.height, closeTo(sizes.first.height, 0.5), reason: 'طول الكروت مش متساوي');
+    }
+    for (final a in liveAds) {
+      final r = t.getRect(find.byKey(Key('campaign_card_${a['id']}')));
+      expect(r.right, lessThanOrEqualTo(hostRect.right + 0.5));
+      expect(r.left, greaterThanOrEqualTo(hostRect.left - 0.5));
+    }
   });
 
   testWidgets('طريقة العرض قابلة للتبديل: كارت واحد بالسحب + نقط', (t) async {
@@ -606,8 +627,13 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(CampaignCard), findsOneWidget,
         reason: 'كارت واحد بس ظاهر في وضع التقليب');
-    await expectLater(find.byKey(const Key('shotSingle')),
-        matchesGoldenFile('goldens/campaign_single.png'));
+    // قياسات بدل جولدن بكسل: عرض الشاشة ناقص 32، متوسّط، والصورة 16:9.
+    final section = t.getRect(find.byType(CampaignsSection));
+    final card = t.getRect(find.byType(CampaignCard));
+    expect(card.width, closeTo(section.width - 32, 1),
+        reason: 'الكارت لازم يبقى بعرض الحاوية ناقص 32');
+    expect(card.center.dx, closeTo(section.center.dx, 1), reason: 'الكارت مش متوسّط');
+    expect(card.height, greaterThan(0));
     await t.pumpWidget(const SizedBox());
   });
 }
