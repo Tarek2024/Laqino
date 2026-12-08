@@ -74,7 +74,12 @@ class Live extends ChangeNotifier {
   Region? get currentRegion => activeRegion;
 
   /// توافق قديم للاختبارات/الشاشات القديمة: بيكتب على نفس القيمة.
-  set currentRegion(Region? r) => activeRegion = r;
+  /// لو المنطقة اتغيّرت فعلًا بنفضّي القوايم (نفس قاعدة saveRegion).
+  set currentRegion(Region? r) {
+    final changed = r?.id != activeRegion?.id;
+    activeRegion = r;
+    if (changed) _clearRegionLists();
+  }
 
   /// عدد الإشعارات غير المقروءة (الجرس). 0 لو مش مسجّل أو حصل خطأ.
   final ValueNotifier<int> notifUnread = ValueNotifier<int>(0);
@@ -485,6 +490,7 @@ class Live extends ChangeNotifier {
       }
       found ??= _savedRegionFallback;
       if (found != null) {
+        if (found.id != activeRegion?.id) _clearRegionLists();
         activeRegion = found;
         notifyListeners();
       }
@@ -890,6 +896,14 @@ class Live extends ChangeNotifier {
 
   /// تفضية قوايم المنطقة القديمة لحظة تغيير المنطقة: أي شاشة بتقرا القوايم
   /// مباشرة تعرض تحميل/فاضي بدل بيانات منطقة تانية.
+  ///
+  /// بتتنادى في أي لحظة بيتغيّر فيها [listRegionId]، مش في اختيار المستخدم بس:
+  /// 1) saveRegion (اختيار العميل من شاشة المنطقة)،
+  /// 2) حل الـGPS لمنطقة جديدة (ensureGpsRegion بينادي saveRegion نفسه)،
+  /// 3) resolveRegion بعد الدخول/استرجاع المنطقة المحفوظة،
+  /// 4) clearRegion وتسجيل الخروج.
+  /// يعني لو شفت القوايم اختفت، ده مش عيب «قوايم راحت»: القوايم اللي كانت
+  /// معروضة كانت لمنطقة تانية، وعرضها تحت منطقة جديدة هو العيب نفسه.
   void _clearRegionLists() {
     restaurants = <Restaurant>[];
     nearbyPharmacies = const <Map>[];
@@ -1086,6 +1100,7 @@ class Live extends ChangeNotifier {
     communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.
     activeRegion = null;
+    _clearRegionLists();
     try {
       final p = await SharedPreferences.getInstance();
       await p.remove(_kRegionId);
