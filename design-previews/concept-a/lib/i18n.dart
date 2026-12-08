@@ -208,14 +208,29 @@ String entityTitle(dynamic m) {
   return t is String ? t : '';
 }
 
+/// حروف RTL (عربي/عبري) — بتحدد اتجاه النص.
+final RegExp _rtlChars = RegExp(r'[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]');
+bool _hasRtl(String s) => _rtlChars.hasMatch(s);
+
 /// نسخة للاستخدام مع نصوص فيها متغيرات: `trArgs('مرحبا {0}', ['محمد'])`.
+///
+/// الوسيط اللي اتجاهه مختلف عن اتجاه الجملة بيتلف بـ FSI (U+2068) و PDI (U+2069):
+/// من غير العزل، bidi بيعرض المقطع العربي كوحدة RTL جوه جملة إنجليزي فيقلب
+/// ترتيبه («first الحجم Choose»). العزل بيحل الحالة في كل الاستخدامات (٣٢٥ موضع)
+/// وبيخلّي النص العربي زي ما هو بالحرف لما الاتجاهين يبقوا واحد.
 String trArgs(String ar, List<Object?> args) {
-  var out = tr(ar);
+  final template = tr(ar);
+  final tplRtl = _hasRtl(template);
+  var out = template;
   for (var i = 0; i < args.length; i++) {
     // نص ثابت عربي ماشي كمتغير (حالة، وحدة، «صورة/صور»...) بيتترجم كمان؛
     // أي نص تاني (اسم من السيرفر مثلًا) مالوش مفتاح فبيفضل زي ما هو.
     final a = args[i];
-    out = out.replaceAll('{$i}', a is String ? tr(a) : '$a');
+    final v = a is String ? tr(a) : '$a';
+    // العزل لما الجملة إنجليزي والوسيط عربي بس: ده الحالة اللي bidi بيقلب فيها الترتيب.
+    // العربي بيفضل زي ما هو بالحرف (وسيط لاتيني جوه جملة عربي بيرندر صح أصلاً).
+    final iso = (!tplRtl && v.isNotEmpty && _hasRtl(v)) ? '\u2068$v\u2069' : v;
+    out = out.replaceAll('{$i}', iso);
   }
   return out;
 }
