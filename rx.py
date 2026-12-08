@@ -453,8 +453,12 @@ def admin_transfer(c, rx_id, provider_ids, now=None, actor_id=None):
         except Exception: pass
     if direct:
         # ١) الـpin الأول — قبل أي تحرير، عشان مفيش لحظة يكون فيها الطلب حر ويتفتح لصيدلية تالتة
+        # set_at بيتحرك بس لما الـpin يتغيّر فعلاً: تحويل متكرر لنفس الصيدلية مش «توجيه جديد».
+        # قبل كده كان بيتكتب بـnow كل مرة، فإشعار rx.direct القديم كان يبان «أقدم من آخر توجيه»
+        # ويتحوّل تاني لو التحويلين وقعوا في ثانيتين مختلفتين (tests/test_admin_rx_transfer.py).
         c.execute("INSERT INTO rx_direct(prescription_id,provider_id,set_by,set_at) VALUES(?,?,?,?) "
-                  "ON CONFLICT(prescription_id) DO UPDATE SET provider_id=excluded.provider_id,set_by=excluded.set_by,set_at=excluded.set_at",
+                  "ON CONFLICT(prescription_id) DO UPDATE SET provider_id=excluded.provider_id,set_by=excluded.set_by,"
+                  "set_at=CASE WHEN rx_direct.provider_id=excluded.provider_id THEN rx_direct.set_at ELSE excluded.set_at END",
                   (rx_id, next(iter(target)), actor_id, now))
     before = [r[0] for r in c.execute("SELECT provider_id FROM prescription_access WHERE prescription_id=?", (rx_id,))]
     moved_from = sorted(p for p in before if p not in target)
