@@ -106,3 +106,17 @@ header.adm-top>b:not(#pendCount){min-width:0;overflow:hidden;text-overflow:ellip
 .rgp:not(:empty){margin-top:8px;padding:8px;border:1px dashed #cbd5e1;border-radius:12px}.rgk{margin-bottom:10px}.rgk ul{margin:4px 0;padding-inline-start:20px}
 .adm-en-note{display:inline-block;margin-inline-start:10px;padding:2px 8px;border-radius:8px;background:#eef3fc;color:#33507a;font-size:.78rem;font-weight:600}
 html[data-theme=dark] .adm-en-note{background:#1d2b45;color:#cfe0ff}
+
+
+/* ===== سطر كل صيدلية داخل «المتابعة» (طلب طارق 8 ديسمبر 2026) =====
+   اسم الصيدلية + حالتها + وقتها في سطر، وتحته سطر تفاصيل كامل العرض:
+   المنطقة، حالتها في البحث (معروض عليها/حاجزة/اعتذرت/اتسحبت)، وشكل ردها (كامل/جزئي/رفض) بالأرقام. */
+.mon-ph{margin-top:8px;border-top:1px dashed #e3e8f2;padding-top:4px}
+.ph-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:5px 0;cursor:pointer}
+.ph-row b{font-size:.9rem;color:#16213a}
+.ph-row .ph-st{border-radius:20px;padding:2px 9px;font-size:.78rem;font-weight:800;background:#eef3fc;color:#33415c;white-space:nowrap}
+.ph-row .ph-st.ok{background:#e4f6ea;color:#176b38}
+.ph-row .ph-st.bad{background:#fce8e6;color:#9c2520}
+.ph-row small{color:#7a8699;font-size:.75rem;white-space:nowrap}
+.ph-row .ph-det{flex:1 1 100%;white-space:normal;color:#41506b;font-size:.78rem;line-height:1.5}
+@media(max-width:480px){.ph-row{gap:5px 6px}.ph-row .ph-det{font-size:.76rem}}
