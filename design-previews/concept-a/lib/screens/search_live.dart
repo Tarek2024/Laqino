@@ -6,6 +6,7 @@ import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 import 'inquiries_live.dart';
+import 'directory_detail_live.dart';
 import '../region_badge.dart';
 
 /// ألقاب/أنواع نشاط زي اللي في السيرفر بالحرف (core/helpers.py:Q_TITLES): «دكتور أحمد قطب» = «أحمد قطب»،
@@ -101,6 +102,15 @@ class _SearchLivePageState extends State<SearchLivePage> {
     ];
   }
 
+  /// الضغط على طبيب/معمل في نتايج البحث بيفتح صفحة التفاصيل الموجودة
+  /// (نفس صفحة دليل الأطباء/المعامل: GET /api/<kind>/<id>).
+  void _openDirectory(String kind, Map m) {
+    final id = (m['id'] as num?)?.toInt() ?? 0;
+    if (id <= 0) return;
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => DirectoryDetailPage(kind: kind, id: id, name: entityName(m))));
+  }
+
   /// الضغط على صنف محل/مطعم في نتايج البحث بيفتح المحل نفسه.
   void _openShop(Map m) {
     final sid = (m['shop_id'] as num?)?.toInt() ?? 0;
@@ -173,8 +183,10 @@ class _SearchLivePageState extends State<SearchLivePage> {
           ),
         ..._section('أدوية', 'medicines', (m) => trArgs('{0} • {1} ج • {2}', [m['medicine_name'], m['price'], m['pharmacy']])),
         ..._section('صيدليات', 'pharmacies', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
-        ..._section('أطباء', 'doctors', (m) => '${entityName(m)} • ${m['specialty'] ?? ''} • ${m['clinic_name'] ?? ''}'),
-        ..._section('معامل تحاليل', 'labs', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
+        ..._section('أطباء', 'doctors', (m) => '${entityName(m)} • ${m['specialty'] ?? ''} • ${m['clinic_name'] ?? ''}',
+            onTap: (m) => _openDirectory('doctors', m)),
+        ..._section('معامل تحاليل', 'labs', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}',
+            onTap: (m) => _openDirectory('labs', m)),
         ..._section('أصناف المحلات والمطاعم', 'shop_items',
             (m) => trArgs('{0} • {1} ج • {2}', [entityName(m), m['price'] ?? '', entityName({'name_ar': m['shop_name'], 'name_en': m['shop_name_en']})]),
             onTap: _openShop),

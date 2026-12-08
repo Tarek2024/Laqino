@@ -3,7 +3,9 @@
 //   - مطابقة أطباء أو معامل أو محلات معناها البحث نجح → الكارت يختفي خالص.
 //   - استعلام من كلمة نوع بس («دكتور»، «مطعم»، «صيدلية») ما يعرضش الكارت أبدًا.
 //   flutter test test/search_inquiry_card_ui_test.dart
+import 'dart:async';
 import 'package:concept_a/data.dart';
+import 'package:concept_a/screens/directory_detail_live.dart';
 import 'package:concept_a/i18n.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/search_live.dart';
@@ -32,6 +34,9 @@ class _Api extends api.LaqinoApi {
   final Map Function(String q) answer;
   @override
   Future<Map> globalSearch(String q, {int? regionId}) async => answer(q);
+  // صفحة التفاصيل بتطلب من السيرفر؛ في التست بنسيب الطلب معلّق بدل HTTP حقيقي.
+  @override
+  Future<Map> directoryDetail(String kind, int id) => Completer<Map>().future;
 }
 
 Widget _host(Widget w) => MaterialApp(
@@ -131,6 +136,51 @@ void main() {
     expect(find.text('معامل تحاليل'), findsNothing);
     final hint = t.widget<TextField>(find.byKey(const Key('global_search'))).decoration!.hintText;
     expect(hint, 'Medicine, pharmacy, doctor, lab, listing, specialty...');
+  });
+
+  testWidgets('طبيب في نتايج البحث بيفتح صفحة تفاصيله بالمعرّف الصح', (t) async {
+    live.client = _Api((q) => {
+          ..._empty(q),
+          'doctors': [
+            {'id': 7, 'name_ar': 'أحمد قطب', 'specialty': 'باطنة', 'clinic_name': 'عيادة النور'}
+          ],
+        });
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'احمد');
+    expect(find.textContaining('أحمد قطب'), findsOneWidget);
+    await t.tap(find.textContaining('أحمد قطب'));
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 80));
+    }
+    final page = t.widget<DirectoryDetailPage>(find.byType(DirectoryDetailPage));
+    expect(page.kind, 'doctors');
+    expect(page.id, 7);
+    expect(page.name, 'أحمد قطب');
+    // الرجوع يرجّع لنتايج البحث زي ما كانت
+    t.state<NavigatorState>(find.byType(Navigator)).pop();
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 80));
+    }
+    expect(find.byType(DirectoryDetailPage), findsNothing);
+    expect(find.textContaining('أحمد قطب'), findsOneWidget);
+  });
+
+  testWidgets('معمل في نتايج البحث بيفتح صفحة تفاصيله', (t) async {
+    live.client = _Api((q) => {
+          ..._empty(q),
+          'labs': [
+            {'id': 3, 'name_ar': 'معمل النور', 'region_name': 'مركز الرياض', 'address': 'شارع ٢'}
+          ],
+        });
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'معمل النور');
+    await t.tap(find.textContaining('معمل النور').last);
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 80));
+    }
+    final page = t.widget<DirectoryDetailPage>(find.byType(DirectoryDetailPage));
+    expect(page.kind, 'labs');
+    expect(page.id, 3);
   });
 
   testWidgets('بحث فاضي تمامًا: الكارت يظهر بالاستعلام نفسه', (t) async {
