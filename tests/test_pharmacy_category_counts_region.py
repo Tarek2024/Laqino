@@ -37,6 +37,9 @@ call("POST", "/admin/products/seed-categories", {}, at)
 cats = [r[0] for r in sql("SELECT id FROM categories WHERE section='medical' AND parent_id IS NOT NULL ORDER BY id")]
 setting("products_enabled", "1")
 pt = user("01093000011"); puid = call("GET", "/me", None, pt)[1]["id"]
+# صاحبة الصيدلية بقت محتاجة منطقة على حسابها كمان (8 ديسمبر: مفيش «مسموح» لحساب بلا منطقة) —
+# ده واقعي: صاحبة صيدلية في GB حسابها على GB.
+call("POST", "/me/region", {"region_id": GB}, pt)
 call("POST", "/providers/apply", {"name_ar": "صيدلية البوابة", "region_id": GB, "address": "شارع"}, pt)
 call("POST", "/admin/providers/%d/review" % puid, {"status": "approved"}, at)
 for ttl in ("كريم مرطب", "شامبو اطفال"):
@@ -59,7 +62,9 @@ ok("الزائر بمنطقة الصيدلية: العدّاد 200", s3 == 200 a
 s3b, r3b = call("GET", CC)
 ok("الزائر بلا منطقة: 403 REGION_REQUIRED", s3b == 403 and isinstance(r3b, dict) and r3b.get("code") == "REGION_REQUIRED")
 s4, r4 = call("GET", CC, None, cno)
-ok("مستخدم بلا منطقة: 200 زي ما هو", s4 == 200 and r4.get("total") == 2)
+# تحديث العقد (8 ديسمبر): الحساب المسجّل بلا منطقة مش «مسموح» — بياخد REGION_REQUIRED زي الزائر،
+# لأن الحالة القديمة كانت بتخلي أي حساب جديد يقرا محتوى أي منطقة.
+ok("مستخدم مسجّل بلا منطقة: 403 REGION_REQUIRED", s4 == 403 and isinstance(r4, dict) and r4.get("code") == "REGION_REQUIRED")
 s5, r5 = call("GET", CC, None, at)
 ok("الإدارة: 200", s5 == 200 and r5.get("total") == 2)
 s6, r6 = call("GET", CC, None, pt)

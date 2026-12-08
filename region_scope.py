@@ -102,7 +102,11 @@ def gate(c, u, row_region_id, req_rid=None, out_msg=None, need_msg=None):
     if u:
         try: urid = int(u["region_id"] or 0)
         except (TypeError, ValueError): urid = 0
-        if not urid: return None  # مسجّل بلا منطقة معروفة = مسموح
+        if not urid:  # مسجّل بلا منطقة (حال أي حساب جديد): ناخد منطقة الطلب زي list_region، وإلا REGION_REQUIRED
+            # كان بيرجع None (مسموح) فالحساب الجديد كان يقرا تفاصيل وأرقام تواصل أي منطقة (عيب أمني 8 ديسمبر).
+            try: urid = int(req_rid or 0)
+            except (TypeError, ValueError): urid = 0
+            if not urid: return {"error": need_msg or NEED_REGION_MSG, "code": "REGION_REQUIRED"}
     else:
         try: urid = int(req_rid or 0)
         except (TypeError, ValueError): urid = 0

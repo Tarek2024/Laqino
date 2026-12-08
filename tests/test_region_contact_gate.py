@@ -57,6 +57,21 @@ ok("طبيب: عميل نفس المنطقة -> 200 وفيه رقم (got %s %s)"
 s, r = call("GET", "/labs/%d/contact" % lab, None, tB)
 ok("معمل: عميل نفس المنطقة -> 200 وفيه رقم (got %s %s)" % (s, r.get("phone") if isinstance(r, dict) else r),
    s == 200 and isinstance(r, dict) and r.get("phone") == "01033334444")
+# 3b) حساب مسجّل بلا منطقة (region_id = NULL، حال أي حساب جديد): ممنوع يقرا بيانات تواصل أي حد
+tN, uN = user("01090000003")
+s, r = call("GET", "/doctors/%d/contact" % doc, None, tN)
+ok("حساب بلا منطقة: طبيب -> 403 REGION_REQUIRED (got %s %s)" % (s, (r or {}).get("code") if isinstance(r, dict) else r),
+   s == 403 and isinstance(r, dict) and r.get("code") == "REGION_REQUIRED" and not r.get("phone"))
+s, r = call("GET", "/labs/%d/contact" % lab, None, tN)
+ok("حساب بلا منطقة: معمل -> 403 REGION_REQUIRED (got %s %s)" % (s, (r or {}).get("code") if isinstance(r, dict) else r),
+   s == 403 and isinstance(r, dict) and r.get("code") == "REGION_REQUIRED" and not r.get("phone"))
+call("POST", "/me/region", {"region_id": 102}, tN)
+s, r = call("GET", "/doctors/%d/contact" % doc, None, tN)
+ok("حساب بلا منطقة حدد منطقته (102): 200 وفيه الرقم", s == 200 and isinstance(r, dict) and r.get("phone") == "01011112222")
+call("POST", "/me/region", {"region_id": 101}, tN)
+s, r = call("GET", "/doctors/%d/contact" % doc, None, tN)
+ok("ونقل لمنطقة 101: 403 OUT_OF_REGION تاني", s == 403 and isinstance(r, dict) and r.get("code") == "OUT_OF_REGION")
+
 # 4) القراءة العامة (بدون /contact) لسه محمية بنفس البوابة
 s, r = call("GET", "/doctors/%d" % doc, None, tA)
 ok("طبيب: القراءة العامة من منطقة تانية -> 403 OUT_OF_REGION (got %s)" % s, s == 403)

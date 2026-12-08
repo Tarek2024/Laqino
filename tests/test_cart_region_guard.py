@@ -98,6 +98,21 @@ ok("منطقة مقفولة: 400 CART_REGION_CLOSED (%s)" % (s,), s == 400 and (
 s, r = add(c1, S2, lang="en")
 ok("رسالة إنجليزية للمحل برّه المنطقة (%r)" % ((r or {}).get("error"),), s == 403 and not any("\u0600" <= ch <= "\u06ff" for ch in ((r or {}).get("error") or "")))
 
+# 8) محل ابن لمنطقة العميل بس منطقته اتقفلت: الرسالة لازم تقول «منطقة المحل مقفولة» مش «برّه نطاقك»
+#    (عيب 8 ديسمبر: scope() بيستثني الفروع المقفولة، فكان بيطلع CART_SHOP_OUT_OF_REGION ورسالة كاذبة)
+M4 = region(G, "markaz", "cg-m4", "مركز هيتقفل والمحل جواه", 30.5, 31.5)
+S4 = shop("01198000204", "محل في مركز هيتقفل", M4)
+cG = customer("01198000215", G)
+ok("قفل منطقة المحل (M4)", call("POST", "/admin/regions/%d/active" % M4, {"is_active": 0}, at)[0] in (200, 201))
+s, r = add(cG, S4)
+ok("محل في فرع مقفول جوه منطقة العميل: 403 CART_SHOP_REGION_CLOSED (%s %s)" % (s, (r or {}).get("code")),
+   s == 403 and (r or {}).get("code") == "CART_SHOP_REGION_CLOSED")
+ok("رسالة «منطقة المحل مقفولة» مش «برّه نطاقك»", "مقفولة" in ((r or {}).get("error") or ""))
+G2 = region(ROOT, "governorate", "cg-gov2", "محافظة تانية للسلة")
+S5 = shop("01198000205", "محل في محافظة تانية", G2)
+s, r2 = add(cG, S5)
+ok("محل في محافظة تانية: لسه CART_SHOP_OUT_OF_REGION (الرسالة الصح ما اتلغتش)", s == 403 and (r2 or {}).get("code") == "CART_SHOP_OUT_OF_REGION")
+
 # 7) مسار الروشتات متلمسش: الوحدة موجودة وبتتحمّل زي ما هي
 import cart_rx
 ok("وحدة سلة الروشتات cart_rx موجودة", bool(cart_rx))

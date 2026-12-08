@@ -411,6 +411,15 @@ def handle(h, c, u, method, path, q):
         try: sr = int(shop_region)
         except (TypeError, ValueError): sr = None
         if sr is None or sr not in set(region_scope.scope(c, rid)):
+            # المحل ابن لمنطقة العميل بس منطقته مقفولة دلوقتي؟ scope() بيستثني الفروع المقفولة،
+            # فكان بيرجع «برّه نطاقك» ورسالة «المحل في منطقة تانية» — رسالة كاذبة (عيب المراجع 8 ديسمبر).
+            if sr is not None:
+                _desc = {int(x[0]) for x in c.execute(
+                    "WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,))}
+                if sr in _desc:
+                    _a = c.execute("SELECT is_active FROM regions WHERE id=?", (sr,)).fetchone()
+                    if not _a or not _a[0]:
+                        return region_err(403, "منطقة المحل ده مقفولة دلوقتي — جرّب محل تاني في منطقتك", "CART_SHOP_REGION_CLOSED")
             return region_err(403, "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس", "CART_SHOP_OUT_OF_REGION")
         return None
     def old_cart_region(cart, has_items):
