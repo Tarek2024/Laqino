@@ -51,6 +51,10 @@
     + '#lqrg .lqrg-go{flex:1;background:#0f2a5c;color:#fff}'
     + '#lqrg .lqrg-go[disabled]{opacity:.55}'
     + '#lqrg .lqrg-cx{background:#eef2f9;color:#33456b;padding:14px 18px}'
+    /* وضع الإنجليزية: النافذة كلها تتحاذى شمال (LTR) زي باقي الصفحة */
+    + 'html[lang="en"] #lqrg,html[dir="ltr"] #lqrg{direction:ltr}'
+    + 'html[lang="en"] #lqrg .lqrg-pan,html[dir="ltr"] #lqrg .lqrg-pan{text-align:left}'
+    + 'html[lang="en"] #lqrg .lqrg-row,html[dir="ltr"] #lqrg .lqrg-row{flex-direction:row-reverse}'
     + 'body.lqrg-open{overflow:hidden}';
 
   var el = null, pending = null, done = null, bodyOverflow = '';
