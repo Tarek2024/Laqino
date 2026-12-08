@@ -79,6 +79,15 @@ item = c.execute("INSERT INTO shop_items(shop_id,name_ar,price,created_at,update
 shop2 = c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_norm,address,phone,region_id,status,is_open,created_at,updated_at) "
                   "VALUES(?,?,?,?,?,?,?,'approved',1,?,?)", (owner, ttype, "مطعم الأمل", "مطعم الأمل", "شارع ٤", "01055550009", region, now, now)).lastrowid
 item2 = c.execute("INSERT INTO shop_items(shop_id,name_ar,price,created_at,updated_at) VALUES(?,?,?,?,?)", (shop2, "كشري", 30, now, now)).lastrowid
+# ---- محلات اسمها فيه كلمة نوع: «سوق الخضار» و«دكتور شاورما» (اختبار الرجوع الآمن)
+tg = c.execute("INSERT INTO shop_types(slug,name_ar,sort,is_active,created_at) VALUES('smart-grocery','بقالة',1,1,?)", (now,)).lastrowid
+tf = c.execute("INSERT INTO shop_types(slug,name_ar,sort,is_active,created_at) VALUES('smart-fastfood','وجبات سريعة',1,1,?)", (now,)).lastrowid
+shop3 = c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_norm,address,phone,region_id,status,is_open,created_at,updated_at) "
+                  "VALUES(?,?,?,?,?,?,?,'approved',1,?,?)", (owner, tg, "سوق الخضار", norm_ar("سوق الخضار"), "شارع ٥", "01055550009", region, now, now)).lastrowid
+item3 = c.execute("INSERT INTO shop_items(shop_id,name_ar,price,created_at,updated_at) VALUES(?,?,?,?,?)", (shop3, "طماطم", 15, now, now)).lastrowid
+shop4 = c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_norm,address,phone,region_id,status,is_open,created_at,updated_at) "
+                  "VALUES(?,?,?,?,?,?,?,'approved',1,?,?)", (owner, tf, "دكتور شاورما", norm_ar("دكتور شاورما"), "شارع ٦", "01055550009", region, now, now)).lastrowid
+item4 = c.execute("INSERT INTO shop_items(shop_id,name_ar,price,created_at,updated_at) VALUES(?,?,?,?,?)", (shop4, "شاورما فراخ", 70, now, now)).lastrowid
 c.commit(); c.close()
 
 S = lambda q, extra="": call("GET", "/search?q=" + urllib.parse.quote(q) + extra)[1]
@@ -146,7 +155,7 @@ ok("/shops?q=«الشام» finds the shop", sh("الشام") == [shop])
 ok("/shops?q=«الشام مطعم» (ترتيب مختلف) finds it", sh("الشام مطعم") == [shop])
 ok("/shops?q=«الامل» يلاقي «الأمل» بالتطبيع العربي", sh("الامل") == [shop2])
 ok("/shops?q=«%» و«_» نص عادي مش wildcards", sh("%") == [] and sh("_") == [])
-ok("/shops بلا q زي ما هو", len(sh("") ) == 2)
+ok("/shops بلا q زي ما هو", len(sh("") ) == 4)  # بقوا ٤ بعد إضافة محلين للرجوع الآمن
 ok("/shops?q=«مطعم» يرجّع الاتنين", sorted(sh("مطعم")) == sorted([shop, shop2]))
 
 # ---- 9) ما اتسرّبش أي رقم تواصل في أي قسم جديد
@@ -166,6 +175,15 @@ ok("«دكتور النور» -> doctors only (clinic name matches)", [x["id"] f
 ok("«النور» لوحدها (بلا نوع) -> كل الأقسام المطابقة", S("النور", R3)["pharmacies"] and S("النور", R3)["labs"] and S("النور", R3)["doctors"])
 ok("النوع في النص بيفضل كلمة عادية، ومش بيحصر", split_query("ابو سوق الخير") == (["ابو", "سوق", "الخير"], set()) and norm_search("ابو سوق الخير") == "ابو سوق الخير")
 ok("استعلام كله أنواع: بلا كلمات والنوع كله", split_query("دكتور") == ([], {"دكتور"}) and split_query("مطعم محل") == ([], {"مطعم", "محل"}))
+
+# ---- 10ب) كلمة نوع في طرف اسم محل حقيقي ما تخفّيش المحل (الرجوع الآمن في gsearch.search)
+r = S("سوق الخضار", R3)
+ok("«سوق الخضار» (محل اسمه كده) -> أصنافه ظاهرة", [x["id"] for x in r["shop_items"]] == [item3] and not r["listings"])
+r = S("دكتور شاورما", R3)
+ok("«دكتور شاورما» (مطعم) -> أصنافه ظاهرة", [x["id"] for x in r["shop_items"]] == [item4] and not r["doctors"])
+r = S("صيدلية النور", R3)
+ok("«صيدلية النور» لسه حصر صيدليات بعد الرجوع الآمن",
+   [x["name_ar"] for x in r["pharmacies"]] == ["صيدلية النور"] and not r["shop_items"] and not r["doctors"] and not r["labs"])
 
 # ---- 11) المطابقة في SQL قبل أي حد: الصف رقم ٦٠٠+ لازم يظهر
 c = sqlite3.connect(DB); c.row_factory = sqlite3.Row

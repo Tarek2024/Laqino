@@ -56,9 +56,26 @@ def _related(c, rid):
 
 
 def search(c, qtext, rid, limit):
+    """حصر القسم بكلمة نوع في طرف الاستعلام، مع رجوع آمن: لو القسم المحصور رجع
+    فاضي بالكامل، نعيد البحث مرة واحدة بلا حصر — «سوق الخضار» محل اسمه كده،
+    و«دكتور شاورما» مطعم، لازم يلاقوا نتايجهم زي قبل البحث الذكي."""
+    toks, kinds = split_query(str(qtext or ""))
+    only = {_KIND_SECTION[k] for k in kinds if k in _KIND_SECTION}
+    out = _search_once(c, qtext, rid, limit, only)
+    if only and _empty_result(out):
+        out = _search_once(c, qtext, rid, limit, set())
+    return out
+
+
+def _empty_result(out):
+    """مفيش نتيجة في أي قسم؟ (بيتحسب من غير المفاتيح الإدارية زي q وneeds_region)"""
+    return not any(out.get(k) for k in ("medicines", "pharmacies", "shop_items", "listings",
+                                        "specialties", "products", "doctors", "labs"))
+
+
+def _search_once(c, qtext, rid, limit, only):
     raw = str(qtext or "")
-    toks, kinds = split_query(raw)  # اللقب/النوع من الطرفين بس؛ «صيدلية النور» = كلمات [النور] + نوع صيدلية
-    only = {_KIND_SECTION[k] for k in kinds if k in _KIND_SECTION}  # أي نوع في الطرفين بيحصر البحث في قسمه
+    toks, kinds = split_query(raw)
     out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "scope": "region" if rid else "none",
            "medicines": [], "pharmacies": [], "shop_items": [], "listings": [], "specialties": [], "products": [],
            "doctors": [], "labs": []}
