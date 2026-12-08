@@ -2400,4 +2400,7 @@ const Map<String, String> enStrings = {
   'شعر': 'Hair',
   'أسنان': 'Dental',
   'اسنان': 'Dental',
+  'إحنا لسه مش شغالين في {0}': 'We don\'t serve {0} yet',
+  'موقعك في {0}، ومفيش مركز مفعّل بيغطيه دلوقتي. اختار أقرب منطقة متاحة، أو جرّب تاني بعدين.': 'You are in {0}, and no active center covers it yet. Pick the nearest available area, or try again later.',
+  'موقعك في {0} ولسه مش مغطى عندنا — اختار أقرب منطقة متاحة': 'You are in {0} and we don\'t cover it yet - pick the nearest available area',
 };

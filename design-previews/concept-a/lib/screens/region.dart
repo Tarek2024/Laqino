@@ -521,13 +521,13 @@ class _RegionScreenState extends State<RegionScreen> {
                       Text(
                           _gpsGov == null
                               ? 'إحنا لسه مش شغالين في منطقتك'
-                              : 'إحنا لسه مش شغالين في $_gpsGov',
+                              : trArgs('إحنا لسه مش شغالين في {0}', [_gpsGov]),
                           style: titleSm),
                       const SizedBox(height: 4),
                       Text(
                           _gpsGov == null
                               ? 'موقعك برّه المناطق المفعّلة دلوقتي — اختار من المناطق المفعّلة بس.'
-                              : 'موقعك في $_gpsGov، ومفيش مركز مفعّل بيغطيه دلوقتي. اختار أقرب منطقة متاحة، أو جرّب تاني بعدين.',
+                              : trArgs('موقعك في {0}، ومفيش مركز مفعّل بيغطيه دلوقتي. اختار أقرب منطقة متاحة، أو جرّب تاني بعدين.', [_gpsGov]),
                           style: t(13, color: AppColors.muted)),
                     ],
                   ),
@@ -727,7 +727,7 @@ class _RegionScreenState extends State<RegionScreen> {
       case _GpsProblem.outside:
         return _gpsGov == null
             ? 'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة'
-            : 'موقعك في $_gpsGov ولسه مش مغطى عندنا — اختار أقرب منطقة متاحة';
+            : trArgs('موقعك في {0} ولسه مش مغطى عندنا — اختار أقرب منطقة متاحة', [_gpsGov]);
       case _GpsProblem.ambiguous:
         return 'فيه أكتر من منطقة قريبة منك — اختار منطقتك من القايمة';
       case _GpsProblem.server:
