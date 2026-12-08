@@ -194,15 +194,47 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
     }
   }
 
-  Future<void> _act(int stopId, String act, {String src = 'rx'}) async {
+  /// رفض محطة منتجات: تأكيد + سبب قبل الرفض (نفس نمط رفض المندوب في _reject).
+  /// الرفض بيعدّل إجمالي الطلب والمحطة بتختفي من القايمة، فمفيش تراجع — عشان
+  /// كده بنسأل الأول والسبب بيتبعت للسيرفر (cart_products.py بيقبله).
+  Future<void> _rejectProductStop(int stopId) async {
+    final ctl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('ph_stop_reject_dialog'),
+        title: Text(tr('رفض محطة الصيدلية')),
+        content: TextField(
+          key: const Key('ph_stop_reject_reason'),
+          controller: ctl,
+          autofocus: true,
+          maxLines: 2,
+          decoration: InputDecoration(hintText: tr('سبب الرفض (بيوصل للعميل)')),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(), child: Text(tr('رجوع'))),
+          FilledButton(
+              key: const Key('ph_stop_reject_ok'),
+              onPressed: () => Navigator.of(ctx).pop(ctl.text.trim()),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+              child: Text(tr('ارفض'))),
+        ],
+      ),
+    );
+    if (reason == null) return; // رجع: مفيش رفض
+    await _act(stopId, 'reject', src: 'product', reason: reason);
+  }
+
+  Future<void> _act(int stopId, String act, {String src = 'rx', String? reason}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       // كل مصدر على مساره: روشتة → provider/stops، منتجات → pharmacy/stops
       if (src == 'product') {
-        await live.client.cartPharmacyStopAct(stopId, act);
+        await live.client.cartPharmacyStopAct(stopId, act, reason: reason);
       } else {
-        await live.client.cartProviderStopAct(stopId, act);
+        await live.client.cartProviderStopAct(stopId, act, reason: reason);
       }
       if (mounted) {
         showAppSnack(
@@ -270,8 +302,8 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
                 // الطلب — دورة الطلب نفسها ما بتتلمسش من هنا.
                 if (isProduct && (status == 'new' || status == 'accepted')) ...[
                   const SizedBox(height: 8),
-                  _action('رفض المحطة', AppColors.red,
-                      _busy ? null : () => _act(stopId, 'reject', src: 'product')),
+                  _action(tr('رفض المحطة'), AppColors.red,
+                      _busy ? null : () => _rejectProductStop(stopId)),
                 ],
                 if (status == 'ready')
                   Padding(

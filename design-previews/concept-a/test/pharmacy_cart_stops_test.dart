@@ -10,6 +10,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 class _Stops extends api.LaqinoApi {
   _Stops() : super(base: 'https://laqino.test');
   final List<String> calls = [];
+  final List<String> reasons = []; // act:reason
   /// حالة محطة المنتجات على «السيرفر» المزيف: الرفض بيغيّرها لـrejected.
   String productStatus = 'new';
   @override
@@ -52,6 +53,7 @@ class _Stops extends api.LaqinoApi {
   @override
   Future<Map> cartPharmacyStopAct(int stopId, String act, {String? reason}) async {
     calls.add('product.$act.$stopId');
+    reasons.add('$act:${reason ?? ''}');
     if (act == 'reject') productStatus = 'rejected';
     return {'ok': true};
   }
@@ -105,11 +107,25 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('طلب 91 • محطة 7'), findsOneWidget);
 
+    // «رجوع» في حوار التأكيد = مفيش رفض
     await t.tap(find.text('رفض المحطة'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('ph_stop_reject_dialog')), findsOneWidget);
+    await t.tap(find.text('رجوع'));
+    await t.pumpAndSettle();
+    expect(client.calls.where((c) => c.startsWith('product.reject')), isEmpty);
+    expect(find.textContaining('طلب 91 • محطة 7'), findsOneWidget); // المحطة لسه مكانها
+
+    // تأكيد + سبب
+    await t.tap(find.text('رفض المحطة'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('ph_stop_reject_reason')), 'خلص المنتج');
+    await t.tap(find.byKey(const Key('ph_stop_reject_ok')));
     await t.pumpAndSettle();
 
     // المسار الصح بتاع منتجات الصيدلية، ومش مسار الروشتة
     expect(client.calls, contains('product.reject.7'));
+    expect(client.reasons, contains('reject:خلص المنتج')); // السبب وصل للسيرفر
     expect(client.calls.where((c) => c.startsWith('rx.reject')), isEmpty);
     // الطلب ما اتلغاش من الشاشة، ومحطة الروشتة لسه في مكانها
     expect(client.calls.where((c) => c.startsWith('cancel.')), isEmpty);
