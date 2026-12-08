@@ -406,6 +406,12 @@ class Live extends ChangeNotifier {
   /// Returns null on success; on a 400 the server message verbatim
   /// (expected «المنطقة غير مفعّلة»); on a 401 signs out and returns
   /// the sentinel '__unauthorized__' so the caller routes to login.
+  ///
+  /// السيرفر بيسجّل المنطقة على الحساب بس (`POST /api/me/region` بيعدي من
+  /// `self.need(u)` في server.py)، فالاختيار بيتحفظ على السيرفر للمسجّل
+  /// فورًا، وللزائر محليًا — وأول ما يدخل أو يعمل حساب بيتبعت من
+  /// [refreshAccount] مرة واحدة. ممنوع نبعت النداء من غير جلسة: بيرجع 401
+  /// وبيطلّع الزائر من وضع الزائر على شاشة الدخول.
   Future<String?> saveRegion(Region r) async {
     if (active) {
       try {
