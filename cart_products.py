@@ -135,7 +135,9 @@ def handle(h, c, u, method, path, err, ok, audit, now):
     if not pv: return err(403, "حساب الصيدلية غير معتمد")
     if path == "/api/cart/pharmacy/stops":
         if method != "GET": return False
-        rows_ = c.execute("SELECT s.*,o.status order_status FROM cart_product_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.provider_id=? AND o.status!='cancelled' ORDER BY s.id DESC LIMIT 50", (u["id"],)).fetchall()
+        # مراجعة 8 ديسمبر 2026 (ثقب محاسبي): محطة منتجات استلمها المندوب (picked) تفضل ظاهرة
+        # على الطلب الملغي زي محطة الروشتة والمحل — السجل مايتمسحش.
+        rows_ = c.execute("SELECT s.*,o.status order_status FROM cart_product_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.provider_id=? AND (o.status!='cancelled' OR s.stop_status='picked') ORDER BY s.id DESC LIMIT 50", (u["id"],)).fetchall()
         return ok([{"stop_id": r["id"], "order_id": r["cart_order_id"], "status": r["stop_status"], "order_status": r["order_status"], "items": json.loads(r["items_json"]),
                     "items_total": r["items_total"], "created_at": r["created_at"],
                     "multi": c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_product_stops WHERE cart_order_id=?)",
