@@ -1,4 +1,7 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+import importlib.util as _iu
+if _iu.find_spec("playwright") is None:  # قرار main 9 ديسمبر: تغطية ناقصة مسجلة في tests/coverage-gaps.md — SKIP واضح مش فشل
+    print("SKIP browser checks (playwright not installed)"); raise SystemExit(0)
 # phase-63: medical home = ONE big prescription button (opens the device camera/gallery chooser) + 2x2 services grid
 import os, sys, json, threading, time, tempfile, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

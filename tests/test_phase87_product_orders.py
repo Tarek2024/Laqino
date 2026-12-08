@@ -1,4 +1,7 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+import importlib.util as _iu
+if _iu.find_spec("playwright") is None:  # قرار main 9 ديسمبر: تغطية ناقصة مسجلة في tests/coverage-gaps.md — SKIP واضح مش فشل
+    print("SKIP browser checks (playwright not installed)"); raise SystemExit(0)
 # المرحلة 87: «اطلب من الصيدلية مباشرة» لقسم المنتجات (product_orders.py) — API + إشعارات + تحويل لدليفري + اعتذار + الصلاحيات. قاعدة مؤقتة معزولة.
 from pagesrc import page_text
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
