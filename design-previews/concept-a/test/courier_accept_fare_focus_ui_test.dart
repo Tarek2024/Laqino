@@ -253,4 +253,21 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 3));
   });
+
+  // تسريب المؤقت: إبراز كارت السلة كان بـFuture.delayed(2.5s)، فلو المندوب قفل
+  // الشاشة قبل ما يخلص، المؤقت يفضل شغّال بعد الـdispose. الاختبار ده بيقفل الشاشة
+  // والمؤقت لسه شغّال (26×60ms = 1.56s < 2.5s) ويسيبه للمحرك: من غير إلغاء في
+  // dispose، flutter_test بيفشل بـ«A Timer is still pending».
+  testWidgets('مؤقت إبراز كارت السلة بيتلغي مع dispose (مفيش مؤقت معلّق)',
+      (t) async {
+    final f = await setup(t);
+    f.cartAccepted = true;
+    await t.pumpWidget(host(
+        const CourierDashboardScreen(initialTab: 1, focusCartOrderId: 5)));
+    await settle(t, 26); // المؤقت اشتغل ولسه ما خلصش
+    expect(find.byKey(const Key('cart_fare_5')), findsOneWidget,
+        reason: 'الكارت ظهر والمؤقت شغّال');
+    // نقفل الشاشة قبل الـ2.5 ثانية — أي مؤقت مش ملغي هيفضل معلّق ويفشّل الاختبار.
+    await t.pumpWidget(const SizedBox());
+  });
 }
