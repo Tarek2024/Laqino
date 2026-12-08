@@ -56,7 +56,7 @@ class _Api implements AdminApi {
   }
 
   @override
-  Future<Feed> notifications({int limit = 30}) async {
+  Future<Feed> notifications({int limit = 30, int offset = 0}) async {
     if (feedFails) throw ApiException(500, 'السيرفر وقع');
     return feed ?? const Feed();
   }

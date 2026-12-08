@@ -53,7 +53,9 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   /// الطلب الأقدم من أول صفحة كان بيضيع خالص (معروض 100 من 138 ومفيش وصول للباقي).
   int _limit = 100;
   static const int _step = 100;
-  static const int _maxLimit = 600;
+
+  /// مفاتيح العدّادات — نفس مفاتيح السيرفر بالظبط (Feed.counts).
+  static const List<String> _countKeys = ['all', 'rx', 'delivery', 'cart', 'courier', 'product', 'partial', 'needs'];
 
   /// آخر تحديث فشل واللي على الشاشة من تحديث قديم — لازم يبان قبل ما الأدمن يتصرف على بيانات بايتة.
   bool _stale = false;
@@ -168,10 +170,39 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     }
   }
 
+  /// «حمّل المزيد»: بنطلب الصفحة اللي بعد اللي عندنا بالـoffset وبنضيفها تحت.
+  /// العدّادات بتتحسب على اللي محمّل فعلًا بنفس شرط الفلتر، فمفيش رقمين لنفس الحبة.
   Future<void> _more() async {
-    if (_busy || _limit >= _maxLimit) return;
-    setState(() => _limit = (_limit + _step).clamp(100, _maxLimit));
-    await _load();
+    final feed = _feed;
+    if (_busy || feed == null || feed.items.length >= feed.total) return;
+    setState(() => _busy = true);
+    try {
+      final f = await widget.api.notifications(limit: _step, offset: feed.items.length);
+      if (!mounted) return;
+      final merged = <FeedItem>[...feed.items, ...f.items];
+      setState(() {
+        _feed = Feed(
+          unread: f.unread,
+          needs: merged.where((i) => i.needs != null).length,
+          items: merged,
+          counts: {for (final k in _countKeys) k: merged.where((i) => _matchesCount(i, k)).length},
+          total: f.total,
+          truncated: f.truncated,
+        );
+        _stale = false;
+        _error = null;
+      });
+    } on ApiException catch (e) {
+      if (e.status == 401) {
+        widget.onSessionExpired();
+        return;
+      }
+      if (mounted) setState(() { _error = e.message; _stale = true; });
+    } catch (e) {
+      if (mounted) setState(() { _error = '$e'; _stale = true; });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   /// مناديب الطلب: بنجيبهم مرة واحدة عند فتح الصف.
@@ -680,7 +711,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     }
     final feed = _feed;
     final banner = feed != null && _stale;
-    final canMore = feed != null && _limit < _maxLimit && feed.items.length < feed.total;
+    final canMore = feed != null && feed.items.length < feed.total;
     final extra = (banner ? 1 : 0) + (canMore ? 1 : 0);
     if (items.isEmpty && extra == 0) return const Center(child: Text('مفيش أحداث في الفلتر ده'));
     return RefreshIndicator(
@@ -954,6 +985,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                     _row('ردّت', '${i.replied}'),
                     _row('رد جزئي', '${i.partialCount}'),
                     _row('رفض', '${i.refused}'),
+                    // الرد اللي الإدارة رفضته بيتحسب في «ردّت» بس مش بيدخل فلتر «ردود جزئية» — السطر ده بيفسّر الفرق
+                    if (i.rejectedReplies > 0) _row('ردود مرفوضة', '${i.rejectedReplies}'),
                     _row('سكتت', '${i.silent}'),
                     _row('اطّلعت بلا رد', '${i.seenNoReply}'),
                     _row('انتهت مهلتها', '${i.expired}'),
@@ -964,8 +997,9 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                     else if (i.pickup.isNotEmpty) _row(_partyLabel(i), i.pickup)
                     else if (i.party.isNotEmpty) _row(_partyLabel(i), i.party),
                     if (i.acceptedAt > 0) _row('وقت التعيين', _time(i.acceptedAt)),
-                    // fare بيبقى null في none وdraft، فالشرط القديم كان بيخفي «المندوب بيحدد الأجرة» للأبد
-                    if (i.fareStatus.isNotEmpty) _row('حالة الأجرة', kFareAr[i.fareStatus] ?? i.fareStatus),
+                    // draft/proposed/approved بس: «none» بيتقال فوق في سطر «الأجرة» فما يتكررش
+                    if (i.fareStatus == 'draft' || i.fareStatus == 'proposed' || i.fareStatus == 'approved')
+                      _row('حالة الأجرة', kFareAr[i.fareStatus] ?? i.fareStatus),
                     if (i.offerFee != null) _row('عرض العميل', money(i.offerFee)),
                     if (i.dropoff.isNotEmpty) _row('عنوان التسليم', i.dropoff),
                     if (i.details.isNotEmpty) _row('تفاصيل الطلب', i.details),

@@ -18,6 +18,7 @@ class Api3 implements AdminApi {
   List<OrderCourier> couriers;
   List<Courier> cartList;
   final List<int> limits = <int>[];
+  final List<int> offsets = <int>[];
   int calls = 0;
   ApiException? fail;
   Future<Feed>? pending;
@@ -29,9 +30,10 @@ class Api3 implements AdminApi {
   String? get token => 'test';
 
   @override
-  Future<Feed> notifications({int limit = 30}) async {
+  Future<Feed> notifications({int limit = 30, int offset = 0}) async {
     calls++;
     limits.add(limit);
+    offsets.add(offset);
     if (pending != null) return pending!;
     if (fail != null) throw fail!;
     return Feed.fromJson(body);
@@ -105,7 +107,7 @@ void main() {
 
     await tester.tap(find.text('حمّل المزيد (2 من 5)'));
     await tester.pumpAndSettle();
-    expect(api.limits.last, 200, reason: 'الصفحة التانية لازم تطلب limit أكبر');
+    expect(api.offsets.last, 2, reason: 'الصفحة التانية بتتطلب بالـoffset مش بlimit أكبر');
     await disposeHub(tester);
   });
 

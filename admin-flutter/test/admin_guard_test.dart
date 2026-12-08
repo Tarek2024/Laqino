@@ -125,7 +125,7 @@ class FakeApi implements AdminApi {
   }
 
   @override
-  Future<Feed> notifications({int limit = 30}) async => const Feed();
+  Future<Feed> notifications({int limit = 30, int offset = 0}) async => const Feed();
 
   @override
   Future<void> markNotificationsRead() async {}

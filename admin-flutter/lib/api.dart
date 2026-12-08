@@ -81,7 +81,7 @@ abstract class AdminApi {
   /// إغلاق/رفض الروشتة بسبب مكتوب.
   Future<void> rejectPrescription(int rxId, String reason);
 
-  Future<Feed> notifications({int limit = 30});
+  Future<Feed> notifications({int limit = 30, int offset = 0});
 
   Future<void> markNotificationsRead();
 
@@ -292,8 +292,8 @@ class HttpAdminApi implements AdminApi {
   }
 
   @override
-  Future<Feed> notifications({int limit = 30}) async {
-    final body = await _get('/api/admin/notifications', {'limit': '$limit'});
+  Future<Feed> notifications({int limit = 30, int offset = 0}) async {
+    final body = await _get('/api/admin/notifications', {'limit': '$limit', 'offset': '$offset'});
     if (body is! Map) throw ApiException(500, 'رد غير متوقع من السيرفر');
     return Feed.fromJson(Map<String, dynamic>.from(body));
   }

@@ -313,8 +313,10 @@ def matches(item, key):
 
 FEED_MAX = ROW_CAP * 3    # أقصى صفحة واحدة — «حمّل المزيد» بيوسّع الـlimit خطوة بخطوة لحد هنا
 
-def feed(c, u, limit=30):
+def feed(c, u, limit=30, offset=0):
     limit = max(1, min(int(limit or 30), FEED_MAX))
+    try: offset = max(0, int(offset or 0))
+    except (TypeError, ValueError): offset = 0
     seen = _seen(c, u["id"]); now = int(time.time())
     items = []
     truncated = False
@@ -434,7 +436,7 @@ def feed(c, u, limit=30):
                           "partial": int(r["id"]) in partials,
                           "pharmacies": [], "files": [], "flag": "", "_file_id": r["file_id"]})
     items.sort(key=lambda x: (x["at"] or 0, x["id"]), reverse=True)
-    page = items[:limit]
+    page = items[offset:offset + limit]   # «حمّل المزيد» بياخد الصفحة اللي بعدها من نفس الترتيب
     # تفاصيل الصيدليات والمرفقات للصفحة المعروضة بس — مش لكل الـ200 صف
     for it in page:
         if it["kind"] == "rx":
