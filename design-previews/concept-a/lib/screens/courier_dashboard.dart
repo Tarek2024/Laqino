@@ -150,6 +150,13 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _tab = widget.initialTab.clamp(0, 2);
+    // إشعار طلب سلة وهو معايا أصلًا: نبرز كارت السلة ونركّز حقل الأجرة زي
+    // مسار القبول بالظبط (نفس اللي بيحصل لطلب التوصيل في _revealFocusOrder).
+    if (widget.focusCartOrderId != null && _tab == 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_jumpToCurrentCart(widget.focusCartOrderId!));
+      });
+    }
     // إشعار/حدث جديد = تحديث فوري للقايمة المتاحة، مش استنّى الـpoll.
     ordersTick.addListener(_onOrdersTick);
     _load();
@@ -396,6 +403,14 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         _tab = inAvail ? 0 : 1;
         _focusLit = true;
       });
+    }
+    // الطلب اللي بقى معايا أصلًا (إشعار وصل متأخر): نوصّل لمكان تحديد السعر
+    // زي مسار القبول بالظبط، مش لأول البلوك.
+    if (inMine) {
+      await _revealAfterSwitch([_fareKey, _focusKey], focus: _fareFocus);
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
+      if (mounted) setState(() => _focusLit = false);
+      return;
     }
     // سيب فرصة للفريم اللي فيه الكارت إنه يترسم قبل ما نسأل عن مكانه.
     BuildContext? ctx = _focusKey.currentContext;

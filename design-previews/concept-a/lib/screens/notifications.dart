@@ -210,8 +210,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           return;
         }
         if (orderish && n.link == 'courier') {
-          nav.push(MaterialPageRoute(
-              builder: (_) => const CourierDashboardScreen(initialTab: 1)));
+          // للمندوب: اللوحة على الطلب نفسه في «طلبي الحالي». التوصيل والسلة
+          // ليهم مساحتين أرقام مختلفتين، فكل نوع بيروح حقله.
+          openCourierOrder(context,
+              deliveryOrderId: n.refType == 'cart_order' ? null : id,
+              cartOrderId: n.refType == 'cart_order' ? id : null,
+              initialTab: 1);
           return;
         }
         if (id != null) {

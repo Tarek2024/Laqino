@@ -220,4 +220,37 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 3));
   });
+
+  testWidgets('إشعار متأخر لطلب توصيل بقى معايا: اللوحة تفتح على كارت الأجرة',
+      (t) async {
+    final f = await setup(t);
+    f.accepted = true; // الطلب بقى معايا قبل ما الإشعار يوصل
+    await t.pumpWidget(
+        host(const CourierDashboardScreen(initialTab: 0, focusOrderId: 77)));
+    await settle(t, 26);
+
+    expect(find.byKey(const Key('courier_tab_current')), findsOneWidget,
+        reason: 'الطلب معايا فمكانه «طلبي الحالي»');
+    expectFareReady(t, find.byKey(const Key('courier_fare_input')),
+        reason: 'كارت الأجرة هو وجهة الإشعار المتأخر، مش أول البلوك');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('إشعار طلب سلة بقى معايا: اللوحة تفتح على حقل أجرة السلة',
+      (t) async {
+    final f = await setup(t);
+    f.cartAccepted = true;
+    await t.pumpWidget(host(
+        const CourierDashboardScreen(initialTab: 1, focusCartOrderId: 5)));
+    await settle(t, 26);
+
+    expect(find.byKey(const Key('courier_tab_current')), findsOneWidget);
+    expectFareReady(t, find.byKey(const Key('cart_fare_5')),
+        reason: 'حقل أجرة السلة هو وجهة إشعار السلة');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 3));
+  });
 }
