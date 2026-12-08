@@ -47,6 +47,8 @@ ok("new shop has no identity (optional)", o["logo_file_id"] is None and o["cover
 lg, cv, p1, p2, other, priv = upload(own), upload(own), upload(own), upload(own), upload(own2), upload(own)
 i1 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "كشري", "price": 35.5, "image_ids": [p1, p2]}, own)[1]["id"]
 i2 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "شوربة", "price": 20}, own)[1]["id"]
+# «رز» من غير قسم: بيتعمل قبل ما القسم يتوجد، وإلا بياخد القسم الوحيد تلقائيًا (shops.py:671)
+i3 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "رز", "price": 10}, own)[1]["id"]
 MENU_CAT = call("POST", "/owner/shops/%d/categories" % S, {"name_ar": "أطباق"}, own)[1]["id"]
 call("POST", "/owner/shops/%d/items/%d/edit" % (S, i1), {"category_id": MENU_CAT}, own)
 OPT_GROUPS = [
@@ -68,7 +70,6 @@ ok("order API rejects missing required size even if the client bypasses the UI",
 ok("order API rejects an option belonging to another item",
    wrong_item_option[0] == 400 and "اختيار غير صالح" in wrong_item_option[1].get("error", ""))
 
-i3 = call("POST", "/owner/shops/%d/items" % S, {"name_ar": "رز", "price": 10}, own)[1]["id"]
 o = call("GET", "/owner/shops", None, own)[1]["items"][0]
 ok("owner warning data: 2 of 3 items have no images", o["items_total"] == 3 and o["items_without_images"] == 2)
 ok("items endpoint also returns the missing-images count", call("GET", "/owner/shops/%d/items" % S, None, own)[1]["items_without_images"] == 2)
