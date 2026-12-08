@@ -2,6 +2,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 # ترجمة الويب لرسايل المنطقة والسلة (9 ديسمبر 2026): كل رسالة بتظهر للمستخدم لازم يكون لها مقابل إنجليزي
 # في static/i18n-en.js (exact أو قالب pat)، وفرع st==='uncovered' في medMain لازم يقول رسالة مفهومة.
 import json, re, sys
+from core.egy_governorates import NAMES
 F = []
 def ok(name, cond):
     print(("PASS " if cond else "FAIL ") + name, flush=True)
@@ -37,12 +38,13 @@ ok("قالب pat للرسالة موجود ومترجم", bool(hits) and all(ord
 # المطابقة الفعلية: الرسالة اللي بتتبني للقاهرة لازم تتطابق مع القالب
 built = "موقعك في " + "القاهرة" + " ولسه مش مغطى عندنا — اختار أقرب منطقة متاحة من القوائم."
 ok("الرسالة المبنية بتتطابق مع القالب", re.fullmatch(re.escape(tmpl).replace(re.escape("{}"), ".+"), built) is not None)
-# tr() sends the captured governorate through its exact lookup; assert the final full sentence.
-for governorate in ("القاهرة", "الإسكندرية", "أسوان"):
+# tr() sends the captured governorate through its exact lookup; assert every final full sentence.
+pat_en = next((p[1] for p in PAT if p[0] == tmpl), "")
+for governorate in NAMES.values():
     english_name = EX.get(governorate, governorate)
-    translated = PAT and next((p[1].replace("{}", english_name) for p in PAT if p[0] == tmpl), "")
+    translated = pat_en.replace("{}", english_name)
     ok("رسالة الموقع إنجليزية بالكامل: " + governorate,
-       bool(translated) and all(not ("\u0600" <= c <= "\u06ff") for c in translated))
+       bool(pat_en) and bool(EX.get(governorate)) and all(not ("\u0600" <= c <= "\u06ff") for c in translated))
 
 print(("FAILED: %s" % json.dumps(F, ensure_ascii=False)) if F else "ALL PASSED")
 sys.exit(1 if F else 0)
