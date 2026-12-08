@@ -806,21 +806,29 @@ def active_vehicle_type(c, key):
     return c.execute("SELECT key FROM vehicle_types WHERE key=? AND is_active=1", (key,)).fetchone()
 # شرط «عنده جهاز مسجّل» في push_targets — منفصل عشان إشعار «طلب متاح» داخل التطبيق يستخدم نفس الأهلية بلا هذا الشرط.
 _DEV = " AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id))"
-def push_targets(c, oid, require_device=True):
+def push_targets(c, oid, require_device=True, split=False):
     """Couriers to wake for an order: approved, receiving orders (couriers.is_available = the courier's standing choice), covering the region, with a registered push device, enough wallet for the commission, not the customer, not already rejected it.
     Heartbeat freshness (last_seen) is deliberately NOT a condition: a closed app has no heartbeat. Waking is NOT dispatch: offers/accept still require a fresh heartbeat, which the courier panel resumes by itself when opened.
     require_device=False: same eligibility without the "has a push device" condition — used by the in-app "order available" notification so a courier who is eligible for the order sees it in the notifications list even with no registered device."""
     o = c.execute("SELECT customer_id,region_id,commission,search_started_at,created_at,vehicle_type FROM delivery_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
-    if not o: return []
-    out = []
-    for r in c.execute("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ")" + (_DEV if require_device else "") + " AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["vehicle_type"], o["region_id"], o["region_id"], oid)).fetchall():
-        if wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
+    if not o: return ([], []) if split else []
+    # عمود has_dev جوه نفس الاستعلام: نداء أهلية واحد يخدم الاتنين — القايمة الكاملة
+    # للإشعار الداخلي، والقايمة اللي عندها جهاز للإيقاظ والـsweep. من غير ما نعيد الاستعلام.
+    _HD = ", (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AS has_dev"
+    out, out_dev = [], []
+    def _add(uid_, has_dev):
+        if uid_ in out: return
+        out.append(uid_)
+        if has_dev: out_dev.append(uid_)
+    for r in c.execute("SELECT cr.user_id" + _HD + " FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ") AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["vehicle_type"], o["region_id"], o["region_id"], oid)).fetchall():
+        if wallet_free(c, r["user_id"])[1] >= o["commission"]: _add(r["user_id"], bool(r["has_dev"]))
     nb = neighbor_cover(c, o["region_id"])
     if nb and expansion_open(c, o["region_id"], o["search_started_at"] if o["search_started_at"] > 0 else o["created_at"], int(time.time())):  # المرحلة 64: المناطق المجاورة
         nbl = sorted(nb)
-        for r in c.execute(("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND cr.region_id IN (%s)" + (_DEV if require_device else "") + " AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))") % ",".join("?" * len(nbl)), (o["customer_id"], o["vehicle_type"], *nbl, oid)).fetchall():
-            if r["user_id"] not in out and wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
-    return out
+        for r in c.execute(("SELECT cr.user_id" + _HD + " FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND cr.region_id IN (%s) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))") % ",".join("?" * len(nbl)), (o["customer_id"], o["vehicle_type"], *nbl, oid)).fetchall():
+            if wallet_free(c, r["user_id"])[1] >= o["commission"]: _add(r["user_id"], bool(r["has_dev"]))
+    if split: return out, out_dev
+    return out_dev if require_device else out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
 
 def _tag_or(c, items, rowids, orid, cache=None):
@@ -1142,11 +1150,13 @@ def push_new_order(oid):
                         try: expire_stuck_searches(c, oid)
                         except Exception as e: print("search expiry (loop) failed:", e, file=sys.stderr)
                         break
-                    # نداء واحد للأهلية: نفس القايمة تخدم إشعار «طلب متاح» (بلا شرط جهاز) والإيقاظ (بلا توكن = مفيش بوش، فمفيش ضرر)
-                    tg = push_targets(c, oid, require_device=False)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
-                    try: notif.order_available(c, oid, tg)  # الجولة قد توسّع للمناطق المجاورة: المندوب الجديد يشوف «طلب متاح» كمان
+                    # نداء أهلية واحد لكل جولة: بيرجّع (كل المؤهلين، المؤهلين اللي عندهم جهاز).
+                    # الإشعار الداخلي «طلب متاح» بياخد الكل، والإيقاظ والـsweep بياخدوا اللي عندهم جهاز بس —
+                    # عشان رقم swept في التدقيق يفضل يعني «مندوب اتبعتله إشعار فعلًا» مش «مندوب مؤهل».
+                    tg_all, tg_dev = push_targets(c, oid, split=True)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
+                    try: notif.order_available(c, oid, tg_all)  # الجولة قد توسّع للمناطق المجاورة: المندوب الجديد يشوف «طلب متاح» كمان
                     except Exception as e: print("available notification failed:", e, file=sys.stderr)
-                    if tg: wake(c, tg, max(30, left)); st["notified"].update(tg)
+                    if tg_dev: wake(c, tg_dev, max(30, left)); st["notified"].update(tg_dev)
                 finally: c.close()
                 rounds += 1
             c = db()
