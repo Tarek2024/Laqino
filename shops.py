@@ -233,6 +233,14 @@ def _no_image_count(c, shop_id):
     return c.execute("SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=? AND x.status='active' AND NOT EXISTS(SELECT 1 FROM shop_item_images i WHERE i.item_id=x.id)", (shop_id,)).fetchone()[0]
 
 
+def _only_category(c, shop_id):
+    """القسم الوحيد المفعّل للمحل، أو None لو فيه أكتر من قسم أو مفيش.
+    بيستخدم كافتراضي لما الصنف يتسجل من غير قسم: محصلش إن صنف يبقى بره أي
+    قسم في محل عنده قسم واحد (ده اللي خلّى تاب القسم يطلع فاضي في الإنتاج)."""
+    rows = c.execute("SELECT id FROM shop_categories WHERE shop_id=? AND is_active=1 ORDER BY sort,id", (shop_id,)).fetchall()
+    return rows[0][0] if len(rows) == 1 else None
+
+
 def _category_id(c, shop_id, raw):
     if raw in (None, "", 0, "0"): return None
     cid = _int(raw)
@@ -663,7 +671,7 @@ def handle(h, c, u, method, path, q):
                 ds = d.get("description"); ds = "" if ds in (None, "") else _text(ds, "الوصف", 1, 500)
                 av = d.get("is_available", True)
                 if not isinstance(av, bool): raise ValueError("حالة التوفر: true أو false")
-                category_id = _category_id(c, shop["id"], d.get("category_id"))
+                category_id = _category_id(c, shop["id"], d.get("category_id")) or _only_category(c, shop["id"])
                 imgs = _image_ids(c, u["id"], d.get("image_ids", []))
                 if req_img and not imgs: raise ValueError("صورة الصنف مطلوبة لهذا النوع من المحلات")
             except ValueError as e: return err(400, str(e))
@@ -691,7 +699,7 @@ def handle(h, c, u, method, path, q):
                 if not isinstance(d["is_available"], bool): raise ValueError("حالة التوفر: true أو false")
                 av = d["is_available"]
             imgs = _image_ids(c, u["id"], d["image_ids"], iid) if "image_ids" in d else None
-            category_id = _category_id(c, shop["id"], d["category_id"]) if "category_id" in d else it["category_id"]
+            category_id = (_category_id(c, shop["id"], d["category_id"]) or _only_category(c, shop["id"])) if "category_id" in d else it["category_id"]
             if req_img and not (imgs if imgs is not None else _items(c, shop["id"], iid)[0]["image_ids"]): raise ValueError("صورة الصنف مطلوبة لهذا النوع من المحلات")
         except ValueError as e: return err(400, str(e))
         c.execute("UPDATE shop_items SET name_ar=?,name_en=?,description=?,price=?,is_available=?,category_id=?,updated_at=? WHERE id=?", (nm, nen, ds, pr, int(av), category_id, now, iid))
