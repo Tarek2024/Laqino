@@ -315,6 +315,12 @@ class LaqinoApi {
   /// لغة الواجهة الحالية ('ar' أو 'en')، بتتبعت هيدر X-Lang مع كل طلب.
   /// مصدرها الوحيد AppSettings في التطبيق (i18n.dart).
   static String? lang;
+
+  /// المنطقة الحالية (اختيار الزائر أو منطقة الحساب) — بتتبعت هيدر X-Region-Id مع
+  /// كل طلب. السيرفر بيستخدمها للزائر عشان يحدد نطاق المحلات/السوق/الصيدليات/الأطباء/
+  /// المعامل؛ ولو مفيش منطقة بيرد 403 REGION_REQUIRED بدل ما يفتح محتوى كل مصر.
+  /// مصدرها الوحيد LiveModel في التطبيق (live.dart:_syncRegionHeader).
+  static int? regionId;
   final String base;
   final http.Client _c;
   String? token;
@@ -351,6 +357,8 @@ class LaqinoApi {
     // لغة الواجهة مع كل طلب: السيرفر بيختار اسم التخصص/المنطقة على حسبها
     // (اختيار الاسم بس، مفيش تغيير في الداتا ولا في شكل الرد).
     if (lang != null) req.headers['X-Lang'] = lang!;
+    // منطقة الطالب: بوابة النطاق على السيرفر (الزائر ما يشوفش غير منطقته)
+    if (regionId != null) req.headers['X-Region-Id'] = '$regionId';
     if (body != null) req.body = jsonEncode(body);
     http.StreamedResponse streamed;
     try {

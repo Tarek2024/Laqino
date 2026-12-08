@@ -25,8 +25,10 @@ try:
     check('child-zone database row is retained unchanged apart from test coordinates', c.execute('SELECT 1 FROM regions WHERE id=? AND parent_id=?', (zone['id'], mk['id'])).fetchone() is not None)
 
     # Other centers keep the existing nearest-village behavior.
-    other = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(2,'markaz','test-other-markaz','مركز تجريبي',1,31.6,30.9)").lastrowid
-    village = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(?,'zone','test-other-village','قرية اختبار',1,31.6001,30.9)", (other,)).lastrowid
+    # الأسماء اتغيّرت من test-other-* لـkfs-other-* (8 ديسمبر 2026): سلَج بيبدأ بـtest- بقى علامة
+    # «منطقة تجربة» في core/region_rules.py، والاختبار ده عن تحويل المنطقة القديمة للمركز مش عن التسمية.
+    other = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(2,'markaz','kfs-other-markaz','مركز تاني',1,31.6,30.9)").lastrowid
+    village = c.execute("INSERT INTO regions(parent_id,level,slug,name_ar,is_active,lat,lng) VALUES(?,'zone','kfs-other-village','قرية تانية',1,31.6001,30.9)", (other,)).lastrowid
     c.commit()
     region, _, state = server.resolve_region(c, 31.6001, 30.9)
     check('a legacy zone under any center resolves to its center (decision 6 Dec)', state == 'clear' and region['id'] == other and region['level'] == 'markaz')

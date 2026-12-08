@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
 import notif, account, client_extras, errorlog, staffperms, admin_notifications, idempotency, region_scope, region_cleanup
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
+from core import region_rules  # قواعد المنطقة الواحدة: مناطق التجربة + محافظة النقطة + أقرب مركز
 from core import name_en as _names  # نفس الموديول باسم تاني: بعض الدوال فيها متغير محلي اسمه name_en
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -307,35 +308,17 @@ REGION_LEVELS = ('country', 'governorate', 'markaz')  # قرار المالك 6 
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
 RESOLVE_RADIUS_KM = (("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
+def resolve_info(c, lat, lng):
+    """نتيجة التحديد كاملة: {region, distance_km, state, governorate}.
+
+    القواعد نفسها في core/region_rules.py (مناطق التجربة خارج المسار، والمركز لازم يكون
+    في محافظة النقطة). """
+    return region_rules.resolve(c, lat, lng, RESOLVE_RADIUS_KM)
+
 def resolve_region(c, lat, lng):
     """يرجع (المنطقة، المسافة، الحالة). لا يختار تلقائيًا عند تعادل مرشحين قريبين؛ حينها يطلب اختيارًا يدويًا."""
-    rows = c.execute("SELECT id,parent_id,level,name_ar,name_en,lat,lng FROM regions WHERE is_active=1 AND lat IS NOT NULL AND lng IS NOT NULL AND level IN ('zone','markaz')").fetchall()
-    for lv, rad in RESOLVE_RADIUS_KM:
-        matches = []
-        for r in rows:
-            if r["level"] != lv: continue
-            d = haversine_km(lat, lng, r["lat"], r["lng"])
-            if d <= rad: matches.append((r, d))
-        if not matches: continue
-        matches.sort(key=lambda x: x[1])
-        nearest, distance = matches[0]
-        # لاقينو يعتمد مركز الرياض كنطاق خدمة موحد: أي نقطة تُطابق قرية/منطقة فرعية
-        # تابعة له تُرجع المركز بدل اسم القرية. بيانات الفروع تظل محفوظة للطلبات القديمة.
-        if lv == "zone":  # صف منطقة قديم: التحديد بالـGPS بيرجع المركز الأب دايمًا (قرار المالك 6 ديسمبر 2026)
-            rid, seen = nearest["id"], set()
-            while rid and rid not in seen:
-                seen.add(rid)
-                anc = c.execute("SELECT * FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone()
-                if not anc: break
-                if anc["level"] == "markaz":
-                    dist = haversine_km(lat, lng, anc["lat"], anc["lng"]) if anc["lat"] is not None and anc["lng"] is not None else distance
-                    return anc, round(dist, 2), "clear"
-                rid = anc["parent_id"]
-        # إن كان أقرب مرشحين من المستوى نفسه متقاربين جدًا في المسافة، لا نخمن المنطقة.
-        if len(matches) > 1 and matches[0][1] <= 2.0 and matches[1][1] <= 2.0 and (matches[1][1] - matches[0][1]) <= 0.75:
-            return None, round(matches[0][1], 2), 'ambiguous'
-        return nearest, round(distance, 2), 'clear'
-    return None, None, 'unspecified'
+    r = resolve_info(c, lat, lng)
+    return r["region"], r["distance_km"], r["state"]
 
 def region_path(c, rid):
     """مسار المنطقة من الجذر (بلا الدولة) — أسماء عربية (الشكل القديم)."""
@@ -1361,7 +1344,7 @@ class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
     def send(self, code, obj, ctype="application/json", raw=None, extra=None):
-        if raw is None and isinstance(obj, (dict, list)): obj = name_en.localize(obj)  # الاسم المترجَم: name = name_en وإلا name_ar (name_en يظهر فقط إن حمله الصف)
+        if raw is None and isinstance(obj, (dict, list)): obj = name_en.localize(obj, ar_first=prefs.wants_ar(self.headers))  # الاسم المترجَم: name = name_en وإلا name_ar (name_en يظهر فقط إن حمله الصف)؛ وX-Lang: ar بيقدّم العربي
         if raw is None and isinstance(obj, dict) and code >= 400 and "code" not in obj and any(isinstance(obj.get(k), str) for k in ("error", "message", "msg")):
             obj = {**obj, "code": err_code(code)}  # كل رد خطأ بيحمل كودًا ثابتًا (رسالة عربية كما هي)
         if raw is None and isinstance(obj, dict) and prefs.wants_en(self.headers):  # X-Lang: en -> رسائل النجاح/الخطأ بالإنجليزي
@@ -1667,16 +1650,22 @@ class H(BaseHTTPRequestHandler):
                 # رقم صحيح موجب بس: النص "3" والـfloat 3.0 كانوا بيقبلوا (SQLite بيحوّلهم)، والقوايم كانت بتوقع 500
                 if isinstance(rid, bool) or not isinstance(rid, int) or rid <= 0:
                     return self.send(400, {"error": "رقم المنطقة لازم يكون رقم صحيح موجب", "code": "REGION_INVALID"})
-                r = c.execute("SELECT level FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone()
+                r = c.execute("SELECT level,name_ar,name_en,slug FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone()
                 if not r:
                     return self.send(400, {"error": "المنطقة غير مفعّلة", "code": "REGION_INACTIVE"})  # كود ثابت للتطبيق
                 if r["level"] == "country":  # صف الدولة = نطاق كل مصر في region_scope، فمينفعش يتحفظ على حساب
                     return self.send(400, {"error": "صف الدولة مش اختيار — اختار محافظة أو مركز", "code": "REGION_LEVEL"})
+                # قرار المالك 8 ديسمبر 2026: مناطق التجربة تخرج من كل المسارات، مش من التحديد بالـGPS بس.
+                if region_rules.is_test_region(r) or region_rules.is_test_chain(region_rules.load_tree(c), rid):
+                    return self.send(400, {"error": "دي منطقة تجربة — مش متاحة للحسابات", "code": "REGION_TEST"})
                 c.execute("UPDATE users SET region_id=? WHERE id=?", (rid, u["id"])); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/location/resolve":  # بلا تسجيل دخول (التطبيق يطلب الموقع عند الفتح)؛ لا يُخزَّن شيء ولا يُسجَّل في audit_log
                 d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"), required=True)
-                r, dist, state = resolve_region(c, la, ln)
-                return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"]), "path_objects": region_path_objects(c, r["id"]), "path_en": [x["name_en"] for x in region_path_objects(c, r["id"])]} if r else None), "distance_km": dist, "state": state})
+                info = resolve_info(c, la, ln)
+                r, dist, state = info["region"], info["distance_km"], info["state"]
+                # governorate: المحافظة الحقيقية للنقطة من حدود مصر (core/egy_governorates.py) —
+                # بترجع مع حالة 'uncovered' عشان التطبيق يقول «المنطقة دي لسه مش مغطاة» باسمها.
+                return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"]), "path_objects": region_path_objects(c, r["id"]), "path_en": [x["name_en"] for x in region_path_objects(c, r["id"])]} if r else None), "distance_km": dist, "state": state, "governorate": info.get("governorate")})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/coords", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))  # null/null = مسح الإحداثيات
                 mutate(c, "UPDATE regions SET lat=?,lng=? WHERE id=?", (la, ln, rid), "regions", rid)

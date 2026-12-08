@@ -52,6 +52,9 @@ class _RegionScreenState extends State<RegionScreen> {
   Region? _gpsRegion; // clear outcome
   bool _gpsAmbiguous = false; // ambiguous: NO candidates, manual only
   bool _gpsUnspecified = false;
+  /// اسم المحافظة اللي النقطة جواها لما السيرفر يقول «uncovered» (منطقة معروفة
+  /// بس مفيهاش مركز مفعّل) — بنقولها للعميل بدل «مافيش بيانات» العمياء.
+  String? _gpsGov;
   // «مفيش منطقة عند موقعك»: العميل مايتحبسش قصاد نص مسدود — بنفتح شجرة
   // المناطق على طول ونكتب سطر صغير فوقها يوضّح السبب.
   bool _manualFromGps = false;
@@ -77,6 +80,7 @@ class _RegionScreenState extends State<RegionScreen> {
     _gpsRegion = null;
     _gpsAmbiguous = false;
     _gpsUnspecified = false;
+    _gpsGov = null;
     _manualFromGps = false;
     _gpsProblem = _GpsProblem.none;
     _gpsDenied = false;
@@ -150,6 +154,11 @@ class _RegionScreenState extends State<RegionScreen> {
           case 'ambiguous':
             // NO candidates from the server — manual selection only.
             _gpsAmbiguous = true;
+          case 'uncovered':
+            // محافظة معروفة ومفيش فيها مركز مفعّل: نفس مسار «مش مغطاة»،
+            // بس باسم المحافظة عشان الرسالة تبقى مفيدة.
+            _gpsUnspecified = true;
+            _gpsGov = result.governorateName;
           case 'unspecified':
           default:
             _gpsUnspecified = true;
@@ -509,10 +518,16 @@ class _RegionScreenState extends State<RegionScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('إحنا لسه مش شغالين في منطقتك', style: titleSm),
+                      Text(
+                          _gpsGov == null
+                              ? 'إحنا لسه مش شغالين في منطقتك'
+                              : 'إحنا لسه مش شغالين في $_gpsGov',
+                          style: titleSm),
                       const SizedBox(height: 4),
                       Text(
-                          'موقعك برّه المناطق المفعّلة دلوقتي — اختار من المناطق المفعّلة بس.',
+                          _gpsGov == null
+                              ? 'موقعك برّه المناطق المفعّلة دلوقتي — اختار من المناطق المفعّلة بس.'
+                              : 'موقعك في $_gpsGov، ومفيش مركز مفعّل بيغطيه دلوقتي. اختار أقرب منطقة متاحة، أو جرّب تاني بعدين.',
                           style: t(13, color: AppColors.muted)),
                     ],
                   ),
@@ -710,7 +725,9 @@ class _RegionScreenState extends State<RegionScreen> {
       case _GpsProblem.location:
         return 'مقدرناش نجيب موقعك دلوقتي (الصلاحية أو إشارة الـGPS) — اختار منطقتك من القايمة، أو جرّب تاني.';
       case _GpsProblem.outside:
-        return 'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة';
+        return _gpsGov == null
+            ? 'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة'
+            : 'موقعك في $_gpsGov ولسه مش مغطى عندنا — اختار أقرب منطقة متاحة';
       case _GpsProblem.ambiguous:
         return 'فيه أكتر من منطقة قريبة منك — اختار منطقتك من القايمة';
       case _GpsProblem.server:

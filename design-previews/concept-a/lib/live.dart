@@ -79,7 +79,15 @@ class Live extends ChangeNotifier {
   set currentRegion(Region? r) {
     final changed = r?.id != activeRegion?.id;
     activeRegion = r;
+    _syncRegionHeader();
     if (changed) _clearRegionLists();
+  }
+
+  /// الهيدر X-Region-Id لازم يتبع المنطقة النشطة في كل مسار بيغيّرها:
+  /// الاختيار اليدوي، تحديد الـGPS، /me، وتسجيل الخروج. من غيره الزائر
+  /// بياخد 403 REGION_REQUIRED على المحلات/السوق/الصيدليات/الأطباء/المعامل.
+  void _syncRegionHeader() {
+    api.LaqinoApi.regionId = activeRegion?.id;
   }
 
   /// عدد الإشعارات غير المقروءة (الجرس). 0 لو مش مسجّل أو حصل خطأ.
@@ -389,6 +397,7 @@ class Live extends ChangeNotifier {
   /// بوابة المنطقة ترجع تظهر بدل قوايم فاضية.
   Future<void> clearRegion() async {
     activeRegion = null;
+    _syncRegionHeader();
     _clearRegionLists();
     regionSuggestion = null;
     regionRevertTo = null;
@@ -436,6 +445,7 @@ class Live extends ChangeNotifier {
       }
     }
     activeRegion = r;
+    _syncRegionHeader();
     _clearRegionLists(); // قوايم المنطقة القديمة ممنوع تفضل معروضة (مراجعة 8 ديسمبر)
     // الاختيار اليدوي دايمًا يكسب: بنصفّر مرشّح الـGPS عشان ما يقترحش
     // نفس المنطقة اللي العميل لسه مختارها، وبنشيل زرار الرجوع.
@@ -493,6 +503,7 @@ class Live extends ChangeNotifier {
       if (found != null) {
         if (found.id != activeRegion?.id) _clearRegionLists();
         activeRegion = found;
+        _syncRegionHeader();
         notifyListeners();
       }
     } catch (_) {}
@@ -1101,6 +1112,7 @@ class Live extends ChangeNotifier {
     communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.
     activeRegion = null;
+    _syncRegionHeader();
     _clearRegionLists();
     try {
       final p = await SharedPreferences.getInstance();
