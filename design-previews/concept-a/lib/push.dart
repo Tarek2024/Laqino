@@ -137,8 +137,15 @@ class Push {
       case 'medical':
         // روشتة/رد طبي: نسخة الصيدلية توصلها بـ data.url = /pharmacy.html
         if (url.contains('pharmacy')) {
-          // طلب دليفري للصيدلية: تاب التوصيلات مش تاب المخزون.
-          push(const PharmacyDashboardScreen(initialTab: 3));
+          // إشعار روشتة للصيدلية: تاب «روشتات» (2) على الروشتة نفسها.
+          // قبل كده كان بيفتح تاب التوصيلات (3) على طول، فالروشتة ما كانتش
+          // بتظهر. طلب الدليفري (مش روشتة) باقي على تاب التوصيلات.
+          final rxId = _medicalRxId(data);
+          if (rxId != null && rxId > 0) {
+            push(PharmacyDashboardScreen(initialTab: 2, focusRxId: rxId));
+          } else {
+            push(const PharmacyDashboardScreen(initialTab: 3));
+          }
           break;
         }
         // العميل: رقم الروشتة في data يفتح الروشتة نفسها (زي main).
