@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:admin/api.dart';
 import 'package:admin/models.dart';
 import 'package:admin/screens/ops_hub_screen.dart';
+import 'package:admin/widgets/auth_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -44,6 +47,14 @@ class Api3 implements AdminApi {
 
   @override
   Future<List<Courier>> cartCouriers({int? orderId}) async => cartList;
+
+  /// PNG 1×1 حقيقي — صور الروشتة بتتفك في الكارت فلازم بايتس صالحة.
+  static final Uint8List _png = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  );
+
+  @override
+  Future<Uint8List> image(int fileId) async => _png;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
@@ -267,6 +278,45 @@ void main() {
 
     expect(find.textContaining('التحديث فشل'), findsOneWidget);
     expect(find.textContaining('من آخر تحديث ناجح'), findsOneWidget);
+    await disposeHub(tester);
+  });
+
+  testWidgets('١٢. ملاحظة الروشتة وصورها وربطها بالأصل ظاهرة في الصف', (tester) async {
+    final api = Api3(feedJson([
+      <String, dynamic>{
+        'kind': 'rx', 'id': 7, 'status': 'pending', 'customer': 'عميل', 'at': 1765000000,
+        'party': 'صيدلية النور', 'rx_kind': 'item', 'note': 'خد الدوا مرتين في اليوم',
+        'parent_rx': 3, 'searches': <int>[9],
+        'files': <Map<String, dynamic>>[
+          {'id': 21, 'mime': 'image/png', 'size': 20000},
+        ],
+        'pharmacies': <Map<String, dynamic>>[],
+        'rx_counts': <String, int>{'sent': 1},
+      }
+    ]));
+    await pumpHub(tester, api);
+    expect(find.textContaining('خد الدوا مرتين في اليوم', findRichText: true), findsOneWidget);
+    expect(find.textContaining('بحث نواقص على الروشتة', findRichText: true), findsOneWidget);
+    expect(find.textContaining('أبحاث النواقص', findRichText: true), findsOneWidget);
+    expect(find.byType(AuthImage), findsWidgets);
+    await disposeHub(tester);
+  });
+
+  testWidgets('١٣. عمر المحطة بالدقايق في صف طلب السلة', (tester) async {
+    final api = Api3(feedJson([
+      <String, dynamic>{
+        'kind': 'cart', 'id': 8, 'status': 'searching', 'customer': 'عميل', 'at': 1765000000,
+        'party': 'محل أ', 'amount': 100,
+        'stops': <Map<String, dynamic>>[
+          {'shop': 'محل أ', 'state': 'new', 'minutes': 90},
+        ],
+        'files': <Map<String, dynamic>>[],
+      }
+    ]));
+    await pumpHub(tester, api);
+    await tester.tap(find.text('#8'));
+    await tester.pumpAndSettle();
+    expect(find.text('من 90 دقيقة'), findsOneWidget);
     await disposeHub(tester);
   });
 

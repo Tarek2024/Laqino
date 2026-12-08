@@ -295,4 +295,38 @@ ok('٩ك. محطتين لنفس المحل بيظهروا الاتنين في س
    it is not None and (it.get('party') or '').count(shop1) == 2, (it and it.get('party'), shop1))
 c.execute("DELETE FROM cart_stops WHERE cart_order_id=? AND seq=99", (co_live,)); c.commit()
 
+
+# ---------- ١٠) آخر دفعة: عمر المحطة، ملاحظة وصور الروشتة في الفيد، وربط بحث النواقص بأصله ----------
+c.execute("INSERT INTO cart_stops(cart_order_id,seq,kind,shop_id,items_json,items_total,created_at) "
+          "SELECT cart_order_id,98,kind,shop_id,items_json,items_total,? FROM cart_stops WHERE cart_order_id=? ORDER BY seq LIMIT 1",
+          (now - 5400, co_live,)); c.commit()
+it = row(feed(), 'cart', co_live)
+mins = [s.get('minutes') for s in (it.get('stops') or [])]
+ok('١٠. عمر كل محطة بالدقايق في الفيد', 90 in mins, mins)
+c.execute("DELETE FROM cart_stops WHERE cart_order_id=? AND seq=98", (co_live,)); c.commit()
+
+c.execute("UPDATE prescriptions SET note='خد الدوا مرتين في اليوم' WHERE id=?", (rx_full,)); c.commit()
+it = row(feed(), 'rx', rx_full)
+ok('١٠ب. ملاحظة العميل على الروشتة جاية في الفيد', it is not None and it.get('note') == 'خد الدوا مرتين في اليوم', it and it.get('note'))
+try:
+    _fid = c.execute("INSERT INTO files(owner_id,path,mime,size,created_at) VALUES(?,?,?,?,?)",
+                     (cid, 'rx-full.png', 'image/png', 20000, now)).lastrowid
+    c.execute("INSERT INTO rx_images(prescription_id,file_id,pos) VALUES(?,?,?)", (rx_full, _fid, 1)); c.commit()
+except Exception as e:
+    print('rx_images warn:', e)
+it = row(feed(), 'rx', rx_full)
+ok('١٠ج. صور الروشتة في الفيد (ids للعرض في الكارت)', isinstance(it.get('files'), list) and len(it.get('files')) >= 1,
+   it and it.get('files'))
+
+try:
+    c.execute("INSERT INTO rx_search_links(parent_prescription_id,child_prescription_id,search_kind,created_at) VALUES(?,?,?,?)",
+              (rx_full, rx_rej, 'typed_items', now)); c.commit()
+except Exception as e:
+    print('rx_search_links warn:', e)
+f = feed()
+ok('١٠د. بحث النواقص عارف الروشتة الأصلية', (row(f, 'rx', rx_rej) or {}).get('parent_rx') == rx_full,
+   (row(f, 'rx', rx_rej) or {}).get('parent_rx'))
+ok('١٠هـ. الروشتة الأصلية بتعرض أبحاث النواقص اللي عليها', rx_rej in ((row(f, 'rx', rx_full) or {}).get('searches') or []),
+   (row(f, 'rx', rx_full) or {}).get('searches'))
+
 print('\n' + ('ALL PASS' if not fails else 'FAILED=%d' % len(fails)))

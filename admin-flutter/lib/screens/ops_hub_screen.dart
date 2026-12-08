@@ -6,6 +6,8 @@ import '../api.dart';
 import '../labels.dart';
 import '../theme.dart';
 import '../models.dart';
+import '../widgets/auth_image.dart';
+import 'rx_image_screen.dart';
 
 /// مركز العمليات (طلب المالك 8 ديسمبر 2026): ليستة واحدة للروشتات وطلبات الدليفري وطلبات المندوب
 /// من صيدلية/محل وطلبات المنتجات، بفلاتر فوقها وصفوف بتتوسّع في مكانها. كل البيانات من
@@ -51,7 +53,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
 
   /// الصفحة المطلوبة. «حمّل المزيد» بيوسّع الـlimit والسيرفر بيرجّع من الأول:
   /// الطلب الأقدم من أول صفحة كان بيضيع خالص (معروض 100 من 138 ومفيش وصول للباقي).
-  int _limit = 100;
+  static const int _pageSize = 100;
   static const int _step = 100;
 
   /// مفاتيح العدّادات — نفس مفاتيح السيرفر بالظبط (Feed.counts).
@@ -147,7 +149,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
       if (!silent) _error = null;
     });
     try {
-      final f = await widget.api.notifications(limit: _limit);
+      final f = await widget.api.notifications(limit: _pageSize);
       if (!mounted) return;
       setState(() {
         _feed = f;
@@ -305,6 +307,30 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     final m = d.minute.toString().padLeft(2, '0');
     return '${d.day}/${d.month}/${d.year}، $h:$m ${d.hour < 12 ? 'ص' : 'م'}';
   }
+
+  /// صور الروشتة كـthumbnails في الكارت: الأدمن مش المفروض يفتح شاشة تانية عشان يشوف الروشتة.
+  Widget _thumbs(FeedItem i) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: SizedBox(
+          height: 66,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: i.imageIds.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (_, k) => GestureDetector(
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => RxImageScreen(
+                  api: widget.api,
+                  images: i.imageIds,
+                  title: i.title.isEmpty ? 'روشتة #${i.id}' : i.title,
+                  initialIndex: k,
+                ),
+              )),
+              child: AuthImage(api: widget.api, fileId: i.imageIds[k], width: 66, height: 66, radius: 8),
+            ),
+          ),
+        ),
+      );
 
   /// «مرة / مرتين / ٣ مرات» — من غير بيانات لغة.
   static String _times(int n) => n == 1 ? 'مرة واحدة' : (n == 2 ? 'مرتين' : '$n مرات');
@@ -871,6 +897,12 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                   _rowIf('تليفون العميل', i.phone),
                   _rowIf('صيدليات', i.party),
                   _rowIf('المنطقة', i.region),
+                  // ملاحظة العميل كانت في شاشة الروشتات بس
+                  if (i.note.isNotEmpty) _row('ملاحظة العميل', i.note),
+                  // بحث النواقص مربوط بأصله: كان بيبان روشتة مستقلة بلا أي علاقة
+                  if (i.parentRx > 0) _row('بحث نواقص على الروشتة', '#${i.parentRx}'),
+                  if (i.searches.isNotEmpty) _row('أبحاث النواقص', i.searches.map((x) => '#$x').join('، ')),
+                  if (i.imageIds.isNotEmpty) _thumbs(i),
                   _row('الحالة', statusLabel(i.status)),
                   if (kSearchAr[i.searchState] != null) _row('البحث', kSearchAr[i.searchState]!),
                 ] else ...[
@@ -1011,7 +1043,17 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                       ...i.stops.map((s) => Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Row(children: [
-                              Expanded(child: Text(s.shop, style: const TextStyle(fontSize: 12.5))),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(s.shop, style: const TextStyle(fontSize: 12.5)),
+                                    // عمر المحطة: «مستنية رد المحل» من ٩٠ دقيقة غير «من دقيقتين»
+                                    if (s.minutes > 0)
+                                      Text('من ${s.minutes} دقيقة', style: const TextStyle(fontSize: 10.5, color: Colors.black45)),
+                                  ],
+                                ),
+                              ),
                               Text(kStopAr[s.state] ?? s.state, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                               if (s.total != null) ...[const SizedBox(width: 8), Text(money(s.total), style: const TextStyle(fontSize: 12))],
                             ]),

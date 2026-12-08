@@ -196,14 +196,21 @@ def _cart_info(c, oid):
         return d
     return {}
 
-def _cart_stops(c, oid):
-    """محطات طلب السلة (محل / صيدلية / منتجات) وحالة كل محطة — بترتيب seq الحقيقي مش ترتيب الجدول."""
+def _cart_stops(c, oid, now=0):
+    """محطات طلب السلة (محل / صيدلية / منتجات) وحالة كل محطة — بترتيب seq الحقيقي مش ترتيب الجدول.
+    وكمان عمر المحطة بالدقايق من آخر حدث عليها (استلام/جاهز/قبول/إنشاء): «مستنية رد المحل»
+    من 90 دقيقة غير «من دقيقتين»، والأدمن كان بيشوف الحالة بس من غير أي إحساس بالوقت."""
     out = []
-    for sql in ("SELECT s.seq seq,COALESCE(NULLIF(sh.name_ar,''),NULLIF(sh.name_en,''),'') shop,s.stop_status st,s.items_total total FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=?",
-                "SELECT s.seq seq,COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') shop,s.stop_status st,s.items_total total FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=?",
-                "SELECT s.seq seq,COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') shop,s.stop_status st,s.items_total total FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=?"):
+    for sql in ("SELECT s.seq seq,COALESCE(NULLIF(sh.name_ar,''),NULLIF(sh.name_en,''),'') shop,s.stop_status st,s.items_total total,"
+                "COALESCE(s.picked_at,s.ready_at,s.accepted_at,s.created_at) ev FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=?",
+                "SELECT s.seq seq,COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') shop,s.stop_status st,s.items_total total,"
+                "COALESCE(s.picked_at,s.ready_at,s.accepted_at,s.created_at) ev FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=?",
+                "SELECT s.seq seq,COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') shop,s.stop_status st,s.items_total total,"
+                "COALESCE(s.picked_at,s.ready_at,s.accepted_at,s.created_at) ev FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=?"):
         try:
-            for r in c.execute(sql, (oid,)): out.append({"seq": int(r["seq"] or 0), "shop": r["shop"], "state": r["st"], "total": r["total"]})
+            for r in c.execute(sql, (oid,)):
+                out.append({"seq": int(r["seq"] or 0), "shop": r["shop"], "state": r["st"], "total": r["total"],
+                            "minutes": _mins(now, r["ev"]) if now else 0})
         except Exception: pass  # جدول مش موجود على نسخة قديمة
     out.sort(key=lambda x: x["seq"])
     for x in out: x.pop("seq", None)
@@ -294,6 +301,22 @@ def rx_files(c, pid, main_file):
     elif all(x["size"] < 8000 for x in out): flag = "حجم المرفق صغير جدًا (%d بايت)" % min(x["size"] for x in out)
     elif len(out) > 3: flag = "أكتر من 3 مرفقات"
     return out, flag
+
+def _rx_links(c, ids):
+    """ربط بحث النواقص بالروشتة الأصلية (rx_search_links): بيرجّع (أصل كل بحث، أبحاث كل أصل).
+    استعلام واحد لكل الصفحة — البحث الفرعي كان بيبان روشتة مستقلة بلا أي علاقة بأصله."""
+    parent, kids = {}, {}
+    ids = [i for i in ids if i]
+    if not ids: return parent, kids
+    try:
+        ph = ",".join("?" * len(ids))
+        q = ("SELECT parent_prescription_id p,child_prescription_id ch FROM rx_search_links "
+             "WHERE parent_prescription_id IN (%s) OR child_prescription_id IN (%s)" % (ph, ph))
+        for p, ch in c.execute(q, [str(i) for i in ids] * 2).fetchall():
+            parent[int(ch)] = int(p)
+            kids.setdefault(int(p), []).append(int(ch))
+    except Exception: pass  # الجدول مش موجود على نسخة قديمة
+    return parent, kids
 
 # مفاتيح العدّادات — نفس مفاتيح الفلاتر في الشاشة بالظبط.
 COUNT_KEYS = ("all", "rx", "delivery", "cart", "courier", "product", "partial", "needs")
@@ -416,7 +439,7 @@ def feed(c, u, limit=30, offset=0):
     if _can(c, u, "rx"):
         partials = _partial_ids(c)
         cart_rx = _cart_rx_ids(c)
-        rxs = c.execute("SELECT p.id,p.created_at,p.status,p.kind,p.file_id,COALESCE(NULLIF(u.name,''),'') customer,"
+        rxs = c.execute("SELECT p.id,p.created_at,p.status,p.kind,p.file_id,COALESCE(p.note,'') note,COALESCE(NULLIF(u.name,''),'') customer,"
                         "COALESCE(NULLIF(u.phone,''),'') phone,"
                         "COALESCE(NULLIF(r.name_ar,''),NULLIF(r.name_en,''),'') region,"
                         "(SELECT COUNT(*) FROM prescription_access a WHERE a.prescription_id=p.id) sent_to "
@@ -424,6 +447,7 @@ def feed(c, u, limit=30, offset=0):
                         "WHERE p.archived_at IS NULL "
                         "ORDER BY p.created_at DESC, p.id DESC LIMIT " + str(ROW_CAP)).fetchall()
         if len(rxs) >= ROW_CAP: truncated = True
+        _rxp, _rxk = _rx_links(c, [r["id"] for r in rxs])
         for r in rxs:
             if int(r["id"]) in cart_rx: continue  # محطة جوه طلب سلة — بتظهر في صف السلة مش روشتة لوحدها
             mins = _mins(now, r["created_at"])
@@ -434,6 +458,8 @@ def feed(c, u, limit=30, offset=0):
                           "needs": att.get("needs"), "needs_key": att.get("key"), "search_state": att.get("search_state"),
                           "rx_kind": r["kind"] or "rx", "pre": False, "no_fee_in_app": False,
                           "partial": int(r["id"]) in partials,
+                          "note": r["note"] or "", "parent_rx": _rxp.get(int(r["id"]), 0),
+                          "searches": _rxk.get(int(r["id"]), []),
                           "pharmacies": [], "files": [], "flag": "", "_file_id": r["file_id"]})
     items.sort(key=lambda x: (x["at"] or 0, x["id"]), reverse=True)
     page = items[offset:offset + limit]   # «حمّل المزيد» بياخد الصفحة اللي بعدها من نفس الترتيب
@@ -457,7 +483,7 @@ def feed(c, u, limit=30, offset=0):
                                "expired": sum(1 for x in phs if x.get("state") == "انتهت المهلة")}
         elif it["kind"] == "cart":
             it.update({k: v for k, v in _cart_info(c, it["id"]).items() if k in ("courier", "accepted", "accepted_at", "fare", "fare_status", "commission")})
-            it["stops"] = _cart_stops(c, it["id"])
+            it["stops"] = _cart_stops(c, it["id"], now)
     for it in page: it.pop("_file_id", None)
     unread = sum(1 for i in items if (i["at"] or 0) > seen)
     # عدّادات الفلاتر: نفس الصفوف اللي راجعة في الرد ونفس شرط الفلتر — مفيش رقمين لنفس الفلتر

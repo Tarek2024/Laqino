@@ -206,11 +206,14 @@ class OpsPharmacy {
 }
 
 class OpsStop {
-  const OpsStop({required this.shop, required this.state, this.total});
+  const OpsStop({required this.shop, required this.state, this.total, this.minutes = 0});
   final String shop, state;
   final num? total;
+
+  /// عمر المحطة بالدقايق من آخر حدث عليها (استلام/جاهز/قبول/إنشاء).
+  final int minutes;
   static OpsStop fromJson(Map<String, dynamic> j) => OpsStop(shop: _asString(j['shop']),
-    state: _asString(j['state']), total: _asNum(j['total']));
+    state: _asString(j['state']), total: _asNum(j['total']), minutes: _asInt(j['minutes']) ?? 0);
 }
 
 class FeedItem {
@@ -266,6 +269,10 @@ class FeedItem {
     this.rejectedReplies = 0,
     this.disputeReason = '',
     this.partyPhone = '',
+    this.note = '',
+    this.parentRx = 0,
+    this.searches = const <int>[],
+    this.imageIds = const <int>[],
   });
 
   final String kind;
@@ -329,6 +336,18 @@ class FeedItem {
 
   /// تليفون الجهة (صيدلية طلب المنتجات) — عشان الأدمن يتصل بدل ما الصف يبقى بلا وسيلة تواصل.
   final String partyPhone;
+
+  /// ملاحظة العميل على الروشتة (prescriptions.note) — كانت في شاشة تانية والأدمن يلف يدور عليها.
+  final String note;
+
+  /// الروشتة الأصلية لو الصف ده «بحث نواقص» (rx_search_links.parent_prescription_id).
+  final int parentRx;
+
+  /// أبحاث النواقص اللي اتعملت على الروشتة دي.
+  final List<int> searches;
+
+  /// صور الروشتة — الأدمن يشوفها في المركز من غير ما يفتح شاشة تانية.
+  final List<int> imageIds;
 
   bool get isRx => kind == 'rx';
   bool get isCart => kind == 'cart';
@@ -416,6 +435,12 @@ class FeedItem {
       reassigns: _asInt(j['reassigns']) ?? 0,
       disputeReason: _asString(j['dispute_reason']),
       partyPhone: _asString(j['party_phone']),
+      note: _asString(j['note']),
+      parentRx: _asInt(j['parent_rx']) ?? 0,
+      searches: (j['searches'] is List) ? (j['searches'] as List).whereType<num>().map((e) => e.toInt()).toList() : const <int>[],
+      imageIds: (j['files'] is List)
+          ? (j['files'] as List).whereType<Map>().map((e) => _asInt(e['id']) ?? 0).where((x) => x > 0).toList()
+          : const <int>[],
       stopsDeclined: j['stops_declined'] == true,
       rejectedReplies: _asInt(k['rejected']) ?? 0,
       stops: (j['stops'] is List)
