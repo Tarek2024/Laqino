@@ -301,5 +301,12 @@
  "راجع المبلغ واقبل أو اعتذر": "Review the amount and accept or decline",
  "الأجرة النهائية %s ج": "Final fare: %s EGP",
  "طلب توصيل متاح في منطقتك": "A delivery order is available in your area",
- "طلب رقم %d — الأجرة بتتفق عليها بعد القبول": "Order #%d — the fare is agreed after you accept"
+ "طلب رقم %d — الأجرة بتتفق عليها بعد القبول": "Order #%d — the fare is agreed after you accept",
+ "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها اطلب": "Your account has no region yet. Choose your region first, then place the order.",
+ "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها ضيف للسلة": "Your account has no region yet. Choose your region first, then add to the cart.",
+ "منطقتك مقفولة أو مش موجودة دلوقتي — اختار منطقتك من حسابك الأول": "Your region is closed or no longer available. Choose your region from your account first.",
+ "الطلب لازم يكون في منطقتك — المنطقة المختارة مش منطقة حسابك": "The order must be in your own region. The selected region is not your account region.",
+ "موقعك الجغرافي في منطقة تانية غير منطقة الطلب — الطلب لازم يكون في منطقتك": "Your GPS location is in a different region than the order. The order must be in your own region.",
+ "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس": "This shop is in a different region. You can only add items from shops in your own region.",
+ "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة، اقفلها أو ارجع لمنطقتك القديمة": "Your cart has items from a different region (your region changed). We will not empty it: clear it, or switch back to your old region."
 }

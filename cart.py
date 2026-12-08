@@ -13,7 +13,7 @@
 #           POST /api/admin/cart/orders/<id>/(cancel|assign|complete|shop-delivery) — أكشنات إدارية (أدمن فقط، مسجّلة في التدقيق)
 import math
 import re, json, time, secrets, sqlite3, threading, sys
-import shops, cart_rx, cart_products
+import shops, cart_rx, cart_products, region_scope
 
 MAX_LINES, MAX_QTY, MAX_OPEN, MAX_PER_HOUR = 20, 50, 5, 10
 OPEN_ST = ("searching", "assigned", "collecting", "heading_customer", "arrived")
@@ -397,6 +397,27 @@ def handle(h, c, u, method, path, q):
     if not (path == "/api/cart" or path.startswith("/api/cart/") or path == "/api/admin/cart" or path.startswith("/api/admin/cart/") or path.startswith("/api/admin/cart-")): return False  # cart-orders/cart-couriers
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
+    def region_err(code, msg, ec):  # خطأ بكود ثابت للعميل (نفس عقد h.send: الرسالة العربية + code)
+        return (h.send(code, {"error": msg, "code": ec}), True)[1]
+    def region_guard(shop_region):
+        """قرار المالك 8 ديسمبر 2026: مفيش إضافة للسلة بلا منطقة عميل، ولا من محل برّه نطاق منطقته.
+        None لو الإضافة مسموحة، وإلا نتيجة err جاهزة (الرسالة عربية ومترجمة بالإنجليزي في domains/i18n)."""
+        rid = u["region_id"] if u else None
+        try: rid = int(rid) if rid is not None else None
+        except (TypeError, ValueError): rid = None
+        if rid is None: return region_err(400, "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها ضيف للسلة", "CART_NO_REGION")
+        row = c.execute("SELECT is_active FROM regions WHERE id=?", (rid,)).fetchone()
+        if not row or not row[0]: return region_err(400, "منطقتك مقفولة أو مش موجودة دلوقتي — اختار منطقتك من حسابك الأول", "CART_REGION_CLOSED")
+        try: sr = int(shop_region)
+        except (TypeError, ValueError): sr = None
+        if sr is None or sr not in set(region_scope.scope(c, rid)):
+            return region_err(403, "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس", "CART_SHOP_OUT_OF_REGION")
+        return None
+    def old_cart_region(cart, has_items):
+        """سلة فيها أصناف من منطقة برّه نطاق العميل (غيّر منطقته بعد ما ضاف): منفضّيهاش، بنرفض الإضافة بس."""
+        if not cart or not cart["region_id"] or not has_items: return None
+        if int(cart["region_id"]) in set(region_scope.scope(c, u["region_id"])): return None
+        return region_err(409, "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة، اقفلها أو ارجع لمنطقتك القديمة", "CART_OLD_REGION")
     def _rel_ok(active, target):  # هل المنطقة target داخل شجرة المنطقة الحاكمة active (هي + الأب + الأبناء)؟
         return bool(c.execute("SELECT 1 FROM regions r WHERE r.id=? AND (r.id IN " + _H["cover"] + " OR r.id IN " + _H["cover_rev"] + ")", (target, active, active)).fetchone())
     def ooreg(target, active):  # عقد OUT_OF_REGION الموحد (التطبيق بيمسك الكود ده)
@@ -601,6 +622,8 @@ def handle(h, c, u, method, path, q):
         # قرار المالك (6 ديسمبر): منطقة الطلب = منطقة المحل نفسه؛ region_id في الجسم متجاهَل.
         if not s: return err(404, "المحل غير موجود")
         if not shops.region_ok(c, s["region_id"]): return err(404, "المحل غير موجود")
+        gr = region_guard(s["region_id"])
+        if gr: return gr
         if s["owner_id"] == u["id"]: return err(403, "لا يمكنك الطلب من محلك")
         c.execute("INSERT OR IGNORE INTO carts(customer_id,region_id,updated_at) VALUES(?,?,?)", (u["id"], s["region_id"], now))
         cart = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
@@ -608,6 +631,8 @@ def handle(h, c, u, method, path, q):
         if qty == 0:
             c.execute("DELETE FROM cart_items WHERE cart_id=? AND kind='shop' AND source_id=? AND item_id=? AND option_key=?", (cart["id"], sid, iid, okey))
         else:
+            oc = old_cart_region(cart, bool(have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])))
+            if oc: return oc
             if cart["region_id"] and (have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])) and cart["region_id"] != s["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
             if sid not in have and len(have) + cart_rx.count_stops(c, cart["id"]) + cart_products.count_stops(c, cart["id"]) >= max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
             if c.execute("SELECT COUNT(*) FROM cart_items WHERE cart_id=? AND kind='shop' AND source_id=?", (cart["id"], sid)).fetchone()[0] >= MAX_LINES and not c.execute("SELECT 1 FROM cart_items WHERE cart_id=? AND source_id=? AND item_id=? AND option_key=?", (cart["id"], sid, iid, okey)).fetchone(): return err(400, "أقصى عدد أصناف من المحل الواحد %d" % MAX_LINES)
@@ -641,11 +666,15 @@ def handle(h, c, u, method, path, q):
         if not o: return err(*e)
         if pid == u["id"]: return err(403, "لا يمكنك الطلب من صيدليتك")
         if not shops.region_ok(c, o["region_id"]): return err(404, "الصيدلية غير موجودة")
+        gr = region_guard(o["region_id"])
+        if gr: return gr
         # المنطقة الحاكمة = اللي التطبيق بيبعتها، وإلا منطقة الحساب (نفس منطق إضافة صنف محل)
         # منطقة الطلب = منطقة الصيدلية؛ region_id في الجسم متجاهَل (قرار المالك 6 ديسمبر)
         c.execute("INSERT OR IGNORE INTO carts(customer_id,region_id,updated_at) VALUES(?,?,?)", (u["id"], o["region_id"], now))
         cart = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
         have = {r[0] for r in c.execute("SELECT DISTINCT source_id FROM cart_items WHERE cart_id=? AND kind='shop'", (cart["id"],))}
+        oc = old_cart_region(cart, bool(have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])))
+        if oc: return oc
         if cart["region_id"] and (have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])) and cart["region_id"] != o["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
         if not cart_products.has_provider(c, cart["id"], pid) and len(have) + cart_rx.count_stops(c, cart["id"]) + cart_products.count_stops(c, cart["id"]) >= max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
         if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=? AND kind='pharmacy_product' AND source_id=? AND item_id=?", (cart["id"], pid, ofid)).fetchone() and cart_products.line_count(c, cart["id"], pid) >= cart_products.MAX_PRODUCTS_PER_PHARMACY: return err(400, "أقصى عدد منتجات من الصيدلية الواحدة %d" % cart_products.MAX_PRODUCTS_PER_PHARMACY)
