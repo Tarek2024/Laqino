@@ -2330,15 +2330,7 @@ const Map<String, String> enStrings = {
 
   // قسم اختيارات الصنف (item_options_sheet_v2) وشاشة الصيدلية (pharmacy_live):
   // نصوص عربية دخلت مع فرع التكامل وكانت ناقصة من القاموس الإنجليزي.
-  'مطلوب': 'Required',
-  'اختار التفاصيل عشان نكمّل طلبك': 'Pick the details so we can complete your order',
-  'اختار واحد': 'Pick one',
-  'تزوّد': 'Add-ons',
-  'الأساس {0}': 'Base {0}',
-  'الإضافات {0}': 'Add-ons {0}',
   'الإجمالي ': 'Total ',
-  'أضف للسلة · {0}': 'Add to cart · {0}',
-  'اختار {0} الأول': 'Pick {0} first',
   'دوا': 'Medicine',
   'علاج': 'Treatment',
   'فيتامين': 'Vitamins',
@@ -2367,5 +2359,4 @@ const Map<String, String> enStrings = {
   'شعر': 'Hair',
   'أسنان': 'Dental',
   'اسنان': 'Dental',
-  'كل الأقسام': 'All categories',
 };
