@@ -120,7 +120,7 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
     Navigator.of(context).maybePop(pick);
   }
 
-  String _money(int v) => '$v ج';
+  String _money(int v) => trArgs('{0} ج', [v]);
 
   @override
   Widget build(BuildContext context) {
@@ -312,10 +312,10 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(children: [
-            Text('الأساس ${_money(widget.item.price)}', style: t(11.5, color: AppColors.muted)),
+            Text(trArgs('الأساس {0}', [_money(widget.item.price)]), style: t(11.5, color: AppColors.muted)),
             if (addons != 0) ...[
               Text('  ·  ', style: t(11.5, color: AppColors.muted)),
-              Text('الإضافات ${_money(addons)}', style: t(11.5, weight: FontWeight.w700, color: AppColors.muted)),
+              Text(trArgs('الإضافات {0}', [_money(addons)]), style: t(11.5, weight: FontWeight.w700, color: AppColors.muted)),
             ],
             const Spacer(),
             Text('الإجمالي ', style: t(11.5, color: AppColors.muted)),
@@ -337,7 +337,7 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             ),
             child: Text(
-              _valid ? 'أضف للسلة · ${_money(total)}' : (missing == null ? 'أضف للسلة' : 'اختار $missing الأول'),
+              _valid ? trArgs('أضف للسلة · {0}', [_money(total)]) : (missing == null ? 'أضف للسلة' : trArgs('اختار {0} الأول', [missing])),
               style: t(15, weight: FontWeight.w900),
             ),
           ),
