@@ -21,6 +21,9 @@ Z = seed_zones()  # مناطق الرياض بقت بيانات اختبار (ا
 Z4 = Z['fargh-kobra-koum']
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 o1, o2, cu = user("01090000001"), user("01090000002"), user("01090000003")
+# عقد 8 ديسمبر: منطقة الحساب هي الحاكم وregion_id في الجسم بيتجاهل — فعميل الطلبات لازم تكون له منطقة مسجّلة.
+# من غيرها كل طلب بيرجع 403 REGION_REQUIRED، وده اللي كان بيسقّط فحص السباق بسبب مالوش علاقة بالسباق.
+sql("UPDATE users SET region_id=3 WHERE phone='01090000003'")
 call("POST", "/admin/shops-settings", {"enabled": True}, at); call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0}, at)
 for r in (3, Z4): call("POST", "/admin/region-fees", {"region_id": r, "fee": 30}, at)
 mk = lambda t, rid, nm: (lambda s: (call("POST", "/admin/shops/%d/review" % s, {"status": "approved"}, at), call("POST", "/owner/shops/%d/open" % s, {}, t), call("POST", "/owner/shops/%d/items" % s, {"name_ar": "صنف", "price": 10}, t), s)[3])(call("POST", "/shops/apply", {"type_id": 1, "name_ar": nm, "address": "شارع النصر", "phone": "01012345678", "region_id": rid}, t)[1]["id"])
