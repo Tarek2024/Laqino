@@ -6,7 +6,7 @@
 #   إدارة:    GET /api/admin/products?status=  |  POST /api/admin/products/<id>/review
 # لا تُرجع أي رقم هاتف أبدًا. إضافة فقط: جدول جديد + تصنيفات فرعية للقسم الطبي؛ لا تعديل على جداول قائمة.
 import re, json, time, os
-import market, gsearch, notif
+import market, gsearch, notif, region_scope
 
 _H = {}  # دوال server المحقونة (bind) — الوحدة لا تستورد server
 
@@ -285,24 +285,17 @@ def pharmacy_public_image(c, file_id):
     return bool(c.execute("SELECT 1 FROM providers WHERE status='approved' AND (logo_file_id=? OR cover_file_id=?)", (file_id, file_id)).fetchone())
 
 
-def pharmacy_region_block(c, u, provider_region_id):
-    """بوابة منطقة صفحة الصيدلية. ترجع dict رد 403 جاهز لو المستخدم المسجّل برّا نطاق
+def pharmacy_region_block(c, u, provider_region_id, req_rid=None):
+    """بوابة منطقة صفحة الصيدلية. ترجع dict رد 403 جاهز لو الطالب برّه نطاق
     الصيدلية، أو None لو مسموح.
 
-    - الضيف (u فاضي) والإدارة/الموظفين بلا فحص — نفس سلوك صفحة الصيدلية من الأول.
-    - مستخدم بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
-    - نطاق المستخدم من region_scope.scope (منطقته + أسلافها + فروعها)، زي بوابة المحتوى.
+    - الإدارة/الموظفين بلا فحص.
+    - المسجّل: نطاقه من حسابه (region_scope.scope: منطقته + أسلافها + فروعها)؛ وبلا منطقة = مسموح.
+    - الزائر: نطاقه اللي بعته مع الطلب (region_id أو هيدر X-Region-Id)، ولو مفيش = 403 يختار منطقته
+      (نفس بوابة _region_gate في server.py — التعريف واحد في region_scope.gate).
     الاستخدام واحد في صفحة الصيدلية وعدّاد الأقسام — عشان ما يبقاش فيه تعريفين.
     """
-    if not u or u["role"] in ("admin", "staff"): return None
-    try: urid = int(u["region_id"] or 0)
-    except (TypeError, ValueError): urid = 0
-    if not urid: return None
-    pr = int(provider_region_id or 0)
-    import region_scope as _rs
-    if pr in set(_rs.scope(c, urid)): return None
-    _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (pr,)).fetchone()
-    return {"error": "الصيدلية دي مش في منطقتك", "code": "OUT_OF_REGION", "region_id": pr, "region_name": (_rn[0] if _rn else None)}
+    return region_scope.gate(c, u, provider_region_id, req_rid, out_msg="الصيدلية دي مش في منطقتك")
 
 def offer_counts_in_category(c, cid):
     """(كل العروض، غير المحذوفة) في التصنيف — حارس حذف الأقسام.
@@ -330,12 +323,12 @@ def handle(h, c, u, method, path, q):
         _rs = (q.get("region_id") or [""])[0]
         if _rs not in (None, ""):
             if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: return err(400, "قيمة الفلتر غير صالحة")
-            rid = int(_rs)
+            rid = region_scope.usable(c, int(_rs)) or 0  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق
         else: rid = 0
         if not rid and la is not None and callable(_H.get("resolve_region")):
             try:
                 _r, _d, _st = _H["resolve_region"](c, la, ln)
-                if _r: rid = int(_r["id"])
+                if _r: rid = region_scope.usable(c, int(_r["id"])) or 0
             except Exception: rid = 0
         if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر والإحداثيات
         if not rid:  # بلا منطقة معروفة: ما نرجّعش كل الدولة — العميل يختار منطقته
@@ -390,7 +383,7 @@ def handle(h, c, u, method, path, q):
         _pv = c.execute("SELECT region_id FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone()
         if not _pv: return err(404, "غير موجود")
         if not enabled(c): h.send(200, {"items": [], "total": 0}); return True
-        _blk = pharmacy_region_block(c, u, _pv["region_id"])  # نفس بوابة صفحة الصيدلية — العدّاد بيكشف وجود أقسام
+        _blk = pharmacy_region_block(c, u, _pv["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))  # نفس بوابة صفحة الصيدلية — العدّاد بيكشف وجود أقسام
         if _blk: h.send(403, _blk); return True
         rows = c.execute(
             "SELECT o.category_id id,COALESCE(NULLIF(k.name_en,''),k.name_ar) name,k.name_ar name_ar,k.name_en name_en,COUNT(*) n "
@@ -403,7 +396,7 @@ def handle(h, c, u, method, path, q):
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
         p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,p.region_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
         if not p: return err(404, "غير موجود")
-        _blk = pharmacy_region_block(c, u, p["region_id"])
+        _blk = pharmacy_region_block(c, u, p["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))
         if _blk: h.send(403, _blk); return True
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         _cid = _int(q.get("category_id", [0])[0], 0, 0, 10 ** 9)  # قسم واحد: الشاشة بتعيد الجلب بيه

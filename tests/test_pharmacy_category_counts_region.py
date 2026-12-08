@@ -1,6 +1,6 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)
 # عدّاد أقسام الصيدلية لازم يخضع لنفس بوابة منطقة صفحة الصيدلية:
-# مستخدم مسجّل برّا النطاق = 403 OUT_OF_REGION، واللي جوه = 200، والضيف زي ما هو.
+# مستخدم مسجّل برّا النطاق = 403 OUT_OF_REGION، واللي جوه = 200، والزائر بمنطقة = 200 وبلا منطقة = 403 REGION_REQUIRED.
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3
 os.environ["LAQINO_WA_VERIFY"] = "0"
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
@@ -54,8 +54,10 @@ ok("جوه النطاق: العدّاد 200 والإجمالي ٢", s1 == 200 an
 s2, r2 = call("GET", CC, None, cout)
 ok("برّا النطاق: العدّاد 403", s2 == 403)
 ok("برّا النطاق: كود OUT_OF_REGION ومنطقة الصيدلية", isinstance(r2, dict) and r2.get("code") == "OUT_OF_REGION" and r2.get("region_id") == GB)
-s3, r3 = call("GET", CC)
-ok("الضيف: العدّاد 200 زي ما هو", s3 == 200 and r3.get("total") == 2)
+s3, r3 = call("GET", CC + "?region_id=%d" % GB)
+ok("الزائر بمنطقة الصيدلية: العدّاد 200", s3 == 200 and r3.get("total") == 2)
+s3b, r3b = call("GET", CC)
+ok("الزائر بلا منطقة: 403 REGION_REQUIRED", s3b == 403 and isinstance(r3b, dict) and r3b.get("code") == "REGION_REQUIRED")
 s4, r4 = call("GET", CC, None, cno)
 ok("مستخدم بلا منطقة: 200 زي ما هو", s4 == 200 and r4.get("total") == 2)
 s5, r5 = call("GET", CC, None, at)
@@ -68,8 +70,10 @@ p1, q1 = call("GET", PG, None, cin)
 ok("صفحة الصيدلية: جوه 200", p1 == 200 and q1.get("id") == puid)
 p2, q2 = call("GET", PG, None, cout)
 ok("صفحة الصيدلية: برّا 403 OUT_OF_REGION", p2 == 403 and isinstance(q2, dict) and q2.get("code") == "OUT_OF_REGION")
-p3, q3 = call("GET", PG)
-ok("صفحة الصيدلية: الضيف 200", p3 == 200 and q3.get("id") == puid)
+p3, q3 = call("GET", PG + "?region_id=%d" % GB)
+ok("صفحة الصيدلية: الزائر بمنطقة الصيدلية 200", p3 == 200 and q3.get("id") == puid)
+p3b, q3b = call("GET", PG)
+ok("صفحة الصيدلية: الزائر بلا منطقة 403 REGION_REQUIRED", p3b == 403 and isinstance(q3b, dict) and q3b.get("code") == "REGION_REQUIRED")
 p4, q4 = call("GET", PG, None, at)
 ok("صفحة الصيدلية: الإدارة 200", p4 == 200)
 

@@ -2,14 +2,18 @@
 """النطاق الجغرافي الواحد لأي محتوى معروض بالمنطقة (قرار المالك: «منطق واحد عام، مش شاشة شاشة»).
 
 القاعدة: المنطقة المختارة + فروعها + أسلافها **حتى المحافظة** (صف الدولة لا يدخل).
-- الفروع: عشان اللي في المحافظة/المركز يشوف كل اللي تحته.
+- الفروع: عشان اللي في المحافظة/المركز يشوف كل اللي تحته — والمفعّلة بس: منطقة مقفولة محتواها ما يظهرش لسلفها.
 - الأسلاف لحد المحافظة: عشان اللي في حي يشوف محتوى المركز والمحافظة اللي فوقه.
 - صف الدولة مستثنى: لو دخل، أي صف مسجّل على «مصر» كان هيظهر لكل المستخدمين في كل المحافظات — تسريب.
+- صف الدولة كمُدخل (region_id=1) مرفوض كمان (usable): استثناؤه كسلف مش كفاية، تمريره هو نفسه كان بيرجّع كل الشجرة.
 """
+
+OUT_OF_REGION_MSG = "المحتوى ده مش في منطقتك"
+NEED_REGION_MSG = "اختار منطقتك الأول عشان تشوف المحتوى ده"
 
 
 def scope(c, rid):
-    """sorted ids: self + ancestors up to (not including) the country row + all descendants."""
+    """sorted ids: self + ancestors up to (not including) the country row + all active descendants."""
     try: rid = int(rid)
     except (TypeError, ValueError): return []
     if rid <= 0: return []
@@ -23,6 +27,67 @@ def scope(c, rid):
         lvl = (lvl["level"] if not isinstance(lvl, tuple) else lvl[0]) if lvl else None
         if lvl == "country": break  # سقف المحافظة
         cur = int(par); ids.add(cur); n += 1
+    # الفروع: الشجرة كاملة للوصول لأي عمق، وبعدها المفعّل بس يدخل النطاق (المنطقة المقفولة محتواها ما يظهرش).
+    # المنطقة نفسها بتفضل في النطاق دايمًا (ids بدأت بيها) — الحساب اللي منطقته مقفولة يشوف منطقته.
     ids.update(int(x[0]) for x in c.execute(
-        "WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (rid,)))
+        "WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) "
+        "SELECT t.id FROM t JOIN regions a ON a.id=t.id WHERE a.is_active=1", (rid,)))
     return sorted(ids)
+
+
+def usable(c, rid):
+    """معرّف نطاق صالح للفلترة العامة: صف منطقة موجود وليس صف الدولة. غير ذلك None (زي ما الطالب ما بعتش منطقة).
+
+    صف الدولة «مصر» مش نطاق: تمريره في region_id كان بيرجّع كل المحافظات لكل حد.
+    المنطقة غير المفعّلة نطاق صالح (الحساب ممكن يكون على منطقة مقفولة) — اللي بيتفلتر هو فروعها.
+    """
+    try: rid = int(rid)
+    except (TypeError, ValueError): return None
+    if rid <= 0: return None
+    r = c.execute("SELECT level FROM regions WHERE id=?", (rid,)).fetchone()
+    if not r: return None
+    lvl = r["level"] if not isinstance(r, tuple) else r[0]
+    return None if lvl == "country" else rid
+
+
+def request_region(c, q, headers=None):
+    """المنطقة اللي الطالب بعتها مع الطلب نفسه: region_id في الاستعلام، وإلا هيدر X-Region-Id.
+
+    بتُستخدم للزائر (مفيش حساب يتحسب عليه)، وبترجّع None لو مفيش منطقة صالحة — يعني «مفيش أساس».
+    """
+    try: v = (q.get("region_id") or [None])[0] if q else None
+    except (AttributeError, TypeError, IndexError): v = None
+    ok = usable(c, v)
+    if ok: return ok
+    try: h = headers.get("X-Region-Id") if headers is not None else None
+    except Exception: h = None
+    return usable(c, h)
+
+
+def gate(c, u, row_region_id, req_rid=None, out_msg=None, need_msg=None):
+    """بوابة منطقة واحدة لصفحات التفاصيل — للمسجّل والزائر بنفس القاعدة.
+
+    ترجّع dict رد جاهز (403) لو المحتوى برّه نطاق الطالب، أو None لو مسموح.
+    - الأدمن/الموظف معفيين.
+    - المسجّل: نطاقه من حسابه؛ وحساب بلا منطقة = مسموح (سلوك قديم، مفيش أساس نحاسبه عليه).
+    - الزائر: نطاقه اللي بعته مع الطلب (req_rid)؛ ولو مفيش = مرفوض برسالة إنه يختار منطقة،
+      عشان رقم الصفحة ما يبقاش يفتح محتوى أي منطقة (تعداد الأرقام).
+    - الرد بكود ثابت (OUT_OF_REGION / REGION_REQUIRED) ورسالة مفهومة، مش 404 خام.
+    """
+    if u and u["role"] in ("admin", "staff"): return None
+    urid = 0
+    if u:
+        try: urid = int(u["region_id"] or 0)
+        except (TypeError, ValueError): urid = 0
+        if not urid: return None  # مسجّل بلا منطقة معروفة = مسموح
+    else:
+        try: urid = int(req_rid or 0)
+        except (TypeError, ValueError): urid = 0
+        if not urid: return {"error": need_msg or NEED_REGION_MSG, "code": "REGION_REQUIRED"}
+    try: rrid = int(row_region_id or 0)
+    except (TypeError, ValueError): rrid = 0
+    if not rrid: return None
+    if rrid in set(scope(c, urid)): return None
+    rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (rrid,)).fetchone()
+    rn = (rn[0] if not isinstance(rn, tuple) else rn[0]) if rn else None
+    return {"error": out_msg or OUT_OF_REGION_MSG, "code": "OUT_OF_REGION", "region_id": rrid, "region_name": rn}

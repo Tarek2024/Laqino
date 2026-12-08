@@ -46,6 +46,7 @@ function favView() {
 var TOKEN = ""; try { TOKEN = localStorage.getItem("t") || ""; } catch (e) {}
 function api(path, opt) {
   opt = opt || {}; var hd = {Accept: "application/json"}; if (TOKEN) hd.Authorization = "Bearer " + TOKEN;
+  try { var _rg = localStorage.getItem("rg"); if (_rg) hd["X-Region-Id"] = _rg; } catch (e) {}
   var init = {method: opt.method || "GET", headers: hd};
   if (opt.body !== undefined) { hd["Content-Type"] = "application/json"; init.body = JSON.stringify(opt.body); }
   return fetch(path, init).then(function (r) {

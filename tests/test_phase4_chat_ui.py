@@ -16,8 +16,8 @@ def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 def sql(q, a=()):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
-def ui(token, hash_, steps=()):
-    r = subprocess.run(["node", HAR, BASE, token or "-", hash_, json.dumps(list(steps))], capture_output=True, text=True, timeout=90)
+def ui(token, hash_, steps=(), region="3"):  # منطقة الزائر مع الطلب: صفحات التفاصيل بقت محمية ببوابة المنطقة (8 ديسمبر 2026)
+    r = subprocess.run(["node", HAR, BASE, token or "-", hash_, json.dumps(list(steps)), region], capture_output=True, text=True, timeout=90)
     if r.returncode: print(r.stderr[:800])
     return json.loads(r.stdout)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]

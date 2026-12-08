@@ -11,7 +11,7 @@
 # المفتاح العام settings.shops_enabled (مطفي افتراضيًا). الصلاحية = وجود محل معتمد للمالك (shops.owner_id + status='approved') وليس دور users.role.
 # الأسعار في المشروع بالجنيه (REAL) فلا أعمدة سعر هنا؛ جداول الأصناف في م3.
 import os, re, time, sqlite3, json
-import notif
+import notif, region_scope
 from core.helpers import geo_pair, haversine_km, norm_ar  # ترتيب المحلات بالمسافة عند تمرير الإحداثيات
 from core import name_en as i18n  # الاسم الإنجليزي (name_en): عرض مع fallback للعربية + قبوله من لوحة الإدارة
 
@@ -314,6 +314,10 @@ def handle(h, c, u, method, path, q):
     if mp and method == "GET":
         r = c.execute("SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,t.icon type_icon,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id WHERE s.id=? AND s.status='approved'", (int(mp[1]),)).fetchone() if enabled(c) else None
         if not r or not region_ok(c, r["region_id"]): return err(404, "المحل غير موجود")
+        # بوابة المنطقة زي المسجّل بالظبط: الزائر بيمرّ بمنطقته اللي بعتها مع الطلب (region_id أو هيدر X-Region-Id)،
+        # ولو مفيش = مرفوض برسالة يختار منطقته — عشان رقم المحل ما يبقاش يفتح محلات أي منطقة بالتعداد.
+        _g = region_scope.gate(c, u, r["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))
+        if _g: return (h.send(403, _g), True)[1]
         return ok({"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_icon": r["type_icon"], "region_name": r["region_name"], "address": r["address"],
                    "is_open": bool(r["is_open"]), "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"]})
 
@@ -332,8 +336,9 @@ def handle(h, c, u, method, path, q):
         # لازم تلاقي مكانها في اسم المحل بأي ترتيب — «الشام مطعم» بيلاقي «مطعم الشام». المقارنة في بايثون بعد الجلب
         # عشان الصفوف القديمة اللي اتكتبت قبل التطبيع ما تتكسّرش، والفلترة بالاسم بتتنفّذ قبل حد الستين.
         _qtoks = norm_ar(g("q").strip()[:40]).split() if g("q") else []
-        # فلترة المنطقة: all_regions=1 معناها «بلا فلترة» صراحة (زرار «كل المناطق»)؛ وإلا region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب.
-        allr = (g("all_regions") or "").strip() == "1"
+        # فلترة المنطقة: all_regions=1 معناها «بلا فلترة» صراحة (زرار «كل المناطق») — للأدمن/الموظفين بس.
+        # أي حد تاني الباراميتر بيتجاهل خالص وبيرجع نطاقه العادي (منطقته/الـGPS/الحساب) بدل ما يشوف محلات كل المناطق.
+        allr = (g("all_regions") or "").strip() == "1" and bool(u) and u["role"] in ("admin", "staff")
         la, ln = geo_pair(g("lat"), g("lng"))  # اختياري: عند تمريرهما تُحسب distance_km ويُرتَّب بالأقرب
         rid = None
         if allr:
@@ -341,10 +346,11 @@ def handle(h, c, u, method, path, q):
         elif g("region_id"):
             rid = _int(int(g("region_id"))) if g("region_id").isdigit() and len(g("region_id")) <= 9 else None
             if rid is None: return err(400, "قيمة الفلتر غير صالحة")
+            rid = region_scope.usable(c, rid)  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق (نفس سلوك «مفيش منطقة»)
         elif la is not None and callable(_H.get("resolve_region")):
             try:
                 _r, _d, _st = _H["resolve_region"](c, la, ln)
-                if _r: rid = int(_r["id"])
+                if _r: rid = region_scope.usable(c, int(_r["id"]))
             except Exception: rid = None
         if not allr and not rid and u and u["region_id"]: rid = int(u["region_id"])
         if not allr and not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة (أو يفعّل «كل المناطق»)
