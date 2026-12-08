@@ -24,6 +24,9 @@ class RegionSwitchApi extends api.LaqinoApi {
   RegionSwitchApi() : super(base: 'http://127.0.0.1:9');
   int? savedRegion;
   final List<int?> shopsRegionCalls = [];
+  /// زمن شبكة واقعي لنداء المحلات: من غيره رد القايمة بيوصل قبل ما الرئيسية
+  /// تترسم تاني، فالعيب (قايمة قديمة محفوظة) مايظهرش أصلاً.
+  Duration shopsDelay = const Duration(milliseconds: 120);
   /// لو مش null: رد منطقة 3 بيستنى لحد ما يتحل (لمحاكاة رد بطيء/قديم).
   Completer<void>? holdRegion3;
 
@@ -34,12 +37,19 @@ class RegionSwitchApi extends api.LaqinoApi {
       savedRegion = (body?['region_id'] as num?)?.toInt();
       return {'ok': true};
     }
+    if (method == 'GET' && path.startsWith('/regions')) {
+      return [
+        {'id': 3, 'level': 'zone', 'slug': 'dokki', 'name_ar': 'الدقي', 'is_active': true},
+        {'id': 7, 'level': 'zone', 'slug': 'haram', 'name_ar': 'الهرم', 'is_active': true},
+      ];
+    }
     return super.raw(method, path, body, headers);
   }
 
   @override
   Future<List<api.Shop>> shops({int? typeId, String? q, int? regionId}) async {
     shopsRegionCalls.add(regionId);
+    if (shopsDelay > Duration.zero) await Future<void>.delayed(shopsDelay);
     if (regionId == 3 && holdRegion3 != null) await holdRegion3!.future;
     if (regionId == 3) {
       return [
@@ -136,6 +146,38 @@ void main() {
         reason: 'العيب: محل الدقي فضل ظاهر بعد التحويل');
     expect(find.text('مفيش مطاعم في منطقتك لسه'), findsOneWidget,
         reason: 'الهرم فاضي: الشريط يعرض حالة «مفيش» فورًا');
+  });
+
+  testWidgets('ضغطات حقيقية: شريحة المنطقة ← شاشة المنطقة ← اختيار ← تأكيد ← الشريط اتحدّث',
+      (t) async {
+    final fake = await start(t);
+    await t.pumpWidget(
+        host(Scaffold(body: HomeTab(cart: CartModel(), onGoToTab: (_) {}))));
+    await t.pump(const Duration(milliseconds: 1000));
+    await settle(t);
+    expect(find.text('محل الدقي'), findsOneWidget);
+
+    // 1) ضغطة على شريحة المنطقة في الهيدر (نفس مسار العميل).
+    await t.tap(find.byIcon(Icons.location_on_outlined).first);
+    await settle(t);
+    expect(find.text('فين توصلك؟'), findsOneWidget, reason: 'شاشة المنطقة فتحت');
+
+    // 2) «أو اختار منطقتك بنفسك» ← قايمة المناطق من السيرفر.
+    await t.tap(find.text('أو اختار منطقتك بنفسك'));
+    await settle(t);
+    expect(find.text('الهرم'), findsWidgets, reason: 'مناطق السيرفر ظهرت');
+
+    // 3) اختيار «الهرم» ثم التأكيد.
+    await t.tap(find.text('الهرم').last);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(find.text('أيوه، دي منطقتي'));
+    await settle(t);
+
+    // 4) رجعنا للرئيسية والقوايم بقت منطقة الهرم.
+    expect(fake.savedRegion, 7, reason: 'المنطقة اتحفظت على السيرفر من الشاشة');
+    expect(find.text('محل الدقي'), findsNothing,
+        reason: 'العيب: محل الدقي فضل ظاهر بعد ما العميل أكّد الهرم من الشاشة');
+    expect(find.text('مفيش مطاعم في منطقتك لسه'), findsOneWidget);
   });
 
   testWidgets('رد قديم بطيء من المنطقة السابقة مايكتبش فوق قوايم المنطقة الجديدة',

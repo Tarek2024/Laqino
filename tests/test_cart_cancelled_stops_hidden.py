@@ -59,11 +59,13 @@ def stop_for(oid):
 o1 = new_order("rk-cancel-1")
 s1 = stop_for(o1)
 ok("live order: the shop sees its stop as new", len(s1) == 1 and s1[0]["status"] == "new" and s1[0]["order_status"] == "searching")
+print("  GET /cart/shop/%d/stops before cancel: %s" % (A["sid"], json.dumps(stop_for(o1), ensure_ascii=False)))
 
 # ---- 2) إلغاء العميل: المحطة متبقاش قابلة للقبول ولا ظاهرة كطلب جديد
 st, body = call("POST", "/cart/orders/%d/cancel" % o1, {}, cust)
 ok("customer cancel succeeds", st == 200 and body.get("status") == "cancelled")
 ok("customer cancel still notifies the shop owner", any(n.get("kind") == "cart.cancelled" for n in notifs(A["t"])))
+print("  GET /cart/shop/%d/stops after cancel: %s" % (A["sid"], json.dumps(stop_for(o1), ensure_ascii=False)))
 ok("cancelled order: the shop list no longer shows the stop (no ghost 'New' + Accept)",
    stop_for(o1) == [], "returned %s" % stop_for(o1))
 ok("cancelled order: the stop row is closed in the DB, not left 'new'",
