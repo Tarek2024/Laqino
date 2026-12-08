@@ -6,6 +6,7 @@ import 'package:admin/models.dart';
 import 'package:admin/screens/rx_image_screen.dart';
 import 'package:admin/widgets/auth_image.dart';
 import 'package:admin/widgets/zoomable_image.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -86,6 +87,52 @@ void main() {
     final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
     expect(viewer.scaleEnabled, isTrue);
     expect(find.text('لمس مزدوج للتكبير'), findsOneWidget);
+  });
+
+  testWidgets('الدبل تابات على العارض بيكبّر فعلًا', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: RxImageScreen(api: _Api(), images: const [11], title: 'روشتة #5'),
+    ));
+    await tester.pumpAndSettle();
+
+    final before = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    expect(before.transformationController!.value.getMaxScaleOnAxis(), 1.0);
+
+    // دبل تابات حقيقي: تابتين ورا بعض (٤٠ مللي) على نفس النقطة
+    final point = tester.getCenter(find.byType(ZoomableImage).first);
+    await tester.tapAt(point);
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(point);
+    await tester.pumpAndSettle();
+
+    final after = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    final scale = after.transformationController!.value.getMaxScaleOnAxis();
+    debugPrint('SCALE AFTER DOUBLE TAP = $scale');
+    expect(scale, greaterThan(1.5), reason: 'التلميح بيقول «لمس مزدوج للتكبير» فلازم يكبّر');
+  });
+
+  // نفس الحالة بس بماوس (زي دبل كليك على الويب) — المؤشرات بتتبعت kind: mouse
+  testWidgets('الدبل كليك بالماوس على العارض بيكبّر فعلًا', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: RxImageScreen(api: _Api(), images: const [11], title: 'روشتة #5'),
+    ));
+    await tester.pumpAndSettle();
+
+    final point = tester.getCenter(find.byType(ZoomableImage).first);
+    final before = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    expect(before.transformationController!.value.getMaxScaleOnAxis(), 1.0);
+
+    for (var i = 0; i < 2; i++) {
+      final g = await tester.startGesture(point, kind: PointerDeviceKind.mouse);
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await tester.pumpAndSettle();
+
+    final after = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+    final scale = after.transformationController!.value.getMaxScaleOnAxis();
+    debugPrint('SCALE AFTER MOUSE DOUBLE CLICK = $scale');
+    expect(scale, greaterThan(1.5), reason: 'دبل كليك بالماوس لازم يكبّر زي اللمس');
   });
 
   testWidgets('التنقّل بين صور الروشتة بالأسهم', (tester) async {
