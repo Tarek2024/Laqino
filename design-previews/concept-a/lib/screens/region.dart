@@ -12,7 +12,7 @@ enum _Phase { prompt, gps, manual }
 ///   location: مقدرناش نجيب موقعك أصلاً (صلاحية/خدمة مقفولة/timeout/إحداثيات فاضية)
 ///   outside : جبنا إحداثيات سليمة والسيرفر قال مفيش منطقة عندها
 ///   server  : جبنا إحداثيات بس فيه مشكلة تانية (ambiguous أو خطأ اتصال)
-enum _GpsProblem { none, location, outside, server }
+enum _GpsProblem { none, location, outside, ambiguous, server }
 
 /// Screen a7 — «فين توصلك؟»: location-first, first thing after
 /// login, no skip.
@@ -160,7 +160,11 @@ class _RegionScreenState extends State<RegionScreen> {
         if (_gpsUnspecified) {
           _manualFromGps = true;
           _gpsProblem = _GpsProblem.outside;
-        } else if (_gpsAmbiguous || _gpsRegion == null) {
+        } else if (_gpsAmbiguous) {
+          // أكتر من منطقة قريبة: مش عطل، العميل بس محتاج يختار.
+          _manualFromGps = true;
+          _gpsProblem = _GpsProblem.ambiguous;
+        } else if (_gpsRegion == null) {
           _manualFromGps = true;
           _gpsProblem = _GpsProblem.server;
         }
@@ -707,6 +711,8 @@ class _RegionScreenState extends State<RegionScreen> {
         return 'مقدرناش نجيب موقعك دلوقتي (الصلاحية أو إشارة الـGPS) — اختار منطقتك من القايمة، أو جرّب تاني.';
       case _GpsProblem.outside:
         return 'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة';
+      case _GpsProblem.ambiguous:
+        return 'فيه أكتر من منطقة قريبة منك — اختار منطقتك من القايمة';
       case _GpsProblem.server:
         return 'حصلت مشكلة وإحنا بنحدد منطقتك — اختار منطقتك من القايمة';
       case _GpsProblem.none:

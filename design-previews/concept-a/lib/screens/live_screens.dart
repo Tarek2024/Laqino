@@ -49,6 +49,22 @@ OrderStatus _stopStatus(String s) => OrderStatus.values
 /// الطلب اللي اتعمل فعلاً، جاي من جسم رد الـ409 بتاع السيرفر.
 /// بنقرا الحقول اللي السيرفر بيبعتها بس — لو مفيش رقم طلب بنقول للمستخدم
 /// نص السيرفر زي ما هو ومبنخترعش طلب.
+/// سعر الوحدة في سطر كارت الروشتة. /api/cart بيرجّع price (سعر الوحدة)،
+/// وردود تانية بترجّع unit_price — بنقرا الاتنين عشان السطر يعرض سعره بدل
+/// «يحتاج مراجعة» (الإجمالي كان صح والسطر غلط).
+num? cartLineUnitPrice(Map m) => (m['unit_price'] ?? m['price']) as num?;
+
+/// نص إجمالي السطر في الكارت = سعر الوحدة × الكمية (أو line_total/total لو موجودين).
+/// بيرجّع نص فاضي لو مفيش سعر خالص.
+String cartLineTotalText(Map m) {
+  final unit = cartLineUnitPrice(m);
+  if (unit == null) return '';
+  final qty = (m['qty'] as num?) ?? 1;
+  final lt = (m['line_total'] ?? m['total'] ?? (unit * qty)) as num;
+  final d = lt.toDouble();
+  return d == d.roundToDouble() ? d.toStringAsFixed(0) : d.toStringAsFixed(2);
+}
+
 class ExistingOrder {
   final int? id;
   final String? status;
@@ -666,15 +682,16 @@ class _LiveCartPageState extends State<LiveCartPage> {
           else ...[
             ...lines.map((l) {
               final m = l as Map;
-              final ok = m['available'] == true || m['unit_price'] != null;
+              final unit = cartLineUnitPrice(m);
+              final ok = m['available'] == true || unit != null;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(children: [
                   Expanded(
                       child: Text('${m['name']}${m['qty'] != null ? ' × ${m['qty']}' : ''}',
                           style: t(13, weight: FontWeight.w700))),
-                  Text(ok && m['unit_price'] != null
-                          ? trArgs('{0} ج', [m['line_total'] ?? m['total'] ?? ''])
+                  Text(ok && unit != null
+                          ? trArgs('{0} ج', [cartLineTotalText(m)])
                           : 'يحتاج مراجعة',
                       style: t(12, color: AppColors.muted)),
                 ]),

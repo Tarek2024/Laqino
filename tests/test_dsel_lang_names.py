@@ -50,4 +50,18 @@ s, res = call("GET", "/search?q=" + quote("أحمد") + "&region_id=%d" % rid, h
 _d = [r for r in (res.get("doctors") or []) if r.get("id") == did][0]
 ok(_d["specialty"] == "Internal medicine", "بحث إنجليزي → التخصص بالإنجليزي (got %r)" % _d["specialty"])
 ok(_d["region_name"] == "Riyadh Center", "بحث إنجليزي → المنطقة بالإنجليزي (got %r)" % _d["region_name"])
+# قسم «صيدليات» في البحث: منطقة الصيدلية بلغة الطلب زي الأطباء والمعامل
+c.execute("INSERT INTO users(phone,name,pw_hash,salt,role,created_at) VALUES('01099998888','صيدلية النور','x','y','medical_provider',0)")
+uid = c.lastrowid
+c.execute("INSERT INTO providers(user_id,name_ar,name_en,kind,region_id,status,created_at) VALUES(?,?,?,?,?,?,?)",
+          (uid, 'صيدلية النور', 'Nour Pharmacy', 'pharmacy', rid, 'approved', 0))
+db.commit()
+s, res = call("GET", "/search?q=" + quote("صيدلية النور") + "&region_id=%d" % rid)
+_ph = res.get("pharmacies") or []
+ok(bool(_ph), "بحث الصيدليات رجّع صف (got %r)" % (_ph,))
+ok(_ph[0]["region_name"] == "مركز الرياض", "بحث عربي → منطقة الصيدلية بالعربي (got %r)" % _ph[0]["region_name"])
+
+s, res = call("GET", "/search?q=" + quote("صيدلية النور") + "&region_id=%d" % rid, hdr={"X-Lang": "en"})
+_ph = res.get("pharmacies") or []
+ok(_ph[0]["region_name"] == "Riyadh Center", "بحث إنجليزي → منطقة الصيدلية بالإنجليزي (got %r)" % _ph[0]["region_name"])
 print("PASS test_dsel_lang_names.py")

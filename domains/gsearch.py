@@ -98,7 +98,7 @@ def _search_once(c, qtext, rid, limit, only, en=False):
     if on("pharmacies"):
         m, ma = sql_match(c, toks, "p.name_ar", "p.name_en", "p.address")
         o, oa = _first(toks, "p.name_ar")
-        prow = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,rg.name_ar region_name,p.region_id FROM providers p JOIN regions rg ON rg.id=p.region_id "
+        prow = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address," + name_en.name_sql("rg", en) + " region_name,p.region_id FROM providers p JOIN regions rg ON rg.id=p.region_id "
                          "WHERE p.status='approved' AND p.kind='pharmacy' AND p.region_id IN (%s) AND %s ORDER BY %s,p.name_ar,p.user_id LIMIT ?" % (ph(rel), m, o),
                          (*rel, *ma, *oa, limit)).fetchall()
         out["pharmacies"] = [dict(r) for r in prow]
