@@ -331,9 +331,10 @@ class _PharmacyTabState extends State<PharmacyTab> {
                   SizedBox(
                     height: 38,
                     child: FilledButton(
-                      // «اختر العرض»: نفس مسار «اطلب المتاح» — الرد يدخل السلة
-                      // والسلة بتتفتح، مش طلب دليفري مستقل (نفس عيب البند اللي
-                      // اتصلح فوق، ما يفضلش مسار قديم شغال في الواجهة).
+                      // «أضف للسلة» في تاب «شوف الرد»: نفس مسار «اطلب المتاح» —
+                      // الرد يدخل السلة والسلة بتتفتح، مش طلب دليفري مستقل
+                      // (نفس عيب البند اللي اتصلح فوق، ما يفضلش مسار قديم
+                      // شغال في الواجهة). الاسم القديم كان «اختر العرض».
                       onPressed: o.status == 'available'
                           ? () => _orderAvailableFromCart(rx.id, o)
                           : null,
@@ -344,7 +345,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10)),
                       ),
-                      child: Text('اختر العرض',
+                      child: Text('أضف للسلة',
                           style: t(12,
                               weight: FontWeight.w800, color: Colors.white)),
                     ),
