@@ -137,6 +137,7 @@ const Map<String, String> enErrorCodes = {
   'unauthorized': 'Your session expired. Please sign in again.',
   'insufficient_balance': 'Your balance is not enough for this.',
   'forbidden': 'You do not have permission to do this.',
+  'OUT_OF_REGION': "This item isn't in your area.",  // صفحات دكتور/معمل/صيدلية/إعلان برّه نطاق الطالب
   'not_found': 'We could not find that. It may have been removed.',
   'method_not_allowed': 'This action is not supported here.',
   'conflict': 'That conflicts with the current state. Refresh and try again.',

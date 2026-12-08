@@ -2833,18 +2833,17 @@ class H(BaseHTTPRequestHandler):
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
                 _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
-                if not _drid:  # بلا منطقة معروفة: مصفوفة فاضية (مفيش نتائج من كل الدولة) + إشارة في الهيدر
-                    return self.send(200, [], extra={"X-Needs-Region": "1"})
-                scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
-                sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if _drid:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
+                    scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
+                    sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
-                _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone()
-                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid),
-                                 extra={"X-Needs-Region": "0", "X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")})
+                _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone() if _drid else None
+                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None),
+                                 extra={"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")} if _drid else None)
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
@@ -2910,19 +2909,18 @@ class H(BaseHTTPRequestHandler):
                 toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
                 _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
-                if not _lrid0:  # بلا منطقة معروفة: مصفوفة فاضية + إشارة في الهيدر
-                    return self.send(200, [], extra={"X-Needs-Region": "1"})
-                scope = region_scope_governorate(c, _lrid0)
-                sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if _lrid0:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
+                    scope = region_scope_governorate(c, _lrid0)
+                    sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
                 _lrid = _lrid0
-                _lrn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_lrid,)).fetchone()
-                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid),
-                                 extra={"X-Needs-Region": "0", "X-Region-Id": str(_lrid), "X-Region-Name": quote(_lrn[0] or "")})
+                _lrn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_lrid,)).fetchone() if _lrid else None
+                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid or None),
+                                 extra={"X-Region-Id": str(_lrid), "X-Region-Name": quote(_lrn[0] or "")} if _lrid else None)
             m = re.fullmatch(r"/api/labs/(\d+)/photo", path)
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()

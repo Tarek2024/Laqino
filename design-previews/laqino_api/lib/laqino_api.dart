@@ -30,6 +30,9 @@ class ApiError implements Exception {
   /// العربي (أو لو الكود مش معروف) بنرجّع نص السيرفر زي ما هو.
   static String Function(int status, String? code, String ar)? localizer;
   String get message => localizer?.call(status, code, serverMessage) ?? serverMessage;
+  /// المحتوى (دكتور/معمل/صيدلية/إعلان) برّه نطاق الطالب: السيرفر بيرد 403 بكود OUT_OF_REGION.
+  /// الشاشات بتعرض [message] زي ما هو («المحتوى ده مش في منطقتك») بدل خطأ خام.
+  bool get isOutOfRegion => code == 'OUT_OF_REGION';
   @override
   String toString() => 'ApiError($status${code == null ? '' : '/$code'}): $serverMessage';
 }

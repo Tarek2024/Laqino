@@ -174,11 +174,7 @@ def board(c, me, qtext, rid, limit, offset):
     """السوق: إعلانات معتمدة/محجوزة وصلاحيتها كافية وصيدلية صاحبها ما زالت معتمدة."""
     import gsearch
     w, a = ["d.status IN ('approved','reserved')", "d.expiry_date>=?", "p.status='approved'"], [_visible_cut()]
-    if rid:
-        import region_scope
-        rel = region_scope.scope(c, rid)  # نفس النطاق الواحد: المنطقة + فروعها + أسلافها لحد المحافظة
-        if not rel: return [], 0
-        w.append("p.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel
+    if rid: w.append("p.region_id=?"); a.append(rid)  # مطابقة المنطقة بالحرف: اللوحة مش بتتوسّع للمحافظة
     rows = c.execute(SEL + "WHERE " + " AND ".join(w) + " ORDER BY d.expiry_date ASC,d.id DESC LIMIT ?", (*a, SCAN)).fetchall()
     toks = gsearch.norm(qtext).split()
     hit = [_row(r, me) for r in rows if not toks or gsearch._match(toks, r["title"], r["title_en"], r["details"])]  # title_en داخل البحث
