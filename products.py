@@ -323,14 +323,13 @@ def handle(h, c, u, method, path, q):
         _rs = (q.get("region_id") or [""])[0]
         if _rs not in (None, ""):
             if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: return err(400, "قيمة الفلتر غير صالحة")
-            rid = region_scope.usable(c, int(_rs)) or 0  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق
-        else: rid = 0
+        # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id المُتحقَّق منه، أو منطقته كزائر — مش بارام حر.
+        rid = region_scope.list_region(c, u, q, getattr(h, "headers", None)) or 0
         if not rid and la is not None and callable(_H.get("resolve_region")):
             try:
                 _r, _d, _st = _H["resolve_region"](c, la, ln)
                 if _r: rid = region_scope.usable(c, int(_r["id"])) or 0
             except Exception: rid = 0
-        if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر والإحداثيات
         if not rid:  # بلا منطقة معروفة: ما نرجّعش كل الدولة — العميل يختار منطقته
             if str((q.get("with_meta", ["0"])[0] or "0")) == "1":
                 h.send(200, {"items": [], "scope": "none", "region_id": None, "region_name": None, "needs_region": True}); return True

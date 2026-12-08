@@ -1900,7 +1900,8 @@ class H(BaseHTTPRequestHandler):
                 if q.get("region_id"):
                     _rs = (q["region_id"] or [""])[0]
                     if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: raise E(400, "قيمة الفلتر غير صالحة")
-                    lrid = region_scope.usable(c, int(_rs))  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق صالح (زي «مفيش منطقة»)
+                # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id المُتحقَّق منه، أو منطقته كزائر.
+                lrid = region_scope.list_region(c, u, q, self.headers)
                 if not lrid:
                     _la, _ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
                     if _la is not None:
@@ -1908,7 +1909,6 @@ class H(BaseHTTPRequestHandler):
                             _r, _d, _st = resolve_region(c, _la, _ln)
                             if _r: lrid = region_scope.usable(c, int(_r["id"]))
                         except Exception: lrid = None
-                    if not lrid and u and u["region_id"]: lrid = int(u["region_id"])
                 if lrid:  # العلاقة: المنطقة + أسلافها + فروعها (نفس منطق الصيدليات والمحلات)
                     _rel = products.related_regions(c, lrid)
                     sql_w.append("l.region_id IN (%s)" % ",".join("?" * len(_rel))); args += _rel; lscope = "region"
@@ -2502,19 +2502,17 @@ class H(BaseHTTPRequestHandler):
                 today = home_campaign_today().isoformat()
                 # فلترة المنطقة: region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب؛
                 # بلا منطقة معروفة = الإعلانات العامة بس (region_id NULL)، ما نعرضش إعلانات مناطق تانية.
-                brid = None
                 if q.get("region_id"):
                     _rs = (q.get("region_id") or [""])[0]
                     if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: raise E(400, "قيمة الفلتر غير صالحة")
-                    brid = region_scope.usable(c, int(_rs))  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق (الإعلانات العامة بس)
-                else:
+                brid = region_scope.list_region(c, u, q, self.headers)  # منطقة الحساب، أو الهيدر المُتحقَّق منه، أو منطقة الزائر
+                if not brid:
                     _la, _ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
                     if _la is not None:
                         try:
                             _rr, _dd, _ss = resolve_region(c, _la, _ln)
                             if _rr: brid = region_scope.usable(c, int(_rr["id"]))
                         except Exception: brid = None
-                    if not brid and u and u["region_id"]: brid = int(u["region_id"])
                 _brel = products.related_regions(c, brid) if brid else []
                 _bw = "is_active=1 AND (start_date IS NULL OR start_date='' OR start_date<=?) AND (end_date IS NULL OR end_date='' OR end_date>=?)"
                 if _brel:
@@ -2960,15 +2958,14 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "specialty.update", m[1], {"name": nm, "is_active": act}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/doctors":
                 qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); _rp = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
-                rid = region_scope.usable(c, _rp) or 0  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق صالح
+                # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id، أو منطقته كزائر — مش بارام حر.
+                _drid = region_scope.list_region(c, u, q, self.headers) or 0
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
-                _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
-                if _rp and not rid and not _drid:  # طلب صراحة نطاق مرفوض ومفيش منطقة حساب: فاضي، مش كل مصر
-                    return self.send(200, [])
-                if _drid:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
-                    scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
-                    sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if not _drid:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
+                    return self.send(200, [], extra={"X-Needs-Region": "1", "X-Total-Count": "0", "X-Has-More": "0"})
+                scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
+                sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
@@ -3052,14 +3049,13 @@ class H(BaseHTTPRequestHandler):
                 if not (v["phone"] or v["whatsapp"]): raise E(409, "أدخل رقم هاتف أو واتساب قبل النشر")
             if method == "GET" and path == "/api/labs":
                 toks = norm_search(q.get("q", [""])[0]).split(); _rp = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
-                rid = region_scope.usable(c, _rp) or 0  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق صالح
+                # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id، أو منطقته كزائر — مش بارام حر.
+                _lrid0 = region_scope.list_region(c, u, q, self.headers) or 0
                 sql = LSEL + " WHERE" + LPUB; args = []
-                _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
-                if _rp and not rid and not _lrid0:  # طلب صراحة نطاق مرفوض ومفيش منطقة حساب: فاضي، مش كل مصر
-                    return self.send(200, [])
-                if _lrid0:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
-                    scope = region_scope_governorate(c, _lrid0)
-                    sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if not _lrid0:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
+                    return self.send(200, [], extra={"X-Needs-Region": "1"})
+                scope = region_scope_governorate(c, _lrid0)
+                sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث

@@ -19,7 +19,7 @@ time.sleep(.3)
 def call(method, path, data=None, token=None):
     req = urllib.request.Request(BASE + "/api" + path,
         json.dumps(data).encode() if data is not None else None,
-        {"Content-Type":"application/json", **({"Authorization":"Bearer "+token} if token else {})},
+        {"Content-Type":"application/json", "X-Region-Id":"3", **({"Authorization":"Bearer "+token} if token else {})},  # زي الكلاينت
         method=method)
     try:
         r = urllib.request.urlopen(req)

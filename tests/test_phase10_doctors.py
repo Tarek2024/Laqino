@@ -7,7 +7,8 @@ from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8779), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
 def call(m, p, d=None, t=None):
-    r = urllib.request.Request("http://127.0.0.1:8779/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    # كل طلبات الملف زي الكلاينت: بتبعت منطقة الطلب في الهيدر (بوابة الزائر بقت تشترط منطقة)
+    r = urllib.request.Request("http://127.0.0.1:8779/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", "X-Region-Id": "3", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))

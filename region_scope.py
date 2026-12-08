@@ -19,14 +19,12 @@ def scope(c, rid):
     if rid <= 0: return []
     ids, cur, n = {rid}, rid, 0
     while cur is not None and n < 10:
-        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
+        r = c.execute("SELECT p.id,p.level,p.is_active FROM regions x JOIN regions p ON p.id=x.parent_id WHERE x.id=?", (cur,)).fetchone()
         if not r: break
-        par = r["parent_id"] if not isinstance(r, tuple) else r[0]
-        if par is None: break  # الجذر (صف الدولة) ما بيتضافش
-        lvl = c.execute("SELECT level FROM regions WHERE id=?", (par,)).fetchone()
-        lvl = (lvl["level"] if not isinstance(lvl, tuple) else lvl[0]) if lvl else None
+        par, lvl, act = int(r[0]), r[1], r[2]
         if lvl == "country": break  # سقف المحافظة
-        cur = int(par); ids.add(cur); n += 1
+        if act: ids.add(par)  # الأسلاف المفعّلة بس: سلف مقفول محتواه ما يظهرش لولاده
+        cur = par; n += 1
     # الفروع: الشجرة كاملة للوصول لأي عمق، وبعدها المفعّل بس يدخل النطاق (المنطقة المقفولة محتواها ما يظهرش).
     # المنطقة نفسها بتفضل في النطاق دايمًا (ids بدأت بيها) — الحساب اللي منطقته مقفولة يشوف منطقته.
     ids.update(int(x[0]) for x in c.execute(
@@ -57,11 +55,36 @@ def request_region(c, q, headers=None):
     """
     try: v = (q.get("region_id") or [None])[0] if q else None
     except (AttributeError, TypeError, IndexError): v = None
+    if v not in (None, ""):
+        # الطالب بعت منطقة صريحة: مرفوضة (صف الدولة/غير موجودة) = «مفيش منطقة» — ما نرجعش لهيدر تاني بصمت
+        return usable(c, v)
     ok = usable(c, v)
     if ok: return ok
     try: h = headers.get("X-Region-Id") if headers is not None else None
     except Exception: h = None
     return usable(c, h)
+
+
+def header_region(c, headers):
+    """منطقة الطلب من هيدر X-Region-Id بس (بعد التحقق من usable)."""
+    try: h = headers.get("X-Region-Id") if headers is not None else None
+    except Exception: h = None
+    return usable(c, h)
+
+
+def list_region(c, u, q, headers=None):
+    """نطاق فلترة القوايم — قاعدة واحدة لكل القوايم العامة.
+
+    - الأدمن/الموظف: المنطقة المطلوبة (region_id أو الهيدر)، وإلا منطقة حسابه (زي ما كان).
+    - عميل مسجّل: منطقة حسابه المحفوظة **أولًا**؛ بارام region_id الحر مش بيغيّر نطاقه —
+      تبديل المنطقة بيحصل من الحساب، وبعد كده النطاق يتغير. بلا منطقة حساب: الهيدر المُتحقَّق منه.
+    - الزائر: الهيدر أو region_id اللي بعتهم مع الطلب (مفيش حساب يتحسب عليه).
+    """
+    if u and u["role"] in ("admin", "staff"):
+        return request_region(c, q, headers) or usable(c, u["region_id"])
+    if u:
+        return usable(c, u["region_id"]) or header_region(c, headers)
+    return request_region(c, q, headers)
 
 
 def gate(c, u, row_region_id, req_rid=None, out_msg=None, need_msg=None):

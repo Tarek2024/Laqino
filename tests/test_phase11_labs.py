@@ -9,7 +9,8 @@ server.init("01000000000", "AdminPass123")
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8787), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
 B = "http://127.0.0.1:8787"; DB = os.environ["LAQINO_DB"]
 def call(m, p, d=None, t=None):
-    r = urllib.request.Request(B + "/api" + urllib.parse.quote(p, safe="/?=&"), json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    # كل طلبات الملف زي الكلاينت: بتبعت منطقة الطلب في الهيدر (بوابة الزائر بقت تشترط منطقة)
+    r = urllib.request.Request(B + "/api" + urllib.parse.quote(p, safe="/?=&"), json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", "X-Region-Id": "3", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
@@ -37,7 +38,7 @@ ok("search by test name (Arabic-normalised: ه/ة, أ/ا)", [x["id"] for x in ca
 ok("search with no match gives an empty list", call("GET", "/labs?q=zzzqq")[1] == [])
 rx = call("POST", "/admin/regions", {"parent_id": 1, "level": "governorate", "slug": "other", "name_ar": "محافظة أخرى للاختبار", "is_active": True}, at)[1]["id"]
 l3 = add(name_ar="معمل آخر", region_id=rx, phone="0100000000")[1]["id"]; call("POST", f"/admin/labs/{l3}/publish", {"published": True}, at)
-ok("region filter: covers parents, excludes other regions", sorted(x["id"] for x in call("GET", "/labs?region_id=3")[1]) == sorted([l1, l2]) and [x["id"] for x in call("GET", f"/labs?region_id={rx}")[1]] == [l3] and len(call("GET", "/labs?region_id=1")[1]) == 3)
+ok("region filter: covers parents, excludes other regions", sorted(x["id"] for x in call("GET", "/labs?region_id=3")[1]) == sorted([l1, l2]) and [x["id"] for x in call("GET", f"/labs?region_id={rx}")[1]] == [l3] and sorted(x["id"] for x in call("GET", "/labs?region_id=1")[1]) == sorted([l1, l2]))  # صف الدولة مرفوض كنطاق -> منطقة الطلب (هيدر 3)
 ok("limit param", len(call("GET", "/labs?limit=1")[1]) == 1)
 ok("bad limit/region values are a 400, not a crash", call("GET", "/labs?limit=x")[0] == 400 and call("GET", "/labs?region_id=x")[0] == 400)
 ok("detail of published / unpublished", call("GET", f"/labs/{l1}")[0] == 200 and call("GET", f"/labs/{nc}")[0] == 404)

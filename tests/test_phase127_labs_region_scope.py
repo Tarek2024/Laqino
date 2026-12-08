@@ -58,8 +58,8 @@ call("POST", "/admin/regions/%d/active" % G, {"is_active": True}, at)
 ok("ولما ترجع تظهر تاني", ids("/labs?region_id=%d" % M) == [lab_govG])
 
 # البلا فلتر زي ما هو، والبحث ما اتغيّرش
-ok("بلا فلتر منطقة بيرجع كل المنشور", set(ids("/labs")) == {lab_gov2, lab_govG, lab_country, hidden})
-ok("البحث بالاسم لسه شغال", ids("/labs?q=كفر الشيخ") == [lab_gov2])
+ok("بلا فلتر منطقة: ما نعرضش القايمة الوطنية — فاضي لحد ما يختار منطقته", ids("/labs") == [])
+ok("البحث بالاسم لسه شغال جوه المنطقة", ids("/labs?q=كفر الشيخ&region_id=3") == [lab_gov2])
 ok("قيمة منطقة غير صالحة 400 مش انهيار", call("GET", "/labs?region_id=x")[0] == 400)
 print("ALL PASSED")
 

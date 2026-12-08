@@ -40,7 +40,12 @@ def user(ph):
     return tok, call("GET", "/me", None, tok)[1]["id"]
 
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
-REG = call("GET", "/regions")[1][0]["id"]
+_rs = call("GET", "/regions")[1]
+REG = next((r["id"] for r in _rs if r["id"] != 1), None)  # صف الدولة «مصر» مش نطاق
+if REG is None:  # قاعدة جديدة فيها صف الدولة بس: نعمل محافظة اختبار
+    _st, _rg = call("POST", "/admin/regions", {"parent_id": 1, "level": "governorate", "slug": "idn-gov", "name_ar": "محافظة الهوية", "is_active": True}, at)
+    assert _st in (200, 201), (_st, _rg)
+    REG = _rg["id"]
 pt, pid = user("01195000001")
 call("POST", "/providers/apply", {"name_ar": "صيدلية الهوية", "region_id": REG, "address": "شارع الاختبار"}, pt)
 call("POST", "/admin/providers/%d/review" % pid, {"status": "approved"}, at)
@@ -59,7 +64,7 @@ ok("GET قبل أي تعيين: الاتنين null (%s)" % r, s == 200 and r.ge
 s, r = call("POST", "/provider/identity", {"logo_file_id": logo}, pt)
 ok("تعيين اللوجو (200) (%s)" % r, s == 200 and r.get("logo_file_id") == logo and r.get("cover_file_id") is None)
 
-s, r = call("GET", "/medical/pharmacies/%d" % pid)
+s, r = call("GET", "/medical/pharmacies/%d?region_id=%d" % (pid, REG))  # الزائر بيبعت منطقته مع الطلب
 ok("الصفحة العامة بترجع logo_file_id=%s" % logo, s == 200 and r.get("logo_file_id") == logo)
 s, body = call("GET", "/medical/pharmacies/%d/images/%s" % (pid, logo))
 ok("الصورة بتتخدم من /images/<fid> (200 PNG)", s == 200 and isinstance(body, bytes) and body[:4] == b"\x89PNG")
