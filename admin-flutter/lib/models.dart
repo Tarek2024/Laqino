@@ -187,14 +187,19 @@ class Pharmacy {
 /// صف في جرس اللوحة — من `GET /api/admin/notifications`.
 class OpsPharmacy {
   const OpsPharmacy({required this.pharmacy, required this.state, this.region = '', this.pool = '',
-    this.at = 0, this.shape = '', this.available = 0, this.total = 0, this.price, this.review = ''});
+    this.at = 0, this.sentAt = 0, this.reservedUntil = 0, this.shape = '', this.available = 0, this.total = 0,
+    this.price, this.review = ''});
   final String pharmacy, state, region, pool, shape, review;
-  final int at, available, total;
+
+  /// آخر حدث على الصيدلية، وقت ما اتبعتتلها الروشتة، ولحد إمتى هي حاجزة الروشتة.
+  final int at, sentAt, reservedUntil;
+  final int available, total;
   final num? price;
   static OpsPharmacy fromJson(Map<String, dynamic> j) {
     final r = (j['reply'] is Map) ? Map<String, dynamic>.from(j['reply'] as Map) : const <String, dynamic>{};
     return OpsPharmacy(pharmacy: _asString(j['pharmacy']), state: _asString(j['state']),
       region: _asString(j['region']), pool: _asString(j['pool']), at: _asInt(j['at']) ?? 0,
+      sentAt: _asInt(j['sent_at']) ?? 0, reservedUntil: _asInt(j['reserved_until']) ?? 0,
       shape: _asString(r['shape']), available: _asInt(r['available']) ?? 0, total: _asInt(r['total']) ?? 0,
       price: _asNum(r['price']), review: _asString(r['review']));
   }
@@ -246,6 +251,9 @@ class FeedItem {
     this.expired = 0,
     this.pharmacies = const <OpsPharmacy>[],
     this.stops = const <OpsStop>[],
+    this.version = 0,
+    this.courierId = 0,
+    this.farePending = false,
   });
 
   final String kind;
@@ -268,18 +276,41 @@ class FeedItem {
   final List<OpsPharmacy> pharmacies;
   final List<OpsStop> stops;
 
+  /// رقم نسخة الطلب من الفيد نفسه (`version`) — بيمنع تعارض أدمنين في التعيين/التبديل.
+  final int version;
+
+  /// مندوب الطلب الحالي (0 لو مفيش) — بنستثنيه من شيت التبديل.
+  final int courierId;
+
+  /// فيه قاومة أجرة معلقة على الطلب — السيرفر بيرفض التعيين/التبديل لحد ما تتقفل.
+  final bool farePending;
+
   bool get isRx => kind == 'rx';
   bool get isCart => kind == 'cart';
   bool get isCourierRequest => kind == 'courier';
   bool get isDelivery => kind == 'delivery';
 
-  /// الإجراءات المسموحة من السيرفر فعلًا لكل حالة (نفس قواعد assign/reassign/cancel/complete).
-  bool get canAssignCourier => !isRx && !isCart && status == 'searching';
-  bool get canTransferCourier => !isRx && !isCart && (status == 'assigned' || status == 'heading_pickup');
+  /// الإجراءات المسموحة من السيرفر فعلًا — نفس قواعد assign/reassign/cancel/complete.
+  /// التعيين/التبديل بيتقفلوا لو فيه قاومة أجرة معلقة (السيرفر بيرفض 409).
+  bool get canAssignCourier => !isRx && !isCart && status == 'searching' && !farePending;
+  bool get canTransferCourier => !isRx && !isCart && (status == 'assigned' || status == 'heading_pickup') && !farePending;
   bool get canReassignCourier => canTransferCourier;
-  bool get canCancel => !isRx && status != 'completed' && status != 'cancelled';
+  bool get canCancel => isRx
+      ? false
+      : isCart
+          ? kCartOpen.contains(status)
+          : (status != 'completed' && status != 'cancelled');
   bool get canCartAssign => isCart && status == 'searching';
-  bool get canCartComplete => isCart && (status == 'collecting' || status == 'heading_customer' || status == 'arrived');
+  bool get canCartComplete => isCart && kCartCompleteFrom.contains(status);
+  bool get canShopDelivery => isCart && status == 'searching';
+  bool get canCompleteManual => !isRx && !isCart && (status == 'awaiting_confirmation' || status == 'disputed');
+  bool get canResolveDispute => !isRx && !isCart && status == 'disputed';
+
+  /// حالات طلب السلة اللي السيرفر بيقبل فيها الإلغاء (cart.py: CART_ADMIN_OPEN).
+  static const Set<String> kCartOpen = {'searching', 'assigned', 'collecting', 'heading_customer', 'arrived'};
+
+  /// حالات «تم التسليم يدوي» لطلب السلة (cart.py: CART_ADMIN_COMPLETE_FROM).
+  static const Set<String> kCartCompleteFrom = {'collecting', 'heading_customer', 'arrived'};
 
   static FeedItem fromJson(Map<String, dynamic> j) {
     final k = (j['rx_counts'] is Map) ? Map<String, dynamic>.from(j['rx_counts'] as Map) : const <String, dynamic>{};
@@ -321,6 +352,9 @@ class FeedItem {
       pharmacies: (j['pharmacies'] is List)
           ? (j['pharmacies'] as List).whereType<Map>().map((e) => OpsPharmacy.fromJson(Map<String, dynamic>.from(e))).toList()
           : const <OpsPharmacy>[],
+      version: _asInt(j['version']) ?? 0,
+      courierId: _asInt(j['courier_id']) ?? 0,
+      farePending: j['fare_pending'] == true,
       stops: (j['stops'] is List)
           ? (j['stops'] as List).whereType<Map>().map((e) => OpsStop.fromJson(Map<String, dynamic>.from(e))).toList()
           : const <OpsStop>[],
@@ -329,16 +363,31 @@ class FeedItem {
 }
 
 class Feed {
-  const Feed({this.unread = 0, this.needs = 0, this.items = const <FeedItem>[], this.counts = const <String, int>{}});
+  const Feed({
+    this.unread = 0,
+    this.needs = 0,
+    this.items = const <FeedItem>[],
+    this.counts = const <String, int>{},
+    this.total = 0,
+  });
 
   final int unread;
   final int needs;
   final List<FeedItem> items;
+
+  /// عدّادات الفلاتر من السيرفر (`counts`): all/rx/delivery/cart/courier/partial/needs.
   final Map<String, int> counts;
+
+  /// إجمالي الأحداث على السيرفر (مش طول الصفحة) — عشان يبان إن فيه أكتر من اللي معروض.
+  final int total;
 
   static Feed fromJson(Map<String, dynamic> j) => Feed(
         unread: _asInt(j['unread']) ?? 0,
         needs: _asInt(j['needs']) ?? 0,
+        total: _asInt(j['total']) ?? 0,
+        counts: (j['counts'] is Map)
+            ? (j['counts'] as Map).map((k, v) => MapEntry('$k', _asInt(v) ?? 0))
+            : const <String, int>{},
         items: (j['items'] is List)
             ? (j['items'] as List)
                 .whereType<Map>()
@@ -434,6 +483,7 @@ class Courier {
     this.phone = '',
     this.region = '',
     this.coversOrder = false,
+    this.coversKnown = false,
     this.available,
   });
 
@@ -442,6 +492,9 @@ class Courier {
   final String phone;
   final String region;
   final bool coversOrder;
+
+  /// السيرفر رجّع `covers_order` فعلًا (مش null) — من غيرها منحجبش مندوب على الفاضي.
+  final bool coversKnown;
   final num? available;
 
   static Courier fromJson(Map<String, dynamic> j) => Courier(
@@ -450,6 +503,7 @@ class Courier {
         phone: _asString(j['phone']),
         region: _asString(j['region_name']),
         coversOrder: j['covers_order'] == true,
+        coversKnown: j['covers_order'] != null,
         available: _asNum(j['available']),
       );
 }

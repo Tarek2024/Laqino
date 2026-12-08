@@ -174,6 +174,10 @@ class _HomeScreenState extends State<HomeScreen> {
             key: _opsKey,
             api: widget.api,
             onSessionExpired: widget.onSessionExpired,
+            // الموظف بيشوف قراءة بس — السيرفر بيرفض أزرار التدخل عليه 403.
+            canAct: widget.session.role == 'admin',
+            onOpenRx: () => setState(() => _tab = 1),
+            onOpenOrder: () => setState(() => _tab = 0),
           ),
           NotificationsScreen(
             key: _feedKey,

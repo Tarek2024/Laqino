@@ -38,6 +38,16 @@ def _mins(now, at):
     except (TypeError, ValueError): return 0
 
 def _shop_names(c, cart_id):
+    """أسماء محطات طلب السلة من جداول المحطات نفسها (cart_stops / cart_rx_stops / cart_product_stops).
+    الجدول القديم cart_items.cart_id مش مصدر الحقيقة وكان بيطلع اسم محل تاني أو فاضي."""
+    names = []
+    for sql in ("SELECT sh.name_ar n FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq",
+                "SELECT p.name_ar n FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq",
+                "SELECT p.name_ar n FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq"):
+        try:
+            names += [r["n"] for r in c.execute(sql, (cart_id,)).fetchall() if r["n"]]
+        except Exception: pass  # جدول مش موجود على نسخة قديمة
+    if names: return "، ".join(dict.fromkeys(names))
     try:
         rows = c.execute("SELECT GROUP_CONCAT(DISTINCT s.name_ar) n FROM cart_items i JOIN shops s ON s.id=i.source_id WHERE i.cart_id=? AND i.kind='shop'", (cart_id,)).fetchone()
         return (rows["n"] or "") if rows else ""
@@ -66,7 +76,8 @@ def _order_rows(c):
     المحل/الصيدلية الحقيقية، المندوب وقبل ولا لسه، الأجرة اللي المندوب حددها، والحالة. قراءة فقط.
     بنجرّب أوسع استعلام الأول؛ لو عمود/جدول جديد مش موجود على نسخة قديمة، بننزل لنسخة أخف
     بدل ما الشاشة تقع أو الصفوف تتلخبط."""
-    head = ("SELECT o.id,o.created_at,o.status,o.fee,o.fare_status,o.offer_fee,o.courier_id,"
+    head = ("SELECT o.id,o.created_at,o.status,o.fee,o.fare_status,o.offer_fee,o.courier_id,o.version,"
+            "CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END search_started_at,"
             "COALESCE(NULLIF(o.pickup_text,''),'') pickup,COALESCE(NULLIF(o.dropoff_text,''),'') dropoff,"
             "COALESCE(o.origin_type,'') origin,COALESCE(NULLIF(o.details,''),'') details,%(pd)s"
             "COALESCE(NULLIF(u.name,''),'') customer,COALESCE(NULLIF(rg.name_ar,''),'') region,"
@@ -80,7 +91,7 @@ def _order_rows(c):
             "LEFT JOIN product_orders po ON po.order_id=o.id LEFT JOIN providers pp ON pp.user_id=po.provider_id "
             "LEFT JOIN providers pvp ON pvp.user_id=o.customer_id AND o.origin_type='provider_pickup' "
             "ORDER BY o.created_at DESC,o.id DESC LIMIT 200")
-    plain = ("SELECT o.id,o.created_at,o.status,o.fee,COALESCE(NULLIF(o.pickup_text,''),'') pickup,"
+    plain = ("SELECT o.id,o.created_at,o.status,o.fee,CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END search_started_at,COALESCE(NULLIF(o.pickup_text,''),'') pickup,"
              "COALESCE(NULLIF(o.dropoff_text,''),'') dropoff,COALESCE(o.origin_type,'') origin,"
              "COALESCE(NULLIF(u.name,''),'') customer,COALESCE(NULLIF(rg.name_ar,''),'') region "
              "FROM delivery_orders o LEFT JOIN users u ON u.id=o.customer_id LEFT JOIN regions rg ON rg.id=o.region_id "
@@ -94,7 +105,7 @@ def _order_rows(c):
 def _cart_info(c, oid):
     """مندوب طلب السلة وقبل ولا لسه والأجرة اللي حددها (fare_status) — قراءة فقط."""
     for sql in ("SELECT o.courier_id,COALESCE(NULLIF(cu.name,''),'') courier,o.fee,o.fare_status,o.items_total,"
-                "(SELECT MIN(e.at) FROM cart_events e WHERE e.cart_order_id=o.id AND e.event IN ('assigned','accept','accepted')) accepted_at "
+                "(SELECT MIN(e.at) FROM cart_events e WHERE e.cart_order_id=o.id AND e.event IN ('assigned','accept','accepted','admin_assigned')) accepted_at "
                 "FROM cart_orders o LEFT JOIN users cu ON cu.id=o.courier_id WHERE o.id=?",
                 "SELECT o.courier_id,COALESCE(NULLIF(cu.name,''),'') courier,o.fee,o.fare_status,o.items_total,NULL accepted_at "
                 "FROM cart_orders o LEFT JOIN users cu ON cu.id=o.courier_id WHERE o.id=?"):
@@ -140,7 +151,7 @@ def rx_pharmacies(c, pid, created, now):
     prescription_responses (status/review/updated_at)، rx_claims (expires_at/status)."""
     out = []
     try:
-        rows = c.execute("SELECT a.provider_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,a.sent_at,s.seen_at,x.status resp_status,x.review,x.updated_at resp_at,"
+        rows = c.execute("SELECT a.provider_id,COALESCE(NULLIF(p.name_ar,''),p.name_en) pharmacy,a.sent_at,s.seen_at,x.status resp_status,x.review,x.updated_at resp_at,"
                          "cl.status claim_status,cl.expires_at "
                          "FROM prescription_access a JOIN providers p ON p.user_id=a.provider_id "
                          "LEFT JOIN rx_seen s ON s.prescription_id=a.prescription_id AND s.provider_id=a.provider_id "
@@ -195,8 +206,14 @@ def feed(c, u, limit=30):
     if _can(c, u, "orders"):
         # طلبات الجدول الواحد: طلب العميل العادي (origin_type فاضي) = «طلب دليفري»،
         # وأي origin_type مؤسسة (صيدلية/محل/منتجات) = «طلب مندوب» — نفس الجدول، تفريق بالـorigin_type.
+        _pend = set()
+        try:
+            _pend = {int(x[0]) for x in c.execute("SELECT order_id FROM fare_counters WHERE kind='delivery' AND status='pending'").fetchall()}
+        except Exception: pass  # جدول مش موجود
         for r in _order_rows(c):
-            mins = _mins(now, r["created_at"]); need = None
+            # «من غير مندوب من X دقيقة» لازم يتحسب من وقت بدء البحث الحالي، مش من إنشاء الطلب —
+            # طلب اترجع للبحث من دقيقتين مش معقول يطلع «من غير مندوب من 120 دقيقة» (نفس منطق شاشة الطلبات).
+            mins = _mins(now, r.get("search_started_at") or r["created_at"]); need = None
             origin = r.get("origin") or ""
             if r["status"] == "searching" and mins >= STUCK_ORDER_MIN: need = "من غير مندوب من %d دقيقة" % mins
             elif r["status"] == "disputed": need = "عليه اعتراض"
@@ -216,12 +233,16 @@ def feed(c, u, limit=30):
                           "courier": r.get("courier") or "", "accepted": bool(r.get("courier_id")),
                           "accepted_at": r.get("accepted_at"), "fare": fare, "fare_status": fs,
                           "offer_fee": r.get("offer_fee"), "pd_price": r.get("pd_price"), "pd_note": r.get("pd_note") or "",
-                          "stops": [], "files": [], "flag": ""})
-        for r in c.execute("SELECT o.id,o.created_at,o.status,o.fee,o.items_total,COALESCE(NULLIF(u.name,''),'') customer,"
+                          "stops": [], "files": [], "flag": "",
+                          "version": r.get("version") or 0, "courier_id": r.get("courier_id") or 0,
+                          "fare_pending": r["id"] in _pend})
+        for r in c.execute("SELECT o.id,o.created_at,o.status,o.fee,o.items_total,"
+                           "CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END search_started_at,"
+                           "COALESCE(NULLIF(u.name,''),'') customer,"
                            "COALESCE(NULLIF(r.name_ar,''),'') region "
                            "FROM cart_orders o LEFT JOIN users u ON u.id=o.customer_id LEFT JOIN regions r ON r.id=o.region_id "
                            "ORDER BY o.created_at DESC, o.id DESC LIMIT 200"):
-            mins = _mins(now, r["created_at"]); need = None
+            mins = _mins(now, r["search_started_at"] or r["created_at"]); need = None
             if r["status"] in ("new", "searching") and mins >= STUCK_ORDER_MIN:
                 # محطات الطلب كلها معتذرة = مفيش حاجة تتجمع، فمش «محتاج تدخل» — الحالة بتتقفل مش بتستني مندوب
                 if _cart_live_stops(c, r["id"]): need = "من غير مندوب من %d دقيقة" % mins

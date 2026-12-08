@@ -54,6 +54,12 @@ abstract class AdminApi {
 
   Future<void> cartShopDelivery(int id, {String? reason});
 
+  /// إكمال يدوي لطلب توصيل (awaiting_confirmation/disputed) — `POST /api/admin/orders/<id>/complete`.
+  Future<void> completeOrder(int id, String reason);
+
+  /// حسم اعتراض العميل — `POST /api/admin/orders/<id>/dispute-resolve` بـ`outcome` (customer/courier) و`reason`.
+  Future<void> resolveDispute(int id, String outcome, String reason);
+
   /// مناديب طلب توصيل مع سبب المنع لو مش متاح للطلب ده.
   Future<List<OrderCourier>> orderCouriers(int id);
 
@@ -237,6 +243,13 @@ class HttpAdminApi implements AdminApi {
 
   @override
   Future<void> cancelOrder(int id, String reason) => _post('/api/admin/orders/$id/cancel', {'reason': reason});
+
+  @override
+  Future<void> completeOrder(int id, String reason) => _post('/api/admin/orders/$id/complete', {'reason': reason});
+
+  @override
+  Future<void> resolveDispute(int id, String outcome, String reason) =>
+      _post('/api/admin/orders/$id/dispute-resolve', {'outcome': outcome, 'reason': reason});
 
   @override
   Future<void> cartShopDelivery(int id, {String? reason}) => _post(

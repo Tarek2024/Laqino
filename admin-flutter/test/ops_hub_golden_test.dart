@@ -40,6 +40,10 @@ class FakeApi extends AdminApi {
   @override
   Future<void> reassignOrder(int id) async => calls.add('reassign:$id');
   @override
+  Future<void> completeOrder(int id, String reason) async => calls.add('complete:$id:$reason');
+  @override
+  Future<void> resolveDispute(int id, String outcome, String reason) async => calls.add('dispute:$id:$outcome:$reason');
+  @override
   Future<void> cancelOrder(int id, String reason) async => calls.add('cancel:$id');
   @override
   Future<List<Courier>> cartCouriers({int? orderId}) async => const <Courier>[Courier(id: 5, name: 'مندوب سلة')];
@@ -87,7 +91,8 @@ const int kNow = 1796760000; // 8 ديسمبر 2026، 10 م بتوقيت الق�
 Feed buildFeed() => Feed(
       unread: 5,
       needs: 3,
-      counts: const <String, int>{'all': 5, 'rx': 1, 'delivery': 4, 'courier': 1, 'partial': 1, 'needs': 3},
+      total: 6,
+      counts: const <String, int>{'all': 6, 'rx': 1, 'delivery': 3, 'cart': 1, 'courier': 1, 'partial': 1, 'needs': 3},
       items: <FeedItem>[
         // ١) طلب دليفري لسه بيدوّر على مندوب
         const FeedItem(
@@ -99,7 +104,7 @@ Feed buildFeed() => Feed(
         ),
         // ٢) طلب عليه مندوب → التبديل متاح
         const FeedItem(
-          kind: 'delivery', id: 2, status: 'assigned', customer: 'منى عبد الرحمن',
+          kind: 'delivery', id: 2, status: 'assigned', customer: 'منى عبد الرحمن', courierId: 11,
           party: 'مطعم البركة', originName: 'مطعم البركة', region: 'مركز المهندسين',
           courier: 'مندوب أحمد', accepted: true, acceptedAt: kNow - 600, fare: 35, fareStatus: 'approved',
           at: kNow - 1200, dropoff: '١٢ شارع جامعة الدول',
@@ -144,8 +149,8 @@ Feed buildFeed() => Feed(
       ],
     );
 
-Future<void> pumpHub(WidgetTester tester, FakeApi api) async {
-  tester.view.physicalSize = const Size(860, 1800);
+Future<void> pumpHub(WidgetTester tester, FakeApi api, {Size size = const Size(860, 1800)}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
@@ -236,10 +241,11 @@ void main() {
     final api = FakeApi(buildFeed(), couriers: const <OrderCourier>[
       OrderCourier(id: 11, name: 'مندوب أحمد', region: 'مركز المهندسين', coversOrder: true, availableBalance: 220),
       OrderCourier(id: 12, name: 'مندوب سيد', region: 'مركز الدقي', coversOrder: false, blocked: 'region'),
+      OrderCourier(id: 13, name: 'مندوب خالد', region: 'مركز المهندسين', coversOrder: true, availableBalance: 180),
     ]);
     await pumpHub(tester, api);
     await tapText(tester, 'طلبات دليفري');
-    await tapText(tester, 'مندوب قبل الطلب');
+    await tapText(tester, 'معيّن');
     await tapText(tester, '#2');
     expect(find.textContaining('تبديل المندوب', findRichText: true), findsWidgets);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/02-delivery-assigned.png'));
@@ -247,7 +253,8 @@ void main() {
     expect(find.textContaining('اختار المندوب الجديد', findRichText: true), findsWidgets);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/03-transfer-picker.png'));
     // اختيار مندوب متاح → شاشة السبب (التبديل محتاج سبب)
-    await tester.tap(find.text('مندوب أحمد').last);
+    // المندوب الحالي (أحمد، id 11) مستثنى من الشيت — الصورة 03 بتوضح المتاح والممنوع
+    await tester.tap(find.text('مندوب خالد').last);
     await tester.pumpAndSettle();
     expect(find.textContaining('سبب تغيير المندوب', findRichText: true), findsWidgets);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/04-transfer-reason.png'));
@@ -277,7 +284,8 @@ void main() {
     final api = FakeApi(buildFeed());
     await pumpHub(tester, api);
     await tapText(tester, 'طلبات دليفري');
-    await tapText(tester, 'بندور على مندوب');
+    await tapText(tester, 'طلبات سلة');
+    await tapText(tester, 'بحث عن مندوب');
     await tapText(tester, '#6');
     expect(find.textContaining('تعيين مندوب', findRichText: true), findsWidgets);
     expect(find.textContaining('مطعم البركة', findRichText: true), findsWidgets);
@@ -309,5 +317,110 @@ void main() {
     expect(find.textContaining('صيدلية الشفاء', findRichText: true), findsWidgets);
     expect(find.textContaining('رد جزئي', findRichText: true), findsWidgets);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/08-rx-partial.png'));
+  });
+
+  testWidgets('عرض 360: كل الفلاتر كاملة من غير قطع نص', (tester) async {
+    if (!fontsReady) {
+      markTestSkipped('خط NotoKufiArabic مش موجود على الجهاز ده — الـgoldens بتتعمل محليًا');
+      return;
+    }
+    final api = FakeApi(buildFeed());
+    await pumpHub(tester, api, size: const Size(720, 1600)); // 360×800 منطقي
+    for (final t in <String>['الكل', 'روشتات', 'طلبات دليفري', 'طلبات مندوب', 'ردود جزئية', 'محتاج تدخل']) {
+      expect(find.textContaining(t, findRichText: true), findsWidgets, reason: 'فلتر «$t» مش ظاهر كامل');
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/09-width-360.png'));
+    await tapText(tester, 'طلبات دليفري');
+    for (final t in <String>['كل الحالات', 'بحث عن مندوب', 'معيّن', 'مع المندوب']) {
+      expect(find.textContaining(t, findRichText: true), findsWidgets, reason: 'فلتر حالة «$t» مش ظاهر كامل');
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/10-width-360-delivery.png'));
+    await tapText(tester, '#2');
+    expect(find.textContaining('تبديل المندوب', findRichText: true), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/11-width-360-card.png'));
+  });
+
+  test('Feed.fromJson بيقرا العدّادات والإجمالي وأرقام الطلب', () {
+    final f = Feed.fromJson(<String, dynamic>{
+      'unread': 3,
+      'needs': 2,
+      'total': 40,
+      'counts': <String, dynamic>{'all': 40, 'rx': 5, 'delivery': 30, 'cart': 4, 'courier': 1, 'partial': 2, 'needs': 2},
+      'items': <dynamic>[
+        <String, dynamic>{'kind': 'delivery', 'id': 7, 'status': 'searching', 'version': 9, 'courier_id': 3, 'fare_pending': true},
+      ],
+    });
+    expect(f.total, 40);
+    expect(f.needs, 2);
+    expect(f.counts['delivery'], 30);
+    expect(f.counts['cart'], 4);
+    expect(f.counts['needs'], 2);
+    final it = f.items.single;
+    expect(it.version, 9);
+    expect(it.courierId, 3);
+    expect(it.farePending, isTrue);
+    expect(it.canAssignCourier, isFalse, reason: 'قاومة أجرة معلقة بتقفل التعيين');
+  });
+
+  test('قواعد الأزرار على الحالات الحرجة', () {
+    FeedItem mk(String kind, String status, {bool farePending = false}) =>
+        FeedItem(kind: kind, id: 1, status: status, farePending: farePending);
+    expect(mk('delivery', 'disputed').canResolveDispute, isTrue);
+    expect(mk('delivery', 'disputed').canCompleteManual, isTrue);
+    expect(mk('delivery', 'awaiting_confirmation').canCompleteManual, isTrue);
+    expect(mk('delivery', 'picked_up').canTransferCourier, isFalse);
+    expect(mk('cart', 'searching').canShopDelivery, isTrue);
+    expect(mk('cart', 'assigned').canShopDelivery, isFalse);
+    expect(mk('cart', 'assigned').canCancel, isTrue);
+    expect(mk('cart', 'completed').canCancel, isFalse);
+    expect(mk('delivery', 'assigned', farePending: true).canTransferCourier, isFalse);
+    expect(mk('rx', 'forwarded').canCancel, isFalse);
+  });
+
+  testWidgets('اعتراض: أزرار الحسم والإكمال ظاهرة', (tester) async {
+    if (!fontsReady) {
+      markTestSkipped('خط NotoKufiArabic مش موجود على الجهاز ده — الـgoldens بتتعمل محليًا');
+      return;
+    }
+    final feed = Feed(
+      total: 1,
+      needs: 1,
+      counts: const <String, int>{'all': 1, 'delivery': 1, 'needs': 1},
+      items: const <FeedItem>[
+        FeedItem(kind: 'delivery', id: 9, status: 'disputed', customer: 'منى عبد الرحمن',
+            party: 'مطعم البركة', originName: 'مطعم البركة', region: 'مركز المهندسين', needs: 'عليه اعتراض', at: kNow),
+      ],
+    );
+    final api = FakeApi(feed);
+    await pumpHub(tester, api);
+    await tapText(tester, 'محتاج تدخل');
+    await tapText(tester, '#9');
+    expect(find.textContaining('حسم الاعتراض', findRichText: true), findsWidgets);
+    expect(find.textContaining('إكمال يدوي', findRichText: true), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/12-disputed.png'));
+  });
+
+  testWidgets('الموظف: قراءة بس من غير أزرار تدخل', (tester) async {
+    if (!fontsReady) {
+      markTestSkipped('خط NotoKufiArabic مش موجود على الجهاز ده — الـgoldens بتتعمل محليًا');
+      return;
+    }
+    final api = FakeApi(buildFeed());
+    tester.view.physicalSize = const Size(860, 1800);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(useMaterial3: true, fontFamily: 'NotoKufi', fontFamilyFallback: const <String>['Roboto']),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(body: OpsHubScreen(api: api, onSessionExpired: () {}, canAct: false)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'طلبات دليفري');
+    await tapText(tester, '#1');
+    expect(find.textContaining('تعيين مندوب', findRichText: true), findsNothing);
+    expect(find.textContaining('دورك للقراءة بس', findRichText: true), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/13-staff-readonly.png'));
   });
 }
