@@ -66,6 +66,7 @@ END""")
 
 
 OFFER_COLUMNS = ("prescription_id", "provider_id", "offered_at", "state")
+OFFER_DEFAULTS = {"state": "'open'"}  # بقايا أقدم من عمود state: العرض كان مفتوحًا (مش متأكد 100% — مذكور في التحذير)
 OFFERS_DDL = ("CREATE TABLE rx_offers(prescription_id INTEGER NOT NULL REFERENCES prescriptions(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id), "
               "offered_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN('open','accepted','taken','declined','expired','withdrawn','admin_direct')), PRIMARY KEY(prescription_id,provider_id))")
 
@@ -83,9 +84,9 @@ def _migrate_offer_states(c):
     if "'withdrawn'" in row[0] and "'admin_direct'" in row[0]:
         if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN('rx_offers_old','rx_offers_legacy')").fetchone():
             if not c.in_transaction: c.execute("BEGIN IMMEDIATE")
-            merge_leftover(c, "rx_offers", OFFER_COLUMNS); c.commit()
+            merge_leftover_safe(c, "rx_offers", OFFER_COLUMNS, OFFER_DEFAULTS)
         return
-    rebuild_table(c, "rx_offers", OFFERS_DDL, OFFER_COLUMNS)
+    rebuild_table(c, "rx_offers", OFFERS_DDL, OFFER_COLUMNS, defaults=OFFER_DEFAULTS)
     c.execute("CREATE INDEX IF NOT EXISTS ix_rx_offers_open ON rx_offers(state,prescription_id)")
     c.commit()
 
@@ -128,7 +129,7 @@ def _notify(c, user_id, kind, title, body, link, rx_id):
 
 
 from core.helpers import contains_phone_number as _phone_in  # restructure D4
-from core.rebuild import rebuild_table, merge_leftover  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
+from core.rebuild import rebuild_table, merge_leftover_safe  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
 
 
 def images_of(c, rx_id):
