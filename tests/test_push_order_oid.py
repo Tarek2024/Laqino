@@ -17,7 +17,14 @@ ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 CALLS = []
 COURIER_UID = 4242
 # الوحدة اللي بنختبرها هي بيانات الإيقاظ نفسها، فبنثبّت مين بيتبعت له.
-server.push_targets = lambda c, oid, **kw: [COURIER_UID]
+# التوقيع بقى push_targets(..., split=True) بيرجّع (كل المؤهلين، اللي عندهم جهاز) —
+# الـstub بيرجّع نفس المندوب في القايمتين عشان جولة الإرسال تكمّل زي الإنتاج.
+# ملاحظة: COURIER_UID هنا مش مستخدم حقيقي، فإدراج إشعار «طلب متاح» بيطلع
+# IntegrityError(FOREIGN KEY) وبيتبلع جوه push_new_order — يعني التست ده **مش**
+# بيغطي إدراج الإشعار خالص، وده مقصود: تغطيته في tests/test_order_available_notification.py.
+def _push_targets(c, oid, **kw):
+    return ([COURIER_UID], [COURIER_UID]) if kw.get("split") else [COURIER_UID]
+server.push_targets = _push_targets
 server._push_to_users = lambda c, uids, ttl, **kw: (CALLS.append(dict(uids=list(uids), ttl=ttl, **kw)) or 0)
 
 now = int(time.time())
