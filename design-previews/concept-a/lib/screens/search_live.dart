@@ -73,7 +73,11 @@ class _SearchLivePageState extends State<SearchLivePage> {
   Future<void> _go() async {
     final q = _q.text.trim();
     if (q.length < 2) {
-      setState(() => _error = 'اكتب حرفين على الأقل');
+      setState(() {
+        _error = 'اكتب حرفين على الأقل';
+        _r = null;
+        _lastQ = '';
+      });
       return;
     }
     setState(() { _loading = true; _error = null; });
@@ -93,8 +97,12 @@ class _SearchLivePageState extends State<SearchLivePage> {
       for (final m in items)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: AppCard(
-            onTap: onTap == null ? null : () => onTap(m),
+          child: onTap == null
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(line(m), style: body))
+              : AppCard(
+            onTap: () => onTap(m),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -139,7 +147,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
 
   @override
   Widget build(BuildContext context) {
-    final empty = _r != null && const ['medicines', 'pharmacies', 'doctors', 'labs', 'shop_items', 'listings', 'specialties', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
+    final empty = _error == null && _r != null && const ['medicines', 'pharmacies', 'doctors', 'labs', 'shop_items', 'listings', 'specialties', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
         const PageHeader(title: 'بحث'),
@@ -172,7 +180,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
         // كارت «مش لاقي دواك؟» (بيبعت استفسار للصيدليات فعلًا) يظهر بس لما البحث
         // ما لقيش حاجة في أي قسم والاستعلام مش لقب/نوع لوحده. مطابقة أطباء/معامل/
         // محلات/إعلانات/تخصصات معناها البحث نجح، فالكارت يختفي خالص.
-        if (_r != null && empty && _r!['needs_region'] != true && !_titleOnlyQuery(_lastQ) && !_otherKindQuery(_lastQ))
+        if (_r != null && empty && _error == null && _lastQ.trim().length >= 2 && _r!['needs_region'] != true && !_titleOnlyQuery(_lastQ) && !_otherKindQuery(_lastQ))
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: AppCard(

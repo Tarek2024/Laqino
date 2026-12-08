@@ -8,6 +8,7 @@ import 'package:concept_a/data.dart';
 import 'package:concept_a/screens/directory_detail_live.dart';
 import 'package:concept_a/i18n.dart';
 import 'package:concept_a/live.dart';
+import 'package:concept_a/theme.dart';
 import 'package:concept_a/screens/search_live.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -218,5 +219,39 @@ void main() {
     expect(find.byKey(const Key('search_send_inquiry')), findsNothing,
         reason: '«مطعم» قسم تاني خالص — استفسار الصيدلية مالوش معنى هنا');
     expect(find.text('مش لاقي دواك؟'), findsNothing);
+  });
+
+  testWidgets('بحث بحرف واحد بعد بحث ناجح: نتايج البحث القديمة والكارت يختفوا', (t) async {
+    live.client = _Api(_empty);
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'زيرتك');
+    expect(find.byKey(const Key('search_send_inquiry')), findsOneWidget);
+    // حرف واحد: مفيش بحث اتبعت، فمافيش نتايج قديمة ومافيش كارت باستعلام قديم
+    await t.enterText(find.byKey(const Key('global_search')), 'ز');
+    await t.pump();
+    await t.tap(find.byIcon(Icons.search));
+    await t.pump(const Duration(milliseconds: 60));
+    expect(find.text('اكتب حرفين على الأقل'), findsOneWidget);
+    expect(find.byKey(const Key('search_send_inquiry')), findsNothing,
+        reason: 'مفيش استعلام اتبعت — الكارت ما يظهرش باستعلام قديم');
+    expect(find.text('مش لاقي دواك؟'), findsNothing);
+    expect(find.text('مفيش نتايج'), findsNothing,
+        reason: '«مفيش نتايج» ما تظهرش مع رسالة خطأ');
+  });
+
+  testWidgets('صف قسم مالوش وجهة بيتعرض كنص مش كارت بشكل زرار', (t) async {
+    live.client = _Api((q) => {
+          ..._empty(q),
+          'products': [
+            {'id': 1, 'title': 'كريم أحمد للبشرة', 'price': 50, 'pharmacy': 'صيدلية النور'}
+          ],
+        });
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'احمد');
+    expect(find.textContaining('كريم أحمد للبشرة'), findsOneWidget);
+    expect(find.byType(AppCard), findsNothing,
+        reason: 'صف من غير onTap ما يلبسش شكل كارت بلا فعل');
+    expect(find.ancestor(of: find.textContaining('كريم أحمد'), matching: find.byType(InkWell)), findsNothing,
+        reason: 'الصف نفسه مش جوّه زرار');
   });
 }
