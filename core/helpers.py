@@ -217,7 +217,9 @@ def image_dimensions(raw):
 def _b64u(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
 def norm_ar(t, strip_title=True):
-    t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", str(t or "")).translate(_AR).lower()
+    # الأرقام الهندية (٠-٩ والفارسية ۰-۹) بتتحول لاتينية زي الدالة القديمة gsearch.norm،
+    # وإلا «بنادول ٥٠٠» مايلاقيش «بنادول 500» في البحث ومطابقة أصناف الروشتة.
+    t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", str(t or "")).translate(_AR).translate(AR_DIGITS).lower()
     t = re.sub(r"\s+", " ", t).strip()
     if strip_title: t = re.sub(r"^(دكتور|دكتوره|د\.|د)\s+", "", t)
     return t.strip()
