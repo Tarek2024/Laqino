@@ -4,6 +4,7 @@ import 'region.dart';
 import 'pharmacy_live.dart';
 import '../cart.dart';
 import '../data.dart';
+import '../guest_gate.dart';
 import '../live.dart';
 import '../theme.dart';
 import 'directory_live.dart';
@@ -162,10 +163,8 @@ class MedTopSections extends StatelessWidget {
                   title: 'ارفع روشتتك',
                   line: uploadLine ?? uploadCardLine,
                   onTap: () async {
-                    if (!live.active) {
-                      showAppSnack(context, 'تم اختيار الروشتة', icon: Icons.check_circle_outlined);
-                      return;
-                    }
+                    // رفع الروشتة فعل تنفيذي: الزائر بياخد رسالة الدخول الزرقاء.
+                    if (!requireLogin(context, action: tr('رفع روشتة'))) return;
                     // نفس مسار «ارفع روشتة» الصغير (RxUploadScreen على main).
                     final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
                         builder: (_) => const AppDirectionality(child: RxUploadScreen())));
@@ -183,7 +182,7 @@ class MedTopSections extends StatelessWidget {
                   title: 'دوّر على دواك',
                   line: 'اسم الدوا وبس',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => live.active
+                      builder: (_) => live.browsing
                           ? const SearchLivePage()
                           : const DrugSearchPage())),
                 ),
@@ -206,7 +205,7 @@ class MedTopSections extends StatelessWidget {
           listenable: live,
           builder: (_, __) {
             final items = _stripItems();
-            if (live.active && live.nearbyLoading && items.isEmpty) {
+            if (live.browsing && live.nearbyLoading && items.isEmpty) {
               return const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),
@@ -215,7 +214,7 @@ class MedTopSections extends StatelessWidget {
             if (items.isEmpty) {
               // مفيش منطقة نعرض بيها: نقول للعميل يختار منطقته بدل ما نعرض
               // كل الصيدليات أو نسبته في سبينر.
-              if (live.active && live.pharmaciesNeedRegion) {
+              if (live.browsing && live.pharmaciesNeedRegion) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: AppCard(
@@ -286,7 +285,7 @@ class MedTopSections extends StatelessWidget {
             ),
           ),
         // متصل: دكاترة ومعامل كشريط أفقي بنفس كارت «صيدليات قريبة» (PharmacyChip).
-        if (live.active) ...[
+        if (live.browsing) ...[
           const _DirStrip(kind: DirectoryKind.doctors, title: 'دكاترة', all: 'كل الدكاترة', pathKey: 'doctors'),
           const _DirStrip(kind: DirectoryKind.labs, title: 'معامل', all: 'كل المعامل', pathKey: 'labs'),
         ] else
@@ -301,7 +300,7 @@ class MedTopSections extends StatelessWidget {
                 iconColor: AppColors.onBlueSoft,
                 title: 'دكاترة',
                 line: 'أطباء في منطقتك',
-                onTap: () => live.active
+                onTap: () => live.browsing
                     ? Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => const DirectoryLivePage(kind: DirectoryKind.doctors)))
                     : showAppSnack(context, 'الدكاترة — قريبًا', icon: Icons.medical_services_outlined),
@@ -316,7 +315,7 @@ class MedTopSections extends StatelessWidget {
                 iconColor: AppColors.orange,
                 title: 'معامل',
                 line: 'تحاليل وزيارات منزلية',
-                onTap: () => live.active
+                onTap: () => live.browsing
                     ? Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => const DirectoryLivePage(kind: DirectoryKind.labs)))
                     : showAppSnack(context, 'المعامل — قريبًا', icon: Icons.science_outlined),
@@ -618,7 +617,7 @@ class PharmacyChip extends StatelessWidget {
 
 /// الصيدليات القريبة: من الحالة الحية لو متصل، وإلا من الصيدليات المعتمدة التجريبية.
 List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> nearbyPharmacyItems() {
-  if (live.active) {
+  if (live.browsing) {
     return [
       for (final p in live.nearbyPharmacies)
         () {
@@ -660,13 +659,13 @@ class _AllPharmaciesPageState extends State<AllPharmaciesPage> {
   void initState() {
     super.initState();
     live.addListener(_onLiveChanged);
-    if (live.active) _load();
+    if (live.browsing) _load();
   }
 
   /// الحالة بقت جاهزة بعد ما الصفحة فتحت (العميل اشتغل أو المنطقة اتحلّت):
   /// نطلب تاني بدل ما نقعد على «مفيش صيدليات» لحد ما المستخدم يخرج ويرجع.
   void _onLiveChanged() {
-    if (!mounted || live.nearbyLoading || !live.active) return;
+    if (!mounted || live.nearbyLoading || !live.browsing) return;
     if (!live.nearbyLoaded || live.listRegionId != _loadedRegion) _load();
   }
 
@@ -700,7 +699,7 @@ class _AllPharmaciesPageState extends State<AllPharmaciesPage> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: live,
         builder: (context, _) {
-          final items = live.active ? nearbyPharmacyItems() : widget.items;
+          final items = live.browsing ? nearbyPharmacyItems() : widget.items;
           return Scaffold(
         appBar: AppBar(
             title: Text('كل الصيدليات',
@@ -708,11 +707,11 @@ class _AllPharmaciesPageState extends State<AllPharmaciesPage> {
             backgroundColor: AppColors.bg,
             elevation: 0),
         // أول ما الصفحة تفتح: تحميل لحد ما أول محاولة تخلص — مش «مفيش» من أول لحظة.
-        body: (live.active && items.isEmpty && (live.nearbyLoading || !live.nearbyLoaded))
+        body: (live.browsing && items.isEmpty && (live.nearbyLoading || !live.nearbyLoaded))
             ? const Center(
                 key: Key('pharmacies_loading'),
                 child: CircularProgressIndicator())
-            : (live.active && items.isEmpty && live.pharmaciesNeedRegion)
+            : (live.browsing && items.isEmpty && live.pharmaciesNeedRegion)
             ? Center(
                 key: const Key('pharmacies_need_region'),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -724,7 +723,7 @@ class _AllPharmaciesPageState extends State<AllPharmaciesPage> {
                       child: Text('اختار منطقتك',
                           style: t(13, weight: FontWeight.w800, color: AppColors.orange))),
                 ]))
-            : (live.active && live.nearbyFailed && items.isEmpty)
+            : (live.browsing && live.nearbyFailed && items.isEmpty)
             ? Center(
                 key: const Key('pharmacies_error'),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -798,7 +797,7 @@ class _DirStripState extends State<_DirStrip> {
     try {
       await live.ensureGpsRegion();
       final rid = live.listRegionId;
-      if (live.active && rid == null) {
+      if (live.browsing && rid == null) {
         if (mounted) {
           setState(() { _items = const []; _loading = false; _needRegion = true; });
         }

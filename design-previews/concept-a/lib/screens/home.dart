@@ -2,6 +2,7 @@ import '../square_image.dart';
 import '../ui.dart';
 import '../cart.dart';
 import '../data.dart';
+import '../guest_gate.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -86,7 +87,7 @@ class _HomeTabState extends State<HomeTab> {
         if (mounted) setState(() => _qaTaps = {for (final e in m.entries) '${e.key}': (e.value as num).toInt()});
       }
     } catch (_) {}
-    if (live.active) {
+    if (live.browsing) {
       final f = await live.client.features();
       if (mounted && f != null) setState(() => _labsOn = f['labs'] != false);
     }
@@ -138,14 +139,22 @@ class _HomeTabState extends State<HomeTab> {
          go: () => widget.onGoToTab(_tabMarket)),
       if (_sectionVisible('dlv'))
         (key: 'dlv', icon: Icons.delivery_dining_outlined, color: AppColors.heading, name: 'اطلب دليفري',
-         go: () => _push(DeliveryPage(
-             regionName: live.regionCenterName,
-             regionSlug: live.regionCenterSlug,
-             regionLat: live.regionCenterLat,
-             regionLng: live.regionCenterLng))),
+         go: () {
+           // طلب دليفري فعل تنفيذي: الزائر بياخد رسالة الدخول الزرقاء.
+           if (!requireLogin(context, action: tr('اطلب دليفري'))) return;
+           _push(DeliveryPage(
+               regionName: live.regionCenterName,
+               regionSlug: live.regionCenterSlug,
+               regionLat: live.regionCenterLat,
+               regionLng: live.regionCenterLng));
+         }),
       if (live.communityEnabled)
         (key: 'circle', icon: Icons.groups_outlined, color: AppColors.navy3, name: 'الدايرة',
-         go: () => _push(const CircleHomePage())),
+         go: () {
+           // الدايرة عضوية بأكواد دعوة: مش للزائر.
+           if (!requireLogin(context, action: tr('الدايرة'))) return;
+           _push(const CircleHomePage());
+         }),
     ];
     final idx = {for (var i = 0; i < all.length; i++) all[i].key: i};
     final out = [...all]..sort((a, b) {
@@ -225,7 +234,7 @@ class _HomeTabState extends State<HomeTab> {
   /// بالمنطقة (عيب مؤكد 7 ديسمبر 2026).
   List<Restaurant> get _stripRestaurants {
     final all = _nearest; // مرتّبة بإعداد «ترتيب المطاعم» (زر الفلتر)
-    return (live.active && restaurants.any((r) => r.typeSlug == 'restaurants'))
+    return (live.browsing && restaurants.any((r) => r.typeSlug == 'restaurants'))
         ? all.where((r) => r.typeSlug == 'restaurants').toList()
         : all;
   }
@@ -264,8 +273,8 @@ class _HomeTabState extends State<HomeTab> {
                 )
             ],
             emptyText: 'مفيش مطاعم في منطقتك لسه',
-            loading: live.active && live.shopsLoading,
-            failed: live.active && live.shopsFailed,
+            loading: live.browsing && live.shopsLoading,
+            failed: live.browsing && live.shopsFailed,
             onRetry: _loadShopsSafe,
           ),
           if (_sectionVisible('souq'))
@@ -312,8 +321,8 @@ class _HomeTabState extends State<HomeTab> {
                   )
               ],
               emptyText: 'مفيش صيدليات معتمدة في منطقتك لسه',
-              loading: live.active && live.nearbyLoading,
-              failed: live.active && live.nearbyFailed,
+              loading: live.browsing && live.nearbyLoading,
+              failed: live.browsing && live.nearbyFailed,
               onRetry: _loadNearby,
             ),
         ],
@@ -360,7 +369,7 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _loadHomeAdmin() async {
-    if (!live.active) return;
+    if (!live.browsing) return;
     try {
       final c = await live.client.homeCampaigns();
       final s = await live.client.homeSections();
@@ -385,7 +394,7 @@ class _HomeTabState extends State<HomeTab> {
     _loadHomeAdmin();
     _loadQuickPrefs();
     // الصفحة الرئيسية بتحمّل اللي بتعرضه بنفسها، مش بتستنى تاب «صحة» ولا «المحلات».
-    if (live.active) {
+    if (live.browsing) {
       if (live.nearbyPharmacies.isEmpty && !live.nearbyLoading) _loadNearby();
       if (restaurants.isEmpty && !live.shopsLoading) _loadShopsSafe();
     }
@@ -409,7 +418,7 @@ class _HomeTabState extends State<HomeTab> {
 
   Future<void> _refresh() async {
     setState(() => _loading = true);
-    if (live.active) {
+    if (live.browsing) {
       try {
         await live.loadShops();
         await _loadHomeAdmin();
@@ -515,7 +524,7 @@ class _HomeTabState extends State<HomeTab> {
       color: AppColors.orange,
       backgroundColor: AppColors.card,
       // مفيش سيرفر = مفيش هيكل تحميل بيفضل على الشاشة: بنعرض المحتوى/الحالة الفاضية.
-      child: (_loading && live.active) ? _skeletonList() : _contentList(),
+      child: (_loading && live.browsing) ? _skeletonList() : _contentList(),
     );
   }
 
@@ -636,8 +645,8 @@ class _HomeTabState extends State<HomeTab> {
                   icon: Icons.notifications_outlined,
                   // متصل: عدّاد حقيقي من السيرفر. ديمو: النقطة زي ما كانت.
                   // Guest: no permanent dot (owner report 7 Dec 2026).
-                  dot: !live.active && (live.userPhone?.isNotEmpty ?? false),
-                  badge: live.active ? n : 0,
+                  dot: !live.browsing && (live.userPhone?.isNotEmpty ?? false),
+                  badge: live.browsing ? n : 0,
                   onTap: widget.onBell ?? () => onGoToTab(4),
                 ),
               ),
@@ -666,7 +675,9 @@ class _HomeTabState extends State<HomeTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                      trArgs('أهلاً بك، {0}', [live.active ? (live.userName ?? '') : 'محمد']),
+                      live.active
+                          ? trArgs('أهلاً بك، {0}', [live.userName ?? ''])
+                          : tr('أهلاً بك'),
                       style: t(20,
                           weight: FontWeight.w800, color: AppColors.heading)),
                   Text('اطلب اللي نفسك فيه من مكان واحد',
@@ -683,7 +694,7 @@ class _HomeTabState extends State<HomeTab> {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              onTap: () => live.active
+              onTap: () => live.browsing
                   ? Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const SearchLivePage()))
                   : showAppSnack(context, 'اكتب اللي بتدوّر عليه',

@@ -738,7 +738,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         ),
         const SizedBox(height: 20),
         // Doctors section (demo data: hidden in live mode; no booking in v1).
-        if (!live.active) ...[
+        if (!live.browsing) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(
@@ -812,7 +812,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         const SizedBox(height: 20),
         // Labs (a6, display only, demo data — hidden in live mode
         // like the doctors section, with the same تجريبي badge).
-        if (!live.active) ...[
+        if (!live.browsing) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -878,7 +878,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         // "nearby" list: name + region + open/closed + «صيدلية
         // معتمدة» only, NO distance, NO stars; tap opens the
         // storefront. Demo data: hidden in live mode).
-        if (!live.active) ...[
+        if (!live.browsing) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(title: 'صيدليات في منطقتك'),
@@ -935,7 +935,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         const SizedBox(height: 20),
         // Products catalog (a6, demo data until the server exposes
         // products — hidden in live mode like the doctors section).
-        if (!live.active) ...[
+        if (!live.browsing) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -1005,12 +1005,12 @@ class _PharmacyTabState extends State<PharmacyTab> {
         const SizedBox(height: 20),
         // Rx offers (kept from the previous design: pharmacies reply
         // to the uploaded prescription with named prices).
-        if (!live.active) Padding(
+        if (!live.browsing) Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(title: 'عروض الصيدليات على روشتتك'),
         ),
-        if (!live.active) const SizedBox(height: 12),
-        if (!live.active)
+        if (!live.browsing) const SizedBox(height: 12),
+        if (!live.browsing)
           ...pharmacyOffers.map((p) => Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 5),

@@ -204,8 +204,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
   @override
   void initState() {
     super.initState();
-    _phoneCtl.text =
-        live.active ? (live.userPhone ?? '') : '01012345678';
+    // رقم وهمي ممنوع (قرار المالك 8 ديسمبر 2026): رقم الحساب لو مسجّل،
+    // وفاضي لو مش مسجّل — الزائر أصلاً ما بيوصلش هنا (رسالة الدخول بتسبقه).
+    _phoneCtl.text = live.active ? (live.userPhone ?? '') : '';
     // مسودة الإعلان: العنوان/السعر/الوصف بيرجعوا لو خرج من الشاشة ورجع.
     Draft.bind('listing_title', _titleCtl);
     Draft.bind('listing_price', _priceCtl);

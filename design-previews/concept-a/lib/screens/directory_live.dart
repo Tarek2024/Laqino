@@ -74,7 +74,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     try {
       await live.ensureGpsRegion();
       final rid = live.listRegionId;
-      if (live.active && rid == null) {
+      if (live.browsing && rid == null) {
         setState(() {
           _loading = false;
           _error = null;

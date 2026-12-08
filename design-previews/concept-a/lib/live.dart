@@ -18,6 +18,16 @@ import 'push.dart';
 class Live extends ChangeNotifier {
   api.LaqinoApi client = api.LaqinoApi();
   bool active = false; // true after a successful real login
+
+  /// وضع الزائر (قرار المالك 8 ديسمبر 2026): التطبيق مفتوح من غير حساب.
+  /// بيتصفح محتوى السيرفر الحقيقي لمنطقته (رئيسية/محلات/سوق/صحة)، وأي فعل
+  /// تنفيذي (طلب/روشتة/إعلان/محادثة...) بيطلب تسجيل دخول.
+  bool guest = false;
+
+  /// التصفح متاح للمسجّل وللزائر. كل تحميل محتوى بيتشرط على ده، وأي فعل
+  /// تنفيذي بيشترط [active] لوحده (مش [browsing]).
+  bool get browsing => active || guest;
+
   /// فتح التطبيق والنت مقطوع: التوكن بيفضل والمستخدم جوه حسابه،
   /// والشاشة الرئيسية بتعرض «مفيش نت» بزرار إعادة محاولة.
   bool sessionOffline = false;
@@ -230,7 +240,7 @@ class Live extends ChangeNotifier {
   }
 
   Future<void> loadNearbyPharmacies() async {
-    if (!active) return;
+    if (!browsing) return;
     final gen = ++_nearbyGen;
     bool stale() => gen != _nearbyGen; // اتحمّلت بعده قايمة أحدث (منطقة أحدث)
     nearbyLoading = true;
@@ -438,7 +448,7 @@ class Live extends ChangeNotifier {
   /// بيعيد تحميل القوايم المتفلترة بالمنطقة بعد أي تغيير فيها. الفشل صامت:
   /// كل شاشة بتعرض حالتها وبتعيد المحاولة من عندها.
   Future<void> reloadRegionData() async {
-    if (!active) return;
+    if (!browsing) return;
     for (final job in <Future<void> Function()>[
       loadShops,
       loadNearbyPharmacies,
@@ -458,7 +468,7 @@ class Live extends ChangeNotifier {
     if (id == null) return;
     try {
       Region? found;
-      if (!active) {
+      if (!browsing) {
         found = demoRegionById[id];
       } else {
         found = await _findRegion(id);
@@ -602,6 +612,7 @@ class Live extends ChangeNotifier {
   Future<void> _dropSession() async {
     client.token = null;
     active = false;
+    guest = false;
     sessionOffline = false;
     // من غير حساب مفيش مزامنة: التغيير بيفضل محلي.
     AppSettings.instance.onSync = null;
@@ -657,6 +668,7 @@ class Live extends ChangeNotifier {
   /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوائم الحية.
   Future<void> _loadAfterAuth() async {
     active = true;
+    guest = false; // الدخول بينهى وضع الزائر
     await refreshAccount();
     // مزامنة التفضيلات مش شرط للدخول: بتجري في الخلفية بعد ما الحساب يتحمّل،
     // فالدخول مش بيستنى نداء شبكة زيادة.
@@ -670,6 +682,25 @@ class Live extends ChangeNotifier {
     } catch (_) {}
     try {
       await loadProfile();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// دخول وضع الزائر: نفس المحتوى العلني اللي بعد الدخول (محلات/سوق/صيدليات
+  /// قريبة) من غير توكن. كل تحميل فاشل صامت — كل شاشة بتعرض حالتها وبتعيد
+  /// المحاولة من عندها. الأفعال التنفيذية بتتقفل بـ[requireLogin] في الواجهة.
+  Future<void> enterGuest() async {
+    active = false;
+    guest = true;
+    notifyListeners();
+    try {
+      await loadShops();
+    } catch (_) {}
+    try {
+      await loadMarket();
+    } catch (_) {}
+    try {
+      await loadNearbyPharmacies();
     } catch (_) {}
     notifyListeners();
   }
@@ -1001,6 +1032,7 @@ class Live extends ChangeNotifier {
     } catch (_) {}
     client.token = null;
     active = false;
+    guest = false;
     userName = null;
     userPhone = null;
     userRole = null;

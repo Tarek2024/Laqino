@@ -2,6 +2,7 @@ import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:url_launcher/url_launcher.dart';
 import '../data.dart';
+import '../guest_gate.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -20,7 +21,11 @@ Future<void> loadFavoriteIds() async {
 }
 
 /// تبديل (إضافة/إزالة) مع تحديث فوري ورجوع لو السيرفر رفض. بيرجع الحالة الجديدة.
+/// المفضلة بيانات حساب: الزائر بياخد رسالة الدخول الزرقاء ومايتغيّرش عنده حاجة.
 Future<bool> toggleFavorite(BuildContext context, int listingId) async {
+  if (!requireLogin(context, action: tr('المفضلة'))) {
+    return favoriteIds.value.contains(listingId);
+  }
   final was = favoriteIds.value.contains(listingId);
   favoriteIds.value = was ? ({...favoriteIds.value}..remove(listingId)) : {...favoriteIds.value, listingId};
   try {

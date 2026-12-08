@@ -46,7 +46,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
 
   void _onChanged() {
     setState(() {});
-    if (!live.active) return;
+    if (!live.browsing) return;
     _deb?.cancel();
     final q = _q.text.trim();
     if (q.length < 2) {
@@ -163,7 +163,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
   @override
   Widget build(BuildContext context) {
     final query = _q.text.trim();
-    final results = live.active ? const <DrugAvailability>[] : searchDrugAvailability(query);
+    final results = live.browsing ? const <DrugAvailability>[] : searchDrugAvailability(query);
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,
@@ -209,7 +209,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                 ),
                 const SizedBox(height: 16),
                 if (query.isEmpty) ...[
-                  if (!live.active) ...[
+                  if (!live.browsing) ...[
                   const SectionHeader(title: 'أدوية شائعة'),
                   const SizedBox(height: 12),
                   Wrap(
@@ -245,7 +245,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
                       ],
                     ),
                   ),
-                ] else if (live.active) ...[
+                ] else if (live.browsing) ...[
                   ..._liveBody(query),
                 ] else if (results.isEmpty) ...[
                   AppCard(
