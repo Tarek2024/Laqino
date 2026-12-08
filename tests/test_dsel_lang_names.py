@@ -11,9 +11,12 @@ server.init("01000000000", "AdminPass123")
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H)
 threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
 BASE = "http://127.0.0.1:%d/api" % srv.server_address[1]; F = []
+HDR = {}  # منطقة الزائر — بتتظبط بعد ما المنطقة تتعمل تحت
 def call(m, p, d=None, hdr=None):
+    # سبب التحديث (8 ديسمبر): بوابة المنطقة بقت على القوايم كمان. الاختبار كان بيفترض إن الزائر
+    # بيشوف كل الأطباء بلا منطقة (الرياض الافتراضية القديمة)؛ بقى بيبعت X-Region-Id بمنطقة الاختبار.
     b = json.dumps(d).encode() if d is not None else None
-    r = urllib.request.Request(BASE + p, data=b, method=m, headers={"Content-Type": "application/json", **(hdr or {})})
+    r = urllib.request.Request(BASE + p, data=b, method=m, headers={"Content-Type": "application/json", **HDR, **(hdr or {})})
     try:
         with urllib.request.urlopen(r, timeout=8) as x: return x.status, json.loads(x.read() or b"null")
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"null")
@@ -28,6 +31,7 @@ sid = c.lastrowid
 c.execute("INSERT INTO doctors(name_ar,name_norm,name_en,specialty_id,region_id,is_published,created_at,updated_at) VALUES('د. أحمد','د احمد','Dr Ahmed',?,?,1,0,0)", (sid, rid))
 did = c.lastrowid
 db.commit()
+HDR["X-Region-Id"] = str(rid)  # منطقة الزائر للبوابة
 
 s, rows = call("GET", "/doctors")
 ok(s == 200, "GET /doctors 200 (got %s)" % s)
