@@ -75,6 +75,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
 
   /// قسم طلبات السلة جوه «طلبي الحالي» (السلة ليها حقل أجرة جوه كارت الطلب).
   final GlobalKey _cartKey = GlobalKey();
+
+  /// مؤقت إطفاء إبراز كارت السلة — بيُلغى في dispose، فمايفضلش مؤقت شغّال
+  /// بعد ما الشاشة تتقفل.
+  Timer? _cartHighlightTimer;
   // الطلب اللي لسه اتحوّل لـ«طلبي الحالي» (قبول/تعيين): بننقّل التاب له
   // ونبرزه، عشان المندوب مايحسّش إن الطلب اختفى من «متاح».
   /// إبراز كارت التوصيل في «طلبي الحالي» (مساحة أرقام التوصيل).
@@ -483,10 +487,12 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     // نفس مسار التوصيل: نمرّر على قسم السلة في «طلبي الحالي». اللوحة نفسها
     // بتكمّل التمرير لكارت الطلب وتفوّكس حقل الأجرة (focusOrderId).
     await _revealAfterSwitch([_cartKey]);
-    await Future<void>.delayed(const Duration(milliseconds: 2500));
-    if (mounted && _highlightCartId == id) {
-      setState(() => _highlightCartId = null);
-    }
+    _cartHighlightTimer?.cancel();
+    _cartHighlightTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted && _highlightCartId == id) {
+        setState(() => _highlightCartId = null);
+      }
+    });
   }
 
   Future<void> _refreshLive() async {
@@ -610,6 +616,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     _pollTimer?.cancel();
     _fareController.dispose();
     _fareFocus.dispose();
+    _cartHighlightTimer?.cancel();
     _codeController.dispose();
     _topupController.dispose();
     _topupRefController.dispose();
