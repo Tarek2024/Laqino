@@ -94,7 +94,8 @@ with sync_playwright() as p:
     pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
     errs and print("JSERR", errs); ok("no JS errors in the admin panel", not errs)
     # ---------------- المستخدم (بدون تسجيل دخول) ----------------
-    u = ctx.new_page(); u.on("pageerror", lambda e: errs.append("USER " + str(e) + " | " + str(getattr(e, "stack", ""))[:300])); u.goto(BASE + "/"); u.wait_for_timeout(600)
+    u = ctx.new_page(); u.add_init_script("try{localStorage.setItem('rg','3')}catch(e){}")  # عقد 8 ديسمبر: الزائر لازم يختار منطقة قبل البحث
+    u.on("pageerror", lambda e: errs.append("USER " + str(e) + " | " + str(getattr(e, "stack", ""))[:300])); u.goto(BASE + "/"); u.wait_for_timeout(600)
     u.evaluate("mt='dr';go(4)"); u.wait_for_selector("#dq"); u.fill("#dq", "د"); u.wait_for_timeout(450); u.evaluate("dsr()")  # 450ms: let the 300ms oninput debounce fire first, or its late re-render wipes the details card; u.wait_for_selector("#dres .pc")
     cards = u.locator("#dres .pc"); ok("doctor cards rendered (new photo card + old no-photo card)", cards.count() == 2)
     until(u, "[...document.querySelectorAll('#dres img.pic')].every(i=>i.complete&&i.naturalWidth>0)")

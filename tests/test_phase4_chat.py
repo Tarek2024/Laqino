@@ -198,7 +198,8 @@ ok("daily new-thread cap (30) -> 429", call("POST", f"/listings/{Ld}/chat", None
 # ---------- الواجهة (نصي)
 M = page_text("market")
 ok("market.html: chat + phone actions, contact-mode chooser, chats routes", all(k in M for k in ("/chat", "/contact", "contact-mode", "#/chats", "#/chat/")))
-ok("market.html: messages inserted with textContent (no innerHTML)", ".innerHTML" not in M and "innerHTML =" not in M)
+MJ = open(os.path.join("static", "js", "market.js"), encoding="utf-8").read()  # 9 ديسمبر: الفحص على ملف المحادثة نفسه، لأن market.html بقى يضمّن region-gate.js كمان
+ok("market.js: messages inserted with textContent (no innerHTML)", ".innerHTML" not in MJ and "innerHTML =" not in MJ)
 
 
 # ---------- إيقاظ الأجهزة (Web Push) للمحادثة + مسارات الاشتراك العامة

@@ -124,7 +124,8 @@ with sync_playwright() as p:
     def page(tok, path, key="t"):
         ctx = b.new_context(viewport={"width": 390, "height": 780}, is_mobile=True, has_touch=True, locale="ar-EG", service_workers="block")
         if tok: ctx.add_init_script("localStorage.setItem('%s','%s');localStorage.setItem('rg','3');sessionStorage.setItem('at','%s')" % (key, tok, tok))
-        pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e))); pg.goto(BASE + path); return pg
+        pg = ctx.new_page(); pg.add_init_script("try{localStorage.setItem('rg','3')}catch(e){}")  # عقد 8 ديسمبر: الزائر لازم منطقة قبل تفاصيل الإعلان
+        pg.on("pageerror", lambda e: errs.append(str(e))); pg.goto(BASE + path); return pg
     noscroll = lambda pg: pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     pg = page(buyer, f"/market.html#/l/{L}"); pg.wait_for_selector("text=أضف للمفضلة")
     ok("browser: buyer sees favorite + report buttons, no horizontal scroll", pg.locator("button:has-text('إبلاغ عن الإعلان')").count() == 1 and noscroll(pg))

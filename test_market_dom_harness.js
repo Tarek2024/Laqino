@@ -3,7 +3,7 @@
 const fs=require('fs'),vm=require('vm'),path=require('path');
 const [,, base, tokenArg, hash0, stepsJson, regionArg]=process.argv; const token=tokenArg==='-'?'':tokenArg; const region=regionArg&&regionArg!=='-'?regionArg:'';
 const html=require('./pagesrc').pageText('market');
-const code=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const code=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n;\n');  // 9 ديسمبر: الصفحة بقت تضمّن أكتر من سكربت (region-gate + market) — الأول لوحده مش كفاية
 class N{constructor(t){this.tag=t;this.children=[];this.attrs={};this.ls={};this._t='';this.style={};this.value='';this.disabled=false;this.scrollTop=0;this.scrollHeight=0;this.className='';this.maxlength=''}
  setAttribute(k,v){this.attrs[k]=v;if(k==='class')this.className=v;if(k==='value')this.value=v}
  appendChild(c){this.children.push(c);return c}
