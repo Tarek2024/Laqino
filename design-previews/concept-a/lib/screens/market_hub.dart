@@ -78,7 +78,7 @@ class MarketHubTab extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_left, color: AppColors.muted),
+              ForwardChevron(color: AppColors.muted),
             ]),
           ),
         ),

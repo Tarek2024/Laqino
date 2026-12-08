@@ -271,8 +271,8 @@ class _PharmacyTabState extends State<PharmacyTab> {
                                     children: [
                                       Text(o.pharmacy, style: titleSm),
                                       const SizedBox(width: 2),
-                                      const Icon(
-                                          Icons.chevron_right_outlined,
+                                      const ForwardChevron(
+                                          outlined: true,
                                           size: 16,
                                           color: AppColors.orange),
                                     ],
@@ -587,7 +587,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
               ],
               tag(r),
               const SizedBox(width: 4),
-              Icon(Icons.chevron_left, size: 18, color: AppColors.muted),
+              ForwardChevron(size: 18, color: AppColors.muted),
             ]),
           ),
         ),
@@ -730,7 +730,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right_outlined,
+                ForwardChevron(outlined: true,
                     color: AppColors.muted, size: 22),
               ],
             ),
@@ -924,7 +924,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                         ],
                       ),
                     ),
-                    Icon(Icons.chevron_right_outlined,
+                    ForwardChevron(outlined: true,
                         color: AppColors.muted, size: 22),
                   ],
                 ),
@@ -1040,7 +1040,8 @@ class _PharmacyTabState extends State<PharmacyTab> {
                                   children: [
                                     Text(p.name, style: titleSm),
                                     const SizedBox(width: 2),
-                                    const Icon(Icons.chevron_right_outlined,
+                                    const ForwardChevron(
+                                        outlined: true,
                                         size: 18,
                                         color: AppColors.orange),
                                   ],

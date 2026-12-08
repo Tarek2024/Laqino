@@ -69,7 +69,7 @@ void showLoginRequired(BuildContext context, {String action = ''}) {
           const SizedBox(width: 8),
           Text(tr('دخول'),
               style: t(13, weight: FontWeight.w900, color: Colors.white)),
-          const Icon(Icons.chevron_left, color: Colors.white, size: 18),
+          const ForwardChevron(color: Colors.white, size: 18),
         ],
       ),
     ),

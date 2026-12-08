@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../ui.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
@@ -362,7 +363,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
       return;
     }
     final title = _titleCtl.text.trim();
-    final price = int.tryParse(_priceCtl.text.trim());
+    final price = int.tryParse(normalizeDigits(_priceCtl.text).trim());
     // a15c — the phone field only exists for phone/both. For
     // «شات فقط» the phone is never validated and never saved
     // (stays null) even if a value was typed before switching.
@@ -423,7 +424,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
   /// The listing lands as pending until an admin approves it.
   Future<void> _publishLive() async {
     final title = _titleCtl.text.trim();
-    final price = int.tryParse(_priceCtl.text.trim());
+    final price = int.tryParse(normalizeDigits(_priceCtl.text).trim());
     setState(() {
       _titleError = title.length < 3
           ? 'اكتب عنوان الإعلان (3 أحرف على الأقل)'
@@ -486,6 +487,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
   Widget _field(TextEditingController ctl, String hint,
       {int maxLines = 1,
       TextInputType? keyboardType,
+      List<TextInputFormatter>? inputFormatters,
+      TextInputAction? textInputAction,
+      ValueChanged<String>? onChanged,
       String? error}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -494,6 +498,11 @@ class _AddListingScreenState extends State<AddListingScreen> {
           controller: ctl,
           maxLines: maxLines,
           keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
+          textInputAction: textInputAction,
+          onChanged: onChanged,
+          // دوس بره الحقل يقفل الكيبورد (كان بيفضل مفتوح وبيغطي الفورم).
+          onTapOutside: (_) => FocusScope.of(context).unfocus(),
           decoration: InputDecoration(
             hintText: tr(hint),
             hintStyle: t(14, color: AppColors.muted),
@@ -730,11 +739,27 @@ class _AddListingScreenState extends State<AddListingScreen> {
                 const SizedBox(height: 16),
                 _label('عنوان الإعلان *'),
                 _field(_titleCtl, 'مثال: عربية للبيع بحالة ممتازة',
+                    // الخطأ الأحمر يختفي أول ما يبدأ يصلّح، مش يفضل لحد النشر.
+                    onChanged: (_) {
+                      if (_titleError != null) {
+                        setState(() => _titleError = null);
+                      }
+                    },
                     error: _titleError),
                 const SizedBox(height: 16),
                 _label('السعر (جنيه) *'),
+                // أرقام عربية-هندية (١٥٠٠٠) كانت بتتدخل زي ما هي وبعدين
+                // int.tryParse بيفشل → «اكتب سعر صحيح». الفورماتر بيحوّلها
+                // ASCII وبيرمي أي حاجة مش رقم أول ما تتكتب.
                 _field(_priceCtl, 'مثال: 15000',
                     keyboardType: TextInputType.number,
+                    inputFormatters: const [DigitsOnlyFormatter()],
+                    textInputAction: TextInputAction.next,
+                    onChanged: (_) {
+                      if (_priceError != null) {
+                        setState(() => _priceError = null);
+                      }
+                    },
                     error: _priceError),
                 const SizedBox(height: 16),
                 _label('القسم'),
@@ -796,6 +821,12 @@ class _AddListingScreenState extends State<AddListingScreen> {
                   else
                     _field(_phoneCtl, '01xxxxxxxxx',
                         keyboardType: TextInputType.phone,
+                        inputFormatters: const [DigitsOnlyFormatter()],
+                        onChanged: (_) {
+                          if (_phoneError != null) {
+                            setState(() => _phoneError = null);
+                          }
+                        },
                         error: _phoneError),
                 ],
                 if (_publishError) ...[
