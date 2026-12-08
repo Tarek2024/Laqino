@@ -320,7 +320,10 @@ class _RootShellState extends State<RootShell> {
     live.removeListener(_onLive);
     unauthorizedTick.removeListener(_onUnauthorized);
     onGuestLoginSucceeded = null;
-    _cart.dispose();
+    // ممنوع dispose للسلة هنا: _cart هو CartModel.shared اللي التطبيق كله
+    // شغال عليه (شاشة رد الصيدلية وغيرها). الشاشة مش مالكة السلة، فلو
+    // قفلت بتسيبها سليمة — وإلا أي إعادة تركيب للتطبيق (تست أو hot restart)
+    // بتشتغل على سلة متقفلة.
     super.dispose();
   }
 
