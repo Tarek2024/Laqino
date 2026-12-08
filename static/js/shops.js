@@ -1,9 +1,13 @@
 
 /* المرحلة 70 (م5 المحلات): واجهة العميل = أنواع + محلات المنطقة + أصناف المحل بصور + طلب (لو مفعّل). كل نص من الخادم يمر عبر esc. */
-const T=localStorage.getItem('t'),R=+localStorage.getItem('rg')||0,m=document.getElementById('m'),$=i=>document.getElementById(i);
+const T=localStorage.getItem('t'),m=document.getElementById('m'),$=i=>document.getElementById(i);let R=+localStorage.getItem('rg')||0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rgHdr=()=>{try{const g=localStorage.getItem('rg');return g?{'X-Region-Id':g}:{}}catch(e){return {}}};
-const api=async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'تعذّر التنفيذ');return j};
+const api=async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'تعذّر التنفيذ');if(j.code){e.code=j.code;e.status=r.status;e.data=j}throw e}return j};
+/* بوابة المنطقة (region-gate.js): تفاصيل المحل — البروفايل والمنيو — لو رجعت REGION_REQUIRED أو OUT_OF_REGION
+   بتفتح اختيار المنطقة وبتعيد نفس الطلب تلقائيًا بعد ما المستخدم يختار، من غير ريفريش. */
+const apiGate=window.LaqRegionGate?LaqRegionGate.guard(api):api;
+addEventListener('laqino:region',()=>{R=+localStorage.getItem('rg')||0});
 let TY=0,Q='',ALL=0,SID=+(location.hash.match(/^#s(\d{1,9})$/)||[])[1]||0,CART=SID?LaqCart.shopLines(SID):{},SNAME='',KEY='',BUSY=0,msg='',isErr=0,TYPES=[];
 const money=x=>Math.round(x*100)/100;
 /* phase-82: الصور عامة ومخزَّنة في المتصفح عبر /api/shops/<محل>/images/<ملف>؛ تظهر للزائر بلا تسجيل دخول، وlazy، ولو فشلت تظهر أيقونة النوع بدلها. */
@@ -104,7 +108,7 @@ window.optAdd=id=>{const x=findMenuItem(id),d=$('opt-modal');if(!x||!d)return;co
 window.cq=(id,d)=>{const x=findMenuItem(id);if(!x)return;if(d>0&&x.options&&x.options.length)return chooseItem(id);const keys=Object.keys(CART).filter(k=>+CART[k].item_id===+id);if(d>0){const key=String(id),q=Math.min(50,((CART[key]||{q:0}).q)+1);CART[key]={item_id:+id,name:x.name_ar,p:x.price,q,option_ids:[],options:[]}}else if(keys.length){const key=keys[keys.length-1];CART[key].q=Math.max(0,CART[key].q-1);if(!CART[key].q)delete CART[key]}cartRefresh(id)};
 async function menu(){
  clearTimeout(MENU_TIMER);MENU_Q='';MENU_CAT=0;MENU_PAGE_INDEX=0;MENU_TOTAL=0;MENU_REQUEST_ID++;MENU_LOADING=false;MENU_ITEM_CACHE={};
- try{const [d,pf]=await Promise.all([api('/shops/'+SID+'/menu?limit='+MENU_PAGE+'&offset=0'),api('/shops/'+SID+'/profile').catch(()=>null)]);
+ try{const [d,pf]=await Promise.all([apiGate('/shops/'+SID+'/menu?limit='+MENU_PAGE+'&offset=0'),apiGate('/shops/'+SID+'/profile').catch(()=>null)]);
  window.MENU=d;MENU_ITEM_CACHE={};(d.items||[]).forEach(x=>MENU_ITEM_CACHE[+x.id]=x);MENU_TOTAL=+d.total_items||0;MENU_OFFSET=(d.items||[]).length;MENU_HAS_MORE=!!d.has_more||MENU_OFFSET<MENU_TOTAL;MENU_CAT=0;MENU_Q='';
  window.MENU_CAN=d.order_enabled&&d.shop&&d.shop.is_open&&!!T;if(!d.enabled||!d.shop){m.innerHTML='<div class="card"><p class="e">المحل غير متاح.</p></div>';return}
  const s=d.shop;SNAME=s.name_ar||'';reconcileCart();const can=d.order_enabled&&s.is_open&&!!T,pi=pf||{},ic=tyIcon(SHT[SID]||s.type_id)||pi.type_icon||'🛍️';SHT[SID]=SHT[SID]||s.type_id;
