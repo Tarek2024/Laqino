@@ -823,6 +823,15 @@ const Map<String, String> enStrings = {
   'المحل': 'Shop',
   'المحل اتفتح': 'Shop opened',
   'المحل اتقفل': 'Shop closed',
+  // حماية منطقة السلة (8 ديسمبر 2026): رسايل cart.py/region_guard — كانت بتقع على الرسالة العامة في الإنجليزي.
+  'المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس، أو تغيّر منطقتك من حسابك':
+      'This shop is in a different area. You can only add items from shops in your area, or change your area from your account.',
+  'الصيدلية دي في منطقة تانية غير منطقتك — تقدر تضيف من صيدليات منطقتك بس، أو تغيّر منطقتك من حسابك':
+      'This pharmacy is in a different area. You can only add items from pharmacies in your area, or change your area from your account.',
+  'منطقة المحل ده مقفولة دلوقتي — جرّب محل تاني في منطقتك':
+      "This shop's area is closed right now - try another shop in your area.",
+  'منطقة الصيدلية دي مقفولة دلوقتي — جرّب صيدلية تانية في منطقتك':
+      "This pharmacy's area is closed right now - try another pharmacy in your area.",
   'المحل اعتذر': 'The store declined',
   'المحل جهّز الطلب': 'The store prepared the order',
   'المحل قبل الطلب': 'The shop accepted the order',
