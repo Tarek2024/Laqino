@@ -1088,3 +1088,9 @@ body.app .ad-body{display:flex;flex-direction:column;gap:4px;padding:10px 12px 1
 body.app .ad-title{font:800 1rem/1.35 var(--fd);color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.app .ad-desc{font:500 .78rem/1.45 var(--fb);color:#62718a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.3em}
 body.app .ad-cta{display:flex;align-items:center;justify-content:center;gap:6px;height:42px;margin-top:6px;border-radius:12px;background:var(--orange);color:#fff;font:800 .88rem var(--fb)}
+/* وضع الكارت الواحد (قرار المالك 8 ديسمبر 2026): كارت واحد في الشاشة + نقط. */
+body.app .home-ads-track.single{scroll-snap-type:x mandatory;gap:0;padding-inline:0}
+body.app .home-ads-track.single .ad-card{flex:0 0 100%;max-width:none;scroll-snap-align:center}
+body.app .home-ads-dots{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 0 2px}
+body.app .home-ads-dot{flex:none;display:block;width:6px;min-width:0;height:6px;min-height:0;max-height:6px;padding:0;margin:0;border:0;border-radius:999px;background:var(--line,#e6ebf2);cursor:pointer;line-height:0;transition:width .2s,background .2s}
+body.app .home-ads-dot.on{width:18px;background:var(--orange)}

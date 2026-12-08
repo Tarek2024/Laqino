@@ -79,6 +79,40 @@ box().innerHTML=`<div class="cphero"><span class="cpa xl" aria-hidden="true">${p
 <div class="cpg"><div><b>${p.rating_avg!=null?p.rating_avg+' ★':'—'}</b><small>متوسط التقييم</small></div><div><b>${p.rating_count}</b><small>عدد التقييمات</small></div><div><b>${p.completed}</b><small>طلبات مكتملة</small></div><div><b>${p.completion_rate!=null?Math.round(p.completion_rate*100)+'%':'—'}</b><small>معدل إكمال الطلبات</small></div></div>
 <div class="cpsec">تعليقات العملاء</div>${p.comments.length?p.comments.map(c=>`<div class="cpc"><div class="cpch"><b>${esc(c.customer)}</b><span class="cps" aria-label="${c.stars} من 5">${'★'.repeat(c.stars)}<i>${'★'.repeat(5-c.stars)}</i></span><small>${new Date(c.created_at*1000).toLocaleDateString('ar-EG')}</small></div><p>${esc(c.comment)}</p></div>`).join(''):'<div class="cpl">لا توجد تعليقات من العملاء بعد.</div>'}`};
 function accountNext(){const raw=new URLSearchParams(location.search).get('next')||'';if(!raw.startsWith('/')||raw.startsWith('//')||raw.includes('\\'))return '';try{const u=new URL(raw,location.origin);if(u.origin!==location.origin)return '';return u.pathname+u.search+u.hash}catch(e){return ''}}
+// إعلانات الرئيسية: كارت واحد بس + نقط، بيتقلب لوحده كل 6 ثواني.
+// نفس قواعد التطبيق (campaign_card.dart / CampaignsSection):
+//  - أول لمسة أو سحب من المستخدم بيوقف التقليب نهائي.
+//  - المؤقت بيقف والتبويب مش ظاهر (document.hidden) ويرجع لو محدش لمس.
+//  - السحب اليدوي بيقلب، والنقط بتتحرك معاه.
+function startAdPager(){
+  clearInterval(window.__adTimer);window.__adTimer=null;
+  const host=document.getElementById('homeAds');if(!host)return;
+  const track=host.querySelector('.home-ads-track');
+  const slides=track?Array.from(track.querySelectorAll('.ad-card')):[];
+  if(!slides.length)return;
+  let n=0,stopped=false;
+  const old=host.querySelector('.home-ads-dots');if(old)old.remove();
+  let dots=null;
+  if(slides.length>1){
+    dots=document.createElement('div');dots.className='home-ads-dots';dots.setAttribute('aria-label','التنقل بين الإعلانات');
+    slides.forEach((sl,i)=>{const b=document.createElement('button');b.type='button';b.className='home-ads-dot'+(i===0?' on':'');b.setAttribute('aria-label','الإعلان '+(i+1));
+      b.addEventListener('click',()=>{stop();goTo(i)});dots.appendChild(b)});
+    host.appendChild(dots);
+  }
+  const paint=()=>{if(!dots)return;Array.from(dots.children).forEach((b,i)=>{b.classList.toggle('on',i===n);b.setAttribute('aria-current',i===n?'true':'false')})};
+  const goTo=i=>{slides[i].scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});n=i;paint()};
+  const stop=()=>{stopped=true;clearInterval(window.__adTimer);window.__adTimer=null};
+  ['pointerdown','touchstart','wheel'].forEach(ev=>track.addEventListener(ev,stop,{passive:true,once:true}));
+  track.addEventListener('scroll',()=>{const tr=track.getBoundingClientRect(),mid=tr.left+tr.width/2;let best=0,bd=1e9;
+    slides.forEach((sl,i)=>{const r=sl.getBoundingClientRect(),d=Math.abs((r.left+r.width/2)-mid);if(d<bd){bd=d;best=i}});
+    if(best!==n){n=best;paint()}},{passive:true});
+  // أول كارت يبقى ملزوق في نص الشاشة بالظبط من أول لحظة (مفيش جزء من اللي بعده).
+  slides[0].scrollIntoView({block:'nearest',inline:'center'});
+  if(slides.length>1&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+    window.__adTimer=setInterval(()=>{if(stopped||document.hidden)return;goTo((n+1)%slides.length)},6000);
+  }
+  paint();
+}
 function startHomePromo(){clearInterval(window.__homePromoTimer);const track=document.querySelector('.home-promo-track');if(!track)return;const slides=Array.from(track.querySelectorAll('.home-promo-slide'));const host=track.closest('.home-promo');if(!slides.length)return;let n=0,paused=false;let dots=host&&host.querySelector('.home-promo-dots');if(dots)dots.remove();dots=null;if(slides.length>1&&host){const nav=document.createElement('div');nav.className='home-promo-dots';nav.setAttribute('aria-label','التنقل بين الإعلانات');slides.forEach((slide,i)=>{const b=document.createElement('button');b.type='button';b.className='home-promo-dot'+(i===0?' on':'');b.setAttribute('aria-label','الإعلان '+(i+1));b.addEventListener('click',()=>{n=i;track.scrollTo({left:slides[i].offsetLeft,behavior:'smooth'});paint()});nav.appendChild(b)});host.appendChild(nav);dots=nav}const paint=()=>{if(!dots)return;Array.from(host.querySelectorAll('.home-promo-dot')).forEach((b,i)=>{b.classList.toggle('on',i===n);b.setAttribute('aria-current',i===n?'true':'false')})};const pause=()=>{paused=true;clearInterval(window.__homePromoTimer)};track.addEventListener('pointerdown',pause,{once:true,passive:true});track.addEventListener('focusin',pause,{once:true});if(slides.length>1&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)window.__homePromoTimer=setInterval(()=>{if(paused||document.hidden)return;n=(n+1)%slides.length;track.scrollTo({left:slides[n].offsetLeft,behavior:'smooth'});paint()},6500);paint();if(window.LaqAppPrompt&&window.LaqAppPrompt.home)setTimeout(function(){window.LaqAppPrompt.home()},0)};
 const note=()=>`${msg?`<p class="${/^تم/.test(msg)?'okb':'e'}" role="status">${esc(msg)}</p>`:''}${warn?`<p class="hint" role="alert">${esc(warn)}</p>`:''}`;const run=f=>async(...a)=>{msg='';warn='';try{await f(...a)}catch(e){msg=e;go(tab)}};
 async function go(t){
@@ -114,7 +148,7 @@ html=`<section class="home-hero" aria-label="بحث لاقينو"><div class="sb
 }
 if(seq!==window.__laqGoSeq)return;
 window._sk=0;
-if(tab===t){if(window._pl&&/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){window._sg=''}else{V.innerHTML=html;if(t===0){try{startHomePromo()}catch(e){window.__laqinoHomeLog('home-promo-start',e)}}else clearInterval(window.__homePromoTimer);if(t===3&&window._mineExtrasPending){const load=window._mineExtrasPending;window._mineExtrasPending=null;load()}if(t===4&&mt==='dr')setTimeout(()=>dsr(),0)}}
+if(tab===t){if(window._pl&&/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){window._sg=''}else{V.innerHTML=html;if(t===0){try{startHomePromo()}catch(e){window.__laqinoHomeLog('home-promo-start',e)}}else{clearInterval(window.__homePromoTimer);clearInterval(window.__adTimer);window.__adTimer=null;}if(t===3&&window._mineExtrasPending){const load=window._mineExtrasPending;window._mineExtrasPending=null;load()}if(t===4&&mt==='dr')setTimeout(()=>dsr(),0)}}
 }
 const APL={pending:'قيد المراجعة',approved:'معتمد',rejected:'مرفوض',suspended:'موقوف'};
 const pnlCard=(k,ic,title,a,href,okTxt)=>{if(!a)return'';const s=a.status,ok=s=='approved';
@@ -260,12 +294,13 @@ const managedSlides=campaigns.slice(0,8).map(a=>`<a class="ad-card" href="${esc(
 const adsHost=document.getElementById('homeAds');
 const track=document.getElementById('homePromoTrack');
 if(adsHost&&managedSlides){
-adsHost.innerHTML=`<div class="home-ads-track">${managedSlides}</div>`;adsHost.hidden=false;
+adsHost.innerHTML=`<div class="home-ads-track single">${managedSlides}</div>`;adsHost.hidden=false;
 document.querySelector('.home-promo')?.classList.add('home-promo-ads');
 const pw=document.querySelector('.home-promo-window');if(pw)pw.hidden=true;
 const mc=document.querySelector('.home-promo-mascot');if(mc)mc.hidden=true;
 const gl=document.querySelector('.home-promo-glow');if(gl)gl.hidden=true;
 clearInterval(window.__homePromoTimer);
+startAdPager();
 }else if(track){track.innerHTML=fallbackPromo;startHomePromo()}
 const footer=document.querySelector('.site-footer-links');
 if(footer&&shopsState==='ready'&&shopsEnabled&&!SH.length&&!footer.querySelector('a[href="/shop.html"]'))footer.insertAdjacentHTML('beforeend','<a href="/shop.html">عندك محل؟ لوحة المحل وطلب الانضمام</a>');
