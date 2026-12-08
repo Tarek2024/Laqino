@@ -79,11 +79,13 @@ bool searchMatches(String text, String query) {
   return searchKey(text).contains(q);
 }
 
-/// سهم «كمّل / افتح» بيتقلب مع اتجاه الصفحة.
+/// سهم «كمّل / افتح».
 ///
-/// `Icons.chevron_left` مثبّت مش بيتقلب لوحده، ففي الإنجليزي (LTR) كان
-/// بيشاور لورا. دي بتشاور ناحية التقدّم في الاتجاهين: شمال في العربي
-/// (RTL) ويمين في الإنجليزي (LTR).
+/// شيفرونات Material معلّمة بـ `matchTextDirection`، يعني الـ framework نفسه
+/// بيقلبها في العربي. فالسهم بيتحدد بالمعنى بس: التقدّم = `chevron_right`
+/// (بيطلع شمال في RTL ويمين في LTR)، والرجوع = `arrow_back_ios`.
+/// اللي كان غلط في الكود القديم إن صفوف التقدّم كانت حاطّة `chevron_left`،
+/// فكانت بتشاور لورا في الاتجاهين.
 class ForwardChevron extends StatelessWidget {
   final double? size;
   final Color? color;
@@ -95,30 +97,29 @@ class ForwardChevron extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final m.IconData icon;
-    if (outlined) {
-      icon = rtl ? m.Icons.chevron_left_outlined : m.Icons.chevron_right_outlined;
-    } else {
-      icon = rtl ? m.Icons.chevron_left : m.Icons.chevron_right;
-    }
-    return m.Icon(icon, size: size, color: color);
+    return m.Icon(
+        outlined ? m.Icons.chevron_right_outlined : m.Icons.chevron_right,
+        size: size,
+        color: color);
   }
 }
 
-/// سهم «رجوع»: بيشاور يمين في العربي (RTL) وشمال في الإنجليزي (LTR).
-/// `Icons.arrow_back_ios` مش بيتقلب لوحده زي `Icons.arrow_back`، فمكانش
-/// بيعدّي من غير دي.
+/// سهم «رجوع»: عكس [ForwardChevron] — يمين في العربي وشمال في الإنجليزي.
 class BackChevron extends StatelessWidget {
   final double? size;
   final Color? color;
-  const BackChevron({super.key, this.size, this.color});
+
+  /// النسخة الرفيعة (chevron_*_outlined) — نفس السلوك.
+  final bool outlined;
+  const BackChevron(
+      {super.key, this.size, this.color, this.outlined = false});
 
   @override
   Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    return m.Icon(rtl ? m.Icons.arrow_forward_ios : m.Icons.arrow_back_ios,
-        size: size, color: color);
+    return m.Icon(
+        outlined ? m.Icons.chevron_left_outlined : m.Icons.arrow_back_ios,
+        size: size,
+        color: color);
   }
 }
 

@@ -159,23 +159,32 @@ void main() {
     });
   });
 
-  group('أسهم التنقل مع اتجاه الصفحة', () {
-    testWidgets('ForwardChevron: شمال في العربي ويمين في الإنجليزي',
-        (t) async {
+  group('أسهم التنقل: الاتجاه من المعنى والـ framework بيقلبها لوحده', () {
+    // شيفرونات Material معلّمة بـ matchTextDirection، فالـ framework بيقلبها
+    // في العربي لوحده. يعني السهم بيتحدد بالمعنى بس: التقدّم = chevron_right،
+    // والرجوع = arrow_back_ios. أي قلب يدوي فوق ده بيقلبها مرتين (ترجع غلط).
+    testWidgets('ForwardChevron = chevron_right في الاتجاهين', (t) async {
       await t.pumpWidget(_wrap(const ForwardChevron()));
-      expect(t.widget<Icon>(find.byType(Icon)).icon, Icons.chevron_left);
+      expect(t.widget<Icon>(find.byType(Icon)).icon, Icons.chevron_right);
+      expect(Icons.chevron_right.matchTextDirection, isTrue);
 
       await t.pumpWidget(
-          _wrap(const ForwardChevron(), dir: TextDirection.ltr));
-      expect(t.widget<Icon>(find.byType(Icon)).icon, Icons.chevron_right);
+          _wrap(const ForwardChevron(outlined: true), dir: TextDirection.ltr));
+      expect(
+          t.widget<Icon>(find.byType(Icon)).icon, Icons.chevron_right_outlined);
+      expect(Icons.chevron_right_outlined.matchTextDirection, isTrue);
     });
 
-    testWidgets('BackChevron: يمين في العربي وشمال في الإنجليزي', (t) async {
+    testWidgets('BackChevron = arrow_back_ios / chevron_left_outlined',
+        (t) async {
       await t.pumpWidget(_wrap(const BackChevron()));
-      expect(t.widget<Icon>(find.byType(Icon)).icon, Icons.arrow_forward_ios);
-
-      await t.pumpWidget(_wrap(const BackChevron(), dir: TextDirection.ltr));
       expect(t.widget<Icon>(find.byType(Icon)).icon, Icons.arrow_back_ios);
+      expect(Icons.arrow_back_ios.matchTextDirection, isTrue);
+
+      await t.pumpWidget(_wrap(const BackChevron(outlined: true)));
+      expect(t.widget<Icon>(find.byType(Icon)).icon,
+          Icons.chevron_left_outlined);
+      expect(Icons.chevron_left_outlined.matchTextDirection, isTrue);
     });
 
     test('مفيش سهم اتجاه مثبّت في lib/ (كله بيعدي من ForwardChevron/BackChevron)',
