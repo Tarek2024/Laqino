@@ -13,6 +13,8 @@ import market
 import community
 
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import, push_broadcast
+from core.rebuild import rebuild_table  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
+ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
     E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
@@ -376,18 +378,14 @@ def init(admin_phone=None, admin_pw=None):
         try: c.execute(ddl)
         except sqlite3.OperationalError: pass
     # م88: «اتسحب من الأدمن» حالة سادسة في سجل العروض. SQLite مابيعدّلش CHECK، فالجدول بيتبني من جديد مرة واحدة
-    # لو الـCHECK القديم لسه مكانه. آمن للتكرار: بعد الترقية الشرط مش هيتحقق تاني.
-    try:
-        _oo = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='order_offers'").fetchone()
-        if _oo and "admin_pulled" not in (_oo[0] or ""):
-            c.execute("ALTER TABLE order_offers RENAME TO order_offers_legacy")
-            c.execute("""CREATE TABLE order_offers(order_id INTEGER NOT NULL REFERENCES delivery_orders(id), courier_id INTEGER NOT NULL REFERENCES users(id),
- status TEXT NOT NULL DEFAULT 'offered' CHECK(status IN('offered','rejected','expired','accepted','lost','admin_pulled')), offered_at INTEGER NOT NULL, responded_at INTEGER, rounds INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(order_id,courier_id))""")
-            c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at,rounds) SELECT order_id,courier_id,status,offered_at,responded_at,rounds FROM order_offers_legacy")
-            c.execute("DROP TABLE order_offers_legacy")
-            c.commit()
-    except sqlite3.Error as _e:
-        print("order_offers migration skipped:", _e, file=sys.stderr)
+    # لو الـCHECK القديم لسه مكانه. آمن للتكرار. إعادة البناء بتمر على core.rebuild.rebuild_table (legacy_alter_table
+    # + معاملة واحدة + rollback + تنظيف بقايا order_offers_legacy) — نفس دالة ترحيل rx_offers؛ ومفيش except بيبلع
+    # الخطأ: لو الترحيل فشل، الإقلاع يقع بصوت عالي بدل ما العروض تتحبس في جدول مؤقت في صمت.
+    _oo = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='order_offers'").fetchone()
+    if _oo and "admin_pulled" not in (_oo[0] or ""):
+        rebuild_table(c, "order_offers", """CREATE TABLE order_offers(order_id INTEGER NOT NULL REFERENCES delivery_orders(id), courier_id INTEGER NOT NULL REFERENCES users(id),
+ status TEXT NOT NULL DEFAULT 'offered' CHECK(status IN('offered','rejected','expired','accepted','lost','admin_pulled')), offered_at INTEGER NOT NULL, responded_at INTEGER, rounds INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(order_id,courier_id))""",
+                      ORDER_OFFER_COLUMNS, fk_safe=True)
     # الأسماء الإنجليزية الاختيارية (إضافة فقط، بلا إعادة كتابة أي صف): null = مفيش إنجليزي والواجهة بتقع على العربي.
     # بتبان بالـ PRAGMA قبل الإضافة فإعادة التشغيل آمنة، وبتترمي لو فشلت بدل ما تعدّي في صمت.
     for _tbl, _col in (("categories", "name_en"), ("providers", "name_en"), ("listings", "title_en")):
