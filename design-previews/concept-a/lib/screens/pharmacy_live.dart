@@ -305,7 +305,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   }
 
   /// كارت قسم في الشبكة (شكل مرجعي من المالك 8 ديسمبر 2026): صورة القسم لو
-  /// موجودة، وإلا أيقونته، والاسم وعدد المنتجات. الضغط بيختار القسم.
+  /// موجودة، وإلا أيقونته، والاسم. مفيش سطر عدد منتجات (قرار المالك 8 ديسمبر).
   Widget _sectionCard({
     required Key key,
     required String label,
@@ -313,7 +313,6 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     required double width,
     required bool selected,
     required VoidCallback onTap,
-    String? countText,
     String? imageUrl,
   }) =>
       PharmacySectionCard(
@@ -323,7 +322,6 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         width: width,
         selected: selected,
         onTap: onTap,
-        countText: countText,
         imageUrl: imageUrl,
       );
 
@@ -535,9 +533,6 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                             _sectionCard(
                                 key: const Key('ph_cat_all'),
                                 label: tr('كل الأقسام'),
-                                countText: truncated
-                                    ? trArgs('{0} من {1} منتج', [_items.length, total])
-                                    : trArgs('{0} منتج', [_items.length]),
                                 icon: Icons.apps_outlined,
                                 width: w,
                                 selected: _cat == null,
@@ -546,9 +541,6 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                               _sectionCard(
                                   key: Key('ph_cat_${s.name}'),
                                   label: s.name,
-                                  countText: truncated
-                                      ? trArgs('{0} من {1} منتج', [s.count, total])
-                                      : trArgs('{0} منتج', [s.count]),
                                   icon: s.icon,
                                   imageUrl: s.imageUrl,
                                   width: w,
@@ -866,7 +858,6 @@ class PharmacySectionCard extends StatelessWidget {
   final double width;
   final bool selected;
   final VoidCallback onTap;
-  final String? countText;
   final String? imageUrl;
   const PharmacySectionCard({
     super.key,
@@ -876,7 +867,6 @@ class PharmacySectionCard extends StatelessWidget {
     required this.width,
     required this.selected,
     required this.onTap,
-    this.countText,
     this.imageUrl,
   });
 
@@ -927,30 +917,24 @@ class PharmacySectionCard extends StatelessWidget {
                 else
                   Icon(icon, size: 24, color: selected ? Colors.white : AppColors.orange),
                 const SizedBox(height: 4),
+                // الاسم بيلف لحد 3 سطور (خط النظام الكبير محتاجها)، ولو لسه
+                // أطول بيتصغّر لين ما يدخل
+                // بدل ما يتقصّ بنقط (قرار المالك 8 ديسمبر: مفيش سطر عدد، والاسم
+                // مايتقصّش).
                 Flexible(
-                  child: Text(label,
-                      style: t(11.5,
-                          weight: FontWeight.w800,
-                          color: selected ? Colors.white : AppColors.ink),
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis),
-                ),
-                if (countText != null) ...[
-                  const SizedBox(height: 2),
-                  // سطر العدد مايتقصّش ولا يلف: بنصغّره لين ما يدخل بدل ما نقطعه
-                  // (على 320 وبخط النظام الكبير كان بيطلع «١٢ من ٣٤٠...»).
-                  FittedBox(
+                  child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(countText!,
-                        style: t(9.5,
-                            weight: FontWeight.w700,
-                            color: selected ? Colors.white70 : AppColors.muted),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        softWrap: false),
+                    child: SizedBox(
+                      width: width - 12,
+                      child: Text(label,
+                          style: t(11.5,
+                              weight: FontWeight.w800,
+                              color: selected ? Colors.white : AppColors.ink),
+                          textAlign: TextAlign.center,
+                          maxLines: 3),
+                    ),
                   ),
-                ],
+                ),
               ],
             ),
           ),

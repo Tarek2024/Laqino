@@ -20,7 +20,6 @@ Widget _host({required double width, required double scale, String? img}) => Mat
                   icon: Icons.medical_services_outlined,
                   width: width,
                   selected: i == 0,
-                  countText: '١٢ من ٣٤٠ منتج',
                   imageUrl: img,
                   onTap: () {},
                 ),
@@ -57,19 +56,21 @@ void main() {
     await _pumpChecking(t, _host(width: 110, scale: 1.3));
   });
 
-  testWidgets('320 + خط 1.3: سطر العدد كامل ومش متقصّر بنقط', (t) async {
-    await t.binding.setSurfaceSize(const Size(320, 568));
-    await _pumpChecking(t, _host(width: 96, scale: 1.3));
-    final card = t.getRect(find.byKey(const Key('c0')));
-    final count = find.text('١٢ من ٣٤٠ منتج').first;
-    final para = t.renderObject<RenderParagraph>(count);
-    expect(para.didExceedMaxLines, isFalse, reason: 'سطر العدد اتقصّر (نقط)');
-    final box = t.getRect(find.ancestor(of: count, matching: find.byType(FittedBox)).first);
-    expect(box.left >= card.left - 0.5, isTrue, reason: 'العدد طالع من شمال الكارت');
-    expect(box.right <= card.right + 0.5, isTrue, reason: 'العدد مقصوص من يمين الكارت');
-    expect(box.bottom <= card.bottom + 0.5, isTrue, reason: 'العدد مقصوص من تحت');
-    expect(box.top >= card.top - 0.5, isTrue, reason: 'العدد طالع من فوق الكارت');
-  });
+  for (final sc in [1.0, 1.3]) {
+    testWidgets('320 + خط $sc: اسم القسم مش مقصوص جوه الكارت', (t) async {
+      await t.binding.setSurfaceSize(const Size(320, 568));
+      await _pumpChecking(t, _host(width: 96, scale: sc));
+      final card = t.getRect(find.byKey(const Key('c0')));
+      final label = find.text('مستلزمات طبية').first;
+      final para = t.renderObject<RenderParagraph>(label);
+      expect(para.didExceedMaxLines, isFalse, reason: 'اسم القسم اتقصّر (نقط)');
+      final box = t.getRect(label);
+      expect(box.left >= card.left - 0.5, isTrue, reason: 'الاسم طالع من شمال الكارت');
+      expect(box.right <= card.right + 0.5, isTrue, reason: 'الاسم مقصوص من يمين الكارت');
+      expect(box.bottom <= card.bottom + 0.5, isTrue, reason: 'الاسم مقصوص من تحت');
+      expect(box.top >= card.top - 0.5, isTrue, reason: 'الاسم طالع من فوق الكارت');
+    });
+  }
 
   testWidgets('كارت بصورة + خط 1.3: مفيش overflow', (t) async {
     await t.binding.setSurfaceSize(const Size(320, 568));
