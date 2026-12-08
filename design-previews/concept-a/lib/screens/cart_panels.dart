@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../polling.dart';
 import '../ui.dart';
+import '../i18n.dart' show AppSettings;
 import 'courier_request_widgets.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../live.dart';
@@ -119,7 +120,7 @@ Widget _cancelledOrderNote() => Padding(
       // المساحة ضيقة النص ينزل تحته محاذي لليمين — مفيش إطار ولا خلفية مدوّرة
       // عشان مايقراش كأنه خانة إدخال (مراجعة 8 ديسمبر 2026).
       child: RichText(
-        textDirection: TextDirection.rtl,
+        textDirection: AppSettings.instance.direction,
         textAlign: TextAlign.start,
         text: TextSpan(
           style: caption,

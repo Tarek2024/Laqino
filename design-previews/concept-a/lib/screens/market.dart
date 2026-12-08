@@ -780,7 +780,7 @@ class _MarketTabState extends State<MarketTab> {
                         child: TextButton(
                             key: const Key('market_search_clear_empty'),
                             onPressed: _clearSearch,
-                            child: Text('امسح البحث',
+                            child: Text(tr('امسح البحث'),
                                 style: t(13,
                                     weight: FontWeight.w800,
                                     color: AppColors.orange))),

@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+_o.environ.setdefault("LAQINO_WA_VERIFY", "0")  # تشغيل الملف لوحده ما يحتاجش تحقق هاتف
 # تقارير السلة في لوحة الإدارة (/api/admin/reports): عدد الطلبات، الحالات، الملغية، متوسط القيمة، وأي بلاغات/مشاكل
 # مسجّلة على السلة (إلغاء بسبب، اعتذار محل، قاومة أجرة، تقييم منخفض) — كلها من الجداول نفسها، ولا رقم مخترع.
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3

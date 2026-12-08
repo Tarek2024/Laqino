@@ -196,7 +196,7 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
     if pharmacy_id: w.append("o.provider_id=?"); a.append(pharmacy_id)
     if cid:
         sub = market.subtree_ids(c, cid); w.append("o.category_id IN (%s)" % ",".join("?" * len(sub))); a += sub
-    rows = c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.category_id,COALESCE(NULLIF(k.name_en,''),k.name_ar) category,k.name_en category_en,o.confirmed_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
+    rows = c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.category_id,COALESCE(NULLIF(k.name_en,''),k.name_ar) category,k.name_ar category_ar,k.name_en category_en,o.confirmed_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
                      "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id "
                      "WHERE " + " AND ".join(w) + " ORDER BY o.confirmed_at DESC,o.id DESC LIMIT ?", (*a, SCAN)).fetchall()
     toks = gsearch.norm(qtext).split()

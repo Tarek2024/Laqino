@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+_o.environ.setdefault("LAQINO_WA_VERIFY", "0")  # تشغيل الملف لوحده ما يحتاجش تحقق هاتف
 # إشعار «طلب متاح» داخل قايمة إشعارات المندوب: كان push بس (server.py push_new_order) ومفيش صف في notifications،
 # فالإشعار ما كانش يظهر في القايمة. المطلوب: صف نوع order.available لكل مندوب مؤهّل للطلب، مرة واحدة لكل (مندوب، طلب).
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3

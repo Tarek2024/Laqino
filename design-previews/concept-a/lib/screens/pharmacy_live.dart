@@ -3,6 +3,7 @@ import 'dart:async';
 
 import '../polling.dart';
 import '../ui.dart';
+import '../i18n.dart' show AppSettings;
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -73,8 +74,18 @@ class PharmacySection {
 /// والـmapping المحلي كآخر fallback.
 /// لو الرد لسه مفيهوش `categories`، بنجمّع من `category` اللي على كل منتج
 /// (السلوك القديم) عشان الشاشة متقعش على سيرفر قديم.
+/// اسم التصنيف حسب لغة التطبيق: عربي → name_ar، إنجليزي → name_en،
+/// وأي غياب يرجع للاسم الجاهز (name/category) عشان السيرفر القديم ما يكسرش الشاشة.
+String _catLabel(Map c) {
+  final ar = '${c['name_ar'] ?? c['category_ar'] ?? ''}'.trim();
+  final en = '${c['name_en'] ?? c['category_en'] ?? ''}'.trim();
+  final fb = '${c['name'] ?? c['category'] ?? ''}'.trim();
+  if (AppSettings.instance.isArabic) return ar.isNotEmpty ? ar : (fb.isNotEmpty ? fb : en);
+  return en.isNotEmpty ? en : (fb.isNotEmpty ? fb : ar);
+}
+
 List<PharmacySection> buildPharmacySections(Map? page, List items,
-    {Map<int, int>? categoryCounts}) {
+    {Map<int, int>? categoryCounts, List? categoryRows}) {
   final rows = items.whereType<Map>().toList();
   // العدّاد من endpoint الأقسام الإحصائي لو موجود (بيعدّ كل المنشور)، وإلا من
   // الصفحة المحمّلة (سيرفر قديم).
@@ -85,7 +96,7 @@ List<PharmacySection> buildPharmacySections(Map? page, List items,
     return rows.where((x) {
       final cid = (x['category_id'] as num?)?.toInt();
       if (id != null && cid != null) return cid == id;
-      return '${x['category'] ?? ''}'.trim() == name;
+      return _catLabel(x) == name;
     }).length;
   }
 
@@ -113,9 +124,25 @@ List<PharmacySection> buildPharmacySections(Map? page, List items,
     return out;
   }
 
+  // الأقسام من رد العدّاد الإحصائي (category_id/name_ar/name_en/count): صفحة الصيدلية
+  // مش بترجّع categories، فمن غير المسار ده الأقسام كانت بتتبني من أول 50 منتج بس.
+  final crow = (categoryRows ?? const []).whereType<Map>().toList();
+  if (crow.isNotEmpty) {
+    final out = <PharmacySection>[];
+    for (final c in crow) {
+      final id = (c['category_id'] as num?)?.toInt() ?? 0;
+      final name = _catLabel(c);
+      final n = (c['count'] as num?)?.toInt() ?? 0;
+      if (name.isEmpty || n == 0) continue; // القسم الفاضي مش بيظهر
+      out.add(PharmacySection(
+          id: id, name: name, icon: categoryIcon(name), count: n, imageUrl: null));
+    }
+    if (out.isNotEmpty) return out;
+  }
+
   final counts = <String, int>{};
   for (final x in rows) {
-    final c = '${x['category'] ?? ''}'.trim();
+    final c = _catLabel(x);
     if (c.isNotEmpty) counts[c] = (counts[c] ?? 0) + 1;
   }
   return [
@@ -124,6 +151,31 @@ List<PharmacySection> buildPharmacySections(Map? page, List items,
           id: 0, name: e.key, icon: categoryIcon(e.key), count: e.value),
   ];
 }
+
+/// رسالة الخطأ + زرار «إعادة المحاولة» — نفس نمط المحلات/السوق/الإشعارات.
+Widget _errorBox(String msg, Future<void> Function() retry) => Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(msg, style: caption, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 48,
+            width: double.infinity,
+            child: FilledButton(
+              key: const Key('ph_retry'),
+              onPressed: () => retry(),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.orange,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: Text('إعادة المحاولة',
+                  style: t(14, weight: FontWeight.w800, color: Colors.white)),
+            ),
+          ),
+        ]),
+      ),
+    );
 
 /// صفحة صيدلية حقيقية (main: GET /api/medical/pharmacies/<id>) — عروضها المنشورة،
 /// والطلب منها (POST /medical/pharmacies/<id>/order) مع عنوان التسليم.
@@ -142,6 +194,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   List _items = [];
   /// عدد المنتجات لكل قسم من endpoint الأقسام الإحصائي (id → count).
   Map<int, int> _catCounts = const {};
+  List _catRows = const []; // رد العدّاد كما هو (فيه الاسم والعدد لكل قسم)
   bool _loading = true;
   String? _error;
   /// الكميات بقت في سلة التطبيق نفسها (CartModel.shared) — سطور نوعها
@@ -208,21 +261,26 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     try {
       // صفحة عادية (50) — العدّاد بييجي من endpoint الأقسام الإحصائي، مش من
       // تحميل كل منتجات الصيدلية في أول زيارة.
-      final p = await live.client.pharmacyPage(widget.pharmacyId, limit: 50);
-      var counts = <int, int>{};
-      try {
-        final cc = await live.client.pharmacyCategoryCounts(widget.pharmacyId);
-        for (final r in cc.whereType<Map>()) {
-          final id = (r['category_id'] as num?)?.toInt();
-          final n = (r['count'] as num?)?.toInt();
-          if (id != null && n != null) counts[id] = n;
-        }
-      } catch (_) {/* سيرفر قديم: نرجع للعدّ من الصفحة */}
+      // الطلبين مع بعض (Future.wait) بدل ما واحد يستنى التاني؛
+      // فشل العدّاد ما يفشّلش الصفحة (سيرفر قديم: نرجع للعدّ من الصفحة).
+      final res = await Future.wait<Object?>([
+        live.client.pharmacyPage(widget.pharmacyId, limit: 50),
+        live.client.pharmacyCategoryCounts(widget.pharmacyId).catchError((_) => const <dynamic>[]),
+      ]);
+      final p = res[0] as Map;
+      final ccRows = ((res[1] as List?) ?? const []).whereType<Map>().toList();
+      final counts = <int, int>{};
+      for (final r in ccRows) {
+        final id = (r['category_id'] as num?)?.toInt();
+        final n = (r['count'] as num?)?.toInt();
+        if (id != null && n != null) counts[id] = n;
+      }
       if (!mounted) return;
       setState(() {
         _ph = p;
         _items = (p['items'] as List?) ?? const [];
         _catCounts = counts;
+        _catRows = ccRows;
         _loading = false;
         _error = null;
       });
@@ -276,7 +334,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     String? imageUrl,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsetsDirectional.only(start: 8),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -499,12 +557,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     final q = _search.text.trim();
     // أقسام الصيدلية: من مصفوفة categories في رد السيرفر (مرتبة بالـsort)،
     // وإلا من تصنيف المنتجات نفسها. القسم الفاضي مش بيظهر.
-    final sections = buildPharmacySections(_ph, _items, categoryCounts: _catCounts);
+    final sections = buildPharmacySections(_ph, _items, categoryCounts: _catCounts, categoryRows: _catRows);
     final cats = [for (final s in sections) s.name];
-    // لو السيرفر رجّع أكتر من اللي اتحمّل، العدّاد يقول الحقيقة («N من M»)
-    // بدل ما يتقري كإجمالي الصيدلية.
-    final total = (_ph?['total'] as num?)?.toInt() ?? _items.length;
-    final truncated = total > _items.length;
     final items = _items
         .whereType<Map>()
         .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || '${x['category']}' == _cat))
@@ -535,7 +589,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
           child: _loading
               ? const Center(child: CircularProgressIndicator(color: AppColors.orange))
               : _error != null
-                  ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_error!, style: caption)))
+                  ? _errorBox(_error!, _load)
                   : ListView(padding: const EdgeInsets.all(16), children: [
                       TextField(
                         controller: _search,
@@ -545,7 +599,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                       ),
                       if (cats.isNotEmpty && _cat == null) ...[
                         const SizedBox(height: 18),
-                        const SectionHeader(title: 'تسوق حسب الفئة'),
+                        SectionHeader(title: tr('تسوق حسب الفئة')),
                         const SizedBox(height: 12),
                         LayoutBuilder(builder: (ctx, cs) {
                           const gap = 10.0;
@@ -807,7 +861,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
           child: _loading
               ? const Center(child: CircularProgressIndicator(color: AppColors.orange))
               : _error != null
-                  ? Center(child: Text(_error!, style: caption))
+                  ? _errorBox(_error!, _load)
                   : _items.isEmpty
                       ? Center(child: Text('مفيش طلبات من صيدليات لسه', style: caption))
                       // cacheExtent واسع: عشان الكارت المستهدف (من إشعار) يتبني

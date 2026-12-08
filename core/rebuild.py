@@ -100,6 +100,11 @@ def merge_leftover(c, table, columns, defaults=None):
         ins = ", ".join(common + fill)
         sel = ", ".join(common + [defaults[x] for x in fill])
         keys = [k for k in _key_cols(c, table) if k in have]
+        if not keys:  # من غير عمود مفتاح الشرط بيبقى فاضي وSQL يطلع «WHERE )» ويرمي وقت الإقلاع
+            aside = _unique_name(c, table + "_leftover_backup")
+            c.execute("ALTER TABLE %s RENAME TO %s" % (legacy, aside))
+            _warn("leftover %s: مفيش أعمدة مفتاح مشتركة للدمج — اتحوّل جانبًا لـ%s، الصفوف محفوظة" % (legacy, aside))
+            continue
         where = " AND ".join("t.%s=l.%s" % (k, k) for k in keys)
         missing = c.execute("SELECT COUNT(*) FROM %s l WHERE NOT EXISTS (SELECT 1 FROM %s t WHERE %s)" % (legacy, table, where)).fetchone()[0]
         n = c.execute("INSERT OR IGNORE INTO %s(%s) SELECT %s FROM %s" % (table, ins, sel, legacy)).rowcount

@@ -1134,9 +1134,10 @@ def search_expiry_worker(stop_event=None, interval=None, db_factory=None):
     while not stop_event.is_set():
         try:
             _sc = db_factory()
-            n = len(expire_stuck_searches(_sc))
-            try: notif.order_available_prune(_sc)  # إشعارات «طلب متاح» لطلبات مابقاش متاح تتشال في نفس الكنسة
-            except Exception as e: print("available prune failed:", e, file=sys.stderr)
+            try:  # finally واحد حوالين الاتنين: الكنسة أو البرون لو رموا، الاتصال بيتقفل برضه
+                n = len(expire_stuck_searches(_sc))
+                try: notif.order_available_prune(_sc)  # إشعارات «طلب متاح» لطلبات مابقاش متاح تتشال في نفس الكنسة
+                except Exception as e: print("available prune failed:", e, file=sys.stderr)
             finally: _sc.close()
             if n: print("search expiry sweep: %d order(s) cancelled (no courier accepted)" % n, flush=True)
         except Exception as e:

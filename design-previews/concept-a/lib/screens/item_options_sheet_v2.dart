@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../ui.dart' show AppDirectionality;
 import '../i18n.dart';
 import '../theme.dart';
 
@@ -126,8 +127,7 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
   Widget build(BuildContext context) {
     final m = widget.item;
     final total = m.price + _extra;
-    return Directionality(
-      textDirection: TextDirection.rtl,
+    return AppDirectionality(
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.card,
