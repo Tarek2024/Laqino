@@ -89,24 +89,27 @@ CampaignTarget campaignTargetOf(String href) {
 }
 
 /// نص الزرار: فعل واحد واضح لكل وجهة بدل «اعرف أكتر» المبهمة.
+///
+/// النص بيمر على tr() عشان الوضع الإنجليزي يترجمه (القاموس في i18n_en.dart)؛
+/// من غيرها كان الزرار بيفضل عربي والعميل الإنجليزي بيشوف نص عربي.
 String campaignCtaLabel(CampaignTarget t) {
   switch (t) {
     case CampaignTarget.restaurants:
-      return 'شوف المطاعم';
+      return tr('شوف المطاعم');
     case CampaignTarget.market:
-      return 'افتح السوق';
+      return tr('افتح السوق');
     case CampaignTarget.delivery:
-      return 'اطلب دليفري';
+      return tr('اطلب دليفري');
     case CampaignTarget.health:
-      return 'افتح الخدمات الطبية';
+      return tr('افتح الخدمات الطبية');
     case CampaignTarget.account:
-      return 'افتح حسابي';
+      return tr('افتح حسابي');
     case CampaignTarget.external:
-      return 'افتح الرابط';
+      return tr('افتح الرابط');
     case CampaignTarget.web:
-      return 'اعرف أكتر';
+      return tr('اعرف أكتر');
     case CampaignTarget.unknown:
-      return 'اعرض العرض';
+      return tr('اعرض العرض');
   }
 }
 
