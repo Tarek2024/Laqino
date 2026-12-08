@@ -776,8 +776,9 @@ class LaqinoApi {
 
   // ---- الصيدلية للعميل (main: products.py / product_orders.py)
   /// صفحة صيدلية: بياناتها + عروضها المنشورة.
-  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async =>
-      (await _call('GET', '/medical/pharmacies/$id?limit=$limit&offset=$offset')) as Map;
+  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0, int? categoryId}) async =>
+      (await _call('GET',
+          '/medical/pharmacies/$id?limit=$limit&offset=$offset${categoryId != null ? '&category_id=$categoryId' : ''}')) as Map;
   /// عدد المنتجات لكل قسم في صيدلية واحدة — على كل المنشور مش صفحة واحدة.
   Future<List> pharmacyCategoryCounts(int id) async =>
       (((await _call('GET', '/medical/pharmacies/$id/category-counts')) as Map)['items'] as List?) ?? const [];

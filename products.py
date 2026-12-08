@@ -369,7 +369,8 @@ def handle(h, c, u, method, path, q):
         _blk = pharmacy_region_block(c, u, p["region_id"])
         if _blk: h.send(403, _blk); return True
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
-        items, total = public_products(c, "", 0, 0, lim, off, p["id"])
+        _cid = _int(q.get("category_id", [0])[0], 0, 0, 10 ** 9)  # قسم واحد: الشاشة بتعيد الجلب بيه
+        items, total = public_products(c, "", 0, _cid, lim, off, p["id"])
         h.send(200, {**dict(p), "items": items, "total": total}); return True
     m = re.fullmatch(r"/api/medical/products/(\d+)/images/(\d+)", path)
     if method == "GET" and m:  # عام للعرض المنشور؛ غير المنشور لصاحبه والإدارة فقط (404 لغيرهم)

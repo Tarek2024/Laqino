@@ -189,7 +189,7 @@ class LivePharmacyPage extends StatefulWidget {
 
 class _LivePharmacyPageState extends State<LivePharmacyPage> {
   final _search = TextEditingController();
-  String? _cat; // تصنيف المنتجات داخل الصيدلية (الكل = null)
+  int? _cat; // قسم المنتجات داخل الصيدلية بالـid (الكل = null) — مش بالاسم عشان ما يختلفش بين اللغات
   Map? _ph;
   List _items = [];
   /// عدد المنتجات لكل قسم من endpoint الأقسام الإحصائي (id → count).
@@ -258,13 +258,14 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; }); // إعادة المحاولة تبان: مؤشر + الخطأ بيتمسح
     try {
       // صفحة عادية (50) — العدّاد بييجي من endpoint الأقسام الإحصائي، مش من
       // تحميل كل منتجات الصيدلية في أول زيارة.
       // الطلبين مع بعض (Future.wait) بدل ما واحد يستنى التاني؛
       // فشل العدّاد ما يفشّلش الصفحة (سيرفر قديم: نرجع للعدّ من الصفحة).
       final res = await Future.wait<Object?>([
-        live.client.pharmacyPage(widget.pharmacyId, limit: 50),
+        live.client.pharmacyPage(widget.pharmacyId, limit: 50, categoryId: _cat),
         live.client.pharmacyCategoryCounts(widget.pharmacyId).catchError((_) => const <dynamic>[]),
       ]);
       final p = res[0] as Map;
@@ -561,7 +562,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     final cats = [for (final s in sections) s.name];
     final items = _items
         .whereType<Map>()
-        .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || '${x['category']}' == _cat))
+        .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || (x['category_id'] as num?)?.toInt() == _cat))
         .toList();
     return PageScaffold(
       // نفس شريطين المطعم بالظبط: زر الطلب (لحد ما طلب السلة الواحدة يتبني)،
@@ -611,7 +612,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                                 icon: Icons.apps_outlined,
                                 width: w,
                                 selected: _cat == null,
-                                onTap: () => setState(() => _cat = null)),
+                                onTap: () { setState(() => _cat = null); _load(); }),
                             for (final s in sections)
                               _sectionCard(
                                   key: Key('ph_cat_${s.name}'),
@@ -619,8 +620,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                                   icon: s.icon,
                                   imageUrl: s.imageUrl,
                                   width: w,
-                                  selected: _cat == s.name,
-                                  onTap: () => setState(() => _cat = s.name)),
+                                  selected: _cat == s.id,
+                                  onTap: () { setState(() => _cat = s.id); _load(); }),
                           ]);
                         }),
                         const SizedBox(height: 16),
@@ -641,22 +642,22 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                                   label: tr('كل الأقسام'),
                                   icon: Icons.apps_outlined,
                                   selected: false,
-                                  onTap: () => setState(() => _cat = null)),
+                                  onTap: () { setState(() => _cat = null); _load(); }),
                               for (final s in sections)
                                 _catPill(
                                     key: Key('ph_chip_${s.name}'),
                                     label: s.name,
                                     icon: s.icon,
                                     imageUrl: s.imageUrl,
-                                    selected: _cat == s.name,
-                                    onTap: () => setState(() => _cat = s.name)),
+                                    selected: _cat == s.id,
+                                    onTap: () { setState(() => _cat = s.id); _load(); }),
                             ],
                           ),
                         ),
                       ],
                       const SizedBox(height: 12),
                       if (items.isEmpty)
-                        AppCard(child: Text('مفيش منتجات منشورة للصيدلية دي دلوقتي', style: caption))
+                        AppCard(child: Text(_cat != null ? 'مفيش منتجات في القسم ده' : 'مفيش منتجات منشورة للصيدلية دي دلوقتي', style: caption))
                       else
                         // شبكة مربعات كبيرة: اتنين جنب بعض بنفس أسلوب كروت السوق،
                         // والمنتج بيبان واضح في الصورة، والكمية على الكارت.
@@ -737,6 +738,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; }); // إعادة المحاولة تبان: مؤشر + الخطأ بيتمسح
     try {
       final r = await live.client.myProductOrders();
       if (!mounted) return;

@@ -1949,6 +1949,7 @@ const Map<String, String> enStrings = {
   'مفيش منتجات لسه — ضيف أول منتج': 'No products yet. Add your first product.',
   'مفيش منتجات معروضة هنا لسه': 'No products listed here yet',
   'مفيش منتجات منشورة للصيدلية دي دلوقتي': 'This pharmacy has no published products right now',
+  'مفيش منتجات في القسم ده': 'No products in this category',
   'مفيش مندوب بالاسم/الرقم ده اتعامل معاك': 'No courier with that name/number has worked with you',
   'مفيش نتايج': 'No results',
   'مفيش نتيجة مطابقة لـ «{0}»': 'No results matching "{0}"',

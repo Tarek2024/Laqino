@@ -12,7 +12,7 @@ class _Flaky extends api.LaqinoApi {
   int pages = 0;
   int counts = 0;
   @override
-  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async {
+  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0, int? categoryId}) async {
     pages++;
     if (pages == 1) throw StateError('شبكة واقعة');
     return {
