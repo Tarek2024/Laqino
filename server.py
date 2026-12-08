@@ -219,11 +219,34 @@ def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
     except (IndexError, KeyError, TypeError): return False
+def file_refs(c, fid):
+    """كل الأعمدة اللي لسه بتشاور على الملف ده — مكتشفة من الـschema نفسها (أي عمود
+    اسمه file_id أو بينتهي بـ_file_id في أي جدول)، فأي جدول جديد بيتحسب تلقائيًا."""
+    refs = []
+    try: tabs = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    except Exception: return refs
+    for t in tabs:
+        try: cols = [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)]
+        except Exception: continue
+        for col in cols:
+            if col == "file_id" or col.endswith("_file_id"):
+                try:
+                    if c.execute("SELECT 1 FROM %s WHERE %s=? LIMIT 1" % (t, col), (fid,)).fetchone(): refs.append("%s.%s" % (t, col))
+                except Exception: pass
+    return refs
+
+
 def drop_file(c, fid):
-    """حذف ملف إداري (صف + قرص). بتُستخدم لصور الأقسام بعد استبدالها أو حذف القسم."""
+    """حذف ملف إداري (صف + قرص) — بس لو مفيش أي مرجع تاني ليه.
+    لو الملف لسه مستخدم في مكان تاني (قسم تاني، لوجو محل/صيدلية، منتج، دكتور، معمل...)
+    بننفض عمود القسم بس وبنسيب الملف على القرص — زي drop_photo — عشان مايبقاش فيه
+    logo_file_id بيشاور على ملف ممسوح (404 للأبد). عيب المراجع 8 ديسمبر 2026."""
     row = c.execute("SELECT path FROM files WHERE id=?", (fid,)).fetchone()
     if not row: return
-    c.execute("UPDATE categories SET image_file_id=NULL WHERE image_file_id=?", (fid,))  # نفض أي مرجع قبل الحذف (FK)
+    # ما بنلمسش أي عمود هنا: اللي بيحذف القسم/يغيّر صورته بيفكّ مرجعه هو الأول، وأي
+    # مرجع فاضل (قسم تاني، لوجو، منتج...) معناه الملف لسه مستخدم — بنسيبه ونخرج.
+    if file_refs(c, fid):
+        return
     try: os.remove(os.path.join(UP, row["path"]))
     except OSError: pass
     c.execute("DELETE FROM files WHERE id=?", (fid,)); c.commit()
