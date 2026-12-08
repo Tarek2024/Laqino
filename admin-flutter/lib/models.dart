@@ -185,6 +185,29 @@ class Pharmacy {
 }
 
 /// صف في جرس اللوحة — من `GET /api/admin/notifications`.
+class OpsPharmacy {
+  const OpsPharmacy({required this.pharmacy, required this.state, this.region = '', this.pool = '',
+    this.at = 0, this.shape = '', this.available = 0, this.total = 0, this.price, this.review = ''});
+  final String pharmacy, state, region, pool, shape, review;
+  final int at, available, total;
+  final num? price;
+  static OpsPharmacy fromJson(Map<String, dynamic> j) {
+    final r = (j['reply'] is Map) ? Map<String, dynamic>.from(j['reply'] as Map) : const <String, dynamic>{};
+    return OpsPharmacy(pharmacy: _asString(j['pharmacy']), state: _asString(j['state']),
+      region: _asString(j['region']), pool: _asString(j['pool']), at: _asInt(j['at']) ?? 0,
+      shape: _asString(r['shape']), available: _asInt(r['available']) ?? 0, total: _asInt(r['total']) ?? 0,
+      price: _asNum(r['price']), review: _asString(r['review']));
+  }
+}
+
+class OpsStop {
+  const OpsStop({required this.shop, required this.state, this.total});
+  final String shop, state;
+  final num? total;
+  static OpsStop fromJson(Map<String, dynamic> j) => OpsStop(shop: _asString(j['shop']),
+    state: _asString(j['state']), total: _asNum(j['total']));
+}
+
 class FeedItem {
   const FeedItem({
     required this.kind,
@@ -198,6 +221,31 @@ class FeedItem {
     this.needs,
     this.minutes,
     this.at = 0,
+    this.partial = false,
+    this.searchState = '',
+    this.origin = '',
+    this.originLabel = '',
+    this.originName = '',
+    this.pickup = '',
+    this.dropoff = '',
+    this.details = '',
+    this.courier = '',
+    this.accepted = false,
+    this.acceptedAt = 0,
+    this.fare,
+    this.fareStatus = '',
+    this.offerFee,
+    this.pdPrice,
+    this.pdNote = '',
+    this.flag = '',
+    this.sent = 0,
+    this.replied = 0,
+    this.partialCount = 0,
+    this.refused = 0,
+    this.silent = 0,
+    this.expired = 0,
+    this.pharmacies = const <OpsPharmacy>[],
+    this.stops = const <OpsStop>[],
   });
 
   final String kind;
@@ -211,30 +259,82 @@ class FeedItem {
   final String? needs;
   final int? minutes;
   final int at;
+  final bool partial;
+  final String searchState, origin, originLabel, originName, pickup, dropoff, details, courier, fareStatus, pdNote, flag;
+  final bool accepted;
+  final int acceptedAt;
+  final num? fare, offerFee, pdPrice;
+  final int sent, replied, partialCount, refused, silent, expired;
+  final List<OpsPharmacy> pharmacies;
+  final List<OpsStop> stops;
 
   bool get isRx => kind == 'rx';
+  bool get isCart => kind == 'cart';
+  bool get isCourierRequest => kind == 'courier';
+  bool get isDelivery => kind == 'delivery';
 
-  static FeedItem fromJson(Map<String, dynamic> j) => FeedItem(
-        kind: _asString(j['kind']),
-        id: _asInt(j['id']) ?? 0,
-        title: _asString(j['title']),
-        status: _asString(j['status']),
-        customer: _asString(j['customer']),
-        party: _asString(j['party']),
-        region: _asString(j['region']),
-        amount: _asNum(j['amount']),
-        needs: (j['needs'] == null || '${j['needs']}'.isEmpty) ? null : '${j['needs']}',
-        minutes: _asInt(j['minutes']),
-        at: _asInt(j['at']) ?? 0,
-      );
+  /// الإجراءات المسموحة من السيرفر فعلًا لكل حالة (نفس قواعد assign/reassign/cancel/complete).
+  bool get canAssignCourier => !isRx && !isCart && status == 'searching';
+  bool get canTransferCourier => !isRx && !isCart && (status == 'assigned' || status == 'heading_pickup');
+  bool get canReassignCourier => canTransferCourier;
+  bool get canCancel => !isRx && status != 'completed' && status != 'cancelled';
+  bool get canCartAssign => isCart && status == 'searching';
+  bool get canCartComplete => isCart && (status == 'collecting' || status == 'heading_customer' || status == 'arrived');
+
+  static FeedItem fromJson(Map<String, dynamic> j) {
+    final k = (j['rx_counts'] is Map) ? Map<String, dynamic>.from(j['rx_counts'] as Map) : const <String, dynamic>{};
+    return FeedItem(
+      kind: _asString(j['kind']),
+      id: _asInt(j['id']) ?? 0,
+      title: _asString(j['title']),
+      status: _asString(j['status']),
+      customer: _asString(j['customer']),
+      party: _asString(j['party']),
+      region: _asString(j['region']),
+      amount: _asNum(j['amount']),
+      needs: (j['needs'] == null || '${j['needs']}'.isEmpty) ? null : '${j['needs']}',
+      minutes: _asInt(j['minutes']),
+      at: _asInt(j['at']) ?? 0,
+      partial: j['partial'] == true,
+      searchState: _asString(j['search_state']),
+      origin: _asString(j['origin']),
+      originLabel: _asString(j['origin_label']),
+      originName: _asString(j['origin_name']),
+      pickup: _asString(j['pickup']),
+      dropoff: _asString(j['dropoff']),
+      details: _asString(j['details']),
+      courier: _asString(j['courier']),
+      accepted: j['accepted'] == true,
+      acceptedAt: _asInt(j['accepted_at']) ?? 0,
+      fare: _asNum(j['fare']),
+      fareStatus: _asString(j['fare_status']),
+      offerFee: _asNum(j['offer_fee']),
+      pdPrice: _asNum(j['pd_price']),
+      pdNote: _asString(j['pd_note']),
+      flag: _asString(j['flag']),
+      sent: _asInt(k['sent']) ?? 0,
+      replied: _asInt(k['replied']) ?? 0,
+      partialCount: _asInt(k['partial']) ?? 0,
+      refused: _asInt(k['refused']) ?? 0,
+      silent: _asInt(k['silent']) ?? 0,
+      expired: _asInt(k['expired']) ?? 0,
+      pharmacies: (j['pharmacies'] is List)
+          ? (j['pharmacies'] as List).whereType<Map>().map((e) => OpsPharmacy.fromJson(Map<String, dynamic>.from(e))).toList()
+          : const <OpsPharmacy>[],
+      stops: (j['stops'] is List)
+          ? (j['stops'] as List).whereType<Map>().map((e) => OpsStop.fromJson(Map<String, dynamic>.from(e))).toList()
+          : const <OpsStop>[],
+    );
+  }
 }
 
 class Feed {
-  const Feed({this.unread = 0, this.needs = 0, this.items = const <FeedItem>[]});
+  const Feed({this.unread = 0, this.needs = 0, this.items = const <FeedItem>[], this.counts = const <String, int>{}});
 
   final int unread;
   final int needs;
   final List<FeedItem> items;
+  final Map<String, int> counts;
 
   static Feed fromJson(Map<String, dynamic> j) => Feed(
         unread: _asInt(j['unread']) ?? 0,

@@ -5,6 +5,7 @@ import '../config.dart';
 import '../models.dart';
 import '../push/push.dart';
 import 'notifications_screen.dart';
+import 'ops_hub_screen.dart';
 import 'orders_screen.dart';
 import 'prescriptions_screen.dart';
 
@@ -31,6 +32,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _ordersKey = GlobalKey<OrdersScreenState>();
   final _rxKey = GlobalKey<PrescriptionsScreenState>();
+  final _opsKey = GlobalKey<OpsHubScreenState>();
   final _feedKey = GlobalKey<NotificationsScreenState>();
 
   int _tab = 0;
@@ -168,6 +170,11 @@ class _HomeScreenState extends State<HomeScreen> {
             api: widget.api,
             onSessionExpired: widget.onSessionExpired,
           ),
+          OpsHubScreen(
+            key: _opsKey,
+            api: widget.api,
+            onSessionExpired: widget.onSessionExpired,
+          ),
           NotificationsScreen(
             key: _feedKey,
             api: widget.api,
@@ -186,7 +193,7 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedIndex: _tab,
         onDestinationSelected: (index) {
           setState(() => _tab = index);
-          if (index == 2) _loadBadge();
+          if (index == 3) _loadBadge();
         },
         destinations: [
           const NavigationDestination(
@@ -198,6 +205,11 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icon(Icons.medication_outlined),
             selectedIcon: Icon(Icons.medication),
             label: 'الروشتات',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.dashboard_customize_outlined),
+            selectedIcon: Icon(Icons.dashboard_customize),
+            label: 'المركز',
           ),
           NavigationDestination(
             icon: _unread > 0
