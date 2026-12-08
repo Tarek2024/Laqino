@@ -233,8 +233,12 @@ class _HomeTabState extends State<HomeTab> {
   /// برة الـbuilder كان بيسيب الشريط على قايمة المنطقة القديمة لحد أي rebuild غير متعلق
   /// بالمنطقة (عيب مؤكد 7 ديسمبر 2026).
   List<Restaurant> get _stripRestaurants {
-    final all = _nearest; // مرتّبة بإعداد «ترتيب المطاعم» (زر الفلتر)
-    return (live.browsing && restaurants.any((r) => r.typeSlug == 'restaurants'))
+    // قوايم منطقة الطلب الحالية بس (live.shopsForRegion)، مش القايمة العامة: بعد
+    // تغيير المنطقة ممنوع تفضل شيبس المنطقة القديمة معروضة (مراجعة 8 ديسمبر 2026).
+    // والشرط على live.browsing مش live.active عشان الزائر يشوف الشريط كمان (وضع الزائر، dce5d3c).
+    final base = live.shopsForRegion;
+    final all = _sorted(base); // مرتّبة بإعداد «ترتيب المطاعم» (زر الفلتر)
+    return (live.browsing && base.any((r) => r.typeSlug == 'restaurants'))
         ? all.where((r) => r.typeSlug == 'restaurants').toList()
         : all;
   }
@@ -284,7 +288,7 @@ class _HomeTabState extends State<HomeTab> {
               action: 'كل الإعلانات',
               onAction: () => widget.onGoToTab(_tabMarket),
               chips: [
-                for (final a in marketAds.take(12))
+                for (final a in live.marketForRegion.take(12))
                   PharmacyChip(
                     name: a.title,
                     addr: a.area,
@@ -438,8 +442,8 @@ class _HomeTabState extends State<HomeTab> {
     showAppSnack(context, 'تم تحديث الرئيسية', icon: Icons.check_circle_outlined);
   }
 
-  List<Restaurant> get _nearest {
-    final list = List<Restaurant>.from(restaurants);
+  List<Restaurant> _sorted(List<Restaurant> source) {
+    final list = List<Restaurant>.from(source);
     switch (_sort) {
       case 'المفتوح أولًا':
         list.sort((a, b) => (b.open ? 1 : 0).compareTo(a.open ? 1 : 0));

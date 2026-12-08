@@ -24,8 +24,13 @@ class RegionSwitchApi extends api.LaqinoApi {
   RegionSwitchApi() : super(base: 'http://127.0.0.1:9');
   int? savedRegion;
   final List<int?> shopsRegionCalls = [];
+  /// زمن شبكة واقعي لنداء المحلات: من غيره رد القايمة بيوصل قبل ما الرئيسية
+  /// تترسم تاني، فالعيب (قايمة قديمة محفوظة) مايظهرش أصلاً.
+  Duration shopsDelay = const Duration(milliseconds: 120);
   /// لو مش null: رد منطقة 3 بيستنى لحد ما يتحل (لمحاكاة رد بطيء/قديم).
   Completer<void>? holdRegion3;
+  /// لو true: تحميل منطقة 7 بيفشل (شبكة وقعت بعد التحويل).
+  bool failRegion7 = false;
 
   @override
   Future<dynamic> raw(String method, String path,
@@ -34,13 +39,21 @@ class RegionSwitchApi extends api.LaqinoApi {
       savedRegion = (body?['region_id'] as num?)?.toInt();
       return {'ok': true};
     }
+    if (method == 'GET' && path.startsWith('/regions')) {
+      return [
+        {'id': 3, 'level': 'zone', 'slug': 'dokki', 'name_ar': 'الدقي', 'is_active': true},
+        {'id': 7, 'level': 'zone', 'slug': 'haram', 'name_ar': 'الهرم', 'is_active': true},
+      ];
+    }
     return super.raw(method, path, body, headers);
   }
 
   @override
   Future<List<api.Shop>> shops({int? typeId, String? q, int? regionId}) async {
     shopsRegionCalls.add(regionId);
+    if (shopsDelay > Duration.zero) await Future<void>.delayed(shopsDelay);
     if (regionId == 3 && holdRegion3 != null) await holdRegion3!.future;
+    if (regionId == 7 && failRegion7) throw Exception('network down');
     if (regionId == 3) {
       return [
         api.Shop(11, 'محل الدقي', 'مطاعم', 'الدقي', 'شارع التحرير', true, 4,
@@ -138,6 +151,38 @@ void main() {
         reason: 'الهرم فاضي: الشريط يعرض حالة «مفيش» فورًا');
   });
 
+  testWidgets('ضغطات حقيقية: شريحة المنطقة ← شاشة المنطقة ← اختيار ← تأكيد ← الشريط اتحدّث',
+      (t) async {
+    final fake = await start(t);
+    await t.pumpWidget(
+        host(Scaffold(body: HomeTab(cart: CartModel(), onGoToTab: (_) {}))));
+    await t.pump(const Duration(milliseconds: 1000));
+    await settle(t);
+    expect(find.text('محل الدقي'), findsOneWidget);
+
+    // 1) ضغطة على شريحة المنطقة في الهيدر (نفس مسار العميل).
+    await t.tap(find.byIcon(Icons.location_on_outlined).first);
+    await settle(t);
+    expect(find.text('فين توصلك؟'), findsOneWidget, reason: 'شاشة المنطقة فتحت');
+
+    // 2) «أو اختار منطقتك بنفسك» ← قايمة المناطق من السيرفر.
+    await t.tap(find.text('أو اختار منطقتك بنفسك'));
+    await settle(t);
+    expect(find.text('الهرم'), findsWidgets, reason: 'مناطق السيرفر ظهرت');
+
+    // 3) اختيار «الهرم» ثم التأكيد.
+    await t.tap(find.text('الهرم').last);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(find.text('أيوه، دي منطقتي'));
+    await settle(t);
+
+    // 4) رجعنا للرئيسية والقوايم بقت منطقة الهرم.
+    expect(fake.savedRegion, 7, reason: 'المنطقة اتحفظت على السيرفر من الشاشة');
+    expect(find.text('محل الدقي'), findsNothing,
+        reason: 'العيب: محل الدقي فضل ظاهر بعد ما العميل أكّد الهرم من الشاشة');
+    expect(find.text('مفيش مطاعم في منطقتك لسه'), findsOneWidget);
+  });
+
   testWidgets('رد قديم بطيء من المنطقة السابقة مايكتبش فوق قوايم المنطقة الجديدة',
       (t) async {
     final fake = await start(t);
@@ -156,5 +201,62 @@ void main() {
     await settle(t);
     expect(restaurants, isEmpty,
         reason: 'رد قديم من منطقة سابقة ممنوع يكتب فوق قوايم المنطقة الحالية');
+  });
+
+  // مراجعة 8 ديسمبر 2026: العيب كان إن الشيبس القديمة تفضل معروضة طول مدة
+  // تحميل المنطقة الجديدة (وفي حالة الفشل تفضل للأبد من غير رسالة خطأ).
+  testWidgets('أثناء تحميل المنطقة الجديدة: شيبس المنطقة القديمة بتختفي وفيه مؤشر تحميل',
+      (t) async {
+    final fake = await start(t);
+    await t.pumpWidget(
+        host(Scaffold(body: HomeTab(cart: CartModel(), onGoToTab: (_) {}))));
+    await t.pump(const Duration(milliseconds: 1000));
+    await settle(t);
+    expect(find.text('محل الدقي'), findsOneWidget);
+
+    fake.shopsDelay = const Duration(milliseconds: 400); // شبكة بطيئة
+    await t.runAsync(() => live.saveRegion(haram));
+    await t.pump(const Duration(milliseconds: 20)); // إطار واحد: رد الهرم لسه ما وصلش
+
+    expect(find.text('محل الدقي'), findsNothing,
+        reason: 'العيب: شيبس الدقي فضلت معروضة أثناء تحميل الهرم');
+    expect(find.byKey(const Key('home_strip_restaurants_loading')), findsOneWidget,
+        reason: 'الشريط يعرض مؤشر تحميل لحد ما قوايم المنطقة الجديدة توصل');
+
+    // نستنى الرد البطيء (400 مللي) يوصل.
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await settle(t);
+    expect(find.byKey(const Key('home_strip_restaurants_loading')), findsNothing);
+    expect(find.text('مفيش مطاعم في منطقتك لسه'), findsOneWidget);
+  });
+
+  testWidgets('فشل تحميل المنطقة الجديدة: رسالة خطأ وزرار إعادة المحاولة مش بيانات قديمة',
+      (t) async {
+    final fake = await start(t);
+    await t.pumpWidget(
+        host(Scaffold(body: HomeTab(cart: CartModel(), onGoToTab: (_) {}))));
+    await t.pump(const Duration(milliseconds: 1000));
+    await settle(t);
+    expect(find.text('محل الدقي'), findsOneWidget);
+
+    fake.failRegion7 = true;
+    await t.runAsync(() => live.saveRegion(haram));
+    await settle(t);
+
+    expect(live.shopsFailed, isTrue, reason: 'تحميل الهرم فشل فعلاً');
+    expect(find.text('محل الدقي'), findsNothing,
+        reason: 'العيب: بيانات الدقي فضلت معروضة بعد فشل تحميل الهرم');
+    expect(find.byKey(const Key('home_strip_restaurants_error')), findsOneWidget,
+        reason: 'لازم تظهر رسالة «تعذّر التحميل»');
+    expect(find.text('تعذّر التحميل'), findsWidgets);
+    expect(find.byKey(const Key('home_strip_restaurants_retry')), findsOneWidget,
+        reason: 'زرار إعادة المحاولة موجود');
+
+    // إعادة المحاولة بعد رجوع الشبكة بتحمّل قوايم الهرم من جديد.
+    fake.failRegion7 = false;
+    await t.tap(find.byKey(const Key('home_strip_restaurants_retry')));
+    await settle(t);
+    expect(find.byKey(const Key('home_strip_restaurants_error')), findsNothing);
+    expect(find.text('مفيش مطاعم في منطقتك لسه'), findsOneWidget);
   });
 }
