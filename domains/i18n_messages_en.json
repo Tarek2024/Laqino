@@ -310,6 +310,8 @@
  "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس": "This shop is in a different region. You can only add items from shops in your own region.",
  "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة، اقفلها أو ارجع لمنطقتك القديمة": "Your cart has items from a different region (your region changed). We will not empty it: clear it, or switch back to your old region.",
  "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس، أو تغيّر منطقتك من حسابك": "This shop is in another area. You can order from shops in your area, or change your area from your account",
+ "منطقة الصيدلية دي مقفولة دلوقتي — جرّب صيدلية تانية في منطقتك": "This pharmacy's area is closed right now. Try another pharmacy in your area.",
+ "الصيدلية دي في منطقة تانية غير منطقتك — تقدر تضيف من صيدليات منطقتك بس، أو تغيّر منطقتك من حسابك": "This pharmacy is in another area. You can order from pharmacies in your area, or change your area from your account.",
  "منطقة المحل ده مقفولة دلوقتي — جرّب محل تاني في منطقتك": "This shop's area is closed right now. Try another shop in your area",
  "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة. امسح السلة (POST /api/cart/clear) وابدأ من منطقتك الجديدة، أو ارجع لمنطقتك القديمة": "Your cart has items from another area (your area changed). We won't empty it: clear the cart and start from your new area, or switch back to your old area",
  "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة. امسح السلة وابدأ من منطقتك الجديدة، أو ارجع لمنطقتك القديمة": "Your cart has items from another area (your area changed). We won't empty it: clear the cart and start from your new area, or switch back to your old area",

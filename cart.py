@@ -399,9 +399,18 @@ def handle(h, c, u, method, path, q):
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
     def region_err(code, msg, ec, **extra):  # خطأ بكود ثابت للعميل (نفس عقد h.send: الرسالة العربية + code)
         return (h.send(code, {**{"error": msg, "code": ec}, **extra}), True)[1]
-    def region_guard(shop_region):
+    # نصوص الرسالة حسب نوع الكيان: مسار الروشتة بيعرض «الصيدلية» مش «المحل» (قرار 8 ديسمبر 2026).
+    _LBL = {
+        "المحل": ("منطقة المحل ده مقفولة دلوقتي — جرّب محل تاني في منطقتك",
+                  "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس، أو تغيّر منطقتك من حسابك"),
+        "الصيدلية": ("منطقة الصيدلية دي مقفولة دلوقتي — جرّب صيدلية تانية في منطقتك",
+                     "الصيدلية دي في منطقة تانية غير منطقتك — تقدر تضيف من صيدليات منطقتك بس، أو تغيّر منطقتك من حسابك"),
+    }
+    def region_guard(shop_region, label="المحل"):
         """قرار المالك 8 ديسمبر 2026: مفيش إضافة للسلة بلا منطقة عميل، ولا من محل برّه نطاق منطقته.
-        None لو الإضافة مسموحة، وإلا نتيجة err جاهزة (الرسالة عربية ومترجمة بالإنجليزي في domains/i18n)."""
+        None لو الإضافة مسموحة، وإلا نتيجة err جاهزة (الرسالة عربية ومترجمة بالإنجليزي في domains/i18n).
+        label = اسم الكيان في الرسالة: «المحل» للسلة/المنتجات و«الصيدلية» لمسار رد الروشتة."""
+        _closed_msg, _other_msg = _LBL.get(label, _LBL["المحل"])
         rid = u["region_id"] if u else None
         try: rid = int(rid) if rid is not None else None
         except (TypeError, ValueError): rid = None
@@ -419,9 +428,9 @@ def handle(h, c, u, method, path, q):
                 if sr in _desc:
                     _a = c.execute("SELECT is_active FROM regions WHERE id=?", (sr,)).fetchone()
                     if not _a or not _a[0]:
-                        return region_err(403, "منطقة المحل ده مقفولة دلوقتي — جرّب محل تاني في منطقتك", "CART_SHOP_REGION_CLOSED")
+                        return region_err(403, _closed_msg, "CART_SHOP_REGION_CLOSED")
             _srn = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (sr,)).fetchone() if sr is not None else None
-            return region_err(403, "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس، أو تغيّر منطقتك من حسابك",
+            return region_err(403, _other_msg,
                               "CART_SHOP_OUT_OF_REGION", shop_region_id=sr, shop_region_name=(_srn[1] if _srn else None), can_change_region=True)
         return None
     def old_cart_region(cart, has_items):
