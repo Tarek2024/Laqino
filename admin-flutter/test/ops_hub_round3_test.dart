@@ -32,6 +32,9 @@ class Api3 implements AdminApi {
   @override
   String? get token => 'test';
 
+  /// لو موجودة: السيرفر المزيّف بيقطّع منها بالـlimit/offset زي السيرفر الحقيقي.
+  List<Map<String, dynamic>>? pool;
+
   @override
   Future<Feed> notifications({int limit = 30, int offset = 0}) async {
     calls++;
@@ -39,6 +42,9 @@ class Api3 implements AdminApi {
     offsets.add(offset);
     if (pending != null) return pending!;
     if (fail != null) throw fail!;
+    if (pool != null) {
+      return Feed.fromJson(feedJson(pool!.skip(offset).take(limit).toList(), total: pool!.length));
+    }
     return Feed.fromJson(body);
   }
 
@@ -269,15 +275,20 @@ void main() {
     await disposeHub(tester);
   });
 
-  testWidgets('١٠. فشل تحديث واللي على الشاشة قديم → بانر مش توست', (tester) async {
-    final api = Api3(feedJson([delivery(1)]));
+  testWidgets('١٠. فشل تحديث واللي على الشاشة قديم → بانر ثابت فوق مش آخر الليستة', (tester) async {
+    // ٣٠ صف: لو البانر جوه الليستة كان هيبقى تحت ٣٠ كارت والأدمن ما يشوفهوش
+    final api = Api3(feedJson([for (var i = 1; i <= 30; i++) delivery(i)]));
     await pumpHub(tester, api);
     api.fail = ApiException(500, 'السيرفر بيرجع خطأ (500)، جرّب بعد شوية');
     await tester.tap(find.byIcon(Icons.refresh));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('التحديث فشل'), findsOneWidget);
-    expect(find.textContaining('من آخر تحديث ناجح'), findsOneWidget);
+    final banner = find.textContaining('بيانات قديمة — التحديث فشل');
+    expect(banner, findsOneWidget);
+    expect(find.textContaining('آخر تحديث ناجح الساعة'), findsOneWidget);
+    // مش جوه الليستة: ظاهر من غير أي سكرول
+    expect(find.ancestor(of: banner, matching: find.byType(ListView)), findsNothing);
+    expect(find.text('#1'), findsOneWidget, reason: 'الليستة لسه في أولها');
     await disposeHub(tester);
   });
 
@@ -317,6 +328,50 @@ void main() {
     await tester.tap(find.text('#8'));
     await tester.pumpAndSettle();
     expect(find.text('من 90 دقيقة'), findsOneWidget);
+    await disposeHub(tester);
+  });
+
+  /// «حمّل المزيد» قاعد آخر الليستة، فالليستة لازم تتزحلق لحد ما يبان (الليستة lazy).
+  Future<void> tapLoadMore(WidgetTester tester) async {
+    final btn = find.textContaining('حمّل المزيد (');
+    await tester.scrollUntilVisible(
+      btn,
+      600,
+      scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first,
+      maxScrolls: 300,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(btn);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('١٤. التحديث التلقائي بيحافظ على الصفحات المحمّلة', (tester) async {
+    final api = Api3(feedJson(const []));
+    api.pool = [for (var i = 1; i <= 250; i++) delivery(i)];
+    await pumpHub(tester, api);
+    expect(find.textContaining('معروض 100 من أصل 250'), findsOneWidget);
+
+    // ٣ صفحات: ١٠٠ + ١٠٠ + ٥٠
+    await tapLoadMore(tester);
+    await tapLoadMore(tester);
+    expect(find.textContaining('معروض 250 من أصل 250'), findsOneWidget);
+
+    // الصفوف اللي الأدمن واقف عليها دلوقتي — لازم تفضل موجودة بعد التحديث التلقائي
+    final onScreen = tester
+        .widgetList<Text>(find.textContaining(RegExp(r'^#\d+$')))
+        .map((w) => w.data!)
+        .toList();
+    expect(onScreen, isNotEmpty);
+
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+
+    expect(api.limits.last, 250, reason: 'التحديث التلقائي بيطلب نفس عدد الصفوف المحمّلة مش ١٠٠ بس');
+    expect(api.offsets.last, 0);
+    expect(find.textContaining('معروض 250 من أصل 250'), findsOneWidget, reason: 'الصفحات المحمّلة ما اتمسحتش');
+    for (final id in onScreen) {
+      expect(find.text(id), findsWidgets, reason: 'الصف $id كان على الشاشة قبل التحديث ولازم يفضل');
+    }
     await disposeHub(tester);
   });
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -61,6 +62,9 @@ class OpsHubScreenState extends State<OpsHubScreen> {
 
   /// آخر تحديث فشل واللي على الشاشة من تحديث قديم — لازم يبان قبل ما الأدمن يتصرف على بيانات بايتة.
   bool _stale = false;
+
+  /// وقت آخر تحديث ناجح — البانر بيقوله عشان الأدمن يعرف البيانات قديمة بأد إيه.
+  DateTime? _lastOk;
 
   /// مناديب كل طلب: بنجيبهم عند فتح الصف عشان زرار التعيين ما يفتحش شيت فاضي
   /// وما يسمحش بضغط على مندوب محجوب والسيرفر يرفضه 409.
@@ -149,15 +153,20 @@ class OpsHubScreenState extends State<OpsHubScreen> {
       if (!silent) _error = null;
     });
     try {
-      final f = await widget.api.notifications(limit: _pageSize);
+      // التحديث (يدوي أو تلقائي) بيفضل بنفس عدد الصفوف المحمّلة: قبل كده كان بيرجّع الليستة
+      // لأول ١٠٠ صف، فالحدث اللي الأدمن واقف عليه كان بيختفي من الشاشة لوحده بعد ٣٠ ثانية.
+      final want = math.max(_pageSize, _feed?.items.length ?? 0);
+      final f = await widget.api.notifications(limit: want, offset: 0);
       if (!mounted) return;
       setState(() {
         _feed = f;
         _error = null;
         _stale = false;
-        _couriers.clear();
-        _cartCouriers.clear();
+        _lastOk = DateTime.now();
       });
+      // كشوفات المناديب بتتحدث للصفوف المفتوحة بس (مش مسح كامل): المسح كان بيخلي
+      // زرار التعيين يرجع شغال بلحظة قبل ما الكشف الجديد يوصل.
+      _refreshOpenCouriers();
     } on ApiException catch (e) {
       if (e.status == 401) {
         widget.onSessionExpired();
@@ -193,6 +202,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         );
         _stale = false;
         _error = null;
+        _lastOk = DateTime.now();
       });
     } on ApiException catch (e) {
       if (e.status == 401) {
@@ -207,15 +217,27 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     }
   }
 
+  /// بعد أي تحديث: نجدد كشف المناديب للصفوف المفتوحة بنفس عدد الصفوف المحمّلة.
+  void _refreshOpenCouriers() {
+    final open = (_feed?.items ?? const <FeedItem>[]).where((i) => _open.contains('${i.kind}${i.id}')).toList();
+    if (open.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final i in open) {
+        _prefetchCouriers(i, force: true);
+      }
+    });
+  }
+
   /// مناديب الطلب: بنجيبهم مرة واحدة عند فتح الصف.
-  void _prefetchCouriers(FeedItem i) {
+  void _prefetchCouriers(FeedItem i, {bool force = false}) {
     if (i.canAssignCourier || i.canTransferCourier) {
-      if (_couriers.containsKey(i.id)) return;
+      if (!force && _couriers.containsKey(i.id)) return;
       widget.api.orderCouriers(i.id).then((list) {
         if (mounted) setState(() => _couriers[i.id] = list);
       }, onError: (_) {});
     } else if (i.canCartAssign) {
-      if (_cartCouriers.containsKey(i.id)) return;
+      if (!force && _cartCouriers.containsKey(i.id)) return;
       widget.api.cartCouriers(orderId: i.id).then((list) {
         if (mounted) setState(() => _cartCouriers[i.id] = list);
       }, onError: (_) {});
@@ -331,6 +353,13 @@ class OpsHubScreenState extends State<OpsHubScreen> {
           ),
         ),
       );
+
+  /// ساعة مقروءة (من غير intl — التطبيق مش محمّل بيانات لغة).
+  static String _clock(DateTime d) {
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final m = d.minute.toString().padLeft(2, '0');
+    return '$h:$m ${d.hour < 12 ? 'ص' : 'م'}';
+  }
 
   /// «مرة / مرتين / ٣ مرات» — من غير بيانات لغة.
   static String _times(int n) => n == 1 ? 'مرة واحدة' : (n == 2 ? 'مرتين' : '$n مرات');
@@ -719,6 +748,12 @@ class OpsHubScreenState extends State<OpsHubScreen> {
               }).toList(),
             ),
           ),
+        // بانر «البيانات قديمة» ثابت تحت الهيدر مش آخر عنصر في الليستة: قبل كده الأدمن
+        // كان لازم ينزل لآخر الصفحة عشان يشوفه، والشاشة كانت بتتقري كأنها محدّثة.
+        if (feed != null && _stale) Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          child: _staleBanner(),
+        ),
         Expanded(child: _body(items)),
       ],
     );
@@ -736,9 +771,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
       );
     }
     final feed = _feed;
-    final banner = feed != null && _stale;
     final canMore = feed != null && feed.items.length < feed.total;
-    final extra = (banner ? 1 : 0) + (canMore ? 1 : 0);
+    final extra = canMore ? 1 : 0;
     if (items.isEmpty && extra == 0) return const Center(child: Text('مفيش أحداث في الفلتر ده'));
     return RefreshIndicator(
       onRefresh: _load,
@@ -748,11 +782,6 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         separatorBuilder: (_, __) => const SizedBox(height: 8),
         itemBuilder: (_, idx) {
           if (idx < items.length) return _card(items[idx]);
-          var k = idx - items.length;
-          if (banner) {
-            if (k == 0) return _staleBanner();
-            k -= 1;
-          }
           return Center(
             child: OutlinedButton.icon(
               onPressed: _busy ? null : _more,
@@ -777,9 +806,18 @@ class OpsHubScreenState extends State<OpsHubScreen> {
           const Icon(Icons.cloud_off, size: 16, color: Color(0xFF8A5A00)),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(
-              'التحديث فشل: ${_error ?? ''} — اللي على الشاشة من آخر تحديث ناجح',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF8A5A00), fontWeight: FontWeight.w600),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('بيانات قديمة — التحديث فشل',
+                    style: TextStyle(fontSize: 12.5, color: Color(0xFF8A5A00), fontWeight: FontWeight.w800)),
+                if ((_error ?? '').isNotEmpty)
+                  Text(_error!, style: const TextStyle(fontSize: 11, color: Color(0xFF8A5A00))),
+                Text(
+                  _lastOk == null ? 'مفيش تحديث ناجح لسه' : 'آخر تحديث ناجح الساعة ${_clock(_lastOk!)}',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF8A5A00)),
+                ),
+              ],
             ),
           ),
           TextButton(onPressed: _busy ? null : _load, child: const Text('جرّب تاني')),
