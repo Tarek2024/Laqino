@@ -11,6 +11,8 @@ import os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALLOWED = {os.path.join("core", "rebuild.py")}
+# tests/ مستثنى بقرار المالك (8 ديسمبر 2026): التستات بتحاكي قواعد قديمة عن قصد (بتعمل rx_offers_old
+# وlistings_new بنفسها عشان تختبر الترقية)، فوجود النمط جواها مقصود ومش مخالفة. الحارس بيخص كود الإنتاج.
 SKIP_DIRS = {".git", "tests", "node_modules", "__pycache__", ".venv", "venv", "static", "downloads"}
 
 PATTERNS = (
