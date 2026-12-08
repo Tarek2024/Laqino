@@ -878,10 +878,15 @@ class _RestaurantPageState extends State<RestaurantPage> {
             pinned: true,
             expandedHeight: 280,
             backgroundColor: AppColors.navy,
-            leading: Padding(
-              padding: const EdgeInsets.all(8),
-              child: _circleBtn(Icons.arrow_back_outlined,
-                  () => Navigator.of(context).maybePop()),
+            // هدف اللمس 48×48 زي سهم «إعلاناتي» (lib/page.dart:67):
+            // Padding(8) جوه مقاس 56 كان بيصغّر الزرار لـ40×40.
+            leading: Center(
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: _circleBtn(Icons.arrow_back_outlined,
+                    () => Navigator.of(context).maybePop()),
+              ),
             ),
             actions: [
               _circleBtn(Icons.search_outlined,
