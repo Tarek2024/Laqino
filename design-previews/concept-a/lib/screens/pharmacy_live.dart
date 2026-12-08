@@ -16,6 +16,25 @@ import 'package:laqino_api/laqino_api.dart' as api;
 
 String _errText(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر');
 
+/// أيقونة القسم: الاسم اللي جاي من السيرفر ← أيقونة مناسبة.
+/// ده fallback محلي لحد ما السيرفر يبعت أيقونة القسم نفسه (عمود categories.icon).
+IconData categoryIcon(String name) {
+  final n = name.trim();
+  bool has(List<String> keys) => keys.any(n.contains);
+  if (has(['أدوية', 'دوا', 'علاج'])) return Icons.medication_outlined;
+  if (has(['فيتامين', 'مكمل', 'غذائي'])) return Icons.eco_outlined;
+  if (has(['تجميل', 'مكياج'])) return Icons.face_retouching_natural;
+  if (has(['بشرة', 'عناية'])) return Icons.spa_outlined;
+  if (has(['طفل', 'أم', 'امومة', 'أمومة'])) return Icons.child_care_outlined;
+  if (has(['إسعاف', 'اسعاف', 'ضماد'])) return Icons.healing_outlined;
+  if (has(['أسرة', 'اسرة', 'حمل'])) return Icons.family_restroom_outlined;
+  if (has(['لياقة', 'رياضة', 'رجيم'])) return Icons.fitness_center_outlined;
+  if (has(['معدات', 'أجهزة', 'اجهزة', 'منزلي'])) return Icons.medical_services_outlined;
+  if (has(['شعر'])) return Icons.content_cut_outlined;
+  if (has(['أسنان', 'اسنان'])) return Icons.sentiment_satisfied_outlined;
+  return Icons.category_outlined;
+}
+
 /// صفحة صيدلية حقيقية (main: GET /api/medical/pharmacies/<id>) — عروضها المنشورة،
 /// والطلب منها (POST /medical/pharmacies/<id>/order) مع عنوان التسليم.
 class LivePharmacyPage extends StatefulWidget {
@@ -135,6 +154,58 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   /// وعدّاد الكمية على نفس سطر السعر. الضغط على الكارت يفتح صفحة المنتج.
   /// سعر المنتج، أو null لو مش متسعّر (ساعتها بنقول «غير متاح»).
   int? _priceOf(Map x) => (x['price'] as num?)?.round();
+
+  /// كارت قسم: أيقونة برتقالية واسم القسم وعدد منتجاته — شكل شبكة الأقسام
+  /// المرجعي. الضغط بيختار القسم فيتفلتر تحته المنتجات.
+  Widget _sectionCard({
+    required Key key,
+    required String label,
+    required IconData icon,
+    required double width,
+    required bool selected,
+    required VoidCallback onTap,
+    int? count,
+  }) {
+    return SizedBox(
+      width: width,
+      height: width * 0.86,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.navy : AppColors.card,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: selected ? AppColors.navy : AppColors.line),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 26, color: selected ? Colors.white : AppColors.orange),
+                const SizedBox(height: 6),
+                Text(label,
+                    style: t(11.5, weight: FontWeight.w800,
+                        color: selected ? Colors.white : AppColors.ink),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis),
+                if (count != null) ...[
+                  const SizedBox(height: 2),
+                  Text(trArgs('{0} منتج', [count]),
+                      style: t(9.5, weight: FontWeight.w700,
+                          color: selected ? Colors.white70 : AppColors.muted)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _productCard(Map x, double w) {
     final id = (x['id'] as num?)?.toInt() ?? 0;
@@ -287,10 +358,14 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   @override
   Widget build(BuildContext context) {
     final q = _search.text.trim();
-    final cats = <String>[
-      for (final x in _items.whereType<Map>())
-        if ('${x['category'] ?? ''}'.isNotEmpty) '${x['category']}'
-    ].toSet().toList();
+    // أقسام الصيدلية من منتجاتها نفسها: كل قسم بعدد منتجاته.
+    // القسم اللي مفيش فيه منتج مش بيظهر أصلاً (مفيش قسم فاضي في الشبكة).
+    final catCounts = <String, int>{};
+    for (final x in _items.whereType<Map>()) {
+      final c = '${x['category'] ?? ''}'.trim();
+      if (c.isNotEmpty) catCounts[c] = (catCounts[c] ?? 0) + 1;
+    }
+    final cats = catCounts.keys.toList();
     final items = _items
         .whereType<Map>()
         .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || '${x['category']}' == _cat))
@@ -329,27 +404,35 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                         decoration: InputDecoration(hintText: tr('دوّر على منتج في الصيدلية')),
                         onChanged: (_) => setState(() {}),
                       ),
-                      if (cats.length > 1)
-                        SizedBox(
-                          height: 48,
-                          child: ListView(scrollDirection: Axis.horizontal, children: [
-                            Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                                child: ChoiceChip(
-                                    key: Key('ph_cat_all'),
-                                    label: const Text('الكل'),
-                                    selected: _cat == null,
-                                    onSelected: (_) => setState(() => _cat = null))),
+                      if (cats.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        const SectionHeader(title: 'تسوق حسب الفئة'),
+                        const SizedBox(height: 12),
+                        LayoutBuilder(builder: (ctx, cs) {
+                          const gap = 10.0;
+                          final w = (cs.maxWidth - gap * 2) / 3;
+                          return Wrap(spacing: gap, runSpacing: gap, children: [
+                            _sectionCard(
+                                key: const Key('ph_cat_all'),
+                                label: 'كل الأقسام',
+                                count: _items.whereType<Map>().length,
+                                icon: Icons.apps_outlined,
+                                width: w,
+                                selected: _cat == null,
+                                onTap: () => setState(() => _cat = null)),
                             for (final c in cats)
-                              Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                                  child: ChoiceChip(
-                                      key: Key('ph_cat_$c'),
-                                      label: Text(c),
-                                      selected: _cat == c,
-                                      onSelected: (_) => setState(() => _cat = c))),
-                          ]),
-                        ),
+                              _sectionCard(
+                                  key: Key('ph_cat_$c'),
+                                  label: c,
+                                  count: catCounts[c] ?? 0,
+                                  icon: categoryIcon(c),
+                                  width: w,
+                                  selected: _cat == c,
+                                  onTap: () => setState(() => _cat = c)),
+                          ]);
+                        }),
+                        const SizedBox(height: 16),
+                      ],
                       const SizedBox(height: 12),
                       if (items.isEmpty)
                         AppCard(child: Text('مفيش منتجات منشورة للصيدلية دي دلوقتي', style: caption))
