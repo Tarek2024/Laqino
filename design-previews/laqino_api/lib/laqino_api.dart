@@ -1130,6 +1130,13 @@ class LaqinoApi {
   Future<Map> cartProviderStopAct(int stopId, String act, {String? reason}) =>
       _call('POST', '/cart/provider/stops/$stopId/$act',
           {if (reason != null && reason.isNotEmpty) 'reason': reason}).then((r) => r as Map);
+  /// محطات منتجات الصيدلية في طلبات السلة (cart_products.py) — غير محطات الروشتة.
+  Future<List> cartPharmacyStops() =>
+      _call('GET', '/cart/pharmacy/stops').then((r) => (r as List).cast<Map>());
+  /// act: accept | ready | reject
+  Future<Map> cartPharmacyStopAct(int stopId, String act, {String? reason}) =>
+      _call('POST', '/cart/pharmacy/stops/$stopId/$act',
+          {if (reason != null && reason.isNotEmpty) 'reason': reason}).then((r) => r as Map);
   Future<Map> cartCourierCounterRespond(int id, bool accept) =>
       _call('POST', '/cart/courier/$id/${accept ? 'counter/accept' : 'counter/decline'}', {})
           .then((r) => r as Map);

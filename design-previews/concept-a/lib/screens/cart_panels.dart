@@ -155,7 +155,10 @@ Widget _action(String label, Color color, VoidCallback? onTap) => SizedBox(
 
 /// محطات الصيدلية جوه طلبات السلة: العميل ضاف رد الصيدلية للسلة مع أكل من
 /// مطاعم تانية، فالطلب واحد والمندوب واحد والأجرة واحدة. الصيدلية بتقبل ثم
-/// «تم التجهيز». نفس مسارات cart_rx.py (GET /api/cart/provider/stops).
+/// «تم التجهيز».
+/// مصدرين: الروشتات (cart_rx.py: GET /api/cart/provider/stops) وأصناف المنتجات
+/// (cart_products.py: GET /api/cart/pharmacy/stops). كل مصدر بأزراره، والكارت
+/// بشكل كارت المحل عند المطعم — نفس الحالات ونفس المهلة.
 class PharmacyCartStopsSection extends StatefulWidget {
   const PharmacyCartStopsSection({super.key});
   @override
@@ -175,19 +178,32 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
   Future<void> _load() async {
     if (!live.active) return;
     try {
-      final rows = await live.client.cartProviderStops();
-      if (mounted) setState(() => _stops = rows.whereType<Map>().toList());
+      // المصدرين مع بعض: روشتة + أصناف منتجات. فشل واحد ما يمنعش التاني.
+      final both = await Future.wait<List>([
+        live.client.cartProviderStops().catchError((_) => const <Map>[]),
+        live.client.cartPharmacyStops().catchError((_) => const <Map>[]),
+      ]);
+      final rows = <Map>[
+        ...both[0].whereType<Map>().map((m) => {...m, '_src': 'rx'}),
+        ...both[1].whereType<Map>().map((m) => {...m, '_src': 'product'}),
+      ];
+      if (mounted) setState(() => _stops = rows);
     } catch (_) {
       // مفتاح سلة الروشتات مقفول أو السيرفر مش متاح: مفيش قسم، وروشتات main زي ما هي.
       if (mounted && _stops.isNotEmpty) setState(() => _stops = const []);
     }
   }
 
-  Future<void> _act(int stopId, String act) async {
+  Future<void> _act(int stopId, String act, {String src = 'rx'}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await live.client.cartProviderStopAct(stopId, act);
+      // كل مصدر على مساره: روشتة → provider/stops، منتجات → pharmacy/stops
+      if (src == 'product') {
+        await live.client.cartPharmacyStopAct(stopId, act);
+      } else {
+        await live.client.cartProviderStopAct(stopId, act);
+      }
       if (mounted) {
         showAppSnack(
             context,
@@ -220,6 +236,7 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
           final stopId = (s['stop_id'] as num).toInt();
           final status = '${s['status']}';
           final items = (s['items'] as List?) ?? const [];
+          final isProduct = s['_src'] == 'product';
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: AppCard(
@@ -227,7 +244,9 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
                 Row(children: [
                   Expanded(
                       child: Text(
-                          trArgs('طلب {0} • روشتة {1}{2}', [s['order_id'], s['prescription_id'], s['multi'] == true ? ' (مع محلات تانية)' : '']),
+                          isProduct
+                              ? trArgs('طلب {0} • محطة {1}{2}', [s['order_id'], s['stop_id'], (s['multi'] == true) ? ' (متعدد المحلات)' : ''])
+                              : trArgs('طلب {0} • روشتة {1}{2}', [s['order_id'], s['prescription_id'], s['multi'] == true ? ' (مع محلات تانية)' : '']),
                           style: titleSm)),
                   _badge(cartStopLabel(status), AppColors.orange),
                 ]),
@@ -238,11 +257,13 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
                 if ('${s['order_status']}' == 'cancelled') _cancelledOrderNote(),
                 if (status == 'new') ...[
                   const SizedBox(height: 10),
-                  _action('قبول المحطة', AppColors.navy, _busy ? null : () => _act(stopId, 'accept')),
+                  _action('قبول المحطة', AppColors.navy,
+                      _busy ? null : () => _act(stopId, 'accept', src: isProduct ? 'product' : 'rx')),
                 ],
                 if (status == 'accepted') ...[
                   const SizedBox(height: 10),
-                  _action('تم التجهيز للاستلام', AppColors.orange, _busy ? null : () => _act(stopId, 'ready')),
+                  _action('تم التجهيز للاستلام', AppColors.orange,
+                      _busy ? null : () => _act(stopId, 'ready', src: isProduct ? 'product' : 'rx')),
                 ],
                 if (status == 'ready')
                   Padding(
