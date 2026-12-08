@@ -23,6 +23,9 @@ def ok(n, c):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 PH = ["01033330001", "01033330002"]; CU, CR = "01033330010", "01033330011"
 tk = {p: user(p) for p in PH + [CU, CR]}; uid = lambda p: call("GET", "/me", None, tk[p])[1]["id"]
+# قرار 8 ديسمبر 2026: /medical/inquiries بياخد منطقة الحساب — الفيكستشر لازم منطقة (3).
+import sqlite3 as _sq, os as _os
+_c = _sq.connect(_os.environ["LAQINO_DB"]); _c.execute("UPDATE users SET region_id=3 WHERE phone IN (?,?)", (CU, CR)); _c.commit(); _c.close()
 names = ["صيدلية الغالية", "صيدلية الرخيصة"]
 for p, n in zip(PH, names):
     call("POST", "/providers/apply", {"name_ar": n, "region_id": 3, "address": "x"}, tk[p]); call("POST", "/admin/providers/%d/review" % uid(p), {"status": "approved"}, at)

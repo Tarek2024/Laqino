@@ -44,7 +44,8 @@ def arrive_done(oid): return call("POST", f"/courier/orders/{oid}/status", {"to"
 s, r = order(); ok("order without region_id and without offer -> 201", s == 201)
 o1 = r["id"]; reg = sql("SELECT region_id,fee FROM delivery_orders WHERE id=?", o1)[0]
 ok("internal region = Riyad markaz, no default fee (0)", reg == (3, 0))
-ok("region_id from client is ignored if invalid", order(region_id=999999)[0] == 201)
+# قرار 8 ديسمبر 2026: مفيش fallback — منطقة غير موجودة في الطلب = رفض صريح (كان بيتجاهلها ويسجل الطلب).
+ok("invalid region_id from client is rejected", order(region_id=999999)[0] == 400)
 ok("GPS coordinates stored", order(dropoff_lat=31.31, dropoff_lng=30.92)[0] == 201 and sql("SELECT COUNT(*) FROM delivery_orders WHERE dropoff_lat=31.31")[0][0] == 1)
 for (i,) in sql("SELECT id FROM delivery_orders"): call("POST", f"/delivery/orders/{i}/cancel", {}, cust)
 # مندوب مسجّل على مستوى منطقة (فرعية) يرى الطلب
