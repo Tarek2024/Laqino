@@ -84,7 +84,12 @@ ok("fee endpoint: inactive region and unpriced markaz stay unavailable", call("G
 ok("fee endpoint: garbage region id is tolerated", call("GET", "/delivery/fee?region_id=abc")[1]["available"] is False and call("GET", "/delivery/fee")[1]["available"] is False)
 s, v = call("POST", "/delivery/orders", {"region_id": 50, "pickup_text": "صيدلية القرية", "dropoff_text": "بيت في القرية"}, cust)
 ok("customer can order from a village under a priced markaz", s == 201 and "fee" not in v)
-ok("phase 28: no region price requirement; an inactive/garbage region_id is ignored (internal default used)", call("POST", "/delivery/orders", {"region_id": 60, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[0] == 201 and call("POST", "/delivery/orders", {"region_id": 52, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[0] == 201)
+# قرار 8 ديسمبر 2026: مفيش fallback لمنطقة افتراضية. منطقة مقفولة = رفض صريح، وبرّه نطاق الحساب = رفض.
+_s60, _v60 = call("POST", "/delivery/orders", {"region_id": 60, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)
+_s52, _v52 = call("POST", "/delivery/orders", {"region_id": 52, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)
+ok("inactive child region of my own region is rejected (no silent fallback)", _s52 == 400 and (_v52 or {}).get("code") == "DELIVERY_REGION_CLOSED")
+ok("region outside my account scope is rejected", _s60 == 400 and (_v60 or {}).get("code") in ("DELIVERY_REGION_NOT_YOURS", "DELIVERY_REGION_CLOSED"))
+ok("no order was created for either", sql("SELECT COUNT(*) FROM delivery_orders WHERE region_id IN (52,60)")[0][0] == 0)
 ok("the online markaz courier sees the village order", (v["id"], 0) in ids(c1))
 ok("and can accept it", call("POST", f"/courier/orders/{v['id']}/accept", {}, c1)[0] == 200)
 print("ALL PASSED")

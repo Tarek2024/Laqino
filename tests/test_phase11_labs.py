@@ -38,13 +38,13 @@ ok("search by test name (Arabic-normalised: ه/ة, أ/ا)", [x["id"] for x in ca
 ok("search with no match gives an empty list", call("GET", "/labs?q=zzzqq")[1] == [])
 rx = call("POST", "/admin/regions", {"parent_id": 1, "level": "governorate", "slug": "other", "name_ar": "محافظة أخرى للاختبار", "is_active": True}, at)[1]["id"]
 l3 = add(name_ar="معمل آخر", region_id=rx, phone="0100000000")[1]["id"]; call("POST", f"/admin/labs/{l3}/publish", {"published": True}, at)
-ok("region filter: covers parents, excludes other regions", sorted(x["id"] for x in call("GET", "/labs?region_id=3")[1]) == sorted([l1, l2]) and [x["id"] for x in call("GET", f"/labs?region_id={rx}")[1]] == [l3] and sorted(x["id"] for x in call("GET", "/labs?region_id=1")[1]) == sorted([l1, l2]))  # صف الدولة مرفوض كنطاق -> منطقة الطلب (هيدر 3)
+ok("region filter: covers parents, excludes other regions", sorted(x["id"] for x in call("GET", "/labs?region_id=3")[1]) == sorted([l1, l2]) and [x["id"] for x in call("GET", f"/labs?region_id={rx}")[1]] == [l3] and call("GET", "/labs?region_id=1")[1] == [])  # قرار 8 ديسمبر: صف الدولة مش نطاق — 200 فاضي + X-Needs-Region، مش القايمة الوطنية
 ok("limit param", len(call("GET", "/labs?limit=1")[1]) == 1)
 ok("bad limit/region values are a 400, not a crash", call("GET", "/labs?limit=x")[0] == 400 and call("GET", "/labs?region_id=x")[0] == 400)
 ok("detail of published / unpublished", call("GET", f"/labs/{l1}")[0] == 200 and call("GET", f"/labs/{nc}")[0] == 404)
 ok("edit published lab ok, but cannot blank its address or contact", call("POST", f"/admin/labs/{l1}", {"hours": "24 ساعة"}, at)[0] == 200 and call("POST", f"/admin/labs/{l1}", {"address": ""}, at)[0] == 409 and call("POST", f"/admin/labs/{l2}", {"whatsapp": ""}, at)[0] == 409)
 ok("edit keeps unchanged fields (home_visit retained)", call("GET", f"/labs/{l1}")[1]["home_visit"] == 1 and call("GET", f"/labs/{l1}")[1]["hours"] == "24 ساعة")
-ok("deactivated region hides its labs", call("POST", f"/admin/regions/{rx}/active", {"is_active": False}, at)[0] == 200 and call("GET", "/labs?region_id=1")[1] != [] and l3 not in [x["id"] for x in call("GET", "/labs")[1]] and call("GET", f"/labs/{l3}")[0] == 404)
+ok("deactivated region hides its labs", call("POST", f"/admin/regions/{rx}/active", {"is_active": False}, at)[0] == 200 and call("GET", "/labs?region_id=1")[1] == [] and l3 not in [x["id"] for x in call("GET", "/labs")[1]] and call("GET", f"/labs/{l3}")[0] == 404)
 ok("unpublish hides it", call("POST", f"/admin/labs/{l1}/publish", {"published": False}, at)[0] == 200 and call("GET", f"/labs/{l1}")[0] == 404)
 ok("admin list shows state; changes audited", all("is_published" in x for x in call("GET", "/admin/labs", None, at)[1]) and sqlite3.connect(DB).execute("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'lab.%'").fetchone()[0] >= 8)
 ok("survives restart (data in SQLite)", sqlite3.connect(DB).execute("SELECT COUNT(*) FROM labs").fetchone()[0] == 5)

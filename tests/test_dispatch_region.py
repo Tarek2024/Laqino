@@ -107,11 +107,16 @@ call("POST", "/me/region", {"region_id": 3}, cust2)  # رجوع لمنطقة ا�
 
 # ---- 9) طلب محل: إرسال متوازي — مندوب يقبل قبل ما المحل يقبل
 tS2, uS2 = user("01033330005")
+# قرار 8 ديسمبر 2026: الطلب من محل في منطقة تانية مرفوض — العميل يبقى في منطقة المحل للجزء ده.
+sql("UPDATE users SET region_id=? WHERE phone=?", M2, "01033330003")
 sid2 = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم التوازي", "address": "شارع 2", "phone": "01011113333", "region_id": M2}, tS2)[1]["id"]
 call("POST", f"/admin/shops/{sid2}/review", {"status": "approved"}, at); call("POST", f"/owner/shops/{sid2}/open", {}, tS2)
 it2 = call("POST", f"/owner/shops/{sid2}/items", {"name_ar": "بيتزا", "price": 80}, tS2)[1]["id"]
 call("POST", "/courier/online", {"online": True}, tC)
-s, so2 = call("POST", f"/shops/{sid2}/order", {"items": [{"item_id": it2, "qty": 1}], "dropoff_text": "بيت العميل 2"}, cust2); o9 = so2["id"]
+s, so2 = call("POST", f"/shops/{sid2}/order", {"items": [{"item_id": it2, "qty": 1}], "dropoff_text": "بيت العميل 2"}, cust2)
+assert "id" in (so2 or {}), ("shop order rejected", s, so2)
+o9 = so2["id"]
+sql("UPDATE users SET region_id=3 WHERE phone=?", "01033330003")  # رجوع لمنطقة 3 لباقي التست
 ok("طلب المحل بيظهر لمندوب المنطقة فورًا قبل قبول المحل", any(o["id"] == o9 for o in call("GET", "/courier/available", None, tC)[1]))
 acc = call("POST", f"/courier/orders/{o9}/accept", None, tC)
 ok("المندوب يقدر يقبل قبل ما المحل يقبل", acc[0] == 200)
