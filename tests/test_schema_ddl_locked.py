@@ -98,6 +98,17 @@ try:
 except guarded_sqlite.SchemaLocked:
     ok("القفل رجع بعد rebuild_table", True)
 
+# boot_db() من خيط تاني (زي معالج طلب) بترمي
+import threading as _th
+_res = {}
+def _worker():
+    try:
+        server.boot_db().close(); _res["ok"] = True
+    except Exception as e:
+        _res["err"] = e
+t = _th.Thread(target=_worker); t.start(); t.join()
+ok("boot_db() من خيط غير الإقلاع بترمي (%r)" % (_res.get("err"),), "err" in _res and isinstance(_res["err"], RuntimeError))
+
 # الدالة اللي بتفتح privileged مقفولة على باقي الكود: محدش بيستخدمها برة core/rebuild.py وserver.init
 import re
 bad = []
@@ -109,7 +120,7 @@ for base, dirs, files in os.walk("."):
         if f in ("core/guarded_sqlite.py", "core/rebuild.py", "server.py"):  # المسار الآمن + boot_db() بتستدعي allow_boot مرة
             continue
         src = open(f, encoding="utf-8").read()
-        for m in re.finditer(r"privileged\(|allow_boot\(|set_authorizer\(", src):
+        for m in re.finditer(r"privileged\(|allow_boot\(|set_authorizer\(|boot_db\(", src):
             bad.append((f, m.group(0)))
 ok("مفيش استخدام لـprivileged/allow_boot برة rebuild_table و init: %r" % (bad,), not bad)
 c.close()

@@ -176,7 +176,9 @@ def _ensure_completed(c):
 
 def is_completed(c, rx_id):
     """المرحلة 55: الروشتة اكتمل ردها وقُفل بحثها (لا توزيع جديد). الطلب نفسه يبقى غير مغلق ليستطيع العميل طلب التوصيل."""
-    if not _ensure_completed(c): return False  # الجدول مش موجود = مش مكتمل، مش استثناء
+    if not _ensure_completed(c):
+        # قاعدة قديمة بلا rx_completed: دليل الاكتمال الموجود أصلًا هو حجز بحالة completed لنفس الروشتة
+        return bool(c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND status='completed' LIMIT 1", (rx_id,)).fetchone())
     return bool(c.execute("SELECT 1 FROM rx_completed WHERE prescription_id=?", (rx_id,)).fetchone())
 
 

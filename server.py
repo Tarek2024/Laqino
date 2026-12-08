@@ -188,8 +188,15 @@ def db():
         try: c.execute("PRAGMA journal_mode=WAL"); db.wal = True  # concurrent readers during writes; persists in the db file
         except sqlite3.Error: pass
     return c
+_BOOT_THREAD = None  # الخيط اللي مسموح له يفتح اتصال إقلاع (main فقط: init والسكربتات)
+
+
 def boot_db():
-    """اتصال الإقلاع: DDL مسموح (server.init والتيستات اللي بتحاكي الإقلاع فقط). كل اتصال تاني مقفول."""
+    """اتصال الإقلاع: DDL مسموح — لـserver.init والتيستات اللي بتحاكي الإقلاع فقط.
+    أي نداء من خيط غير الخيط الرئيسي (معالج طلب/عامل خلفي) بيرمي استثناء: القفل ما يتفتحش من مسار طلب."""
+    if threading.current_thread() is not threading.main_thread():
+        raise RuntimeError("boot_db() ممنوعة برة الإقلاع: اتصال الإقلاع بيفتح قفل DDL (شوف core/guarded_sqlite.py). "
+                           "من معالج طلب استخدم server.db()، ولو محتاج إعادة بناء جدول استخدم rebuild_table.")
     return guarded_sqlite.allow_boot(db())
 
 
