@@ -38,6 +38,39 @@ class FakeApi extends api.LaqinoApi {
   Future<void> notificationRead(int id) async {}
 }
 
+/// لوحة الصيدلية في الوضع الحي: كل نداءات الصيدلية ترجع فاضية، والروشتة
+/// المستهدفة بتيجي من providerRxQuote لوحدها.
+class FakeProviderApi extends api.LaqinoApi {
+  FakeProviderApi({this.quoteItems, this.fail = false})
+      : super(base: 'http://127.0.0.1:9');
+  final List? quoteItems;
+  final bool fail;
+  @override
+  Future<List> providerInquiries() async => const [];
+  @override
+  Future<List> providerPrescriptions() async => const [];
+  @override
+  Future<List> providerDeliveries() async => const [];
+  @override
+  Future<List> providerStockList() async => const [];
+  @override
+  Future<Map> providerDeliveryRequests() async =>
+      {'enabled': false, 'items': const []};
+  @override
+  Future<Map> providerIdentityInfo() async => const {};
+  @override
+  Future<Map> providerRxQuote(int id) async {
+    if (fail) throw api.ApiError(404, 'غير موجود');
+    return {
+      'items': const [],
+      'requested_items': const [],
+      'images': const [],
+      'response': null,
+      'quote_items': quoteItems,
+    };
+  }
+}
+
 Future<void> settle(WidgetTester t) async {
   for (var i = 0; i < 10; i++) {
     await t.runAsync(() => Future.delayed(const Duration(milliseconds: 20)));
@@ -160,6 +193,49 @@ void main() {
     expect(find.byType(PharmacyDashboardScreen), findsNothing);
     final s = t.widget<RxDetailScreen>(find.byType(RxDetailScreen));
     expect(s.id, 5);
+    await end(t);
+  });
+
+  testWidgets('بوش صيدلية بدون oid_kind (تم توصيل الطلب): لسه تاب 3', (t) async {
+    await setup(t);
+    await t.pumpWidget(host(const Scaffold(body: Center(child: Text('الرئيسية')))));
+    // الشكل اللي _delivery_completed_push بيبعته: kind=medical + url=/pharmacy.html
+    // + oid=رقم طلب الدليفري، من غير oid_kind خالص.
+    Push.openData({'kind': 'medical', 'url': '/pharmacy.html', 'oid': '9'});
+    await settle(t);
+
+    final d = t.widget<PharmacyDashboardScreen>(
+        find.byType(PharmacyDashboardScreen));
+    expect(d.initialTab, 3, reason: 'إشعار توصيل = تاب التوصيلات مش الروشتات');
+    expect(d.focusRxId, isNull, reason: 'الـoid الخام مش رقم روشتة');
+    Push.navigatorKey.currentState!.pop();
+    await t.pump();
+    await end(t);
+  });
+
+  testWidgets('focusRxId: روشتة مش في القايمة المحمّلة بتتجاب وتتعرض', (t) async {
+    await setup(t);
+    live.client = FakeProviderApi();
+    live.active = true;
+    await t.pumpWidget(host(const PharmacyDashboardScreen(initialTab: 2, focusRxId: 55)));
+    await settle(t);
+
+    expect(find.byKey(const Key('rx_focus_55')), findsOneWidget,
+        reason: 'الروشتة المستهدفة لازم تبان حتى لو مش في القايمة');
+    expect(find.byKey(const Key('rx_q_name_55_0')), findsOneWidget,
+        reason: 'فورم التسعير بتاعها شغال جوه الكارت');
+    await end(t);
+  });
+
+  testWidgets('focusRxId: روشتة مش متاحة بتقول السبب بدل شاشة فاضية', (t) async {
+    await setup(t);
+    live.client = FakeProviderApi(fail: true);
+    live.active = true;
+    await t.pumpWidget(host(const PharmacyDashboardScreen(initialTab: 2, focusRxId: 55)));
+    await settle(t);
+
+    expect(find.byKey(const Key('rx_focus_missing_55')), findsOneWidget);
+    expect(find.textContaining('مش متاحة في قايمتك'), findsOneWidget);
     await end(t);
   });
 }

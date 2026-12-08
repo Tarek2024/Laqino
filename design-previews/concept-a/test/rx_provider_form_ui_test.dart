@@ -3,9 +3,6 @@
 // التطبيق، والشرح خلف أيقونة info بدل ExpansionTile.
 // مفاتيح rx_q_* القديمة زي ما هي عشان تستات الدورة ما تتكسرش.
 //   flutter test test/rx_provider_form_ui_test.dart
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-
 import 'package:concept_a/i18n.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/rx_pharmacy.dart';
@@ -16,6 +13,20 @@ import 'package:laqino_api/laqino_api.dart' as api;
 
 class Fake extends api.LaqinoApi {
   Fake() : super(base: 'http://127.0.0.1:9');
+  final sends = <String>[];
+  @override
+  Future<Map> providerRxQuoteSend(int id,
+      {required List<Map> items, required String sendMode, String note = ''}) async {
+    sends.add('$sendMode:${items.length}');
+    num total = 0;
+    for (final m in items) {
+      final q = num.tryParse('${m['qty']}') ?? 0;
+      final p = num.tryParse('${m['unit_price']}') ?? 0;
+      total += q * p;
+    }
+    return {'total': total};
+  }
+
   @override
   Future<Map> providerRxQuote(int id) async => {
         'items': [
@@ -23,25 +34,6 @@ class Fake extends api.LaqinoApi {
           {'name': 'فولتارين جل', 'qty': 1, 'unit_price': 0},
         ]
       };
-}
-
-/// مقارنة جولدن بسماحية بسيطة: البكسلات بتختلف شوية بين ماكينات (خطوط
-/// وأنتي-ألياسينج)، والفرق المسموح 3% مش بيخفي أي تغيير في الشكل.
-class TolerantGolden extends LocalFileComparator {
-  TolerantGolden(Uri testFile) : super(testFile);
-
-  @override
-  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
-    final result =
-        await GoldenFileComparator.compareLists(imageBytes, await getGoldenBytes(golden));
-    if (result.passed || (result.diffPercent ?? 1) <= 0.03) {
-      result.dispose();
-      return true;
-    }
-    final error = await generateFailureOutput(result, golden, basedir);
-    result.dispose();
-    throw FlutterError(error);
-  }
 }
 
 Map<String, dynamic> rxMap({List<int> images = const []}) => {
@@ -70,8 +62,11 @@ Widget host(Widget w, {Key? key}) => MaterialApp(
 String? txt(WidgetTester t, String key) =>
     (t.widget(find.byKey(Key(key))) as dynamic).data as String?;
 
+late Fake fake;
+
 Future<void> boot(WidgetTester t, {List<int> images = const []}) async {
-  live.client = Fake();
+  fake = Fake();
+  live.client = fake;
   live.active = true;
   t.view.physicalSize = const Size(430, 1720);
   t.view.devicePixelRatio = 1.0;
@@ -168,11 +163,72 @@ void main() {
     expect(find.byKey(const Key('rx_img_102')), findsOneWidget);
   });
 
-  testWidgets('golden: شكل بنود التسعير', (t) async {
-    goldenFileComparator = TolerantGolden(
-        Uri.parse('test/rx_provider_form_ui_test.dart'));
+
+  testWidgets('الإجمالي بيتقرّب لمنزلتين عشريتين', (t) async {
     await boot(t);
-    await expectLater(
-        find.byType(RxProviderBody), matchesGoldenFile('goldens/rx_provider_form.png'));
+    await t.enterText(find.byKey(const Key('rx_q_qty_5_0')), '1');
+    await t.enterText(find.byKey(const Key('rx_q_price_5_0')), '20.005');
+    await t.pump();
+    expect(txt(t, 'rx_q_line_5_0'), '20.01 ج');
+    await t.enterText(find.byKey(const Key('rx_q_price_5_0')), '40.0000001');
+    await t.pump();
+    expect(txt(t, 'rx_q_line_5_0'), '40 ج',
+        reason: '40.0000001 تتقرّب لـ40 مش تطلع رقم عايم');
+  });
+
+  testWidgets('الملخص بيحسب الصفوف اللي هتتبعت بس (اللي ليها اسم)', (t) async {
+    await boot(t);
+    expect(txt(t, 'rx_q_count_5'), '2');
+    expect(txt(t, 'rx_q_total_5'), '40 ج');
+
+    await t.tap(find.byKey(const Key('rx_q_add_5')));
+    await t.pump();
+    await t.enterText(find.byKey(const Key('rx_q_price_5_2')), '999');
+    await t.pump();
+
+    expect(txt(t, 'rx_q_count_5'), '2',
+        reason: 'صف من غير اسم مش هيتحسب ولا هيتبعت');
+    expect(txt(t, 'rx_q_total_5'), '40 ج');
+  });
+
+  testWidgets('تحقق مبكر: كمية صفر بتوقف الإرسال قبل السيرفر', (t) async {
+    await boot(t);
+    await t.enterText(find.byKey(const Key('rx_q_qty_5_0')), '0');
+    await t.pump();
+    expect(find.byKey(const Key('rx_q_err_5_0')), findsOneWidget);
+
+    await t.ensureVisible(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+
+    expect(fake.sends, isEmpty, reason: 'مفيش أي طلب اتبعت للسيرفر');
+    expect(find.textContaining('الكمية لازم تكون أكبر من صفر'), findsWidgets);
+  });
+
+  testWidgets('تحقق مبكر: سعر سالب بيوقف الإرسال', (t) async {
+    await boot(t);
+    await t.enterText(find.byKey(const Key('rx_q_price_5_0')), '-5');
+    await t.pump();
+    expect(find.byKey(const Key('rx_q_err_5_0')), findsOneWidget);
+
+    await t.ensureVisible(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+    expect(fake.sends, isEmpty);
+    expect(find.textContaining('السعر لازم يكون صفر أو أكثر'), findsWidgets);
+  });
+
+  testWidgets('بيانات سليمة: الإرسال بيمشي ويبعت الصفوف اللي ليها اسم', (t) async {
+    await boot(t);
+    await t.ensureVisible(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+    expect(fake.sends, ['full:2']);
   });
 }

@@ -131,6 +131,13 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   }
 
   Future<void> _send(String mode) => _act(() async {
+        // تحقق مبكر: أي بند كميته ≤ 0 أو سعره سالب يوقف الإرسال هنا،
+        // والسيرفر ما بيتبعتلهوش أي طلب.
+        for (var i = 0; i < _rows.length; i++) {
+          if (!_willSend(i)) continue;
+          final e = _rowError(i);
+          if (e != null) throw api.ApiError(0, 'راجع البند ${i + 1}: $e');
+        }
         final rows = [
           for (final r in _rows)
             if (r.name.text.trim().isNotEmpty) {'name': r.name.text.trim(), 'qty': r.qty.text, 'unit_price': r.price.text}
@@ -177,18 +184,40 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     return q * p;
   }
 
-  int get _filledCount => _rows.where((r) => r.name.text.trim().isNotEmpty).length;
+  /// الصفوف اللي هتتبعت فعلًا: اللي ليها اسم (نفس شرط _send بالحرف).
+  bool _willSend(int i) => _rows[i].name.text.trim().isNotEmpty;
 
+  int get _filledCount =>
+      [for (var i = 0; i < _rows.length; i++) if (_willSend(i)) i].length;
+
+  /// الإجمالي على نفس الصفوف اللي هتتبعت — مش كل الصفوف. قبل كده كان سعر
+  /// في صف من غير اسم بيتحسب في الملخص وعمره ما بيتبعت.
   num get _grandTotal {
     num t = 0;
     for (var i = 0; i < _rows.length; i++) {
-      t += _lineTotal(i) ?? 0;
+      if (_willSend(i)) t += _lineTotal(i) ?? 0;
     }
     return t;
   }
 
-  static String _money(num v) =>
-      '${v % 1 == 0 ? v.toInt() : v}${moneySuffix()}';
+  /// تحقق مبكر للبند: الكمية رقم > 0، والسعر رقم ≥ 0. البند يتوقف في الواجهة
+  /// قبل ما أي حاجة تتكتب للسيرفر.
+  String? _rowError(int i) {
+    final q = num.tryParse(_rows[i].qty.text.trim());
+    if (q == null || q <= 0) return 'الكمية لازم تكون أكبر من صفر';
+    final p = num.tryParse(_rows[i].price.text.trim());
+    if (p == null || p < 0) return 'السعر لازم يكون صفر أو أكثر';
+    return null;
+  }
+
+  /// تقريب لمنزلتين عشريتين قبل العرض (40.0000001 → 40، 40.005 → 40.01).
+  static num _round2(num v) => (v * 100).roundToDouble() / 100;
+
+  static String _money(num v) {
+    final r = _round2(v);
+    final txt = r % 1 == 0 ? r.toInt().toString() : r.toStringAsFixed(2);
+    return '$txt${moneySuffix()}';
+  }
 
   /// الفرق بين «كاملة» و«المتاح فقط» — كان ExpansionTile طويل، بقى خلف أيقونة info.
   Future<void> _showHelp() => showDialog<void>(
@@ -289,6 +318,12 @@ class _RxProviderBodyState extends State<RxProviderBody> {
                 key: Key('rx_q_line_$id\_$i'),
                 style: t(13, weight: FontWeight.w800, color: AppColors.navy)),
           ]),
+          if (_willSend(i) && _rowError(i) != null) ...[
+            const SizedBox(height: 6),
+            Text(_rowError(i)!,
+                key: Key('rx_q_err_$id\_$i'),
+                style: t(11.5, color: AppColors.red, weight: FontWeight.w700)),
+          ],
         ]),
       ),
     );
