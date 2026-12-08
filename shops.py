@@ -354,12 +354,14 @@ def handle(h, c, u, method, path, q):
             w.append("s.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel
         _orid = int(rid if rid is not None else ((u["region_id"] if u else 0) or 0)) or None  # المنطقة المرجعية للوسم (المطلوبة، وإلا منطقة الحساب)
         pre = ""
+        if _qtoks:  # المطابقة في SQL على نص مطبّع (دالة nrm) قبل حد الستين، فمفيش محل بيتفوّت بسبب ترتيبه
+            import domains.gsearch as _gs
+            _m, _ma = _gs.sql_match(c, _qtoks, "s.name_norm", "s.name_ar", "s.name_en")
+            w.append(_m); a += _ma
         rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.name_norm,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
                          "(SELECT i.file_id FROM shop_item_images i JOIN shop_items x ON x.id=i.item_id WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1 ORDER BY x.sort,x.id,i.rowid LIMIT 1) cover "
-                         "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT %d" % (500 if _qtoks else 60), a).fetchall()
-        if _qtoks:  # كل كلمة لازم تكون موجودة في الاسم (name_norm المخزَّم + العربي + الإنجليزي)، بأي ترتيب
-            rows = [r for r in rows if all(t in norm_ar(" ".join(str(x or "") for x in (r["name_norm"], r["name_ar"], r["name_en"]))) for t in _qtoks)]
+                         "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT 60", a).fetchall()
         items = [{"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_name_en": r["type_name_en"], "region_id": r["region_id"], "region_name": r["region_name"],
                   "out_of_region": bool(_orid and int(r["region_id"]) != _orid),
                   "address": r["address"], "is_open": bool(r["is_open"]), "item_count": r["n"], "logo_file_id": r["logo_file_id"],

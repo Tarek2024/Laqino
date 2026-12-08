@@ -7,9 +7,9 @@
 # بيلاقوا «أحمد قطب». ولو الاستعلام كله لقب/نوع («دكتور» لوحده) بنرجّع القسم المقصود بدل ما نرجّع فاضي.
 import re, time
 import market
-from core.helpers import norm_ar, norm_search, search_kinds
+from core.helpers import norm_ar, norm_search, search_kinds, split_query
 
-MAX_LIMIT, SCAN_LISTINGS, SCAN_STOCK = 20, 500, 1000
+MAX_LIMIT = 20
 norm = norm_ar  # الاسم القديم محفوظ زي ما هو (rx.py بينادي gsearch.norm)
 
 # «دكتور»/«صيدلية»/«مطعم»/«محل»/«معمل»/«سوق» لوحدها = المستخدم عايز القسم ده بالتحديد.
@@ -21,6 +21,23 @@ _KIND_SECTION = {"دكتور": "doctors", "دكتوره": "doctors", "د": "doct
 def _match(toks, *fields):
     hay = " ".join(norm(f) for f in fields)
     return all(t in hay for t in toks)
+
+
+def sql_match(c, toks, *exprs):
+    """شرط SQL: كل كلمة لازم تلاقي مكانها في أي عمود من exprs بعد التطبيع العربي (دالة nrm مسجّلة على الاتصال).
+    المطابقة جوه SQL قبل أي LIMIT، فمفيش صف بيطلع برّا المطابقة بسبب ترتيبه."""
+    if not toks: return "1=1", []
+    c.create_function("nrm", 1, lambda v: norm_ar(v, False), deterministic=True)
+    hay = "nrm(" + " || ' ' || ".join("COALESCE(%s,'')" % e for e in exprs) + ")"
+    esc = lambda t: t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return " AND ".join("%s LIKE ? ESCAPE '\\'" % hay for _ in toks), ["%" + esc(t) + "%" for t in toks]
+
+
+def _first(toks, expr):
+    """ترتيب: الاسم اللي بيبدأ بأول كلمة الأول."""
+    if not toks: return "(SELECT 0)", []
+    c_ = "CASE WHEN nrm(%s) LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END" % expr
+    return c_, [toks[0].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"]
 
 
 def _g(r, k):
@@ -40,8 +57,8 @@ def _related(c, rid):
 
 def search(c, qtext, rid, limit):
     raw = str(qtext or "")
-    toks = norm_search(raw).split()
-    only = {_KIND_SECTION[k] for k in search_kinds(raw) if k in _KIND_SECTION} if not toks else set()  # استعلام = لقب/نوع بس
+    toks, kinds = split_query(raw)  # اللقب/النوع من الطرفين بس؛ «صيدلية النور» = كلمات [النور] + نوع صيدلية
+    only = {_KIND_SECTION[k] for k in kinds if k in _KIND_SECTION}  # أي نوع في الطرفين بيحصر البحث في قسمه
     out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "scope": "region" if rid else "none",
            "medicines": [], "pharmacies": [], "shop_items": [], "listings": [], "specialties": [], "products": [],
            "doctors": [], "labs": []}
@@ -50,22 +67,25 @@ def search(c, qtext, rid, limit):
         return out
     on = lambda sec: (not only) or sec in only  # قسم مفعّل للاستعلام ده
     ph = lambda ids: ",".join("?" * len(ids))
-    rel = _related(c, rid)
-    _relset = set(rel)
+    rel = _related(c, rid)  # المنطقة بتتفلتر في SQL قبل التحميل، والمطابقة كمان في SQL قبل LIMIT
     if on("medicines"):
         try: hrs = float((c.execute("SELECT value FROM settings WHERE key='stock_fresh_hours'").fetchone() or {"value": 24})["value"])
         except (TypeError, ValueError): hrs = 24.0
+        m, ma = sql_match(c, toks, "s.medicine_name")
         rows = c.execute("SELECT s.medicine_name,s.price,s.confirmed_at,p.name_ar pharmacy,p.address FROM provider_stock s JOIN providers p ON p.user_id=s.provider_id "
-                         "WHERE s.available=1 AND p.status='approved' AND p.region_id IN (%s) AND s.confirmed_at>? ORDER BY s.price LIMIT ?" % ph(rel),
-                         (*rel, int(time.time() - hrs * 3600), SCAN_STOCK)).fetchall()
-        out["medicines"] = [dict(r) for r in rows if _match(toks, r["medicine_name"])][:limit]
+                         "WHERE s.available=1 AND p.status='approved' AND p.region_id IN (%s) AND s.confirmed_at>? AND %s ORDER BY s.price LIMIT ?" % (ph(rel), m),
+                         (*rel, int(time.time() - hrs * 3600), *ma, limit)).fetchall()
+        out["medicines"] = [dict(r) for r in rows]
     if on("pharmacies"):
-        prow = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,rg.name_ar region_name,p.region_id FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' AND p.kind='pharmacy'").fetchall()
-        out["pharmacies"] = [dict(r) for r in prow if int(r["region_id"]) in _relset and _match(toks, r["name_ar"], r["name_en"], r["address"])][:limit]  # الاسم الإنجليزي داخل البحث
-        for _p in out["pharmacies"]:  # وسم «برّا المنطقة» للصيدليات الظاهرة من الشجرة (الفلترة نفسها ما اتغيرتش)
+        m, ma = sql_match(c, toks, "p.name_ar", "p.name_en", "p.address")
+        o, oa = _first(toks, "p.name_ar")
+        prow = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,rg.name_ar region_name,p.region_id FROM providers p JOIN regions rg ON rg.id=p.region_id "
+                         "WHERE p.status='approved' AND p.kind='pharmacy' AND p.region_id IN (%s) AND %s ORDER BY %s,p.name_ar,p.user_id LIMIT ?" % (ph(rel), m, o),
+                         (*rel, *ma, *oa, limit)).fetchall()
+        out["pharmacies"] = [dict(r) for r in prow]
+        for _p in out["pharmacies"]:  # وسم «برّا المنطقة» للصيدليات الظاهرة من الشجرة
             _p["out_of_region"] = bool(_p.get("region_id") and int(_p["region_id"]) != int(rid))
-    # أصناف المحلات والمطاعم: نفس فلترة المنطقة وشروط الظهور (محل معتمد + صنف نشط ومتاح) — عربي وإنجليزي
-    # + اسم المحل/المطعم نفسه بقى داخل المطابقة (قبل كده كان أسماء الأصناف بس).
+    # أصناف المحلات والمطاعم: نفس فلترة المنطقة وشروط الظهور (محل معتمد + صنف نشط ومتاح) — عربي وإنجليزي + اسم المحل/المطعم نفسه.
     if on("shop_items"):
         try:
             import shops as _shops
@@ -73,25 +93,22 @@ def search(c, qtext, rid, limit):
         except Exception:
             _shops_on = False
         if _shops_on:
-            _w = ["i.status='active'", "i.is_available=1", "s.status='approved'"]
-            _a = []
-            _rel_s = _related(c, rid); _w.append("s.region_id IN (%s)" % ph(_rel_s)); _a += _rel_s
+            _w = ["i.status='active'", "i.is_available=1", "s.status='approved'", "s.region_id IN (%s)" % ph(rel)]
+            _a = list(rel)
+            if "مطعم" in kinds and "محل" not in kinds:  # «مطعم …»: أصناف محلات من نوع مطعم بس
+                _tids = [t["id"] for t in c.execute("SELECT id,name_ar FROM shop_types WHERE is_active=1").fetchall() if "مطعم" in norm(t["name_ar"])]
+                if _tids: _w.append("s.type_id IN (%s)" % ph(_tids)); _a += _tids
+            m, ma = sql_match(c, toks, "i.name_ar", "i.name_en", "s.name_ar", "s.name_en")
             _irows = c.execute("SELECT i.id,i.name_ar,i.name_en,i.price,i.category_id,i.shop_id,s.name_ar shop_name,s.name_en shop_name_en,s.type_id,s.region_id,s.address,s.is_open "
-                               "FROM shop_items i JOIN shops s ON s.id=i.shop_id WHERE " + " AND ".join(_w) + " ORDER BY i.is_featured DESC,i.sort,i.id LIMIT ?", (*_a, SCAN_LISTINGS)).fetchall()
-            _tids = None
-            if only and not toks:  # «مطعم» لوحده: أصناف محلات من نوع مطعم بس
-                _kinds = search_kinds(raw) & {"مطعم"}
-                if _kinds:
-                    _tids = {t["id"] for t in c.execute("SELECT id,name_ar FROM shop_types WHERE is_active=1").fetchall()
-                             if any(k in norm(t["name_ar"]) for k in _kinds)}
-            out["shop_items"] = [dict(r) for r in _irows
-                                 if (_tids is None or r["type_id"] in _tids) and _match(toks, r["name_ar"], r["name_en"], r["shop_name"], r["shop_name_en"])][:limit]
+                               "FROM shop_items i JOIN shops s ON s.id=i.shop_id WHERE " + " AND ".join(_w) + " AND " + m + " ORDER BY i.is_featured DESC,i.sort,i.id LIMIT ?", (*_a, *ma, limit)).fetchall()
+            out["shop_items"] = [dict(r) for r in _irows]
     if on("listings"):
         w, a = ["l.status='approved'", "l.category_id IN " + market.VISIBLE_CATEGORIES], []
         rel_l = _related(c, rid); w.append("l.region_id IN (%s)" % ph(rel_l)); a += rel_l  # نفس منطق السوق /api/listings: المنطقة + أسلافها + فروعها
+        m, ma = sql_match(c, toks, "l.title", "l.title_en", "l.description", "k.name_ar")
         lrows = c.execute("SELECT l.id,l.title,l.title_en,l.description,l.price,l.created_at,l.region_id,rg.name_ar region_name,u.name seller,k.name_ar category FROM listings l JOIN users u ON u.id=l.user_id "
-                          "JOIN categories k ON k.id=l.category_id LEFT JOIN regions rg ON rg.id=l.region_id WHERE " + " AND ".join(w) + " ORDER BY l.created_at DESC,l.id DESC LIMIT ?", (*a, SCAN_LISTINGS)).fetchall()
-        hit = [dict(r) for r in lrows if _match(toks, r["title"], r["title_en"], r["description"], r["category"])][:limit]
+                          "JOIN categories k ON k.id=l.category_id LEFT JOIN regions rg ON rg.id=l.region_id WHERE " + " AND ".join(w) + " AND " + m + " ORDER BY l.created_at DESC,l.id DESC LIMIT ?", (*a, *ma, limit)).fetchall()
+        hit = [dict(r) for r in lrows]
         imgs = market.images_for(c, [r["id"] for r in hit]) if hit else {}
         for r in hit:
             r["images"] = imgs.get(r["id"], [])
@@ -100,36 +117,37 @@ def search(c, qtext, rid, limit):
     if on("products"):
         try:
             import products
-            out["products"] = products.public_products(c, raw, rid, 0, limit)[0]
+            out["products"] = products.public_products(c, raw, rid, 0, limit)[0]  # نفس التطبيع/الحصر جوه public_products
         except ImportError: pass
     if on("specialties"):
-        out["specialties"] = [dict(r) for r in c.execute("SELECT s.id,s.name_ar,s.name_en,(SELECT COUNT(*) FROM doctors d JOIN regions g ON g.id=d.region_id WHERE d.specialty_id=s.id AND d.is_published=1 AND g.is_active=1) doctors FROM specialties s WHERE s.is_active=1")
-                              if _match(toks, r["name_ar"], r["name_en"])][:limit]
-    # ---- الأطباء: نفس شروط الظهور والفلترة الجغرافية بتاعة /api/doctors (منشور + تخصص نشط + منطقة مفعّلة)،
-    # وبنفس شكل الصف العام — بلا أي رقم تواصل (الأرقام من /api/doctors/<id>/contact بعد تسجيل الدخول).
+        m, ma = sql_match(c, toks, "s.name_ar", "s.name_en")
+        out["specialties"] = [dict(r) for r in c.execute("SELECT s.id,s.name_ar,s.name_en,(SELECT COUNT(*) FROM doctors d JOIN regions g ON g.id=d.region_id WHERE d.specialty_id=s.id AND d.is_published=1 AND g.is_active=1) doctors FROM specialties s WHERE s.is_active=1 AND " + m + " LIMIT ?", (*ma, limit))]
+    # ---- الأطباء: نفس شروط الظهور والفلترة الجغرافية بتاعة /api/doctors (منشور + تخصص نشط + منطقة مفعّلة)، بلا أي رقم تواصل.
     if on("doctors"):
-        drows = c.execute("SELECT d.*,COALESCE(NULLIF(s.name_en,''),s.name_ar) specialty,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name "
-                          "FROM doctors d JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id "
-                          "WHERE d.is_published=1 AND s.is_active=1 AND rg.is_active=1 AND d.region_id IN (%s) ORDER BY d.name_norm LIMIT ?" % ph(rel), (*rel, SCAN_LISTINGS)).fetchall()
-        dh = [r for r in drows if _match(toks, r["name_norm"], _g(r, "name_en"), r["specialty"], r["clinic_name"], _g(r, "clinic_name_en"))]
-        dh.sort(key=lambda r: (0 if toks and str(r["name_norm"]).startswith(toks[0]) else 1, str(r["name_norm"])))
+        m, ma = sql_match(c, toks, "d.name_norm", "d.name_en", "COALESCE(NULLIF(s.name_en,''),s.name_ar)", "d.clinic_name", "d.clinic_name_en")
+        o, oa = _first(toks, "d.name_norm")
+        dh = c.execute("SELECT d.*,COALESCE(NULLIF(s.name_en,''),s.name_ar) specialty,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name "
+                       "FROM doctors d JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id "
+                       "WHERE d.is_published=1 AND s.is_active=1 AND rg.is_active=1 AND d.region_id IN (%s) AND %s ORDER BY %s,d.name_norm,d.id LIMIT ?" % (ph(rel), m, o),
+                       (*rel, *ma, *oa, limit)).fetchall()
         out["doctors"] = [{"id": r["id"], "name_ar": r["name_ar"], "name_en": _g(r, "name_en"), "specialty_id": r["specialty_id"],
                            "specialty": r["specialty"], "region_id": r["region_id"], "region_name": r["region_name"],
                            "clinic_name": r["clinic_name"], "clinic_name_en": _g(r, "clinic_name_en"),
                            "address": r["address"], "address_en": _g(r, "address_en"), "schedule": r["schedule"],
                            "photo_url": ("/api/doctors/%d/photo?v=%d" % (r["id"], _g(r, "photo_file_id"))) if _g(r, "photo_file_id") else None,
-                           "out_of_region": bool(int(r["region_id"]) != int(rid))} for r in dh[:limit]]
+                           "out_of_region": bool(int(r["region_id"]) != int(rid))} for r in dh]
     # ---- المعامل: نفس شروط /api/labs (منشور + منطقة مفعّلة) وبنفس شكل الصف العام بلا أرقام.
     if on("labs"):
-        lrows2 = c.execute("SELECT l.*,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM labs l JOIN regions rg ON rg.id=l.region_id "
-                           "WHERE l.is_published=1 AND rg.is_active=1 AND l.region_id IN (%s) ORDER BY l.name_norm LIMIT ?" % ph(rel), (*rel, SCAN_LISTINGS)).fetchall()
-        lh = [r for r in lrows2 if _match(toks, r["name_norm"], _g(r, "name_en"), r["tests"])]
-        lh.sort(key=lambda r: (0 if toks and str(r["name_norm"]).startswith(toks[0]) else 1, str(r["name_norm"])))
+        m, ma = sql_match(c, toks, "l.name_norm", "l.name_en", "l.tests")
+        o, oa = _first(toks, "l.name_norm")
+        lh = c.execute("SELECT l.*,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM labs l JOIN regions rg ON rg.id=l.region_id "
+                       "WHERE l.is_published=1 AND rg.is_active=1 AND l.region_id IN (%s) AND %s ORDER BY %s,l.name_norm,l.id LIMIT ?" % (ph(rel), m, o),
+                       (*rel, *ma, *oa, limit)).fetchall()
         out["labs"] = [{"id": r["id"], "name_ar": r["name_ar"], "name_en": _g(r, "name_en"), "region_id": r["region_id"], "region_name": r["region_name"],
                         "address": r["address"], "address_en": _g(r, "address_en"), "hours": r["hours"], "hours_en": _g(r, "hours_en"),
                         "tests": r["tests"], "home_visit": bool(r["home_visit"]),
                         "photo_url": ("/api/labs/%d/photo?v=%d" % (r["id"], _g(r, "photo_file_id"))) if _g(r, "photo_file_id") else None,
-                        "out_of_region": bool(int(r["region_id"]) != int(rid))} for r in lh[:limit]]
+                        "out_of_region": bool(int(r["region_id"]) != int(rid))} for r in lh]
     return out
 
 

@@ -8,12 +8,13 @@ DB = tempfile.mktemp(prefix="laqino-smart-", suffix=".db")
 os.environ["LAQINO_DB"] = DB
 os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp(prefix="laqino-smart-up-")
 import server
-from core.helpers import norm_ar, norm_search, search_kinds
+from core.helpers import norm_ar, norm_search, search_kinds, split_query
 from http.server import ThreadingHTTPServer
 
 server.init("01000000000", "AdminPass123")
-threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8891), server.H).serve_forever, daemon=True).start(); time.sleep(.4)
-B = "http://127.0.0.1:8891"
+_srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H)  # بورت حر يختاره النظام، مش ثابت
+threading.Thread(target=_srv.serve_forever, daemon=True).start(); time.sleep(.4)
+B = "http://127.0.0.1:%d" % _srv.server_address[1]
 now = int(time.time())
 region, far_region = 3, 99
 
@@ -84,7 +85,7 @@ S = lambda q, extra="": call("GET", "/search?q=" + urllib.parse.quote(q) + extra
 R3 = "&region_id=%d" % region
 
 # ---- 0) دالة التطبيع المشتركة نفسها
-ok("norm_search strips titles anywhere and keeps the name", norm_search("دكتور أحمد قطب") == "احمد قطب" and norm_search("قطب دكتور") == "قطب"
+ok("norm_search strips titles at the edges and keeps the name", norm_search("دكتور أحمد قطب") == "احمد قطب" and norm_search("قطب دكتور") == "قطب"
    and norm_search("د. أحمد") == "احمد" and norm_search("معمل النور") == "النور" and norm_search("مطعم الشام") == "الشام")
 ok("search_kinds flags the title the user typed", search_kinds("دكتور") == {"دكتور"} and search_kinds("صيدلية النور") == {"صيدليه"} and search_kinds("قطب") == set())
 
@@ -92,7 +93,7 @@ ok("search_kinds flags the title the user typed", search_kinds("دكتور") == 
 for q in ("أحمد قطب", "احمد قطب", "قطب", "دكتور قطب", "دكتور احمد قطب", "طبيب قطب", "قطب أحمد"):
     r = S(q, R3)
     ids = [d["id"] for d in r["doctors"]]
-    ok("/search %r -> the doctor, once, in-region only" % q, ids == [doc])
+    ok("/search %r -> the doctor, once, in-region only (قاعدة التست الصغيرة)" % q, ids == [doc])
 r = S("قطب", R3)
 ok("doctor row carries the public fields and no contact number", r["doctors"][0]["specialty"] == "باطنة" and r["doctors"][0]["clinic_name"] == "عيادة النور"
    and "phone" not in r["doctors"][0] and "whatsapp" not in r["doctors"][0] and "0473111222" not in json.dumps(r, ensure_ascii=False))
@@ -100,14 +101,14 @@ ok("unpublished doctor never shows", all(d["name_ar"] != "قطب غير منشو
 
 # ---- 2) «دكتور» لوحده = قسم الأطباء (مش أقسام فاضية)
 r = S("دكتور", R3)
-ok("bare «دكتور» returns the doctors section only", [d["id"] for d in r["doctors"]] == [doc] and not r["medicines"] and not r["labs"] and not r["shop_items"])
+ok("bare «دكتور» returns the doctors section only (قاعدة التست الصغيرة، مش كل القايمة)", [d["id"] for d in r["doctors"]] == [doc] and not r["medicines"] and not r["labs"] and not r["shop_items"])
 ok("bare «صيدلية» returns pharmacies only", [p["name_ar"] for p in S("صيدلية", R3)["pharmacies"]] == ["صيدلية النور"] and not S("صيدلية", R3)["doctors"])
 ok("bare «مطعم» returns restaurant items only", sorted(x["id"] for x in S("مطعم", R3)["shop_items"]) == sorted([item, item2]) and not S("مطعم", R3)["doctors"])
 
 # ---- 3) المعامل
 for q in ("معمل النور", "معمل", "النور للتحاليل", "صورة دم"):
     r = S(q, R3)
-    ok("/search %r -> the lab" % q, [x["id"] for x in r["labs"]] == [lab])
+    ok("/search %r -> the lab (قاعدة التست الصغيرة)" % q, [x["id"] for x in r["labs"]] == [lab])
 ok("lab row has no contact number", "phone" not in S("معمل", R3)["labs"][0] and "0473222333" not in json.dumps(S("معمل", R3), ensure_ascii=False))
 
 # ---- 4) اسم المحل/المطعم نفسه بقى داخل المطابقة (كان أسماء الأصناف بس) + أي ترتيب
@@ -152,7 +153,65 @@ ok("/shops?q=«مطعم» يرجّع الاتنين", sorted(sh("مطعم")) == 
 blob = json.dumps([S(q, R3) for q in ("قطب", "معمل", "النور", "مطعم")], ensure_ascii=False)
 ok("no phone/whatsapp leaks in the new sections", not any(p in blob for p in ("0473111222", "0473222333", "0473999888")) and '"phone"' not in blob and '"whatsapp"' not in blob)
 
-print("ALL PASSED")
+# ---- 10) «صيدلية النور» / «معمل النور»: النوع في الأول أو الآخر بيحصر القسم (مش بحث في كل حاجة)
+# «النور» موجود في اسم صيدلية + اسم معمل + عيادة دكتور؛ فالنتيجة الصح قسم واحد بس.
+r = S("صيدلية النور", R3)
+ok("«صيدلية النور» -> pharmacies only", [x["name_ar"] for x in r["pharmacies"]] == ["صيدلية النور"] and not r["labs"] and not r["doctors"] and not r["shop_items"] and not r["listings"] and not r["medicines"])
+r = S("النور صيدلية", R3)
+ok("«النور صيدلية» (النوع في الآخر) -> pharmacies only", [x["name_ar"] for x in r["pharmacies"]] == ["صيدلية النور"] and not r["labs"] and not r["doctors"])
+r = S("معمل النور", R3)
+ok("«معمل النور» -> labs only", [x["id"] for x in r["labs"]] == [lab] and not r["pharmacies"] and not r["doctors"] and not r["shop_items"])
+r = S("دكتور النور", R3)
+ok("«دكتور النور» -> doctors only (clinic name matches)", [x["id"] for x in r["doctors"]] == [doc] and not r["pharmacies"] and not r["labs"])
+ok("«النور» لوحدها (بلا نوع) -> كل الأقسام المطابقة", S("النور", R3)["pharmacies"] and S("النور", R3)["labs"] and S("النور", R3)["doctors"])
+ok("النوع في النص بيفضل كلمة عادية، ومش بيحصر", split_query("ابو سوق الخير") == (["ابو", "سوق", "الخير"], set()) and norm_search("ابو سوق الخير") == "ابو سوق الخير")
+ok("استعلام كله أنواع: بلا كلمات والنوع كله", split_query("دكتور") == ([], {"دكتور"}) and split_query("مطعم محل") == ([], {"مطعم", "محل"}))
 
-# خروج صريح: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر
-import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)
+# ---- 11) المطابقة في SQL قبل أي حد: الصف رقم ٦٠٠+ لازم يظهر
+c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
+for i in range(650):
+    c.execute("INSERT INTO doctors(name_ar,name_norm,specialty_id,region_id,clinic_name,address,schedule,phone,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,?,?)",
+              ("أ حشو %04d" % i, norm_ar("أ حشو %04d" % i), sp, region, "ع", "x", "-", "0", now, now))
+    c.execute("INSERT INTO labs(name_ar,name_norm,region_id,address,hours,tests,home_visit,phone,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,0,?,1,?,?)",
+              ("أ معمل حشو %04d" % i, norm_ar("أ معمل حشو %04d" % i), region, "x", "-", "-", "0", now, now))
+late_doc = c.execute("INSERT INTO doctors(name_ar,name_norm,specialty_id,region_id,clinic_name,address,schedule,phone,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,?,?)",
+                     ("يوسف الاخير", norm_ar("يوسف الاخير"), sp, region, "ع", "x", "-", "0", now, now)).lastrowid
+late_lab = c.execute("INSERT INTO labs(name_ar,name_norm,region_id,address,hours,tests,home_visit,phone,is_published,created_at,updated_at) VALUES(?,?,?,?,?,?,0,?,1,?,?)",
+                     ("يوسف للتحاليل الاخير", norm_ar("يوسف للتحاليل الاخير"), region, "x", "-", "-", "0", now, now)).lastrowid
+for i in range(650):
+    c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_norm,address,phone,region_id,status,is_open,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'approved',1,?,?)",
+              (owner, ttype, "أ محل حشو %04d" % i, norm_ar("أ محل حشو %04d" % i), "x", "0", region, now, now))
+late_shop = c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_norm,address,phone,region_id,status,is_open,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'approved',1,?,?)",
+                      (owner, ttype, "ياسمين الاخير", "ياسمين الاخير", "x", "0", region, now, now)).lastrowid
+c.commit(); c.close()
+ok("doctor #651 (after 650 fillers) is still found", [d["id"] for d in S("الاخير", R3 + "&limit=5")["doctors"]] == [late_doc])
+ok("lab #651 is still found", late_lab in [x["id"] for x in S("للتحاليل الاخير", R3)["labs"]])
+ok("/shops?q finds shop #651 before the 60 cap", [x["id"] for x in call("GET", "/shops?q=" + urllib.parse.quote("ياسمين") + R3)[1]["items"]] == [late_shop])
+ok("/shops without q is still capped at 60", len(call("GET", "/shops?" + R3[1:])[1]["items"]) == 60)
+
+# ---- 12) المنتجات بتتطبع زي باقي الأقسام («احمد» تلاقي «أحمد»)، والمطابقة قبل الحد
+c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
+c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('products_enabled','1')")
+for i in range(1100):
+    c.execute("INSERT INTO product_offers(provider_id,category_id,title,price,available,status,created_at,updated_at,confirmed_at) VALUES(?,?,?,?,1,'approved',?,?,?)", (u1, cid, "فيتامين %d" % i, 10, now, now, now))
+pid = c.execute("INSERT INTO product_offers(provider_id,category_id,title,brand,price,available,status,created_at,updated_at,confirmed_at) VALUES(?,?,?,?,?,1,'approved',?,?,?)",
+                (u1, cid, "كريم أحمد للبشرة", "x", 50, now, now, now - 3600)).lastrowid
+c.commit(); c.close()
+ok("«احمد» finds the product «أحمد» (normalized, past 1000 newer rows)", [x["id"] for x in S("احمد", R3)["products"]] == [pid])
+ok("«احمد» also still finds the doctor", [x["id"] for x in S("احمد", R3)["doctors"]][:1] == [doc])
+ok("«صيدلية النور» doesn't search products", S("صيدلية النور", R3)["products"] == [])
+
+# ---- 13) /api/doctors: سقف على الرد + مؤشر إن فيه أكتر (650+ حشو منشور في المنطقة)
+def _raw(p):
+    r = urllib.request.urlopen(B + "/api" + p); return json.loads(r.read()), r.headers
+d1, h1 = _raw("/doctors?region_id=%d" % region)
+ok("/api/doctors default cap 100 + total + has-more", len(d1) == 100 and int(h1["X-Total-Count"]) >= 652 and h1["X-Has-More"] == "1")
+d2, h2 = _raw("/doctors?region_id=%d&limit=200&offset=%d" % (region, int(h1["X-Total-Count"]) - 3))
+ok("/api/doctors last page: no more, offset works", len(d2) == 3 and h2["X-Has-More"] == "0")
+d3, h3 = _raw("/doctors?region_id=%d&q=%s" % (region, urllib.parse.quote("دكتور")))
+ok("bare «دكتور» on /api/doctors is capped too (still lists doctors)", len(d3) == 100 and h3["X-Has-More"] == "1")
+d4, h4 = _raw("/doctors?region_id=%d&q=%s" % (region, urllib.parse.quote("قطب")))
+ok("small result: no cap effect", len(d4) == 1 and h4["X-Has-More"] == "0")
+
+print("ALL PASSED")
+_srv.shutdown(); _srv.server_close()

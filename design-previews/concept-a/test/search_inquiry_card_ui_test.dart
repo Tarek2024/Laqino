@@ -75,6 +75,20 @@ void main() {
     expect(find.text('مش لاقي دواك؟'), findsNothing);
   });
 
+  testWidgets('منتجات بس: القسم بيتعرض والكارت مش بيظهر', (t) async {
+    live.client = _Api((q) => {
+          ..._empty(q),
+          'products': [
+            {'id': 1, 'title': 'كريم أحمد للبشرة', 'price': 50, 'pharmacy': 'صيدلية النور'}
+          ],
+        });
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'احمد');
+    expect(find.text('منتجات'), findsOneWidget);
+    expect(find.textContaining('كريم أحمد للبشرة'), findsOneWidget);
+    expect(find.byKey(const Key('search_send_inquiry')), findsNothing);
+  });
+
   testWidgets('بحث فاضي تمامًا: الكارت يظهر بالاستعلام نفسه', (t) async {
     live.client = _Api(_empty);
     await t.pumpWidget(_host(const SearchLivePage()));

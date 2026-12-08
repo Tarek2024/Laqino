@@ -38,10 +38,11 @@ class _SearchLivePageState extends State<SearchLivePage> {
   bool _loading = false;
   String? _error;
   bool _sending = false;
+  String _lastQ = ''; // آخر استعلام اتبعت فعلًا للسيرفر (نتايج _r بتاعته) — مش النص الحالي في الخانة
 
   /// مفيش دوا بالاسم ده: ابعت استفسار للصيدليات (POST /medical/inquiries) بالاسم اللي اتكتب، بزرار مش تلقائي.
   Future<void> _sendInquiry() async {
-    final q = _q.text.trim();
+    final q = _lastQ;
     final rid = live.listRegionId;
     if (rid == null) { showAppSnack(context, 'اختار منطقتك الأول'); return; }
     setState(() => _sending = true);
@@ -65,7 +66,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
     setState(() { _loading = true; _error = null; });
     try {
       final r = await live.client.globalSearch(q, regionId: live.listRegionId);
-      if (mounted) setState(() { _r = r; _loading = false; });
+      if (mounted) setState(() { _r = r; _lastQ = q; _loading = false; });
     } catch (e) {
       if (mounted) setState(() { _loading = false; _error = apiErrorText(e, fallback: 'تعذّر الاتصال بالسيرفر'); });
     }
@@ -127,7 +128,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
             controller: _q,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _go(),
-            decoration: InputDecoration(hintText: tr('دوا، صيدلية، إعلان، تخصص...'), suffixIcon: IconButton(icon: Icon(Icons.search), onPressed: _go)),
+            decoration: InputDecoration(hintText: tr('دوا، صيدلية، دكتور، معمل، إعلان، تخصص...'), suffixIcon: IconButton(icon: Icon(Icons.search), onPressed: _go)),
           ),
         ),
         Padding(
@@ -149,7 +150,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
         // كارت «مش لاقي دواك؟» (بيبعت استفسار للصيدليات فعلًا) يظهر بس لما البحث
         // ما لقيش حاجة في أي قسم والاستعلام مش لقب/نوع لوحده. مطابقة أطباء/معامل/
         // محلات/إعلانات/تخصصات معناها البحث نجح، فالكارت يختفي خالص.
-        if (_r != null && empty && _r!['needs_region'] != true && !_titleOnlyQuery(_q.text))
+        if (_r != null && empty && _r!['needs_region'] != true && !_titleOnlyQuery(_lastQ))
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: AppCard(
@@ -164,7 +165,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
                     key: const Key('search_send_inquiry'),
                     style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
                     onPressed: _sending ? null : _sendInquiry,
-                    child: Text(_sending ? 'بنبعت...' : trArgs('ابعت استفسار للصيدليات: {0}', [_q.text.trim()])),
+                    child: Text(_sending ? 'بنبعت...' : trArgs('ابعت استفسار للصيدليات: {0}', [_lastQ])),
                   ),
                 ),
               ]),
@@ -178,6 +179,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
             (m) => trArgs('{0} • {1} ج • {2}', [entityName(m), m['price'] ?? '', entityName({'name_ar': m['shop_name'], 'name_en': m['shop_name_en']})]),
             onTap: _openShop),
         ..._section('إعلانات', 'listings', (m) => trArgs('{0} • {1} ج • {2}', [entityTitle(m), m['price'] ?? '', m['category'] ?? ''])),
+        ..._section('منتجات', 'products', (m) => trArgs('{0} • {1} ج • {2}', [entityTitle(m), m['price'] ?? '', m['pharmacy'] ?? ''])),  // كان الرد بيرجّع المنتجات ويحسبها في «فاضي» من غير ما يعرضها
         ..._section('تخصصات', 'specialties', (m) => entityName(m).isEmpty ? '$m' : entityName(m)),
       ]),
     );
