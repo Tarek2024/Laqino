@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:concept_a/live.dart';
 import 'package:concept_a/cart.dart';
-import 'package:concept_a/screens/item_options_sheet.dart';
+import 'package:concept_a/screens/item_options_sheet_v2.dart';
 
 void main() {
   final url = Platform.environment['API_URL'];
@@ -57,11 +57,11 @@ void main() {
     await t.pumpWidget(MaterialApp(
         theme: ThemeData(fontFamily: 'Cairo'),
         home: Builder(builder: (ctx) => Scaffold(body: Center(
-            child: TextButton(onPressed: () async => got = await showItemOptionsSheet(ctx, menuItem), child: const Text('open')))))));
+            child: TextButton(onPressed: () async => got = await showItemOptionsSheetV2(ctx, menuItem), child: const Text('open')))))));
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
     // من غير اختيار المقاس: الزرار مقفول
-    expect(find.text('اختار الاختيارات الإلزامية'), findsOneWidget);
+    expect(find.text('اختار المقاس الأول'), findsOneWidget);
     await t.tap(find.text('كبير'));
     await t.tap(find.text('جبنة زيادة'));
     await t.pumpAndSettle();
