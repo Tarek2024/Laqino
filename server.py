@@ -1596,7 +1596,10 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and path == "/api/logout":
                 self.need(u); c.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256((self.headers.get("Authorization") or "").removeprefix("Bearer ").encode()).hexdigest(),)); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/me":
-                self.need(u); return self.send(200, {k: u[k] for k in ("id", "name", "phone", "role", "region_id")})
+                self.need(u); rid = u["region_id"]
+                # صف المنطقة ممكن يكون اتمسح (البيانات القديمة مش كلها متولّدة ومعاها قيد): مفيش قيمة ميتة في الرد
+                if rid is not None and not c.execute("SELECT 1 FROM regions WHERE id=?", (rid,)).fetchone(): rid = None
+                return self.send(200, {"id": u["id"], "name": u["name"], "phone": u["phone"], "role": u["role"], "region_id": rid})
             if path == "/api/me/prefs" and method in ("GET", "POST"):  # تفضيل اللغة/الوضع الداكن للحساب
                 self.need(u)
                 if method == "GET": return self.send(200, prefs.get(c, u["id"]))
@@ -1623,8 +1626,14 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/me/region":
                 self.need(u); rid = self.body().get("region_id")
-                if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone():
+                # رقم صحيح موجب بس: النص "3" والـfloat 3.0 كانوا بيقبلوا (SQLite بيحوّلهم)، والقوايم كانت بتوقع 500
+                if isinstance(rid, bool) or not isinstance(rid, int) or rid <= 0:
+                    return self.send(400, {"error": "رقم المنطقة لازم يكون رقم صحيح موجب", "code": "REGION_INVALID"})
+                r = c.execute("SELECT level FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone()
+                if not r:
                     return self.send(400, {"error": "المنطقة غير مفعّلة", "code": "REGION_INACTIVE"})  # كود ثابت للتطبيق
+                if r["level"] == "country":  # صف الدولة = نطاق كل مصر في region_scope، فمينفعش يتحفظ على حساب
+                    return self.send(400, {"error": "صف الدولة مش اختيار — اختار محافظة أو مركز", "code": "REGION_LEVEL"})
                 c.execute("UPDATE users SET region_id=? WHERE id=?", (rid, u["id"])); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/location/resolve":  # بلا تسجيل دخول (التطبيق يطلب الموقع عند الفتح)؛ لا يُخزَّن شيء ولا يُسجَّل في audit_log
                 d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"), required=True)
