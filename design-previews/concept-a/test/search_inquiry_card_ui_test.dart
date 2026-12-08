@@ -4,11 +4,13 @@
 //   - استعلام من كلمة نوع بس («دكتور»، «مطعم»، «صيدلية») ما يعرضش الكارت أبدًا.
 //   flutter test test/search_inquiry_card_ui_test.dart
 import 'package:concept_a/data.dart';
+import 'package:concept_a/i18n.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/search_live.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
 Map _empty(String q) => {
@@ -87,6 +89,48 @@ void main() {
     expect(find.text('منتجات'), findsOneWidget);
     expect(find.textContaining('كريم أحمد للبشرة'), findsOneWidget);
     expect(find.byKey(const Key('search_send_inquiry')), findsNothing);
+  });
+
+  testWidgets('الكارت مربوط بآخر بحث اتبعت: تغيير النص بعد البحث ما يغيّرش الكارت', (t) async {
+    live.client = _Api(_empty);
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'زيرتك');
+    expect(find.byKey(const Key('search_send_inquiry')), findsOneWidget);
+    // كتب «دكتور» من غير ما يدوس بحث: النتايج لسه نتايج «زيرتك» → الكارت يفضل، وبنص «زيرتك»
+    await t.enterText(find.byKey(const Key('global_search')), 'دكتور');
+    await t.pump();
+    expect(find.byKey(const Key('search_send_inquiry')), findsOneWidget);
+    expect(find.textContaining('زيرتك'), findsWidgets);
+    // والعكس: بحث «دكتور» فعلًا (نتايج فاضية) → بلا كارت
+    await t.tap(find.byIcon(Icons.search));
+    for (var i = 0; i < 12; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    expect(find.byKey(const Key('search_send_inquiry')), findsNothing);
+  });
+
+  testWidgets('الإنجليزي: عناوين الأطباء والمعامل والهينت مترجمة', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await t.runAsync(() => AppSettings.instance.setLang(AppLang.en));
+    addTearDown(() => t.runAsync(() => AppSettings.instance.setLang(AppLang.ar)));
+    live.client = _Api((q) => {
+          ..._empty(q),
+          'doctors': [
+            {'name_ar': 'أحمد قطب', 'specialty': 'Cardiology', 'clinic_name': 'x'}
+          ],
+          'labs': [
+            {'name_ar': 'معمل النور', 'region_name': 'x', 'address': 'y'}
+          ],
+        });
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'qutb');
+    expect(find.text('Doctors'), findsOneWidget);
+    expect(find.text('Lab tests'), findsOneWidget);
+    expect(find.text('أطباء'), findsNothing);
+    expect(find.text('معامل تحاليل'), findsNothing);
+    final hint = t.widget<TextField>(find.byKey(const Key('global_search'))).decoration!.hintText;
+    expect(hint, 'Medicine, pharmacy, doctor, lab, listing, specialty...');
   });
 
   testWidgets('بحث فاضي تمامًا: الكارت يظهر بالاستعلام نفسه', (t) async {
