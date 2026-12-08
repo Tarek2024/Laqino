@@ -114,5 +114,77 @@ try:
 finally:
     server._push_to_users = real
 
+# ---------- 7) الملاحظة بس (نفس الحالة والسعر): تتحدث، ومفيش بوش ----------
+iqn = call("POST", "/medical/inquiries", {"medicine_name": "بروفين", "region_id": 3}, cust)[1]["id"]
+calls.clear(); server._push_to_users = lambda cc, uids, ttl, **kw: calls.append((list(uids), kw)) or 0
+try:
+    ok("first response on the new inquiry", call("POST", "/provider/inquiries/%d/respond" % iqn, {"status": "available", "price": 30}, pharm)[0] == 200)
+    time.sleep(0.9)
+    ok("أول رد = بوش واحد", len(calls) == 1)
+    calls.clear()
+    ok("note-only save accepted", call("POST", "/provider/inquiries/%d/respond" % iqn, {"status": "available", "price": 30, "note": "العلبة 20 قرص"}, pharm)[0] == 200)
+    time.sleep(0.9)
+    ok("(ب) الملاحظة بس مش تغيير حقيقي: مفيش بوش", calls == [])
+    c = server.db()
+    try: row = c.execute("SELECT note,status,price FROM inquiry_responses WHERE inquiry_id=? AND provider_id=?", (iqn, pid)).fetchone()
+    finally: c.close()
+    ok("الملاحظة اتحدثت فعلًا (سلوك الـUPSERT القديم محفوظ)", row["note"] == "العلبة 20 قرص" and row["status"] == "available" and row["price"] == 30)
+finally:
+    server._push_to_users = real
+
+# ---------- 8) رد بعد انتهاء مدة الاستفسار: مرفوض وبلا بوش ----------
+calls.clear(); server._push_to_users = lambda cc, uids, ttl, **kw: calls.append((list(uids), kw)) or 0
+try:
+    iq2 = call("POST", "/medical/inquiries", {"medicine_name": "أوجمنتين", "region_id": 3}, cust)[1]["id"]
+    c = server.db()
+    try: c.execute("UPDATE medicine_inquiries SET created_at=? WHERE id=?", (int(time.time()) - 40 * 3600, iq2)); c.commit()
+    finally: c.close()
+    ok("respond on an expired inquiry -> 404", call("POST", "/provider/inquiries/%d/respond" % iq2, {"status": "available", "price": 12}, pharm)[0] == 404)
+    time.sleep(0.9)
+    ok("مفيش بوش لاستفسار منتهي", calls == [])
+finally:
+    server._push_to_users = real
+
+# ---------- 9) رد متزامن: طلبان في نفس اللحظة = بوش واحد ----------
+iq3 = call("POST", "/medical/inquiries", {"medicine_name": "كتافلام", "region_id": 3}, cust)[1]["id"]
+calls.clear(); server._push_to_users = lambda cc, uids, ttl, **kw: calls.append((list(uids), kw)) or 0
+try:
+    res = []
+    th = [threading.Thread(target=lambda: res.append(call("POST", "/provider/inquiries/%d/respond" % iq3, {"status": "available", "price": 18}, pharm)[0])) for _ in range(2)]
+    [t.start() for t in th]; [t.join() for t in th]
+    time.sleep(1.2)
+    ok("الطلبين المتزامنين رجعوا 200 (مفيش 500 للصيدلية)", 200 in res and all(x in (200, 409) for x in res))
+    ok("(ب) رد متزامن مرتين = بوش واحد بس (القرار من نفس جملة الـUPSERT)", len(calls) == 1)
+finally:
+    server._push_to_users = real
+
+# ---------- 10) عميل بلا اشتراك push: الرد بينجح ومفيش محاولة إرسال ----------
+cust2 = user("01090000014", "عميل بلا اشتراك")
+iq4 = call("POST", "/medical/inquiries", {"medicine_name": "فولتارين", "region_id": 3}, cust2)[1]["id"]
+calls.clear(); server._push_to_users = lambda cc, uids, ttl, **kw: calls.append((list(uids), kw)) or 0
+try:
+    ok("respond for a customer with no push subscription -> 200", call("POST", "/provider/inquiries/%d/respond" % iq4, {"status": "available", "price": 9}, pharm)[0] == 200)
+    time.sleep(0.9)
+    ok("مفيش محاولة إرسال لعميل من غير جهاز مسجل", calls == [])
+finally:
+    server._push_to_users = real
+
+# ---------- 11) فشل البوش: الرد بيتحفظ ويرجع 200، والفشل يتسجل في error_log ----------
+def _boom(*a, **k): raise RuntimeError("push blew up")
+real_mp = server.medical_push
+server.medical_push = _boom
+try:
+    ok("push failure still returns 200 (الصيدلية ما تشوفش 500 وتعيّد)", call("POST", "/provider/inquiries/%d/respond" % iq4, {"status": "available", "price": 11}, pharm)[0] == 200)
+finally:
+    server.medical_push = real_mp
+c = server.db()
+try:
+    saved = c.execute("SELECT price FROM inquiry_responses WHERE inquiry_id=? AND provider_id=?", (iq4, pid)).fetchone()
+    logged = c.execute("SELECT COUNT(*) FROM error_log WHERE message LIKE '%inquiry push failed%'").fetchone()[0]
+finally:
+    c.close()
+ok("الرد الجديد اتحفظ رغم فشل البوش", saved is not None and saved["price"] == 11)
+ok("فشل البوش اتسجل في error_log", logged >= 1)
+
 srv.shutdown(); srv.server_close()
 print("ALL INQUIRY RESPONSE PUSH TESTS PASSED")

@@ -2169,8 +2169,9 @@ class H(BaseHTTPRequestHandler):
                 c.commit(); return self.send(200, {"online": is_online(c, cr), "receiving": bool(cr["is_available"])})
             if method == "POST" and path == "/api/push/state":  # public on purpose: sw.js cannot read the login token. Keyed by the device's own push endpoint; answers with a COUNT only
                 ep = str(self.body().get("endpoint", "")).strip(); r = c.execute("SELECT user_id FROM push_subs WHERE endpoint=?", (ep,)).fetchone() if 0 < len(ep) <= 600 else None
-                # رد الصيدلية على استفسار دواء (kind='medical.inquiry') بقى بيوقّظ الجهاز كمان — لازم يتعدّ هنا، وإلا sw.js ما يلاقيش حاجة فيعرض «لا توجد طلبات متاحة الآن» بدل تنبيه طبي
-                medical = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND (kind LIKE 'rx.%' OR kind LIKE 'medical.%')", (r["user_id"],)).fetchone()[0] if r else 0
+                # رد الصيدلية على استفسار دواء (kind='medical.inquiry') بقى بيوقّظ الجهاز كمان — لازم يتعدّ هنا، وإلا sw.js ما يلاقيش حاجة فيعرض «لا توجد طلبات متاحة الآن» بدل تنبيه طبي.
+                # قائمة أنواع صريحة (مش 'medical.%'): أي نوع طبي جديد ما يتحسبش تلقائي فيعدّ/يزعج من غير قرار.
+                medical = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND (kind LIKE 'rx.%' OR kind IN ('medical.inquiry'))", (r["user_id"],)).fetchone()[0] if r else 0
                 orders = c.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND kind='provider.product_order'", (r["user_id"],)).fetchone()[0] if r else 0  # م87: طلبات منتجات جديدة عند الصيدلية (عدد فقط)
                 rx_row = c.execute("SELECT ref_id FROM notifications WHERE user_id=? AND read_at IS NULL AND kind LIKE 'rx.%' AND ref_type='prescription' AND ref_id IS NOT NULL ORDER BY id DESC LIMIT 1", (r["user_id"],)).fetchone() if r else None
                 rx_url = ("/pharmacy.html#rx=%d" % int(rx_row[0])) if (rx_row and c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (r["user_id"],)).fetchone()) else None  # لينك بناء للسيرفر: الإشعار يفتح الروشتة نفسها (البوش نفسه يفضل بلا بيانات)
@@ -3235,17 +3236,34 @@ class H(BaseHTTPRequestHandler):
                     except (TypeError, ValueError): price = 0
                     if not math.isfinite(price) or price <= 0 or price > 1000000: raise E(400, "أدخل السعر عند تأكيد التوفر")
                 else: price = None
-                # رد الاستفسار: نقرأ الرد السابق قبل الكتابة، عشان البوش يتبعت مرة واحدة لكل تغيير حقيقي (رد متكرر بنفس الحالة والسعر = بلا بوش)
-                prev = c.execute("SELECT status,price FROM %s WHERE %s=? AND provider_id=?" % (table, col), (pid_, u["id"])).fetchone() if table == "inquiry_responses" else None
-                c.execute("INSERT INTO %s(%s,provider_id,status,price,note,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(%s,provider_id) DO UPDATE SET status=excluded.status,price=excluded.price,note=excluded.note,updated_at=excluded.updated_at" % (table, col, col), (pid_, u["id"], st, price, str(d.get("note", ""))[:300], int(time.time())))
+                # رد الصيدلية على استفسار (بند ١، 8 ديسمبر 2026): قرار «هل ده تغيير حقيقي؟» لازم يطلع من نفس جملة الكتابة،
+                # مش من قراءة سابقة — طلبان متزامنان من نفس الصيدلية كانوا هيقرروا الاتنين إنه جديد ويبعتوا بوش مرتين.
+                # شرط DO UPDATE ... WHERE بيرجع rowcount=0 لما الحالة والسعر زي ما هما (أو أول إدراج = 1).
+                _t = int(time.time()); _note = str(d.get("note", ""))[:300]
+                if table == "inquiry_responses":
+                    changed = c.execute("INSERT INTO inquiry_responses(inquiry_id,provider_id,status,price,note,updated_at) VALUES(?,?,?,?,?,?) "
+                                        "ON CONFLICT(inquiry_id,provider_id) DO UPDATE SET status=excluded.status,price=excluded.price,note=excluded.note,updated_at=excluded.updated_at "
+                                        "WHERE inquiry_responses.status IS NOT excluded.status OR inquiry_responses.price IS NOT excluded.price",
+                                        (pid_, u["id"], st, price, _note, _t)).rowcount > 0
+                    if not changed:  # نفس الحالة والسعر: الملاحظة بس تتحدّث (زي سلوك الـUPSERT القديم) وبلا بوش
+                        c.execute("UPDATE inquiry_responses SET note=?,updated_at=? WHERE inquiry_id=? AND provider_id=?", (_note, _t, pid_, u["id"]))
+                else:
+                    changed = False
+                    c.execute("INSERT INTO %s(%s,provider_id,status,price,note,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(%s,provider_id) DO UPDATE SET status=excluded.status,price=excluded.price,note=excluded.note,updated_at=excluded.updated_at" % (table, col, col), (pid_, u["id"], st, price, _note, _t))
                 if table == "prescription_responses": rx.auto_approve_response(c, pid_, u["id"], st)  # المرحلة 57: اعتماد تلقائي كمسار /quote (إلا لو الاعتماد اليدوي مفعّل)
                 c.commit()
-                # بند ١ (8 ديسمبر 2026): رد الصيدلية على استفسار دواء كان بيكتب صف في inquiry_responses وبس، والعميل ما كانش بيوصله أي بوش
-                # غير لما يفتح التطبيق. الإشعار الداخلي بيتكتب من trigger في notif.py (kind='medical.inquiry') — هنا البوش بس، من غير صف إشعار تاني.
-                # idempotent بنفس شرط الـtrigger: بوش واحد للرد الجديد أو لتغيير الحالة/السعر، والرد المتكرر بنفس القيم ما يبعتش تاني.
-                if table == "inquiry_responses" and (prev is None or prev["status"] != st or prev["price"] != price):
-                    cust = c.execute("SELECT customer_id FROM medicine_inquiries WHERE id=?", (pid_,)).fetchone()
-                    if cust: medical_push(cust["customer_id"])
+                # البوش best-effort وبعد الـcommit: الرد اتحفظ والإشعار الداخلي (trigger notif.py) اتكتب، فأي فشل في البوش
+                # يتسجل في error_log ويكمّل 200 — الصيدلية ما تشوفش 500 وتعيّد الرد. مفيش صف إشعار جديد من هنا.
+                if table == "inquiry_responses" and changed:
+                    try:
+                        cust = c.execute("SELECT customer_id FROM medicine_inquiries WHERE id=?", (pid_,)).fetchone()
+                        if cust: medical_push(cust["customer_id"])
+                    except Exception as e:
+                        try:
+                            errorlog.record(c, "server", path="/api/provider/inquiries/respond", endpoint="/api/provider/inquiries/respond", kind="exception", http_status=200,
+                                            method="POST", message="inquiry push failed: %s" % str(e)[:200], severity="warning", user_id=u["id"], role=u["role"])
+                            c.commit()
+                        except Exception: pass
                 return self.send(200, {"ok": True})
             def resp_rows(table, col, id_): return [dict(r) for r in c.execute("SELECT x.provider_id,p.name_ar pharmacy,x.status,x.price,x.note,x.updated_at,(SELECT d.order_id FROM medical_delivery_links d JOIN delivery_orders o ON o.id=d.order_id WHERE d.source_type=? AND d.source_id=x.%s AND d.provider_id=x.provider_id AND o.status!='cancelled' ORDER BY d.order_id DESC LIMIT 1) delivery_order_id FROM %s x JOIN providers p ON p.user_id=x.provider_id WHERE x.%s=?%s ORDER BY x.updated_at DESC" % (col, table, col, " AND x.review='approved'" if table == "prescription_responses" else ""), ("inquiry" if table == "inquiry_responses" else "prescription", id_))]
             if method == "POST" and path == "/api/providers/apply":
