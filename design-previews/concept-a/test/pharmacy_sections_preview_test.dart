@@ -28,14 +28,21 @@ Future<void> _fonts() async {
 }
 
 void main() {
+  // تست متصل بالسيرفر: بيشتغل بس لما API_URL يتبعت (زي باقي تستات اللايف)،
+  // ومابيضربش الإنتاج من غير ما حد يطلب.
+  final apiUrl = Platform.environment['API_URL'];
   testWidgets('صيدلية حقيقية: شبكة أقسام والضغط على قسم بيفلتر منتجاته', (t) async {
+    if (apiUrl == null || apiUrl.isEmpty) {
+      markTestSkipped('API_URL مش متظبط — تست متصل بالسيرفر');
+      return;
+    }
     HttpOverrides.global = null;
     await _fonts();
     await t.binding.setSurfaceSize(const Size(430, 932));
     t.view.devicePixelRatio = 2.0;
     t.view.physicalSize = const Size(860, 1864);
 
-    live.client = api.LaqinoApi(base: 'https://laqino.tech');
+    live.client = api.LaqinoApi(base: apiUrl);
     live.active = true;
 
     await t.pumpWidget(MaterialApp(

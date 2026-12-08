@@ -196,7 +196,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
 
   Future<void> _load() async {
     try {
-      final p = await live.client.pharmacyPage(widget.pharmacyId);
+      // 200 سطر: عدّاد القسم لازم يعكس الصيدلية كلها مش أول صفحة بس.
+      final p = await live.client.pharmacyPage(widget.pharmacyId, limit: 200);
       if (!mounted) return;
       setState(() {
         _ph = p;
@@ -312,7 +313,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     required double width,
     required bool selected,
     required VoidCallback onTap,
-    int? count,
+    String? countText,
     String? imageUrl,
   }) =>
       PharmacySectionCard(
@@ -322,7 +323,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         width: width,
         selected: selected,
         onTap: onTap,
-        count: count,
+        countText: countText,
         imageUrl: imageUrl,
       );
 
@@ -481,6 +482,10 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     // وإلا من تصنيف المنتجات نفسها. القسم الفاضي مش بيظهر.
     final sections = buildPharmacySections(_ph, _items);
     final cats = [for (final s in sections) s.name];
+    // لو السيرفر رجّع أكتر من اللي اتحمّل، العدّاد يقول الحقيقة («N من M»)
+    // بدل ما يتقري كإجمالي الصيدلية.
+    final total = (_ph?['total'] as num?)?.toInt() ?? _items.length;
+    final truncated = total > _items.length;
     final items = _items
         .whereType<Map>()
         .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || '${x['category']}' == _cat))
@@ -529,8 +534,10 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                           return Wrap(spacing: gap, runSpacing: gap, children: [
                             _sectionCard(
                                 key: const Key('ph_cat_all'),
-                                label: 'كل الأقسام',
-                                count: _items.whereType<Map>().length,
+                                label: tr('كل الأقسام'),
+                                countText: truncated
+                                    ? trArgs('{0} من {1} منتج', [_items.length, total])
+                                    : trArgs('{0} منتج', [_items.length]),
                                 icon: Icons.apps_outlined,
                                 width: w,
                                 selected: _cat == null,
@@ -539,7 +546,9 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                               _sectionCard(
                                   key: Key('ph_cat_${s.name}'),
                                   label: s.name,
-                                  count: s.count,
+                                  countText: truncated
+                                      ? trArgs('{0} من {1} منتج', [s.count, total])
+                                      : trArgs('{0} منتج', [s.count]),
                                   icon: s.icon,
                                   imageUrl: s.imageUrl,
                                   width: w,
@@ -562,7 +571,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                             children: [
                               _catPill(
                                   key: const Key('ph_chip_all'),
-                                  label: 'كل الأقسام',
+                                  label: tr('كل الأقسام'),
                                   icon: Icons.apps_outlined,
                                   selected: false,
                                   onTap: () => setState(() => _cat = null)),
@@ -848,6 +857,8 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
 }
 
 /// كارت قسم في شبكة أقسام الصيدلية — ودجت مستقل عشان ينرندر لوحده في المعاينة.
+/// الارتفاع مرن: بيكبر مع تكبير خط النظام، والمحتوى جواه Flexible + ellipsis
+/// عشان مفيش overflow على الشاشات الصغيرة (320) ولا مع خط 1.3.
 class PharmacySectionCard extends StatelessWidget {
   final Key cardKey;
   final String label;
@@ -855,7 +866,7 @@ class PharmacySectionCard extends StatelessWidget {
   final double width;
   final bool selected;
   final VoidCallback onTap;
-  final int? count;
+  final String? countText;
   final String? imageUrl;
   const PharmacySectionCard({
     super.key,
@@ -865,15 +876,19 @@ class PharmacySectionCard extends StatelessWidget {
     required this.width,
     required this.selected,
     required this.onTap,
-    this.count,
+    this.countText,
     this.imageUrl,
   });
 
   @override
   Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+    final extra = (scale - 1).clamp(0.0, 1.0) * 40;
+    final h = width * 0.86 + extra;
+    final imgH = (width * 0.38).clamp(24.0, 64.0);
     return SizedBox(
       width: width,
-      height: width * 0.86,
+      height: h,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -881,7 +896,7 @@ class PharmacySectionCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             decoration: BoxDecoration(
               color: selected ? AppColors.navy : AppColors.card,
               borderRadius: BorderRadius.circular(16),
@@ -896,35 +911,40 @@ class PharmacySectionCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                     child: SizedBox(
                       width: width - 16,
-                      height: width * 0.42,
+                      height: imgH,
                       child: SquareImage(
                         image: netImage(imageUrl!, cacheWidth: 320),
                         width: width - 16,
-                        height: width * 0.42,
+                        height: imgH,
                         padding: EdgeInsets.zero,
                         radius: 12,
                         errorBuilder: (_, __, ___) => Icon(icon,
-                            size: 26,
+                            size: 24,
                             color: selected ? Colors.white : AppColors.orange),
                       ),
                     ),
                   )
                 else
-                  Icon(icon, size: 26, color: selected ? Colors.white : AppColors.orange),
-                const SizedBox(height: 6),
-                Text(label,
-                    style: t(11.5,
-                        weight: FontWeight.w800,
-                        color: selected ? Colors.white : AppColors.ink),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
-                if (count != null) ...[
+                  Icon(icon, size: 24, color: selected ? Colors.white : AppColors.orange),
+                const SizedBox(height: 4),
+                Flexible(
+                  child: Text(label,
+                      style: t(11.5,
+                          weight: FontWeight.w800,
+                          color: selected ? Colors.white : AppColors.ink),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                ),
+                if (countText != null) ...[
                   const SizedBox(height: 2),
-                  Text(trArgs('{0} منتج', [count!]),
+                  Text(countText!,
                       style: t(9.5,
                           weight: FontWeight.w700,
-                          color: selected ? Colors.white70 : AppColors.muted)),
+                          color: selected ? Colors.white70 : AppColors.muted),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                 ],
               ],
             ),
