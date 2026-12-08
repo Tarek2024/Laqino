@@ -13,7 +13,8 @@ import market
 import community
 
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import, push_broadcast
-from core.rebuild import rebuild_table  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
+from core.rebuild import rebuild_table
+from core import guarded_sqlite  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
 ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
     E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
@@ -181,11 +182,17 @@ def opt_en(v, hi=120):
 
 
 def db():
-    c = sqlite3.connect(DB, timeout=10); c.row_factory = sqlite3.Row; c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA busy_timeout=10000")
+    c = sqlite3.connect(DB, timeout=10, factory=guarded_sqlite.GuardedConnection); c.row_factory = sqlite3.Row; c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA busy_timeout=10000")
+    guarded_sqlite.install(c)  # قفل DDL على main: أي CREATE/DROP/ALTER برة rebuild_table بيرمي SchemaLocked
     if not getattr(db, "wal", False):
         try: c.execute("PRAGMA journal_mode=WAL"); db.wal = True  # concurrent readers during writes; persists in the db file
         except sqlite3.Error: pass
     return c
+def boot_db():
+    """اتصال الإقلاع: DDL مسموح (server.init والتيستات اللي بتحاكي الإقلاع فقط). كل اتصال تاني مقفول."""
+    return guarded_sqlite.allow_boot(db())
+
+
 def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
@@ -348,7 +355,8 @@ def init(admin_phone=None, admin_pw=None):
     bk = auto_backup()
     if bk: print("auto-backup:", bk)
     if os.environ.get("LAQINO_WA_VERIFY", "1") != "1": print("WARNING: LAQINO_WA_VERIFY=0 — التسجيل بدون تحقق من الهاتف (للتطوير والاختبارات فقط؛ في الإنتاج اتركه الافتراضي 1)", file=sys.stderr)
-    c = db(); c.executescript(SCHEMA)
+    c = boot_db()  # مسار الإقلاع الموثّق: إنشاء المخطط وتزويد الأعمدة (شوف core/guarded_sqlite.py)
+    c.executescript(SCHEMA)
     c.execute("""CREATE TABLE IF NOT EXISTS home_campaigns(
         id INTEGER PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',
         image_file_id INTEGER REFERENCES files(id),destination_type TEXT NOT NULL,destination_value TEXT NOT NULL DEFAULT '',

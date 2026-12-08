@@ -169,7 +169,11 @@ def mark_seen_by_file(c, user_id, file_id):
 
 
 def _ensure_completed(c):
-    c.execute("CREATE TABLE IF NOT EXISTS rx_completed(prescription_id INTEGER PRIMARY KEY REFERENCES prescriptions(id), provider_id INTEGER NOT NULL, completed_at INTEGER NOT NULL)")
+    """الجدول بيتعمل مرة واحدة في rx.install وقت الإقلاع (سطر 106). ممنوع DDL على مسار الطلب —
+    قفل DDL في core/guarded_sqlite.py بيرفض أي CREATE/DROP/ALTER من اتصال عادي (8 ديسمبر 2026)."""
+    if getattr(_ensure_completed, "ok", None) is None:
+        _ensure_completed.ok = bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rx_completed'").fetchone())
+    return _ensure_completed.ok
 
 
 def is_completed(c, rx_id):

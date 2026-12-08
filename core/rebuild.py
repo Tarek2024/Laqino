@@ -30,6 +30,8 @@ INSERT ... SELECT ثم DROP. الخطر اللي ضرب البرودكشن: من
 import sqlite3
 import sys
 
+from core import guarded_sqlite as _guarded
+
 LEFTOVER_SUFFIXES = ("_old", "_legacy", "_new")  # _new: بقايا محاولة إعادة بناء قديمة انقطعت في النص
 
 
@@ -140,6 +142,11 @@ def rebuild_table(c, table, ddl, columns, fk_safe=True, defaults=None, source=No
                              (table,)).fetchall()
     cols = ", ".join(columns)
     sel = ", ".join(source.get(x, x) for x in columns) if source else cols
+    with _guarded.privileged(c):  # المكان الوحيد المسموح فيه DDL: شوف core/guarded_sqlite.py
+        return _rebuild_locked(c, table, ddl, columns, cols, sel, fk_safe, defaults, own_triggers)
+
+
+def _rebuild_locked(c, table, ddl, columns, cols, sel, fk_safe, defaults, own_triggers):
     legacy = table + "_legacy"
     if fk_safe:
         if c.in_transaction: c.commit()  # PRAGMA foreign_keys ما يتغيّرش جوه معاملة

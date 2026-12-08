@@ -20,7 +20,7 @@ def mk_call(port):
 
 # ---------- 1) قاعدة «قديمة» (مخطط الخادم الحالي قبل الإشعارات) فيها بيانات حقيقية الشكل ----------
 server.init("01000000000", "AdminPass123")
-c = server.db(); notif.uninstall(c)   # نحاكي قاعدة ما قبل المهمة 1: بلا جدول ولا triggers
+c = server.boot_db(); notif.uninstall(c)   # نحاكي قاعدة ما قبل المهمة 1: بلا جدول ولا triggers
 ok("old DB has no notifications table and no triggers", not c.execute("SELECT 1 FROM sqlite_master WHERE name='notifications' OR (type='trigger' AND name LIKE 'ntf_%')").fetchone())
 now = int(time.time())
 for i, (ph, nm) in enumerate((("01011111111", "عميل"), ("01022222222", "مندوب"), ("01033333333", "صيدلي")), 2):
@@ -36,7 +36,7 @@ def dump(cn):
     return out
 before = dump(c); c.close(); shutil.copy(server.DB, os.path.join(TMP, "backup.db"))
 server.init("01000000000", "AdminPass123"); server.init("01000000000", "AdminPass123")   # مرتين: الترحيل idempotent
-c = server.db(); after = dump(c)
+c = server.boot_db(); after = dump(c)
 # sessions تُنظَّف عند التشغيل بقصد؛ نستثنيها من المقارنة
 before.pop("sessions", None); after.pop("sessions", None)
 ok("migration: every old table identical (no row lost or changed)", before == after)
@@ -125,7 +125,7 @@ ok("mark all", call("POST", "/notifications/read", {"all": True}, cust)[0] == 20
 ok("unknown notifications path -> 404", call("GET", "/notifications/nope", None, cust)[0] == 404)
 
 # حد التخزين
-c = server.db(); uid = call("GET", "/me", None, other)[1]["id"]
+c = server.boot_db(); uid = call("GET", "/me", None, other)[1]["id"]
 for i in range(260): c.execute("INSERT INTO notifications(user_id,kind,title,created_at) VALUES(?,?,?,?)", (uid, "t", "n%d" % i, int(time.time())))
 c.execute("INSERT INTO notifications(user_id,kind,title,created_at) VALUES(?,?,?,?)", (uid, "t", "قديم جدًا", 1000)); c.commit(); c.close()
 ok("list returns at most the requested limit", len(call("GET", "/notifications?limit=100", None, other)[1]["items"]) == 100)
@@ -133,12 +133,12 @@ _cn = sqlite3.connect(os.environ["LAQINO_DB"])
 ok("prune keeps <= cap and drops >90d rows", _cn.execute("SELECT COUNT(*) FROM notifications WHERE user_id=?", (uid,)).fetchone()[0] <= notif.KEEP_PER_USER and not _cn.execute("SELECT 1 FROM notifications WHERE user_id=? AND title='قديم جدًا'", (uid,)).fetchone()); _cn.close()
 
 # فشل الإشعار لا يفشل العملية الأصلية
-c = server.db(); c.execute("DROP TABLE notifications"); c.commit()
+c = server.boot_db(); c.execute("DROP TABLE notifications"); c.commit()
 try: c.execute("UPDATE couriers SET status='suspended' WHERE user_id=?", (cid,)); c.commit(); res = "no-error"
 except sqlite3.Error as e: res = "error"; c.rollback()
 c.close()
 print("INFO: with the table dropped but triggers left in place, writes ->", res, "(لذلك التراجع يتم بـ notif.py --uninstall لا بحذف الجدول يدويًا)")
-c = server.db(); notif.install(c); c.close()   # إعادة التركيب تصلح الحالة
+c = server.boot_db(); notif.install(c); c.close()   # إعادة التركيب تصلح الحالة
 
 # ---------- 3) التراجع: السيرفر القديم على القاعدة بعد الترحيل ----------
 import importlib.util
@@ -158,7 +158,7 @@ ok("rollback: OLD server creates orders", o3[0] == 201)
 ok("rollback: OLD server writes that fire triggers succeed", call2("POST", "/delivery/orders/%d/cancel" % o3[1]["id"], {}, t)[0] == 200)
 ct = call2("POST", "/login", {"phone": "01055555555", "password": "password1"})[1]["token"]
 ok("rollback: OLD server admin review (trigger-firing) works", call2("POST", "/admin/couriers/%d/review" % cid, {"status": "approved"}, call2("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"])[0] == 200)
-c = server.db(); ok("rollback: triggers kept notifying while old server ran (harmless)", c.execute("SELECT COUNT(*) FROM notifications").fetchone()[0] > 0); c.close()
+c = server.boot_db(); ok("rollback: triggers kept notifying while old server ran (harmless)", c.execute("SELECT COUNT(*) FROM notifications").fetchone()[0] > 0); c.close()
 # ثم نعود للجديد: كل شيء سليم ولا تُفقد بيانات
 ok("forward again: new server still serves the notifications", call("GET", "/notifications", None, cust)[0] == 200)
 # إزالة كاملة
