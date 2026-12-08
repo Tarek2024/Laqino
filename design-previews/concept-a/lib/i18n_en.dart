@@ -1936,6 +1936,7 @@ const Map<String, String> enStrings = {
   'مغلق': 'Closed',
   'مغلق حاليًا': 'Closed now',
   'مغلقة': 'Closed',
+  'الحالة بتتظبط من الإدارة': 'Status is set by the admin',
   'مفتوح': 'Open',
   'مفتوح الآن': 'Open now',
   'مفتوح • رد سريع': 'Open • Fast reply',

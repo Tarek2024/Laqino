@@ -547,16 +547,14 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: (_deliveryOpen ? AppColors.green : AppColors.muted)
-                        .withValues(alpha: 0.14),
+                    color: AppColors.muted.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Text(_deliveryOpen ? tr('مفتوح') : tr('مقفول'),
+                  // مفيش حالة توصيل جاية من السيرفر للصيدلية، فالبادج ما بيدّعيش
+                  // «مفتوح»: بيقول الحقيقة إن الأدمن هو اللي بيظبطها.
+                  child: Text(tr('الحالة بتتظبط من الإدارة'),
                       style: t(12,
-                          weight: FontWeight.w800,
-                          color: _deliveryOpen
-                              ? AppColors.green
-                              : AppColors.muted)),
+                          weight: FontWeight.w800, color: AppColors.muted)),
                 )
               else
                 Switch(

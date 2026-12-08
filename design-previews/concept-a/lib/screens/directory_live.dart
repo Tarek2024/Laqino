@@ -90,6 +90,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       }
       setState(() => _needRegion = false);
       final q = _q.text.trim();
+      _lastQ = q; // «شوف المزيد» بيكمّل نفس الاستعلام اللي الصفحة دي جابتها
       final r = switch (widget.kind) {
         DirectoryKind.doctors => await live.client.doctors(q: q, regionId: rid),
         DirectoryKind.labs => await live.client.labs(q: q, regionId: rid),
@@ -115,6 +116,10 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     }
   }
 
+  /// آخر استعلام اتبعت فعلًا للسيرفر — «شوف المزيد» بيكمّل عليه هو، مش على
+  /// نص الخانة الحالي (اللي ممكن يكون اتغيّر من غير بحث).
+  String _lastQ = '';
+
   String _chip = 'الكل';
   String get _subtitle => const {
         DirectoryKind.doctors: 'أطباء معتمدون في منطقتك',
@@ -131,7 +136,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     });
     try {
       final next = await live.client.directoryPage(_path,
-          q: _q.text.trim(), regionId: live.listRegionId, offset: _items.length);
+          q: _lastQ, regionId: live.listRegionId, offset: _items.length);
       if (!mounted) return;
       setState(() {
         _items = [..._items, ...next];
