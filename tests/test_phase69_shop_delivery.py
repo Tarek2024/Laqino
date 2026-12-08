@@ -264,7 +264,7 @@ ok("order snapshot stores the selected option names and prices",
 
 # ---- 10) تنظيف: الإشعارات لا تتأثر بحذف/إعادة تثبيت
 import shop_delivery, shops
-cn = server.db(); shops.install(cn); shop_delivery.install(cn)
+cn = server.boot_db(); shops.install(cn); shop_delivery.install(cn)
 ok("install is idempotent and keeps exactly one order trigger", cn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='ntf_shop_dl_new'").fetchone()[0] == 1); cn.close()
 print("ALL PASSED")
 

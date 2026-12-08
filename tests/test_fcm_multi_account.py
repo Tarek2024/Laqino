@@ -13,7 +13,7 @@ os.environ["LAQINO_FCM_SERVICE_ACCOUNT"] = _sa_path
 import server, fcm
 server.init("01000000000", "AdminPass123")
 now = int(time.time())
-c = server.db()
+c = server.boot_db()
 def ok(n, cond):
     print(("PASS " if cond else "FAIL ") + n, flush=True)
     if not cond: sys.exit(1)

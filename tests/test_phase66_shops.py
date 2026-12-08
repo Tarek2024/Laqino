@@ -113,7 +113,7 @@ call("POST", f"/admin/shops/{mine(o2)[0]['id']}/review", {"status": "approved"},
 ok("types list counts approved shops", {x["id"]: x["approved_shops"] for x in call("GET", "/admin/shop-types", None, at)[1]}[tb] == 1)
 ok("disabling a type hides it and blocks new applies, shops untouched", call("POST", f"/admin/shop-types/{tb}/edit", {"is_active": False}, at)[0] == 200 and tb not in [x["id"] for x in call("GET", "/shop-types")[1]["items"]]
    and apply(o2, type_id=tb, name_ar="مخبز آخر")[0] == 400 and mine(o2)[0]["status"] == "approved")
-c = server.db(); shops.install(c); c.close()
+c = server.boot_db(); shops.install(c); c.close()
 ok("reinstall is idempotent and does not reseed", sql("SELECT COUNT(*) FROM shop_types")[0][0] == 5)
 
 # ---- 10) المفتاح العام يغلق التقديم والواجهة العامة مجددًا
