@@ -1,0 +1,102 @@
+// كارت «مش لاقي دواك؟» في شاشة البحث (بيبعت استفسار حقيقي للصيدليات):
+//   - يظهر بس لما البحث ما لقيش حاجة في أي قسم والاستعلام مش لقب/نوع لوحده.
+//   - مطابقة أطباء أو معامل أو محلات معناها البحث نجح → الكارت يختفي خالص.
+//   - استعلام من كلمة نوع بس («دكتور»، «مطعم»، «صيدلية») ما يعرضش الكارت أبدًا.
+//   flutter test test/search_inquiry_card_ui_test.dart
+import 'package:concept_a/data.dart';
+import 'package:concept_a/live.dart';
+import 'package:concept_a/screens/search_live.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:laqino_api/laqino_api.dart' as api;
+
+Map _empty(String q) => {
+      'q': q,
+      'scope': 'region',
+      'needs_region': false,
+      'medicines': const [],
+      'pharmacies': const [],
+      'shop_items': const [],
+      'listings': const [],
+      'specialties': const [],
+      'products': const [],
+      'doctors': const [],
+      'labs': const [],
+    };
+
+class _Api extends api.LaqinoApi {
+  _Api(this.answer) : super(base: 'http://127.0.0.1:9');
+  final Map Function(String q) answer;
+  @override
+  Future<Map> globalSearch(String q, {int? regionId}) async => answer(q);
+}
+
+Widget _host(Widget w) => MaterialApp(
+    theme: ThemeData(fontFamily: 'Cairo'),
+    home: Directionality(textDirection: TextDirection.rtl, child: w));
+
+Future<void> _search(WidgetTester t, String q) async {
+  await t.enterText(find.byKey(const Key('global_search')), q);
+  await t.pump();
+  await t.tap(find.byIcon(Icons.search));
+  for (var i = 0; i < 12; i++) {
+    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 20)));
+    await t.pump(const Duration(milliseconds: 60));
+  }
+}
+
+void main() {
+  setUp(() {
+    live.active = true;
+    live.currentRegion = const Region(3, 'مركز الرياض', level: 3);
+  });
+
+  testWidgets('نتايج أطباء ومعامل: مفيش كارت استفسار', (t) async {
+    final fl = FontLoader('Cairo')
+      ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
+    await fl.load();
+    live.client = _Api((q) => {
+          ..._empty(q),
+          'doctors': [
+            {'name_ar': 'د. أحمد قطب', 'specialty': 'قلب', 'clinic_name': 'عيادة النور'}
+          ],
+          'labs': [
+            {'name_ar': 'معمل النور للتحاليل', 'region_name': 'مركز الرياض', 'address': 'شارع الجمهورية 12'}
+          ],
+        });
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'قطب');
+    expect(find.text('أطباء'), findsOneWidget);
+    expect(find.text('معامل تحاليل'), findsOneWidget);
+    expect(find.byKey(const Key('search_send_inquiry')), findsNothing,
+        reason: 'البحث لقى نتايج — الكارت ما يظهرش');
+    expect(find.text('مش لاقي دواك؟'), findsNothing);
+  });
+
+  testWidgets('بحث فاضي تمامًا: الكارت يظهر بالاستعلام نفسه', (t) async {
+    live.client = _Api(_empty);
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'زيرتك ١٠ مجم');
+    expect(find.text('مش لاقي دواك؟'), findsOneWidget);
+    expect(find.byKey(const Key('search_send_inquiry')), findsOneWidget);
+    expect(find.textContaining('زيرتك ١٠ مجم'), findsWidgets);
+  });
+
+  testWidgets('استعلام لقب/نوع لوحده: مفيش كارت حتى لو مفيش نتايج', (t) async {
+    live.client = _Api(_empty);
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'دكتور');
+    expect(find.byKey(const Key('search_send_inquiry')), findsNothing,
+        reason: '«دكتور» كلمة نوع مش بحث فاشل');
+    expect(find.text('مش لاقي دواك؟'), findsNothing);
+  });
+
+  testWidgets('كلمة نوع مع اسم: الكارت يظهر عادي لو مفيش نتايج', (t) async {
+    live.client = _Api(_empty);
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'دكتور مجهول تماما');
+    expect(find.byKey(const Key('search_send_inquiry')), findsOneWidget);
+  });
+}

@@ -8,6 +8,23 @@ import '../theme.dart';
 import 'inquiries_live.dart';
 import '../region_badge.dart';
 
+/// ألقاب/أنواع نشاط زي اللي في السيرفر بالحرف (core/helpers.py:Q_TITLES): «دكتور أحمد قطب» = «أحمد قطب»،
+/// واستعلام من كلمة منهم بس («دكتور»، «مطعم»، «صيدلية») معناه «وريني القسم ده» مش «بحث فاشل».
+const _qTitles = {'دكتور', 'دكتوره', 'د', 'طبيب', 'صيدليه', 'مطعم', 'محل', 'معمل', 'سوق'};
+
+String _normAr(String s) => s
+    .replaceAll(RegExp(r'[\u064B-\u0652\u0670]'), '') // تشكيل
+    .replaceAll('ة', 'ه')
+    .replaceAll(RegExp('[أإآ]'), 'ا')
+    .toLowerCase()
+    .trim();
+
+/// الاستعلام كله ألقاب/أنواع بس؟ (نفس search_kinds في السيرفر: كل كلمة بعد التطبيع في القائمة)
+bool _titleOnlyQuery(String q) {
+  final ws = _normAr(q).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).map((w) => w.replaceAll('.', '')).toList();
+  return ws.isNotEmpty && ws.every(_qTitles.contains);
+}
+
 /// البحث الشامل (وضع متصل): GET /api/search، أدوية وصيدليات وإعلانات وتخصصات.
 class SearchLivePage extends StatefulWidget {
   const SearchLivePage({super.key});
@@ -129,7 +146,10 @@ class _SearchLivePageState extends State<SearchLivePage> {
         if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!, style: t(13, color: AppColors.muted))),
         if (_r?['needs_region'] == true) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختار منطقتك عشان نتائج الأدوية والصيدليات تبقى دقيقة', style: t(12, color: AppColors.muted))),
         if (empty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text('مفيش نتايج', style: t(13, color: AppColors.muted)))),
-        if (_r != null && ((_r!['medicines'] as List?) ?? const []).isEmpty && _r!['needs_region'] != true)
+        // كارت «مش لاقي دواك؟» (بيبعت استفسار للصيدليات فعلًا) يظهر بس لما البحث
+        // ما لقيش حاجة في أي قسم والاستعلام مش لقب/نوع لوحده. مطابقة أطباء/معامل/
+        // محلات/إعلانات/تخصصات معناها البحث نجح، فالكارت يختفي خالص.
+        if (_r != null && empty && _r!['needs_region'] != true && !_titleOnlyQuery(_q.text))
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: AppCard(
