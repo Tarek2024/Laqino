@@ -49,7 +49,7 @@ Ld = listing("افتراضي"); Lc = listing("محادثة فقط", "chat"); Lp 
 # كمسجّل في نفس منطقة الإعلان — نفس اللي بيتأكد منه التست: القيمة الافتراضية contact_mode = both.
 _fixture_region()
 _d4 = call("GET", f"/listings/{Ld}", None, tk[B1])
-ok("default contact_mode is 'both' (keeps current behaviour)", (_d4[1] or {}).get("contact_mode") == "both") if (_d4[1] or {}).get("contact_mode") else print("DBG phase4 detail:", _d4)
+ok("default contact_mode is 'both' (keeps current behaviour)", (_d4[1] or {}).get("contact_mode") == "both")  # 9 ديسمبر: الفحص مشروط اتشال — كان بيسقط التحقق لو المفتاح ناقص
 ok("listing created with contact_mode=chat", call("GET", f"/listings/{Lc}", None, tk[B1])[1]["contact_mode"] == "chat")
 ok("invalid contact_mode on create -> 400", call("POST", "/listings", {"category_id": cat, "region_id": 3, "title": "خطأ", "contact_mode": "x"}, tk[SELLER])[0] == 400)
 

@@ -19,6 +19,7 @@ ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 cust, other, ph1, ph2, ph3 = user("01012345678"), user("01099999999"), user("01011111111"), user("01022222222"), user("01033333333")
+_c=_sq3.connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE users SET region_id=3 WHERE phone IN (?,?)",("01012345678","01099999999")); _c.commit(); _c.close()  # عقد 8 ديسمبر: منطقة الحساب
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 _c = _sq3.connect(os.environ["LAQINO_DB"])
 for _k, _v in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"), ("rx_distribution_mode", "manual")): _c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (_k, _v))

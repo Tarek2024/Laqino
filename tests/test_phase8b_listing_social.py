@@ -88,7 +88,10 @@ ok("bad resolve input -> 400 (status, hide with dismissed, non-bool hide)", all(
 ok("dismiss one report touches only that report", call("POST", f"/admin/listing-reports/{r2}/resolve", {"status": "dismissed"}, at)[0] == 200 and sorted(x[0] for x in sql("select status from listing_reports")) == ["dismissed", "open"])
 ok("resolving an already-handled report -> 409", call("POST", f"/admin/listing-reports/{r2}/resolve", {"status": "resolved"}, at)[0] == 409 and call("POST", "/admin/listing-reports/99999/resolve", {"status": "resolved"}, at)[0] == 409)
 ok("resolve with hide=true hides the listing, closes all its open reports, audits", call("POST", f"/admin/listing-reports/{r1}/resolve", {"status": "resolved", "hide": True}, at)[0] == 200 and sql("select status from listings where id=?", (L,))[0][0] == "hidden" and sql("select count(*) from listing_reports where status='open'")[0][0] == 0 and sql("select count(*) from audit_log where action='listing.report.resolved'")[0][0] == 1)
-ok("hidden listing is gone from the public API and overview counter back to 0", call("GET", f"/listings/{L}")[0] in (403, 404) and call("GET", "/admin/overview", None, at)[1]["pending"]["listing_reports"] == 0)
+_hb = user("01044440077"); sql("update users set region_id=3 where phone=?", ("01044440077",)); _ht = call("POST", "/login", {"phone": "01044440077", "password": "password1"})[1]["token"]
+ok("hidden listing -> 404 لمستخدم مسجّل في نفس منطقة الإعلان", call("GET", f"/listings/{L}", None, _ht)[0] == 404)
+ok("hidden listing -> 404 للزائر كمان (الإخفاء بيسبق بوابة المنطقة)", call("GET", f"/listings/{L}")[0] == 404)
+ok("hidden listing is gone from the public API and overview counter back to 0", call("GET", f"/listings/{L}", None, _ht)[0] == 404 and call("GET", "/admin/overview", None, at)[1]["pending"]["listing_reports"] == 0)
 staff_ph = "01044440009"; stt = user(staff_ph); sql("update users set role='staff' where phone=?", (staff_ph,)); stt = call("POST", "/login", {"phone": staff_ph, "password": "password1"})[1]["token"]
 ok("staff can read the report queue", call("GET", "/admin/listing-reports", None, stt)[0] == 200)
 # ---- إشعارات الجرس

@@ -27,6 +27,7 @@ SEED = [0]
 def upload(t): SEED[0] += 1; return call("POST", "/files", {"data": base64.b64encode(png(SEED[0])).decode()}, t)[1]["id"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 own, own2, cust = user("01083000001"), user("01083000002"), user("01083000003")
+sql("UPDATE users SET region_id=3 WHERE phone IN ('01083000001','01083000002','01083000003')")  # عقد 8 ديسمبر: منطقة الحساب للعميل
 IMG = lambda s, f: "/shops/%d/images/%d" % (s, f)
 call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0}, at)
 call("POST", "/admin/shops-settings", {"enabled": True}, at)

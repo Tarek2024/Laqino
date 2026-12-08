@@ -104,6 +104,7 @@ category_id = next(x["id"] for x in cats if x.get("name_ar") == "اختبار م
 region_rows = sql("SELECT id FROM regions WHERE is_active=1 ORDER BY id LIMIT 1")
 assert region_rows, "test setup: no active region"
 region_id = region_rows[0][0]
+sql("UPDATE users SET region_id=? WHERE phone=?", (region_id, seller_phone))  # عقد 8 ديسمبر: منطقة الحساب للبائع
 
 title = "كرسي & طاولة للبيع"
 description = "وصف اختبار معاينة الإعلان"

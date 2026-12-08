@@ -29,6 +29,7 @@ def sql(q, a=()):
     c = sqlite3.connect(os.environ["LAQINO_DB"]); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 SELLER, BUYER = "01077770001", "01077770002"; ts, tb = user(SELLER), user(BUYER)
+sql("UPDATE users SET region_id=3 WHERE phone IN ('%s','%s')" % (SELLER, BUYER))  # عقد 8 ديسمبر: قراءة إعلان/محادثة محتاجة منطقة للحساب
 root = sql("select id from categories where section='souq' and parent_id is null")[0][0]
 call("POST", "/admin/categories", {"section": "souq", "name_ar": "أجهزة", "slug": "dev", "parent_id": root, "is_active": True}, at)
 cat = [x for x in call("GET", "/categories?section=souq")[1] if x["parent_id"]][0]["id"]

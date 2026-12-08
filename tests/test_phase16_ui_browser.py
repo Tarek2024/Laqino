@@ -65,14 +65,14 @@ with sync_playwright() as p:
     rows = call("GET", "/admin/doctors", None, at)[1]; nd = [x for x in rows if x["name_ar"] == "د. منى عبد الله"][0]
     ok("doctor saved unpublished with a photo, thumbnail visible in list", nd["is_published"] == 0 and nd["photo_file_id"] and pg.locator("img.th").count() == 1)
     pg.click(f'button[onclick="go(\'/admin/doctors/{nd["id"]}/publish\',{{published:true}})"]'); pg.wait_for_timeout(500)
-    pub = call("GET", f"/doctors/{nd['id']}")[1]; ok("published; photo_url present", pub["photo_url"] is not None)
+    pub = call("GET", f"/doctors/{nd['id']}?region_id=3")[1]  # عقد 8 ديسمبر: قراءة طبيب محتاجة منطقة (زائر بلا منطقة = 403 REGION_REQUIRED); ok("published; photo_url present", pub["photo_url"] is not None)
     with urllib.request.urlopen(BASE + pub["photo_url"]) as r: d1 = Image.open(io.BytesIO(r.read())); size1 = d1.size
     ok("browser downscaled the 2400px photo to <=900px before upload", max(size1) == 900 and size1 == (900, 675))
     # تعديل: تغيير الصورة فقط
     pg.click(f'button[onclick="ed({nd["id"]})"]'); pg.wait_for_selector("#dpv img")
     ok("edit form loads the current photo and keeps the data", pg.input_value("#dn") == "د. منى عبد الله" and pg.locator("#dpv img").count() == 1)
     pg.set_input_files("#dpf", big2); until(pg, "document.querySelector('#dpm').textContent.includes('معاينة')"); pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
-    pub2 = call("GET", f"/doctors/{nd['id']}")[1]; d2 = call("GET", f"/admin/doctors", None, at)[1]
+    pub2 = call("GET", f"/doctors/{nd['id']}?region_id=3")[1]  # عقد 8 ديسمبر: قراءة طبيب محتاجة منطقة; d2 = call("GET", f"/admin/doctors", None, at)[1]
     with urllib.request.urlopen(BASE + pub2["photo_url"]) as r: size2 = Image.open(io.BytesIO(r.read())).size
     ok("photo replaced (new URL, portrait 675x900) and published state kept", pub2["photo_url"] != pub["photo_url"] and size2 == (675, 900) and [x for x in d2 if x["id"] == nd["id"]][0]["is_published"] == 1 and pub2["clinic_name"] == "عيادة الأمل")
     # المعامل

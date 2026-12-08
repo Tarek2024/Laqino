@@ -22,6 +22,7 @@ def ui(token, hash_, steps=(), region="3"):  # منطقة الزائر مع ال
     return json.loads(r.stdout)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 SELLER, BUYER = "01066660001", "01066660002"; ts, tb = user(SELLER), user(BUYER)
+sql("UPDATE users SET region_id=3 WHERE phone IN ('%s','%s')" % (SELLER, BUYER))  # عقد 8 ديسمبر: منطقة الحساب
 root = sql("select id from categories where section='souq' and parent_id is null")[0][0]
 call("POST", "/admin/categories", {"section": "souq", "name_ar": "أجهزة", "slug": "dev", "parent_id": root, "is_active": True}, at)
 cat = [x for x in call("GET", "/categories?section=souq")[1] if x["parent_id"]][0]["id"]
