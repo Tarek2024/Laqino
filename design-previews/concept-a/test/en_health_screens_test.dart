@@ -42,7 +42,8 @@ void main() {
         'Send Prescription (1 Photo)');
     expect(trArgs('ابعت {0} ({1} {2})', ['صورة الصنف', 3, 'صور']).contains(RegExp(r'[\u0600-\u06FF]')), false);
     // an Arabic pharmacy name from the server has no key: unchanged
-    expect(trArgs('طلبك من {0}', ['صيدلية الأمل 77']), 'Your order from صيدلية الأمل 77');
+    // بيانات عربي جوه جملة إنجليزي بتتعزل بـ FSI/PDI (الاسم والرقم مع بعض) — الناتج الفعلي للدالة
+    expect(trArgs('طلبك من {0}', ['صيدلية الأمل 77']), 'Your order from \u2068صيدلية الأمل 77\u2069');
   });
 
   test('trArgs leaves arguments untouched in Arabic', () async {
