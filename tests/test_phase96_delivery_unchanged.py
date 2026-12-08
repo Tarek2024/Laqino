@@ -10,7 +10,11 @@ SOURCE = page_text("index")
 # SHA-256 fingerprints captured from main before the account-orders archive update; delivery_page refreshed after the approved vehicle-type picker (user approval 2026-12-03 13:14).
 # These cover the customer-facing delivery form and its original lifecycle maps.
 EXPECTED = {
-    "delivery_page": "b072623cc97f1c9b39c725539b532873046e8cb46ac537f33b7c541379f26c45",  # أُحدث باعتماد المستخدم 13:14: اختيار نوع المركبة في deliv() (الاستثناء الوحيد المعتمد لخط التوصيل)
+    # أُحدث 9 ديسمبر 2026: بوابة منطقة التوصيل في فورم الطلب (ce969ef) — <div id="deliv-region-box"> جوه الكارت،
+    # وshowDelivRegionError اللي بتبني رسالة role="alert" بنص خطأ المنطقة، وتلميح DELIVERY_GPS_OUT_OF_REGION،
+    # وزرار «اختار منطقتك» اللي بيفتح اختيار المنطقة بدل ما الطلب يفشل بلا تفسير. الإضافة مقصودة ومعتمدة
+    # (قرار 8 ديسمبر: منطقة الطلب = منطقة العميل)، وخريطة lifecycle نفسها ما اتغيرتش.
+    "delivery_page": "3d48b421352641fca684f43d4ea3785871dd659730e6eb01dda3fae44c32e569",
     "lifecycle": "16f19b88bdcd9a755c610dd4b8600689312b59b7634e757231e1fc01d27479ef",
 }
 

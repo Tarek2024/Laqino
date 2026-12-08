@@ -56,6 +56,12 @@ token = call("POST", "/login", {
     "phone": phone, "password": "password1"
 })[1]["token"]
 
+# عقد 8 ديسمبر: منطقة الحساب هي الحاكم وregion_id في الجسم بيتجاهل — فالعميل لازم تكون له منطقة مسجّلة
+# (التسجيل بيسيبها NULL، وبدونها إنشاء الطلب بيرجع 403 REGION_REQUIRED بدل 201).
+with sqlite3.connect(DB) as db:
+    db.execute("UPDATE users SET region_id=3 WHERE phone=?", (phone,))
+    db.commit()
+
 ids = {}
 for label in ("searching", "completed", "cancelled", "disputed"):
     status, result = call("POST", "/delivery/orders", {
