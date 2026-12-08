@@ -183,6 +183,37 @@ def strip_image_metadata(raw):
         raise ValueError("png: no IEND")
     raise ValueError("unsupported")
 
+def image_dimensions(raw):
+    """(width, height) من ترويسة JPEG/PNG من غير أي مكتبة خارجية. None لو مش معروف.
+
+    بتستخدم في التحقق من مقاس صورة إعلان الرئيسية (الحد الأدنى 1200×675)
+    قبل الحفظ، بدل ما صورة صغيرة تتحفظ وتطلع مبكسلة في الكارت.
+    """
+    try:
+        if raw[:8] == b"\x89PNG\r\n\x1a\n" and raw[12:16] == b"IHDR":
+            return int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big")
+        if raw[:3] == b"\xff\xd8\xff":
+            i, n = 2, len(raw)
+            while i + 9 < n:
+                if raw[i] != 0xFF:
+                    i += 1
+                    continue
+                mk = raw[i + 1]
+                if mk in (0xD8, 0x01) or 0xD0 <= mk <= 0xD7:
+                    i += 2
+                    continue
+                ln = int.from_bytes(raw[i + 2:i + 4], "big")
+                if ln < 2:
+                    return None
+                if mk in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                    h = int.from_bytes(raw[i + 5:i + 7], "big")
+                    w = int.from_bytes(raw[i + 7:i + 9], "big")
+                    return (w, h) if w and h else None
+                i += 2 + ln
+    except Exception:
+        return None
+    return None
+
 def _b64u(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
 def norm_ar(t):

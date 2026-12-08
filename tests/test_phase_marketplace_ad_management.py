@@ -130,7 +130,9 @@ ok("service-worker cache version bumped for gold featured design", bool(cache_ve
 # Homepage (phase 105+): marketplace listings moved out of the promo carousel into the
 # dedicated "latest ads" section with photos; the promo shows managed campaigns or the welcome fallback only.
 ok("homepage latest-ads cards show listing photos", 'class="home-latest-card"' in idx and 'src="/api/listings/${Number(a.id)|0}/images/${Number(a.images[0])|0}"' in idx)
-ok("homepage latest-ads cards open the selected listing detail and the promo is managed-only", 'href="/market.html#/l/${Number(a.id)|0}"' in idx and "track.innerHTML=managedSlides||fallbackPromo" in idx)
+# البرومو بقى كارت إعلانات الإدارة الجديد (single) لما يكون فيه إعلانات، والترحيب
+# (fallbackPromo) بس لما ميكونش فيه — نفس معنى "managed-only" القديم.
+ok("homepage latest-ads cards open the selected listing detail and the promo is managed-only", 'href="/market.html#/l/${Number(a.id)|0}"' in idx and 'adsHost.innerHTML=`<div class="home-ads-track single">${managedSlides}</div>`' in idx and "else if(track){track.innerHTML=fallbackPromo;startHomePromo()}" in idx)
 ok("market add button routes to the existing publish form", 'id="addlisting"' in market_html and 'href="/?market-add=1"' in market_html and 'id="listing-publish"' in idx and "market-add" in idx)
 ok("market add button opens a dedicated publish view without the removed featured-ad explainer", "if(publishMode)return" in idx and "market-publish-head" in idx and "market-feature-guide" not in idx and "market-publish-form" in idx)
 ok("leaving the publish view clears its route flag before another tab is opened", "searchParams.delete" in idx and "t!==1||window._lt===1" in idx and "window._lt=null" in idx)

@@ -21,7 +21,22 @@ check("search renders before managed promo, then section cards", home.index('cla
 pre_extras = home.split("const hydrateExtras=")[0]
 check("home shell is returned without awaiting remote data", "await Promise.allSettled" not in pre_extras and "Promise.allSettled(requests)" in pre_extras and "return shell;" in home and "requestIdleCallback" in home)
 check("initial-render emergency fallback and diagnostic logger exist", "home-initial-render" in html and "window.__laqinoHomeLog" in html and "home-hydration-render" in html)
-check("managed campaigns are distinct from the user marketplace feed", "home-campaigns'" in home and "managedSlides||fallbackPromo" in home and "home-latest" in home)
+# إعلانات الإدارة بقت كاروسيل جديد (#homeAds / .home-ads-track / .ad-card /
+# startAdPager) بدل ما كانت بتتحقن في سلايدات البرومو. المعنى المطلوب لسه واحد:
+# إعلانات الإدارة في مكان لوحدها، وفيد السوق («أحدث الإعلانات» / home-latest)
+# مكان تاني، ولو مفيش إعلانات إدارة البرومو بيرجع للترحيب بس.
+_ads_block = extract(home, "const adsHost=document.getElementById('homeAds')", "const footer=")
+check("managed campaigns are distinct from the user marketplace feed",
+      "home-campaigns'" in home
+      and "const adsHost=document.getElementById('homeAds')" in home
+      and 'class="home-ads-track single"' in home
+      and 'class="ad-card"' in home
+      and "startAdPager()" in home
+      and "else if(track){track.innerHTML=fallbackPromo;startHomePromo()}" in home
+      and "home-latest" in home
+      and "home-latest" not in _ads_block
+      and "homeLatestAds" not in _ads_block)
+check("managed ad pager has its own dots and stops on first touch", "home-ads-dots" in html and "home-ads-dot" in html and "'pointerdown','touchstart','wheel'" in html)
 check("homepage request timeouts abort the underlying fetch", "const timeout=(request,ms)" in home and "signal?{signal}" in html and "signal=>api('/home-campaigns'" in home)
 check("diagnostic report requires explicit user confirmation before opening WhatsApp", "window.sendHomeDiagnostics" in html and "confirm(" in html and "homeDiagnosticsAction" in html)
 check("homepage carousel never uses vertical scrollIntoView", "scrollIntoView(" not in html and "track.scrollTo({left:slides[n].offsetLeft" in html)

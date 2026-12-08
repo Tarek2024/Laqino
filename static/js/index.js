@@ -79,6 +79,45 @@ box().innerHTML=`<div class="cphero"><span class="cpa xl" aria-hidden="true">${p
 <div class="cpg"><div><b>${p.rating_avg!=null?p.rating_avg+' ★':'—'}</b><small>متوسط التقييم</small></div><div><b>${p.rating_count}</b><small>عدد التقييمات</small></div><div><b>${p.completed}</b><small>طلبات مكتملة</small></div><div><b>${p.completion_rate!=null?Math.round(p.completion_rate*100)+'%':'—'}</b><small>معدل إكمال الطلبات</small></div></div>
 <div class="cpsec">تعليقات العملاء</div>${p.comments.length?p.comments.map(c=>`<div class="cpc"><div class="cpch"><b>${esc(c.customer)}</b><span class="cps" aria-label="${c.stars} من 5">${'★'.repeat(c.stars)}<i>${'★'.repeat(5-c.stars)}</i></span><small>${new Date(c.created_at*1000).toLocaleDateString('ar-EG')}</small></div><p>${esc(c.comment)}</p></div>`).join(''):'<div class="cpl">لا توجد تعليقات من العملاء بعد.</div>'}`};
 function accountNext(){const raw=new URLSearchParams(location.search).get('next')||'';if(!raw.startsWith('/')||raw.startsWith('//')||raw.includes('\\'))return '';try{const u=new URL(raw,location.origin);if(u.origin!==location.origin)return '';return u.pathname+u.search+u.hash}catch(e){return ''}}
+// إعلانات الرئيسية: كارت واحد بس + نقط، بيتقلب لوحده كل 6 ثواني.
+// نفس قواعد التطبيق (campaign_card.dart / CampaignsSection):
+//  - أول لمسة أو سحب من المستخدم بيوقف التقليب نهائي.
+//  - المؤقت بيقف والتبويب مش ظاهر (document.hidden) ويرجع لو محدش لمس.
+//  - السحب اليدوي بيقلب، والنقط بتتحرك معاه.
+function startAdPager(){
+  clearInterval(window.__adTimer);window.__adTimer=null;
+  const host=document.getElementById('homeAds');if(!host)return;
+  const track=host.querySelector('.home-ads-track');
+  const slides=track?Array.from(track.querySelectorAll('.ad-card')):[];
+  if(!slides.length)return;
+  let n=0,stopped=false;
+  const old=host.querySelector('.home-ads-dots');if(old)old.remove();
+  let dots=null;
+  if(slides.length>1){
+    dots=document.createElement('div');dots.className='home-ads-dots';dots.setAttribute('aria-label','التنقل بين الإعلانات');
+    slides.forEach((sl,i)=>{const b=document.createElement('button');b.type='button';b.className='home-ads-dot'+(i===0?' on':'');b.setAttribute('aria-label','الإعلان '+(i+1));
+      b.addEventListener('click',()=>{stop();goTo(i)});dots.appendChild(b)});
+    host.appendChild(dots);
+  }
+  const paint=()=>{if(!dots)return;Array.from(dots.children).forEach((b,i)=>{b.classList.toggle('on',i===n);b.setAttribute('aria-current',i===n?'true':'false')})};
+  // التنقل بسكرول التراك الأفقي نفسه، مش scrollIntoView (اللي ممكن يزحّط
+  // الصفحة رأسيًا كمان): بنقيس الفرق بين مركز الكارت ومركز التراك ونحرّكه.
+  const goTo=(i,instant)=>{const c=slides[i],r=c.getBoundingClientRect(),tr=track.getBoundingClientRect();
+    const d=(r.left+r.width/2)-(tr.left+tr.width/2);
+    if(Math.abs(d)>0.5)track.scrollTo({left:track.scrollLeft+d,behavior:instant?'auto':'smooth'});
+    n=i;paint()};
+  const stop=()=>{stopped=true;clearInterval(window.__adTimer);window.__adTimer=null};
+  ['pointerdown','touchstart','wheel'].forEach(ev=>track.addEventListener(ev,stop,{passive:true,once:true}));
+  track.addEventListener('scroll',()=>{const tr=track.getBoundingClientRect(),mid=tr.left+tr.width/2;let best=0,bd=1e9;
+    slides.forEach((sl,i)=>{const r=sl.getBoundingClientRect(),d=Math.abs((r.left+r.width/2)-mid);if(d<bd){bd=d;best=i}});
+    if(best!==n){n=best;paint()}},{passive:true});
+  // أول كارت يبقى ملزوق في نص الشاشة بالظبط من أول لحظة (مفيش جزء من اللي بعده).
+  goTo(0,true);
+  if(slides.length>1&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+    window.__adTimer=setInterval(()=>{if(stopped||document.hidden)return;goTo((n+1)%slides.length)},6000);
+  }
+  paint();
+}
 function startHomePromo(){clearInterval(window.__homePromoTimer);const track=document.querySelector('.home-promo-track');if(!track)return;const slides=Array.from(track.querySelectorAll('.home-promo-slide'));const host=track.closest('.home-promo');if(!slides.length)return;let n=0,paused=false;let dots=host&&host.querySelector('.home-promo-dots');if(dots)dots.remove();dots=null;if(slides.length>1&&host){const nav=document.createElement('div');nav.className='home-promo-dots';nav.setAttribute('aria-label','التنقل بين الإعلانات');slides.forEach((slide,i)=>{const b=document.createElement('button');b.type='button';b.className='home-promo-dot'+(i===0?' on':'');b.setAttribute('aria-label','الإعلان '+(i+1));b.addEventListener('click',()=>{n=i;track.scrollTo({left:slides[i].offsetLeft,behavior:'smooth'});paint()});nav.appendChild(b)});host.appendChild(nav);dots=nav}const paint=()=>{if(!dots)return;Array.from(host.querySelectorAll('.home-promo-dot')).forEach((b,i)=>{b.classList.toggle('on',i===n);b.setAttribute('aria-current',i===n?'true':'false')})};const pause=()=>{paused=true;clearInterval(window.__homePromoTimer)};track.addEventListener('pointerdown',pause,{once:true,passive:true});track.addEventListener('focusin',pause,{once:true});if(slides.length>1&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)window.__homePromoTimer=setInterval(()=>{if(paused||document.hidden)return;n=(n+1)%slides.length;track.scrollTo({left:slides[n].offsetLeft,behavior:'smooth'});paint()},6500);paint();if(window.LaqAppPrompt&&window.LaqAppPrompt.home)setTimeout(function(){window.LaqAppPrompt.home()},0)};
 const note=()=>`${msg?`<p class="${/^تم/.test(msg)?'okb':'e'}" role="status">${esc(msg)}</p>`:''}${warn?`<p class="hint" role="alert">${esc(warn)}</p>`:''}`;const run=f=>async(...a)=>{msg='';warn='';try{await f(...a)}catch(e){msg=e;go(tab)}};
 async function go(t){
@@ -114,7 +153,7 @@ html=`<section class="home-hero" aria-label="بحث لاقينو"><div class="sb
 }
 if(seq!==window.__laqGoSeq)return;
 window._sk=0;
-if(tab===t){if(window._pl&&/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){window._sg=''}else{V.innerHTML=html;if(t===0){try{startHomePromo()}catch(e){window.__laqinoHomeLog('home-promo-start',e)}}else clearInterval(window.__homePromoTimer);if(t===3&&window._mineExtrasPending){const load=window._mineExtrasPending;window._mineExtrasPending=null;load()}if(t===4&&mt==='dr')setTimeout(()=>dsr(),0)}}
+if(tab===t){if(window._pl&&/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){window._sg=''}else{V.innerHTML=html;if(t===0){try{startHomePromo()}catch(e){window.__laqinoHomeLog('home-promo-start',e)}}else{clearInterval(window.__homePromoTimer);clearInterval(window.__adTimer);window.__adTimer=null;}if(t===3&&window._mineExtrasPending){const load=window._mineExtrasPending;window._mineExtrasPending=null;load()}if(t===4&&mt==='dr')setTimeout(()=>dsr(),0)}}
 }
 const APL={pending:'قيد المراجعة',approved:'معتمد',rejected:'مرفوض',suspended:'موقوف'};
 const pnlCard=(k,ic,title,a,href,okTxt)=>{if(!a)return'';const s=a.status,ok=s=='approved';
@@ -196,7 +235,7 @@ const initialTiles='<div class="home-config-state loading" role="status" aria-li
 const fallbackPromo=`<div class="home-promo-slide home-promo-welcome"><span class="home-promo-kicker">منكم وليكم</span><strong>لاقينو يقربك من اللي محتاجه</strong><span class="home-promo-cta">ابحث عن منتج أو خدمة في منطقتك</span></div>`;
 const shell=`<section class="home-hero" aria-label="البحث وإعلانات لاقينو">
 <div class="home-search">${gsbar('lg')}</div>
-<div class="home-promo"><div class="home-promo-glow" aria-hidden="true"></div><img class="home-promo-mascot" src="/assets/mascot-cut.webp" alt="" width="88" height="116" decoding="async" fetchpriority="low"><div class="home-promo-window"><div class="home-promo-track" id="homePromoTrack">${fallbackPromo}</div></div></div>
+<div class="home-promo"><div class="home-promo-glow" aria-hidden="true"></div><img class="home-promo-mascot" src="/assets/mascot-cut.webp" alt="" width="88" height="116" decoding="async" fetchpriority="low"><div class="home-promo-window"><div class="home-promo-track" id="homePromoTrack">${fallbackPromo}</div></div><div class="home-ads" id="homeAds" hidden></div></div>
 </section>
 <div class="home">${R?'':`<div class="need-rg"><span class="pn">${IC.pin}</span><div>اختار منطقتك الأول عشان تشوف اللي متاح عندك.</div><button onclick="openRg()">اختار</button></div>`}
 <div class="sec home-hub-head">الوصول السريع</div><div class="tiles" id="homeTiles" aria-busy="true">${initialTiles}</div><div id="homePanels">${pnls()}</div>
@@ -252,8 +291,22 @@ tiles.innerHTML=tileHtml;tiles.setAttribute('aria-busy','false');const hubHead=t
 // الخدمات المحلية تظل في مكانها، لكنها لا تصبح قابلة للضغط قبل التأكد من وجود مقدّمي خدمة منشورين.
 renderHomeTiles(false);
 const campaigns=campaignResult.status==='fulfilled'&&Array.isArray(campaignResult.value)?campaignResult.value:[];
-const managedSlides=campaigns.slice(0,8).map(a=>`<a class="home-promo-slide" href="${esc(a.href||'/')}" ${a.external?'target="_blank" rel="noopener noreferrer"':''} aria-label="فتح إعلان ${esc(a.title)}">${a.image_url?`<img class="home-promo-thumb" src="${esc(a.image_url)}" alt="" loading="lazy" decoding="async">`:''}<span class="home-promo-kicker">من لاقينو</span><strong>${esc(a.title)}</strong>${a.description?`<span class="home-promo-description">${esc(a.description)}</span>`:''}<span class="home-promo-cta">اعرف أكتر <span aria-hidden="true">←</span></span></a>`).join('');
-const track=document.getElementById('homePromoTrack');if(track){track.innerHTML=managedSlides||fallbackPromo;startHomePromo()}
+// كارت إعلان الرئيسية على الويب = نفس كارت التطبيق بالحرف (campaign_card.dart):
+// صورة 16:9 مالية المربع، شارة «عرض»، عنوان، وصف سطرين، وزرار واحد.
+// أي تغيير في المقاسات لازم يتعمل في الاتنين مع بعض.
+const adCta=h=>{const s=String(h||'');if(/^https?:/i.test(s))return 'افتح الرابط';if(s.indexOf('/shops')===0)return 'شوف المطاعم';if(s.indexOf('/market')===0)return 'افتح السوق';if(s.indexOf('screen=delivery')>-1||s.indexOf('section=delivery')>-1)return 'اطلب دليفري';if(s.indexOf('screen=account')>-1)return 'افتح حسابي';if(s.indexOf('medical')>-1||s.indexOf('/pharmacy')===0)return 'افتح الخدمات الطبية';return 'اعرض العرض'};
+const managedSlides=campaigns.slice(0,8).map(a=>`<a class="ad-card" href="${esc(a.href||'/')}" ${a.external?'target="_blank" rel="noopener noreferrer"':''} aria-label="فتح إعلان ${esc(a.title)}"><span class="ad-media">${a.image_url?`<img class="ad-img" src="${esc(a.image_url)}" alt="" decoding="async">`:''}<span class="ad-badge">عرض</span></span><span class="ad-body"><strong class="ad-title">${esc(a.title)}</strong><span class="ad-desc">${esc(a.description||'')}</span><span class="ad-cta">${esc(adCta(a.href))}<span aria-hidden="true">‹</span></span></span></a>`).join('');
+const adsHost=document.getElementById('homeAds');
+const track=document.getElementById('homePromoTrack');
+if(adsHost&&managedSlides){
+adsHost.innerHTML=`<div class="home-ads-track single">${managedSlides}</div>`;adsHost.hidden=false;
+document.querySelector('.home-promo')?.classList.add('home-promo-ads');
+const pw=document.querySelector('.home-promo-window');if(pw)pw.hidden=true;
+const mc=document.querySelector('.home-promo-mascot');if(mc)mc.hidden=true;
+const gl=document.querySelector('.home-promo-glow');if(gl)gl.hidden=true;
+clearInterval(window.__homePromoTimer);
+startAdPager();
+}else if(track){track.innerHTML=fallbackPromo;startHomePromo()}
 const footer=document.querySelector('.site-footer-links');
 if(footer&&shopsState==='ready'&&shopsEnabled&&!SH.length&&!footer.querySelector('a[href="/shop.html"]'))footer.insertAdjacentHTML('beforeend','<a href="/shop.html">عندك محل؟ لوحة المحل وطلب الانضمام</a>');
 if(footer&&T&&results[5]&&results[5].status==='fulfilled'){

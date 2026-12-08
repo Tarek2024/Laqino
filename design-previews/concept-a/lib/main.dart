@@ -371,6 +371,7 @@ class _RootShellState extends State<RootShell> {
     final tabs = [
       HomeTab(
           cart: _cart,
+          active: _tab == 0,
           onBell: _openNotifications,
           onGoToTab: (i) => setState(() {
                 _tab = i;
