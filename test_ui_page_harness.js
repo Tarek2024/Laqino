@@ -3,7 +3,7 @@
 const fs=require('fs'),vm=require('vm'),path=require('path');
 const [,, page, base, token, stepsJson]=process.argv;
 const html=require('./pagesrc').pageText(page);
-const code=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const code=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n;\n');
 const els={};const el=i=>els[i]||(els[i]={value:'',innerHTML:'',textContent:'',hidden:false,className:'',checked:false,files:[],options:[],dataset:{},style:{},querySelectorAll:()=>[],addEventListener(){},scrollIntoView(){},setAttribute(){},getAttribute(){return null},closest(){return null},querySelector(){return null},insertAdjacentHTML(){},remove(){}});
 let inflight=0;let promptAns=null,confirmAns=true;const alerts=[],errs=[];
 const store=t=>({getItem:k=>(k==='t'||k==='at')?(token||null):(k==='rg'?'3':null),setItem(){},removeItem(){}});
