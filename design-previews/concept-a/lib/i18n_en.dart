@@ -2400,4 +2400,5 @@ const Map<String, String> enStrings = {
   'شعر': 'Hair',
   'أسنان': 'Dental',
   'اسنان': 'Dental',
+  'مفيش منطقة محددة للبحث — اختار منطقتك الأول': 'No area is set for the search - choose your area first.',
 };
