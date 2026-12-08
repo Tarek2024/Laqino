@@ -41,17 +41,26 @@ for base, dirs, files in os.walk(ROOT):
                     hits.append((rel, i, label, line.strip()))
 
 if hits:
-    print("FAIL %d إعادة بناء جدول يدوية برة core/rebuild.py:" % len(hits))
+    print("FAIL %d: إعادة بناء جدول مكتوب بالإيد برة المسار الآمن (core.rebuild.rebuild_table)" % len(hits))
+    print("")
     for rel, i, label, line in hits:
         print("  %s:%d — %s" % (rel, i, label))
         print("      %s" % line[:160])
     print("""
-البديل: core.rebuild.rebuild_table(c, "<table>", "<DDL الجديد>", COLUMNS, source={...})
-  • بيحوّل الـRENAME لـPRAGMA legacy_alter_table=ON (فأجسام triggers/views ما بتتغيّرش)،
-  • معاملة واحدة + rollback، ومقارنة عدد الصفوف قبل/بعد،
-  • PRAGMA foreign_key_check للجدول نفسه قبل/بعد (اليتيم القديم ما يمنعش الإقلاع، والمخالفة الجديدة تتراجع)،
-  • بيرجّع triggers الجدول زي ما كانت، وبيجمّع بقايا _old/_legacy.
-مثال حقيقي: server.py (medicine_inquiries) و market.py (listings) و rx.py (rx_offers) و order_offers.""")
+ده مش «تست وقع» — ده ترحيل جدول مكتوب بالإيد، وبيلف على قاعدة البرودكشن وقت النشر.
+لو عدّى، فيه احتمالين حقيقيين:
+  • السيرفر ما يقومش بعد النشر، وإعادة التشغيل تدخل crash loop. ده بالظبط اللي حصل 8 ديسمبر 2026:
+    الـRENAME اليدوي في rx.py خلّى trigger ntf_rx_access يقرأ من rx_offers_old، فأي تحويل روشتة
+    (POST /api/admin/prescriptions/<id>/forward-many) رجع 500 «no such table: main.rx_offers_old».
+  • صفوف سليمة تضيع أو تقعد مركونة في جدول قديم (_old / _legacy / _new) ومش بتوصل للجدول الحقيقي.
+
+البديل — core.rebuild.rebuild_table(c, "<table>", "<DDL الجديد>", COLUMNS, source={...}):
+    from core.rebuild import rebuild_table
+    rebuild_table(c, "rx_offers", OFFERS_DDL, OFFER_COLUMNS, defaults=OFFER_DEFAULTS)
+  وبيغطي: PRAGMA legacy_alter_table=ON (فأجسام triggers/views ما بتتغيّرش)، معاملة واحدة + rollback،
+  مقارنة عدد الصفوف قبل/بعد، PRAGMA foreign_key_check للجدول نفسه (اليتيم القديم ما يمنعش الإقلاع
+  والمخالفة الجديدة تتراجع)، إرجاع triggers الجدول زي ما كانت، ودمج بقايا _old/_legacy/_new.
+  أمثلة حقيقية: server.py (medicine_inquiries)، market.py (listings)، rx.py (rx_offers)، order_offers.""")
     sys.exit(1)
 
 print("PASS كل إعادة بناء جدول في المشروع بتمر من core.rebuild.rebuild_table")

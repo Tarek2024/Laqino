@@ -12,6 +12,11 @@ SQLite واحدة (`LAQINO_DB`). المخطط في `SCHEMA` داخل `server.py`
 - **محادثات وإشعارات:** chat_threads, chat_messages, chat_reports, notifications, push_subs, push_keys, fcm_tokens
 - **ملفات:** files
 
+## إعادة بناء جدول: مسار واحد فقط (8 ديسمبر 2026)
+أي إعادة بناء جدول (تغيير CHECK، ترتيب أعمدة، تحويل قيم) لازم تعدي من `core.rebuild.rebuild_table`. ممنوع RENAME / CREATE TABLE <t>_new / INSERT..SELECT / DROP TABLE مكتوب بالإيد في أي ملف برة `core/rebuild.py`.
+السبب: من SQLite 3.25 الـ`ALTER TABLE ... RENAME` بيعيد كتابة أجسام الـtriggers/views اللي بتشاور على الجدول، فبعد الـDROP بيفضلوا بيشاوروا على الاسم المؤقت (`no such table: main.rx_offers_old`) وأي كتابة على الجدول الأصلي تقع؛ والـDROP كمان بيشيل triggers الجدول (زي `listings_fts_*`) في صمت.
+الحارس: `tests/test_schema_single_rebuild_path.py` بيفشل على أي نمط يدوي، وبيتشغّل تلقائيًا في البوابة (‏`run_tests.sh` بيلف على `tests/test_*.py` — نفس اللي بيشتغل في `deploy.yml` خطوة «Run the full suite in isolation» و`release-tests.yml`).
+
 ## قبل أي هجرة جديدة
 1. إضافة فقط. 2. اختبار على نسخة (انظر `docs/audit/migration-proof/` و`docs/audit/DATA-SAFETY.md`). 3. نسخة احتياطية: `sh deploy/backup.sh`.
 
