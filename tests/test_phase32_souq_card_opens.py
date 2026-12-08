@@ -37,7 +37,13 @@ for n in range(3):
 res = []
 def ok(n, c):
     print(("PASS " if c else "FAIL ") + n); res.append(bool(c))
-ok("API: listing 1 carries 3 images", len(call("GET", "/listings/%d" % lids[0])[1]["images"]) == 3)
+# قرار 8 ديسمبر 2026: تفاصيل الإعلان للزائر محتاجة منطقة — بنبعت هيدر المنطقة.
+import urllib.request as _u
+def _gcall(p):
+    r = _u.Request(BASE + "/api" + p, headers={"X-Region-Id": "3"})
+    try: x = _u.urlopen(r); return x.status, json.loads(x.read())
+    except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
+ok("API: listing 1 carries 3 images", len(_gcall("/listings/%d" % lids[0])[1]["images"]) == 3)
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, service_workers="block")
