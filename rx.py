@@ -625,7 +625,8 @@ def _claim_next(c, rx_id, now=None, requested_items=None):
     if is_completed(c, rx_id):
         # المرحلة 55: الروشتة اكتمل ردها؛ لا عرض ولا حجز جديد. لو تراجع الاكتمال (رد اتغيّر) يُفتح البحث من جديد.
         if aggregate_status(c, rx_id) == 'complete': return None
-        c.execute("DELETE FROM rx_completed WHERE prescription_id=?", (rx_id,))
+        if _ensure_completed(c):  # قاعدة قديمة بلا rx_completed: مفيش صف يتحذف أصلًا (مفيش DDL على مسار الطلب)
+            c.execute("DELETE FROM rx_completed WHERE prescription_id=?", (rx_id,))
     if now - int(created['created_at']) >= total_minutes * 60:
         c.execute("UPDATE rx_claims SET status='expired',released_at=? WHERE prescription_id=? AND status='active'", (now, rx_id))
         c.execute("UPDATE rx_offers SET state='expired' WHERE prescription_id=? AND state='open'", (rx_id,))
