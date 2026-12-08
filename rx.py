@@ -81,7 +81,7 @@ def _migrate_offer_states(c):
     row = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='rx_offers'").fetchone()
     if not row or not row[0]: return
     if "'withdrawn'" in row[0] and "'admin_direct'" in row[0]:
-        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rx_offers_legacy'").fetchone():
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN('rx_offers_old','rx_offers_legacy')").fetchone():
             if not c.in_transaction: c.execute("BEGIN IMMEDIATE")
             merge_leftover(c, "rx_offers", OFFER_COLUMNS); c.commit()
         return

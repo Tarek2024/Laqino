@@ -243,6 +243,22 @@ def downgrade(dbpath):
     d.execute("INSERT INTO delivery_orders(id,customer_id,region_id,pickup_text,dropoff_text,fee,status,created_at,updated_at)"
               " VALUES(9001,?,1,'نقطة','عنوان',10,'searching',1,1)", (_uid,))
     d.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at) VALUES(9001,?,'offered',1)", (_uid,))
+    # 3) listings: الشكل القديم (11 عمود، بلا 'hidden') + إعلان قائم
+    d.execute("DROP TABLE listings")
+    d.execute("""CREATE TABLE listings(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+ category_id INTEGER NOT NULL REFERENCES categories(id), region_id INTEGER NOT NULL REFERENCES regions(id),
+ title TEXT NOT NULL, description TEXT, price REAL, data TEXT,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','approved','rejected')),
+ reject_reason TEXT, created_at INTEGER NOT NULL)""")
+    d.execute("INSERT INTO listings(id,user_id,category_id,region_id,title,price,status,created_at)"
+              " VALUES(9101,?,1,1,'إعلان قديم',5,'approved',1)", (_uid,))
+    # 4) medicine_inquiries: حالة answered القديمة (الـCHECK بلا closed/cancelled/expired)
+    d.execute("DROP TABLE medicine_inquiries")
+    d.execute("""CREATE TABLE medicine_inquiries(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id),
+ region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','answered')), created_at INTEGER NOT NULL)""")
+    d.execute("INSERT INTO medicine_inquiries(id,customer_id,region_id,medicine_name,status,created_at)"
+              " VALUES(9102,?,1,'دواء','answered',1)", (_uid,))
     for t in trigs:
         d.execute(t)
     d.commit()
@@ -273,6 +289,15 @@ ok("عروض المناديب (order_offers) محفوظة بعد الترقية"
    c.execute("SELECT COUNT(*) FROM order_offers WHERE order_id=9001").fetchone()[0] == 1)
 ok("جدول order_offers_legacy مش موجود",
    not c.execute("SELECT 1 FROM sqlite_master WHERE name='order_offers_legacy'").fetchone())
+
+ok("إعلان السوق محفوظ بعد ترحيل listings",
+   c.execute("SELECT COUNT(*) FROM listings WHERE id=9101").fetchone()[0] == 1)
+ok("جدول listings_new مش موجود",
+   not c.execute("SELECT 1 FROM sqlite_master WHERE name='listings_new'").fetchone())
+ok("استفسار الدواء محفوظ وحالته answered اتترجمت closed",
+   c.execute("SELECT status FROM medicine_inquiries WHERE id=9102").fetchone()[0] == "closed")
+ok("جدول medicine_inquiries_new مش موجود",
+   not c.execute("SELECT 1 FROM sqlite_master WHERE name='medicine_inquiries_new'").fetchone())
 
 c.close()
 print("\n" + ("ALL SCHEMA/CODE CONTRACT TESTS PASSED" if not fails else "FAILED: %d" % len(fails)))

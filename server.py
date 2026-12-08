@@ -385,7 +385,7 @@ def init(admin_phone=None, admin_pw=None):
     if _oo and "admin_pulled" not in (_oo[0] or ""):
         rebuild_table(c, "order_offers", """CREATE TABLE order_offers(order_id INTEGER NOT NULL REFERENCES delivery_orders(id), courier_id INTEGER NOT NULL REFERENCES users(id),
  status TEXT NOT NULL DEFAULT 'offered' CHECK(status IN('offered','rejected','expired','accepted','lost','admin_pulled')), offered_at INTEGER NOT NULL, responded_at INTEGER, rounds INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(order_id,courier_id))""",
-                      ORDER_OFFER_COLUMNS)
+                      ORDER_OFFER_COLUMNS, fk_safe=True)
     # الأسماء الإنجليزية الاختيارية (إضافة فقط، بلا إعادة كتابة أي صف): null = مفيش إنجليزي والواجهة بتقع على العربي.
     # بتبان بالـ PRAGMA قبل الإضافة فإعادة التشغيل آمنة، وبتترمي لو فشلت بدل ما تعدّي في صمت.
     for _tbl, _col in (("categories", "name_en"), ("providers", "name_en"), ("listings", "title_en")):

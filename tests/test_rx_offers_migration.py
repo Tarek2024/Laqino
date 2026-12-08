@@ -99,7 +99,7 @@ ok("10. الصفوف القديمة زي ما هي (نفس المفتاح ونف
 cc.close()
 ok("11. التحويل لسه شغال بعد التكرار", admin_call("/api/admin/prescriptions/%d/forward-many" % R1, {"provider_ids": [P[1]]})[0] == 200)
 
-# ---- بقايا محاولة فاشلة قديمة (rx_offers_old متبقي) ----
+# ---- بقايا محاولة فاشلة قديمة (rx_offers_legacy متبقي) ----
 cc = sqlite3.connect(DB)
 R2 = cc.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,status,created_at) VALUES(?,?,?,?,'pending',?)",
                 (cust, region, fid, "n2", now)).lastrowid
@@ -110,5 +110,24 @@ cc = server.db(); server.notif.install(cc); rx.install(cc); cc.close()
 cc = sqlite3.connect(DB)
 ok("12. بقايا rx_offers_legacy اندمجت واتمسحت", not cc.execute("SELECT 1 FROM sqlite_master WHERE name='rx_offers_legacy'").fetchone()
    and cc.execute("SELECT offered_at FROM rx_offers WHERE prescription_id=? AND provider_id=?", (R2, P[0])).fetchone()[0] == 12345)
+cc.close()
+# ---- البقايا بالاسم اللي العيب الأصلي خلّفه: rx_offers_old (صفّين) ----
+cc = sqlite3.connect(DB)
+R3 = cc.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,status,created_at) VALUES(?,?,?,?,'pending',?)",
+                (cust, region, fid, "n3", now)).lastrowid
+R4 = cc.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,status,created_at) VALUES(?,?,?,?,'pending',?)",
+                (cust, region, fid, "n4", now)).lastrowid
+cc.execute(OLD_DDL.replace("rx_offers(", "rx_offers_old(", 1))
+cc.execute("INSERT INTO rx_offers_old VALUES(?,?,?,'open')", (R3, P[0], 111))
+cc.execute("INSERT INTO rx_offers_old VALUES(?,?,?,'expired')", (R4, P[1], 222))
+cc.commit(); cc.close()
+cc = server.db(); server.notif.install(cc); rx.install(cc); cc.close()   # init بعد إعادة تشغيل
+cc = sqlite3.connect(DB)
+ok("13. بقايا rx_offers_old (صفّين) اندمجت والجدول اتمسح",
+   not cc.execute("SELECT 1 FROM sqlite_master WHERE name='rx_offers_old'").fetchone()
+   and cc.execute("SELECT offered_at FROM rx_offers WHERE prescription_id=? AND provider_id=?", (R3, P[0])).fetchone()[0] == 111
+   and cc.execute("SELECT state FROM rx_offers WHERE prescription_id=? AND provider_id=?", (R4, P[1])).fetchone()[0] == "expired")
+ok("14. مفيش أي جدول مؤقت متبقي (rx_offers_old/rx_offers_legacy)",
+   not cc.execute("SELECT 1 FROM sqlite_master WHERE name IN('rx_offers_old','rx_offers_legacy')").fetchone())
 cc.close()
 print("ALL PASSED")
