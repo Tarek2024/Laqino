@@ -49,11 +49,13 @@ const rxDet=i=>{const k=i.rx_counts||{};
 const ordDet=i=>{const o=[];
  const add=(t,v)=>{if(v!==undefined&&v!==null&&v!=='')o.push(`<div class="det-l"><span>${t}:</span> <b>${v}</b></div>`)};
  if(i.origin_label)add('نوع الطلب',esc(i.origin_label));
- add(i.kind==='cart'?'المحلات':(i.kind==='courier'?'المحل / الصيدلية':'المحل'),esc(i.origin_name||i.pickup||i.party||'—'));
- add('الحالة',esc(MON_ST[i.status]||i.status));
- add('المندوب',i.accepted?esc(i.courier||'اتعيّن'):'لسه محدش قبل');
- if(i.accepted_at)add('وقت القبول',dt(i.accepted_at));
- add('أجرة المندوب',i.fare!=null?esc(i.fare)+' ج':('لسه محددة'+(['draft','proposed'].includes(i.fare_status)?' — '+esc(MON_FARE[i.fare_status]):'')));
+ add(i.kind==='cart'?'المحلات':(i.kind==='product'?'الصيدلية':(i.kind==='courier'?'المحل / الصيدلية':'المحل')),esc(i.origin_name||i.pickup||i.party||'—'));
+ add('الحالة',esc(i.kind==='product'?'مستني قبول الصيدلية':(MON_ST[i.status]||i.status)));
+ if(i.kind!=='product'){ // طلب منتجات لسه مستني قبول الصيدلية: مفيش مندوب ولا أجرة لسه
+ add('المندوب',i.accepted?esc(i.courier||'اتعيّن'):'لسه محدش اتعيّن');
+ if(i.accepted_at)add('وقت التعيين',dt(i.accepted_at));
+ add('أجرة المندوب',i.fare!=null?esc(i.fare)+' ج':(i.no_fee_in_app?'بلا أجرة داخل التطبيق':('لسه محددة'+(['draft','proposed'].includes(i.fare_status)?' — '+esc(MON_FARE[i.fare_status]):''))));
+ }
  if(i.pd_price!=null&&i.pd_price>=0)add('السعر اللي كاتبه صاحب الطلب',esc(i.pd_price)+' ج');
  add('ملاحظة صاحب الطلب',esc(i.pd_note||''));
  if(i.offer_fee!=null)add('عرض العميل',esc(i.offer_fee)+' ج');
@@ -70,7 +72,7 @@ window.__monitorView=async()=>{const f=window.__mon||(window.__mon={k:'all'});co
  const thumbs=i=>(i.files||[]).map(x=>`<img class="rx-thumb" data-f="${x.id}" alt="مرفق" title="اضغط للتكبير" onclick="event.stopPropagation();monImg(${x.id})">`).join('');
  const sum=i=>{const b=[];b.push(`<span>${i.kind==='courier'?'صاحب الطلب':'العميل'}: ${esc(i.customer||'—')}</span>`);
   if(i.kind==='rx'){b.push(`<span>صيدليات: ${esc(i.party||'—')}</span>`);b.push(`<span>الحالة: ${esc(MON_ST[i.status]||i.status)}</span>`);if(i.search_state&&RXSEARCH[i.search_state])b.push(`<span>البحث: ${esc(RXSEARCH[i.search_state])}</span>`)}
-  else{b.push(`<span>${i.kind==='courier'?'الطلب من':'المحل'}: ${esc(i.origin_name||i.party||i.region||'—')}</span>`);if(i.amount!=null&&Number(i.amount)>0)b.push(`<span>المبلغ: ${esc(i.amount)} ج</span>`);if(i.kind==='courier'&&i.pd_price!=null&&i.pd_price>=0)b.push(`<span>السعر المعروض: ${esc(i.pd_price)} ج</span>`);b.push(`<span>الحالة: ${esc(MON_ST[i.status]||i.status)}</span>`);b.push(`<span>المندوب: ${i.accepted?esc(i.courier||'اتعيّن'):'لسه محدش قبل'}</span>`);b.push(`<span>الأجرة: ${i.fare!=null?esc(i.fare)+' ج':'لسه محددة'}</span>`)}
+  else{const pre=i.kind==='product';b.push(`<span>${i.kind==='courier'?'الطلب من':(pre?'الصيدلية':'المحل')}: ${esc(i.origin_name||i.party||i.region||'—')}</span>`);if(i.amount!=null&&Number(i.amount)>0)b.push(`<span>المبلغ: ${esc(i.amount)} ج</span>`);if(i.kind==='courier'&&i.pd_price!=null&&i.pd_price>=0)b.push(`<span>السعر المعروض: ${esc(i.pd_price)} ج</span>`);b.push(`<span>الحالة: ${esc(pre?'مستني قبول الصيدلية':(MON_ST[i.status]||i.status))}</span>`);if(!pre){b.push(`<span>المندوب: ${i.accepted?esc(i.courier||'اتعيّن'):'لسه محدش اتعيّن'}</span>`);b.push(`<span>الأجرة: ${i.fare!=null?esc(i.fare)+' ج':(i.no_fee_in_app?'بلا أجرة داخل التطبيق':'لسه محددة')}</span>`)}}
   return b.join('')};
  const line=i=>`<div class="card mon-row${i.needs?' need':''}" data-nid="${i.kind==='rx'?'r':'o'}${i.id}">`+
   `<div class="mon-h" onclick="monTog('${i.kind}',${i.id})"><span class="chip k-${i.kind}">${MON_K[i.kind]||i.kind}</span><b>#${i.id}</b><small>${dt(i.at)}</small>${thumbs(i)}<span class="mon-x">▾</span></div>`+
