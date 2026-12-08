@@ -45,6 +45,7 @@ OPERATIONAL_DOCS = {
     "docs/ADMIN_EN_FIELDS.md",  # حقول الاسم الإنجليزي (اختياري) في لوحة الإدارة — مرجع تشغيلي للواجهة/الـAPI
     "docs/PUSH_BROADCAST_API.md",  # عقد API إشعار العرض (رفع صورة + إرسال) — مرجع تشغيلي
     "docs/REGION-GOVERNANCE.md",  # قواعد حوكمة المنطقة (region_id الحاكم، ممنوع التغيير من GPS) — مرجع تشغيلي
+    "docs/qa/rtl-chevrons-root-cause.md",  # سبب جذري لبند أسهم RTL (قاعدة: السبب الجذري قبل أي إصلاح تاني) — مرجع تشغيلي
 }
 
 def classify_doc(relative):
