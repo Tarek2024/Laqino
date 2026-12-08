@@ -144,5 +144,29 @@ sql("UPDATE users SET region_id=3 WHERE id=?", cust)
 rep8 = migrate()
 ok("بعد ما نقلت العميل، الترحيل كمّل", rep8["status"] == "done" and rep8["deleted"] == 10)
 
+# ---------- 6) فشل الترحيل مايمنعش إقلاع السيرفر (حقن فشل في مسار التشغيل الحقيقي) ----------
+# العطل اللي المراجع التاني مسكه: لو migrate رمت استثناء جوه init، السيرفر كان بيرمي ويقع في crash loop على البرودكشن.
+Z5 = seed_zones(); Z5 = zones()
+reset_marker()
+_real_migrate = region_cleanup.migrate
+
+def _boom(*a, **k):
+    raise RuntimeError("حقن فشل في الترحيل")
+
+region_cleanup.migrate = _boom
+try:
+    server.init("01000000000", "AdminPass123")  # لازم يكمل من غير استثناء
+    booted, boot_err = True, None
+except Exception as e:
+    booted, boot_err = False, e
+finally:
+    region_cleanup.migrate = _real_migrate
+ok("فشل الترحيل مايمنعش الإقلاع: init كمّل (%s)" % (boot_err,), booted)
+ok("وبيسجّل الفشل في سجل الأخطاء", sql("SELECT COUNT(*) FROM error_log WHERE path='region_cleanup.migrate'")[0][0] >= 1)
+ok("والعشرة لسه مكانهم (مفيش مسح نصّي)", len(zones()) == 10)
+ok("وأجورهم لسه مكانها", sql("SELECT COUNT(*) FROM region_fees WHERE region_id IN (%s)" % ",".join(str(i) for i in Z5))[0][0] == 10)
+rep9 = migrate()
+ok("وبعد ما الفشل اتشال، الترحيل بيكمّل عادي", rep9["status"] == "done" and rep9["deleted"] == 10)
+
 print(("ALL PASS" if not F else "FAILED: %s" % F), flush=True)
 sys.exit(1 if F else 0)

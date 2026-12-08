@@ -575,8 +575,12 @@ def init(admin_phone=None, admin_pw=None):
     chat.install(c)  # Phase 4: chat_* tables + listings.contact_mode (idempotent; after market.migrate)
     fcm.install(c)  # Phase 8: fcm_tokens (Android push; idempotent, inert until LAQINO_FCM_SERVICE_ACCOUNT is set)
     fcm.db_factory = db  # إشعارات الإدارة بتتبعت في ثريد مستقل، فبيفتح اتصال خاص بيه
-    try: region_cleanup.migrate(c, audit)  # ترحيل لمرة واحدة (قرار المالك 7 ديسمبر): حذف مناطق الرياض الفرعية العشر وأجورتها — idempotent وبيرفض لو فيه اعتمادية
-    except Exception as e: print("region_cleanup migration failed (server continues):", e, file=sys.stderr)  # ممنوع يوقف الإقلاع: استثناء هنا = crash loop على البرودكشن
+    try:  # الترحيل ماينفعش يمنع الإقلاع: أي فشل بيتسجّل والسيرفر بيكمل (ممنوع crash loop على البرودكشن)
+        region_cleanup.migrate(c, audit)  # ترحيل لمرة واحدة (قرار المالك 7 ديسمبر): حذف مناطق الرياض الفرعية العشر وأجورتها — idempotent وبيرفض لو فيه اعتمادية
+    except Exception as e:
+        print("region_cleanup: فشل الترحيل، السيرفر هيكمل من غيره:", repr(e), file=sys.stderr, flush=True)
+        try: errorlog.record(c, "server", path="region_cleanup.migrate", kind="migration", message=repr(e))
+        except Exception: pass
     c.commit(); c.close()
 def listing_clean_fields(c, cat_id, vals):
     """يتحقق من حقول التصنيف ويعيد (البيانات النظيفة، السعر). نفس قواعد النشر القديمة حرفيًا."""
