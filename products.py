@@ -327,6 +327,18 @@ def handle(h, c, u, method, path, q):
         except ValueError as e: return err(400, str(e))
         c.execute("UPDATE providers SET name_en=? WHERE user_id=?", (en, u["id"])); c.commit()
         h.send(200, {"name_en": en}); return True
+    mcc = re.fullmatch(r"/api/medical/pharmacies/(\d+)/category-counts", path)
+    if method == "GET" and mcc:  # إحصاء أقسام الصيدلية على كل المنشور، مش على الصفحة المحمّلة
+        pid = int(mcc[1])
+        if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone(): return err(404, "غير موجود")
+        if not enabled(c): h.send(200, {"items": [], "total": 0}); return True
+        rows = c.execute(
+            "SELECT o.category_id id,COALESCE(NULLIF(k.name_en,''),k.name_ar) name,k.name_ar name_ar,k.name_en name_en,COUNT(*) n "
+            "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id "
+            "WHERE o.provider_id=? AND o.status='approved' AND o.available=1 AND o.confirmed_at>? AND p.status='approved' AND o.category_id IN "
+            + market.VISIBLE_CATEGORIES + " GROUP BY o.category_id ORDER BY n DESC,id", (pid, _fresh_cut(c))).fetchall()
+        h.send(200, {"items": [{"category_id": r["id"], "name": r["name"], "name_ar": r["name_ar"], "name_en": r["name_en"], "count": r["n"]} for r in rows],
+                      "total": sum(r["n"] for r in rows)}); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d+)", path)
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
         p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,p.region_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()

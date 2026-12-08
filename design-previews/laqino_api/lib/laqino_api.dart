@@ -778,6 +778,9 @@ class LaqinoApi {
   /// صفحة صيدلية: بياناتها + عروضها المنشورة.
   Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async =>
       (await _call('GET', '/medical/pharmacies/$id?limit=$limit&offset=$offset')) as Map;
+  /// عدد المنتجات لكل قسم في صيدلية واحدة — على كل المنشور مش صفحة واحدة.
+  Future<List> pharmacyCategoryCounts(int id) async =>
+      (((await _call('GET', '/medical/pharmacies/$id/category-counts')) as Map)['items'] as List?) ?? const [];
   /// أقسام المنتجات الطبية مع عدد المنتجات.
   Future<List> productCategories({int? regionId}) async =>
       (await _call('GET', '/medical/product-categories${regionId != null ? '?region_id=$regionId' : ''}')) as List;

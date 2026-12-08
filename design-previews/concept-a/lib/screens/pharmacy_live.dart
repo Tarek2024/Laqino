@@ -73,13 +73,21 @@ class PharmacySection {
 /// والـmapping المحلي كآخر fallback.
 /// لو الرد لسه مفيهوش `categories`، بنجمّع من `category` اللي على كل منتج
 /// (السلوك القديم) عشان الشاشة متقعش على سيرفر قديم.
-List<PharmacySection> buildPharmacySections(Map? page, List items) {
+List<PharmacySection> buildPharmacySections(Map? page, List items,
+    {Map<int, int>? categoryCounts}) {
   final rows = items.whereType<Map>().toList();
-  int countOf(int? id, String name) => rows.where((x) {
-        final cid = (x['category_id'] as num?)?.toInt();
-        if (id != null && cid != null) return cid == id;
-        return '${x['category'] ?? ''}'.trim() == name;
-      }).length;
+  // العدّاد من endpoint الأقسام الإحصائي لو موجود (بيعدّ كل المنشور)، وإلا من
+  // الصفحة المحمّلة (سيرفر قديم).
+  int countOf(int? id, String name) {
+    if (id != null && categoryCounts != null && categoryCounts.containsKey(id)) {
+      return categoryCounts[id]!;
+    }
+    return rows.where((x) {
+      final cid = (x['category_id'] as num?)?.toInt();
+      if (id != null && cid != null) return cid == id;
+      return '${x['category'] ?? ''}'.trim() == name;
+    }).length;
+  }
 
   final raw = (page?['categories'] as List?) ?? const [];
   if (raw.whereType<Map>().isNotEmpty) {
@@ -132,6 +140,8 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   String? _cat; // تصنيف المنتجات داخل الصيدلية (الكل = null)
   Map? _ph;
   List _items = [];
+  /// عدد المنتجات لكل قسم من endpoint الأقسام الإحصائي (id → count).
+  Map<int, int> _catCounts = const {};
   bool _loading = true;
   String? _error;
   /// الكميات بقت في سلة التطبيق نفسها (CartModel.shared) — سطور نوعها
@@ -196,12 +206,23 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
 
   Future<void> _load() async {
     try {
-      // 200 سطر: عدّاد القسم لازم يعكس الصيدلية كلها مش أول صفحة بس.
-      final p = await live.client.pharmacyPage(widget.pharmacyId, limit: 200);
+      // صفحة عادية (50) — العدّاد بييجي من endpoint الأقسام الإحصائي، مش من
+      // تحميل كل منتجات الصيدلية في أول زيارة.
+      final p = await live.client.pharmacyPage(widget.pharmacyId, limit: 50);
+      var counts = <int, int>{};
+      try {
+        final cc = await live.client.pharmacyCategoryCounts(widget.pharmacyId);
+        for (final r in cc.whereType<Map>()) {
+          final id = (r['category_id'] as num?)?.toInt();
+          final n = (r['count'] as num?)?.toInt();
+          if (id != null && n != null) counts[id] = n;
+        }
+      } catch (_) {/* سيرفر قديم: نرجع للعدّ من الصفحة */}
       if (!mounted) return;
       setState(() {
         _ph = p;
         _items = (p['items'] as List?) ?? const [];
+        _catCounts = counts;
         _loading = false;
         _error = null;
       });
@@ -478,7 +499,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     final q = _search.text.trim();
     // أقسام الصيدلية: من مصفوفة categories في رد السيرفر (مرتبة بالـsort)،
     // وإلا من تصنيف المنتجات نفسها. القسم الفاضي مش بيظهر.
-    final sections = buildPharmacySections(_ph, _items);
+    final sections = buildPharmacySections(_ph, _items, categoryCounts: _catCounts);
     final cats = [for (final s in sections) s.name];
     // لو السيرفر رجّع أكتر من اللي اتحمّل، العدّاد يقول الحقيقة («N من M»)
     // بدل ما يتقري كإجمالي الصيدلية.
