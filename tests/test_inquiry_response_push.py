@@ -145,18 +145,66 @@ try:
 finally:
     server._push_to_users = real
 
-# ---------- 9) رد متزامن: طلبان في نفس اللحظة = بوش واحد ----------
-iq3 = call("POST", "/medical/inquiries", {"medicine_name": "كتافلام", "region_id": 3}, cust)[1]["id"]
+# ---------- 9) رد متزامن: طلبان في نفس اللحظة على نفس الاستفسار = بوش واحد (٤ جولات) ----------
+# القرار في respond() بيطلع من نفس جملة الـUPSERT (DO UPDATE ... WHERE + rowcount)، فمهما تداخل الطلبان
+# واحد بس بيشوف rowcount=1. كل جولة: استفسار جديد + طلبان متزامنان بـBarrier، والمطلوب 200 للاتنين وبوش
+# واحد للجولة. أربع جولات بتدي فرص تداخل كفاية إن أي كسر للذرّية يبان.
 calls.clear(); server._push_to_users = lambda cc, uids, ttl, **kw: calls.append((list(uids), kw)) or 0
+ROUNDS = 4
 try:
-    res = []
-    th = [threading.Thread(target=lambda: res.append(call("POST", "/provider/inquiries/%d/respond" % iq3, {"status": "available", "price": 18}, pharm)[0])) for _ in range(2)]
-    [t.start() for t in th]; [t.join() for t in th]
-    time.sleep(1.2)
-    ok("الطلبين المتزامنين رجعوا 200 (مفيش 500 للصيدلية)", 200 in res and all(x in (200, 409) for x in res))
-    ok("(ب) رد متزامن مرتين = بوش واحد بس (القرار من نفس جملة الـUPSERT)", len(calls) == 1)
+    results, iqs = [], []
+    for _ in range(ROUNDS):
+        iq = call("POST", "/medical/inquiries", {"medicine_name": "كتافلام", "region_id": 3}, cust)[1]["id"]; iqs.append(iq)
+        res = []; bar = threading.Barrier(2)
+        def _respond(iq=iq, bar=bar, res=res):
+            bar.wait(10)
+            res.append(call("POST", "/provider/inquiries/%d/respond" % iq, {"status": "available", "price": 18}, pharm)[0])
+        th = [threading.Thread(target=_respond) for _ in range(2)]
+        [t.start() for t in th]; [t.join(15) for t in th]
+        results.append(sorted(res))
+        call("POST", "/medical/inquiries/%d/cancel" % iq, {}, cust)  # نقفل الاستفسار عشان حد الاستفسارات المفتوحة
+    time.sleep(1.5)
+    ok("كل الطلبات المتزامنة رجعت 200 (٤ جولات × ٢ طلب، مفيش 500 ولا 409)", all(r == [200, 200] for r in results))
+    ok("(ب) ٤ جولات رد متزامن = ٤ بوش بالظبط (واحد لكل جولة)", len(calls) == ROUNDS)
+    c = server.db()
+    try:
+        rows = sum(c.execute("SELECT COUNT(*) FROM inquiry_responses WHERE inquiry_id=? AND provider_id=?", (i, pid)).fetchone()[0] for i in iqs)
+    finally:
+        c.close()
+    ok("صف رد واحد لكل استفسار", rows == ROUNDS)
 finally:
     server._push_to_users = real
+
+# ---------- 9ب) إثبات ذرّية القرار على مستوى قاعدة البيانات ----------
+# الاختبار اللي فوق (طلبين HTTP متزامنين) بيثبت السلوك لكنه مش حساس لكسر الذرّية: لو رجّعنا القرار لقراءة
+# سابقة (prev ثم UPSERT) بيفضل ينجح لأن الطلبين بيتسلسلوا بسرعة. الإثبات الحقيقي إن شكل الجملة نفسه ذرّي:
+# خيطان على اتصالين مستقلين بيحاولوا نفس الرد في نفس اللحظة، ولازم واحد بس يشوف rowcount=1.
+RACE_SQL = ("INSERT INTO inquiry_responses(inquiry_id,provider_id,status,price,note,updated_at) VALUES(?,?,?,?,?,?) "
+            "ON CONFLICT(inquiry_id,provider_id) DO UPDATE SET status=excluded.status,price=excluded.price,note=excluded.note,updated_at=excluded.updated_at "
+            "WHERE inquiry_responses.status IS NOT excluded.status OR inquiry_responses.price IS NOT excluded.price")
+c = server.db()
+try:
+    iq_race = c.execute("INSERT INTO medicine_inquiries(customer_id,region_id,medicine_name,note,status,created_at) VALUES(?,?,?,?,?,?)",
+                        (cust_id, 3, "اختبار ذرّية", None, "open", int(time.time()))).lastrowid
+    c.commit()
+finally:
+    c.close()
+bar2 = threading.Barrier(2); counts = []
+def _race():
+    cc = server.db()
+    try:
+        bar2.wait(10)
+        counts.append(cc.execute(RACE_SQL, (iq_race, pid, "available", 21, "", int(time.time()))).rowcount)
+        cc.commit()
+    finally:
+        cc.close()
+th = [threading.Thread(target=_race) for _ in range(2)]
+[t.start() for t in th]; [t.join(20) for t in th]
+ok("(ب) خيطان متزامنان على نفس الرد: واحد بس بيشوف تغيير حقيقي (rowcount=1) والتاني صفر", sorted(counts) == [0, 1])
+_src = open(os.path.join(HERE, "server.py"), encoding="utf-8").read()
+ok("respond() بيستخدم شكل الجملة الذرّي (شرط DO UPDATE ... WHERE موجود في السيرفر)",
+   "ON CONFLICT(inquiry_id,provider_id) DO UPDATE" in _src
+   and "WHERE inquiry_responses.status IS NOT excluded.status OR inquiry_responses.price IS NOT excluded.price" in _src)
 
 # ---------- 10) عميل بلا اشتراك push: الرد بينجح ومفيش محاولة إرسال ----------
 cust2 = user("01090000014", "عميل بلا اشتراك")
@@ -169,12 +217,15 @@ try:
 finally:
     server._push_to_users = real
 
-# ---------- 11) فشل البوش: الرد بيتحفظ ويرجع 200، والفشل يتسجل في error_log ----------
+# ---------- 11) فشل البوش ----------
+# (أ) فشل متزامن: medical_push نفسه (أو بدء الخيط) بيرمي — ده اللي البوابة في respond() بتلقطه:
+#     الرد بيتحفظ، 200 بترجع، والفشل بيتسجل في error_log.
 def _boom(*a, **k): raise RuntimeError("push blew up")
 real_mp = server.medical_push
 server.medical_push = _boom
 try:
-    ok("push failure still returns 200 (الصيدلية ما تشوفش 500 وتعيّد)", call("POST", "/provider/inquiries/%d/respond" % iq4, {"status": "available", "price": 11}, pharm)[0] == 200)
+    ok("(أ) medical_push بيرمي (فشل متزامن): الرد يرجع 200 (الصيدلية ما تشوفش 500 وتعيّد)",
+       call("POST", "/provider/inquiries/%d/respond" % iq4, {"status": "available", "price": 11}, pharm)[0] == 200)
 finally:
     server.medical_push = real_mp
 c = server.db()
@@ -183,8 +234,38 @@ try:
     logged = c.execute("SELECT COUNT(*) FROM error_log WHERE message LIKE '%inquiry push failed%'").fetchone()[0]
 finally:
     c.close()
-ok("الرد الجديد اتحفظ رغم فشل البوش", saved is not None and saved["price"] == 11)
-ok("فشل البوش اتسجل في error_log", logged >= 1)
+ok("(أ) الرد الجديد اتحفظ رغم الفشل المتزامن", saved is not None and saved["price"] == 11)
+ok("(أ) الفشل المتزامن اتسجل في error_log", logged >= 1)
+
+# (ب) فشل الإرسال جوه خيط medical_push: بيتلقط جوّه medical_push وبيتطبع على stderr، مش بيرجع للعميل
+#     ومش بيوصل error_log. اللي بنثبته: الرد بيتحفظ، 200 بترجع، ومفيش صف error_log جديد — سلوك موجود بالتصميم.
+def _send_boom(*a, **k): raise RuntimeError("web push blew up")
+real_send = server._push_to_users; server._push_to_users = _send_boom
+try:
+    ok("(ب) فشل الإرسال جوه الخيط: الرد يرجع 200", call("POST", "/provider/inquiries/%d/respond" % iq4, {"status": "available", "price": 13}, pharm)[0] == 200)
+    time.sleep(0.9)
+finally:
+    server._push_to_users = real_send
+c = server.db()
+try:
+    saved = c.execute("SELECT price FROM inquiry_responses WHERE inquiry_id=? AND provider_id=?", (iq4, pid)).fetchone()
+    logged = c.execute("SELECT COUNT(*) FROM error_log WHERE message LIKE '%inquiry push failed%'").fetchone()[0]
+finally:
+    c.close()
+ok("(ب) الرد الجديد اتحفظ", saved is not None and saved["price"] == 13)
+ok("(ب) فشل الإرسال جوه الخيط ما بيوصلش error_log (بيتطبع على stderr بس — فجوة معروفة)", logged == 1)
+
+# ---------- 12) تغيير الحالة لوحده لنفس الصيدلية (available → unavailable) = بوش واحد ----------
+calls.clear(); server._push_to_users = lambda cc, uids, ttl, **kw: calls.append((list(uids), kw)) or 0
+try:
+    ok("status change accepted", call("POST", "/provider/inquiries/%d/respond" % iqn, {"status": "unavailable"}, pharm)[0] == 200)
+    time.sleep(0.9)
+    ok("(ب) تغيير الحالة لوحده (available → unavailable) = بوش واحد", len(calls) == 1 and calls[0][0] == [cust_id])
+    ok("same new status again accepted", call("POST", "/provider/inquiries/%d/respond" % iqn, {"status": "unavailable"}, pharm)[0] == 200)
+    time.sleep(0.9)
+    ok("(ب) تكرار نفس الحالة الجديدة = مفيش بوش تاني", len(calls) == 1)
+finally:
+    server._push_to_users = real
 
 srv.shutdown(); srv.server_close()
 print("ALL INQUIRY RESPONSE PUSH TESTS PASSED")
