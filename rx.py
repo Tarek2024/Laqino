@@ -574,7 +574,7 @@ def _claim_candidates(c, rx_id):
         rel = set(gsearch._related(c, row['region_id']))  # نطاق الروشتة نفسه: صف الدولة والمحافظات التانية مش مرشحين
         if not rel: return []
         return [pid for pid in ids if c.execute(
-            "SELECT 1 FROM providers WHERE user_id=? AND status='approved' AND distribution_enabled=1 AND region_id IN (%s)" % ",".join("?" * len(rel)),
+            "SELECT 1 FROM providers WHERE user_id=? AND status='approved' AND region_id IN (%s)" % ",".join("?" * len(rel)),
             (pid, *sorted(rel))).fetchone()]
     reg = c.execute("SELECT value FROM settings WHERE key='rx_distribution_regions'").fetchone()
     try: selected = [int(x) for x in json.loads(reg[0])] if reg else []
