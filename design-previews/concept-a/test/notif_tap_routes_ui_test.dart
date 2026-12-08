@@ -140,9 +140,27 @@ void main() {
     });
   });
 
-  testWidgets('courier_order: لوحة المندوب مع إبراز الطلب', (t) async {
+  testWidgets('courier_order: لوحة المندوب على الطلب نفسه وعلى تاب «متاح»',
+      (t) async {
     await tapOpens(t, item(10, 'تحديث طلب', 'courier_order', 55, 'courier'), () {
-      expect(t.widget<CourierDashboardScreen>(find.byType(CourierDashboardScreen)).focusOrderId, 55);
+      final s =
+          t.widget<CourierDashboardScreen>(find.byType(CourierDashboardScreen));
+      expect(s.focusOrderId, 55, reason: 'الرقم اللي في الإشعار هو اللي يفتح');
+      expect(s.initialTab, 0,
+          reason: 'الطلب المتاح مكانه تاب «متاح» — التاب 1 كان بيسيب المندوب على قايمة فاضية');
+    });
+  });
+
+  testWidgets('order.available: إشعار «طلب متاح» يفتح الطلب نفسه على تاب «متاح»',
+      (t) async {
+    final n = item(13, 'طلب توصيل متاح في منطقتك', 'courier_order', 88, 'courier');
+    n['kind'] = 'order.available';
+    await tapOpens(t, n, () {
+      final s =
+          t.widget<CourierDashboardScreen>(find.byType(CourierDashboardScreen));
+      expect(s.focusOrderId, 88,
+          reason: 'الإشعار بيفتح الطلب بمعرّفه، مش تاب عام');
+      expect(s.initialTab, 0, reason: 'الطلب المتاح بيتعرض في تاب «متاح»');
     });
   });
 
