@@ -16,6 +16,12 @@ def call(m, p, d=None, t=None):
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 cust, cr, cr2 = user("01012345678"), user("01011111111"), user("01022222222")
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 me = lambda t: call("GET", "/me", None, t)[1]["id"]; cid, cid2 = me(cr), me(cr2)

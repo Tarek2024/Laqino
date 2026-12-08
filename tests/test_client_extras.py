@@ -14,6 +14,12 @@ def call(m, p, d=None, t=None):
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph, nm):
     call("POST", "/register", {"phone": ph, "name": nm, "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 db = sqlite3.connect(os.environ["LAQINO_DB"], isolation_level=None); db.row_factory = sqlite3.Row
 def uid(ph): return db.execute("SELECT id FROM users WHERE phone=?", (ph,)).fetchone()[0]
 cust = user("01100000001", "عميل"); cour = user("01100000002", "مندوب"); phm = user("01100000003", "صيدلي"); other = user("01100000004", "غريب")
