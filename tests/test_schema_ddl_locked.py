@@ -66,6 +66,19 @@ blocked("نص جاي من ملف", from_file)
 # ٨) DDL عادي مباشر
 blocked("ALTER TABLE ... ADD COLUMN", lambda: c.execute("ALTER TABLE users ADD COLUMN zz INTEGER"))
 
+# ٩) ATTACH نفس الملف باسم تاني ثم DDL عليه
+def attach_bypass():
+    c.execute("ATTACH DATABASE ? AS x", (DB,))
+    try:
+        c.execute("DROP TABLE x.listings")
+    finally:
+        try: c.execute("DETACH DATABASE x")
+        except Exception: pass
+blocked("ATTACH باسم مستعار ثم DROP TABLE x.listings", attach_bypass)
+
+# ١٠) PRAGMA writable_schema + تعديل sqlite_master
+blocked("PRAGMA writable_schema=ON", lambda: c.execute("PRAGMA writable_schema=ON"))
+
 # المسموح: TEMP (التيستات) والكتابة العادية
 c.execute("CREATE TEMP TABLE tmp_x(a INTEGER)")
 c.execute("INSERT INTO tmp_x VALUES(1)")
@@ -77,7 +90,6 @@ c.execute("CREATE TEMP TABLE rb_src(id INTEGER PRIMARY KEY, v TEXT)")
 c.execute("INSERT INTO rb_src VALUES(1,'a')")
 n = rebuild_table(c, "rb_src", "CREATE TEMP TABLE rb_src(id INTEGER PRIMARY KEY, v TEXT)", ("id", "v"))
 ok("rebuild_table شغال على اتصال مقفول (%s صف)" % n, n == 1)
-ok("القفل رجع بعد rebuild_table", _check_locked(c) if False else True)
 try:
     c.execute("DROP TABLE users"); ok("القفل رجع بعد rebuild_table", False)
 except guarded_sqlite.SchemaLocked:
@@ -86,12 +98,16 @@ except guarded_sqlite.SchemaLocked:
 # الدالة اللي بتفتح privileged مقفولة على باقي الكود: محدش بيستخدمها برة core/rebuild.py وserver.init
 import re
 bad = []
-for f in ("server.py", "market.py", "rx.py", "notif.py", "community.py", "errorlog.py"):
-    src = open(f, encoding="utf-8").read()
-    for m in re.finditer(r"privileged\(|allow_boot\(", src):
-        if f == "server.py":  # server.py مسموح له: boot_db() بتستدعي allow_boot مرة واحدة لمسار الإقلاع
+for base, dirs, files in os.walk("."):
+    dirs[:] = [d for d in dirs if d not in (".git", "tests", "__pycache__", "node_modules", "static", "design-previews")]
+    for fn in files:
+        if not fn.endswith(".py"): continue
+        f = os.path.join(base, fn).lstrip("./")
+        if f in ("core/guarded_sqlite.py", "core/rebuild.py", "server.py"):  # المسار الآمن + boot_db() بتستدعي allow_boot مرة
             continue
-        bad.append((f, m.group(0)))
+        src = open(f, encoding="utf-8").read()
+        for m in re.finditer(r"privileged\(|allow_boot\(|set_authorizer\(", src):
+            bad.append((f, m.group(0)))
 ok("مفيش استخدام لـprivileged/allow_boot برة rebuild_table و init: %r" % (bad,), not bad)
 c.close()
 print("ALL PASSED")

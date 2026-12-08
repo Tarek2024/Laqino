@@ -543,6 +543,8 @@ def init(admin_phone=None, admin_pw=None):
     staffperms.install(c)  # صلاحيات الموظفين لكل موظف (جدول جديد فقط؛ بدون صفوف = السلوك الحالي)
     idempotency.install(c)  # منع تكرار مسارات الإنشاء (جدول جديد فقط؛ بلا مفاتيح = السلوك الحالي)
     errorlog.install(c)  # سجل الأخطاء (جدول جديد فقط)
+    prefs.install(c)  # تفضيلات المستخدم (لغة/وضع داكن) — وقت الإقلاع مش على مسار الطلب
+    client_extras.install(c)  # courier_locations + rx_reservations — وقت الإقلاع مش على مسار الطلب
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
     provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"], push_completed=_delivery_completed_push); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
     shops.bind(audit, UP, resolve_region=resolve_region); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)

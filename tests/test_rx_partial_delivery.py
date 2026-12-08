@@ -42,7 +42,7 @@ def sql(q, args=()):
     finally: c.close()
 
 def add_user(phone, name, role, region_id):
-    c = server.boot_db(); salt = 'ab' * 16
+    c = server.db(); salt = 'ab' * 16
     try:
         cur = c.execute('INSERT INTO users(phone,name,pw_hash,salt,role,region_id,created_at) VALUES(?,?,?,?,?,?,?)', (phone, name, server.hp('password1', salt), salt, role, region_id, int(time.time())))
         uid = cur.lastrowid
@@ -51,10 +51,10 @@ def add_user(phone, name, role, region_id):
     finally: c.close()
 
 def flag(v):
-    c = server.boot_db(); c.execute("INSERT INTO settings(key,value) VALUES('rx_partial_delivery',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(v),)); c.commit(); c.close()
+    c = server.db(); c.execute("INSERT INTO settings(key,value) VALUES('rx_partial_delivery',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(v),)); c.commit(); c.close()
 
 def set_dist(on, *pids):
-    c = server.boot_db(); c.execute("UPDATE providers SET distribution_enabled=? WHERE user_id IN (%s)" % ",".join("?" * len(pids)), (on, *pids)); c.commit(); c.close()
+    c = server.db(); c.execute("UPDATE providers SET distribution_enabled=? WHERE user_id IN (%s)" % ",".join("?" * len(pids)), (on, *pids)); c.commit(); c.close()
 
 def new_rx():
     fid = call('POST', '/files', {'data': png()}, cust)[1]['id']
@@ -79,7 +79,7 @@ FULL = [{'name': 'دواء أ', 'qty': 1, 'unit_price': 10, 'item_status': 'avai
 
 try:
     admin = call('POST', '/login', {'phone': '01000000000', 'password': 'AdminPass123'})[1]['token']
-    c = server.boot_db(); rid = int(c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad'").fetchone()['id'])
+    c = server.db(); rid = int(c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad'").fetchone()['id'])
     for k, v in [('rx_claim_mode', '1'), ('rx_routing_mode', 'automatic'), ('rx_distribution_regions', json.dumps([rid])), ('rx_claim_timeout_minutes', '10'), ('rx_total_timeout_minutes', '60'), ('rx_partial_delivery', '0')]:
         c.execute('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', (k, v))
     c.execute('INSERT INTO region_fees(region_id,fee) VALUES(?,20) ON CONFLICT(region_id) DO UPDATE SET fee=excluded.fee', (rid,)); c.commit(); c.close()

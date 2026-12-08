@@ -171,14 +171,12 @@ def mark_seen_by_file(c, user_id, file_id):
 def _ensure_completed(c):
     """الجدول بيتعمل مرة واحدة في rx.install وقت الإقلاع (سطر 106). ممنوع DDL على مسار الطلب —
     قفل DDL في core/guarded_sqlite.py بيرفض أي CREATE/DROP/ALTER من اتصال عادي (8 ديسمبر 2026)."""
-    if getattr(_ensure_completed, "ok", None) is None:
-        _ensure_completed.ok = bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rx_completed'").fetchone())
-    return _ensure_completed.ok
+    return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rx_completed'").fetchone())
 
 
 def is_completed(c, rx_id):
     """المرحلة 55: الروشتة اكتمل ردها وقُفل بحثها (لا توزيع جديد). الطلب نفسه يبقى غير مغلق ليستطيع العميل طلب التوصيل."""
-    _ensure_completed(c)
+    if not _ensure_completed(c): return False  # الجدول مش موجود = مش مكتمل، مش استثناء
     return bool(c.execute("SELECT 1 FROM rx_completed WHERE prescription_id=?", (rx_id,)).fetchone())
 
 

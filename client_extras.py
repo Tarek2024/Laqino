@@ -38,8 +38,14 @@ CREATE TABLE IF NOT EXISTS rx_reservations(prescription_id INTEGER NOT NULL, pro
 """
 
 
+def install(c):
+    """إنشاء جداول الإضافات وقت الإقلاع (server.init). ممنوع DDL على مسار الطلب (قفل DDL)."""
+    c.executescript(SCHEMA)
+
+
 def _ensure(c):
-    c.executescript(SCHEMA)  # IF NOT EXISTS: آمنة للتكرار ولا تلمس بيانات
+    return all(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone()
+               for t in ("courier_locations", "rx_reservations"))
 
 
 def _num(v, lo, hi):

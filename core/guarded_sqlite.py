@@ -45,6 +45,14 @@ def _make_authorizer(conn):
     """الـauthorizer بيرجّع DENY ويسجّل نوع العملية على الاتصال؛ الغلاف (GuardedConnection) بيحوّله
     لاستثناء SchemaLocked برسالة مفهومة — لأن pysqlite بيحوّل أي رفض لـ«not authorized» بلا تفاصيل."""
     def _auth(action, arg1, arg2, dbname, source):
+        if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH):
+            try: conn._denied = "ATTACH/DETACH قاعدة تانية (بيفتح باب DDL باسم مستعار)"
+            except Exception: pass
+            return sqlite3.SQLITE_DENY
+        if action == sqlite3.SQLITE_PRAGMA and str(arg1 or "").lower() in ("writable_schema", "schema_version"):
+            try: conn._denied = "PRAGMA %s (بيعدّل السكيما من غير DDL)" % arg1
+            except Exception: pass
+            return sqlite3.SQLITE_DENY
         if action in TEMP_ACTIONS:
             return sqlite3.SQLITE_OK
         label = BLOCKED.get(action)

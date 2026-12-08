@@ -7,11 +7,17 @@ THEMES = ("light", "dark")
 _DDL = "CREATE TABLE IF NOT EXISTS user_prefs(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, lang TEXT, theme TEXT, updated_at INTEGER NOT NULL DEFAULT 0)"
 
 
-def _ensure(c): c.execute(_DDL)
+def install(c):
+    """إنشاء الجدول وقت الإقلاع (server.init). ممنوع DDL على مسار الطلب — قفل DDL في core/guarded_sqlite.py."""
+    c.execute(_DDL)
+
+
+def _ensure(c):
+    return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_prefs'").fetchone())
 
 
 def get(c, uid):
-    _ensure(c)
+    if not _ensure(c): return {"lang": None, "theme": None}
     r = c.execute("SELECT lang,theme FROM user_prefs WHERE user_id=?", (uid,)).fetchone()
     return {"lang": r["lang"] if r else None, "theme": r["theme"] if r else None}
 
