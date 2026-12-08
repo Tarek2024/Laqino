@@ -79,6 +79,9 @@ blocked("ATTACH باسم مستعار ثم DROP TABLE x.listings", attach_bypass
 # ١٠) PRAGMA writable_schema + تعديل sqlite_master
 blocked("PRAGMA writable_schema=ON", lambda: c.execute("PRAGMA writable_schema=ON"))
 
+# ١١) CREATE VIEW على main
+blocked("CREATE VIEW", lambda: c.execute("CREATE VIEW v_zz AS SELECT id FROM users"))
+
 # المسموح: TEMP (التيستات) والكتابة العادية
 c.execute("CREATE TEMP TABLE tmp_x(a INTEGER)")
 c.execute("INSERT INTO tmp_x VALUES(1)")

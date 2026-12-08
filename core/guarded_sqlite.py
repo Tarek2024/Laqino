@@ -3,7 +3,7 @@
 القاعدة: على أي اتصال عادي، SQLite نفسها بترفض CREATE/DROP/ALTER TABLE وCREATE/DROP INDEX على
 الـmain schema — مهما كانت طريقة بناء النص (سطرين، f-string، تجميع في متغير، executescript متعدد،
 نص جاي من ملف، DDL جوّه دالة تانية). الفحص هنا مش نصي، فهو مش بيتفوّت.
-المسموح: TEMP (التيستات) والـSELECT/INSERT/UPDATE/PRAGMA/TRIGGERS/VIEWS.
+المسموح: TEMP (التيستات) والـSELECT/INSERT/UPDATE/PRAGMA/TRIGGERS. ممنوع كذلك ATTACH/DETACH وPRAGMA writable_schema.
 المسار الوحيد لإعادة بناء جدول: core.rebuild.rebuild_table (بيفتح privileged مؤقت بنفسه).
 
 ليه القفل مهم: الـALTER TABLE ... RENAME في SQLite ≥3.25 بيعيد كتابة أجسام triggers/views اللي
@@ -21,6 +21,7 @@ BLOCKED = {
     sqlite3.SQLITE_ALTER_TABLE: "ALTER TABLE",
     sqlite3.SQLITE_CREATE_INDEX: "CREATE INDEX",
     sqlite3.SQLITE_DROP_INDEX: "DROP INDEX",
+    sqlite3.SQLITE_CREATE_VIEW: "CREATE VIEW",
 }
 TEMP_ACTIONS = {sqlite3.SQLITE_CREATE_TEMP_TABLE, sqlite3.SQLITE_CREATE_TEMP_INDEX}
 
