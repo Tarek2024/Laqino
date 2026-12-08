@@ -1,6 +1,15 @@
 /// قاموس الترجمة: المفتاح هو النص العربي زي ما هو في الكود، والقيمة الإنجليزي.
 /// بيتولّد من ملفات الترجمة (/tmp/tr) — متعدّلوش بإيدك.
 const Map<String, String> enStrings = {
+  'مطلوب': 'Required',
+  'الأساس {0}': 'Base {0}',
+  'الإضافات {0}': 'Add-ons {0}',
+  'أضف للسلة · {0}': 'Add to cart · {0}',
+  'اختار {0} الأول': 'Choose {0} first',
+  'اختار واحد': 'Choose one',
+  'تزوّد': 'Adds',
+  'اختار التفاصيل عشان نكمّل طلبك': 'Choose the details to continue',
+  'كل الأقسام': 'All sections',
   'المفتاح اتجدد — اضغط إرسال تاني لو عايز طلب جديد': 'The key was renewed - press send again if you want a new order',
   'ابعت طلب جديد بدل ده': 'Send a new order instead',
   'افتح الطلب': 'Open the order',
