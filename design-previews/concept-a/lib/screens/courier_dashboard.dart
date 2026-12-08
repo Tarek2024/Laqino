@@ -75,6 +75,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
 
   /// قسم طلبات السلة جوه «طلبي الحالي» (السلة ليها حقل أجرة جوه كارت الطلب).
   final GlobalKey _cartKey = GlobalKey();
+
+  /// مؤقت إطفاء إبراز كارت السلة — بيُلغى في dispose، فمايفضلش مؤقت شغّال
+  /// بعد ما الشاشة تتقفل.
+  Timer? _cartHighlightTimer;
   // الطلب اللي لسه اتحوّل لـ«طلبي الحالي» (قبول/تعيين): بننقّل التاب له
   // ونبرزه، عشان المندوب مايحسّش إن الطلب اختفى من «متاح».
   /// إبراز كارت التوصيل في «طلبي الحالي» (مساحة أرقام التوصيل).
@@ -150,6 +154,13 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _tab = widget.initialTab.clamp(0, 2);
+    // إشعار طلب سلة وهو معايا أصلًا: نبرز كارت السلة ونركّز حقل الأجرة زي
+    // مسار القبول بالظبط (نفس اللي بيحصل لطلب التوصيل في _revealFocusOrder).
+    if (widget.focusCartOrderId != null && _tab == 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_jumpToCurrentCart(widget.focusCartOrderId!));
+      });
+    }
     // إشعار/حدث جديد = تحديث فوري للقايمة المتاحة، مش استنّى الـpoll.
     ordersTick.addListener(_onOrdersTick);
     _load();
@@ -397,6 +408,14 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         _focusLit = true;
       });
     }
+    // الطلب اللي بقى معايا أصلًا (إشعار وصل متأخر): نوصّل لمكان تحديد السعر
+    // زي مسار القبول بالظبط، مش لأول البلوك.
+    if (inMine) {
+      await _revealAfterSwitch([_fareKey, _focusKey], focus: _fareFocus);
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
+      if (mounted) setState(() => _focusLit = false);
+      return;
+    }
     // سيب فرصة للفريم اللي فيه الكارت إنه يترسم قبل ما نسأل عن مكانه.
     BuildContext? ctx = _focusKey.currentContext;
     for (var i = 0; i < 6 && ctx == null; i++) {
@@ -468,10 +487,12 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     // نفس مسار التوصيل: نمرّر على قسم السلة في «طلبي الحالي». اللوحة نفسها
     // بتكمّل التمرير لكارت الطلب وتفوّكس حقل الأجرة (focusOrderId).
     await _revealAfterSwitch([_cartKey]);
-    await Future<void>.delayed(const Duration(milliseconds: 2500));
-    if (mounted && _highlightCartId == id) {
-      setState(() => _highlightCartId = null);
-    }
+    _cartHighlightTimer?.cancel();
+    _cartHighlightTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted && _highlightCartId == id) {
+        setState(() => _highlightCartId = null);
+      }
+    });
   }
 
   Future<void> _refreshLive() async {
@@ -595,6 +616,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     _pollTimer?.cancel();
     _fareController.dispose();
     _fareFocus.dispose();
+    _cartHighlightTimer?.cancel();
     _codeController.dispose();
     _topupController.dispose();
     _topupRefController.dispose();

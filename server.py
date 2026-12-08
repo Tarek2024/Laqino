@@ -1107,7 +1107,13 @@ def push_new_order(oid):
             except Exception as e: print("available notification failed:", e, file=sys.stderr)
             targets = push_targets(c, oid)
             if not targets: c.close(); return  # nothing to send: avoid any DB write that could contend with request handlers
-            ttl = int(cfg(c, "search_timeout", 300)); gap = float(cfg(c, "push_repeat_secs", 25)); n = _push_to_users(c, targets, ttl)
+            ttl = int(cfg(c, "search_timeout", 300)); gap = float(cfg(c, "push_repeat_secs", 25))
+            # كل إيقاظ لمندوب على طلب توصيل بيحمل رقم الطلب ونوعه في بيانات الإشعار،
+            # فالتطبيق يفتح الطلب نفسه بدل تاب «متاح» العام. نفس النداء في الجولة الأولى
+            # وفي جولات التكرار — مسار واحد مش نسختين.
+            def wake(conn, uids, ttl_):
+                return _push_to_users(conn, uids, ttl_, oid=oid, oid_kind="delivery")
+            n = wake(c, targets, ttl)
             audit(c, None, "push.order", str(oid), {"sent": n}); c.commit(); c.close()
             if gap <= 0: return  # repeating switched off: behaves exactly like phase 10 (one wake-up push)
             gap = max(gap, PUSH_MIN_GAP)
@@ -1134,7 +1140,7 @@ def push_new_order(oid):
                     tg = push_targets(c, oid)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
                     try: notif.order_available(c, oid, push_targets(c, oid, require_device=False))  # الجولة قد توسّع للمناطق المجاورة: المندوب الجديد يشوف «طلب متاح» كمان
                     except Exception as e: print("available notification failed:", e, file=sys.stderr)
-                    if tg: _push_to_users(c, tg, max(30, left)); st["notified"].update(tg)
+                    if tg: wake(c, tg, max(30, left)); st["notified"].update(tg)
                 finally: c.close()
                 rounds += 1
             c = db()
