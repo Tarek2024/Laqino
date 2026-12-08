@@ -186,9 +186,8 @@ def _pub(r):
     return {k: r[k] for k in ("id", "title", "title_en", "brand", "description", "price", "old_price", "category", "category_id", "pharmacy_id", "pharmacy", "address", "region_name", "confirmed_at")}
 
 
-def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
-    """عروض منشورة (معتمدة + متوفرة + حديثة + صيدلية معتمدة + تصنيف ظاهر) مرتبة بالأحدث تأكيدًا."""
-    if not enabled(c): return [], 0  # المنتجات مخفية من العملاء (الإدارة تتحكم)
+def _public_where(c, qtext, rid, cid, pharmacy_id=0):
+    """شرط WHERE المشترك للعروض العامة (بوابة المنطقة + التصنيف + البحث) + وسائطه."""
     w = ["o.status='approved'", "o.available=1", "o.confirmed_at>?", "p.status='approved'", "o.category_id IN " + market.VISIBLE_CATEGORIES]
     a = [_fresh_cut(c)]
     if rid:
@@ -199,13 +198,43 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
     toks = gsearch.split_query(qtext)[0] or gsearch.norm(qtext).split()  # نفس تطبيع البحث الشامل (عربي + لقب/نوع من الطرفين بس)
     m, ma = gsearch.sql_match(c, toks, "o.title", "o.title_en", "o.brand", "o.description", "k.name_ar", "k.name_en")
     w.append(m); a += ma
-    rows = c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.category_id,COALESCE(NULLIF(k.name_en,''),k.name_ar) category,k.name_ar category_ar,k.name_en category_en,o.confirmed_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
-                     "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id "
-                     "WHERE " + " AND ".join(w) + " ORDER BY o.confirmed_at DESC,o.id DESC", a).fetchall()  # المطابقة في SQL قبل أي حد، فمفيش منتج بيطلع برّا النتايج بسبب ترتيبه
-    hit = [_pub(r) for r in rows]
-    page = hit[offset:offset + limit]; imgs = images_for(c, [r["id"] for r in page])
+    return " AND ".join(w), a
+
+
+_PUB_FROM = ("FROM product_offers o JOIN providers p ON p.user_id=o.provider_id "
+             "JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id ")
+
+_PUB_SELECT = ("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.category_id,"
+               "COALESCE(NULLIF(k.name_en,''),k.name_ar) category,k.name_ar category_ar,k.name_en category_en,"
+               "o.confirmed_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,"
+               "COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name ")
+
+
+def count_public_products(c, rid, cid=0, pharmacy_id=0):
+    """عدد العروض العامة المطابقة بـCOUNT(*) — بلا جلب صفوف ولا تقطيع في بايثون."""
+    if not enabled(c): return 0
+    where, a = _public_where(c, "", rid, cid, pharmacy_id)
+    return int(c.execute("SELECT COUNT(*) " + _PUB_FROM + "WHERE " + where, a).fetchone()[0])
+
+
+def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
+    """عروض منشورة (معتمدة + متوفرة + حديثة + صيدلية معتمدة + تصنيف ظاهر) مرتبة بالأحدث تأكيدًا.
+
+    سقف صلب على الاستعلام: الصفحة بتيجي بـLIMIT (offset+limit+1) مش كل الصفوف، والعدد الكلي
+    من COUNT(*) — عشان المسارات اللي بتنادي بدالة البحث الفاضي (عدّاد التصنيفات، منتجات صيدلية،
+    القايمة العامة) ما تستهلكش ذاكرة ووقت على كل طلب."""
+    if not enabled(c): return [], 0  # المنتجات مخفية من العملاء (الإدارة تتحكم)
+    where, a = _public_where(c, qtext, rid, cid, pharmacy_id)
+    total = int(c.execute("SELECT COUNT(*) " + _PUB_FROM + "WHERE " + where, a).fetchone()[0])
+    lim = max(int(limit or 0), 0); off = max(int(offset or 0), 0)
+    if lim <= 0: return [], total
+    # +1 عشان نعرف إن فيه صفحة زيادة من غير ما نعدّ في بايثون
+    rows = c.execute(_PUB_SELECT + _PUB_FROM + "WHERE " + where + " ORDER BY o.confirmed_at DESC,o.id DESC LIMIT ? OFFSET ?",
+                     (*a, lim + 1, off)).fetchall()
+    page = [_pub(r) for r in rows[:lim]]
+    imgs = images_for(c, [r["id"] for r in page])
     for r in page: r["images"] = imgs[r["id"]]
-    return page, len(hit)
+    return page, total
 
 
 from core.helpers import clamp_int as _int  # restructure D2
@@ -287,7 +316,7 @@ def handle(h, c, u, method, path, q):
         if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
         cats = c.execute("SELECT k.id,k.name_ar,k.name_en FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
         # بلا منطقة معروفة: التصنيفات تظهر بعدد صفر (بلا أي أعداد من مناطق تانية)، والواجهة تطلب اختيار المنطقة
-        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1] if rid else 0} for k in cats],
+        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": count_public_products(c, rid, k["id"]) if rid else 0} for k in cats],
                extra={"X-Laqino-Scope": "region" if rid else "none", "X-Laqino-Region": str(rid or "none")}); return True
     if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
         la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
