@@ -48,9 +48,12 @@ ok("ومفيش تحذير اختلاف منطقة قديم", "تنبيه" not in
 n = len(orders())
 far = page([{"js": "go(2)", "wait": 700},
             {"js": fill + "window.LaqLoc={pinFields:()=>({dropoff_lat:31.5,dropoff_lng:32.5})};", "wait": 200},
-            {"js": "order()", "wait": 2500, "snap": "v"}])
-out2 = far.get("v") or ""
+            {"js": "order()", "wait": 2500, "snap": "v"},
+            {"snap": "deliv-region-box"}])  # صندوق رسالة رفض المنطقة — الرسالة بتتبني بـcreateElement جواه
+box2 = far.get("deliv-region-box") or ""
+out2 = (far.get("v") or "") + box2
 ok("GPS في منطقة تانية: الطلب اترفض ورسالة الرفض ظاهرة للعميل", "منطقتك" in out2)
+ok("وتلميح تصحيح الموقع ظاهر (كود GPS مالوش زرار «اختار منطقتك» بالتصميم)", "شيل دبوس الموقع" in box2)
 ok("ومفيش طلب جديد اتسجل", len(orders()) == n)
 print(("FAILED: %s" % json.dumps(F, ensure_ascii=False)) if F else "ALL PASSED")
 sys.exit(1 if F else 0)
