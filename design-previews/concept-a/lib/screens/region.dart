@@ -805,45 +805,35 @@ class _RegionScreenState extends State<RegionScreen> {
               ],
             ),
           )
-        else if (_manualItems != null && _manualItems!.isEmpty) ...[
-          AppCard(
-            child: Row(
-              children: [
-                Icon(Icons.info_outlined, color: AppColors.muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text('مفيش مناطق أدق تحتها — تقدر تختارها زي ما هي',
-                      style: body),
-                ),
-              ],
-            ),
-          ),
-          // A region can be active with no active children under it
-          // (e.g. a markaz with no districts yet). The level fallback in
-          // Region.fromJson marks it hasChildren, so without this card
-          // the picker dead-ends here. Offer the region itself.
-          if (_trail.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: AppCard(
-                onTap: _saving
-                    ? null
-                    : () => setState(() => _manualSelected = _trail.last),
-                child: Row(
-                  children: [
-                    const Icon(Icons.location_on_outlined,
-                        color: AppColors.orange),
-                    const SizedBox(width: 10),
-                    Expanded(
-                        child: Text(trArgs('اختر «{0}»', [_trail.last.name]),
-                            style: bodyBold)),
-                    if (_manualSelected?.id == _trail.last.id)
-                      const Icon(Icons.check_circle_outlined,
-                          color: AppColors.orange, size: 20),
-                  ],
-                ),
+        // مركز السيرفر رجّع له أولاد فاضية = آخر مستوى فعلًا (بعد ما دخلناه).
+        // ممنوع الكارت ده يظهر لمجرد إن القايمة فاضية: القايمة الفاضية في
+        // المستوى الأول أو أثناء التحميل مش دليل إن مفيش أولاد. ولما كارت
+        // الاختيار نفسه ظاهر، مفيش داعي لكارت تاني بيقول نفس الكلام.
+        else if (_manualItems != null &&
+            _manualItems!.isEmpty &&
+            _trail.isNotEmpty &&
+            _leafIds.contains(_trail.last.id)) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: AppCard(
+              onTap: _saving
+                  ? null
+                  : () => setState(() => _manualSelected = _trail.last),
+              child: Row(
+                children: [
+                  const Icon(Icons.location_on_outlined,
+                      color: AppColors.orange),
+                  const SizedBox(width: 10),
+                  Expanded(
+                      child: Text(trArgs('اختر «{0}»', [_trail.last.name]),
+                          style: bodyBold)),
+                  if (_manualSelected?.id == _trail.last.id)
+                    const Icon(Icons.check_circle_outlined,
+                        color: AppColors.orange, size: 20),
+                ],
               ),
             ),
+          ),
         ]
         else if (_manualItems != null)
           ..._manualItems!.map((r) {
