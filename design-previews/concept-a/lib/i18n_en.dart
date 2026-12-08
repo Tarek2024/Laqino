@@ -2307,4 +2307,11 @@ const Map<String, String> enStrings = {
   'رفع روشتة': 'uploading a prescription',
   'التواصل مع البائع': 'contacting the seller',
   'المفضلة': 'Favorites',
+  'شوف المطاعم': 'View the shops',
+  'افتح السوق': 'Open the marketplace',
+  'افتح الخدمات الطبية': 'Open medical services',
+  'افتح حسابي': 'Open my account',
+  'افتح الرابط': 'Open the link',
+  'اعرف أكتر': 'Learn more',
+  'اعرض العرض': 'View the offer',
 };
