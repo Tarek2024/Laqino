@@ -2833,8 +2833,8 @@ class H(BaseHTTPRequestHandler):
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
                 _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
-                if not _drid:  # نفس عقد /api/shops و/api/listings: بلا منطقة معروفة مفيش نتائج من كل الدولة
-                    return self.send(200, {"items": [], "total": 0, "scope": "none", "region_id": None, "region_name": None, "needs_region": True})
+                if not _drid:  # بلا منطقة معروفة: مصفوفة فاضية (مفيش نتائج من كل الدولة) + إشارة في الهيدر
+                    return self.send(200, [], extra={"X-Needs-Region": "1"})
                 scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
                 sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
@@ -2843,8 +2843,8 @@ class H(BaseHTTPRequestHandler):
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
                 _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone()
-                return self.send(200, {"items": _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid),
-                                       "total": len(out), "scope": "region", "region_id": _drid, "region_name": (_rn[0] if _rn else None), "needs_region": False})
+                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid),
+                                 extra={"X-Needs-Region": "0", "X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")})
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
@@ -2910,8 +2910,8 @@ class H(BaseHTTPRequestHandler):
                 toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
                 _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
-                if not _lrid0:  # نفس عقد /api/shops و/api/listings
-                    return self.send(200, {"items": [], "total": 0, "scope": "none", "region_id": None, "region_name": None, "needs_region": True})
+                if not _lrid0:  # بلا منطقة معروفة: مصفوفة فاضية + إشارة في الهيدر
+                    return self.send(200, [], extra={"X-Needs-Region": "1"})
                 scope = region_scope_governorate(c, _lrid0)
                 sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
@@ -2921,8 +2921,8 @@ class H(BaseHTTPRequestHandler):
                 out.sort(key=lambda x: x[:2])
                 _lrid = _lrid0
                 _lrn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_lrid,)).fetchone()
-                return self.send(200, {"items": _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid),
-                                       "total": len(out), "scope": "region", "region_id": _lrid, "region_name": (_lrn[0] if _lrn else None), "needs_region": False})
+                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid),
+                                 extra={"X-Needs-Region": "0", "X-Region-Id": str(_lrid), "X-Region-Name": quote(_lrn[0] or "")})
             m = re.fullmatch(r"/api/labs/(\d+)/photo", path)
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
