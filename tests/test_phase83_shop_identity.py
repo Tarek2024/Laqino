@@ -96,14 +96,14 @@ c, b = call("GET", IMG(S, lg), None, None, True); ok("anonymous reads the logo",
 ok("anonymous reads the cover", call("GET", IMG(S, cv), None, None, True)[0] == 200)
 ok("logo of shop A through shop B id is 404", call("GET", IMG(S2, lg), None, None, True)[0] == 404)
 ok("unattached private file is 404", call("GET", IMG(S, priv), None, None, True)[0] == 404)
-pr = call("GET", "/shops/%d/profile" % S)[1]
+pr = call("GET", "/shops/%d/profile?region_id=3" % S)[1]
 ok("public profile: name/type/open/logo/cover (no auth)", pr["name_ar"] == "مطعم الأمل" and pr["is_open"] and pr["logo_file_id"] == lg and pr["cover_file_id"] == cv and pr["type_icon"])
-ok("profile of unapproved/unknown shop is 404", call("GET", "/shops/%d/profile" % SP)[0] == 404 and call("GET", "/shops/99999/profile")[0] == 404)
+ok("profile of unapproved/unknown shop is 404", call("GET", "/shops/%d/profile?region_id=3" % SP)[0] == 404 and call("GET", "/shops/99999/profile?region_id=3")[0] == 404)
 L = {x["id"]: x for x in call("GET", "/shops?region_id=3")[1]["items"]}
 ok("list card carries logo + own cover", L[S]["logo_file_id"] == lg and L[S]["cover_file_id"] == cv and L[S]["has_own_cover"])
 ok("shop without cover falls back to its first item picture", ID(S, {"cover_file_id": None}, own)[0] == 200 and {x["id"]: x for x in call("GET", "/shops?region_id=3")[1]["items"]}[S]["cover_file_id"] == p1)
 ID(S, {"cover_file_id": cv}, own)
-sql("UPDATE shops SET status='suspended' WHERE id=?", S); ok("suspended shop: logo hidden + profile 404", call("GET", IMG(S, lg), None, None, True)[0] == 404 and call("GET", "/shops/%d/profile" % S)[0] == 404); sql("UPDATE shops SET status='approved' WHERE id=?", S)
+sql("UPDATE shops SET status='suspended' WHERE id=?", S); ok("suspended shop: logo hidden + profile 404", call("GET", IMG(S, lg), None, None, True)[0] == 404 and call("GET", "/shops/%d/profile?region_id=3" % S)[0] == 404); sql("UPDATE shops SET status='approved' WHERE id=?", S)
 call("POST", "/admin/shops-settings", {"enabled": False}, at); ok("switch off: logo 404", call("GET", IMG(S, lg), None, None, True)[0] == 404); call("POST", "/admin/shops-settings", {"enabled": True}, at)
 ok("logged-in customer reads logo via /api/files (public_image)", call("GET", "/files/%d" % lg, None, cust, True)[0] == 200)
 ok("removing the logo frees the file for the owner", ID(S, {"logo_file_id": None}, own)[0] == 200 and call("POST", "/files/%d/delete" % lg, {}, own)[0] == 200)
