@@ -179,6 +179,10 @@ def handle(h, c, u, method, path, q):
     # نطاق البحث من نفس مصدر كل القوايم (region_scope.list_region): منطقة الحساب للعميل المسجّل،
     # والهيدر/region_id للزائر والأدمن. قبل كده كان بياخد region_id من الكويري مباشرة،
     # فأي عميل يقدر يبصّ على محلات وصيدليات منطقة تانية بمجرد ما يحط الرقم في اللينك.
+    # عقد ثابت: region_id غير رقمي = 400 (تست phase1 بيثبته). التحقق قبل أي نطاق.
+    _raw = str((q.get("region_id", [0])[0] if q.get("region_id") else 0) or 0).strip()
+    if _raw and _raw not in ("0",) and not _raw.isdigit():
+        h.send(400, {"error": "قيمة رقمية غير صحيحة"}); return True
     try: rid = int(region_scope.list_region(c, u, q, getattr(h, "headers", None)) or 0)
     except (TypeError, ValueError): rid = 0
     try: lim = max(1, min(int(q.get("limit", [10])[0]), MAX_LIMIT))

@@ -36,10 +36,14 @@ def call(m, p, d=None, t=None):
 
 def user(ph, nm):
     call("POST", "/register", {"phone": ph, "name": nm, "password": "password1"})
+    # قرار 8 ديسمبر 2026: /medical/inquiries بياخد منطقة السائل نفسه — كل حساب في الفيكستشر له منطقة (3).
+    import sqlite3 as _sq; _c = _sq.connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE users SET region_id=3 WHERE phone=?", (ph,)); _c.commit(); _c.close()
     return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 cust, pharm, pharm2 = user("01090000011", "عميل بوش"), user("01090000012", "صيدلية بوش"), user("01090000013", "صيدلية بوش 2")
+# قرار 8 ديسمبر 2026: /medical/inquiries بياخد منطقة السائل نفسه — العميل لازم منطقة.
+import sqlite3 as _sq; _c = _sq.connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE users SET region_id=3 WHERE phone=?", ("01090000011",)); _c.commit(); _c.close()
 ok("pharmacy apply", call("POST", "/providers/apply", {"name_ar": "صيدلية البوش", "region_id": 3, "address": "ش 1"}, pharm)[0] == 201)
 ok("pharmacy apply 2", call("POST", "/providers/apply", {"name_ar": "صيدلية البوش 2", "region_id": 3, "address": "ش 2"}, pharm2)[0] == 201)
 pid, pid2 = call("GET", "/me", None, pharm)[1]["id"], call("GET", "/me", None, pharm2)[1]["id"]

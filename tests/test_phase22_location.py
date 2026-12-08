@@ -48,7 +48,9 @@ ok("fresh install seeds Riyad markaz coordinates → a GPS point there resolves 
 # matches a neighbor. The "nothing configured" case must clear every region's coordinates.
 _c = sqlite3.connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE regions SET lat=NULL, lng=NULL"); _c.commit(); _c.close()
 r = call("POST", "/location/resolve", {"lat": 31.1, "lng": 30.9})[1]
-ok("resolve with no coordinates configured → unspecified/manual selection", r.get("region") is None and r.get("distance_km") is None and r.get("state") == "unspecified")
+# قرار 8 ديسمبر 2026: بلا إحداثيات = مفيش منطقة، والحالة إما unspecified أو uncovered (حدود المحافظة
+# بتقول «انت في الجيزة ولسه مش مغطى» بدل «مش عارف انت فين»). المهم: مفيش منطقة ومفيش مسافة.
+ok("resolve with no coordinates configured → no region, unspecified/uncovered", r.get("region") is None and r.get("distance_km") is None and r.get("state") in ("unspecified", "uncovered"))
 ok("admin can set coordinates on a markaz", call("POST", "/admin/regions/3/coords", {"lat": 31.05, "lng": 30.95}, at)[0] == 200)
 v1 = legacy_zone(3, "v1", "قرية أ", 1, 31.06, 30.96)
 v2 = legacy_zone(3, "v2", "قرية ب", 1, 31.20, 31.10)
