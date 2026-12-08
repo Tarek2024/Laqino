@@ -14,7 +14,7 @@ import 'package:concept_a/screens/pharmacy_live.dart';
 class FakeApi extends api.LaqinoApi {
   FakeApi() : super(base: 'http://127.0.0.1:9');
   @override
-  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async => {
+  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0, int? categoryId}) async => {
         'id': id,
         'name_ar': 'صيدلية النور',
         'address': 'شارع النصر 10',

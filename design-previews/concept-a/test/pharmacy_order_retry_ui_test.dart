@@ -21,7 +21,7 @@ class FakePharmacyApi extends api.LaqinoApi {
   int created = 0;
 
   @override
-  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0}) async => {
+  Future<Map> pharmacyPage(int id, {int limit = 50, int offset = 0, int? categoryId}) async => {
         'id': id,
         'name': 'صيدلية النور',
         'items': [
