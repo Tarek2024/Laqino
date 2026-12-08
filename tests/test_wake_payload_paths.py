@@ -109,11 +109,15 @@ ok("5) استئناف بعد restart: الطلب المعلّق اترجع وإ�
 # ---- 6) انتهاء نافذة البحث: إلغاء + إشعار عميل، ومفيش إيقاظ مندوب لطلب ملغي
 o6 = new_delivery_order()
 q("UPDATE delivery_orders SET status='searching', courier_id=NULL, search_started_at=? WHERE id=?", int(time.time()) - 3600, o6)
-CALLS.clear()
 server.expire_stuck_searches(oid=o6)
-time.sleep(0.4)
 ok("6) انتهاء النافذة: الطلب اتلغى", q("SELECT status FROM delivery_orders WHERE id=?", o6)[0][0] == "cancelled")
 ok("6) انتهاء النافذة: العميل اتبعتله إشعار", q("SELECT COUNT(*) FROM notifications WHERE user_id=? AND ref_id=?", cid, o6)[0][0] >= 1)
+# حتمية: حلقة الإرسال المتكرر (كل 5 ثواني) ممكن تكون بدأت جولة قبل الإلغاء وتسجّل إيقاظًا بعد المسح.
+# نوقف الحلقة للطلب، نستنى جولة كاملة (6 ثواني > PUSH_MIN_GAP=5)، نمسح، وبعدين نتأكد إن مفيش جديد.
+server.push_stop_order(o6)
+time.sleep(6)
+CALLS.clear()
+time.sleep(5.5)  # دورة كاملة كمان بعد ما الحلقة اتوقفت: لو رجعت تشتغل، الإيقاظ هيبان
 ok("6) انتهاء النافذة: مفيش إيقاظ مندوب على طلب ملغي", wakes(o6) == [])
 
 # ---- 7) طلب متجر/مطعم (المطعم نوع محل 1): نفس مسار push_new_order
@@ -153,6 +157,48 @@ call("POST", "/provider/prescriptions/%d/quote" % rxid, {"send_mode": "full", "i
 st, dl = call("POST", "/medical/delivery", {"source_type": "prescription", "source_id": rxid, "provider_id": pid, "dropoff_text": "عمارة 9"}, cust)
 o8 = (dl or {}).get("id") if st == 201 else None
 ok("8b) توصيل روشتة عبر /medical/delivery: الإيقاظ بيحمل رقم الطلب ونوعه (%s %s)" % (st, dl), st == 201 and o8 is not None and payload_ok(o8))
+
+# ---- بقية نقاط نداء صف 7: رفض الأجرة (2144)، رفض الأجرة لعدم كفاية الرصيد (2325)، تحرير طلب مندوب غير معتمد في sweep (231)
+# مندوب تاني متاح: في المسارات دي المندوب اللي عمل الحركة مستبعَد من العرض بطبيعته، فلازم مندوب تاني يستقبل الإيقاظ.
+ct2, cri2 = user("01066660022")
+apply_docs(call, ct2)
+call("POST", "/admin/couriers/%d/review" % cri2, {"status": "approved"}, at)
+_st2, _b2 = call("POST", "/courier/topups", {"amount": 900, "transfer_ref": "RC2TOPUP"}, ct2)
+tp2 = [x for x in call("GET", "/admin/topups", None, at)[1] if x["transfer_ref"] == "RC2TOPUP"][0]["id"]
+call("POST", "/admin/topups/%d/review" % tp2, {"status": "approved"}, at)
+call("POST", "/courier/online", {"online": True}, ct2)
+q("INSERT OR IGNORE INTO push_subs(endpoint,user_id,created_at) VALUES(?,?,?)", "https://fcm.googleapis.com/fcm/send/device2", cri2, int(time.time()))
+q("UPDATE couriers SET is_available=1, region_id=3 WHERE user_id=?", cri2)
+
+# عميل تاني للطلبات الجديدة: حد الطلبات المفتوحة لكل عميل (check_limit) بيتحسب على العميل الأول.
+cust2, cust2id = user("01066660033")
+
+# 9) العميل رفض أجرة المندوب → الطلب يرجع للبحث ويوقّظ بقية المناديب برقمه
+st, b9 = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "من المحل", "dropoff_text": "عمارة 6"}, cust2)
+o9 = b9["id"]
+call("POST", "/courier/orders/%d/accept" % o9, {}, cr)
+call("POST", "/courier/orders/%d/fare" % o9, {"fee": 20}, cr)
+st9, r9 = call("POST", "/delivery/orders/%d/fare/reject" % o9, {"fee": 20}, cust2)
+ok("9) رفض الأجرة: إيقاظ جديد بيحمل رقم الطلب (%s %s)" % (st9, r9), st9 == 200 and payload_ok(o9))
+
+# 10) أول أجرة اترفضت لعدم كفاية الرصيد → الطلب اتحرر واتنادى push_new_order برقمه.
+#     بنخلي عمولة الطلب نفسه 500 (زي ما الإدارة بترفع العمولة والطلب شغّال) عشان الحالة تبقى قابلة للوصول.
+st, b10 = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "من المحل", "dropoff_text": "عمارة 7"}, cust2)
+o10 = b10["id"]
+call("POST", "/courier/orders/%d/accept" % o10, {}, cr)
+q("UPDATE delivery_orders SET comm_type='fixed', comm_value=500 WHERE id=?", o10)
+st10, r10 = call("POST", "/courier/orders/%d/fare" % o10, {"fee": 20}, cr)
+ok("10) رفض الأجرة لعدم كفاية الرصيد: الطلب اتحرر وإيقاظ بقية المناديب برقمه (%s)" % st10, st10 == 402 and payload_ok(o10))
+
+# 11) sweep: طلب مُسنَد لمندوب اتشال اعتماده → يتحرر ويوقّظ بقية المناديب برقمه
+st, b11 = call("POST", "/delivery/orders", {"region_id": 3, "pickup_text": "من المحل", "dropoff_text": "عمارة 8"}, cust2)
+o11 = b11["id"]
+call("POST", "/courier/orders/%d/accept" % o11, {}, cr)
+q("UPDATE couriers SET status='suspended' WHERE user_id=?", cri)
+q("UPDATE delivery_orders SET updated_at=? WHERE id=?", int(time.time()) - 7200, o11)
+c0 = server.db(); server.sweep(c0); c0.close()
+q("UPDATE couriers SET status='approved' WHERE user_id=?", cri)
+ok("11) تحرير طلب مندوب غير معتمد (sweep): إيقاظ بقية المناديب برقم الطلب", payload_ok(o11))
 
 if FAILS:
     print("FAILED %d من المسارات: %s" % (len(FAILS), " | ".join(FAILS))); exit(1)
