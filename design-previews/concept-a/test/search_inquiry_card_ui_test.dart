@@ -53,6 +53,15 @@ Future<void> _search(WidgetTester t, String q) async {
   }
 }
 
+/// صفحة التفاصيل بتبني وهي بتعمل طلب معلّق، فبنلف دورات لحد ما الحالة المطلوبة
+/// تتحقق بدل عدد ثابت (6×80ms طلعت قصيرة على ماكينات بطيئة). ممنوع
+/// pumpAndSettle هنا: صفحة التفاصيل فيها لودر شغال على الطول.
+Future<void> _settle(WidgetTester t, bool Function() done) async {
+  for (var i = 0; i < 25 && !done(); i++) {
+    await t.pump(const Duration(milliseconds: 80));
+  }
+}
+
 void main() {
   setUp(() {
     live.active = true;
@@ -149,18 +158,14 @@ void main() {
     await _search(t, 'احمد');
     expect(find.textContaining('أحمد قطب'), findsOneWidget);
     await t.tap(find.textContaining('أحمد قطب'));
-    for (var i = 0; i < 6; i++) {
-      await t.pump(const Duration(milliseconds: 80));
-    }
+    await _settle(t, () => find.byType(DirectoryDetailPage).evaluate().isNotEmpty);
     final page = t.widget<DirectoryDetailPage>(find.byType(DirectoryDetailPage));
     expect(page.kind, 'doctors');
     expect(page.id, 7);
     expect(page.name, 'أحمد قطب');
     // الرجوع يرجّع لنتايج البحث زي ما كانت
     t.state<NavigatorState>(find.byType(Navigator)).pop();
-    for (var i = 0; i < 6; i++) {
-      await t.pump(const Duration(milliseconds: 80));
-    }
+    await _settle(t, () => find.byType(DirectoryDetailPage).evaluate().isEmpty);
     expect(find.byType(DirectoryDetailPage), findsNothing);
     expect(find.textContaining('أحمد قطب'), findsOneWidget);
   });
@@ -175,9 +180,7 @@ void main() {
     await t.pumpWidget(_host(const SearchLivePage()));
     await _search(t, 'معمل النور');
     await t.tap(find.textContaining('معمل النور').last);
-    for (var i = 0; i < 6; i++) {
-      await t.pump(const Duration(milliseconds: 80));
-    }
+    await _settle(t, () => find.byType(DirectoryDetailPage).evaluate().isNotEmpty);
     final page = t.widget<DirectoryDetailPage>(find.byType(DirectoryDetailPage));
     expect(page.kind, 'labs');
     expect(page.id, 3);

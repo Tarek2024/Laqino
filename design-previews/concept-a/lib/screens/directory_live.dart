@@ -26,6 +26,11 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   String? _error;
   /// مفيش منطقة للعميل: بنعرض حالة اختيار منطقة بدل قايمة كل الدولة.
   bool _needRegion = false;
+  /// فيه صفحة زيادة؟ من هيدر X-Has-More في رد /api/doctors (زرار «شوف المزيد»).
+  bool _hasMore = false;
+  bool _loadingMore = false;
+  String? _moreError;
+  int? _total;
 
   String get _path => const {
         DirectoryKind.doctors: 'doctors',
@@ -92,6 +97,10 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       if (!mounted) return;
       setState(() {
         _items = r;
+        _hasMore = live.client.lastDirectoryHasMore;
+        _total = live.client.lastDirectoryTotal;
+        _moreError = null;
+        _loadingMore = false;
         _loading = false;
       });
     } catch (e) {
@@ -107,11 +116,78 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   }
 
   String _chip = 'الكل';
-
   String get _subtitle => const {
         DirectoryKind.doctors: 'أطباء معتمدون في منطقتك',
         DirectoryKind.labs: 'تحاليل وزيارات منزلية في منطقتك',
       }[widget.kind]!;
+
+  /// الصفحة اللي بعدها (زرار «شوف المزيد»): بنضيف تحت القايمة الحالية من غير
+  /// ما نعيد تحميل اللي فوق، ولو فشلت بنعرض سطر خطأ + «جرّب تاني» مكان الزرار.
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    setState(() {
+      _loadingMore = true;
+      _moreError = null;
+    });
+    try {
+      final next = await live.client.directoryPage(_path,
+          q: _q.text.trim(), regionId: live.listRegionId, offset: _items.length);
+      if (!mounted) return;
+      setState(() {
+        _items = [..._items, ...next];
+        _hasMore = live.client.lastDirectoryHasMore;
+        _total = live.client.lastDirectoryTotal;
+        _loadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingMore = false;
+        _moreError = apiErrorText(e, fallback: 'تعذّر تحميل المزيد');
+      });
+    }
+  }
+
+  /// آخر القايمة: زرار «شوف المزيد» بس لما يكون فيه صفحة زيادة فعلاً،
+  /// ومؤشر صغير تحت وقت التحميل (مش شاشة فاضية ولا إعادة تحميل للقايمة).
+  Widget _moreRow() {
+    if (_shown.isEmpty) return const SizedBox.shrink();
+    if (_loadingMore) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        child: Center(
+          child: SizedBox(
+            key: const Key('directory_more_loading'),
+            height: 22,
+            width: 22,
+            child: CircularProgressIndicator(
+                strokeWidth: 2, color: AppColors.orange),
+          ),
+        ),
+      );
+    }
+    if (_moreError != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        child: Column(children: [
+          Text(_moreError!, style: t(13, color: AppColors.muted)),
+          const SizedBox(height: 8),
+          TonalButton(
+              key: const Key('directory_more_retry'),
+              label: 'جرّب تاني',
+              onTap: _loadMore),
+        ]),
+      );
+    }
+    if (!_hasMore) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      child: TonalButton(
+          key: const Key('directory_more'),
+          label: 'شوف المزيد',
+          onTap: _loadMore),
+    );
+  }
 
   /// Filter chips come from the server data only: doctor specialties,
   /// or (labs) the home-visit flag. Services get no chips.
@@ -318,6 +394,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
                 ]),
               );
             }),
+          _moreRow(),
           const SizedBox(height: 24),
         ],
       ),
