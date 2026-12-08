@@ -12,7 +12,7 @@
 # الأسعار في المشروع بالجنيه (REAL) فلا أعمدة سعر هنا؛ جداول الأصناف في م3.
 import os, re, time, sqlite3, json
 import notif
-from core.helpers import geo_pair, haversine_km  # ترتيب المحلات بالمسافة عند تمرير الإحداثيات
+from core.helpers import geo_pair, haversine_km, norm_ar  # ترتيب المحلات بالمسافة عند تمرير الإحداثيات
 from core import name_en as i18n  # الاسم الإنجليزي (name_en): عرض مع fallback للعربية + قبوله من لوحة الإدارة
 
 MAX_PENDING, MAX_ACTIVE, MAX_TYPES = 3, 5, 50
@@ -328,8 +328,10 @@ def handle(h, c, u, method, path, q):
             v = _int(int(g("type_id"))) if g("type_id").isdigit() and len(g("type_id")) <= 9 else None
             if v is None: return err(400, "قيمة الفلتر غير صالحة")
             w.append("s.type_id=?"); a.append(v)
-        if g("q"):
-            w.append("s.name_ar LIKE ? ESCAPE '\\'"); a.append("%" + g("q").strip()[:40].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+        # البحث بالاسم: تطبيع عربي مشترك على العمود المخزَّم name_norm (بدل LIKE خام على name_ar)، وكل كلمة في الاستعلام
+        # لازم تلاقي مكانها في اسم المحل بأي ترتيب — «الشام مطعم» بيلاقي «مطعم الشام». المقارنة في بايثون بعد الجلب
+        # عشان الصفوف القديمة اللي اتكتبت قبل التطبيع ما تتكسّرش، والفلترة بالاسم بتتنفّذ قبل حد الستين.
+        _qtoks = norm_ar(g("q").strip()[:40]).split() if g("q") else []
         # فلترة المنطقة: all_regions=1 معناها «بلا فلترة» صراحة (زرار «كل المناطق»)؛ وإلا region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب.
         allr = (g("all_regions") or "").strip() == "1"
         la, ln = geo_pair(g("lat"), g("lng"))  # اختياري: عند تمريرهما تُحسب distance_km ويُرتَّب بالأقرب
@@ -352,14 +354,16 @@ def handle(h, c, u, method, path, q):
             w.append("s.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel
         _orid = int(rid if rid is not None else ((u["region_id"] if u else 0) or 0)) or None  # المنطقة المرجعية للوسم (المطلوبة، وإلا منطقة الحساب)
         pre = ""
-        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
+        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.name_norm,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
                          "(SELECT i.file_id FROM shop_item_images i JOIN shop_items x ON x.id=i.item_id WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1 ORDER BY x.sort,x.id,i.rowid LIMIT 1) cover "
-                         "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT 60", a).fetchall()
+                         "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT %d" % (500 if _qtoks else 60), a).fetchall()
+        if _qtoks:  # كل كلمة لازم تكون موجودة في الاسم (name_norm المخزَّم + العربي + الإنجليزي)، بأي ترتيب
+            rows = [r for r in rows if all(t in norm_ar(" ".join(str(x or "") for x in (r["name_norm"], r["name_ar"], r["name_en"]))) for t in _qtoks)]
         items = [{"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_name_en": r["type_name_en"], "region_id": r["region_id"], "region_name": r["region_name"],
                   "out_of_region": bool(_orid and int(r["region_id"]) != _orid),
                   "address": r["address"], "is_open": bool(r["is_open"]), "item_count": r["n"], "logo_file_id": r["logo_file_id"],
-                  "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows]
+                  "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows][:60]
         if la is not None:  # الحقول الجغرافية تُضاف فقط عندما يطلب العميل الترتيب بالمسافة (الشكل العام الافتراضي لا يتغير)
             for it, r in zip(items, rows):
                 it["lat"], it["lng"] = r["lat"], r["lng"]

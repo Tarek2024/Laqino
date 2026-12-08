@@ -17,7 +17,7 @@ from core.rebuild import rebuild_table
 from core import guarded_sqlite  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
 ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
-    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
+    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, norm_search, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password, image_dimensions,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
@@ -2895,7 +2895,7 @@ class H(BaseHTTPRequestHandler):
                 except sqlite3.IntegrityError: raise E(409, "التخصص موجود")
                 audit(c, u["id"], "specialty.update", m[1], {"name": nm, "is_active": act}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/doctors":
-                qq = norm_ar(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])
+                qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
                 _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
@@ -2972,7 +2972,7 @@ class H(BaseHTTPRequestHandler):
                 if not v["address"]: raise E(409, "أدخل عنوان المعمل قبل النشر")
                 if not (v["phone"] or v["whatsapp"]): raise E(409, "أدخل رقم هاتف أو واتساب قبل النشر")
             if method == "GET" and path == "/api/labs":
-                toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
+                toks = norm_search(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
                 _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
                 if _lrid0:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل

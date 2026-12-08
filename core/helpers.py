@@ -221,6 +221,18 @@ def norm_ar(t):
     t = re.sub(r"^(دكتور|دكتوره|د\.|د)\s+", "", re.sub(r"\s+", " ", t).strip())
     return t.strip()
 
+# ألقاب وأسماء أنواع نشاط بنكتبها في البحث وهي مش جزء من اسم الحاجة نفسها: «دكتور أحمد قطب» = «أحمد قطب».
+# (مطبّعة بنفس تطبيع norm_ar: ة→ه، أ/إ/آ→ا، بلا تشكيل، حروف صغيرة.)
+Q_TITLES = frozenset(("دكتور", "دكتوره", "د", "طبيب", "صيدليه", "مطعم", "محل", "معمل", "سوق"))
+
+def search_kinds(t):
+    """كلمات اللقب/النوع اللي المستخدم كتبها في الاستعلام — تلميح للقسم المطلوب («دكتور» لوحده = قسم الأطباء)."""
+    return {w.strip(".") for w in norm_ar(t).split()} & Q_TITLES
+
+def norm_search(t):
+    """تطبيع استعلام بحث: norm_ar ثم حذف كلمات اللقب/النوع من أي موضع قبل التقطيع."""
+    return " ".join(w for w in norm_ar(t).split() if w.strip(".") not in Q_TITLES)
+
 def toint(v, default=0):
     try: return int(v)
     except (TypeError, ValueError): raise E(400, "قيمة رقمية غير صحيحة")

@@ -99,7 +99,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
 
   @override
   Widget build(BuildContext context) {
-    final empty = _r != null && const ['medicines', 'pharmacies', 'shop_items', 'listings', 'specialties', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
+    final empty = _r != null && const ['medicines', 'pharmacies', 'doctors', 'labs', 'shop_items', 'listings', 'specialties', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
         const PageHeader(title: 'بحث'),
@@ -152,6 +152,8 @@ class _SearchLivePageState extends State<SearchLivePage> {
           ),
         ..._section('أدوية', 'medicines', (m) => trArgs('{0} • {1} ج • {2}', [m['medicine_name'], m['price'], m['pharmacy']])),
         ..._section('صيدليات', 'pharmacies', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
+        ..._section('أطباء', 'doctors', (m) => '${entityName(m)} • ${m['specialty'] ?? ''} • ${m['clinic_name'] ?? ''}'),
+        ..._section('معامل تحاليل', 'labs', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
         ..._section('أصناف المحلات والمطاعم', 'shop_items',
             (m) => trArgs('{0} • {1} ج • {2}', [entityName(m), m['price'] ?? '', entityName({'name_ar': m['shop_name'], 'name_en': m['shop_name_en']})]),
             onTap: _openShop),
