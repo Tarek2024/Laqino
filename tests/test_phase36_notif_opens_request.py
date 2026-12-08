@@ -16,6 +16,12 @@ def call(m, p, d=None, t=None):
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+# قرار 8 ديسمبر 2026: القوايم والاستعلامات بتاخد منطقة الحساب (مش بارام حر)، فكل حساب في الفيكستشر لازم منطقة.
+# الحماية نفسها بتفضل متثبتة في تستات الحارس؛ ده بس بيخلي الفيكستشر على العقد الجديد.
+import sqlite3 as _sq, os as _os
+def _fixture_region(rid=3):
+    c = _sq.connect(_os.environ["LAQINO_DB"]); c.execute("UPDATE users SET region_id=? WHERE region_id IS NULL", (rid,)); c.commit(); c.close()
+
 res = []
 def ok(n, c):
     print(("PASS " if c else "FAIL ") + n); res.append(bool(c))
@@ -27,6 +33,7 @@ for p, n in zip(PH, names):
     call("POST", "/providers/apply", {"name_ar": n, "region_id": 3, "address": "x"}, tk[p]); call("POST", "/admin/providers/%d/review" % uid(p), {"status": "approved"}, at)
 apply_docs(call, tk[CR]); call("POST", "/admin/couriers/%d/review" % uid(CR), {"status": "approved"}, at)
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 30}, at)
+_fixture_region()
 mk = lambda n: call("POST", "/medical/inquiries", {"medicine_name": n, "region_id": 3}, tk[CU])[1]["id"]
 A, B, C = mk("دواء أ"), mk("دواء ب"), mk("دواء ج")
 call("POST", "/medical/inquiries/%d/cancel" % C, {}, tk[CU])
