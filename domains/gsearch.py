@@ -8,6 +8,8 @@
 import re, time
 import market
 from core.helpers import norm_ar, norm_search, search_kinds, split_query
+from core import name_en
+import domains.prefs as prefs
 
 MAX_LIMIT = 20
 norm = norm_ar  # الاسم القديم محفوظ زي ما هو (rx.py بينادي gsearch.norm)
@@ -55,15 +57,15 @@ def _related(c, rid):
     return region_scope.scope(c, rid)
 
 
-def search(c, qtext, rid, limit):
+def search(c, qtext, rid, limit, en=False):
     """حصر القسم بكلمة نوع في طرف الاستعلام، مع رجوع آمن: لو القسم المحصور رجع
     فاضي بالكامل، نعيد البحث مرة واحدة بلا حصر — «سوق الخضار» محل اسمه كده،
     و«دكتور شاورما» مطعم، لازم يلاقوا نتايجهم زي قبل البحث الذكي."""
     toks, kinds = split_query(str(qtext or ""))
     only = {_KIND_SECTION[k] for k in kinds if k in _KIND_SECTION}
-    out = _search_once(c, qtext, rid, limit, only)
+    out = _search_once(c, qtext, rid, limit, only, en)
     if only and _empty_result(out):
-        out = _search_once(c, qtext, rid, limit, set())
+        out = _search_once(c, qtext, rid, limit, set(), en)
     return out
 
 
@@ -73,7 +75,7 @@ def _empty_result(out):
                                         "specialties", "products", "doctors", "labs"))
 
 
-def _search_once(c, qtext, rid, limit, only):
+def _search_once(c, qtext, rid, limit, only, en=False):
     raw = str(qtext or "")
     toks, kinds = split_query(raw)
     out = {"q": qtext, "region_id": rid or None, "needs_region": not rid, "scope": "region" if rid else "none",
@@ -143,7 +145,7 @@ def _search_once(c, qtext, rid, limit, only):
     if on("doctors"):
         m, ma = sql_match(c, toks, "d.name_norm", "d.name_en", "COALESCE(NULLIF(s.name_en,''),s.name_ar)", "d.clinic_name", "d.clinic_name_en")
         o, oa = _first(toks, "d.name_norm")
-        dh = c.execute("SELECT d.*,COALESCE(NULLIF(s.name_en,''),s.name_ar) specialty,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name "
+        dh = c.execute("SELECT d.*," + name_en.name_sql("s", en) + " specialty," + name_en.name_sql("rg", en) + " region_name "
                        "FROM doctors d JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id "
                        "WHERE d.is_published=1 AND s.is_active=1 AND rg.is_active=1 AND d.region_id IN (%s) AND %s ORDER BY %s,d.name_norm,d.id LIMIT ?" % (ph(rel), m, o),
                        (*rel, *ma, *oa, limit)).fetchall()
@@ -157,7 +159,7 @@ def _search_once(c, qtext, rid, limit, only):
     if on("labs"):
         m, ma = sql_match(c, toks, "l.name_norm", "l.name_en", "l.tests")
         o, oa = _first(toks, "l.name_norm")
-        lh = c.execute("SELECT l.*,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM labs l JOIN regions rg ON rg.id=l.region_id "
+        lh = c.execute("SELECT l.*," + name_en.name_sql("rg", en) + " region_name FROM labs l JOIN regions rg ON rg.id=l.region_id "
                        "WHERE l.is_published=1 AND rg.is_active=1 AND l.region_id IN (%s) AND %s ORDER BY %s,l.name_norm,l.id LIMIT ?" % (ph(rel), m, o),
                        (*rel, *ma, *oa, limit)).fetchall()
         out["labs"] = [{"id": r["id"], "name_ar": r["name_ar"], "name_en": _g(r, "name_en"), "region_id": r["region_id"], "region_name": r["region_name"],
@@ -178,4 +180,4 @@ def handle(h, c, u, method, path, q):
     if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر (زي باقي الأقسام)
     try: lim = max(1, min(int(q.get("limit", [10])[0]), MAX_LIMIT))
     except (TypeError, ValueError): lim = 10
-    h.send(200, search(c, qt, rid, lim)); return True
+    h.send(200, search(c, qt, rid, lim, prefs.wants_en(getattr(h, "headers", None) or {}))); return True

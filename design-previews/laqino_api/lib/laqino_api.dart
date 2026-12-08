@@ -312,6 +312,9 @@ class _Res {
 }
 
 class LaqinoApi {
+  /// لغة الواجهة الحالية ('ar' أو 'en')، بتتبعت هيدر X-Lang مع كل طلب.
+  /// مصدرها الوحيد AppSettings في التطبيق (i18n.dart).
+  static String? lang;
   final String base;
   final http.Client _c;
   String? token;
@@ -345,6 +348,9 @@ class LaqinoApi {
     req.headers['Content-Type'] = 'application/json';
     if (headers != null) headers.forEach((k, v) => req.headers[k] = v);
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
+    // لغة الواجهة مع كل طلب: السيرفر بيختار اسم التخصص/المنطقة على حسبها
+    // (اختيار الاسم بس، مفيش تغيير في الداتا ولا في شكل الرد).
+    if (lang != null) req.headers['X-Lang'] = lang!;
     if (body != null) req.body = jsonEncode(body);
     http.StreamedResponse streamed;
     try {

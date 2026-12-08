@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
 import notif, account, client_extras, errorlog, staffperms, admin_notifications, idempotency, region_scope, region_cleanup
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
+from core import name_en as _names  # نفس الموديول باسم تاني: بعض الدوال فيها متغير محلي اسمه name_en
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 from urllib.request import urlopen
@@ -63,6 +64,15 @@ def _community_handle(h, c, u, method, path, q):
 
 import domains.regions
 import domains.prefs as prefs
+
+def _dsel(en=False):
+    """SELECT الأطباء مع تخصص/منطقة بلغة الطلب (ترتيب الأعمدة بس، مش تعديل داتا)."""
+    sp = name_en.name_sql("s", en)
+    rg = name_en.name_sql("rg", en)
+    return ("SELECT d.*," + sp + " specialty," + rg + " region_name FROM doctors d"
+            " JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id")
+
+
 DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 
@@ -2886,7 +2896,9 @@ class H(BaseHTTPRequestHandler):
                     d.update(phone=r["phone"], whatsapp=r["whatsapp"], photo_file_id=r["photo_file_id"])
                     if "is_published" in r.keys(): d["is_published"] = r["is_published"]
                 return d
-            DSEL = "SELECT d.*,COALESCE(NULLIF(s.name_en,''),s.name_ar) specialty,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM doctors d JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id"
+            # ترتيب اسم التخصص والمنطقة حسب لغة الطلب: طلب عربي → العربي الأول،
+            # طلب إنجليزي → الإنجليزي الأول. الداتا نفسها ما بتتغيّرش، الاختيار بس.
+            DSEL = _dsel(prefs.wants_en(self.headers))
             PUBW = " d.is_published=1 AND s.is_active=1 AND rg.is_active=1"
             def doc_clean(d, cur=None):
                 g = lambda k: str(d.get(k, cur[k] if cur is not None and k in cur.keys() and cur[k] is not None else "") if k in d or cur is not None else "").strip()
@@ -2972,7 +2984,14 @@ class H(BaseHTTPRequestHandler):
                 _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone() if _drid else None
                 _dx = {"X-Total-Count": str(_dtotal), "X-Has-More": "1" if _doff + len(out) < _dtotal else "0"}
                 if _drid: _dx.update({"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")})
-                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None), extra=_dx)
+                # _tag_or بتكتب region_name من العمود العربي؛ لطلب إنجليزي بنمرّر كاش
+                # بأسماء المناطق بلغة الطلب، فمافيش تغيير في _tag_or نفسها ولا في الشكل.
+                _rc = {}
+                if prefs.wants_en(self.headers):
+                    for _rr in {r["region_id"] for _, _, r in out}:
+                        _q1 = c.execute("SELECT " + _names.name_sql("", True) + " FROM regions WHERE id=?", (_rr,)).fetchone()
+                        if _q1: _rc[_rr] = _q1[0]
+                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None, _rc or None), extra=_dx)
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
