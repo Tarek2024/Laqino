@@ -716,15 +716,6 @@ def handle(h, c, u, method, path, q):
                 dup = c.execute("SELECT id,status,delivery_code FROM cart_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
                 if dup: c.rollback(); return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
             cart, by = _cart_rows(c, u["id"])
-            # قرار المالك 8 ديسمبر 2026: الـcheckout بيعيد فحص المنطقة. قبل كده الفحص ده كان على الإضافة بس،
-            # فعميل غيّر منطقته بعد ما ملا السلة كان الطلب بيتعمل على منطقة السلة القديمة (تحويل لمناديب منطقة تانية).
-            if cart and cart["region_id"]:
-                _ur = u["region_id"]
-                if _ur is None:
-                    c.rollback(); return region_err(400, "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها كمّل الطلب", "CART_NO_REGION")
-                if int(cart["region_id"]) not in set(region_scope.scope(c, int(_ur))):
-                    c.rollback(); return region_err(409, "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة. امسح السلة (POST /api/cart/clear) وابدأ من منطقتك الجديدة، أو ارجع لمنطقتك القديمة",
-                                                  "CART_OLD_REGION", can_clear=True, can_change_region=True)
             # حارس الفلاج (مراجعة 8 ديسمبر 2026): لو وحدة اتقفلت بعد ما العميل ضاف
             # أصنافها، الطلب ما يكمّلش والأصناف تختفي — 409 واضح قبل أي مسح.
             if cart and not cart_rx.enabled(c) and c.execute("SELECT 1 FROM cart_rx_items WHERE cart_id=?", (cart["id"],)).fetchone():
@@ -769,6 +760,15 @@ def handle(h, c, u, method, path, q):
                 _ra = c.execute("SELECT is_active FROM regions WHERE id=?", (region,)).fetchone()
                 if not _ra or not _ra[0]:
                     c.rollback(); return (h.send(400, {"code": "REGION_INACTIVE", "error": "منطقة التوصيل دي مش مفعّلة حاليًا — اختار منطقة تانية."}), True)[1]
+            # قرار المالك 8 ديسمبر 2026: الـcheckout بيعيد فحص المنطقة. قبل كده الفحص ده كان على الإضافة بس،
+            # فعميل غيّر منطقته بعد ما ملا السلة كان الطلب بيتعمل على منطقة السلة القديمة (تحويل لمناديب منطقة تانية).
+            # الترتيب مقصود: حالة «منطقة الطلب مقفولة» بيتولاها فحص REGION_INACTIVE اللي فوق، وده فحص «غيّر منطقته».
+            if cart and cart["region_id"]:
+                if u["region_id"] is None:
+                    c.rollback(); return region_err(400, "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها كمّل الطلب", "CART_NO_REGION")
+                if int(cart["region_id"]) not in set(region_scope.scope(c, int(u["region_id"]))):
+                    c.rollback(); return region_err(409, "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة. امسح السلة (POST /api/cart/clear) وابدأ من منطقتك الجديدة، أو ارجع لمنطقتك القديمة",
+                                                  "CART_OLD_REGION", can_clear=True, can_change_region=True)
             f = _H["region_fee"](c, region)  # قرار المالك (6 ديسمبر 2026): أجرة المنطقة اختيارية — المندوب يقترح الأجرة والعميل يوافق أو يقاوم أو يرفض
             if not f:  # بس لسه بنفرّق بين الحالتين اللي بتمنع الطلب فعلًا: مفيش منطقة متحددة، أو منطقة مش مفعّلة
                 c.rollback()
