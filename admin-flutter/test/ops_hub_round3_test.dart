@@ -23,6 +23,7 @@ class Api3 implements AdminApi {
   final List<int> limits = <int>[];
   final List<int> offsets = <int>[];
   int calls = 0;
+  int courierCalls = 0;
   ApiException? fail;
   Future<Feed>? pending;
 
@@ -49,7 +50,10 @@ class Api3 implements AdminApi {
   }
 
   @override
-  Future<List<OrderCourier>> orderCouriers(int id) async => couriers;
+  Future<List<OrderCourier>> orderCouriers(int id) async {
+    courierCalls++;
+    return couriers;
+  }
 
   @override
   Future<List<Courier>> cartCouriers({int? orderId}) async => cartList;
@@ -336,7 +340,7 @@ void main() {
     final btn = find.textContaining('حمّل المزيد (');
     await tester.scrollUntilVisible(
       btn,
-      600,
+      1200,
       scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first,
       maxScrolls: 300,
     );
@@ -372,6 +376,53 @@ void main() {
     for (final id in onScreen) {
       expect(find.text(id), findsWidgets, reason: 'الصف $id كان على الشاشة قبل التحديث ولازم يفضل');
     }
+    await disposeHub(tester);
+  });
+
+  testWidgets('١٥. كشف المناديب بيتجدد لما الصف يتقفل ويتفتح بعد تحديث', (tester) async {
+    final api = Api3(feedJson([delivery(1)]));
+    api.couriers = const <OrderCourier>[OrderCourier(id: 7, name: 'مندوب أ')];
+    await pumpHub(tester, api);
+
+    await tester.tap(find.text('#1'));
+    await tester.pumpAndSettle();
+    expect(api.courierCalls, 1);
+    expect(find.textContaining('كلهم محجوبين'), findsNothing);
+
+    // الصف اتقفل، والمندوب اتحجز في الوقت ده
+    await tester.tap(find.text('#1'));
+    await tester.pumpAndSettle();
+    api.couriers = const <OrderCourier>[OrderCourier(id: 7, name: 'مندوب أ', blocked: 'region')];
+
+    // التحديث التلقائي بيجدد الصفوف المفتوحة بس، والصف ده كان مقفول
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(api.courierCalls, 1, reason: 'الصف المقفول مش بيتجدد في الخلفية');
+
+    await tester.tap(find.text('#1'));
+    await tester.pumpAndSettle();
+    expect(api.courierCalls, 2, reason: 'إعادة الفتح لازم تجيب الكشف من جديد');
+    expect(find.textContaining('كلهم محجوبين'), findsOneWidget, reason: 'المندوب بقى محجوب والشيت لازم يقولها');
+    await disposeHub(tester);
+  });
+
+  testWidgets('١٦. «حمّل المزيد» بيقف عند ٦٠٠ صف ويقول ضيّق الفلتر', (tester) async {
+    final api = Api3(feedJson(const []));
+    api.pool = [for (var i = 1; i <= 800; i++) delivery(i)];
+    await pumpHub(tester, api);
+
+    for (var k = 0; k < 5; k++) {
+      await tapLoadMore(tester);
+    }
+    expect(find.textContaining('معروض 600 من أصل 800'), findsOneWidget);
+    expect(find.textContaining('حمّل المزيد ('), findsNothing, reason: 'الزرار بيقف عند السقف');
+    expect(find.textContaining('الحد الأقصى 600 صف'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(api.limits.last, 600, reason: 'التحديث بيطلب نفس الـ٦٠٠ اللي محمّلين');
+    expect(find.textContaining('معروض 600 من أصل 800'), findsOneWidget, reason: 'مفيش قص مفاجئ للصفوف');
+    expect(find.textContaining('الحد الأقصى 600 صف'), findsOneWidget);
     await disposeHub(tester);
   });
 

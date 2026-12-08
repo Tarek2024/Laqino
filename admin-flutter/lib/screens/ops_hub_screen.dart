@@ -56,6 +56,9 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   /// الطلب الأقدم من أول صفحة كان بيضيع خالص (معروض 100 من 138 ومفيش وصول للباقي).
   static const int _pageSize = 100;
   static const int _step = 100;
+  /// سقف السيرفر للصفحة الواحدة (FEED_MAX = 600). فوقه بيقصّ، فبنقف إحنا عند السقف
+  /// ونقول للأدمن يضيّق الفلتر بدل ما الصفوف تختفي من تحت إيده بعد تحديث.
+  static const int _feedMax = 600;
 
   /// مفاتيح العدّادات — نفس مفاتيح السيرفر بالظبط (Feed.counts).
   static const List<String> _countKeys = ['all', 'rx', 'delivery', 'cart', 'courier', 'product', 'partial', 'needs'];
@@ -69,6 +72,9 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   /// مناديب كل طلب: بنجيبهم عند فتح الصف عشان زرار التعيين ما يفتحش شيت فاضي
   /// وما يسمحش بضغط على مندوب محجوب والسيرفر يرفضه 409.
   final Map<int, List<OrderCourier>> _couriers = <int, List<OrderCourier>>{};
+
+  /// صفوف بيتم جلب مناديبهوم دلوقتي — عشان الفتح وإعادة البناء ما يبعتوش طلبين لنفس الصف.
+  final Set<int> _courierFetching = <int>{};
   final Map<int, List<Courier>> _cartCouriers = <int, List<Courier>>{};
 
   Timer? _ticker;
@@ -185,7 +191,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   /// العدّادات بتتحسب على اللي محمّل فعلًا بنفس شرط الفلتر، فمفيش رقمين لنفس الحبة.
   Future<void> _more() async {
     final feed = _feed;
-    if (_busy || feed == null || feed.items.length >= feed.total) return;
+    if (_busy || feed == null || feed.items.length >= feed.total || feed.items.length >= _feedMax) return;
     setState(() => _busy = true);
     try {
       final f = await widget.api.notifications(limit: _step, offset: feed.items.length);
@@ -231,16 +237,25 @@ class OpsHubScreenState extends State<OpsHubScreen> {
 
   /// مناديب الطلب: بنجيبهم مرة واحدة عند فتح الصف.
   void _prefetchCouriers(FeedItem i, {bool force = false}) {
+    if (_courierFetching.contains(i.id)) return;
     if (i.canAssignCourier || i.canTransferCourier) {
       if (!force && _couriers.containsKey(i.id)) return;
+      _courierFetching.add(i.id);
       widget.api.orderCouriers(i.id).then((list) {
+        _courierFetching.remove(i.id);
         if (mounted) setState(() => _couriers[i.id] = list);
-      }, onError: (_) {});
+      }, onError: (_) {
+        _courierFetching.remove(i.id);
+      });
     } else if (i.canCartAssign) {
       if (!force && _cartCouriers.containsKey(i.id)) return;
+      _courierFetching.add(i.id);
       widget.api.cartCouriers(orderId: i.id).then((list) {
+        _courierFetching.remove(i.id);
         if (mounted) setState(() => _cartCouriers[i.id] = list);
-      }, onError: (_) {});
+      }, onError: (_) {
+        _courierFetching.remove(i.id);
+      });
     }
   }
 
@@ -691,7 +706,9 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                     ),
                     if (feed != null && feed.items.length < feed.total)
                       Text(
-                        'العدّادات للـ${feed.items.length} المحمّلين بس — فيه ${feed.total - feed.items.length} أحداث أقدم لسه ما اتلحقتش («حمّل المزيد»)',
+                        feed.items.length >= _feedMax
+                            ? 'العدّادات للـ${feed.items.length} المحمّلين بس — فيه ${feed.total - feed.items.length} أحداث أقدم، والحد الأقصى $_feedMax صف'
+                            : 'العدّادات للـ${feed.items.length} المحمّلين بس — فيه ${feed.total - feed.items.length} أحداث أقدم لسه ما اتلحقتش («حمّل المزيد»)',
                         style: const TextStyle(fontSize: 11, color: Color(0xFFB26A00)),
                       ),
                     if (feed?.truncated == true)
@@ -771,8 +788,11 @@ class OpsHubScreenState extends State<OpsHubScreen> {
       );
     }
     final feed = _feed;
-    final canMore = feed != null && feed.items.length < feed.total;
-    final extra = canMore ? 1 : 0;
+    // السيرفر بيقصّ أي صفحة عند ٦٠٠ صف، فالسقف ده ثابت من الأول: «حمّل المزيد» بيقف عنده
+    // بدل ما التحديث التلقائي يرجع صفوف أقل من اللي الأدمن حمّلها من غير ما يدري.
+    final atMax = feed != null && feed.items.length >= _feedMax && feed.items.length < feed.total;
+    final canMore = feed != null && feed.items.length < feed.total && !atMax;
+    final extra = (canMore ? 1 : 0) + (atMax ? 1 : 0);
     if (items.isEmpty && extra == 0) return const Center(child: Text('مفيش أحداث في الفلتر ده'));
     return RefreshIndicator(
       onRefresh: _load,
@@ -782,11 +802,23 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         separatorBuilder: (_, __) => const SizedBox(height: 8),
         itemBuilder: (_, idx) {
           if (idx < items.length) return _card(items[idx]);
+          if (!canMore) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  'الحد الأقصى $_feedMax صف — ضيّق الفلتر عشان تشوف أقدم',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: Color(0xFFB26A00), fontWeight: FontWeight.w600),
+                ),
+              ),
+            );
+          }
           return Center(
             child: OutlinedButton.icon(
               onPressed: _busy ? null : _more,
               icon: const Icon(Icons.expand_more, size: 18),
-              label: Text('حمّل المزيد (${feed!.items.length} من ${feed.total})'),
+              label: Text('حمّل المزيد (${feed.items.length} من ${feed.total})'),
             ),
           );
         },
@@ -891,7 +923,12 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: () => setState(() => open ? _open.remove(key) : _open.add(key)),
+            onTap: () {
+              setState(() => open ? _open.remove(key) : _open.add(key));
+              // إعادة فتح الصف بتيجي بالكشف من جديد: المندوب ممكن يكون اتحجز في الوقت
+              // اللي الصف كان مقفول فيه، والكاش القديم كان بيوري شيت تعيين بمندوب محجوب.
+              if (!open) _prefetchCouriers(i, force: true);
+            },
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
               // صف مرن: النوع ممكن يطول (اسم نوع طلب مندوب) والوقت ثابت — من غير Flexible
