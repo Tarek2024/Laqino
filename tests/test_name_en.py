@@ -13,7 +13,7 @@ BASE = "http://127.0.0.1:8817"; DB = os.environ["LAQINO_DB"]
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8817), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
 
 def call(m, p, d=None, t=None):
-    r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", "X-Region-Id": "3", **({"Authorization": "Bearer " + t} if t else {})}, method=m)  # زي الكلاينت: منطقة الطلب في الهيدر (بوابة الزائر بقت تشترط منطقة)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 
@@ -26,6 +26,12 @@ def user(ph, role=None):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"})
     t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
     return t, call("GET", "/me", None, t)[1]["id"]
+
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
 
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 30}, at)
@@ -49,11 +55,11 @@ mine = [x for x in shops_list if x["id"] == sid][0]
 ok("قائمة المحلات بترجع الاسم العربي زي ما هو", mine["name_ar"] == "مطعم الشام")
 ok("وقائمة المحلات بترجع الاسم الإنجليزي", mine["name_en"] == "Al Sham Restaurant")
 ok("اسم النوع جاي معاه نوعه الإنجليزي (فاضي لو مش مسجَّل)", mine["type_name_en"] is None and mine["type_name"] == call("GET", "/shop-types")[1]["items"][0]["name_ar"])
-prof = call("GET", "/shops/%d/profile" % sid)[1]
+prof = call("GET", "/shops/%d/profile?region_id=3" % sid)[1]
 ok("صفحة المحل فيها الاسمين", prof["name_ar"] == "مطعم الشام" and prof["name_en"] == "Al Sham Restaurant")
 # الإدارة تصحّح الاسم الإنجليزي بدون ما تمس العربي
 ok("الإدارة تعدّل الاسم الإنجليزي", call("POST", "/admin/shops/%d/edit" % sid, {"type_id": tid, "name_en": "Al-Sham Grill"}, at)[0] == 200)
-prof = call("GET", "/shops/%d/profile" % sid)[1]
+prof = call("GET", "/shops/%d/profile?region_id=3" % sid)[1]
 ok("الاسم الإنجليزي اتغيّر والعربي ما اتغيّرش", prof["name_en"] == "Al-Sham Grill" and prof["name_ar"] == "مطعم الشام")
 # محل من غير اسم إنجليزي: المفتاح فاضي مش نص عربي مخترع
 owner2, _ = user("01012220002")
@@ -199,7 +205,7 @@ sql("UPDATE listings SET title_en='Car for sale' WHERE title='عربية للب�
 sql("UPDATE categories SET name_en='Furniture' WHERE id=?", cat_id)
 sql("UPDATE regions SET name_en='Riyad Center EN' WHERE id=3")
 lid = sql("SELECT id FROM listings WHERE title='عربية للبيع'")[0][0]
-det = call("GET", "/listings/%d" % lid)[1]
+det = call("GET", "/listings/%d?region_id=3" % lid)[1]
 ok("تفاصيل الإعلان فيها title_en", det.get("title_en") == "Car for sale")
 ok("والعنوان العربي زي ما هو", det["title"] == "عربية للبيع")
 catnode = det["category"][-1]

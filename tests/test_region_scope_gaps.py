@@ -153,7 +153,7 @@ ok("فلتر منطقة صريح بيغلب (القرية 2: مفيش إعلان
 s, r, h = call("GET", "/listings?region_id=%d" % V1)
 ok("فلتر منطقة صريح (القرية 1: إعلانها) (%s)" % [x["id"] for x in r], [x["id"] for x in r] == [L1])
 s, r, h = call("GET", "/medical/pharmacies?region_id=%d&with_meta=1" % V2, None, cn)
-ok("حساب بلا منطقة + فلتر صريح: بيشوف منطقة الفلتر (%s)" % [x["id"] for x in r.get("items", [])], [x["id"] for x in r["items"]] == [PB])
+ok("حساب بلا منطقة + فلتر صريح: البارام الحر مش نطاق — فاضي + needs_region (%s)" % {k: r.get(k) for k in ("scope", "needs_region", "items")}, r.get("items") == [] and r.get("needs_region") is True)
 
 print(("FAILED: %s" % json.dumps(F, ensure_ascii=False)) if F else "ALL PASSED")
 sys.exit(1 if F else 0)

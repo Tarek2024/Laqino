@@ -71,7 +71,8 @@ ok("region_id=القرية 1 -> صيدلياتها + صيدلية المركز (
 ok("region_id=المركز -> المركز وفرعيه", pharm("?region_id=%d" % M) == [PA, PB, PC])
 ok("region_id=المحافظة التانية -> فرعها بس", pharm("?region_id=%d" % V3) == [PD])
 ok("region_id=المحافظة التانية -> فرعها بس (نفس النتيجة من الأب)", pharm("?region_id=%d" % G2) == [PD])
-ok("region_id=الجذر -> الكل (الدولة سلف الجميع) (%s)" % sorted(pharm("?region_id=%d" % ROOT)), set(pharm("?region_id=%d" % ROOT)) == {PA, PB, PC, PD})
+# صف الدولة «مصر» مرفوض كنطاق (8 ديسمبر 2026): مش بيرجّع كل الدولة، بيرجع زي «مفيش منطقة».
+ok("region_id=صف الدولة مرفوض كنطاق -> فاضي زي «مفيش منطقة» (%s)" % pharm("?region_id=%d" % ROOT), pharm("?region_id=%d" % ROOT) == [])
 ok("الصيدلية المعلقة مش ظاهرة في أي فلتر (PX=%s)" % PX, PX not in pharm("?region_id=%d" % V1) and PX not in pharm(""))
 s, m1 = call("GET", "/medical/pharmacies?with_meta=1&region_id=%d" % V1)
 ok("with_meta: scope=region واسم المنطقة وneeds_region=false (%s)" % ({k: m1.get(k) for k in ("scope", "region_name", "needs_region")},),
@@ -148,15 +149,19 @@ ok("المركز: المحلين (فرعين)", s == 200 and sorted(x["id"] for 
 s, r = shops("?region_id=%d" % OFF)
 ok("منطقة موقوفة/بلا محلات -> قايمة فاضية بلا needs_region", s == 200 and r["items"] == [] and not r.get("needs_region"))
 ok("region_id غير صالح -> 400", shops("?region_id=abc")[0] == 400)
-# «كل المناطق»: باراميتر صريح all_regions=1 = بلا فلترة (نفس السلوك القديم)
+# «كل المناطق» (all_regions=1) للأدمن/الموظفين بس (8 ديسمبر 2026): أي حد تاني الباراميتر بيتجاهل ويرجع نطاقه العادي
+s, r = shops("?all_regions=1", at)
+ok("أدمن + all_regions=1 -> كل المحلات + scope=all (%s)" % [x["id"] for x in r["items"]], s == 200 and sorted(x["id"] for x in r["items"]) == [S1, S2] and not r.get("needs_region") and r.get("scope") == "all")
+s, r = shops("?all_regions=1&region_id=%d" % V1, at)
+ok("أدمن: all_regions=1 بيتغلّب على region_id (بلا فلترة)", s == 200 and sorted(x["id"] for x in r["items"]) == [S1, S2])
 s, r = shops("?all_regions=1")
-ok("زائر بلا منطقة + all_regions=1 -> كل المحلات (%s)" % [x["id"] for x in r["items"]], s == 200 and sorted(x["id"] for x in r["items"]) == [S1, S2] and not r.get("needs_region") and r.get("scope") == "all")
-s, r = shops("?all_regions=1&region_id=%d" % V1)
-ok("all_regions=1 بيتغلّب على region_id (بلا فلترة)", s == 200 and sorted(x["id"] for x in r["items"]) == [S1, S2])
+ok("زائر + all_regions=1 -> الباراميتر بيتجاهل: فاضي + needs_region (مش كل المحلات) (%s)" % (r,),
+   s == 200 and r["items"] == [] and r.get("needs_region") is True and r.get("scope") != "all")
 s, r = shops("?all_regions=1", c1)
-ok("عميل منطقته القرية 1 + all_regions=1 -> كل المحلات مش منطقته بس", s == 200 and sorted(x["id"] for x in r["items"]) == [S1, S2])
+ok("عميل منطقته القرية 1 + all_regions=1 -> نطاقه العادي (محله بس) (%s)" % [x["id"] for x in r["items"]],
+   s == 200 and [x["id"] for x in r["items"]] == [S1] and r.get("scope") != "all")
 s, r = shops("?all_regions=1", c3)
-ok("عميل بلا منطقة + all_regions=1 -> كل المحلات", s == 200 and sorted(x["id"] for x in r["items"]) == [S1, S2])
+ok("عميل بلا منطقة + all_regions=1 -> فاضي + needs_region", s == 200 and r["items"] == [] and r.get("needs_region") is True)
 s, r = shops("?all_regions=0")
 ok("all_regions=0 -> زي بلا باراميتر (فاضية + needs_region)", s == 200 and r["items"] == [] and r.get("needs_region") is True)
 _sj = open("static/js/shops.js", encoding="utf-8").read()

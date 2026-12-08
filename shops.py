@@ -11,8 +11,8 @@
 # المفتاح العام settings.shops_enabled (مطفي افتراضيًا). الصلاحية = وجود محل معتمد للمالك (shops.owner_id + status='approved') وليس دور users.role.
 # الأسعار في المشروع بالجنيه (REAL) فلا أعمدة سعر هنا؛ جداول الأصناف في م3.
 import os, re, time, sqlite3, json
-import notif
-from core.helpers import geo_pair, haversine_km  # ترتيب المحلات بالمسافة عند تمرير الإحداثيات
+import notif, region_scope
+from core.helpers import geo_pair, haversine_km, norm_ar  # ترتيب المحلات بالمسافة عند تمرير الإحداثيات
 from core import name_en as i18n  # الاسم الإنجليزي (name_en): عرض مع fallback للعربية + قبوله من لوحة الإدارة
 
 MAX_PENDING, MAX_ACTIVE, MAX_TYPES = 3, 5, 50
@@ -314,6 +314,10 @@ def handle(h, c, u, method, path, q):
     if mp and method == "GET":
         r = c.execute("SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,t.icon type_icon,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id WHERE s.id=? AND s.status='approved'", (int(mp[1]),)).fetchone() if enabled(c) else None
         if not r or not region_ok(c, r["region_id"]): return err(404, "المحل غير موجود")
+        # بوابة المنطقة زي المسجّل بالظبط: الزائر بيمرّ بمنطقته اللي بعتها مع الطلب (region_id أو هيدر X-Region-Id)،
+        # ولو مفيش = مرفوض برسالة يختار منطقته — عشان رقم المحل ما يبقاش يفتح محلات أي منطقة بالتعداد.
+        _g = region_scope.gate(c, u, r["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))
+        if _g: return (h.send(403, _g), True)[1]
         return ok({"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_icon": r["type_icon"], "region_name": r["region_name"], "address": r["address"],
                    "is_open": bool(r["is_open"]), "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"]})
 
@@ -328,38 +332,43 @@ def handle(h, c, u, method, path, q):
             v = _int(int(g("type_id"))) if g("type_id").isdigit() and len(g("type_id")) <= 9 else None
             if v is None: return err(400, "قيمة الفلتر غير صالحة")
             w.append("s.type_id=?"); a.append(v)
-        if g("q"):
-            w.append("s.name_ar LIKE ? ESCAPE '\\'"); a.append("%" + g("q").strip()[:40].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-        # فلترة المنطقة: all_regions=1 معناها «بلا فلترة» صراحة (زرار «كل المناطق»)؛ وإلا region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب.
-        allr = (g("all_regions") or "").strip() == "1"
+        # البحث بالاسم: تطبيع عربي مشترك على العمود المخزَّم name_norm (بدل LIKE خام على name_ar)، وكل كلمة في الاستعلام
+        # لازم تلاقي مكانها في اسم المحل بأي ترتيب — «الشام مطعم» بيلاقي «مطعم الشام». المقارنة في بايثون بعد الجلب
+        # عشان الصفوف القديمة اللي اتكتبت قبل التطبيع ما تتكسّرش، والفلترة بالاسم بتتنفّذ قبل حد الستين.
+        _qtoks = norm_ar(g("q").strip()[:40]).split() if g("q") else []
+        # فلترة المنطقة: all_regions=1 معناها «بلا فلترة» صراحة (زرار «كل المناطق») — للأدمن/الموظفين بس.
+        # أي حد تاني الباراميتر بيتجاهل خالص وبيرجع نطاقه العادي (منطقته/الـGPS/الحساب) بدل ما يشوف محلات كل المناطق.
+        allr = (g("all_regions") or "").strip() == "1" and bool(u) and u["role"] in ("admin", "staff")
         la, ln = geo_pair(g("lat"), g("lng"))  # اختياري: عند تمريرهما تُحسب distance_km ويُرتَّب بالأقرب
         rid = None
-        if allr:
-            pass
-        elif g("region_id"):
-            rid = _int(int(g("region_id"))) if g("region_id").isdigit() and len(g("region_id")) <= 9 else None
-            if rid is None: return err(400, "قيمة الفلتر غير صالحة")
-        elif la is not None and callable(_H.get("resolve_region")):
-            try:
-                _r, _d, _st = _H["resolve_region"](c, la, ln)
-                if _r: rid = int(_r["id"])
-            except Exception: rid = None
-        if not allr and not rid and u and u["region_id"]: rid = int(u["region_id"])
-        if not allr and not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة (أو يفعّل «كل المناطق»)
-            return ok({"enabled": True, "items": [], "needs_region": True, "scope": "none"})
+        if not allr:
+            if g("region_id") and not (g("region_id").isdigit() and len(g("region_id")) <= 9): return err(400, "قيمة الفلتر غير صالحة")
+            # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id المُتحقَّق منه، أو منطقته كزائر — مش بارام حر.
+            rid = region_scope.list_region(c, u, q, getattr(h, "headers", None))
+            if not rid and la is not None and callable(_H.get("resolve_region")):
+                try:
+                    _r, _d, _st = _H["resolve_region"](c, la, ln)
+                    if _r: rid = region_scope.usable(c, int(_r["id"]))
+                except Exception: rid = None
+            if not rid:  # بلا منطقة خالص: ما نعرضش كل المحلات — لازم يختار منطقة (أو يفعّل «كل المناطق»)
+                return ok({"enabled": True, "items": [], "needs_region": True, "scope": "none"})
         if rid is not None:
             rel = _related(c, rid)
             w.append("s.region_id IN (%s)" % ",".join("?" * len(rel))); a += rel
         _orid = int(rid if rid is not None else ((u["region_id"] if u else 0) or 0)) or None  # المنطقة المرجعية للوسم (المطلوبة، وإلا منطقة الحساب)
         pre = ""
-        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
+        if _qtoks:  # المطابقة في SQL على نص مطبّع (دالة nrm) قبل حد الستين، فمفيش محل بيتفوّت بسبب ترتيبه
+            import domains.gsearch as _gs
+            _m, _ma = _gs.sql_match(c, _qtoks, "s.name_norm", "s.name_ar", "s.name_en")
+            w.append(_m); a += _ma
+        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.name_norm,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
                          "(SELECT i.file_id FROM shop_item_images i JOIN shop_items x ON x.id=i.item_id WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1 ORDER BY x.sort,x.id,i.rowid LIMIT 1) cover "
                          "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT 60", a).fetchall()
         items = [{"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_name_en": r["type_name_en"], "region_id": r["region_id"], "region_name": r["region_name"],
                   "out_of_region": bool(_orid and int(r["region_id"]) != _orid),
                   "address": r["address"], "is_open": bool(r["is_open"]), "item_count": r["n"], "logo_file_id": r["logo_file_id"],
-                  "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows]
+                  "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows][:60]
         if la is not None:  # الحقول الجغرافية تُضاف فقط عندما يطلب العميل الترتيب بالمسافة (الشكل العام الافتراضي لا يتغير)
             for it, r in zip(items, rows):
                 it["lat"], it["lng"] = r["lat"], r["lng"]

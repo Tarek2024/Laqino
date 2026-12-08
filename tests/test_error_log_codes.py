@@ -56,6 +56,7 @@ ok("السجل فيه user_id و role للفشل", bool(r) and r[-1]["user_id"] 
 
 # 4) تحذير داخل 201: NO_COURIER_COVERAGE
 mk = c.execute("SELECT id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY id LIMIT 1").fetchone()["id"]
+call("POST", "/me/region", {"region_id": mk}, tok)  # قرار المالك 8 ديسمبر 2026: الطلب لازم يكون في منطقة العميل
 st, body = call("POST", "/delivery/orders", {"region_id": mk, "pickup_text": "من هنا", "dropoff_text": "لهنا", "details": "فحص"}, tok)
 r = rows("NO_COURIER_COVERAGE")
 ok("طلب في منطقة بلا مندوب = 201 + تحذير NO_COURIER_COVERAGE في الرد", st == 201 and body.get("courier_coverage", {}).get("code") == "NO_COURIER_COVERAGE")

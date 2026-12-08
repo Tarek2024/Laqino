@@ -26,7 +26,10 @@ def call(m, p, d=None, t=None, hd=None):
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"})
     t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
-    return t, call("GET", "/me", None, t)[1]["id"]
+    uid = call("GET", "/me", None, t)[1]["id"]
+    # قرار 8 ديسمبر 2026: الطلب من محل بقى عليه حارس منطقة — الفيكستشر لازم منطقة (3)، والمحل في Z2 تحتها.
+    import sqlite3 as _sq; _c = _sq.connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE users SET region_id=3 WHERE id=?", (uid,)); _c.commit(); _c.close()
+    return t, uid
 
 
 def sql(q, *a):

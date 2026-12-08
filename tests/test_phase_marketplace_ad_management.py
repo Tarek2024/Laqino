@@ -38,7 +38,8 @@ cats=call("GET","/categories?section=souq")[1]
 cat=next(x["id"] for x in cats if x["parent_id"] is not None and x["name_ar"]=="أغراض منزلية")
 regions=sql("select id from regions where is_active=1 order by id")
 if not regions: raise SystemExit("FAIL test setup: no active region")
-rid=regions[0][0]
+rid=next(r[0] for r in regions if r[0] != 1)  # منطقة حقيقية (صف الدولة «مصر» مش نطاق)
+call("POST","/me/region",{"region_id":rid},buyer)  # المشتري بيختار منطقته من حسابه (النطاق مش بارام حر)
 status, created=call("POST","/listings",{"category_id":cat,"region_id":rid,"title":"كرسي للبيع","description":"وصف قبل التعديل","anonymous":True},seller)
 ok("anonymous ad creation succeeds",status==201 and created.get("status")=="pending")
 admin_pending=call("GET","/admin/listings",None,admin)[1]

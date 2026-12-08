@@ -1,5 +1,6 @@
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'data.dart';
+import 'i18n.dart';
 
 /// a7b — region endpoints: the ONE swap point for regions.
 /// CONFIRMED server contracts (Ahmed, 2026-12-03 — these replace
@@ -61,10 +62,12 @@ class RegionApi {
         'POST', '/location/resolve', {'lat': lat, 'lng': lng});
     final m = r is Map ? r : <String, dynamic>{};
     final regionJson = m['region'];
+    final govJson = m['governorate'];
     return ResolveResult(
       region: regionJson is Map ? Region.fromJson(regionJson) : null,
       distanceKm: (m['distance_km'] as num?)?.toDouble(),
       state: (m['state'] as String?)?.toLowerCase() ?? 'unspecified',
+      governorate: govJson is Map ? Map<String, dynamic>.from(govJson) : null,
     );
   }
 }
@@ -80,7 +83,46 @@ class ResolveResult {
   /// shows no distance).
   final double? distanceKm;
 
-  /// 'clear' | 'ambiguous' | 'unspecified'.
+  /// 'clear' | 'ambiguous' | 'uncovered' | 'unspecified'.
+  /// uncovered: النقطة في محافظة معروفة ومفيش فيها مركز مفعّل — السيرفر بيرجّع
+  /// اسم المحافظة في [governorate] عشان نقول للعميل «لسه مش شغالين في <اسمها>».
   final String state;
-  const ResolveResult({this.region, this.distanceKm, required this.state});
+
+  /// محافظة النقطة من حدود مصر (السيرفر): {slug, name_ar, name_en} أو null.
+  final Map<String, dynamic>? governorate;
+
+  const ResolveResult(
+      {this.region, this.distanceKm, required this.state, this.governorate});
+
+  /// اسم المحافظة بلغة الواجهة الحالية (عربي/إنجليزي) — null لو السيرفر مبعتش.
+  String? get governorateName {
+    final g = governorate;
+    if (g == null) return null;
+    final ar = '${g['name_ar'] ?? ''}'.trim();
+    final en = '${g['name_en'] ?? ''}'.trim();
+    if (AppSettings.instance.isArabic) return ar.isNotEmpty ? ar : (en.isEmpty ? null : en);
+    return en.isNotEmpty ? en : (ar.isEmpty ? null : ar);
+  }
+
+  /// أوسع نصف قطر في السيرفر (RESOLVE_RADIUS_KM في server.py:238:
+  /// markaz = 40 كم، zone = 10 كم).
+  static const double maxMarkazKm = 40;
+  static const double maxZoneKm = 10;
+
+
+  /// حماية العميل من نتيجة غير متسقة: السيرفر بيحلّ أقرب منطقة حتى لو
+  /// النقطة بعيدة. بإحداثيات مقلوبة (30.928087, 31.31481) بيرجع «مركز بيلا»
+  /// على 28.85 كم من غير أي تحذير — منطقة غلط بتتخزن على الحساب.
+  /// القاعدة: نصف قطر المستوى بس (markaz 40 كم، zone 10 كم). مستخدم حقيقي
+  /// ممكن يبقى 30 كم من مركز منطقته وده شرعي، فمفيش عتبة أضيق من كده.
+  /// (الـ28.85 كم بتاعة الإحداثيات المقلوبة مش بتتمسك هنا — كودنا هو اللي
+  /// بيبعت الإحداثيات ومش بيقلبها؛ دي شبكة أمان للحالة النظرية.)
+  bool get trusted {
+    if (state != 'clear' || region == null) return false;
+    final d = distanceKm;
+    if (d == null) return true; // الرد مفيهوش مسافة: مفيش تناقض نتحقق منه
+    if (d > maxMarkazKm) return false;
+    if (region!.levelName == 'zone' && d > maxZoneKm) return false;
+    return true;
+  }
 }

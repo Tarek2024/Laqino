@@ -51,6 +51,12 @@ c.close()
 call = mk_call(8791); serve(server, 8791)
 def user(ph, nm):
     call("POST", "/register", {"phone": ph, "name": nm, "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 cust, cour, pharm, other = user("01044444444", "عميل جديد"), user("01055555555", "مندوب جديد"), user("01066666666", "صيدلية جديدة"), user("01077777777", "آخر")
 ok("unauthenticated -> 401", all(call("GET", p)[0] == 401 for p in ("/notifications", "/notifications/count", "/my/applications")) and call("POST", "/notifications/read", {"all": True})[0] == 401)

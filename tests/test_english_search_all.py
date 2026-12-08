@@ -6,6 +6,7 @@ import os, json, threading, tempfile, time, sqlite3, datetime, urllib.request, u
 DB = tempfile.mktemp(prefix="laqino-en-search-", suffix=".db")
 os.environ["LAQINO_DB"] = DB
 os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp(prefix="laqino-en-search-up-")
+os.environ["LAQINO_WA_VERIFY"] = "0"  # التسجيل بدون تحقق من الهاتف (تست)
 import server
 from core.helpers import norm_ar
 from http.server import ThreadingHTTPServer
@@ -17,9 +18,11 @@ now = int(time.time())
 region = 3
 
 
-def call(m, p, d=None, t=None):
+def call(m, p, d=None, t=None, hdr=None):
+    # سبب التحديث (8 ديسمبر): بوابة المنطقة بقت على القوايم كمان، فالزائر لازم يبعت X-Region-Id.
+    # الاختبار ده كان بيفترض إن القوايم مفتوحة للزائر بلا منطقة، وده اتغيّر مع عقد REGION_REQUIRED.
     r = urllib.request.Request(B + "/api" + p, json.dumps(d).encode() if d is not None else None,
-                               {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+                               {"Content-Type": "application/json", "X-Region-Id": str(region), **({"Authorization": "Bearer " + t} if t else {}), **(hdr or {})}, method=m)
     try:
         return json.loads(urllib.request.urlopen(r).read())
     except urllib.error.HTTPError as e:
@@ -98,6 +101,14 @@ def has(items, key, val):
     return any(x.get(key) == val for x in items)
 
 
+# الزائر بلا منطقة: 403 REGION_REQUIRED (عقد البوابة، مش محتوى مفتوح)
+try:
+    urllib.request.urlopen(urllib.request.Request(B + "/api/shops/%d/menu?q=Tea" % sid, headers={"Content-Type": "application/json"}))
+    raise SystemExit("menu without region must be 403 REGION_REQUIRED")
+except urllib.error.HTTPError as e:
+    _b = json.loads(e.read() or b"{}")
+    assert e.code == 403 and _b.get("code") == "REGION_REQUIRED", (e.code, _b)
+    print("PASS guest without region -> 403 REGION_REQUIRED")
 menu_en = call("GET", "/shops/%d/menu?q=Tea" % sid)["items"]
 menu_ar = call("GET", "/shops/%d/menu?q=%s" % (sid, urllib.parse.quote("شاي")))["items"]
 menu_no = call("GET", "/shops/%d/menu?q=sugar" % sid)["items"]

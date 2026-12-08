@@ -29,7 +29,7 @@ ids = [mk("إعلان %d" % i) for i in range(8)]; pend = mk("قيد المرا�
 ls = call("GET", "/listings?region_id=3&limit=50&region_id=3")[1]
 ok("list items carry featured=0 by default", len(ls) == 8 and all(x["featured"] == 0 for x in ls))
 ok("featured=1 filter empty at start", call("GET", "/listings?region_id=3&featured=1")[1] == [])
-ok("detail featured false", call("GET", f"/listings/{ids[0]}")[1]["featured"] is False)
+ok("detail featured false", call("GET", f"/listings/{ids[0]}?region_id=3")[1]["featured"] is False)
 
 # ---- 2) الصلاحيات والتحقق
 ok("non-admin cannot feature (403)", call("POST", f"/admin/listings/{ids[0]}/feature", {"days": 7}, ut)[0] == 403)
@@ -46,7 +46,7 @@ ok("feature 7 days", s == 200 and r["featured"] is True and abs(r["featured_unti
 ok("audited", sql("SELECT COUNT(*) FROM audit_log WHERE action='listing.feature' AND target=?", str(ids[0]))[0][0] == 1)
 ls = {x["id"]: x for x in call("GET", "/listings?region_id=3&limit=50")[1]}
 ok("list marks it featured", ls[ids[0]]["featured"] == 1 and ls[ids[1]]["featured"] == 0)
-ok("detail featured true", call("GET", f"/listings/{ids[0]}")[1]["featured"] is True)
+ok("detail featured true", call("GET", f"/listings/{ids[0]}?region_id=3")[1]["featured"] is True)
 call("POST", f"/admin/listings/{ids[1]}/feature", {"days": 3}, at)
 fl = call("GET", "/listings?region_id=3&featured=1")[1]
 ok("featured=1 returns only featured, newest-featured first", [x["id"] for x in fl] == [ids[0], ids[1]] if False else {x["id"] for x in fl} == {ids[0], ids[1]} and fl[0]["id"] == ids[0])
@@ -67,7 +67,7 @@ ok("re-featuring an already featured one is allowed (extend)", call("POST", f"/a
 ok("unfeature (days 0)", call("POST", f"/admin/listings/{ids[2]}/feature", {"days": 0}, at) == (200, {"featured": False}) and sql("SELECT featured_until FROM listings WHERE id=?", ids[2])[0][0] is None)
 ok("slot freed: fourth now ok", call("POST", f"/admin/listings/{ids[3]}/feature", {"days": 7}, at)[0] == 200)
 sql("UPDATE listings SET featured_until=? WHERE id=?", now - 10, ids[0])
-ok("expired feature disappears by itself (no cron)", ids[0] not in [x["id"] for x in call("GET", "/listings?region_id=3&featured=1")[1]] and call("GET", f"/listings/{ids[0]}")[1]["featured"] is False)
+ok("expired feature disappears by itself (no cron)", ids[0] not in [x["id"] for x in call("GET", "/listings?region_id=3&featured=1")[1]] and call("GET", f"/listings/{ids[0]}?region_id=3")[1]["featured"] is False)
 ok("expired one frees its slot", call("POST", f"/admin/listings/{ids[4]}/feature", {"days": 7}, at)[0] == 200)
 sql("UPDATE listings SET status='deleted' WHERE id=?", ids[4])
 ok("deleted listing never shown as featured", ids[4] not in [x["id"] for x in call("GET", "/listings?region_id=3&featured=1")[1]])

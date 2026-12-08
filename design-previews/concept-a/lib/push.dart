@@ -137,7 +137,18 @@ class Push {
       case 'medical':
         // روشتة/رد طبي: نسخة الصيدلية توصلها بـ data.url = /pharmacy.html
         if (url.contains('pharmacy')) {
-          // طلب دليفري للصيدلية: تاب التوصيلات مش تاب المخزون.
+          // تاب «روشتات» (2) بس لما السيرفر يقول صراحةً إن ده إشعار روشتة
+          // (oid_kind=prescription). أي medical تاني للصيدلية (زي «تم توصيل
+          // الطلب» اللي بييجي بـoid=رقم طلب الدليفري بدون oid_kind) يفضل
+          // على تاب التوصيلات (3) زي الأول — الـoid الخام مش دليل إنه روشتة.
+          final oidKind = '${data['oid_kind'] ?? ''}'.toLowerCase();
+          if (oidKind == 'prescription') {
+            final rxId = _medicalRxId(data);
+            if (rxId != null && rxId > 0) {
+              push(PharmacyDashboardScreen(initialTab: 2, focusRxId: rxId));
+              break;
+            }
+          }
           push(const PharmacyDashboardScreen(initialTab: 3));
           break;
         }

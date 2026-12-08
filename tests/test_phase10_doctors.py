@@ -7,7 +7,8 @@ from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 8779), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
 def call(m, p, d=None, t=None):
-    r = urllib.request.Request("http://127.0.0.1:8779/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+    # كل طلبات الملف زي الكلاينت: بتبعت منطقة الطلب في الهيدر (بوابة الزائر بقت تشترط منطقة)
+    r = urllib.request.Request("http://127.0.0.1:8779/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", "X-Region-Id": "3", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
@@ -39,7 +40,7 @@ ok("no match returns empty list, not suggestions", names("?q=" + urllib.request.
 ok("unpublished doctor not searchable by name", names("?q=" + urllib.request.quote("خالد")) == [])
 ok("public specialties only those with published doctors (عظام hidden)", [x["name_ar"] for x in call("GET", "/specialties")[1]] == ["أطفال", "باطنة"])
 ok("admin sees all specialties incl. empty", len(call("GET", "/specialties?all=1", None, at)[1]) == 3)
-det = call("GET", f"/doctors/{d1}")[1]
+det = call("GET", f"/doctors/{d1}?region_id=3")[1]
 ok("detail page shows real stored fields only (no rating/is_published leak)", det["clinic_name"] == "عيادة النور" and det["specialty"] == "أطفال" and "rating" not in det and "is_published" not in det)
 ok("published doctor can't be edited into incomplete state", call("POST", f"/admin/doctors/{d1}", {"phone": "", "schedule": "", "whatsapp": ""}, at)[0] == 409)
 ok("edit works and search index follows rename", call("POST", f"/admin/doctors/{d1}", {"name_ar": "يوسف حسن"}, at)[0] == 200 and names("?q=" + urllib.request.quote("يوسف")) == ["يوسف حسن"] and names("?q=" + urllib.request.quote("احمد")) == [])
