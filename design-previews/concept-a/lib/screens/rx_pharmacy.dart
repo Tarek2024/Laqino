@@ -133,10 +133,16 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   Future<void> _send(String mode) => _act(() async {
         // تحقق مبكر: أي بند كميته ≤ 0 أو سعره سالب يوقف الإرسال هنا،
         // والسيرفر ما بيتبعتلهوش أي طلب.
+        // بند فيه سعر أو اسم من غير ما يكمل = العميل قصده يبعته، فنوقفه برسالة
+        // واضحة بدل ما يتجاهله بصمت ويطلع الإرسال بلا أي رد فعل (العداد يفضل 0).
         for (var i = 0; i < _rows.length; i++) {
-          if (!_willSend(i)) continue;
+          final r = _rows[i];
+          final named = r.name.text.trim().isNotEmpty;
+          final priced = r.price.text.trim().isNotEmpty;
+          if (!named && !priced) continue;  // صف لسه ما اتلمسش (الكمية بتتبدأ 1)
+          if (!named) throw api.ApiError(0, trArgs('كمّل بيانات البند {0}: اكتب اسم الصنف', [i + 1]));
           final e = _rowError(i);
-          if (e != null) throw api.ApiError(0, trArgs('راجع البند {0}: {1}', [i + 1, e]));
+          if (e != null) throw api.ApiError(0, trArgs('كمّل بيانات البند {0}: {1}', [i + 1, e]));
         }
         final rows = [
           for (var i = 0; i < _rows.length; i++)

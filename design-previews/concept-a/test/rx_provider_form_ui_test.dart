@@ -275,4 +275,28 @@ void main() {
     await t.pump(const Duration(milliseconds: 200));
     expect(fake.sends, isEmpty, reason: 'مفيش طلب اتبعت بسعر فاضي');
   });
+
+  testWidgets('بند ناقص: رسالة واضحة والإرسال متوقف (اسم فاضي / سعر فاضي)', (t) async {
+    await boot(t);
+    await t.enterText(find.byKey(const Key('rx_q_name_5_0')), '');
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_q_full_5')));
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    expect(fake.sends, isEmpty, reason: 'مفيش أي طلب اتبعت للسيرفر');
+    expect(find.textContaining('كمّل بيانات البند 1'), findsWidgets,
+        reason: 'رسالة واضحة مش سكوت والعداد صفر');
+
+    await t.enterText(find.byKey(const Key('rx_q_price_5_1')), '');
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_q_full_5')));
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    expect(fake.sends, isEmpty);
+    expect(find.textContaining('اكتب سعر الوحدة'), findsWidgets);
+  });
 }

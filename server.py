@@ -3101,10 +3101,15 @@ class H(BaseHTTPRequestHandler):
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
+                _ltotal = len(out)  # زي /api/doctors: سقف 50 للصفحة + offset + X-Has-More عشان «شوف المزيد» يشتغل للمعامل
+                _loff = max(toint(q.get("offset", [0])[0], 0), 0)
+                _lpage = out[_loff:_loff + lim]
                 _lrid = _lrid0
                 _lrn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_lrid,)).fetchone() if _lrid else None
-                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid or None),
-                                 extra={"X-Region-Id": str(_lrid), "X-Region-Name": quote(_lrn[0] or "")} if _lrid else None)
+                _lx = {"X-Total-Count": str(_ltotal), "X-Has-More": "1" if _loff + len(_lpage) < _ltotal else "0"}
+                if _lrid: _lx.update({"X-Region-Id": str(_lrid), "X-Region-Name": quote(_lrn[0] or "")})
+                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in _lpage], [r["region_id"] for _, _, r in _lpage], _lrid or None),
+                                 extra=_lx)
             m = re.fullmatch(r"/api/labs/(\d+)/photo", path)
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()

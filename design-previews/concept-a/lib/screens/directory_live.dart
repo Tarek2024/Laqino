@@ -30,7 +30,6 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   bool _hasMore = false;
   bool _loadingMore = false;
   String? _moreError;
-  int? _total;
 
   String get _path => const {
         DirectoryKind.doctors: 'doctors',
@@ -99,7 +98,6 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       setState(() {
         _items = r;
         _hasMore = live.client.lastDirectoryHasMore;
-        _total = live.client.lastDirectoryTotal;
         _moreError = null;
         _loadingMore = false;
         _loading = false;
@@ -141,7 +139,6 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
       setState(() {
         _items = [..._items, ...next];
         _hasMore = live.client.lastDirectoryHasMore;
-        _total = live.client.lastDirectoryTotal;
         _loadingMore = false;
       });
     } catch (e) {

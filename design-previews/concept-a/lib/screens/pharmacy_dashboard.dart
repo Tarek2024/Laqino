@@ -31,6 +31,13 @@ Future<XFile?> Function() pickIdentityImage =
 /// «التوصيل مقفول لمحلك»).
 /// مفيش نجوم خالص في اللوحة دي (ممنوعة لمحل أو دواء أو مستخدم).
 /// مفيش كيلومترات.
+/// عنوان قسم الروشتات في لوحة الصيدلية: «بانتظار عرض سعر» طول ما فيه روشتة
+/// لسه مالهاش رد من الصيدلية، و«اتقدم لها عرض سعر» لما كل المعروض اترد عليه.
+String rxSectionTitle(List rxs) =>
+    rxs.every((r) => (r as Map)['my_status'] != null)
+        ? 'روشتات اتقدم لها عرض سعر'
+        : 'روشتات بانتظار عرض سعر';
+
 class PharmacyDashboardScreen extends StatefulWidget {
   /// التاب اللي اللوحة بتتفتح عليه (3 = توصيلات، 4 = سوق الصيدليات).
   final int initialTab;
@@ -1683,7 +1690,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           const SizedBox(height: 12),
         ],
         if (_liveRxs.isNotEmpty) ...[
-        const SectionHeader(title: 'روشتات بانتظار عرض سعر'),
+        // العنوان بيتبع الحالة: لو كل الروشتات المعروضة اترد عليها، مابقاش فيه
+        // «بانتظار عرض سعر».
+        SectionHeader(title: rxSectionTitle(_liveRxs)),
         const SizedBox(height: 12),
         ..._orderedLiveRxs().map((raw) {
           final rx = raw as Map;
