@@ -884,7 +884,7 @@ class PharmacySectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final extra = (scale - 1).clamp(0.0, 1.0) * 40;
-    final h = width * 0.86 + extra;
+    final h = width * 0.94 + extra;
     final imgH = (width * 0.38).clamp(24.0, 64.0);
     return SizedBox(
       width: width,
@@ -938,13 +938,18 @@ class PharmacySectionCard extends StatelessWidget {
                 ),
                 if (countText != null) ...[
                   const SizedBox(height: 2),
-                  Text(countText!,
-                      style: t(9.5,
-                          weight: FontWeight.w700,
-                          color: selected ? Colors.white70 : AppColors.muted),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
+                  // سطر العدد مايتقصّش ولا يلف: بنصغّره لين ما يدخل بدل ما نقطعه
+                  // (على 320 وبخط النظام الكبير كان بيطلع «١٢ من ٣٤٠...»).
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(countText!,
+                        style: t(9.5,
+                            weight: FontWeight.w700,
+                            color: selected ? Colors.white70 : AppColors.muted),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        softWrap: false),
+                  ),
                 ],
               ],
             ),
