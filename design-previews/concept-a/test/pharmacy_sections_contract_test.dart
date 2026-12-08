@@ -86,4 +86,28 @@ void main() {
     expect(secs.first.count, 2);
     expect(secs.first.imageUrl, isNull);
   });
+
+  test('العدّاد بياخد من endpoint الأقسام (كل المنشور) مش من الصفحة المحمّلة', () {
+    final page = {
+      'categories': [
+        {'id': 29, 'name': 'قسم الفطير', 'icon': 'medication'},
+        {'id': 30, 'name': 'مشروبات', 'icon': 'vitamins'},
+      ]
+    };
+    // الصفحة فيها صنف واحد بس من القسم 29 (باقي المنتجات في صفحات تانية)
+    final items = [
+      {'id': 1, 'category_id': 29, 'category': 'قسم الفطير'}
+    ];
+    final withCounts = buildPharmacySections(page, items, categoryCounts: {29: 340, 30: 5});
+    expect(withCounts.firstWhere((s) => s.id == 29).count, 340,
+        reason: 'العدّاد من الـendpoint مش من الصفحة');
+    expect(withCounts.firstWhere((s) => s.id == 30).count, 5,
+        reason: 'قسم مالوش أصناف في الصفحة لسه بيبان بعدده الحقيقي');
+    // سيرفر قديم (مفيش عدّاد): بيرجع للعدّ من الصفحة زي الأول
+    final without = buildPharmacySections(page, items);
+    expect(without.single.count, 1);
+    // قسم عدده صفر بيتشال
+    final zero = buildPharmacySections(page, items, categoryCounts: {29: 340, 30: 0});
+    expect(zero.any((s) => s.id == 30), isFalse, reason: 'القسم الفاضي مش بيظهر');
+  });
 }

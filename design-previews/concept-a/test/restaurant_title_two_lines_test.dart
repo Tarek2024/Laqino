@@ -7,7 +7,6 @@ import 'package:concept_a/screens/restaurants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
@@ -41,8 +40,10 @@ Widget _page() => MaterialApp(
 // عنوان المحل في الشريط العلوي: سطرين كحد أقصى، والنقط على آخر سطر بس —
 // «الإيمان للمخبوزات الفلاحي والاكل البيتي» كان بيطلع «…» على 430.
 void main() {
+  setUpAll(_fonts);
+  tearDown(() => RestaurantPage.debugMenuLoader = null);
+
   testWidgets('اسم المحل الطويل بيدخل في سطرين من غير نقط', (t) async {
-    await _fonts();
     t.view.physicalSize = const Size(430, 932);
     t.view.devicePixelRatio = 1.0;
     live.active = true;

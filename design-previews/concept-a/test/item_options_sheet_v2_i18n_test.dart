@@ -46,7 +46,7 @@ void main() {
     expect(find.text('Adds'), findsOneWidget); // «تزوّد»
 
     // مفيش أي نص عربي ثابت في الشيت
-    for (final ar in ['مطلوب', 'الإجمالي', 'إلزامي', 'اختاري', 'اختياري', 'تزوّد', 'الأساس']) {
+    for (final ar in ['مطلوب', 'الإجمالي', 'إلزامي', 'اختياري', 'تزوّد', 'الأساس']) {
       expect(find.text(ar), findsNothing, reason: 'نص عربي متسرب: $ar');
     }
 

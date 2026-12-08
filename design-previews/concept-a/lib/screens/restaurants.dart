@@ -640,11 +640,13 @@ class _RestaurantPageState extends State<RestaurantPage> {
       });
     } catch (e) {
       if (!mounted || seq != _menuSeq) return;
-      final msg = e.toString();
+      // 404 = المحل نفسه مش موجود، وده بيتمييز بنوع الاستثناء وحالته مش بنص
+      // الرسالة (النص بيتغيّر مع الترجمة).
+      final missing = e is api.ApiError && e.status == 404;
       setState(() {
         _menuLoading = false;
         _menuFailed = true;
-        _shopMissing = msg.contains('404') || msg.contains('غير موجود');
+        _shopMissing = missing;
       });
     }
   }
