@@ -10,6 +10,8 @@
 /// لازم يتعمل في الاتنين مع بعض.
 library;
 
+import 'dart:async';
+
 import 'ui.dart';
 import 'theme.dart';
 import 'region_badge.dart';
@@ -302,6 +304,146 @@ class CampaignCard extends StatelessWidget {
         alignment: Alignment.center,
         child: Icon(Icons.image_outlined, size: 34, color: AppColors.muted),
       );
+}
+
+/// طريقة عرض الإعلانات. الكارت نفسه (CampaignCard) مش عارف حاجة عن الحاوية،
+/// فتبديل طريقة العرض = تغيير القيمة دي في مكان واحد (home.dart).
+enum CampaignLayout {
+  /// كروت جنب بعض بالسحب، والكارت اللي بعده بيبان جزء منه.
+  carousel,
+
+  /// كارت واحد بس على الشاشة، بيتقلب بالسحب (وفيه نقط تحت).
+  single,
+}
+
+/// الحاوية اللي بتعرض الإعلانات في الرئيسية. بتختار بين [CampaignLayout]
+/// من غير ما تلمس الكارت، عشان قرار المالك على طريقة العرض يتنفذ من سطر واحد.
+class CampaignsSection extends StatefulWidget {
+  final List<Map> campaigns;
+  final void Function(Map campaign) onTap;
+  final ImageProvider? Function(Map campaign)? imageFor;
+  final CampaignLayout layout;
+
+  /// تقليب تلقائي كل [rotateEvery] — بيتطبق على [CampaignLayout.single] بس.
+  final bool autoRotate;
+  final Duration rotateEvery;
+  final double maxCardWidth;
+
+  const CampaignsSection({
+    super.key,
+    required this.campaigns,
+    required this.onTap,
+    this.imageFor,
+    this.layout = CampaignLayout.carousel,
+    this.autoRotate = false,
+    this.rotateEvery = const Duration(seconds: 6),
+    this.maxCardWidth = 330,
+  });
+
+  @override
+  State<CampaignsSection> createState() => _CampaignsSectionState();
+}
+
+class _CampaignsSectionState extends State<CampaignsSection> {
+  final PageController _pages = PageController();
+  Timer? _timer;
+  int _page = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant CampaignsSection old) {
+    super.didUpdateWidget(old);
+    if (old.layout != widget.layout ||
+        old.autoRotate != widget.autoRotate ||
+        old.campaigns.length != widget.campaigns.length) {
+      _syncTimer();
+    }
+  }
+
+  void _syncTimer() {
+    _timer?.cancel();
+    _timer = null;
+    if (widget.layout != CampaignLayout.single || !widget.autoRotate) return;
+    if (widget.campaigns.length < 2) return;
+    _timer = Timer.periodic(widget.rotateEvery, (_) {
+      if (!mounted || !_pages.hasClients) return;
+      final next = (_page + 1) % widget.campaigns.length;
+      _pages.animateToPage(next,
+          duration: const Duration(milliseconds: 450), curve: Curves.easeOut);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.layout == CampaignLayout.carousel) {
+      return CampaignCarousel(
+        campaigns: widget.campaigns,
+        onTap: widget.onTap,
+        imageFor: widget.imageFor,
+        maxCardWidth: widget.maxCardWidth,
+      );
+    }
+    return LayoutBuilder(builder: (context, c) {
+      final cw =
+          CampaignCarousel.cardWidthFor(c.maxWidth, maxCardWidth: widget.maxCardWidth);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: CampaignCarousel.heightFor(cw),
+            child: PageView.builder(
+              key: const Key('campaign_pager'),
+              controller: _pages,
+              itemCount: widget.campaigns.length,
+              onPageChanged: (i) => setState(() => _page = i),
+              itemBuilder: (_, i) {
+                final a = widget.campaigns[i];
+                return Center(
+                  child: CampaignCard(
+                    campaign: a,
+                    width: cw,
+                    image: widget.imageFor?.call(a),
+                    onTap: () => widget.onTap(a),
+                  ),
+                );
+              },
+            ),
+          ),
+          if (widget.campaigns.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < widget.campaigns.length; i++)
+                    Container(
+                      width: _page == i ? 18 : 6,
+                      height: 6,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: _page == i ? AppColors.orange : AppColors.line,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      );
+    });
+  }
 }
 
 /// شريط الإعلانات: كروت 16:9 بعرض واحد، جنب بعض، والكارت اللي بعده بيبان

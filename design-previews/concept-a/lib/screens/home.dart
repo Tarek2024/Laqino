@@ -747,11 +747,13 @@ class _HomeTabState extends State<HomeTab> {
           ),
           const SizedBox(height: 10),
           // كارت 16:9: الصورة مالية المربع، عنوان، وصف، وزرار واحد.
-          // الكارت كله بيتداس عليه ضغطة واحدة (campaign_card.dart).
-          CampaignCarousel(
+          // طريقة العرض (سحب / كارت واحد بيتقلب) بتتحدد من CampaignLayout هنا
+          // وبس — الكارت نفسه مش عارف حاجة عن الحاوية.
+          CampaignsSection(
             campaigns: _campaigns,
             onTap: _openCampaign,
             imageFor: _campaignImage,
+            layout: CampaignLayout.carousel,
           ),
         ],
         const SizedBox(height: 20),

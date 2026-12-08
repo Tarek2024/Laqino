@@ -314,4 +314,40 @@ void main() {
     await expectLater(find.byKey(const Key('shot3')),
         matchesGoldenFile('goldens/campaign_cards_all.png'));
   });
+
+  testWidgets('طريقة العرض قابلة للتبديل: كارت واحد بالسحب + نقط', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(() {
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    var taps = <String>[];
+    await t.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Cairo'),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: AppColors.bg,
+          body: CampaignsSection(
+            campaigns: liveAds,
+            layout: CampaignLayout.single,
+            onTap: (c) => taps.add('${c['href']}'),
+            imageFor: (_) => null,
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    // كارت واحد بس ظاهر في المرة
+    expect(find.byType(CampaignCard), findsOneWidget);
+    expect(find.byKey(const Key('campaign_pager')), findsOneWidget);
+    await t.tap(find.byType(CampaignCard));
+    await t.pumpAndSettle();
+    expect(taps, ['/shops.html'], reason: 'ضغطة واحدة على الكارت الظاهر');
+    // السحب بينقل للتاني
+    await t.fling(find.byKey(const Key('campaign_pager')), const Offset(320, 0), 1200);
+    await t.pumpAndSettle();
+    expect(find.text('محتاج دليفري؟'), findsOneWidget);
+  });
 }
