@@ -1,6 +1,15 @@
 /// قاموس الترجمة: المفتاح هو النص العربي زي ما هو في الكود، والقيمة الإنجليزي.
 /// بيتولّد من ملفات الترجمة (/tmp/tr) — متعدّلوش بإيدك.
 const Map<String, String> enStrings = {
+  'مطلوب': 'Required',
+  'الأساس {0}': 'Base {0}',
+  'الإضافات {0}': 'Add-ons {0}',
+  'أضف للسلة · {0}': 'Add to cart · {0}',
+  'اختار {0} الأول': 'Choose {0} first',
+  'اختار واحد': 'Choose one',
+  'تزوّد': 'Adds',
+  'اختار التفاصيل عشان نكمّل طلبك': 'Choose the details to continue',
+  'كل الأقسام': 'All sections',
   'المفتاح اتجدد — اضغط إرسال تاني لو عايز طلب جديد': 'The key was renewed - press send again if you want a new order',
   'ابعت طلب جديد بدل ده': 'Send a new order instead',
   'افتح الطلب': 'Open the order',
@@ -2321,15 +2330,7 @@ const Map<String, String> enStrings = {
 
   // قسم اختيارات الصنف (item_options_sheet_v2) وشاشة الصيدلية (pharmacy_live):
   // نصوص عربية دخلت مع فرع التكامل وكانت ناقصة من القاموس الإنجليزي.
-  'مطلوب': 'Required',
-  'اختار التفاصيل عشان نكمّل طلبك': 'Pick the details so we can complete your order',
-  'اختار واحد': 'Pick one',
-  'تزوّد': 'Add-ons',
-  'الأساس {0}': 'Base {0}',
-  'الإضافات {0}': 'Add-ons {0}',
   'الإجمالي ': 'Total ',
-  'أضف للسلة · {0}': 'Add to cart · {0}',
-  'اختار {0} الأول': 'Pick {0} first',
   'دوا': 'Medicine',
   'علاج': 'Treatment',
   'فيتامين': 'Vitamins',
@@ -2358,5 +2359,4 @@ const Map<String, String> enStrings = {
   'شعر': 'Hair',
   'أسنان': 'Dental',
   'اسنان': 'Dental',
-  'كل الأقسام': 'All categories',
 };

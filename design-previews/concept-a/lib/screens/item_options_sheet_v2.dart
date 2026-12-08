@@ -155,7 +155,7 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
-                  m.groups.any((g) => g.kind == 'variant' && g.required) ? 'مطلوب' : 'اختياري',
+                  tr(m.groups.any((g) => g.kind == 'variant' && g.required) ? 'مطلوب' : 'اختياري'),
                   style: t(11, weight: FontWeight.w800, color: AppColors.orange),
                 ),
               ),
@@ -166,7 +166,7 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
                     Text(m.name, style: t(19, weight: FontWeight.w900)),
                     const SizedBox(height: 4),
                     Text(
-                      m.description.isEmpty ? 'اختار التفاصيل عشان نكمّل طلبك' : m.description,
+                      m.description.isEmpty ? tr('اختار التفاصيل عشان نكمّل طلبك') : m.description,
                       style: t(12.5, color: AppColors.muted, height: 1.5),
                     ),
                   ]),
@@ -174,7 +174,7 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
                 const SizedBox(width: 12),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(_money(total), style: t(20, weight: FontWeight.w900, color: AppColors.orange)),
-                  Text('الإجمالي', style: t(10.5, weight: FontWeight.w700, color: AppColors.muted)),
+                  Text(tr('الإجمالي'), style: t(10.5, weight: FontWeight.w700, color: AppColors.muted)),
                 ]),
               ]),
             ]),
@@ -217,14 +217,14 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
               borderRadius: BorderRadius.circular(99),
             ),
             child: Text(
-              isVariant ? (g.required ? 'إلزامي' : 'اختياري') : 'اختياري',
+              tr(isVariant ? (g.required ? 'إلزامي' : 'اختياري') : 'اختياري'),
               style: t(10.5, weight: FontWeight.w800,
                   color: (isVariant && g.required) ? AppColors.orange : AppColors.muted),
             ),
           ),
           const Spacer(),
           if (isVariant && g.required && _variant[gi] == null)
-            Text('اختار واحد', style: t(10.5, weight: FontWeight.w700, color: AppColors.orange)),
+            Text(tr('اختار واحد'), style: t(10.5, weight: FontWeight.w700, color: AppColors.orange)),
         ]),
         const SizedBox(height: 10),
         for (final v in g.values) _optionRow(gi, g, v, isVariant),
@@ -280,7 +280,7 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
             else if (delta != 0)
               // الإضافة: صياغة «بتزوّد» عشان متتقريش كسعر منتج.
               Row(children: [
-                Text('تزوّد', style: t(10.5, color: AppColors.muted)),
+                Text(tr('تزوّد'), style: t(10.5, color: AppColors.muted)),
                 const SizedBox(width: 5),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -318,7 +318,7 @@ class _ItemOptionsSheetV2State extends State<ItemOptionsSheetV2> {
               Text(trArgs('الإضافات {0}', [_money(addons)]), style: t(11.5, weight: FontWeight.w700, color: AppColors.muted)),
             ],
             const Spacer(),
-            Text('الإجمالي ', style: t(11.5, color: AppColors.muted)),
+            Text('${tr('الإجمالي')} ', style: t(11.5, color: AppColors.muted)),
             Text(_money(total), style: t(13, weight: FontWeight.w900)),
           ]),
         ),
