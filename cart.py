@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS cart_stops(id INTEGER PRIMARY KEY, cart_order_id INTE
  items_json TEXT NOT NULL, items_total REAL NOT NULL, note TEXT, stop_status TEXT NOT NULL DEFAULT 'new' CHECK(stop_status IN('new','accepted','ready','picked','rejected')),
  reject_reason TEXT, accepted_at INTEGER, ready_at INTEGER, picked_at INTEGER, created_at INTEGER NOT NULL, UNIQUE(cart_order_id,seq));
 CREATE INDEX IF NOT EXISTS ix_cart_stops_shop ON cart_stops(shop_id,stop_status);
+-- تنبيه (8 ديسمبر 2026): reject_reason بقى بيتسجّل فيه كمان نص إلغاء الطلب لما الطلب يتلغي
+-- (مش رفض محل بس)، ومينفعش يبقى مصدر تقارير الاعتذار/الرفض: التقارير بتقرا cart_events.
 CREATE TABLE IF NOT EXISTS cart_offers(cart_order_id INTEGER NOT NULL, courier_id INTEGER NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(cart_order_id,courier_id));
 -- تقييم العميل للمندوب على طلب السلة (نفس تقييم الطلب العادي). جدول منفصل لأن أرقام الطلبات مشتركة بين الجدولين.
 CREATE TABLE IF NOT EXISTS cart_ratings(cart_order_id INTEGER NOT NULL REFERENCES cart_orders(id), customer_id INTEGER NOT NULL REFERENCES users(id), courier_id INTEGER, stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5), comment TEXT, created_at INTEGER NOT NULL, PRIMARY KEY(cart_order_id,customer_id));
