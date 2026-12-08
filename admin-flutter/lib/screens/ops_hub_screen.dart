@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../api.dart';
 import '../models.dart';
@@ -19,6 +18,10 @@ const Map<String, String> kStatusAr = {
   'completed': 'مكتمل',
   'cancelled': 'ملغي',
   'collecting': 'بيجمع من المحطات',
+  // حالات الروشتة (prescriptions.status)
+  'pending': 'مستنية التوزيع',
+  'forwarded': 'اتبعتت للصيدليات',
+  'closed': 'مقفولة',
 };
 const Map<String, String> kKindAr = {
   'rx': 'روشتة',
@@ -27,6 +30,14 @@ const Map<String, String> kKindAr = {
   'courier': 'طلب مندوب',
 };
 const Map<String, String> kShapeAr = {'full': 'رد كامل', 'partial': 'رد جزئي', 'refused': 'رفض'};
+/// قيم fare_status في الباك إند (none/draft/proposed/approved) — بقت بالعربي بدل ما تطلع خام.
+const Map<String, String> kFareAr = {
+  'none': 'لسه محددة',
+  'draft': 'المندوب بيحدد الأجرة',
+  'proposed': 'مقترحة للعميل — مستنية موافقته',
+  'approved': 'معتمدة',
+};
+
 const Map<String, String> kReviewAr = {
   'approved': 'معتمد',
   'pending': 'بانتظار اعتماد الإدارة',
@@ -142,7 +153,14 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     return items.where((i) => i.status == _status).toList();
   }
 
-  String _time(int at) => at == 0 ? '' : DateFormat('d/M/yyyy، h:mm a', 'ar').format(DateTime.fromMillisecondsSinceEpoch(at * 1000));
+  /// تاريخ/وقت بالعربي من غير أي اعتماد على بيانات لغة intl (اللي مش محمّلة في التطبيق).
+  String _time(int at) {
+    if (at == 0) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(at * 1000);
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final m = d.minute.toString().padLeft(2, '0');
+    return '${d.day}/${d.month}/${d.year}، $h:$m ${d.hour < 12 ? 'ص' : 'م'}';
+  }
 
   void _toast(String m) {
     if (!mounted) return;
@@ -496,7 +514,15 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                     margin: const EdgeInsets.only(top: 6),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(10)),
-                    child: Text('⚠ ${i.needs}', style: const TextStyle(color: Color(0xFF9C2520), fontWeight: FontWeight.bold, fontSize: 13)),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.error_outline, size: 16, color: Color(0xFF9C2520)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(i.needs!, style: const TextStyle(color: Color(0xFF9C2520), fontWeight: FontWeight.bold, fontSize: 13)),
+                        ),
+                      ],
+                    ),
                   ),
                 if (i.isRx && i.pharmacies.isNotEmpty) ...[
                   const Divider(height: 14),
@@ -541,7 +567,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (i.isRx) ...[
-                    _row('صيدليات', '${i.sent}'),
+                    _row('اتبعتت لـ', '${i.sent} صيدلية'),
                     _row('ردّت', '${i.replied}'),
                     _row('رد جزئي', '${i.partialCount}'),
                     _row('رفض', '${i.refused}'),
@@ -552,7 +578,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                     if (i.originLabel.isNotEmpty) _row('نوع الطلب', i.originLabel),
                     _row('المحل / الصيدلية', i.originName.isNotEmpty ? i.originName : (i.pickup.isNotEmpty ? i.pickup : (i.party.isNotEmpty ? i.party : '—'))),
                     if (i.acceptedAt > 0) _row('وقت القبول', _time(i.acceptedAt)),
-                    if (i.fareStatus.isNotEmpty) _row('حالة الأجرة', i.fareStatus),
+                    if (i.fareStatus.isNotEmpty) _row('حالة الأجرة', kFareAr[i.fareStatus] ?? i.fareStatus),
                     if (i.offerFee != null) _row('عرض العميل', '${i.offerFee} ج'),
                     if (i.dropoff.isNotEmpty) _row('عنوان التسليم', i.dropoff),
                     if (i.details.isNotEmpty) _row('تفاصيل الطلب', i.details),
