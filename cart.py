@@ -621,8 +621,10 @@ def handle(h, c, u, method, path, q):
 
     # ---- منتج صيدلية في نفس السلة (cart_products.py): provider_id + offer_id + qty، والسعر من العرض على السيرفر
     if path == "/api/cart/pharmacy-items" and method == "POST":
-        if not cart_products.enabled(c): return err(404, "غير موجود")
         d = h.body(); pid, ofid, qty = _int(d.get("provider_id")), _int(d.get("offer_id")), _int(d.get("qty"))
+        # الفلاج بيتطبق على الإضافة بس (مراجعة 8 ديسمبر 2026): الشيل (qty=0) لازم
+        # يعدّي دايماً — وإلا رسالة الـ409 بتقول للعميل «شيلها» وهو مش قادر (404).
+        if not cart_products.enabled(c) and qty != 0: return err(404, "غير موجود")
         if None in (pid, ofid, qty) or not 1 <= pid <= 10 ** 9 or not 1 <= ofid <= 10 ** 12 or not 0 <= qty <= MAX_QTY: return err(400, "بيانات المنتج غير صالحة")
         o, e = cart_products.read_offer(c, pid, ofid)
         if not o: return err(*e)

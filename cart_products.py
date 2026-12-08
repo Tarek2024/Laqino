@@ -1,6 +1,9 @@
 # لاقينو: منتجات الصيدلية داخل السلة متعددة المحلات (cart.py). وحدة إضافية بنمط cart_rx.py:
 # لا تلمس rx.py (توزيع الروشتات/بوابة التوصيل) ولا product_orders.py (طلب الصيدلية المباشر) ولا delivery_orders ولا كود الأجرة أو المحفظة.
-# الفلاج: cart.enabled + settings.products_enabled (نفس مفتاح قسم المنتجات). مطفي = المسارات الجديدة 404 والسلة تتجاهل منتجات الصيدليات.
+# الفلاج: cart.enabled + settings.products_enabled (نفس مفتاح قسم المنتجات). بيتطبق وقت الإضافة بس
+# (POST /api/cart/pharmacy-items بـqty>0 = 404): الشيل (qty=0) والقايمة والقبول/التجهيز/الاعتذار
+# واستلام المندوب شغالين مهما كان الفلاج، وعرض السلّة بيوري السطور الموجودة، والـcheckout بيرفض
+# بـ409 واضح بدل ما يتجاهلها ويمسح (مراجعة 8 ديسمبر 2026).
 # السعر دايمًا من السيرفر (product_offers.price) والعميل يبعت provider_id + offer_id + qty فقط.
 # التخزين: سطر السلة في cart_items.kind='pharmacy_product' (القيمة موجودة في CHECK من الأصل، وفيها فهرس فريد بيمنع التكرار) —
 #   source_id=provider_id، item_id=offer_id، وoptions_json بيحمل لقطة {"price","title","title_en"} وقت الإضافة،

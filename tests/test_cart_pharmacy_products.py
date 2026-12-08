@@ -249,3 +249,15 @@ ok("flag off with product lines in the cart -> 409 with a clear message", st4 ==
 ok("nothing was deleted from the cart", before3 == after3 and after3 > 0)
 setting("products_enabled", "1")
 print("FLAG-GUARD DONE")
+
+# ---- الشيل (qty=0) لازم يعدّي والفلاج مقفول: رسالة الـ409 بتقول «شيلها» فلازم يقدر
+cust4, cuid4 = user("01092000010"); call("POST", "/me/region", {"region_id": Z2}, cust4)
+setting("products_enabled", "1"); ADD(cust4, P1["uid"], o1, 1)
+setting("products_enabled", "0")
+ok("flag off: removing a product line (qty=0) is still allowed", ADD(cust4, P1["uid"], o1, 0)[0] == 200)
+ok("flag off: the line is gone from the cart", not cartof(cust4).get("pharmacy_products"))
+addshop(cust4, A)
+st5, co5 = checkout(cust4, "flag-guard-3")
+ok("flag off: checkout goes through once the stale line is removed", st5 == 201)
+setting("products_enabled", "1")
+print("REMOVE-GUARD DONE")
