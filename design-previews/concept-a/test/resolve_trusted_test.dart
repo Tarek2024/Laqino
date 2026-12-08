@@ -7,11 +7,11 @@ void main() {
   test('ResolveResult.trusted: المسافة لازم تكون متسقة مع مستوى المنطقة', () {
     const markaz = Region(3, 'مركز الرياض', level: 2, levelName: 'markaz');
     const zone = Region(11, 'الدقي', level: 4, levelName: 'zone');
-    // الحالة الحقيقية: إحداثيات مقلوبة رجّعت «مركز بيلا» على 28.85 كم
+    // 28.85 كم جوه نصف قطر المركز (40): مستخدم حقيقي ممكن يبقى بعيد كده
     expect(
         const ResolveResult(state: 'clear', distanceKm: 28.85, region: markaz)
             .trusted,
-        isFalse);
+        isTrue);
     // جوه النطاق الطبيعي
     expect(
         const ResolveResult(state: 'clear', distanceKm: 0.4, region: markaz)

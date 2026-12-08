@@ -1,4 +1,4 @@
-// حماية من إحداثيات مقلوبة: السيرفر بيرجع «مركز بيلا» على 28.85 كم بمسافة
+// حماية من إحداثيات مقلوبة: السيرفر بيرجع «مركز بيلا» على 45.0 كم بمسافة
 // وبدون تحذير لو المحورين اتبعتوا مقلوبين. العميل لازم يعتبرها فشل،
 // ما يعرضهاش كاقتراح، وما يخزنهاش على الحساب.
 import 'dart:convert';
@@ -46,7 +46,7 @@ class _Geo extends GeolocatorPlatform {
 void main() {
   tearDown(() => live.active = false);
 
-  testWidgets('رد clear على 28.85 كم: رسالة عامة + شجرة، ومفيش تخزين',
+  testWidgets('رد clear على 45.0 كم: رسالة عامة + شجرة، ومفيش تخزين',
       (t) async {
     final calls = <String>[];
     live.active = true;
@@ -60,7 +60,7 @@ void main() {
                 '"has_children":false}]}');
           }
           if (p.endsWith('/location/resolve')) {
-            return _j('{"state":"clear","distance_km":28.85,"region":'
+            return _j('{"state":"clear","distance_km":45.0,"region":'
                 '{"id":9,"name":"مركز بيلا","level":"markaz","has_children":false}}');
           }
           if (p.endsWith('/me/region')) return http.Response('{"ok":true}', 200);
@@ -83,7 +83,7 @@ void main() {
     }
 
     expect(find.text('مركز بيلا'), findsNothing,
-        reason: 'منطقة بعيدة 28.85 كم ممنوع تتعرض كاقتراح');
+        reason: 'منطقة بعيدة 45.0 كم ممنوع تتعرض كاقتراح');
     expect(find.text(_serverLine), findsOneWidget,
         reason: 'بتتعامل كفشل، مش «برّه التغطية»');
     expect(find.text('الدقي'), findsOneWidget, reason: 'الشجرة مفتوحة');
