@@ -818,6 +818,24 @@ def push_targets(c, oid):
     return out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
 
+def _region_gate(c, u, row_region_id):
+    """بوابة منطقة صفحات التفاصيل. ترجع dict رد جاهز لو المحتوى برّه نطاق الطالب، أو None لو مسموح.
+
+    - الأدمن/الموظف معفيين، ومالك المحتوى بيمرّ من مساره (public/own) قبل البوابة.
+    - طالب بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
+    - الرد 403 بكود ثابت OUT_OF_REGION ورسالة مفهومة، مش 404 خام.
+    """
+    if not u or u["role"] in ("admin", "staff"): return None
+    try: urid = int(u["region_id"] or 0)
+    except (TypeError, ValueError): urid = 0
+    try: rrid = int(row_region_id or 0)
+    except (TypeError, ValueError): rrid = 0
+    if not urid or not rrid: return None
+    if rrid in set(region_scope.scope(c, urid)): return None
+    rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (rrid,)).fetchone()
+    return {"error": "المحتوى ده مش في منطقتك", "code": "OUT_OF_REGION", "region_id": rrid, "region_name": (rn[0] if rn else None)}
+
+
 def _tag_or(c, items, rowids, orid, cache=None):
     """يضيف out_of_region + region_name لقايمة نتائج (dicts) مقابل المنطقة الحاكمة orid — القايمة نفسها تفضل شجرة المنطقة."""
     cache = {} if cache is None else cache
@@ -1838,6 +1856,9 @@ class H(BaseHTTPRequestHandler):
                 public = r["status"] == "approved" and market.is_visible_category(c, r["category_id"])
                 own = bool(u and u["id"] == r["user_id"] and r["status"] != "deleted"); adm = bool(u and u["role"] in ("admin", "staff"))
                 if not (public or own or adm): raise E(404, "غير موجود")
+                if public and not (own or adm):
+                    _g = _region_gate(c, u, r["region_id"])
+                    if _g: return self.send(403, _g)
                 try: data = json.loads(r["data"] or "{}")
                 except ValueError: data = {}
                 fields = [{"key": f["key"], "label": f["label_ar"], "type": f["type"], "value": data[f["key"]]} for f in c.execute("SELECT * FROM category_fields WHERE category_id=? ORDER BY sort,id", (r["category_id"],)) if f["key"] in data]
@@ -2811,16 +2832,19 @@ class H(BaseHTTPRequestHandler):
                 qq = norm_ar(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
-                if rid:
-                    scope = region_scope_governorate(c, rid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة — كان COVER (نزول فقط) فساكن الحي كان بيشوف صفر أطباء
-                    sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
+                if not _drid:  # نفس عقد /api/shops و/api/listings: بلا منطقة معروفة مفيش نتائج من كل الدولة
+                    return self.send(200, {"items": [], "total": 0, "scope": "none", "region_id": None, "region_name": None, "needs_region": True})
+                scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
+                sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
-                _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or None
-                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid))
+                _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone()
+                return self.send(200, {"items": _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid),
+                                       "total": len(out), "scope": "region", "region_id": _drid, "region_name": (_rn[0] if _rn else None), "needs_region": False})
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
@@ -2830,6 +2854,8 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "الطبيب غير موجود")
+                _g = _region_gate(c, u, r["region_id"])
+                if _g: return self.send(403, _g)
                 if not m[2]: return self.send(200, doc_row(r, False))
                 self.need(u); contact_guard(c, u, "doctor.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "name_en": r["name_en"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
@@ -2883,16 +2909,20 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/labs":
                 toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
-                if rid:
-                    scope = region_scope_governorate(c, rid)
-                    sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
+                if not _lrid0:  # نفس عقد /api/shops و/api/listings
+                    return self.send(200, {"items": [], "total": 0, "scope": "none", "region_id": None, "region_name": None, "needs_region": True})
+                scope = region_scope_governorate(c, _lrid0)
+                sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
-                _lrid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or None
-                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid))
+                _lrid = _lrid0
+                _lrn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_lrid,)).fetchone()
+                return self.send(200, {"items": _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid),
+                                       "total": len(out), "scope": "region", "region_id": _lrid, "region_name": (_lrn[0] if _lrn else None), "needs_region": False})
             m = re.fullmatch(r"/api/labs/(\d+)/photo", path)
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
@@ -2902,6 +2932,8 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "المعمل غير موجود")
+                _g = _region_gate(c, u, r["region_id"])
+                if _g: return self.send(403, _g)
                 if not m[2]: return self.send(200, lab_row(r))
                 self.need(u); contact_guard(c, u, "lab.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
