@@ -92,8 +92,8 @@ void main() {
     await expectOpens(t, {'kind': 'shop'}, ShopDashboardScreen);
   });
 
-  testWidgets('inquiry: استفسار دواء يفتح استفسارات الصيدلية', (t) async {
-    await expectOpens(t, {'kind': 'inquiry', 'url': '/pharmacy.html'}, MedicineInquiriesPage);
+  testWidgets('inquiry: استفسار دواء جديد يفتح تاب الاستفسارات في لوحة الصيدلية', (t) async {
+    await expectOpens(t, {'kind': 'inquiry', 'url': '/pharmacy.html'}, PharmacyDashboardScreen);
   });
 
   testWidgets('medical: نسخة الصيدلية تفتح لوحة الصيدلية، والعميل شاشة الإشعارات', (t) async {

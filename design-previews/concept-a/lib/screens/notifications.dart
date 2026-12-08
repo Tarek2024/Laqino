@@ -233,6 +233,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         nav.push(MaterialPageRoute(builder: (_) => const MyListingsPage()));
         return;
       case 'inquiry':
+        // إشعار استفسار: الصيدلية لتاب استفساراتها في لوحتها، والعميل لقايمة «استعلاماتي».
+        if (n.link == 'pharmacy') {
+          nav.push(MaterialPageRoute(
+              builder: (_) => const PharmacyDashboardScreen(initialTab: 1)));
+          return;
+        }
         nav.push(MaterialPageRoute(builder: (_) => const MedicineInquiriesPage()));
         return;
       case 'delivery_order':
