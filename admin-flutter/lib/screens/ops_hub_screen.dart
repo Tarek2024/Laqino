@@ -57,7 +57,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   static const int _pageSize = 100;
   static const int _step = 100;
   /// سقف السيرفر للصفحة الواحدة (FEED_MAX = 600). فوقه بيقصّ، فبنقف إحنا عند السقف
-  /// ونقول للأدمن يضيّق الفلتر بدل ما الصفوف تختفي من تحت إيده بعد تحديث.
+  /// ونقول للأدمن إن الأقدم مش بيتحمّل، بدل ما الصفوف تختفي من تحت إيده بعد تحديث.
+  /// (الفلترة كلها في الكلاينت، فتضييق الفلتر مش بيوصّل لأحداث أقدم من السقف.)
   static const int _feedMax = 600;
 
   /// مفاتيح العدّادات — نفس مفاتيح السيرفر بالظبط (Feed.counts).
@@ -74,7 +75,9 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   final Map<int, List<OrderCourier>> _couriers = <int, List<OrderCourier>>{};
 
   /// صفوف بيتم جلب مناديبهوم دلوقتي — عشان الفتح وإعادة البناء ما يبعتوش طلبين لنفس الصف.
-  final Set<int> _courierFetching = <int>{};
+  /// المفتاح نفس مفتاح _open ('kind+id') مش i.id الخام: طلب توصيل #5 وطلب سلة #5
+  /// ليهم نفس الرقم، ولو المفتاح خام واحد فيهم بيتخطى بسبب التاني.
+  final Set<String> _courierFetching = <String>{};
   final Map<int, List<Courier>> _cartCouriers = <int, List<Courier>>{};
 
   Timer? _ticker;
@@ -237,24 +240,25 @@ class OpsHubScreenState extends State<OpsHubScreen> {
 
   /// مناديب الطلب: بنجيبهم مرة واحدة عند فتح الصف.
   void _prefetchCouriers(FeedItem i, {bool force = false}) {
-    if (_courierFetching.contains(i.id)) return;
+    final fkey = '${i.kind}${i.id}';
+    if (_courierFetching.contains(fkey)) return;
     if (i.canAssignCourier || i.canTransferCourier) {
       if (!force && _couriers.containsKey(i.id)) return;
-      _courierFetching.add(i.id);
+      _courierFetching.add(fkey);
       widget.api.orderCouriers(i.id).then((list) {
-        _courierFetching.remove(i.id);
+        _courierFetching.remove(fkey);
         if (mounted) setState(() => _couriers[i.id] = list);
       }, onError: (_) {
-        _courierFetching.remove(i.id);
+        _courierFetching.remove(fkey);
       });
     } else if (i.canCartAssign) {
       if (!force && _cartCouriers.containsKey(i.id)) return;
-      _courierFetching.add(i.id);
+      _courierFetching.add(fkey);
       widget.api.cartCouriers(orderId: i.id).then((list) {
-        _courierFetching.remove(i.id);
+        _courierFetching.remove(fkey);
         if (mounted) setState(() => _cartCouriers[i.id] = list);
       }, onError: (_) {
-        _courierFetching.remove(i.id);
+        _courierFetching.remove(fkey);
       });
     }
   }
@@ -807,7 +811,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text(
-                  'الحد الأقصى $_feedMax صف — ضيّق الفلتر عشان تشوف أقدم',
+                  'الحد الأقصى $_feedMax صف — الأقدم من كده مش بيتحمّل في الشاشة',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12, color: Color(0xFFB26A00), fontWeight: FontWeight.w600),
                 ),

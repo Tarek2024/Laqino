@@ -24,6 +24,9 @@ class Api3 implements AdminApi {
   final List<int> offsets = <int>[];
   int calls = 0;
   int courierCalls = 0;
+  int cartCourierCalls = 0;
+  /// لو موجودة: طلبات مناديب الطلبات بتفضل معلّقة لحد ما التيست يفتحها (لتجربة التزامن).
+  Completer<List<OrderCourier>>? courierGate;
   ApiException? fail;
   Future<Feed>? pending;
 
@@ -52,11 +55,15 @@ class Api3 implements AdminApi {
   @override
   Future<List<OrderCourier>> orderCouriers(int id) async {
     courierCalls++;
+    if (courierGate != null) return courierGate!.future;
     return couriers;
   }
 
   @override
-  Future<List<Courier>> cartCouriers({int? orderId}) async => cartList;
+  Future<List<Courier>> cartCouriers({int? orderId}) async {
+    cartCourierCalls++;
+    return cartList;
+  }
 
   /// PNG 1×1 حقيقي — صور الروشتة بتتفك في الكارت فلازم بايتس صالحة.
   static final Uint8List _png = base64Decode(
@@ -406,7 +413,7 @@ void main() {
     await disposeHub(tester);
   });
 
-  testWidgets('١٦. «حمّل المزيد» بيقف عند ٦٠٠ صف ويقول ضيّق الفلتر', (tester) async {
+  testWidgets('١٦. «حمّل المزيد» بيقف عند ٦٠٠ صف ويقول الحقيقة', (tester) async {
     final api = Api3(feedJson(const []));
     api.pool = [for (var i = 1; i <= 800; i++) delivery(i)];
     await pumpHub(tester, api);
@@ -415,14 +422,52 @@ void main() {
       await tapLoadMore(tester);
     }
     expect(find.textContaining('معروض 600 من أصل 800'), findsOneWidget);
+    expect(find.textContaining('أحداث أقدم، والحد الأقصى 600 صف'), findsOneWidget, reason: 'سطر العدّادات فوق بيقول السقف');
+
+    // ملاحظة آخر الليستة (الليستة lazy، فلازم تتشاف بالسكرول)
+    await tester.scrollUntilVisible(
+      find.textContaining('الأقدم من كده مش بيتحمّل في الشاشة'),
+      1200,
+      scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first,
+      maxScrolls: 300,
+    );
+    await tester.pumpAndSettle();
+    // النص ما يوعدش بتضييق الفلتر: الفلترة كلاينت، فتضييقه مش بيوصّل لأقدم من السقف
+    expect(find.textContaining('الأقدم من كده مش بيتحمّل في الشاشة'), findsOneWidget);
     expect(find.textContaining('حمّل المزيد ('), findsNothing, reason: 'الزرار بيقف عند السقف');
-    expect(find.textContaining('الحد الأقصى 600 صف'), findsOneWidget);
+    expect(find.textContaining('ضيّق الفلتر'), findsNothing);
 
     await tester.pump(const Duration(seconds: 31));
     await tester.pumpAndSettle();
     expect(api.limits.last, 600, reason: 'التحديث بيطلب نفس الـ٦٠٠ اللي محمّلين');
     expect(find.textContaining('معروض 600 من أصل 800'), findsOneWidget, reason: 'مفيش قص مفاجئ للصفوف');
-    expect(find.textContaining('الحد الأقصى 600 صف'), findsOneWidget);
+    expect(find.textContaining('أحداث أقدم، والحد الأقصى 600 صف'), findsOneWidget);
+    await disposeHub(tester);
+  });
+
+  testWidgets('١٧. طلب توصيل #5 وطلب سلة #5 كشفهم بيتجاب الاتنين في نفس اللحظة', (tester) async {
+    final api = Api3(feedJson([
+      delivery(5),
+      <String, dynamic>{
+        'kind': 'cart', 'id': 5, 'status': 'searching', 'customer': 'عميل ٥', 'at': 1765000000,
+        'party': 'محل أ', 'amount': 100,
+        'stops': <Map<String, dynamic>>[],
+        'files': <Map<String, dynamic>>[],
+      },
+    ]));
+    api.courierGate = Completer<List<OrderCourier>>();
+    await pumpHub(tester, api);
+
+    // بنفتح الصفين قبل ما الأول يخلص: مفتاح الحارس لازم يكون النوع+الرقم مش الرقم لوحده
+    await tester.tap(find.text('#5').first);
+    await tester.pump();
+    await tester.tap(find.text('#5').last);
+    await tester.pump();
+
+    expect(api.courierCalls, 1);
+    expect(api.cartCourierCalls, 1, reason: 'طلب سلة #5 مش بيتخطى بسبب طلب توصيل #5');
+    api.courierGate!.complete(const <OrderCourier>[OrderCourier(id: 7, name: 'مندوب أ')]);
+    await tester.pumpAndSettle();
     await disposeHub(tester);
   });
 
