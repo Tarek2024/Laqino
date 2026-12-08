@@ -12,7 +12,8 @@ import server
 from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
-PORT = 8997; BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
+_sock = __import__("socket").socket(); _sock.bind(("127.0.0.1", 0)); PORT = _sock.getsockname()[1]; _sock.close()  # بورت حر مش ثابت (زي test_search_smart) عشان التستات المتوازية
+BASE = "http://127.0.0.1:%d" % PORT; DB = os.environ["LAQINO_DB"]
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
 
 

@@ -136,7 +136,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
         for (var i = 0; i < _rows.length; i++) {
           if (!_willSend(i)) continue;
           final e = _rowError(i);
-          if (e != null) throw api.ApiError(0, 'راجع البند ${i + 1}: $e');
+          if (e != null) throw api.ApiError(0, trArgs('راجع البند {0}: {1}', [i + 1, e]));
         }
         final rows = [
           for (var i = 0; i < _rows.length; i++)
@@ -271,7 +271,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
                         weight: FontWeight.w800, color: AppColors.orangeDark))),
             const SizedBox(width: 8),
             Expanded(
-                child: Text('البند ${i + 1}',
+                child: Text(trArgs('البند {0}', [i + 1]),
                     style: t(13, weight: FontWeight.w800))),
             if (_rows.length > 1)
               IconButton(
@@ -327,7 +327,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
           ]),
           if (rounds) ...[
             const SizedBox(height: 4),
-            Text('يُحتسب ${_money(effP)} للوحدة',
+            Text(trArgs('يُحتسب {0} للوحدة', [_money(effP)]),
                 key: Key('rx_q_priceeff_$id\_$i'),
                 style: t(11, color: AppColors.navy)),
           ],
