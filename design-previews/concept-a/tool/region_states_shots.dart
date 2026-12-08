@@ -177,6 +177,19 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('2ب: محافظة معروفة ومفيش فيها مركز مفعّل (uncovered)', (t) async {
+    _wire('{"state":"uncovered","region":null,"distance_km":null,'
+        '"governorate":{"slug":"eg-cai","name_ar":"القاهرة","name_en":null}}');
+    GeolocatorPlatform.instance = _Geo();
+    await _boot(t);
+    await t.pumpWidget(_frame(const RegionScreen()));
+    await t.pump();
+    await t.tap(find.byIcon(Icons.my_location_outlined));
+    await _settle(t);
+    await _shot(t, '02b-uncovered-cairo');
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('3: الاختيار اليدوي على مركز الرياض', (t) async {
     _wire('{"state":"unspecified","region":null,"distance_km":null}');
     GeolocatorPlatform.instance = _Geo(service: false);
