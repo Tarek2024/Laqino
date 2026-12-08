@@ -6,6 +6,7 @@ const Map<String, String> enStrings = {
   'افتح الطلب': 'Open the order',
   'الطلب رقم #{0}': 'Order #{0}',
   'الطلب ده اتبعت خلاص': 'This order was already sent',
+  'الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة': 'This order was cancelled after the courier picked up this part - the record is kept for your accounting',
   'أخبار الإدارة': "Admin news",
   'أعضاء جدد': "New members",
   'إبلاغاتي': "My reports",

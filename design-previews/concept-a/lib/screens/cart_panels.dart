@@ -131,9 +131,9 @@ Widget _cancelledOrderNote() => Padding(
               child: _badge('ملغي', const Color(0xFFB42318)),
             ),
           ),
-            const TextSpan(
-                text:
-                    'الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة'),
+            TextSpan(
+                text: tr(
+                    'الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة')),
           ],
         ),
       ),

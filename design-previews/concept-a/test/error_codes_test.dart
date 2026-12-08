@@ -18,8 +18,10 @@ void main() {
       expect(e.message, isNot('نص السيرفر'));
       expect(e.message, isNot(contains('400')));
     }
-    // 13 كود ثابت من السيرفر + REGION_INACTIVE وREGION_FEE_MISSING وREGION_UNRESOLVED (عقد المناطق، 2026-12-05).
-    expect(enErrorCodes.length, 16);
+    // 13 كود ثابت من السيرفر + REGION_INACTIVE وREGION_FEE_MISSING وREGION_UNRESOLVED (عقد المناطق، 2026-12-05)
+    // + OUT_OF_REGION (صفحات برّه نطاق الطالب، 8 ديسمبر 2026).
+    expect(enErrorCodes.length, 17);
+    expect(enErrorCodes['OUT_OF_REGION'], isNotNull);
     expect(enErrorCodes['REGION_FEE_MISSING'], isNotNull);
     expect(enErrorCodes['REGION_UNRESOLVED'], isNotNull);
     expect(enErrorCodes['REGION_INACTIVE'], isNotNull);
