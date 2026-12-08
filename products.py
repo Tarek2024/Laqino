@@ -408,7 +408,11 @@ def handle(h, c, u, method, path, q):
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         _cid = _int(q.get("category_id", [0])[0], 0, 0, 10 ** 9)  # قسم واحد: الشاشة بتعيد الجلب بيه
         items, total = public_products(c, "", 0, _cid, lim, off, p["id"])
-        h.send(200, {**dict(p), "items": items, "total": total}); return True
+        # أقسام الصيدلية (عقد فلاتر): الأقسام اللي عندها منتجات ظاهرة عندها — معتمدة ومتاحة — مرتبة بـsort
+        cats = c.execute("SELECT k.id,k.name_ar,k.name_en,k.icon,k.image_file_id FROM categories k WHERE k.id IN (SELECT DISTINCT o.category_id FROM product_offers o WHERE o.provider_id=? AND o.status='approved' AND o.available=1) ORDER BY k.sort,k.id", (p["id"],)).fetchall()
+        pcats = [{"id": k["id"], "name": k["name_en"] or k["name_ar"], "name_ar": k["name_ar"], "name_en": k["name_en"], "icon": k["icon"], "image_file_id": k["image_file_id"],
+                  "image_url": ("/api/medical/categories/%d/image/%d" % (k["id"], k["image_file_id"])) if k["image_file_id"] else None} for k in cats]
+        h.send(200, {**dict(p), "items": items, "total": total, "categories": pcats}); return True
     m = re.fullmatch(r"/api/medical/products/(\d+)/images/(\d+)", path)
     if method == "GET" and m:  # عام للعرض المنشور؛ غير المنشور لصاحبه والإدارة فقط (404 لغيرهم)
         if not enabled(c) and not (u and u["role"] in ("admin", "staff")): return err(404, "غير موجود")

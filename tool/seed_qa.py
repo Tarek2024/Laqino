@@ -49,6 +49,23 @@ REPO = os.environ.get("LAQINO_REPO") or os.path.dirname(HERE)
 
 DB = os.environ.get("LAQINO_DB") or os.path.join(tempfile.gettempdir(), "laqino-qa.db")
 UP = os.environ.get("LAQINO_UPLOADS") or os.path.join(tempfile.gettempdir(), "laqino-qa-uploads")
+
+
+def _under_tmp(path):
+    """هل المسار جوه مجلد الملفات المؤقتة (/tmp)؟ — حارس ضد التشغيل على قاعدة إنتاج بالغلط."""
+    p = os.path.abspath(str(path or ""))
+    t = os.path.abspath(tempfile.gettempdir())
+    return p == t or p.startswith(t + os.sep)
+
+
+# حارس أمان: السكربت بيمسح ويبني قاعدة من الصفر، فممنوع يشتغل على أي مسار برّا /tmp
+# (يعني LAQINO_DB بتاع الإنتاج) إلا لو صاحبه مرّر --force صريح.
+if not (_under_tmp(DB) and _under_tmp(UP)) and "--force" not in sys.argv[1:]:
+    sys.stderr.write(
+        "رفض: بذرة QA بتمسح وتبني قاعدة من الصفر، فممنوع تشتغل على مسار برّا /tmp.\n"
+        "  LAQINO_DB=%s\n  LAQINO_UPLOADS=%s\n"
+        "شغّلها على مسار جوه /tmp، أو مرّر --force لو انت متأكد إن المسار مش إنتاج.\n" % (DB, UP))
+    raise SystemExit(2)
 os.environ["LAQINO_DB"] = DB
 os.environ["LAQINO_UPLOADS"] = UP
 sys.path.insert(0, REPO)
