@@ -571,7 +571,11 @@ def _claim_candidates(c, rx_id):
         dest = c.execute("SELECT value FROM settings WHERE key='rx_direct_provider_id'").fetchone()
         try: ids = [int(dest[0])] if dest and int(dest[0]) else []
         except (TypeError, ValueError): ids = []
-        return [pid for pid in ids if c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone()]
+        rel = set(gsearch._related(c, row['region_id']))  # نطاق الروشتة نفسه: صف الدولة والمحافظات التانية مش مرشحين
+        if not rel: return []
+        return [pid for pid in ids if c.execute(
+            "SELECT 1 FROM providers WHERE user_id=? AND status='approved' AND distribution_enabled=1 AND region_id IN (%s)" % ",".join("?" * len(rel)),
+            (pid, *sorted(rel))).fetchone()]
     reg = c.execute("SELECT value FROM settings WHERE key='rx_distribution_regions'").fetchone()
     try: selected = [int(x) for x in json.loads(reg[0])] if reg else []
     except Exception: selected = []

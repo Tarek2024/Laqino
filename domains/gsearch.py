@@ -22,15 +22,12 @@ def _match(toks, *fields):
 
 
 def _related(c, rid):
-    """المنطقة + أسلافها + أحفادها (نفس منطق الصيدليات في server.py)."""
-    ids, cur, n = {rid}, rid, 0
-    while cur is not None and n < 10:
-        r = c.execute("SELECT parent_id FROM regions WHERE id=?", (cur,)).fetchone()
-        cur = r["parent_id"] if r else None
-        if cur is not None: ids.add(cur)
-        n += 1
-    ids.update(r[0] for r in c.execute("WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN r ON g.parent_id=r.id) SELECT id FROM r", (rid,)))
-    return sorted(ids)
+    """النطاق الجغرافي الوحيد — بتفوّض لـregion_scope.scope (المنطقة + فروعها + أسلافها حتى المحافظة، بلا صف الدولة).
+
+    قبل كده كانت نسخة مكرّرة بتضم صف الدولة (الجذر) فكانت بتسرّب صيدليات «مصر» للبحث الشامل ولمرشحي توزيع الروشتة.
+    """
+    import region_scope
+    return region_scope.scope(c, rid)
 
 
 def search(c, qtext, rid, limit):
