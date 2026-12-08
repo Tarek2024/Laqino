@@ -158,6 +158,16 @@ const Map<String, String> enErrorCodes = {
       'This area is not available yet. Choose another area to continue.',
   'REGION_FEE_MISSING': 'Delivery is not priced in your area yet.',
   'REGION_UNRESOLVED': 'We could not work out your area.',
+  // حماية منطقة السلة (8 ديسمبر 2026): الأكواد دي جاية من cart.py عبر
+  // core/helpers.py، وقبل كده كانت بتقع على الرسالة العامة في الإنجليزي.
+  'CART_SHOP_OUT_OF_REGION':
+      'This shop is in a different area. You can only add items from shops in your own area.',
+  'CART_REGION_CLOSED':
+      'Your area is closed or no longer available. Choose your area from your account first.',
+  'CART_NO_REGION':
+      'No area is set for your account. Choose your area first, then add to the cart.',
+  'CART_OLD_REGION':
+      "Your cart has items from a different area (your area changed). We won't empty it: clear the cart or switch back to your old area.",
 };
 
 /// أنواع إشعارات البوش (kind) → عنوان إنجليزي. العربي بياخد نص السيرفر.
