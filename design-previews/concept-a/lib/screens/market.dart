@@ -11,7 +11,6 @@ import 'favorites.dart';
 import 'chat_thread.dart';
 import '../cart.dart';
 import 'restaurants.dart';
-import '../i18n.dart';
 import '../photo_viewer.dart';
 import '../region_badge.dart';
 
@@ -67,6 +66,10 @@ class _MarketTabState extends State<MarketTab> {
   List<String> get chips => marketChips;
   static const sorts = ['الأحدث', 'السعر: من الأقل', 'السعر: من الأعلى'];
   final Set<String> _favs = {};
+  // حقل البحث: Controller + FocusNode صريحين عشان الشريط كله يركّز
+  // على الحقل، والمسح يرجع كل الإعلانات.
+  final _searchCtl = TextEditingController();
+  final _searchFocus = FocusNode();
 
   void _favTick() {
     if (mounted) setState(() {});
@@ -75,7 +78,16 @@ class _MarketTabState extends State<MarketTab> {
   @override
   void dispose() {
     favoriteIds.removeListener(_favTick);
+    _searchCtl.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  /// مسح البحث: بيرجّع كل الإعلانات ويسيب التركيز جوه الحقل.
+  void _clearSearch() {
+    _searchCtl.clear();
+    setState(() => _query = '');
+    _searchFocus.requestFocus();
   }
 
   @override
@@ -123,7 +135,16 @@ class _MarketTabState extends State<MarketTab> {
     var list = _chip == 'الكل'
         ? List<MarketAd>.from(marketAds)
         : marketAds.where((a) => a.cat == _chip).toList();
-    if (_query.isNotEmpty) list = list.where((a) => a.title.contains(_query)).toList();
+    if (_query.isNotEmpty) {
+      // البحث بيغطي العنوان والقسم والمنطقة، وبيتجاهل اختلافات الكتابة
+      // (عربيه/عربية، التشكيل، حروف كبيرة/صغيرة) عشان النتيجة متبقاش فاضية غلط.
+      list = list
+          .where((a) =>
+              searchMatches(a.title, _query) ||
+              searchMatches(a.cat, _query) ||
+              searchMatches(a.area, _query))
+          .toList();
+    }
     if (_sort == 'السعر: من الأقل') {
       list.sort((a, b) => a.price.compareTo(b.price));
     } else if (_sort == 'السعر: من الأعلى') {
@@ -571,25 +592,48 @@ class _MarketTabState extends State<MarketTab> {
                 ],
               ),
               const SizedBox(height: 14),
-              Container(
-                height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(12)),
-                child: Row(children: [
-                  const Icon(Icons.search_outlined, color: AppColors.orange),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('market_search'),
-                      onChanged: (v) => setState(() => _query = v.trim()),
-                      decoration: InputDecoration(
-                          border: InputBorder.none,
-                          isDense: true,
-                          hintText: tr('دوّر على عربية، لبس، موبايل...'),
-                          hintStyle: t(13, color: AppColors.muted)),
+              // شريط البحث: الضغط على أي حتة فيه (الأيقونة والحواف) بيركّز
+              // على الحقل. قبل كده الضغط بره الحقل نفسه مكانش بيعمل حاجة،
+              // ومكانش فيه زرار يمسح البحث غير المسح حرف حرف.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _searchFocus.requestFocus(),
+                child: Container(
+                  height: 46,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(12)),
+                  child: Row(children: [
+                    const Icon(Icons.search_outlined, color: AppColors.orange),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('market_search'),
+                        controller: _searchCtl,
+                        focusNode: _searchFocus,
+                        textInputAction: TextInputAction.search,
+                        onChanged: (v) => setState(() => _query = v.trim()),
+                        onSubmitted: (_) => _searchFocus.unfocus(),
+                        onTapOutside: (_) => _searchFocus.unfocus(),
+                        decoration: InputDecoration(
+                            border: InputBorder.none,
+                            isDense: true,
+                            hintText: tr('دوّر على عربية، لبس، موبايل...'),
+                            hintStyle: t(13, color: AppColors.muted)),
+                      ),
                     ),
-                  ),
-                ]),
+                    if (_query.isNotEmpty)
+                      IconButton(
+                        key: const Key('market_search_clear'),
+                        tooltip: tr('امسح البحث'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _clearSearch,
+                        icon: Icon(Icons.close,
+                            size: 18, color: AppColors.muted),
+                      ),
+                  ]),
+                ),
               ),
             ],
           ),
@@ -723,12 +767,30 @@ class _MarketTabState extends State<MarketTab> {
               : list.isEmpty
               ? ListView(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
-                  children: const [
-                    EmptyState(
-                      icon: Icons.storefront_outlined,
-                      title: 'مفيش إعلانات في السوق دلوقتي',
-                      note: 'أول ما حد ينشر إعلان هيظهر هنا.',
-                    ),
+                  children: [
+                    // بحث مفيش عليه نتيجة ≠ سوق فاضي: لازم رسالة تقول كده
+                    // وزرار يمسح البحث بدل ما المستخدم يقعد يمسح حرف حرف.
+                    if (_query.isNotEmpty) ...[
+                      EmptyState(
+                        icon: Icons.search_off_outlined,
+                        title: trArgs('مفيش نتائج لـ «{0}»', [_query]),
+                        note: tr('جرّب كلمة تانية أو امسح البحث.'),
+                      ),
+                      Center(
+                        child: TextButton(
+                            key: const Key('market_search_clear_empty'),
+                            onPressed: _clearSearch,
+                            child: Text('امسح البحث',
+                                style: t(13,
+                                    weight: FontWeight.w800,
+                                    color: AppColors.orange))),
+                      ),
+                    ] else
+                      const EmptyState(
+                        icon: Icons.storefront_outlined,
+                        title: 'مفيش إعلانات في السوق دلوقتي',
+                        note: 'أول ما حد ينشر إعلان هيظهر هنا.',
+                      ),
                   ],
                 )
               : RefreshIndicator(

@@ -495,7 +495,7 @@ class _RegionSheetState extends State<_RegionSheet> {
               children: [
                 if (_trail.isNotEmpty)
                   IconButton(
-                    icon: Icon(Icons.arrow_back_ios,
+                    icon: BackChevron(
                         size: 18, color: AppColors.heading),
                     onPressed: () {
                       setState(() =>
@@ -564,7 +564,7 @@ class _RegionSheetState extends State<_RegionSheet> {
                                     child: CircularProgressIndicator(
                                         strokeWidth: 2))
                                 : r.hasChildren
-                                    ? Icon(Icons.chevron_left,
+                                    ? ForwardChevron(
                                         color: AppColors.muted)
                                     : const Icon(Icons.check_circle_outline,
                                         color: AppColors.green),

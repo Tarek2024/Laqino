@@ -52,6 +52,76 @@ class DigitsOnlyFormatter extends TextInputFormatter {
 }
 
 
+/// مفتاح بحث موحّد للعربي والإنجليزي.
+///
+/// بيشيل التشكيل والتطويل، ويوحّد الحروف اللي بتتكتب بشكلين
+/// (أ/إ/آ → ا، ى → ي، ة → ه، ؤ → و، ئ → ي)، ويرجّع حروف صغيرة للإنجليزي.
+/// من غير كده «عربيه» مش بتلاقي «عربية» و«تويوتا» مش بتلاقي «TOYOTA».
+String searchKey(String s) {
+  var out = normalizeDigits(s).toLowerCase();
+  out = out.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '');
+  out = out
+      .replaceAll('أ', 'ا')
+      .replaceAll('إ', 'ا')
+      .replaceAll('آ', 'ا')
+      .replaceAll('ٱ', 'ا')
+      .replaceAll('ى', 'ي')
+      .replaceAll('ئ', 'ي')
+      .replaceAll('ؤ', 'و')
+      .replaceAll('ة', 'ه');
+  return out.trim();
+}
+
+/// هل النص بيطابق كلمة البحث؟ بحث فاضي = مطابقة (كل النتائج).
+bool searchMatches(String text, String query) {
+  final q = searchKey(query);
+  if (q.isEmpty) return true;
+  return searchKey(text).contains(q);
+}
+
+/// سهم «كمّل / افتح» بيتقلب مع اتجاه الصفحة.
+///
+/// `Icons.chevron_left` مثبّت مش بيتقلب لوحده، ففي الإنجليزي (LTR) كان
+/// بيشاور لورا. دي بتشاور ناحية التقدّم في الاتجاهين: شمال في العربي
+/// (RTL) ويمين في الإنجليزي (LTR).
+class ForwardChevron extends StatelessWidget {
+  final double? size;
+  final Color? color;
+
+  /// النسخة الرفيعة (chevron_*_outlined) — نفس السلوك.
+  final bool outlined;
+  const ForwardChevron(
+      {super.key, this.size, this.color, this.outlined = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final m.IconData icon;
+    if (outlined) {
+      icon = rtl ? m.Icons.chevron_left_outlined : m.Icons.chevron_right_outlined;
+    } else {
+      icon = rtl ? m.Icons.chevron_left : m.Icons.chevron_right;
+    }
+    return m.Icon(icon, size: size, color: color);
+  }
+}
+
+/// سهم «رجوع»: بيشاور يمين في العربي (RTL) وشمال في الإنجليزي (LTR).
+/// `Icons.arrow_back_ios` مش بيتقلب لوحده زي `Icons.arrow_back`، فمكانش
+/// بيعدّي من غير دي.
+class BackChevron extends StatelessWidget {
+  final double? size;
+  final Color? color;
+  const BackChevron({super.key, this.size, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return m.Icon(rtl ? m.Icons.arrow_forward_ios : m.Icons.arrow_back_ios,
+        size: size, color: color);
+  }
+}
+
 /// اتجاه القراءة بيتبع اللغة المختارة (عربي rtl / إنجليزي ltr) بدل ما
 /// يتثبّت على rtl. أي شاشة كانت بتلف نفسها في Directionality(rtl) تستخدم دي.
 class AppDirectionality extends StatelessWidget {

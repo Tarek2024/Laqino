@@ -520,7 +520,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Flexible(child: Text(trArgs('المندوب: {0}', [o['courier_name']]), style: titleSm)),
                             const SizedBox(width: 4),
-                            const Icon(Icons.chevron_left, size: 18, color: AppColors.orange),
+                            const ForwardChevron(size: 18, color: AppColors.orange),
                             Text('دوس لعرض التقييمات', style: t(11, weight: FontWeight.w700, color: AppColors.orange)),
                           ]),
                         ),

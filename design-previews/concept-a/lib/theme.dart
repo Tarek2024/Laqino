@@ -500,8 +500,8 @@ class SectionHeader extends StatelessWidget {
                     Text(action!,
                         style: t(13,
                             weight: FontWeight.w700, color: actionColor)),
-                    Icon(Icons.chevron_right_outlined,
-                        size: 18, color: actionColor),
+                    ForwardChevron(
+                        outlined: true, size: 18, color: actionColor),
                   ],
                 ),
               ),

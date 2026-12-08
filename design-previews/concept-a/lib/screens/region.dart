@@ -767,8 +767,7 @@ class _RegionScreenState extends State<RegionScreen> {
                       const Icon(Icons.check_circle_outlined,
                           color: AppColors.orange, size: 20)
                     else if (r.hasChildren)
-                      Icon(Icons.chevron_left_outlined,
-                          color: AppColors.muted),
+                      ForwardChevron(color: AppColors.muted),
                   ],
                 ),
               ),
