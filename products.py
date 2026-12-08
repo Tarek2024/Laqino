@@ -254,6 +254,26 @@ def pharmacy_public_image(c, file_id):
     return bool(c.execute("SELECT 1 FROM providers WHERE status='approved' AND (logo_file_id=? OR cover_file_id=?)", (file_id, file_id)).fetchone())
 
 
+def pharmacy_region_block(c, u, provider_region_id):
+    """بوابة منطقة صفحة الصيدلية. ترجع dict رد 403 جاهز لو المستخدم المسجّل برّا نطاق
+    الصيدلية، أو None لو مسموح.
+
+    - الضيف (u فاضي) والإدارة/الموظفين بلا فحص — نفس سلوك صفحة الصيدلية من الأول.
+    - مستخدم بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
+    - نطاق المستخدم من region_scope.scope (منطقته + أسلافها + فروعها)، زي بوابة المحتوى.
+    الاستخدام واحد في صفحة الصيدلية وعدّاد الأقسام — عشان ما يبقاش فيه تعريفين.
+    """
+    if not u or u["role"] in ("admin", "staff"): return None
+    try: urid = int(u["region_id"] or 0)
+    except (TypeError, ValueError): urid = 0
+    if not urid: return None
+    pr = int(provider_region_id or 0)
+    import region_scope as _rs
+    if pr in set(_rs.scope(c, urid)): return None
+    _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (pr,)).fetchone()
+    return {"error": "الصيدلية دي مش في منطقتك", "code": "OUT_OF_REGION", "region_id": pr, "region_name": (_rn[0] if _rn else None)}
+
+
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
     if not path.startswith(("/api/medical/product", "/api/medical/pharmacies", "/api/provider/products", "/api/provider/open", "/api/provider/name", "/api/provider/identity", "/api/admin/products")): return False
@@ -330,8 +350,11 @@ def handle(h, c, u, method, path, q):
     mcc = re.fullmatch(r"/api/medical/pharmacies/(\d+)/category-counts", path)
     if method == "GET" and mcc:  # إحصاء أقسام الصيدلية على كل المنشور، مش على الصفحة المحمّلة
         pid = int(mcc[1])
-        if not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone(): return err(404, "غير موجود")
+        _pv = c.execute("SELECT region_id FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone()
+        if not _pv: return err(404, "غير موجود")
         if not enabled(c): h.send(200, {"items": [], "total": 0}); return True
+        _blk = pharmacy_region_block(c, u, _pv["region_id"])  # نفس بوابة صفحة الصيدلية — العدّاد بيكشف وجود أقسام
+        if _blk: h.send(403, _blk); return True
         rows = c.execute(
             "SELECT o.category_id id,COALESCE(NULLIF(k.name_en,''),k.name_ar) name,k.name_ar name_ar,k.name_en name_en,COUNT(*) n "
             "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id "
@@ -343,14 +366,8 @@ def handle(h, c, u, method, path, q):
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
         p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,p.region_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
         if not p: return err(404, "غير موجود")
-        if u and u["role"] not in ("admin", "staff"):
-            try: _urid = int(u["region_id"] or 0)
-            except (TypeError, ValueError): _urid = 0
-            if _urid:
-                import region_scope as _rs
-                if int(p["region_id"] or 0) not in set(_rs.scope(c, _urid)):
-                    _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (int(p["region_id"] or 0),)).fetchone()
-                    h.send(403, {"error": "الصيدلية دي مش في منطقتك", "code": "OUT_OF_REGION", "region_id": int(p["region_id"] or 0), "region_name": (_rn[0] if _rn else None)}); return True
+        _blk = pharmacy_region_block(c, u, p["region_id"])
+        if _blk: h.send(403, _blk); return True
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, "", 0, 0, lim, off, p["id"])
         h.send(200, {**dict(p), "items": items, "total": total}); return True
