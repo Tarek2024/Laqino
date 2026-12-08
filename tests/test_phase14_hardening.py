@@ -17,6 +17,9 @@ ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]; cu, cu2 = user("01012345678"), user("01099999999")
+# قرار 8 ديسمبر 2026: /contact عليه بوابة منطقة — الفيكستشر لازم منطقة (3) زي الطبيب والمعمل.
+import sqlite3 as _sq, os as _os
+_c = _sq.connect(_os.environ["LAQINO_DB"]); _c.execute("UPDATE users SET region_id=3 WHERE phone IN ('01012345678','01099999999')"); _c.commit(); _c.close()
 
 # ---------- 1) أرقام الأطباء والمعامل مقفولة بنفس طريقة الخدمات ----------
 sp = call("POST", "/admin/specialties", {"name_ar": "أطفال"}, at)[1]["id"]

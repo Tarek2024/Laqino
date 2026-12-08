@@ -16,12 +16,13 @@ def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
 def sql(q, a=()):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
-def ui(token, hash_, steps=()):
-    r = subprocess.run(["node", HAR, BASE, token or "-", hash_, json.dumps(list(steps))], capture_output=True, text=True, timeout=90)
+def ui(token, hash_, steps=(), region="3"):  # منطقة الزائر مع الطلب: صفحات التفاصيل بقت محمية ببوابة المنطقة (8 ديسمبر 2026)
+    r = subprocess.run(["node", HAR, BASE, token or "-", hash_, json.dumps(list(steps)), region], capture_output=True, text=True, timeout=90)
     if r.returncode: print(r.stderr[:800])
     return json.loads(r.stdout)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 SELLER, BUYER = "01066660001", "01066660002"; ts, tb = user(SELLER), user(BUYER)
+sql("UPDATE users SET region_id=3 WHERE phone IN ('%s','%s')" % (SELLER, BUYER))  # عقد 8 ديسمبر: منطقة الحساب
 root = sql("select id from categories where section='souq' and parent_id is null")[0][0]
 call("POST", "/admin/categories", {"section": "souq", "name_ar": "أجهزة", "slug": "dev", "parent_id": root, "is_active": True}, at)
 cat = [x for x in call("GET", "/categories?section=souq")[1] if x["parent_id"]][0]["id"]

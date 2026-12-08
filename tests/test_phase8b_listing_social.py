@@ -19,6 +19,12 @@ def sql(q, a=()):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+# قرار 8 ديسمبر 2026: القوايم والاستعلامات بتاخد منطقة الحساب (مش بارام حر)، فكل حساب في الفيكستشر لازم منطقة.
+# الحماية نفسها بتفضل متثبتة في تستات الحارس؛ ده بس بيخلي الفيكستشر على العقد الجديد.
+import sqlite3 as _sq, os as _os
+def _fixture_region(rid=3):
+    c = _sq.connect(_os.environ["LAQINO_DB"]); c.execute("UPDATE users SET region_id=? WHERE region_id IS NULL", (rid,)); c.execute("UPDATE users SET region_id=? WHERE phone LIKE '0104444%'", (rid,)); c.commit(); c.close()
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 seller, buyer, other = user("01044440001"), user("01044440002"), user("01044440003")
 root = sql("select id from categories where section='souq' and parent_id is null")[0][0]
@@ -41,8 +47,15 @@ ok("'on' must be a boolean", call("POST", f"/listings/{L}/favorite", {"on": "yes
 s, fl = call("GET", "/my/favorites", None, buyer)
 ok("my favorites lists it with images list and no phone/seller contact", s == 200 and [x["id"] for x in fl] == [L] and "images" in fl[0] and "phone" not in json.dumps(fl))
 ok("other user's favorites are separate (empty)", call("GET", "/my/favorites", None, other)[1] == [])
+_fixture_region()  # لازم قبل قراءة التفاصيل: النطاق من منطقة الحساب
 d = call("GET", f"/listings/{L}", None, buyer)[1]
-ok("detail shows is_favorite/reported flags to the logged-in user only", d["is_favorite"] is True and d["reported"] is False and "is_favorite" not in call("GET", f"/listings/{L}")[1])
+# قرار 8 ديسمبر 2026: الزائر بلا منطقة مبقاش يقرا تفاصيل الإعلان (REGION_REQUIRED) — الحماية الجديدة.
+# فبنتأكد إن الزائر مرفوض، وإن المسجّل في نفس المنطقة بيشوف تفاصيله من غير أعلام المستخدم.
+_fixture_region()
+_gst = call("GET", f"/listings/{L}")[0]
+ok("guest without a region is refused the listing detail", _gst == 403)
+# الزائر بقى مرفوض (فوق)، فبقارن مستخدم تاني: العلم ظاهر لصاحبه بس (False لغيره) مش مقلوب ولا مشترك.
+ok("detail shows is_favorite/reported flags to the logged-in user only", d["is_favorite"] is True and d["reported"] is False and call("GET", f"/listings/{L}", None, other)[1].get("is_favorite") is False)
 sql("update listings set status='hidden' where id=?", (L,))
 ok("hidden listing disappears from favorites (not leaked) but removal still allowed", call("GET", "/my/favorites", None, buyer)[1] == [] and fav(buyer, L, False)[1] == {"favorite": False} and sql("select count(*) from listing_favorites")[0][0] == 0)
 sql("update listings set status='approved' where id=?", (L,))
@@ -75,7 +88,10 @@ ok("bad resolve input -> 400 (status, hide with dismissed, non-bool hide)", all(
 ok("dismiss one report touches only that report", call("POST", f"/admin/listing-reports/{r2}/resolve", {"status": "dismissed"}, at)[0] == 200 and sorted(x[0] for x in sql("select status from listing_reports")) == ["dismissed", "open"])
 ok("resolving an already-handled report -> 409", call("POST", f"/admin/listing-reports/{r2}/resolve", {"status": "resolved"}, at)[0] == 409 and call("POST", "/admin/listing-reports/99999/resolve", {"status": "resolved"}, at)[0] == 409)
 ok("resolve with hide=true hides the listing, closes all its open reports, audits", call("POST", f"/admin/listing-reports/{r1}/resolve", {"status": "resolved", "hide": True}, at)[0] == 200 and sql("select status from listings where id=?", (L,))[0][0] == "hidden" and sql("select count(*) from listing_reports where status='open'")[0][0] == 0 and sql("select count(*) from audit_log where action='listing.report.resolved'")[0][0] == 1)
-ok("hidden listing is gone from the public API and overview counter back to 0", call("GET", f"/listings/{L}")[0] == 404 and call("GET", "/admin/overview", None, at)[1]["pending"]["listing_reports"] == 0)
+_hb = user("01044440077"); sql("update users set region_id=3 where phone=?", ("01044440077",)); _ht = call("POST", "/login", {"phone": "01044440077", "password": "password1"})[1]["token"]
+ok("hidden listing -> 404 لمستخدم مسجّل في نفس منطقة الإعلان", call("GET", f"/listings/{L}", None, _ht)[0] == 404)
+ok("hidden listing -> 404 للزائر كمان (الإخفاء بيسبق بوابة المنطقة)", call("GET", f"/listings/{L}")[0] == 404)
+ok("hidden listing is gone from the public API and overview counter back to 0", call("GET", f"/listings/{L}", None, _ht)[0] == 404 and call("GET", "/admin/overview", None, at)[1]["pending"]["listing_reports"] == 0)
 staff_ph = "01044440009"; stt = user(staff_ph); sql("update users set role='staff' where phone=?", (staff_ph,)); stt = call("POST", "/login", {"phone": staff_ph, "password": "password1"})[1]["token"]
 ok("staff can read the report queue", call("GET", "/admin/listing-reports", None, stt)[0] == 200)
 # ---- إشعارات الجرس
@@ -108,7 +124,8 @@ with sync_playwright() as p:
     def page(tok, path, key="t"):
         ctx = b.new_context(viewport={"width": 390, "height": 780}, is_mobile=True, has_touch=True, locale="ar-EG", service_workers="block")
         if tok: ctx.add_init_script("localStorage.setItem('%s','%s');localStorage.setItem('rg','3');sessionStorage.setItem('at','%s')" % (key, tok, tok))
-        pg = ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e))); pg.goto(BASE + path); return pg
+        pg = ctx.new_page(); pg.add_init_script("try{localStorage.setItem('rg','3')}catch(e){}")  # عقد 8 ديسمبر: الزائر لازم منطقة قبل تفاصيل الإعلان
+        pg.on("pageerror", lambda e: errs.append(str(e))); pg.goto(BASE + path); return pg
     noscroll = lambda pg: pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     pg = page(buyer, f"/market.html#/l/{L}"); pg.wait_for_selector("text=أضف للمفضلة")
     ok("browser: buyer sees favorite + report buttons, no horizontal scroll", pg.locator("button:has-text('إبلاغ عن الإعلان')").count() == 1 and noscroll(pg))

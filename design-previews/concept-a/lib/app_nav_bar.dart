@@ -47,7 +47,7 @@ class AppNavBar extends StatelessWidget {
                 false,
                 () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => CartPage(cart: cart))),
-                badge: cart.count),
+                badge: cart.totalCount),
           ),
         ],
       ),

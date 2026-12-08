@@ -18,6 +18,12 @@ def sql(q, *a):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 cust, cid = user("01028000001"); cu, uid = user("01028000002")
 apply_docs(call, cu); call("POST", f"/admin/couriers/{uid}/review", {"status": "approved"}, at); call("POST", "/courier/topups", {"amount": 1000, "transfer_ref": "REF0028"}, cu)
@@ -38,7 +44,8 @@ def arrive_done(oid): return call("POST", f"/courier/orders/{oid}/status", {"to"
 s, r = order(); ok("order without region_id and without offer -> 201", s == 201)
 o1 = r["id"]; reg = sql("SELECT region_id,fee FROM delivery_orders WHERE id=?", o1)[0]
 ok("internal region = Riyad markaz, no default fee (0)", reg == (3, 0))
-ok("region_id from client is ignored if invalid", order(region_id=999999)[0] == 201)
+# قرار 8 ديسمبر 2026: مفيش fallback — منطقة غير موجودة في الطلب = رفض صريح (كان بيتجاهلها ويسجل الطلب).
+ok("invalid region_id from client is rejected", order(region_id=999999)[0] == 400)
 ok("GPS coordinates stored", order(dropoff_lat=31.31, dropoff_lng=30.92)[0] == 201 and sql("SELECT COUNT(*) FROM delivery_orders WHERE dropoff_lat=31.31")[0][0] == 1)
 for (i,) in sql("SELECT id FROM delivery_orders"): call("POST", f"/delivery/orders/{i}/cancel", {}, cust)
 # مندوب مسجّل على مستوى منطقة (فرعية) يرى الطلب

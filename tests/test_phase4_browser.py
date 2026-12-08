@@ -29,6 +29,7 @@ def sql(q, a=()):
     c = sqlite3.connect(os.environ["LAQINO_DB"]); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 SELLER, BUYER = "01077770001", "01077770002"; ts, tb = user(SELLER), user(BUYER)
+sql("UPDATE users SET region_id=3 WHERE phone IN ('%s','%s')" % (SELLER, BUYER))  # عقد 8 ديسمبر: قراءة إعلان/محادثة محتاجة منطقة للحساب
 root = sql("select id from categories where section='souq' and parent_id is null")[0][0]
 call("POST", "/admin/categories", {"section": "souq", "name_ar": "أجهزة", "slug": "dev", "parent_id": root, "is_active": True}, at)
 cat = [x for x in call("GET", "/categories?section=souq")[1] if x["parent_id"]][0]["id"]
@@ -68,11 +69,11 @@ with sync_playwright() as p:
     # ---- البائع يغيّر الطريقة من صفحة إعلانه
     op = page(ts, f"/market.html#/l/{L}"); op.wait_for_selector("select[aria-label='طريقة تواصل المشترين']")
     op.select_option("select[aria-label='طريقة تواصل المشترين']", "chat"); op.click("button:has-text('حفظ')"); op.wait_for_selector("text=تم الحفظ")
-    ok("owner saves 'chat only' from the listing page; buyer then loses the phone button", call("GET", f"/listings/{L}")[1]["contact_mode"] == "chat" and page(tb, f"/market.html#/l/{L}").locator("button:has-text('إظهار رقم البائع')").count() == 0)
+    ok("owner saves 'chat only' from the listing page; buyer then loses the phone button", call("GET", f"/listings/{L}?region_id=3")[1]["contact_mode"] == "chat" and page(tb, f"/market.html#/l/{L}").locator("button:has-text('إظهار رقم البائع')").count() == 0)
     # ---- «إعلاناتي» في التطبيق الرئيسي
     ip = page(ts, "/"); ip.wait_for_selector("nav, .tabs, #app", timeout=8000); ip.evaluate("go(3)"); ip.locator("#mine-fold-market").evaluate("(e) => { e.open = true; }"); ip.wait_for_selector("select[aria-label='طريقة التواصل']", timeout=8000)
     ip.select_option("select[aria-label='طريقة التواصل']", "phone"); ip.click("button:has-text('حفظ طريقة التواصل')"); ip.wait_for_selector("text=تم حفظ طريقة التواصل", timeout=8000)
-    ok("index 'my listings': contact mode saved from the account page", call("GET", f"/listings/{L}")[1]["contact_mode"] == "phone" and noscroll(ip))
+    ok("index 'my listings': contact mode saved from the account page", call("GET", f"/listings/{L}?region_id=3")[1]["contact_mode"] == "phone" and noscroll(ip))
     # ---- نموذج الإنشاء يحمل الخيار
     ip.evaluate("go(1)"); time.sleep(.8)
     ok("index creation flow loads without JS errors", not errs)

@@ -57,6 +57,16 @@ CUSTOM_CODES = {
     "CLAIM_MODE_ACTIVE": (409, "وضع الحجز مفعّل — التحويل بيبقى لصيدلية واحدة بس", "warning"),
     "REGION_MISMATCH": (201, "الموقع الجغرافي في منطقة تانية عن منطقة الطلب", "warning"),
     "NO_COURIER_COVERAGE": (201, "مفيش مندوب معتمد بيغطي المنطقة دي دلوقتي", "warning"),
+    # قرار المالك 8 ديسمبر 2026: الطلب (دليفري/سلة) ما يوصلش لمنطقة مش منطقة العميل — رفض صريح بدل التحويل الصامت
+    "DELIVERY_NO_REGION": (400, "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها اطلب", "warning"),
+    "DELIVERY_REGION_CLOSED": (400, "منطقتك مقفولة أو مش موجودة دلوقتي — اختار منطقتك من حسابك الأول", "warning"),
+    "DELIVERY_REGION_NOT_YOURS": (400, "الطلب لازم يكون في منطقتك — المنطقة المختارة مش منطقة حسابك", "warning"),
+    "DELIVERY_GPS_OUT_OF_REGION": (400, "موقعك الجغرافي في منطقة تانية غير منطقة الطلب — الطلب لازم يكون في منطقتك", "warning"),
+    "CART_NO_REGION": (400, "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها ضيف للسلة", "warning"),
+    "CART_REGION_CLOSED": (400, "منطقتك مقفولة أو مش موجودة دلوقتي — اختار منطقتك من حسابك الأول", "warning"),
+    "CART_SHOP_OUT_OF_REGION": (403, "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس", "warning"),
+    "CART_SHOP_REGION_CLOSED": (403, "منطقة المحل ده مقفولة دلوقتي — جرّب محل تاني في منطقتك", "warning"),
+    "CART_OLD_REGION": (409, "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة. امسح السلة وابدأ من منطقتك الجديدة، أو ارجع لمنطقتك القديمة", "warning"),
     "REGION_FEE_MISSING": (400, "أجرة التوصيل مش متحددة للمنطقة دي", "warning"),
     "SAVE_CONFIRM_CANCELLED": (0, "الحفظ اتلغى — مفيش أي تغيير اتسجل", "info"),
     "ORDER_SEARCH_EXPIRED": (0, "محدش قبل الطلب خلال مدة البحث", "warning"),
@@ -216,10 +226,36 @@ def image_dimensions(raw):
 
 def _b64u(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
-def norm_ar(t):
-    t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", str(t or "")).translate(_AR).lower()
-    t = re.sub(r"^(دكتور|دكتوره|د\.|د)\s+", "", re.sub(r"\s+", " ", t).strip())
+def norm_ar(t, strip_title=True):
+    # الأرقام الهندية (٠-٩ والفارسية ۰-۹) بتتحول لاتينية زي الدالة القديمة gsearch.norm،
+    # وإلا «بنادول ٥٠٠» مايلاقيش «بنادول 500» في البحث ومطابقة أصناف الروشتة.
+    t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", str(t or "")).translate(_AR).translate(AR_DIGITS).lower()
+    t = re.sub(r"\s+", " ", t).strip()
+    if strip_title: t = re.sub(r"^(دكتور|دكتوره|د\.|د)\s+", "", t)
     return t.strip()
+
+# ألقاب وأسماء أنواع نشاط بنكتبها في البحث وهي مش جزء من اسم الحاجة نفسها: «دكتور أحمد قطب» = «أحمد قطب».
+# (مطبّعة بنفس تطبيع norm_ar: ة→ه، أ/إ/آ→ا، بلا تشكيل، حروف صغيرة.)
+Q_TITLES = frozenset(("دكتور", "دكتوره", "د", "طبيب", "صيدليه", "مطعم", "محل", "معمل", "سوق"))
+
+def split_query(t):
+    """(كلمات البحث، كلمات اللقب/النوع). اللقب/النوع بيتشال من أول الاستعلام وآخره بس («صيدلية النور»، «الشام مطعم»)؛
+    في النص بيفضل كلمة عادية («أبو سوق»). ولو الاستعلام كله ألقاب («دكتور») ما بنشيلش حاجة: الكلمات = [] والنوع = كلها."""
+    ws = norm_ar(t, False).split()
+    is_k = lambda w: w.strip(".") in Q_TITLES
+    if ws and all(is_k(w) for w in ws): return [], {w.strip(".") for w in ws}
+    lo, hi, kinds = 0, len(ws), set()
+    while lo < hi and is_k(ws[lo]): kinds.add(ws[lo].strip(".")); lo += 1
+    while hi > lo and is_k(ws[hi - 1]): kinds.add(ws[hi - 1].strip(".")); hi -= 1
+    return ws[lo:hi], kinds
+
+def search_kinds(t):
+    """كلمات اللقب/النوع في طرفي الاستعلام — تحدد القسم المطلوب («صيدلية النور» = الصيدليات بس)."""
+    return split_query(t)[1]
+
+def norm_search(t):
+    """تطبيع استعلام بحث: norm_ar ثم حذف اللقب/النوع من الطرفين فقط (مش من النص) قبل التقطيع."""
+    return " ".join(split_query(t)[0])
 
 def toint(v, default=0):
     try: return int(v)

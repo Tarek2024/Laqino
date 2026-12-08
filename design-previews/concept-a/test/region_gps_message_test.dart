@@ -64,8 +64,13 @@ Future<void> _settle(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 60));
 }
 
-const _serverMsg = 'حصلت مشكلة في الاتصال بالسيرفر — اختار منطقتك بنفسك.';
-const _locationMsg = 'مقدرناش نحدد موقعك بالـGPS';
+// بعد إصلاح «مافيش بيانات»: الحالتين بقوا بيفتحوا شجرة المناطق، والفرق
+// بينهم في السطر اللي فوق الشجرة: فشل قراية الموقع ≠ فشل السيرفر.
+const _serverMsg = 'حصلت مشكلة وإحنا بنحدد منطقتك — اختار منطقتك من القايمة';
+const _locationMsg =
+    'مقدرناش نجيب موقعك دلوقتي (الصلاحية أو إشارة الـGPS) — اختار منطقتك من القايمة، أو جرّب تاني.';
+const _outsideMsg =
+    'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة';
 
 void main() {
   tearDown(() => live.active = false);
@@ -86,11 +91,14 @@ void main() {
     await t.tap(find.byIcon(Icons.my_location_outlined));
     await _settle(t);
 
-    expect(find.byKey(const Key('region_gps_location_failed')), findsOneWidget,
-        reason: 'فشل الـGPS ليه كارت الموقع');
-    expect(find.text(_locationMsg), findsOneWidget);
+    expect(find.text(_locationMsg), findsOneWidget,
+        reason: 'فشل الـGPS ليه رسالة عن الموقع');
+    expect(find.byKey(const Key('region_gps_retry')), findsOneWidget,
+        reason: 'وفيه «جرّب تاني» بدل ما يتقفل عليه');
     expect(find.text(_serverMsg), findsNothing,
         reason: 'السيرفر ما اتكلّمش — رسالة الاتصال في الحالة دي مضللة');
+    expect(find.text(_outsideMsg), findsNothing,
+        reason: 'ومفيش إحداثيات أصلًا، فممنوع نقول برّه التغطية');
     expect(hits.where((p) => p.endsWith('/location/resolve')), isEmpty,
         reason: 'النداء ما اتبعتش أصلًا لما القراية فشلت');
   });
@@ -111,9 +119,10 @@ void main() {
     await t.tap(find.byIcon(Icons.my_location_outlined));
     await _settle(t);
 
-    expect(find.byKey(const Key('region_gps_server_failed')), findsOneWidget);
     expect(find.text(_serverMsg), findsOneWidget);
     expect(find.text(_locationMsg), findsNothing,
         reason: 'القراية نجحت — المشكلة في النداء مش في الـGPS');
+    expect(find.text(_outsideMsg), findsNothing,
+        reason: 'السيرفر ما قالش «مفيش منطقة»، قال خطأ');
   });
 }

@@ -30,6 +30,12 @@ def sql(q, *a):
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"})
     return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 seed_zones()
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}; Z2 = Z["المجد 55"]
@@ -74,8 +80,10 @@ ok("2b. الطلب اتعمل بأجرة 25 ومرجعية 25 (%s %s)" % (s3, r3
 ok("2c. العمولة الثابتة 4 زي ما هي", sql("SELECT commission FROM cart_orders WHERE id=?", r3["id"])[0][0] == 4)
 
 # ---- 3) منطقة مش مفعّلة: لسه بترفض (REGION_INACTIVE)
-sql("UPDATE regions SET is_active=0 WHERE id=?", Z2)
+# تحديث (8 ديسمبر): الإضافة للسلة بقت مرفوضة لو منطقة العميل مقفولة، فبنملأ السلة وهي مفعّلة
+# وبعدين نقفلها — اللي بنختبره هو رفض الـcheckout بكود REGION_INACTIVE زي ما هو.
 ok("السلة اتملت تالت", fill())
+sql("UPDATE regions SET is_active=0 WHERE id=?", Z2)
 s4, r4 = call("POST", "/cart/checkout", {"dropoff_text": "عمارة 5 شقة 3", "request_key": "rk-a3"}, ct)
 ok("3. منطقة مش مفعّلة → 400 REGION_INACTIVE (%s %s)" % (s4, (r4 or {}).get("code")), s4 == 400 and (r4 or {}).get("code") == "REGION_INACTIVE")
 sql("UPDATE regions SET is_active=1 WHERE id=?", Z2)

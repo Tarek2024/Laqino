@@ -131,7 +131,7 @@ c = sqlite3.connect(DB); ok("removed file row gone", c.execute("SELECT COUNT(*) 
 call("POST", f"/admin/products/{im1}/review", {"status": "rejected", "reason": "x"}, at); ok("pharmacy notified of rejection with reason as body", any(n["kind"] == "product.review" and n["body"] == "x" for n in call("GET", "/notifications", None, ph1)[1]["items"]))
 call("POST", f"/provider/products/{im1}/delete", {}, ph1); c = sqlite3.connect(DB); ok("deleting offer removes its images", c.execute("SELECT COUNT(*) FROM product_images WHERE offer_id=?", (im1,)).fetchone()[0] == 0 and c.execute("SELECT COUNT(*) FROM files WHERE id=?", (f2,)).fetchone()[0] == 0); c.close()
 # صفحة الصيدلية
-s, r = call("GET", f"/medical/pharmacies/{u1}"); ok("public pharmacy page: name, region, address, only its published offers, no phone", s == 200 and r["name_ar"] == "صيدلية الأمل" and r["total"] >= 1 and all(i["pharmacy_id"] == u1 for i in r["items"]) and '"phone"' not in json.dumps(r) and "01011111111" not in json.dumps(r))
+s, r = call("GET", f"/medical/pharmacies/{u1}?region_id=3"); ok("public pharmacy page: name, region, address, only its published offers, no phone", s == 200 and r["name_ar"] == "صيدلية الأمل" and r["total"] >= 1 and all(i["pharmacy_id"] == u1 for i in r["items"]) and '"phone"' not in json.dumps(r) and "01011111111" not in json.dumps(r))
 ok("pharmacy page 404 for unapproved / unknown / non-numeric", call("GET", f"/medical/pharmacies/{call('GET', '/me', None, ph2)[1]['id']}")[0] == 404 and call("GET", "/medical/pharmacies/99999")[0] == 404 and call("GET", "/medical/pharmacies/abc")[0] == 404)
 ok("search pharmacies carry id", call("GET", "/search?q=" + urllib.request.quote("الامل") + "&region_id=3")[1]["pharmacies"][0]["id"] == u1)
 r = page("index", cust, [{"js": "phv(%d)" % u1, "snap": "v", "wait": 1500}]); ok("UI: pharmacy page renders name and its offers", not r["errs"] and "صيدلية الأمل" in r["v"] and "عروض الصيدلية" in r["v"] and "مرهم حفاض" in r["v"])
@@ -152,7 +152,7 @@ ok("flag on again: data intact", call("GET", "/medical/products?region_id=3")[1]
 # القايمة العامة مطفية افتراضيًا: فاضية، وصفحة الصيدلية والمسارات التانية شغالة
 ok("global list flag validated (admin only, boolean)", call("POST", "/admin/features", {"products_global_list": "x"}, at)[0] == 400 and call("POST", "/admin/features", {"products_global_list": False}, cust)[0] == 403)
 ok("global list off: GET /medical/products is empty", call("POST", "/admin/features", {"products_global_list": False}, at)[1].get("products_global_list") is False and call("GET", "/medical/products?region_id=3")[1] == {"items": [], "total": 0} and call("GET", "/medical/products")[1] == {"items": [], "total": 0})
-s, r = call("GET", f"/medical/pharmacies/{u1}"); ok("global list off: pharmacy page still returns its approved offers", s == 200 and len(r.get("items", [])) >= 1)
+s, r = call("GET", f"/medical/pharmacies/{u1}?region_id=3"); ok("global list off: pharmacy page still returns its approved offers", s == 200 and len(r.get("items", [])) >= 1)
 ok("global list off: owner and admin routes unchanged", call("GET", "/provider/products", None, ph1)[0] == 200 and call("GET", "/admin/products?status=approved", None, at)[0] == 200 and len(call("GET", "/admin/products?status=approved", None, at)[1]) >= 1)
 ok("global list back on without code", call("POST", "/admin/features", {"products_global_list": True}, at)[1].get("products_global_list") is True and call("GET", "/medical/products?region_id=3")[1]["total"] >= 1)
 print("ALL PASSED")

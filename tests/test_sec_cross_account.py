@@ -24,6 +24,12 @@ def chk(name,cond,note=''):
 def tok(ph,pw='password1'):
     call('POST','/register',{'phone':ph,'name':'u'+ph[-2:],'password':pw})
     s,b=call('POST','/login',{'phone':ph,'password':pw}); return J(s,b)['token']
+_base_tok = tok  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def tok(*a, **kw):
+    _r = _base_tok(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at=tok('01000000000','AdminPass123')
 c1,c2,s1=tok('01011110001'),tok('01011110002'),tok('01011110003')
 k1,k2=tok('01011110011'),tok('01011110012')

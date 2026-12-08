@@ -15,7 +15,6 @@ import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
-import '../net_image.dart';
 
 
 /// منتقي صورة الصيدلية (لوجو/غلاف). الاختبارات بتستبدله.
@@ -31,13 +30,22 @@ Future<XFile?> Function() pickIdentityImage =
 /// «التوصيل مقفول لمحلك»).
 /// مفيش نجوم خالص في اللوحة دي (ممنوعة لمحل أو دواء أو مستخدم).
 /// مفيش كيلومترات.
+/// عنوان قسم الروشتات في لوحة الصيدلية: «بانتظار عرض سعر» طول ما فيه روشتة
+/// لسه مالهاش رد من الصيدلية، و«اتقدم لها عرض سعر» لما كل المعروض اترد عليه.
+String rxSectionTitle(List rxs) =>
+    rxs.every((r) => (r as Map)['my_status'] != null)
+        ? 'روشتات اتقدم لها عرض سعر'
+        : 'روشتات بانتظار عرض سعر';
+
 class PharmacyDashboardScreen extends StatefulWidget {
   /// التاب اللي اللوحة بتتفتح عليه (3 = توصيلات، 4 = سوق الصيدليات).
   final int initialTab;
   /// دليفري معيّن نفتح عليه لوحة الدليفري (إشعار delivery_order).
   final int? focusDeliveryId;
+  /// روشتة معيّنة نفتح عليها تاب «روشتات» (2) — إشعار/بوش الصيدلية على روشتة.
+  final int? focusRxId;
   const PharmacyDashboardScreen(
-      {super.key, this.initialTab = 0, this.focusDeliveryId});
+      {super.key, this.initialTab = 0, this.focusDeliveryId, this.focusRxId});
 
   @override
   State<PharmacyDashboardScreen> createState() =>
@@ -62,6 +70,10 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   String? _liveNote;
   List<dynamic> _liveInquiries = [];
   List<dynamic> _liveRxs = [];
+  // روشتة الإشعار لو مش في القايمة المحمّلة (اتقفلت/اتخفت/خلصت عند الصيدلية).
+  Map? _focusRx;
+  bool _focusFailed = false;
+  bool _focusTried = false;
   List<dynamic> _liveDeliveries = [];
   List<dynamic> _liveRequests = [];
   bool _pdEnabled = false; // main: الزر يظهر فقط لو المفتاح العام ومفتاح الصيدلية مفعّلان معًا
@@ -179,6 +191,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         _firstLoad = false;
       });
       _readOpenState();
+      if (widget.focusRxId != null) _loadFocus();
     }).catchError((e) {
       if (!mounted) return;
       if (e is api.ApiError &&
@@ -239,6 +252,41 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         _liveRequests = (r[4] as List)[1] as List;
       });
     } catch (_) {}
+    if (widget.focusRxId != null) {
+      _focusTried = false;
+      await _loadFocus();
+    }
+  }
+
+  /// الإشعار ممكن يشاور على روشتة مش في القايمة المحمّلة (اتقفلت، اتخفت عند
+  /// الصيدلية، أو خلصت). بنجيبها لوحدها عشان focusRxId يبان فعلًا، ولو مالهاش
+  /// صلاحية بنقول السبب صراحة بدل ما الشاشة تفضل فاضية.
+  Future<void> _loadFocus() async {
+    final id = widget.focusRxId;
+    if (id == null || !_liveMode || _focusTried) return;
+    final inList =
+        _liveRxs.any((r) => r is Map && ((r['id'] as num?)?.toInt() ?? 0) == id);
+    _focusTried = true;
+    if (inList) return;
+    try {
+      final q = await live.client.providerRxQuote(id);
+      if (!mounted) return;
+      final resp = q['response'] as Map?;
+      setState(() {
+        _focusFailed = false;
+        _focusRx = {
+          'id': id,
+          'requested_items': q['requested_items'] ?? const [],
+          'images': q['images'] ?? const [],
+          'my_status': resp?['status'],
+          'my_price': resp?['price'],
+          'offer_state': null,
+          'claim_expires_at': null,
+        };
+      });
+    } catch (_) {
+      if (mounted) setState(() => _focusFailed = true);
+    }
   }
 
   Future<void> _runLive(Future<void> Function() fn) async {
@@ -496,22 +544,34 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   ],
                 ),
               ),
-              Switch(
-                value: _deliveryOpen,
-                activeThumbColor: AppColors.green,
-                // في الوضع الحي الأدمن هو اللي بيفتح التوصيل (مفيش endpoint
-                // للصيدلية نفسها) — فالسويتش معطّل.
-                onChanged: _liveMode
-                    ? null
-                    : (v) {
-                        setState(() => _deliveryOpen = v);
-                        showAppSnack(
-                            context,
-                            v
-                                ? 'التوصيل اتفتح لمحلك'
-                                : 'التوصيل اتقفل لمحلك');
-                      },
-              ),
+              // في الوضع الحي الأدمن هو اللي بيفتح التوصيل (مفيش endpoint
+              // للصيدلية نفسها) — فبنعرض الحالة كبادج «مفتوح/مقفول» بدل سويتش
+              // معطّل بيترسم رمادي وكأته التوصيل مقفول.
+              if (_liveMode)
+                Container(
+                  key: const Key('ph_delivery_state_badge'),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.muted.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  // مفيش حالة توصيل جاية من السيرفر للصيدلية، فالبادج ما بيدّعيش
+                  // «مفتوح»: بيقول الحقيقة إن الأدمن هو اللي بيظبطها.
+                  child: Text(tr('الحالة بتتظبط من الإدارة'),
+                      style: t(12,
+                          weight: FontWeight.w800, color: AppColors.muted)),
+                )
+              else
+                Switch(
+                  value: _deliveryOpen,
+                  activeThumbColor: AppColors.green,
+                  onChanged: (v) {
+                    setState(() => _deliveryOpen = v);
+                    showAppSnack(context,
+                        v ? 'التوصيل اتفتح لمحلك' : 'التوصيل اتقفل لمحلك');
+                  },
+                ),
             ],
           ),
           if (!_deliveryOpen) ...[
@@ -632,9 +692,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           borderRadius: BorderRadius.circular(14),
           child: _logoFid != null
               ? SquareImage(
-                  image: netImage(
-                      live.client.providerIdentityImageUrl(_logoFid!),
-                      cacheWidth: 176),
+                  // مسار المزوّد محمي بالتوكن — netImage بيسقط الهيدر وياخد 401.
+                  image: live.authImage(
+                      live.client.providerIdentityImageUrl(_logoFid!)),
                   key: const Key('pharmacy_logo_avatar'),
                   width: 44,
                   height: 44,
@@ -690,8 +750,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             borderRadius: BorderRadius.circular(10),
             child: fid != null
                 ? SquareImage(
-                    image: netImage(live.client.providerIdentityImageUrl(fid),
-                        cacheWidth: (w * 2).round()),
+                    image: live.authImage(
+                        live.client.providerIdentityImageUrl(fid)),
                     key: Key('pharmacy_${kind}_preview'),
                     width: w,
                     height: h,
@@ -1567,8 +1627,25 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   }
 
   /// تبويب الروشتات الحي: /provider/prescriptions + رد بعرض سعر.
+  /// الروشتة اللي الإشعار/البوش جاي عليها تتقدّم الأول عشان تبان من غير
+  /// ما الصيدلية تدوّر عليها في القايمة.
+  List _orderedLiveRxs() {
+    final f = widget.focusRxId;
+    if (f == null) return _liveRxs;
+    int idOf(Object? m) => m is Map ? ((m['id'] as num?)?.toInt() ?? 0) : 0;
+    final list = [..._liveRxs];
+    list.sort((a, b) => (idOf(a) == f ? 0 : 1).compareTo(idOf(b) == f ? 0 : 1));
+    return list;
+  }
+
   Widget _liveRxTab() {
-    if (_liveRxs.isEmpty) {
+    if (_liveRxs.isEmpty && _focusRx == null && !_focusFailed) {
+      if (widget.focusRxId != null) {
+        // فيه روشتة مستهدفة لسه بتتحمّل — منعرضش «مفيش روشتات» في اللحظة دي.
+        return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()));
+      }
       return _emptyCard(
         'مفيش روشتات لسه',
         'روشتات العملاء اللي محتاجة عرض سعر هتظهر هنا.',
@@ -1578,9 +1655,45 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'روشتات بانتظار عرض سعر'),
+        if (_focusRx != null) ...[
+          AppCard(
+            key: Key('rx_focus_${widget.focusRxId}'),
+            borderColor: AppColors.orange,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Expanded(
+                        child: Text(trArgs('روشتة #{0}', [widget.focusRxId]),
+                            style: titleSm)),
+                    Text('من الإشعار', style: caption),
+                  ]),
+                  const SizedBox(height: 6),
+                  RxProviderBody(
+                      key: ValueKey('rxfocus_${widget.focusRxId}'),
+                      rx: _focusRx!,
+                      onChanged: _refreshLive),
+                ]),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_focusFailed) ...[
+          AppCard(
+            key: Key('rx_focus_missing_${widget.focusRxId}'),
+            child: Text(
+                trArgs(
+                    'الروشتة #{0} مش متاحة في قايمتك دلوقتي — ممكن تكون اتقفلت أو اتحجزت لصيدلية تانية.',
+                    [widget.focusRxId]),
+                style: caption),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_liveRxs.isNotEmpty) ...[
+        // العنوان بيتبع الحالة: لو كل الروشتات المعروضة اترد عليها، مابقاش فيه
+        // «بانتظار عرض سعر».
+        SectionHeader(title: rxSectionTitle(_liveRxs)),
         const SizedBox(height: 12),
-        ..._liveRxs.map((raw) {
+        ..._orderedLiveRxs().map((raw) {
           final rx = raw as Map;
           final id = (rx['id'] as num?)?.toInt() ?? 0;
           final key = '$id';
@@ -1590,6 +1703,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: AppCard(
+              key: widget.focusRxId == id ? Key('rx_focus_$id') : null,
+              borderColor:
+                  widget.focusRxId == id ? AppColors.orange : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1707,6 +1823,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             ),
           );
         }),
+        ],
       ],
     );
   }

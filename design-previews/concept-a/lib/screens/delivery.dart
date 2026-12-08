@@ -1,3 +1,4 @@
+import '../gps.dart';
 import '../live.dart';
 import '../guest_gate.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
@@ -130,11 +131,12 @@ class _DeliveryPageState extends State<DeliveryPage> {
         _gpsUnavailable();
         return;
       }
-      final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 8),
-          ));
+      // سلسلة القراية: high/8s → آخر موقع معروف أقل من 5 دقايق → medium/20s.
+      final pos = await readPositionChain();
+      if (pos == null) {
+        _gpsUnavailable();
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _locating = false;

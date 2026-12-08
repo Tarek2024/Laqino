@@ -9,8 +9,8 @@ from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8973; BASE = "http://127.0.0.1:%d" % PORT; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT), server.H).serve_forever, daemon=True).start(); time.sleep(.3)
-def call(m, p, d=None, t=None, raw=False):
-    r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
+def call(m, p, d=None, t=None, raw=False, hd=None):
+    r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"X-Region-Id": "3"} if hd is None else hd), **({"Authorization": "Bearer " + t} if t else {})}, method=m)  # زي الكلاينت: منطقة الطلب في الهيدر (بوابة الزائر بقت تشترط منطقة)
     try: x = urllib.request.urlopen(r); b = x.read(); return x.status, (b if raw else json.loads(b))
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
@@ -30,7 +30,7 @@ def upload(t): SEED[0] += 1; s, r = call("POST", "/files", {"data": base64.b64en
 # 1) المفتاح مطفي: القائمة فارغة و«enabled:false»
 c, r = call("GET", "/shops"); ok("off: public list is empty and says disabled", c == 200 and r == {"enabled": False, "items": []})
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
-ok("no region -> empty list with needs_region", call("GET", "/shops")[1] == {"enabled": True, "items": [], "needs_region": True, "scope": "none"})
+ok("no region -> empty list with needs_region", call("GET", "/shops", None, None, hd={"X-Region-Id": ""})[1] == {"enabled": True, "items": [], "needs_region": True, "scope": "none"})
 S = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": 3}, own)[1]["id"]
 own2 = user("01080000004"); S2 = call("POST", "/shops/apply", {"type_id": 2, "name_ar": "سوبر الخير", "address": "شارع السلام", "phone": "01012345679", "region_id": Z4}, own2)[1]["id"]
 c, r = call("GET", "/shops?region_id=3"); ok("pending shops are not listed", c == 200 and r["enabled"] and r["items"] == [])

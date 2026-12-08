@@ -117,7 +117,7 @@ a = db.execute("SELECT * FROM doctors WHERE name_ar='د. أحمد محمود'").
 ok("update_existing: schedule updated, blank cells did NOT erase phone/clinic/bio", st == 200 and a["schedule"] == "الأحد 6م" and a["phone"] == "01012345678" and a["clinic_name"] == "عيادة النور" and a["bio"] == "نبذة يدوية")
 w = db.execute("SELECT * FROM doctors WHERE name_ar='د. وليد صبري'").fetchone(); n = db.execute("SELECT * FROM doctors WHERE name_ar='د. نادية'").fetchone()
 ok("publish: complete new row published, incomplete one stays hidden, existing visibility untouched", w["is_published"] == 1 and n["is_published"] == 0 and a["is_published"] == 0 and c2["done"]["published"] == 1)
-ok("published doctor appears in the public list; unpublished ones do not", [x["name_ar"] for x in call("GET", "/doctors?specialty_id=%d" % w["specialty_id"])[1]] == ["د. وليد صبري"])
+ok("published doctor appears in the public list; unpublished ones do not", [x["name_ar"] for x in call("GET", "/doctors?specialty_id=%d&region_id=%d" % (w["specialty_id"], w["region_id"]))[1]] == ["د. وليد صبري"])
 
 # ---- معاملة واحدة: لو فشل التنفيذ لا يبقى شيء
 before = snap(); orig = bulk_import.audit

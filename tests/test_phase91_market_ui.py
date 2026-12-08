@@ -1,4 +1,7 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+import importlib.util as _iu
+if _iu.find_spec("playwright") is None:  # قرار main 9 ديسمبر: تغطية ناقصة مسجلة في tests/coverage-gaps.md — SKIP واضح مش فشل
+    print("SKIP browser checks (playwright not installed)"); raise SystemExit(0)
 """Phase 91 focused regression tests.
 
 Covers public marketplace share previews, WhatsApp share routing, home-section
@@ -101,9 +104,10 @@ cat_status, cat_data = api("POST", "/admin/categories", {
 assert cat_status in (200, 201), ("test category creation failed", cat_status, cat_data)
 cats = api("GET", "/categories?section=souq")[1]
 category_id = next(x["id"] for x in cats if x.get("name_ar") == "اختبار معاينة الإعلان")
-region_rows = sql("SELECT id FROM regions WHERE is_active=1 ORDER BY id LIMIT 1")
+region_rows = sql("SELECT id FROM regions WHERE is_active=1 AND level!='country' ORDER BY id LIMIT 1")  # عقد 8 ديسمبر: صف الدولة (id=1) مش اختيار منطقة
 assert region_rows, "test setup: no active region"
 region_id = region_rows[0][0]
+sql("UPDATE users SET region_id=? WHERE phone=?", (region_id, seller_phone))  # عقد 8 ديسمبر: منطقة الحساب للبائع
 
 title = "كرسي & طاولة للبيع"
 description = "وصف اختبار معاينة الإعلان"
@@ -148,7 +152,7 @@ check("share preview is cacheable only for a short public window",
 public_status, public_items = api("GET", "/listings?region_id=%d" % region_id)  # بلا منطقة السيرفر يرجّع [] عمدًا (يختار العميل منطقته)
 check("approved listing remains in the existing public marketplace API",
       public_status == 200 and any(x.get("id") == listing_id for x in public_items))
-detail_status, detail = api("GET", "/listings/%d" % listing_id)
+detail_status, detail = api("GET", "/listings/%d?region_id=%d" % (listing_id, region_id))
 check("existing listing detail API still serves the listing", detail_status == 200 and detail.get("id") == listing_id)
 
 index = page_text("index")

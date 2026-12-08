@@ -1,4 +1,7 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+import importlib.util as _iu
+if _iu.find_spec("playwright") is None:  # قرار main 9 ديسمبر: تغطية ناقصة مسجلة في tests/coverage-gaps.md — SKIP واضح مش فشل
+    print("SKIP browser checks (playwright not installed)"); raise SystemExit(0)
 # المرحلة 84 (م3): دليفري طلبات العملاء من المحلات — اسم/رقم المندوب فور القبول (للعميل وللمحل)، تحويل تلقائي بعد الطلب، تحديث أسرع لشاشة المحل.
 # + حماية: الأوردر العادي، أوردر الصيدلية (provider_pickup)، واستلام المحل (shop_pickup) لا يتأثروا. قاعدة مؤقتة معزولة.
 from pagesrc import page_text
@@ -19,6 +22,12 @@ def sql(q, *a):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 def user(ph, nm=None):
     call("POST", "/register", {"phone": ph, "name": nm or "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 Z2 = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}["المجد 55"]

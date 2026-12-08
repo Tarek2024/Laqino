@@ -25,6 +25,7 @@ call("POST", "/admin/region-fees", {"region_id": Z2, "fee": 30}, at)
 def gen(t, v): assert call("POST", "/admin/settings", {"commission_type": t, "commission_value": v}, at)[0] == 200
 gen("fixed", 0)
 cust, cid = user("01092000001"); _n = [10]
+_c=__import__("sqlite3").connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE users SET region_id=? WHERE phone=?",(Z2,"01092000001")); _c.commit(); _c.close()  # عقد 8 ديسمبر: منطقة الحساب هي الحاكم
 def mk(bal):
     _n[0] += 1; t, u = user("010920000%02d" % _n[0]); apply_docs(call, t); call("POST", f"/admin/couriers/{u}/review", {"status": "approved"}, at)
     if bal:

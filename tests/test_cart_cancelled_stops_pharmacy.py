@@ -24,7 +24,9 @@ def ok(n, c, why=""):
 def sql(q, *a):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 def user(ph):
-    call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
+    call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; uid = call("GET", "/me", None, t)[1]["id"]
+    # قرار 8 ديسمبر 2026: حساب مسجّل بلا منطقة بقى CART_NO_REGION على السلة — الفيكستشر لازم يحدد منطقة (3).
+    sql("UPDATE users SET region_id=3 WHERE id=?", uid); return t, uid
 
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 seed_zones()

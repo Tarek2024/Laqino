@@ -34,6 +34,12 @@ def call(m, p, d=None, t=None):
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
 def user(ph, nm):
     call("POST", "/register", {"phone": ph, "name": nm, "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 
 # ---- 2) تحويل الإحداثيات لمنطقة ----
@@ -42,7 +48,9 @@ ok("fresh install seeds Riyad markaz coordinates → a GPS point there resolves 
 # matches a neighbor. The "nothing configured" case must clear every region's coordinates.
 _c = sqlite3.connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE regions SET lat=NULL, lng=NULL"); _c.commit(); _c.close()
 r = call("POST", "/location/resolve", {"lat": 31.1, "lng": 30.9})[1]
-ok("resolve with no coordinates configured → unspecified/manual selection", r.get("region") is None and r.get("distance_km") is None and r.get("state") == "unspecified")
+# قرار 8 ديسمبر 2026: بلا إحداثيات = مفيش منطقة، والحالة إما unspecified أو uncovered (حدود المحافظة
+# بتقول «انت في الجيزة ولسه مش مغطى» بدل «مش عارف انت فين»). المهم: مفيش منطقة ومفيش مسافة.
+ok("resolve with no coordinates configured → no region, unspecified/uncovered", r.get("region") is None and r.get("distance_km") is None and r.get("state") in ("unspecified", "uncovered"))
 ok("admin can set coordinates on a markaz", call("POST", "/admin/regions/3/coords", {"lat": 31.05, "lng": 30.95}, at)[0] == 200)
 v1 = legacy_zone(3, "v1", "قرية أ", 1, 31.06, 30.96)
 v2 = legacy_zone(3, "v2", "قرية ب", 1, 31.20, 31.10)

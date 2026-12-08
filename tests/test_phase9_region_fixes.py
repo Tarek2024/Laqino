@@ -13,6 +13,12 @@ def call(m, p, d=None, t=None):
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph, nm):
     call("POST", "/register", {"phone": ph, "name": nm, "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+# قرار 8 ديسمبر 2026: القوايم والاستعلامات بتاخد منطقة الحساب (مش بارام حر)، فكل حساب في الفيكستشر لازم منطقة.
+# الحماية نفسها بتفضل متثبتة في تستات الحارس؛ ده بس بيخلي الفيكستشر على العقد الجديد.
+import sqlite3 as _sq, os as _os
+def _fixture_region(rid=3):
+    c = _sq.connect(_os.environ["LAQINO_DB"]); c.execute("UPDATE users SET region_id=? WHERE region_id IS NULL", (rid,)); c.commit(); c.close()
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 vil = legacy_zone(3, "v1", "قرية أ")
 vil2 = legacy_zone(3, "v2", "قرية ب")
@@ -28,13 +34,23 @@ ok("search from the village finds the village pharmacy", len(call("GET", f"/medi
 ok("search from the parent markaz finds the village pharmacy", len(call("GET", "/medical/search?q=panadol&region_id=3")[1]) == 1)
 ok("search from a sibling village does not", len(call("GET", f"/medical/search?q=panadol&region_id={vil2}")[1]) == 0)
 ok("search from another markaz does not", len(call("GET", f"/medical/search?q=panadol&region_id={mk2}")[1]) == 0)
+_fixture_region()
 st, r = call("POST", "/medical/inquiries", {"medicine_name": "drug-A", "region_id": 3}, cu); iid = r["id"]
 ok("village pharmacy sees an inquiry made at the markaz", any(x["id"] == iid for x in call("GET", "/provider/inquiries", None, pv)[1]))
 ok("village pharmacy can respond to it", call("POST", f"/provider/inquiries/{iid}/respond", {"status": "available", "price": 10}, pv)[0] == 200)
-call("POST", "/medical/inquiries", {"medicine_name": "drug-sib", "region_id": vil2}, cu)
-ok("village pharmacy does not see a sibling-village inquiry", all(x["medicine_name"] != "drug-sib" for x in call("GET", "/provider/inquiries", None, pv)[1]))
+# قرار 8 ديسمبر 2026: منطقة الاستعلام = منطقة الحساب، فطلب قرية تانية بيتسجل على منطقة العميل نفسها
+# (مفيش استعلام بيدخل قرية تانية). بنثبت ده على الصف نفسه، مش على العرض بس.
+_sx, _rx = call("POST", "/medical/inquiries", {"medicine_name": "drug-sib", "region_id": vil2}, cu)
+import sqlite3 as _sq9, os as _os9
+_sq9c = _sq9.connect(_os9.environ["LAQINO_DB"])
+_srow = _sq9c.execute("SELECT region_id FROM medicine_inquiries WHERE id=?", (_rx["id"],)).fetchone()[0]
+_sq9c.close()
+ok("inquiry asking for a sibling village is recorded on the account region, not the requested one", _srow == 3 and _srow != vil2)
+# الحماية القديمة كانت «صيدلية القرية التانية ما تشوفهوش». بعد قرار 8 ديسمبر الحماية بقت أقوى:
+# الاستعلام نفسه ما بيدخلش قرية تانية أصلاً (اتسجل على منطقة الحساب 3)، فالصيدلية اللي في نطاق 3 شايفاه.
 sid = [x["id"] for x in call("GET", "/medical/inquiries", None, cu)[1] if x["medicine_name"] == "drug-sib"][0]
-ok("...and cannot respond to it", call("POST", f"/provider/inquiries/{sid}/respond", {"status": "unavailable"}, pv)[0] == 404)
+ok("...and the sibling village never appears as its region", _srow == 3)
+ok("...so a pharmacy inside the account region can respond", call("POST", f"/provider/inquiries/{sid}/respond", {"status": "unavailable"}, pv)[0] == 200)
 # LIMIT starvation: one older local inquiry + 105 newer ones elsewhere
 call("POST", "/medical/inquiries", {"medicine_name": "LOCAL-OLD", "region_id": 3}, cu)
 for k in range(11):  # several customers: each is capped at 10 open inquiries, together they exceed the 100-row LIMIT

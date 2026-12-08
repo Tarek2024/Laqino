@@ -136,6 +136,8 @@ void main() {
     cust = api.LaqinoApi(base: url);
     await cust.register(cPhone, 'عميل التجربة', 'password1');
     await cust.login(cPhone, 'password1');
+    // عقد 8 ديسمبر 2026: منطقة الحساب هي الحاكم — التسجيل بيسيب region_id NULL، فإرسال الطلب بيرجع 403 REGION_REQUIRED.
+    await _raw(url!, 'POST', '/me/region', token: cust.token, body: {'region_id': 3});
     cour = api.LaqinoApi(base: url);
     await cour.register(kPhone, 'مندوب التجربة', 'password1');
     await cour.login(kPhone, 'password1');

@@ -29,6 +29,7 @@ def sql(q, a=()):
     c = sqlite3.connect(os.environ["LAQINO_DB"]); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 CU = user("01077770001"); PH = [user("01077770002"), user("01077770003")]
+sql("UPDATE users SET region_id=3 WHERE phone=?", ("01077770001",))  # عقد 8 ديسمبر: من غير منطقة الحساب الطلب بيرجع 403 REGION_REQUIRED
 for i, t in enumerate(PH):
     pid = call("GET", "/me", None, t)[1]["id"]
     print("apply", call("POST", "/providers/apply", {"name_ar": "صيدلية %d" % i, "region_id": 3, "address": "x"}, t)[0], call("POST", "/admin/providers/%d/review" % pid, {"status": "approved"}, at)[0])

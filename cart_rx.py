@@ -105,7 +105,7 @@ def admin(h, c, u, method, path, err, ok, audit):
     return ok({"enabled": str(cart._g(c, "cart_rx_enabled", "0")) == "1", "cart_enabled": cart.enabled(c)})
 
 
-def handle(h, c, u, method, path, err, ok, audit, now):
+def handle(h, c, u, method, path, err, ok, audit, now, region_guard=None):
     """مسارات العميل والصيدلية. يرجع None لو المسار مش بتاعها."""
     import cart, cart_products
     mine = path in ("/api/cart/rx-reply", "/api/cart/rx-reply/remove") or path.startswith("/api/cart/provider/")
@@ -124,6 +124,11 @@ def handle(h, c, u, method, path, err, ok, audit, now):
             c.commit(); return ok({"ok": True})
         s, e = build_stop(c, u["id"], rid, pid)
         if not s: return err(*e)
+        # قرار 8 ديسمبر 2026: نفس حارس المنطقة على مسار الروشتة كمان. المسار ده كان بيفلت من الحارس
+        # (كان على /cart/items و/cart/pharmacy-items بس)، فصيدلية في منطقة تانية كانت بتدخل السلة.
+        if region_guard:
+            _g = region_guard(s["region_id"], "الصيدلية")
+            if _g: return _g
         if c.execute("SELECT 1 FROM cart_rx_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.prescription_id=? AND s.provider_id=? AND s.stop_status!='rejected' AND o.status!='cancelled'", (rid, pid)).fetchone(): return err(409, "الرد ده اتطلب قبل كده")
         if pid == u["id"]: return err(403, "لا يمكنك الطلب من صيدليتك")
         c.execute("INSERT OR IGNORE INTO carts(customer_id,region_id,updated_at) VALUES(?,?,?)", (u["id"], s["region_id"], now))

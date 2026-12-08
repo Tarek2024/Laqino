@@ -7,6 +7,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
 import 'i18n.dart';
+import 'gps.dart';
 import 'region_api.dart';
 import 'app_cause_log.dart';
 import 'push.dart';
@@ -78,7 +79,15 @@ class Live extends ChangeNotifier {
   set currentRegion(Region? r) {
     final changed = r?.id != activeRegion?.id;
     activeRegion = r;
+    _syncRegionHeader();
     if (changed) _clearRegionLists();
+  }
+
+  /// الهيدر X-Region-Id لازم يتبع المنطقة النشطة في كل مسار بيغيّرها:
+  /// الاختيار اليدوي، تحديد الـGPS، /me، وتسجيل الخروج. من غيره الزائر
+  /// بياخد 403 REGION_REQUIRED على المحلات/السوق/الصيدليات/الأطباء/المعامل.
+  void _syncRegionHeader() {
+    api.LaqinoApi.regionId = activeRegion?.id;
   }
 
   /// عدد الإشعارات غير المقروءة (الجرس). 0 لو مش مسجّل أو حصل خطأ.
@@ -92,6 +101,14 @@ class Live extends ChangeNotifier {
       notifUnread.value = await client.notificationsUnread();
     } catch (_) {}
   }
+
+  /// صورة محمية بالتوكن: [NetworkImage] بهيدر Authorization. الصور دي مش
+  /// بتتحفظ على الدسك (نفس قاعدة net_image.dart): المسارات المحمية زي
+  /// /api/provider/identity/images/<fid> بترجع 401 من غير التوكن، وnetImage
+  /// بيعمل CachedNetworkImageProvider من غير هيدرات — فاللوجو/الغلاف ما كانوش
+  /// بيظهروا في لوحة الصيدلية (عيب 8 ديسمبر 2026).
+  ImageProvider authImage(String url) =>
+      NetworkImage(url, headers: {'Authorization': 'Bearer ${client.token}'});
 
   /// Last GPS fix we saw (set by the region screen on first open).
   double? gpsLat;
@@ -155,15 +172,15 @@ class Live extends ChangeNotifier {
         gpsRegionTried = false;
         return;
       }
-      final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.low,
-        timeLimit: Duration(seconds: 8),
-      ));
+      // نفس سلسلة شاشة المنطقة: قراية سريعة → آخر موقع معروف (أقل من
+      // 5 دقايق) → محاولة تانية medium/20s.
+      final pos = await readPositionChain(firstAccuracy: LocationAccuracy.low);
+      if (pos == null) return;
       gpsLat = pos.latitude;
       gpsLng = pos.longitude;
       final r = await resolveGps(pos.latitude, pos.longitude);
-      if (r.state == 'clear' && r.region != null) {
+      // r.trusted: بيرفض نتيجة بعيدة عن نصف قطر منطقتها (إحداثيات مقلوبة).
+      if (r.trusted) {
         gpsRegionId = r.region!.id;
         // نفس applyRegion في main (static/location.js): لو مفيش منطقة
         // محفوظة خالص، الـGPS بيكتبها على الحساب فورًا (POST /api/me/region)
@@ -388,6 +405,7 @@ class Live extends ChangeNotifier {
   /// بوابة المنطقة ترجع تظهر بدل قوايم فاضية.
   Future<void> clearRegion() async {
     activeRegion = null;
+    _syncRegionHeader();
     _clearRegionLists();
     regionSuggestion = null;
     regionRevertTo = null;
@@ -435,6 +453,7 @@ class Live extends ChangeNotifier {
       }
     }
     activeRegion = r;
+    _syncRegionHeader();
     _clearRegionLists(); // قوايم المنطقة القديمة ممنوع تفضل معروضة (مراجعة 8 ديسمبر)
     // الاختيار اليدوي دايمًا يكسب: بنصفّر مرشّح الـGPS عشان ما يقترحش
     // نفس المنطقة اللي العميل لسه مختارها، وبنشيل زرار الرجوع.
@@ -492,6 +511,7 @@ class Live extends ChangeNotifier {
       if (found != null) {
         if (found.id != activeRegion?.id) _clearRegionLists();
         activeRegion = found;
+        _syncRegionHeader();
         notifyListeners();
       }
     } catch (_) {}
@@ -1100,6 +1120,7 @@ class Live extends ChangeNotifier {
     communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.
     activeRegion = null;
+    _syncRegionHeader();
     _clearRegionLists();
     try {
       final p = await SharedPreferences.getInstance();

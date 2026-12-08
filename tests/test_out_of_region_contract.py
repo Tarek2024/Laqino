@@ -45,6 +45,12 @@ def user(ph):
     t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
     return t, call("GET", "/me", None, t)[1]["id"]
 
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 def setting(k, v):
     sql("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", k, str(v))
 
@@ -72,21 +78,22 @@ itg = ins("shop_items", shop_id=shg, name_ar="صنف ألف", price=12, is_avail
 sh1 = ins("shops", owner_id=owid, type_id=tid, name_ar="محل ألف-1", name_norm="محل ألف-1", address="شارع ألف-1", phone="01000000004", region_id=A1, status="approved", is_open=1, created_at=now, updated_at=now)
 it1 = ins("shop_items", shop_id=sh1, name_ar="صنف ألف-1", price=14, is_available=1, status="active", sort=0, created_at=now, updated_at=now)
 
-# ---- 1) قرار المالك (6 ديسمبر): منطقة الطلب = منطقة المحل. region_id في الجسم ومنطقة الحساب لا يمنعان الإضافة
+# ---- 1) قرار المالك (8 ديسمبر 2026): مفيش إضافة للسلة من محل برّه نطاق منطقة العميل (قبل كده كان مسموح)
 s, r, _ = call("POST", "/cart/items", {"shop_id": shb, "item_id": itb, "qty": 1, "region_id": GA}, cu)
-ok("سلة: محل في منطقة تانية غير منطقة الحساب = 200 (لا OUT_OF_REGION)", s == 200 and r.get("ok") is True, (s, r))
+ok("سلة: محل في منطقة تانية غير منطقة الحساب = 403 CART_SHOP_OUT_OF_REGION", s == 403 and r.get("code") == "CART_SHOP_OUT_OF_REGION", (s, r))
 s, r, _ = call("POST", "/cart/items", {"shop_id": shb, "item_id": itb, "qty": 1, "region_id": 999999}, cu)
-ok("سلة: جسم مزوّر بمنطقة ثالثة لا يغيّر النتيجة", s == 200 and r.get("ok") is True, (s, r))
+ok("سلة: جسم مزوّر بمنطقة تالتة مش بيعدّي (منطقة الحساب هي الحاكمة)", s == 403 and r.get("code") == "CART_SHOP_OUT_OF_REGION", (s, r))
 s2, r2, _ = call("POST", "/cart/items", {"shop_id": shb, "item_id": itb, "qty": 1}, cu)
-ok("سلة بلا region_id: نفس النتيجة", s2 == 200, (s2, r2))
+ok("سلة بلا region_id: نفس الرفض", s2 == 403 and r2.get("code") == "CART_SHOP_OUT_OF_REGION", (s2, r2))
 s3, r3, _ = call("POST", "/cart/items", {"shop_id": shg, "item_id": itg, "qty": 1}, cu)
-ok("سلة فيها محلين من منطقتين = 409 كما هي", s3 == 409, (s3, r3))
-call("POST", "/cart/items", {"shop_id": shg, "item_id": itg, "qty": 0}, cu)
+ok("سلة: محل في نفس منطقة الحساب = 200", s3 == 200 and r3.get("ok") is True, (s3, r3))
+_cart = call("GET", "/cart", None, cu)[1]
+ok("سلة فيها محل واحد بس (محل ألف) — المحل التاني اترفض", [g["shop_id"] for g in _cart["shops"]] == [shg], _cart)
 
-# ---- 2) الدفع: منطقة الطلب = منطقة المحل (باء) مهما كان الجسم
+# ---- 2) الدفع: منطقة الطلب = منطقة المحل = منطقة الحساب
 s4, r4, _ = call("POST", "/cart/checkout", {"region_id": GA, "dropoff_text": "شارع الاختبار 5", "payment_method": "cash"}, cu)
-ok("دفع: سلة محل باء والجسم ألف = 201 لا 403", s4 == 201, (s4, r4))
-ok("دفع: الطلب اتسجل على منطقة المحل (باء) مش الجسم", s4 == 201 and sql("SELECT region_id FROM cart_orders WHERE id=?", r4["id"])[0]["region_id"] == GB, r4)
+ok("دفع: 201 والسلة فيها محل منطقة الحساب", s4 == 201, (s4, r4))
+ok("دفع: الطلب اتسجل على منطقة الحساب/المحل", s4 == 201 and sql("SELECT region_id FROM cart_orders WHERE id=?", r4["id"])[0]["region_id"] == GA, r4)
 
 # ---- 3) عقد OUT_OF_REGION على طلب الصيدلية
 call("POST", "/providers/apply", {"name_ar": "صيدلية باء", "region_id": GB, "address": "شارع باء"}, ow)
@@ -113,7 +120,7 @@ s8, r8, _ = call("GET", "/search?q=" + urllib.parse.quote("كرسي") + "&region
 ls = {x["id"]: x for x in (r8.get("listings") or [])} if isinstance(r8, dict) else {}
 ok("بحث: إعلان من منطقة فرعية ظاهر وموسوم", lid in ls and ls[lid].get("out_of_region") is True, ls.get(lid))
 ok("بحث: region_name للإعلان", lid in ls and ls[lid].get("region_name") == "مدينة ألف-1", ls.get(lid))
-ok("بحث: مفاتيح الرد كما هي (بلا زيادات)", isinstance(r8, dict) and sorted(r8.keys()) == sorted(["q", "region_id", "needs_region", "medicines", "pharmacies", "listings", "specialties", "products", "shop_items"]), list(r8.keys()) if isinstance(r8, dict) else r8)
+ok("بحث: مفاتيح الرد المتوقعة (بلا زيادات؛ scope وdoctors وlabs أضافهم البحث الذكي عن قصد)", isinstance(r8, dict) and sorted(r8.keys()) == sorted(["q", "region_id", "needs_region", "medicines", "pharmacies", "listings", "specialties", "products", "shop_items", "scope", "doctors", "labs"]), list(r8.keys()) if isinstance(r8, dict) else r8)
 
 print("FAILS:", F if F else "لا شيء", flush=True)
 sys.exit(1 if F else 0)

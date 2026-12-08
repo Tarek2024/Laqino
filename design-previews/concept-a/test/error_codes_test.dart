@@ -17,14 +17,24 @@ void main() {
       expect(e.message, enErrorCodes[code], reason: code);
       expect(e.message, isNot('نص السيرفر'));
       expect(e.message, isNot(contains('400')));
+      // الجملة نفسها لازم تكون إنجليزي حقيقي، مش مجرد وجود مفتاح:
+      // فيها حروف لاتيني، مفيهاش أي حرف عربي، وطولها معقول.
+      expect(e.message, matches(RegExp(r'[A-Za-z]')), reason: code);
+      expect(e.message, isNot(matches(RegExp(r'[\u0600-\u06FF]'))), reason: code);
+      expect(e.message.length, greaterThan(10), reason: code);
     }
     // 13 كود ثابت من السيرفر + REGION_INACTIVE وREGION_FEE_MISSING وREGION_UNRESOLVED (عقد المناطق، 2026-12-05)
     // + OUT_OF_REGION (صفحات برّه نطاق الطالب، 8 ديسمبر 2026).
-    expect(enErrorCodes.length, 17);
+    // + 4 أكواد حماية منطقة السلة CART_* (فرع fix/location-end-to-end).
+    expect(enErrorCodes.length, 21);
     expect(enErrorCodes['OUT_OF_REGION'], isNotNull);
     expect(enErrorCodes['REGION_FEE_MISSING'], isNotNull);
     expect(enErrorCodes['REGION_UNRESOLVED'], isNotNull);
     expect(enErrorCodes['REGION_INACTIVE'], isNotNull);
+    expect(enErrorCodes['CART_SHOP_OUT_OF_REGION'], isNotNull);
+    expect(enErrorCodes['CART_REGION_CLOSED'], isNotNull);
+    expect(enErrorCodes['CART_NO_REGION'], isNotNull);
+    expect(enErrorCodes['CART_OLD_REGION'], isNotNull);
   });
 
   test('cart checkout region errors show in English, Arabic keeps server text', () {

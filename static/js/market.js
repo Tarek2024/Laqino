@@ -46,15 +46,19 @@ function favView() {
 var TOKEN = ""; try { TOKEN = localStorage.getItem("t") || ""; } catch (e) {}
 function api(path, opt) {
   opt = opt || {}; var hd = {Accept: "application/json"}; if (TOKEN) hd.Authorization = "Bearer " + TOKEN;
+  try { var _rg = localStorage.getItem("rg"); if (_rg) hd["X-Region-Id"] = _rg; } catch (e) {}
   var init = {method: opt.method || "GET", headers: hd};
   if (opt.body !== undefined) { hd["Content-Type"] = "application/json"; init.body = JSON.stringify(opt.body); }
   return fetch(path, init).then(function (r) {
     return r.json().catch(function () { return null; }).then(function (d) {
-      if (!r.ok) throw new Error((d && d.error) || "تعذّر التحميل");
+      if (!r.ok) { var er = new Error((d && d.error) || "تعذّر التحميل"); if (d && d.code) { er.code = d.code; er.status = r.status; er.data = d; } throw er; }
       return {data: d, total: parseInt(r.headers.get("X-Total-Count") || "0", 10), scope: r.headers.get("X-Laqino-Scope") || ""};
     });
   });
 }
+/* بوابة المنطقة (region-gate.js): صفحة الإعلان — لو رجعت REGION_REQUIRED أو OUT_OF_REGION بتفتح اختيار المنطقة
+   وبتعيد نفس الطلب تلقائيًا بعد ما المستخدم يختار، من غير ريفريش. */
+var apiGate = window.LaqRegionGate ? LaqRegionGate.guard(api) : api;
 function money(v) { return v == null ? "بدون سعر" : fmtPrice(v); }
 function ago(ts) { var d = Math.max(0, Date.now() / 1000 - ts), m = Math.floor(d / 60); if (m < 1) return "الآن"; if (m < 60) return "منذ " + m + " دقيقة"; var hr = Math.floor(m / 60); if (hr < 24) return "منذ " + hr + " ساعة"; return "منذ " + Math.floor(hr / 24) + " يوم"; }
 function isFeatured(x) { return !!x && (x.featured === true || x.featured === 1 || x.featured === "1"); }
@@ -216,7 +220,7 @@ function chatView(id) {
 }
 function detail(id) {
   var app = $("app"); app.textContent = ""; app.appendChild(h("div", {class: "empty", text: "جارٍ التحميل…"}));
-  api("/api/listings/" + id).then(function (r) {
+  apiGate("/api/listings/" + id).then(function (r) {
     var d = r.data, box = h("div", {class: "det"}), main = h("img", {class: "main", alt: ""}), thumbs = h("div", {class: "thumbs"});
     if (d.images.length) {
       main.src = img(d.id, d.images[0]); box.appendChild(main);
