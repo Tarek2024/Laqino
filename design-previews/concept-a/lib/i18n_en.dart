@@ -2311,4 +2311,11 @@ const Map<String, String> enStrings = {
   'امسح البحث': 'Clear search',
   'جرّب كلمة تانية أو امسح البحث.': 'Try another word or clear the search.',
   'مفيش نتائج لـ «{0}»': 'No results for «{0}»',
+  'شوف المطاعم': 'View the shops',
+  'افتح السوق': 'Open the marketplace',
+  'افتح الخدمات الطبية': 'Open medical services',
+  'افتح حسابي': 'Open my account',
+  'افتح الرابط': 'Open the link',
+  'اعرف أكتر': 'Learn more',
+  'اعرض العرض': 'View the offer',
 };

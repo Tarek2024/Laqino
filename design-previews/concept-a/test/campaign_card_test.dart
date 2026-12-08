@@ -4,7 +4,8 @@
 // والكارت نفسه (ضغطة واحدة من أي مكان)، وصورة golden للشكل الجديد.
 //
 //   flutter test test/campaign_card_test.dart --update-goldens
-//   ADS_DIR=/tmp/ads flutter test test/campaign_card_test.dart
+//   flutter test test/campaign_card_test.dart              (زي CI: من غير صور)
+//   ADS_DIR=/tmp/ads flutter test test/campaign_card_test.dart   (بعينك بس)
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -47,7 +48,10 @@ final List<Map> liveAds = [
 /// صور الإعلانات الحقيقية من مجلد خارجي (ADS_DIR). لو مش موجود بنرسم
 /// placeholder بدل ما التست يفشل.
 ImageProvider? adImage(int id) {
-  final dir = Platform.environment['ADS_DIR'] ?? '/tmp/ads';
+  // مفيش مسار محلي افتراضي: لو ADS_DIR مش متظبط بنرجع null (زي CI)، فالرسم
+  // بيبقى واحد في كل بيئة والجولدنز ثابتة. الصور الحقيقية للعين بس.
+  final dir = Platform.environment['ADS_DIR'];
+  if (dir == null || dir.isEmpty) return null;
   final f = File('$dir/ad$id.jpg');
   if (!f.existsSync()) return null;
   return MemoryImage(f.readAsBytesSync());
