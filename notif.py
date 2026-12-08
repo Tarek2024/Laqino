@@ -144,6 +144,14 @@ def order_available(c, oid, uids):
     c.commit(); return n
 
 @_safe
+def order_available_prune(c):
+    """يمسح إشعارات «طلب متاح» لطلبات مابقاش متاح (اتقبل/اتلغى/انتهت مهلته/اتسند) — كنسة دورية.
+    الشرط على جدول الطلبات نفسه، فبيغطي كل المسارات (قبول/إلغاء/انتهاء مهلة/إعادة إسناد) من غير تكرار كود في كل مسار."""
+    n = c.execute("DELETE FROM notifications WHERE kind='order.available' AND ref_type='courier_order' "
+                  "AND ref_id NOT IN (SELECT id FROM delivery_orders WHERE status='searching' AND courier_id IS NULL)").rowcount
+    c.commit(); return n
+
+@_safe
 def inquiry_created(c, inquiry_id, region_ids):
     """استفسار دواء جديد -> كل صيدلية معتمدة في منطقة متداخلة معه (نفس منطق /api/provider/inquiries). يرجع عدد المُشعَرين."""
     row = c.execute("SELECT medicine_name,customer_id FROM medicine_inquiries WHERE id=? AND status='open'", (inquiry_id,)).fetchone()

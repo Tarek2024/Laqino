@@ -575,7 +575,8 @@ def init(admin_phone=None, admin_pw=None):
     chat.install(c)  # Phase 4: chat_* tables + listings.contact_mode (idempotent; after market.migrate)
     fcm.install(c)  # Phase 8: fcm_tokens (Android push; idempotent, inert until LAQINO_FCM_SERVICE_ACCOUNT is set)
     fcm.db_factory = db  # إشعارات الإدارة بتتبعت في ثريد مستقل، فبيفتح اتصال خاص بيه
-    region_cleanup.migrate(c, audit)  # ترحيل لمرة واحدة (قرار المالك 7 ديسمبر): حذف مناطق الرياض الفرعية العشر وأجورتها — idempotent وبيرفض لو فيه اعتمادية
+    try: region_cleanup.migrate(c, audit)  # ترحيل لمرة واحدة (قرار المالك 7 ديسمبر): حذف مناطق الرياض الفرعية العشر وأجورتها — idempotent وبيرفض لو فيه اعتمادية
+    except Exception as e: print("region_cleanup migration failed (server continues):", e, file=sys.stderr)  # ممنوع يوقف الإقلاع: استثناء هنا = crash loop على البرودكشن
     c.commit(); c.close()
 def listing_clean_fields(c, cat_id, vals):
     """يتحقق من حقول التصنيف ويعيد (البيانات النظيفة، السعر). نفس قواعد النشر القديمة حرفيًا."""
@@ -1088,7 +1089,11 @@ def search_expiry_worker(stop_event=None, interval=None, db_factory=None):
     db_factory = db_factory or db
     while not stop_event.is_set():
         try:
-            n = len(expire_stuck_searches(db_factory()))
+            _sc = db_factory()
+            n = len(expire_stuck_searches(_sc))
+            try: notif.order_available_prune(_sc)  # إشعارات «طلب متاح» لطلبات مابقاش متاح تتشال في نفس الكنسة
+            except Exception as e: print("available prune failed:", e, file=sys.stderr)
+            finally: _sc.close()
             if n: print("search expiry sweep: %d order(s) cancelled (no courier accepted)" % n, flush=True)
         except Exception as e:
             print("search expiry sweep failed:", e, file=sys.stderr)
@@ -1137,8 +1142,9 @@ def push_new_order(oid):
                         try: expire_stuck_searches(c, oid)
                         except Exception as e: print("search expiry (loop) failed:", e, file=sys.stderr)
                         break
-                    tg = push_targets(c, oid)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
-                    try: notif.order_available(c, oid, push_targets(c, oid, require_device=False))  # الجولة قد توسّع للمناطق المجاورة: المندوب الجديد يشوف «طلب متاح» كمان
+                    # نداء واحد للأهلية: نفس القايمة تخدم إشعار «طلب متاح» (بلا شرط جهاز) والإيقاظ (بلا توكن = مفيش بوش، فمفيش ضرر)
+                    tg = push_targets(c, oid, require_device=False)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
+                    try: notif.order_available(c, oid, tg)  # الجولة قد توسّع للمناطق المجاورة: المندوب الجديد يشوف «طلب متاح» كمان
                     except Exception as e: print("available notification failed:", e, file=sys.stderr)
                     if tg: wake(c, tg, max(30, left)); st["notified"].update(tg)
                 finally: c.close()
@@ -3221,7 +3227,8 @@ class H(BaseHTTPRequestHandler):
                     """أسباب إلغاء طلبات السلة من cart_events (الحدث cancelled): why=all_stops_rejected أو by=customer/admin."""
                     lbl = {"all_stops_rejected": "كل المحلات اعتذرت", "customer": "العميل ألغى", "admin": "الإدارة ألغت"}
                     cnt = {}
-                    for r_ in c.execute("SELECT detail FROM cart_events WHERE event='cancelled'"):
+                    cut = int(time.time()) - 30 * 86400  # نافذة 30 يوم: تقرير الإدارة مايقراش تاريخ الأحداث كله في كل نداء
+                    for r_ in c.execute("SELECT detail FROM cart_events WHERE event='cancelled' AND at>=?", (cut,)):
                         try: d_ = json.loads(r_["detail"] or "{}")
                         except (TypeError, ValueError): d_ = {}
                         k_ = lbl.get(d_.get("why") or "") or lbl.get(d_.get("by") or "") or "غير محدد"
@@ -3232,7 +3239,8 @@ class H(BaseHTTPRequestHandler):
                     إلغاء الطلب بيقفل المحطات الحية في نفس عمود reject_reason، فلو قرينا cart_stops كان الإلغاء هيتحسب اعتذار محل."""
                     tmap = {"shop": "محل", "pharmacy": "صيدلية", "pharmacy_product": "منتج صيدلية"}
                     cnt = {}
-                    for r_ in c.execute("SELECT detail FROM cart_events WHERE event='stop_rejected'"):
+                    cut = int(time.time()) - 30 * 86400  # نفس النافذة الزمنية لتقرير الاعتذارات
+                    for r_ in c.execute("SELECT detail FROM cart_events WHERE event='stop_rejected' AND at>=?", (cut,)):
                         try: d_ = json.loads(r_["detail"] or "{}")
                         except (TypeError, ValueError): d_ = {}
                         k_ = "%s: %s" % (tmap.get(d_.get("stop_type") or "", "محطة"), (d_.get("reason") or "بدون سبب")[:80])
