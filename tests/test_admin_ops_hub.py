@@ -225,4 +225,16 @@ it = next(i for i in items if i['kind'] == 'rx' and i['id'] == rx_full)
 ph0 = (it.get('pharmacies') or [{}])[0]
 ok('٧د. «آخر حدث» مش نفس وقت «اتبعتت» لما الصيدلية ردت', ph0.get('at') != ph0.get('sent_at'), ph0)
 
+# ---------- ٨) اللوحة الويب: نفس مفاتيح الفلاتر ونفس شرطها (خلط السلة مع الدليفري كان بيكسر العدّاد) ----------
+import re as _re
+import admin_notifications as _an
+_js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'js', 'admin.js'), encoding='utf-8').read()
+_mf = _re.search(r"const MON_F=\[(.*?)\];", _js)
+_keys_js = _re.findall(r"\['(\w+)'", _mf.group(1)) if _mf else []
+ok('٨. حبات فلتر اللوحة الويب = مفاتيح عدّادات السيرفر', _keys_js == list(_an.COUNT_KEYS), (_keys_js, list(_an.COUNT_KEYS)))
+_mm = _re.search(r"const MON_MATCH=\(i,k\)=>(.*?);", _js)
+_cond = _mm.group(1) if _mm else ''
+ok('٨ب. «طلبات دليفري» في الويب دليفري بس، والسلة والمنتجات لهم حبات لوحدهم',
+   "(k==='delivery'&&(i.kind==='delivery'||i.kind==='cart'))" not in _cond and "(k==='cart'&&i.kind==='cart')" in _cond and "(k==='product'&&i.kind==='product')" in _cond, _cond[:200])
+
 print('\n' + ('ALL PASS' if not fails else 'FAILED=%d' % len(fails)))

@@ -16,7 +16,7 @@ function logout(){PERMS=null;if(T)api('/logout',{}).catch(()=>{});sessionStorage
 const pc=k=>{if(!OV)return 0;return OV.items.filter(i=>i.tab==k).reduce((a,i)=>a+(OV.pending[i.key]||0),0)};const bdg=k=>{if(k==='errlog'){const n=OV&&OV.errors?Number(OV.errors.new)||0:0;return n?`<span class="bd" aria-label="${n} خطأ جديد في السجل">${esc(n)}</span>`:''}const n=pc(k);return n?`<span class="bd" aria-label="${n} بانتظار القرار">${esc(n)}</span>`:''};
 /* ===== المتابعة: شاشة واحدة لكل الأحداث (طلبات + روشتات) — مصدر واحد للجرس والشاشة، قراءة مباشرة لايف ===== */
 const MON_ST={new:'جديد',searching:'بحث عن مندوب',assigned:'معيّن',heading_pickup:'في الطريق للاستلام',picked_up:'مع المندوب',heading_customer:'في الطريق للعميل',arrived:'وصل',awaiting_confirmation:'بانتظار تأكيد',completed:'مكتمل',cancelled:'ملغي',rejected:'مرفوض',disputed:'اعتراض',pending:'بانتظار التوزيع',forwarded:'عند الصيدليات',closed:'مغلقة'};
-const MON_K={delivery:'طلب دليفري',cart:'طلب سلة',rx:'روشتة',courier:'طلب مندوب'};
+const MON_K={delivery:'طلب دليفري',cart:'طلب سلة',rx:'روشتة',courier:'طلب مندوب',product:'طلب منتجات'};
 window.monSet=k=>{window.__mon={k};shell()};
 window.monGo=()=>{tab='monitor';shell()};
 window.monRead=async()=>{try{await api('/admin/notifications',{});await pollNotif();shell()}catch(e){fail(e)}};
@@ -32,8 +32,9 @@ const RXSEARCH={searching:'البحث شغال',awaiting_partial_approval:'رد 
 const STOP_ST={new:'مستنية رد المحل',accepted:'المحل قبل',ready:'جاهز للاستلام',picked:'اتاخد من المحل',rejected:'اعتذر / انتهت المهلة'};
 const MON_FARE={none:'لسه محددة',draft:'مسودة',proposed:'المندوب اقترح أجرة',approved:'الأجرة معتمدة'};
 const MON_ORIG={provider_pickup:'صيدلية',shop_order:'محل',product_order:'منتجات صيدلية'};
-const MON_F=[['all','الكل'],['rx','روشتات'],['delivery','طلبات دليفري'],['courier','طلبات مندوب'],['partial','ردود جزئية'],['needs','محتاج تدخل']];
-const MON_MATCH=(i,k)=>k==='all'||(k==='rx'&&i.kind==='rx')||(k==='delivery'&&(i.kind==='delivery'||i.kind==='cart'))||(k==='courier'&&i.kind==='courier')||(k==='partial'&&!!i.partial)||(k==='needs'&&!!i.needs);
+const MON_F=[['all','الكل'],['rx','روشتات'],['delivery','طلبات دليفري'],['cart','طلبات سلة'],['courier','طلبات مندوب'],['product','طلبات منتجات'],['partial','ردود جزئية'],['needs','محتاج تدخل']];
+/* شرط الفلتر لازم يطابق عدّاد السيرفر بالحرف: delivery لوحدها، والسلة والمنتجات لهم حبتين — خلطهم كان بيخلي رقم الحبة مش عدد الصفوف (٩ ديسمبر ٢٠٢٦) */
+const MON_MATCH=(i,k)=>k==='all'||(k==='rx'&&i.kind==='rx')||(k==='delivery'&&i.kind==='delivery')||(k==='cart'&&i.kind==='cart')||(k==='courier'&&i.kind==='courier')||(k==='product'&&i.kind==='product')||(k==='partial'&&!!i.partial)||(k==='needs'&&!!i.needs);
 const monCls=s=>/رد/.test(s)?'ok':/رفض|انتهت|اعتذر|سكت/.test(s)?'bad':'';
 const rxPhDet=p=>{const r=p.reply||null,o=[];if(p.region)o.push('المنطقة: '+esc(p.region));if(p.pool&&p.pool!=='replied'&&RXPOOL[p.pool])o.push(esc(RXPOOL[p.pool]));if(r)o.push('<b>'+esc(RXSHAPE[r.shape]||'رد')+'</b> — '+esc(r.available)+'/'+esc(r.total)+' صنف'+(r.price!=null?' — '+esc(r.price)+' ج':'')+(r.review?' — '+esc(RXREV[r.review]||r.review):''));if(p.pool==='reserved'&&p.reserved_until)o.push('لحد '+dt(p.reserved_until));return o.join(' · ')};
 const phl=i=>i.kind==='rx'&&i.pharmacies&&i.pharmacies.length?'<div class="mon-ph">'+i.pharmacies.map(p=>`<div class="ph-row"><b>${esc(p.pharmacy)}</b><span class="ph-st ${monCls(p.state)}">${esc(p.state)}</span><small>${dt(p.at)}</small>${rxPhDet(p)?'<small class="ph-det">'+rxPhDet(p)+'</small>':''}</div>`).join('')+'</div>':'';
