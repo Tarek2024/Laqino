@@ -7,8 +7,9 @@
 #     أو اتفعّلت بالغلط: المفعّل بيتحذف برضه لأن المطلوب إزالتهم نهائي، وبيتسجّل في التقرير وفي الـaudit.
 #   - community_areas.region عمود نصّي فيه اسم المنطقة مش id، فمفيش ربط بالـid ومش داخل فحص الاعتماديات ومش بيتلمس.
 #   - بيتحذف معاهم صفوف region_fees بتاعتهم بس (إعدادات المنطقة نفسها). أي صف تاني في أي جدول ممنوع يتلمس.
-#   - قبل أي مسح بيفحص كل جدول فيه region_id أو parent_id: محلات، صيدليات، مناديب، عملاء، طلبات توصيل، طلبات سلة،
+#   - قبل أي مسح بيفحص كل جدول فيه region_id، وأبناء المنطقة في جدول regions نفسه: محلات، صيدليات، مناديب، عملاء، طلبات توصيل، طلبات سلة،
 #     روشتات، استعلامات أدوية، إعلانات سوق، أطباء، معامل، حملات رئيسية، جيران مناطق، ومناطق فرعية تحتها.
+#     parent_id في الجداول التانية مش مرجع منطقة (categories.parent_id تصنيف أب) فمش بيتحسب — كان بيمنع الترحيل غلط.
 #     لو لقى أي اعتمادية: بيوقف من غير أي مسح، بيسجّل السبب، ومش بيحط العلامة — فبيجرّب تاني في التشغيل الجاي.
 #   - idempotent: علامة في settings + فحص وجود الصفوف. التشغيل المتكرر مش بيعمل حاجة.
 #   - مش بيستورد server.py (نفس نمط chat.py / rx.py / market.py).
@@ -33,13 +34,12 @@ def _tables(c):
 
 
 def _refs(c, t, ids):
+    # parent_id مش مرجع منطقة إلا في regions (مستثنى هنا ومتعالج تحته كأبناء صراحةً).
+    # categories.parent_id تصنيف أب مش منطقة — لو حسبناه، أي تصنيف فرعي تحت الطبي/السوق في الإنتاج بيوقف الترحيل للأبد.
     cols = _cols(c, t)
-    q = []
-    if "region_id" in cols:
-        q.append("region_id IN (%s)" % ",".join("?" * len(ids)))
-    if "parent_id" in cols:
-        q.append("parent_id IN (%s)" % ",".join("?" * len(ids)))
-    return c.execute('SELECT COUNT(*) FROM "%s" WHERE %s' % (t, " OR ".join(q)), tuple(ids) * len(q)).fetchone()[0]
+    if "region_id" not in cols:
+        return 0
+    return c.execute('SELECT COUNT(*) FROM "%s" WHERE region_id IN (%s)' % (t, ",".join("?" * len(ids))), tuple(ids)).fetchone()[0]
 
 
 def _marker(c):

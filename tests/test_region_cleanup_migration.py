@@ -144,7 +144,36 @@ sql("UPDATE users SET region_id=3 WHERE id=?", cust)
 rep8 = migrate()
 ok("بعد ما نقلت العميل، الترحيل كمّل", rep8["status"] == "done" and rep8["deleted"] == 10)
 
-# ---------- 6) فشل الترحيل مايمنعش إقلاع السيرفر (حقن فشل في مسار التشغيل الحقيقي) ----------
+# ---------- 6) categories.parent_id تصنيف أب مش منطقة: مايمنعش الترحيل ----------
+# عطل مسكه المراجع: الفحص كان بيعدّ parent_id في كل جدول مرجع منطقة، فأي تصنيف فرعي في الإنتاج كان هيوقف التنضيف للأبد.
+Z6 = seed_zones(); Z6 = zones()
+reset_marker()
+_c = sqlite3.connect(DB)
+_parent_cat = _c.execute("INSERT INTO categories(parent_id,section,slug,name_ar,is_active) VALUES(NULL,'medical','proof-parent-cat','تصنيف أب',1)").lastrowid
+_c.execute("INSERT INTO categories(parent_id,section,slug,name_ar,is_active) VALUES(?, 'medical','proof-child-cat','تصنيف ابن',1)", (Z6[4],))
+_c.commit(); _c.close()
+rep10 = migrate()
+ok("تصنيف فرعي تحت تصنيف أب مايمنعش الترحيل", rep10["status"] == "done" and rep10["deleted"] == 10)
+ok("والتصنيفات ما اتلمستش", sql("SELECT COUNT(*) FROM categories WHERE slug LIKE 'proof-%'")[0][0] == 2)
+
+# ---------- 7) محل على منطقة فرعية (region_id حقيقي): يوقف ----------
+Z7 = seed_zones(); Z7 = zones()
+reset_marker()
+_owner = mk_user("01010000040", "seller", region=Z7[2])
+_c = sqlite3.connect(DB)
+_tid = _c.execute("SELECT id FROM shop_types ORDER BY id LIMIT 1").fetchone()[0]
+_c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_norm,address,phone,region_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'approved',?,?)",
+           (_owner, _tid, "محل تجربة", "shop-proof", "شارع", "0100", Z7[2], int(time.time()), int(time.time())))
+_c.commit(); _c.close()
+rep11 = migrate()
+ok("محل على منطقة فرعية بيمنع الترحيل", rep11["status"] == "blocked" and rep11["blocked"].get("shops") == 1)
+ok("وممسحش حاجة", len(zones()) == 10)
+sql("UPDATE shops SET region_id=3 WHERE name_norm='shop-proof'")
+sql("UPDATE users SET region_id=3 WHERE id=?", _owner)
+rep12 = migrate()
+ok("وبعد نقل المحل، الترحيل كمّل", rep12["status"] == "done" and rep12["deleted"] == 10)
+
+# ---------- 8) فشل الترحيل مايمنعش إقلاع السيرفر (حقن فشل في مسار التشغيل الحقيقي) ----------
 # العطل اللي المراجع التاني مسكه: لو migrate رمت استثناء جوه init، السيرفر كان بيرمي ويقع في crash loop على البرودكشن.
 Z5 = seed_zones(); Z5 = zones()
 reset_marker()
