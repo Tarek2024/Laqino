@@ -3,6 +3,9 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 مع الفلاتر (كود/منطقة/تاريخ) والعدّاد في الهيدر. فحص حقيقي في Chromium على سيرفر وقاعدة معزولين."""
 import os, json, tempfile, threading, time, sqlite3, urllib.request, urllib.error
 T = tempfile.mkdtemp(prefix="laqino-elog-ui-")
+# مسار السكرين شوت: /downloads لو موجود وقابل للكتابة (ساندبوكس الوكيل)، وإلا المجلد المؤقت —
+# على runner جيت هاب /downloads مش موجود، وكان بيوقع التست بـPermissionError.
+SHOTS = "/downloads" if os.path.isdir("/downloads") and os.access("/downloads", os.W_OK) else T
 os.environ["LAQINO_DB"] = os.path.join(T, "test.db"); os.environ["LAQINO_UPLOADS"] = os.path.join(T, "uploads"); os.makedirs(os.environ["LAQINO_UPLOADS"])
 os.environ["LAQINO_WA_VERIFY"] = "0"
 import server
@@ -58,14 +61,14 @@ with sync_playwright() as p:
     ok("الشاشة بتعرض عدّاد التكرار ×2", "×2" in body)
     ok("الشاشة بتعرض الطريقة والمسار", "POST /api/login" in body)
     ok("الشاشة بتعرض العدّادات (جديد/مُطّلع/اتصلّح)", "جديد:" in body and "اتصلّح:" in body)
-    pg.screenshot(path="/downloads/elog-screen-1.png", full_page=True)
+    pg.screenshot(path=os.path.join(SHOTS, "elog-screen-1.png"), full_page=True)
 
     # فلتر الكود
     n_all = pg.eval_on_selector_all("[data-err]", "els=>els.length")
     pg.select_option("#erl-c", "unauthorized"); pg.wait_for_timeout(700)
     cards = pg.eval_on_selector_all("[data-err]", "els=>els.map(e=>e.innerText)")
     ok("فلتر الكود: %d صف -> %d صف، كلهم unauthorized" % (n_all, len(cards)), len(cards) == 1 and "unauthorized" in cards[0])
-    pg.screenshot(path="/downloads/elog-screen-2-code-filter.png", full_page=True)
+    pg.screenshot(path=os.path.join(SHOTS, "elog-screen-2-code-filter.png"), full_page=True)
 
     # فلتر التاريخ (النهارده) — لازم يفضل الصف
     today = time.strftime("%Y-%m-%d")
@@ -78,6 +81,6 @@ with sync_playwright() as p:
     # فلتر المنطقة: صف NO_COURIER_COVERAGE مش موجود هنا، فبنتأكد إن الفلتر بيرجع صفر بدل ما يكسر
     opts = pg.eval_on_selector_all("#erl-r option", "els=>els.length")
     ok("قائمة المناطق اتملّت (%d خيار)" % opts, opts > 1)
-    pg.screenshot(path="/downloads/elog-screen-3-reset.png", full_page=True)
+    pg.screenshot(path=os.path.join(SHOTS, "elog-screen-3-reset.png"), full_page=True)
     b.close()
 print("DONE")
