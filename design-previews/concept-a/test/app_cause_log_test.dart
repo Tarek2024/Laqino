@@ -65,7 +65,9 @@ void main() {
     expect(sent, isEmpty);
   });
 
-  test('الإرسال فاشل: السطر بيتخزن ويتقال تاني', () async {
+  test('الإرسال فاشل: السطر بيتخزن ويتقال تاني بعد backoff', () async {
+    var now = DateTime(2026, 12, 8, 10);
+    AppCauseLog.clock = () => now;
     var online = false;
     final sent = <AppCause>[];
     AppCauseLog.poster = (c) async {
@@ -80,15 +82,24 @@ void main() {
     expect(sent.length, 1);
     expect(sent.first.code, 'NETWORK_UNREACHABLE');
 
-    // لسه أوفلاين: المحاولة التانية ما بتضيّعش السطر.
+    // لسه أوفلاين: المحاولة التانية ما بتضيّعش السطر، والـbackoff بيمنع
+    // الإرسال المتكرر ورا بعضه.
     await AppCauseLog.flush();
+    expect(sent.length, 1, reason: 'في فترة الـbackoff: مفيش محاولة جديدة');
+
+    // الشبكة رجعت، بس الـbackoff لسه شغال.
     online = true;
     await AppCauseLog.flush();
-    expect(sent.length, 3, reason: 'محاولة عند التسجيل + اتنين flush');
+    expect(sent.length, 1, reason: 'الـbackoff بيحترم وقته');
 
-    // اتخزن في التفضيلات؟ نعيد القراءة من جديد عبر flush (الطابور فاضي الآن).
+    // بعد ما الـbackoff يخلص: بيتبعت ويتشال من الطابور.
+    now = now.add(AppCauseLog.backoff + const Duration(seconds: 1));
     await AppCauseLog.flush();
-    expect(sent.length, 3, reason: 'الطابور اتفضى بعد نجاح الإرسال');
+    expect(sent.length, 2);
+    expect(AppCauseLog.consecutiveFailures, 0, reason: 'نجاح = تصفير الفشل');
+
+    await AppCauseLog.flush();
+    expect(sent.length, 2, reason: 'الطابور اتفضى بعد نجاح الإرسال');
   });
 
   test('الطابور بيفضل موجود على القرص بعد إعادة الفتح', () async {
