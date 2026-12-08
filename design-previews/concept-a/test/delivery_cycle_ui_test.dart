@@ -555,7 +555,7 @@ void main() {
   }, skip: skip);
 
 
-  testWidgets('دورة الصيدلية المالية من الواجهة: روشتة ← عرض صيدلية ← «اختر العرض» ← مندوب ← أجرة ← تسليم ← مكتمل', (t) async {
+  testWidgets('دورة الصيدلية المالية من الواجهة: روشتة ← عرض صيدلية ← «اطلب المتاح» ← السلة ← مندوب ← أجرة ← تسليم ← مكتمل', (t) async {
     late int rxId;
     await t.runAsync(() async {
       final fid = await cust.uploadFileBase64(
@@ -565,9 +565,6 @@ void main() {
           body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة اختبار'}) as Map;
       rxId = rx['id'] as int;
       // الإدارة توجّه الروشتة للصيدلية (نفس مسار main: forward-many) وبعدها ترد الصيدلية.
-      // وضع الحجز (claim_mode) بقى مفعّل تلقائيًا على أي منطقة جديدة، وforward-many بيرفض
-      // بـ409 CLAIM_MODE_ACTIVE وقتها — فبنحوّل التوزيع لوضع manual للخطوة دي بس (نفس زرار
-      // الإدارة) ونرجّعه auto بعدها. التحويل اليدوي نفسه هو اللي بنختبره.
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
       Future<void> setDistMode(String mode) async {
@@ -588,62 +585,47 @@ void main() {
     expect(find.text('اطلب المتاح', skipOffstage: false), findsWidgets, reason: 'عرض الصيدلية لازم يظهر للعميل');
     await t.ensureVisible(find.text('اطلب المتاح', skipOffstage: false).first);
     await settle(t);
+    // المسار الصح (مراجعة 8 ديسمبر 2026): «اطلب المتاح» يدخل الرد السلة ويفتحها —
+    // مفيش طلب دليفري مستقل (delivery_orders) ومفيش حوار عنوان.
     await t.tap(find.text('اطلب المتاح', skipOffstage: false).first);
     await settle(t);
-    await t.enterText(find.byKey(const Key('rx_delivery_address'), skipOffstage: false), 'شارع الهرم 40 — الدور التالت');
-    await t.pump();
-    await t.tap(find.byKey(const Key('rx_delivery_send'), skipOffstage: false));
-    await settle(t);
     await t.pump(const Duration(seconds: 1));
     await settle(t);
-    final orders = await t.runAsync(() async =>
-        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
-    final created = orders!.cast<Map>().firstWhere(
-        (x) => '${x['dropoff_text'] ?? ''}'.contains('شارع الهرم 40'), orElse: () => {});
-    expect(created['id'], isNotNull, reason: 'طلب التوصيل لازم يتعمل من الواجهة');
-    final oid = (created['id'] as num).toInt();
-    expect(created['fare_status'], 'none');
+    expect(find.byType(LiveCartPage), findsOneWidget,
+        reason: '«اطلب المتاح» لازم يفتح السلة مش /delivery/orders');
     await unpump(t);
-    // المندوب يقبل ويقترح أجرة
+    // الدورة المالية على مسار السلة نفسه: إضافة الرد ثم الدفع من السلة.
+    final checkoutRes = await t.runAsync(() async {
+      await cust.clearCart();
+      await cust.cartRxReply(rxId, pharmacyId);
+      return cust.checkout('شارع الهرم 40 — الدور التالت',
+          'rx-cycle-${DateTime.now().microsecondsSinceEpoch}',
+          regionId: 3);
+    });
+    final oid = (checkoutRes! as Map)['id'] as int;
+    // الصيدلية تقبل محطتها وتجهّزها من مسارها
+    final stops = await t.runAsync(() => pharmacy.cartProviderStops());
+    final stop = (stops! as List).cast<Map>().firstWhere((x) => x['order_id'] == oid);
+    await t.runAsync(() async {
+      await pharmacy.cartProviderStopAct(stop['stop_id'] as int, 'accept');
+      await pharmacy.cartProviderStopAct(stop['stop_id'] as int, 'ready');
+    });
+    // المندوب: قبول ← أجرة ← موافقة العميل ← استلام المحطة ← تسليم بالكود
     await t.runAsync(() async {
       await cour.courierSetOnline(true);
-      await cour.courierAcceptOrder(oid);
-      await cour.courierProposeFare(oid, 45);
+      await cour.courierHeartbeat();
+      await cour.cartCourierAccept(oid);
+      await cour.cartCourierFare(oid, 25);
+      await cust.approveFare(oid, seenFee: 25);
+      await cour.cartCourierRxPicked(oid, stop['stop_id'] as int);
+      await cour.cartCourierAdvance(oid, 'heading_customer');
+      await cour.cartCourierAdvance(oid, 'arrived');
+      final view = await _raw(url!, 'GET', '/cart/orders/$oid', token: cust.token) as Map;
+      await cour.cartCourierHandover(oid, '${view['delivery_code']}');
     });
-    // العميل يوافق على الأجرة من شاشة المتابعة
-    live.client = cust; live.active = true;
-    await t.pumpWidget(wrapPage(DeliveryLiveTrackingPage(orderId: oid)));
-    await settle(t);
-    expect(find.text('موافق على الأجرة', skipOffstage: false), findsWidgets);
-    await t.tap(find.text('موافق على الأجرة', skipOffstage: false).first);
-    await settle(t);
-    await t.pump(const Duration(seconds: 1));
-    await settle(t);
-    final approved = await t.runAsync(() async =>
-        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
-    expect(approved!.cast<Map>().firstWhere((x) => x['id'] == oid, orElse: () => {})['fare_status'], 'approved');
-    await unpump(t);
-    // المندوب يمشي بالحالات لحد التسليم، والعميل يأكد الاستلام
-    await t.runAsync(() async {
-      for (final st in ['heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation']) {
-        await cour.courierAdvanceOrder(oid, st);
-      }
-    });
-    live.client = cust; live.active = true;
-    await t.pumpWidget(wrapPage(DeliveryLiveTrackingPage(orderId: oid)));
-    await settle(t);
-    expect(find.text('تأكيد الاستلام', skipOffstage: false), findsWidgets);
-    await t.tap(find.text('تأكيد الاستلام', skipOffstage: false).first);
-    await settle(t);
-    await t.tap(find.byKey(const Key('confirm_yes'), skipOffstage: false));
-    await settle(t);
-    await t.pump(const Duration(seconds: 1));
-    await settle(t);
     final done = await t.runAsync(() async =>
-        (await _raw(url!, 'GET', '/delivery/orders', token: cust.token)) as List);
-    expect(done!.cast<Map>().any((x) => x['id'] == oid && x['status'] == 'completed'), isTrue,
-        reason: 'الطلب لازم يقفل مكتمل');
-    await unpump(t);
+        (await _raw(url!, 'GET', '/cart/orders/$oid', token: cust.token)) as Map);
+    expect(done!['status'], 'completed', reason: 'الطلب لازم يقفل مسلَّم');
     await t.binding.setSurfaceSize(null);
   }, skip: skip);
 

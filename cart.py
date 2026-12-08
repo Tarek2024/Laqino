@@ -626,6 +626,17 @@ def handle(h, c, u, method, path, q):
         # يعدّي دايماً — وإلا رسالة الـ409 بتقول للعميل «شيلها» وهو مش قادر (404).
         if not cart_products.enabled(c) and qty != 0: return err(404, "غير موجود")
         if None in (pid, ofid, qty) or not 1 <= pid <= 10 ** 9 or not 1 <= ofid <= 10 ** 12 or not 0 <= qty <= MAX_QTY: return err(400, "بيانات المنتج غير صالحة")
+        # الشيل (qty=0) قبل قراءة العرض — نفس ترتيب مسار المحلات (فوق): الشيل مش
+        # محتاج قراءة العرض أصلًا، وread_offer بيرفض 409 لو العرض بقى غير متاح أو
+        # تأكيده قديم (stock_fresh_hours) أو تصنيفه اتخفي. قبل كده العميل كان يتعلّق:
+        # الدفع 409 بيقوله «شيلها» والشيل نفسه 409 (مراجعة 8 ديسمبر 2026).
+        cart = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
+        if qty == 0:
+            if cart:
+                c.execute("DELETE FROM cart_items WHERE cart_id=? AND kind='pharmacy_product' AND source_id=? AND item_id=?", (cart["id"], pid, ofid))
+                if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=?", (cart["id"],)).fetchone() and not cart_rx.count_stops(c, cart["id"]): c.execute("UPDATE carts SET region_id=NULL WHERE id=?", (cart["id"],))
+                c.execute("UPDATE carts SET updated_at=? WHERE id=?", (now, cart["id"])); c.commit()
+            return ok({"ok": True, "provider_id": pid, "offer_id": ofid, "qty": 0})
         o, e = cart_products.read_offer(c, pid, ofid)
         if not o: return err(*e)
         if pid == u["id"]: return err(403, "لا يمكنك الطلب من صيدليتك")
@@ -635,15 +646,12 @@ def handle(h, c, u, method, path, q):
         c.execute("INSERT OR IGNORE INTO carts(customer_id,region_id,updated_at) VALUES(?,?,?)", (u["id"], o["region_id"], now))
         cart = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
         have = {r[0] for r in c.execute("SELECT DISTINCT source_id FROM cart_items WHERE cart_id=? AND kind='shop'", (cart["id"],))}
-        if qty == 0:
-            c.execute("DELETE FROM cart_items WHERE cart_id=? AND kind='pharmacy_product' AND source_id=? AND item_id=?", (cart["id"], pid, ofid))
-        else:
-            if cart["region_id"] and (have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])) and cart["region_id"] != o["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
-            if not cart_products.has_provider(c, cart["id"], pid) and len(have) + cart_rx.count_stops(c, cart["id"]) + cart_products.count_stops(c, cart["id"]) >= max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
-            if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=? AND kind='pharmacy_product' AND source_id=? AND item_id=?", (cart["id"], pid, ofid)).fetchone() and cart_products.line_count(c, cart["id"], pid) >= cart_products.MAX_PRODUCTS_PER_PHARMACY: return err(400, "أقصى عدد منتجات من الصيدلية الواحدة %d" % cart_products.MAX_PRODUCTS_PER_PHARMACY)
-            c.execute("INSERT INTO cart_items(cart_id,kind,source_id,item_id,qty,option_key,options_json,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(cart_id,kind,source_id,item_id,option_key) DO UPDATE SET qty=excluded.qty,options_json=excluded.options_json",
-                      (cart["id"], "pharmacy_product", pid, ofid, qty, "", cart_products.snapshot(o), now))
-            if not cart["region_id"]: c.execute("UPDATE carts SET region_id=? WHERE id=?", (o["region_id"], cart["id"]))
+        if cart["region_id"] and (have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])) and cart["region_id"] != o["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
+        if not cart_products.has_provider(c, cart["id"], pid) and len(have) + cart_rx.count_stops(c, cart["id"]) + cart_products.count_stops(c, cart["id"]) >= max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
+        if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=? AND kind='pharmacy_product' AND source_id=? AND item_id=?", (cart["id"], pid, ofid)).fetchone() and cart_products.line_count(c, cart["id"], pid) >= cart_products.MAX_PRODUCTS_PER_PHARMACY: return err(400, "أقصى عدد منتجات من الصيدلية الواحدة %d" % cart_products.MAX_PRODUCTS_PER_PHARMACY)
+        c.execute("INSERT INTO cart_items(cart_id,kind,source_id,item_id,qty,option_key,options_json,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(cart_id,kind,source_id,item_id,option_key) DO UPDATE SET qty=excluded.qty,options_json=excluded.options_json",
+                  (cart["id"], "pharmacy_product", pid, ofid, qty, "", cart_products.snapshot(o), now))
+        if not cart["region_id"]: c.execute("UPDATE carts SET region_id=? WHERE id=?", (o["region_id"], cart["id"]))
         if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=?", (cart["id"],)).fetchone() and not cart_rx.count_stops(c, cart["id"]): c.execute("UPDATE carts SET region_id=NULL WHERE id=?", (cart["id"],))
         c.execute("UPDATE carts SET updated_at=? WHERE id=?", (now, cart["id"])); c.commit()
         return ok({"ok": True, "provider_id": pid, "offer_id": ofid, "title": o["title"], "price": o["price"], "qty": qty, "pharmacy": o["pharmacy"]})

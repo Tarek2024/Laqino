@@ -209,7 +209,7 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
           controller: ctl,
           autofocus: true,
           maxLines: 2,
-          decoration: InputDecoration(hintText: tr('سبب الرفض (بيوصل للعميل)')),
+          decoration: InputDecoration(hintText: tr('سبب الرفض (بيتسجل مع الطلب)')),
         ),
         actions: [
           TextButton(

@@ -427,7 +427,7 @@ const Map<String, String> enStrings = {
   'ارفض': 'Reject',
   'رفض المحطة': 'Reject the stop',
   'رفض محطة الصيدلية': 'Reject the pharmacy stop',
-  'سبب الرفض (بيوصل للعميل)': 'Reason for rejecting (the customer sees it)',
+  'سبب الرفض (بيتسجل مع الطلب)': 'Reason for rejecting (recorded with the order)',
   'ارفض الأجرة': 'Decline the fee',
   'ارفع التلات صور تاني: وش وضهر وسيلفي.': 'Upload all 3 photos again: front, back and selfie.',
   'ارفع روشتة': 'Upload a prescription',

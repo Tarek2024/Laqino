@@ -261,3 +261,19 @@ st5, co5 = checkout(cust4, "flag-guard-3")
 ok("flag off: checkout goes through once the stale line is removed", st5 == 201)
 setting("products_enabled", "1")
 print("REMOVE-GUARD DONE")
+
+# ---- الشيل لازم يعدّي لو العرض بقى غير متاح (مراجعة 8 ديسمبر 2026): الشيل مش محتاج
+# قراءة العرض أصلًا. قبل كده read_offer كان بياخد 409 والعميل يتعلّق: الدفع 409
+# بيقوله «شيلها» والشيل نفسه 409.
+cust5, cuid5 = user("01092000012"); call("POST", "/me/region", {"region_id": Z2}, cust5)
+setting("products_enabled", "1")
+ok("add a product line while the offer is available", ADD(cust5, P1["uid"], o1, 1)[0] == 200)
+sql("UPDATE product_offers SET available=0 WHERE id=?", o1)
+ok("offer became unavailable -> checkout refuses (the state that used to trap the customer)", checkout(cust5, "stale-offer-1")[0] == 409)
+ok("offer unavailable -> removing the line still works (200)", ADD(cust5, P1["uid"], o1, 0)[0] == 200)
+ok("the line is gone from the cart", not cartof(cust5).get("pharmacy_products"))
+sql("UPDATE product_offers SET available=1 WHERE id=?", o1)
+addshop(cust5, A)
+st6, co6 = checkout(cust5, "stale-offer-2")
+ok("checkout goes through after removing the stale line", st6 == 201)
+print("STALE-OFFER DONE")
