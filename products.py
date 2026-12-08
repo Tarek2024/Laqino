@@ -329,8 +329,16 @@ def handle(h, c, u, method, path, q):
         h.send(200, {"name_en": en}); return True
     m = re.fullmatch(r"/api/medical/pharmacies/(\d+)", path)
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
-        p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
+        p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,p.region_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
         if not p: return err(404, "غير موجود")
+        if u and u["role"] not in ("admin", "staff"):
+            try: _urid = int(u["region_id"] or 0)
+            except (TypeError, ValueError): _urid = 0
+            if _urid:
+                import region_scope as _rs
+                if int(p["region_id"] or 0) not in set(_rs.scope(c, _urid)):
+                    _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (int(p["region_id"] or 0),)).fetchone()
+                    h.send(403, {"error": "الصيدلية دي مش في منطقتك", "code": "OUT_OF_REGION", "region_id": int(p["region_id"] or 0), "region_name": (_rn[0] if _rn else None)}); return True
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         items, total = public_products(c, "", 0, 0, lim, off, p["id"])
         h.send(200, {**dict(p), "items": items, "total": total}); return True
