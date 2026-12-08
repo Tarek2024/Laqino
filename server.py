@@ -789,6 +789,17 @@ def delivery_region_guard(c, u, requested=None):
         return req
     return areg
 
+def fare_reset_sql(c, oid):
+    """قرار المالك 8 ديسمبر 2026: عند التبديل أو الإرجاع للبحث —
+    - أجرة اقترحها المندوب والعميل وافق عليها (offer_fee فاضي) → تتصفّر: fare_status='none' وfee=0 وcommission=0،
+      والمندوب الجديد يقترح من جديد.
+    - أجرة العميل نفسه (offer_fee متسجل على الطلب) → تفضل زي ما هي وfare_status='approved'.
+    بترجع الجزء اللي يتحط في UPDATE."""
+    o = c.execute("SELECT fee,offer_fee,fare_status,commission FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+    if o and o["offer_fee"] is not None and float(o["fee"] or 0) == float(o["offer_fee"]):
+        return "fare_status='approved'"
+    return "fare_status='none',fee=0,commission=0"
+
 def region_fee(c, rid):
     """أجرة التوصيل الافتراضية لمنطقة (مع حدّيها min/max): المنطقة نفسها ثم أقرب منطقة أعلى منها لها أجرة (قرية/حي ← مركز ← محافظة).
     كانت المطابقة تامة فقط، فالعميل الذي يختار قرية تابعة لمركز مسعَّر يرى «الدليفري غير متاح» رغم أن المندوب (تغطيته تشمل التابعات) متصل.
@@ -2296,7 +2307,7 @@ class H(BaseHTTPRequestHandler):
                         if o["courier_id"]: order_update_push(o["courier_id"], oid)  # المندوب يعرف إن العميل وافق على السعر الأصلي ويشوف الأجرة النهائية
                         return self.send(200, {"fare_status": "approved", "fee": o["fee"]})
                     cid_ = o["courier_id"]
-                    if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? WHERE id=? AND customer_id=? AND status='assigned' AND fare_status='proposed'", (now, now, oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+                    if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL," + fare_reset_sql(c, oid) + ",updated_at=?,search_started_at=? WHERE id=? AND customer_id=? AND status='assigned' AND fare_status='proposed'", (now, now, oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                     c.execute("UPDATE order_offers SET status='rejected',responded_at=? WHERE order_id=? AND courier_id=?", (now, oid, cid_))  # يستبعده من كل مسارات العرض والتنبيه
                     c.execute("DELETE FROM order_offers WHERE order_id=? AND courier_id!=? AND status IN('lost','offered','expired')", (oid, cid_))  # باقي المناديب يرون الطلب من جديد
                     ev(oid, "assigned", "searching"); audit(c, u["id"], "order.fare_rejected", str(oid), {"fee": o["fee"], "courier_id": cid_}); c.commit(); push_new_order(oid); return self.send(200, {"status": "searching"})
@@ -3209,7 +3220,7 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin"); oid = int(m[1]); o = c.execute("SELECT status,customer_id,courier_id FROM delivery_orders WHERE id=?", (oid,)).fetchone()
                 if not o: raise E(404, "غير موجود")
                 why = re.sub(r"\s+", " ", str((self.body() or {}).get("reason") or "")).strip()[:200]  # سبب اختياري من الأدمن — بيوصل للعميل والمندوب
-                frm, to, ccl = (("searching", "assigned", "heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation", "disputed"), "cancelled", "") if m[2] == "cancel" else (("assigned", "heading_pickup"), "searching", ",courier_id=NULL,fare_status='none'")
+                frm, to, ccl = (("searching", "assigned", "heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation", "disputed"), "cancelled", "") if m[2] == "cancel" else (("assigned", "heading_pickup"), "searching", ",courier_id=NULL," + fare_reset_sql(c, oid))
                 now = int(time.time()); ccl += ",search_started_at=%d" % now if m[2] == "reassign" else ""  # إعادة التعيين = بحث جديد كامل (نافذة بحث جديدة)
                 if not c.execute("UPDATE delivery_orders SET status=?,updated_at=?" + ccl + " WHERE id=? AND status IN (%s)" % ",".join("?" * len(frm)), (to, now, oid, *frm)).rowcount: raise E(409, "لا يمكن تنفيذ ذلك في الحالة الحالية")
                 if m[2] == "reassign": c.execute("DELETE FROM order_offers WHERE order_id=?", (oid,))  # وإلا لا يرى الطلب كل مندوب سبق أن عُرض عليه (صفوف lost/accepted القديمة)
@@ -3679,13 +3690,19 @@ class H(BaseHTTPRequestHandler):
                 c.execute("INSERT INTO provider_stock VALUES(?,?,?,?,?,?) ON CONFLICT(provider_id,name_norm) DO UPDATE SET available=excluded.available,price=excluded.price,confirmed_at=excluded.confirmed_at,medicine_name=excluded.medicine_name", (pv["user_id"], nm.lower(), nm, av, pr, int(time.time())))
                 c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/medical/search":
-                nm = q.get("q", [""])[0].strip().lower(); rid = q.get("region_id", [0])[0]
+                nm = q.get("q", [""])[0].strip().lower()
                 if len(nm) < 2: raise E(400, "اكتب اسم الدواء")
-                hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("stock_fresh_hours", 24)); a = related(toint(rid or 0)) or [0]
+                # نطاق البحث من منطقة الطالب (منطقة الحساب للمسجّل، هيدر/كويري للزائر) مش من region_id الحر —
+                # قبل كده كان أي حد يبعت region_id=13 أو 1 (صف الدولة) ويشوف أدوية وصيدليات منطقة تانية.
+                _rid = region_scope.list_region(c, u, q, self.headers)
+                if not _rid: raise E(403, "اختار منطقتك الأول عشان تشوف الأدوية المتاحة", "REGION_REQUIRED")
+                hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("stock_fresh_hours", 24)); a = related(int(_rid)) or [0]
                 return self.send(200, [dict(r) for r in c.execute("SELECT s.medicine_name,s.price,s.confirmed_at,p.name_ar pharmacy,p.address FROM provider_stock s JOIN providers p ON p.user_id=s.provider_id WHERE s.name_norm LIKE ? AND s.available=1 AND p.status='approved' AND p.region_id IN (%s) AND s.confirmed_at>? ORDER BY s.confirmed_at DESC,s.medicine_name COLLATE NOCASE" % ",".join("?" * len(a)), ("%" + nm + "%", *a, int(time.time() - hrs * 3600)))])
             if method == "POST" and path == "/api/medical/inquiries":
                 self.need(u); expire_inquiries(c); d = self.body(); nm = str(d.get("medicine_name", "")).strip()
-                _rid = d.get("region_id") if d.get("region_id") not in (None, "") else u["region_id"]  # نفس قاعدة الروشتة: منطقة الطلب، والحساب كاحتياطي للويب
+                # منطقة الاستعلام = منطقة الحساب (أو هيدر المنطقة المُتحقَّق منه)، مش region_id اللي جاي في الجسم
+                _rid = region_scope.usable(c, u["region_id"]) or region_scope.header_region(c, self.headers)
+                if not _rid: raise E(403, "اختار منطقتك الأول عشان تعمل استعلام دواء", "REGION_REQUIRED")
                 if len(nm) < 2 or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (_rid,)).fetchone(): raise E(400, "اسم الدواء ومنطقة مفعّلة مطلوبان")
                 check_limit(c, "inquiries", u["id"], "لديك استعلامات مفتوحة كثيرة، ألغِ بعضها أو انتظر الردود")
                 cur = c.execute("INSERT INTO medicine_inquiries(customer_id,region_id,medicine_name,note,created_at) VALUES(?,?,?,?,?)", (u["id"], _rid, nm[:120], str(d.get("note", ""))[:300], int(time.time()))); c.commit(); notif.inquiry_created(c, cur.lastrowid, related(_rid)); return self.send(201, {"id": cur.lastrowid, "status": "waiting"})

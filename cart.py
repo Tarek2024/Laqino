@@ -397,8 +397,8 @@ def handle(h, c, u, method, path, q):
     if not (path == "/api/cart" or path.startswith("/api/cart/") or path == "/api/admin/cart" or path.startswith("/api/admin/cart/") or path.startswith("/api/admin/cart-")): return False  # cart-orders/cart-couriers
     err = lambda code, msg: (h.send(code, {"error": msg}), True)[1]
     ok = lambda obj, code=200: (h.send(code, obj), True)[1]
-    def region_err(code, msg, ec):  # خطأ بكود ثابت للعميل (نفس عقد h.send: الرسالة العربية + code)
-        return (h.send(code, {"error": msg, "code": ec}), True)[1]
+    def region_err(code, msg, ec, **extra):  # خطأ بكود ثابت للعميل (نفس عقد h.send: الرسالة العربية + code)
+        return (h.send(code, {**{"error": msg, "code": ec}, **extra}), True)[1]
     def region_guard(shop_region):
         """قرار المالك 8 ديسمبر 2026: مفيش إضافة للسلة بلا منطقة عميل، ولا من محل برّه نطاق منطقته.
         None لو الإضافة مسموحة، وإلا نتيجة err جاهزة (الرسالة عربية ومترجمة بالإنجليزي في domains/i18n)."""
@@ -420,13 +420,16 @@ def handle(h, c, u, method, path, q):
                     _a = c.execute("SELECT is_active FROM regions WHERE id=?", (sr,)).fetchone()
                     if not _a or not _a[0]:
                         return region_err(403, "منطقة المحل ده مقفولة دلوقتي — جرّب محل تاني في منطقتك", "CART_SHOP_REGION_CLOSED")
-            return region_err(403, "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس", "CART_SHOP_OUT_OF_REGION")
+            _srn = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (sr,)).fetchone() if sr is not None else None
+            return region_err(403, "المحل ده في منطقة تانية غير منطقتك — تقدر تضيف من محلات منطقتك بس، أو تغيّر منطقتك من حسابك",
+                              "CART_SHOP_OUT_OF_REGION", shop_region_id=sr, shop_region_name=(_srn[1] if _srn else None), can_change_region=True)
         return None
     def old_cart_region(cart, has_items):
         """سلة فيها أصناف من منطقة برّه نطاق العميل (غيّر منطقته بعد ما ضاف): منفضّيهاش، بنرفض الإضافة بس."""
         if not cart or not cart["region_id"] or not has_items: return None
         if int(cart["region_id"]) in set(region_scope.scope(c, u["region_id"])): return None
-        return region_err(409, "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة، اقفلها أو ارجع لمنطقتك القديمة", "CART_OLD_REGION")
+        return region_err(409, "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة. امسح السلة (POST /api/cart/clear) وابدأ من منطقتك الجديدة، أو ارجع لمنطقتك القديمة",
+                          "CART_OLD_REGION", can_clear=True, can_change_region=True)
     def _rel_ok(active, target):  # هل المنطقة target داخل شجرة المنطقة الحاكمة active (هي + الأب + الأبناء)؟
         return bool(c.execute("SELECT 1 FROM regions r WHERE r.id=? AND (r.id IN " + _H["cover"] + " OR r.id IN " + _H["cover_rev"] + ")", (target, active, active)).fetchone())
     def ooreg(target, active):  # عقد OUT_OF_REGION الموحد (التطبيق بيمسك الكود ده)
@@ -582,7 +585,7 @@ def handle(h, c, u, method, path, q):
     if not u: return err(401, "سجّل الدخول أولًا")
     _sweep(c); released_ = _release_stale_assignments(c); c.commit()
     for _oid in released_: _push_new(_oid)  # بعد الـcommit: إيقاظ مناديب المنطقة على الطلب المتحرر
-    r = cart_rx.handle(h, c, u, method, path, err, ok, audit, now)
+    r = cart_rx.handle(h, c, u, method, path, err, ok, audit, now, region_guard=region_guard)
     if r is not None: return r
     r = cart_products.handle(h, c, u, method, path, err, ok, audit, now)
     if r is not None: return r
@@ -713,6 +716,15 @@ def handle(h, c, u, method, path, q):
                 dup = c.execute("SELECT id,status,delivery_code FROM cart_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
                 if dup: c.rollback(); return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
             cart, by = _cart_rows(c, u["id"])
+            # قرار المالك 8 ديسمبر 2026: الـcheckout بيعيد فحص المنطقة. قبل كده الفحص ده كان على الإضافة بس،
+            # فعميل غيّر منطقته بعد ما ملا السلة كان الطلب بيتعمل على منطقة السلة القديمة (تحويل لمناديب منطقة تانية).
+            if cart and cart["region_id"]:
+                _ur = u["region_id"]
+                if _ur is None:
+                    c.rollback(); return region_err(400, "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها كمّل الطلب", "CART_NO_REGION")
+                if int(cart["region_id"]) not in set(region_scope.scope(c, int(_ur))):
+                    c.rollback(); return region_err(409, "سلتك فيها أصناف من منطقة تانية (منطقتك اتغيرت) — مش هنفضّي السلة. امسح السلة (POST /api/cart/clear) وابدأ من منطقتك الجديدة، أو ارجع لمنطقتك القديمة",
+                                                  "CART_OLD_REGION", can_clear=True, can_change_region=True)
             # حارس الفلاج (مراجعة 8 ديسمبر 2026): لو وحدة اتقفلت بعد ما العميل ضاف
             # أصنافها، الطلب ما يكمّلش والأصناف تختفي — 409 واضح قبل أي مسح.
             if cart and not cart_rx.enabled(c) and c.execute("SELECT 1 FROM cart_rx_items WHERE cart_id=?", (cart["id"],)).fetchone():
