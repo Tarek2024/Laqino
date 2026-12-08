@@ -360,6 +360,9 @@ class _LiveCartPageState extends State<LiveCartPage> {
         _requestKey = null;
         _requestKeyFp = null;
         cart.clearShopLines();
+        // السلة اتاستهلكت في الطلب، فمحطات الروشتات كمان خلصت: بادج السلة يرجع
+        // صفر بدل ما يفضل على عدد الروشتات اللي اتطلبت.
+        widget.cart.setRxReplies(const []);
         for (final pid in phIds) {
           cart.clearPharmacy(pid);
           cart.clearPharmacyRequestKey(pid);
