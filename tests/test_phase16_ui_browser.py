@@ -74,6 +74,7 @@ with sync_playwright() as p:
     pg.set_input_files("#dpf", big2); until(pg, "document.querySelector('#dpm').textContent.includes('معاينة')"); pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
     pub2 = call("GET", f"/doctors/{nd['id']}?region_id=3")[1]  # عقد 8 ديسمبر: قراءة طبيب محتاجة منطقة; d2 = call("GET", f"/admin/doctors", None, at)[1]
     with urllib.request.urlopen(BASE + pub2["photo_url"]) as r: size2 = Image.open(io.BytesIO(r.read())).size
+    d2 = call("GET", "/admin/doctors", None, at)[1]  # رجّعنا السطر اللي اتقطع
     ok("photo replaced (new URL, portrait 675x900) and published state kept", pub2["photo_url"] != pub["photo_url"] and size2 == (675, 900) and [x for x in d2 if x["id"] == nd["id"]][0]["is_published"] == 1 and pub2["clinic_name"] == "عيادة الأمل")
     # المعامل
     _nv(pg, 'nav button:has-text("المعامل")'); pg.wait_for_selector("#lbn"); pg.set_input_files("#lpf", logo); pg.wait_for_selector("#lpv img")
@@ -84,7 +85,7 @@ with sync_playwright() as p:
     pg.reload(); nav_ready(pg); _nv(pg, 'nav button:has-text("المعامل")'); pg.wait_for_selector("img.th"); pg.click(f'button[onclick="el({nl["id"]})"]'); pg.wait_for_selector("#lpv img")
     pg.click("#lpx"); ok("remove button clears preview and explains", pg.locator("#lpv .phe").count() == 1 and "ستُزال" in pg.inner_text("#lpm"))
     pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
-    ok("lab photo removed on save; data kept", call("GET", f"/labs/{nl['id']}")[1]["photo_url"] is None and call("GET", f"/labs/{nl['id']}")[1]["tests"] == "سكر، دهون، وظائف كبد")
+    ok("lab photo removed on save; data kept", call("GET", f"/labs/{nl['id']}?region_id=3")[1]["photo_url"] is None and call("GET", f"/labs/{nl['id']}?region_id=3")[1]["tests"] == "سكر، دهون، وظائف كبد")
     # أعد صورة للمعمل ليظهر في بطاقات المستخدم
     pg.wait_for_selector('button[onclick^="el("]'); pg.wait_for_timeout(500)  # let the post-save re-render settle
     pg.click(f'button[onclick="el({nl["id"]})"]'); pg.wait_for_selector("text=تعديل معمل #"); pg.set_input_files("#lpf", logo)

@@ -210,7 +210,7 @@ try:
         ok("merchant dashboard mounts reorder and featured controls for every item", pg.locator(".item-card .menu-order-controls").count() == 3)
         pg.locator("#it%d .menu-order-controls input[type=checkbox]" % i1).check()
         pg.wait_for_selector("text=تم حفظ ترتيب وظهور المنيو.", timeout=8000)
-        featured_menu = call("GET", "/shops/%d/menu" % S)[1]["items"]
+        featured_menu = call("GET", "/shops/%d/menu?region_id=3" % S)[1]["items"]
         ok("featured item is promoted to the top of the customer menu", featured_menu[0]["id"] == i1 and featured_menu[0]["is_featured"] is True)
         pg.wait_for_timeout(500)
         with pg.expect_response(lambda r: r.url.endswith("/api/owner/shops/%d/menu-order" % S) and r.request.method == "POST", timeout=8000) as reorder_response:
