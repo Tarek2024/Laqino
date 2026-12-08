@@ -37,6 +37,12 @@ ok("قالب pat للرسالة موجود ومترجم", bool(hits) and all(ord
 # المطابقة الفعلية: الرسالة اللي بتتبني للقاهرة لازم تتطابق مع القالب
 built = "موقعك في " + "القاهرة" + " ولسه مش مغطى عندنا — اختار أقرب منطقة متاحة من القوائم."
 ok("الرسالة المبنية بتتطابق مع القالب", re.fullmatch(re.escape(tmpl).replace(re.escape("{}"), ".+"), built) is not None)
+# tr() sends the captured governorate through its exact lookup; assert the final full sentence.
+for governorate in ("القاهرة", "الإسكندرية", "أسوان"):
+    english_name = EX.get(governorate, governorate)
+    translated = PAT and next((p[1].replace("{}", english_name) for p in PAT if p[0] == tmpl), "")
+    ok("رسالة الموقع إنجليزية بالكامل: " + governorate,
+       bool(translated) and all(not ("\u0600" <= c <= "\u06ff") for c in translated))
 
 print(("FAILED: %s" % json.dumps(F, ensure_ascii=False)) if F else "ALL PASSED")
 sys.exit(1 if F else 0)
