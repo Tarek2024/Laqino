@@ -43,10 +43,10 @@ def _unique_name(c, base):
 _WARNINGS = []
 
 
-def _warn(msg):
+def _warn(msg, code="REBUILD_LEFTOVER"):
     """تحذير يوصل stderr + سجل الأدمن (error_log) بعد الـcommit — best effort."""
     sys.stderr.write("rebuild: %s\n" % msg)
-    _WARNINGS.append(msg)
+    _WARNINGS.append((code, msg))
 
 
 def flush_warnings(c):
@@ -57,8 +57,8 @@ def flush_warnings(c):
         import errorlog
         if c.in_transaction: c.commit()
         errorlog.install(c)
-        for m in msgs:
-            errorlog.record(c, "server", path="boot:rebuild", kind="warning", code="REBUILD_LEFTOVER",
+        for code, m in msgs:
+            errorlog.record(c, "server", path="boot:rebuild", kind="warning", code=code,
                             message=m, severity="warning", endpoint="boot:rebuild")
         c.commit()
     except Exception as e:
@@ -138,6 +138,9 @@ def rebuild_table(c, table, ddl, columns, fk_safe=True, defaults=None):
         before = c.execute("SELECT COUNT(*) FROM %s" % table).fetchone()[0]
         # مخالفات الجدول نفسه (مش القاعدة كلها) — الجدول المؤقت لسه موجود فمخالفات القاعدة كلها بتتحسب مرتين
         fk_before = len(c.execute("PRAGMA foreign_key_check(%s)" % table).fetchall()) if fk_safe else 0
+        if fk_before:  # صف يتيم قديم بيتحفظ زي ما هو؛ بنسجّله عشان يبان في سجل الأدمن بدل ما يفضل صامت
+            _warn("%s: %d مرجع قديم مخالف لـFK محفوظ زي ما هو (صف يتيم قديم، مش عيب في النسخ)" % (table, fk_before),
+                  code="REBUILD_ORPHAN")
         c.execute("ALTER TABLE %s RENAME TO %s" % (table, legacy))
         c.execute(ddl)
         c.execute("INSERT INTO %s(%s) SELECT %s FROM %s" % (table, cols, cols, legacy))
