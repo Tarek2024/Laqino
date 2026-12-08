@@ -802,18 +802,21 @@ def active_vehicle_type(c, key):
     key = str(key or "").strip()
     if not key: return None
     return c.execute("SELECT key FROM vehicle_types WHERE key=? AND is_active=1", (key,)).fetchone()
-def push_targets(c, oid):
+# شرط «عنده جهاز مسجّل» في push_targets — منفصل عشان إشعار «طلب متاح» داخل التطبيق يستخدم نفس الأهلية بلا هذا الشرط.
+_DEV = " AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id))"
+def push_targets(c, oid, require_device=True):
     """Couriers to wake for an order: approved, receiving orders (couriers.is_available = the courier's standing choice), covering the region, with a registered push device, enough wallet for the commission, not the customer, not already rejected it.
-    Heartbeat freshness (last_seen) is deliberately NOT a condition: a closed app has no heartbeat. Waking is NOT dispatch: offers/accept still require a fresh heartbeat, which the courier panel resumes by itself when opened."""
+    Heartbeat freshness (last_seen) is deliberately NOT a condition: a closed app has no heartbeat. Waking is NOT dispatch: offers/accept still require a fresh heartbeat, which the courier panel resumes by itself when opened.
+    require_device=False: same eligibility without the "has a push device" condition — used by the in-app "order available" notification so a courier who is eligible for the order sees it in the notifications list even with no registered device."""
     o = c.execute("SELECT customer_id,region_id,commission,search_started_at,created_at,vehicle_type FROM delivery_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
     if not o: return []
     out = []
-    for r in c.execute("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ") AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["vehicle_type"], o["region_id"], o["region_id"], oid)).fetchall():
+    for r in c.execute("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ")" + (_DEV if require_device else "") + " AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["vehicle_type"], o["region_id"], o["region_id"], oid)).fetchall():
         if wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
     nb = neighbor_cover(c, o["region_id"])
     if nb and expansion_open(c, o["region_id"], o["search_started_at"] if o["search_started_at"] > 0 else o["created_at"], int(time.time())):  # المرحلة 64: المناطق المجاورة
         nbl = sorted(nb)
-        for r in c.execute("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND cr.region_id IN (%s) AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))" % ",".join("?" * len(nbl)), (o["customer_id"], o["vehicle_type"], *nbl, oid)).fetchall():
+        for r in c.execute(("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND cr.region_id IN (%s)" + (_DEV if require_device else "") + " AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))") % ",".join("?" * len(nbl)), (o["customer_id"], o["vehicle_type"], *nbl, oid)).fetchall():
             if r["user_id"] not in out and wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
     return out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
@@ -1097,6 +1100,10 @@ def push_new_order(oid):
         try:
             c = db()
             fcm.notify_admins(c, "admin_delivery", oid=oid, oid_kind="delivery")  # إشعار لوحة الإدارة: طلب دليفري جديد (قبل فحص المناديب، فالإدارة تعرف حتى لو مفيش مندوب متاح)
+            # إشعار «طلب متاح» داخل التطبيق (مش push): نفس أهلية push_targets بلا شرط وجود جهاز، فيظهر في قايمة إشعارات المندوب.
+            # best-effort: فشل الإشعار ما يوقفش الإرسال، والتكرار محروس بـNOT EXISTS لكل (مندوب، طلب).
+            try: notif.order_available(c, oid, push_targets(c, oid, require_device=False))
+            except Exception as e: print("available notification failed:", e, file=sys.stderr)
             targets = push_targets(c, oid)
             if not targets: c.close(); return  # nothing to send: avoid any DB write that could contend with request handlers
             ttl = int(cfg(c, "search_timeout", 300)); gap = float(cfg(c, "push_repeat_secs", 25)); n = _push_to_users(c, targets, ttl)
@@ -1124,6 +1131,8 @@ def push_new_order(oid):
                         except Exception as e: print("search expiry (loop) failed:", e, file=sys.stderr)
                         break
                     tg = push_targets(c, oid)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
+                    try: notif.order_available(c, oid, push_targets(c, oid, require_device=False))  # الجولة قد توسّع للمناطق المجاورة: المندوب الجديد يشوف «طلب متاح» كمان
+                    except Exception as e: print("available notification failed:", e, file=sys.stderr)
                     if tg: _push_to_users(c, tg, max(30, left)); st["notified"].update(tg)
                 finally: c.close()
                 rounds += 1
@@ -3201,6 +3210,27 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin"); return self.send(200, [dict(r) for r in c.execute("SELECT a.id,a.action,a.target,a.detail,a.at,u.name actor FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.id DESC LIMIT 100")])
             if method == "GET" and path == "/api/admin/reports":
                 self.need(u, "admin"); one = lambda sql: c.execute(sql).fetchone()[0]; rows = lambda sql: [dict(r) for r in c.execute(sql)]
+                def cart_cancel_reasons():
+                    """أسباب إلغاء طلبات السلة من cart_events (الحدث cancelled): why=all_stops_rejected أو by=customer/admin."""
+                    lbl = {"all_stops_rejected": "كل المحلات اعتذرت", "customer": "العميل ألغى", "admin": "الإدارة ألغت"}
+                    cnt = {}
+                    for r_ in c.execute("SELECT detail FROM cart_events WHERE event='cancelled'"):
+                        try: d_ = json.loads(r_["detail"] or "{}")
+                        except (TypeError, ValueError): d_ = {}
+                        k_ = lbl.get(d_.get("why") or "") or lbl.get(d_.get("by") or "") or "غير محدد"
+                        cnt[k_] = cnt.get(k_, 0) + 1
+                    return [{"reason": k_, "n": v_} for k_, v_ in sorted(cnt.items(), key=lambda x_: (-x_[1], x_[0]))]
+                def cart_stop_rejections():
+                    """اعتذارات المحلات/الصيدليات عن محطة — من cart_events (stop_rejected) مش من cart_stops:
+                    إلغاء الطلب بيقفل المحطات الحية في نفس عمود reject_reason، فلو قرينا cart_stops كان الإلغاء هيتحسب اعتذار محل."""
+                    tmap = {"shop": "محل", "pharmacy": "صيدلية", "pharmacy_product": "منتج صيدلية"}
+                    cnt = {}
+                    for r_ in c.execute("SELECT detail FROM cart_events WHERE event='stop_rejected'"):
+                        try: d_ = json.loads(r_["detail"] or "{}")
+                        except (TypeError, ValueError): d_ = {}
+                        k_ = "%s: %s" % (tmap.get(d_.get("stop_type") or "", "محطة"), (d_.get("reason") or "بدون سبب")[:80])
+                        cnt[k_] = cnt.get(k_, 0) + 1
+                    return [{"reason": k_, "n": v_} for k_, v_ in sorted(cnt.items(), key=lambda x_: (-x_[1], x_[0]))]
                 return self.send(200, {"orders_by_status": rows("SELECT status,COUNT(*) n FROM delivery_orders GROUP BY status"),
                     "completed_fees": one("SELECT COALESCE(SUM(fee),0) FROM delivery_orders WHERE status='completed'"), "commission_collected": one("SELECT COALESCE(-SUM(amount),0) FROM wallet_entries WHERE kind='commission'"),
                     "topups_credited": one("SELECT COALESCE(SUM(amount),0) FROM wallet_entries WHERE kind='topup'"), "adjustments_net": one("SELECT COALESCE(SUM(amount),0) FROM wallet_adjustments"), "pending_topups": one("SELECT COUNT(*) FROM topup_requests WHERE status='pending'"),
@@ -3208,7 +3238,21 @@ class H(BaseHTTPRequestHandler):
                     "completed_by_region": rows("SELECT r.name_ar region,COUNT(*) n FROM delivery_orders o JOIN regions r ON r.id=o.region_id WHERE o.status='completed' GROUP BY r.id"),
                     "rx_by_route": rows("SELECT CASE WHEN d.prescription_id IS NOT NULL THEN 'direct' WHEN EXISTS(SELECT 1 FROM rx_claims c2 WHERE c2.prescription_id=p.id) THEN 'claim' ELSE 'legacy' END route, COUNT(*) n FROM prescriptions p LEFT JOIN rx_direct d ON d.prescription_id=p.id GROUP BY 1"),
                     "rx_offers_by_state": rows("SELECT state,COUNT(*) n FROM rx_offers GROUP BY state"),
-                    "rx_direct_response": rows("SELECT COUNT(*) n, COALESCE(AVG((x.first_at - d.set_at)/60.0),0) avg_minutes FROM rx_direct d JOIN (SELECT prescription_id, MIN(COALESCE(reviewed_at,updated_at)) first_at FROM prescription_responses WHERE review='approved' GROUP BY prescription_id) x ON x.prescription_id=d.prescription_id")})
+                    "rx_direct_response": rows("SELECT COUNT(*) n, COALESCE(AVG((x.first_at - d.set_at)/60.0),0) avg_minutes FROM rx_direct d JOIN (SELECT prescription_id, MIN(COALESCE(reviewed_at,updated_at)) first_at FROM prescription_responses WHERE review='approved' GROUP BY prescription_id) x ON x.prescription_id=d.prescription_id"),
+                    # ---- السلة: أرقام من جداول cart_orders/cart_stops/fare_counters/cart_ratings/cart_events نفسها (لا تقديرات) ----
+                    "cart_orders_by_status": rows("SELECT status,COUNT(*) n FROM cart_orders GROUP BY status"),
+                    "cart_total": one("SELECT COUNT(*) FROM cart_orders"),
+                    "cart_cancelled": one("SELECT COUNT(*) FROM cart_orders WHERE status='cancelled'"),
+                    "cart_avg_value": one("SELECT COALESCE(AVG(items_total),0) FROM cart_orders WHERE status!='cancelled'"),
+                    "cart_avg_completed_value": one("SELECT COALESCE(AVG(items_total),0) FROM cart_orders WHERE status='completed'"),
+                    "cart_fees_collected": one("SELECT COALESCE(SUM(fee),0) FROM cart_orders WHERE status='completed'"),
+                    "cart_commission_collected": one("SELECT COALESCE(-SUM(amount),0) FROM wallet_entries WHERE kind='commission' AND ref_type='cart_order'"),
+                    "cart_completed_by_region": rows("SELECT r.name_ar region,COUNT(*) n FROM cart_orders o JOIN regions r ON r.id=o.region_id WHERE o.status='completed' GROUP BY r.id"),
+                    "cart_cancel_reasons": cart_cancel_reasons(),
+                    "cart_stop_rejections": cart_stop_rejections(),
+                    "cart_fare_counters": rows("SELECT status,COUNT(*) n FROM fare_counters WHERE kind='cart' GROUP BY status"),
+                    "cart_ratings_by_stars": rows("SELECT stars,COUNT(*) n FROM cart_ratings GROUP BY stars"),
+                    "cart_low_ratings": one("SELECT COUNT(*) FROM cart_ratings WHERE stars<=2")})
             if method == "GET" and path == "/api/delivery/fee":
                 f = region_fee(c, q.get("region_id", [0])[0])
                 return self.send(200, {"available": bool(f)})  # السعر لا يظهر للعميل قبل اقتراح المندوب
