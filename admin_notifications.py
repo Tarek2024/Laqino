@@ -19,6 +19,7 @@
 - الروشتات اللي هي محطات جوه طلب سلة (cart_rx_stops) ما تظهرش روشتة مستقلة — هي أصلًا في صف السلة.
 - كل قسم بيقرأ أحدث 200 صف؛ لو وصل السقف، الرد بيقول truncated=True عشان الشاشة ما توعدش بدقة كاملة.
 """
+import json
 import time
 import staffperms
 
@@ -53,16 +54,24 @@ def _mins(now, at):
 def _shop_names(c, cart_id):
     """أسماء محطات طلب السلة من جداول المحطات نفسها (cart_stops / cart_rx_stops / cart_product_stops)
     بترتيب seq (seq مشترك بين التلات جداول، فالترتيب الحقيقي مش ترتيب الجدول).
-    الاسم العربي الأول وبعده الإنجليزي: محطة اسمها العربي فاضي ما تختفيش من السطر بينما مبلغها محسوب في الإجمالي."""
+    الاسم العربي الأول وبعده الإنجليزي: محطة اسمها العربي فاضي ما تختفيش من السطر بينما مبلغها محسوب في الإجمالي.
+    التكرار بيتشال بمفتاح المحطة نفسها (الجدول + id الصف) مش بالاسم: محطتين لنفس المحل هما محطتين فعلًا
+    والإجمالي بيعدّهم الاتنين، فالسطر لازم يعدّهم كمان."""
     rows = []
-    for sql in ("SELECT s.seq seq,COALESCE(NULLIF(sh.name_ar,''),NULLIF(sh.name_en,''),'') n FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=?",
-                "SELECT s.seq seq,COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') n FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=?",
-                "SELECT s.seq seq,COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') n FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=?"):
+    for ti, sql in enumerate((
+            "SELECT s.id sid,s.seq seq,COALESCE(NULLIF(sh.name_ar,''),NULLIF(sh.name_en,''),'') n FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=?",
+            "SELECT s.id sid,s.seq seq,COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') n FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=?",
+            "SELECT s.id sid,s.seq seq,COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') n FROM cart_product_stops s JOIN providers p ON p.user_id=s.provider_id WHERE s.cart_order_id=?")):
         try:
-            rows += [(int(r["seq"] or 0), r["n"]) for r in c.execute(sql, (cart_id,)).fetchall() if r["n"]]
+            for r in c.execute(sql, (cart_id,)).fetchall():
+                if r["n"]: rows.append(((ti, r["sid"]), int(r["seq"] or 0), r["n"]))
         except Exception: pass  # جدول مش موجود على نسخة قديمة
     if rows:
-        return "، ".join(dict.fromkeys(n for _, n in sorted(rows, key=lambda x: x[0])))
+        seen, out = set(), []
+        for key, _seq, n in sorted(rows, key=lambda x: x[1]):
+            if key in seen: continue
+            seen.add(key); out.append(n)
+        return "، ".join(out)
     try:
         r = c.execute("SELECT GROUP_CONCAT(DISTINCT s.name_ar) n FROM cart_items i JOIN shops s ON s.id=i.source_id WHERE i.cart_id=? AND i.kind='shop'", (cart_id,)).fetchone()
         return (r["n"] or "") if r else ""
@@ -77,6 +86,50 @@ def _cart_live_stops(c, cart_id):
         try: n += c.execute(sql, (cart_id,)).fetchone()[0]
         except Exception: pass  # جدول مش موجود على نسخة قديمة
     return n
+
+def _cart_all_declined(c, cart_id):
+    """True لما الطلب له محطات وكلها اعتذرت: الطلب مستحيل يتنفّذ، والشاشة لازم تقولها صريح
+    بدل ما الصف يفضل شكله طلب عادي «بحث عن مندوب»."""
+    total = live = 0
+    for sql in ("SELECT stop_status FROM cart_stops WHERE cart_order_id=?",
+                "SELECT stop_status FROM cart_rx_stops WHERE cart_order_id=?",
+                "SELECT stop_status FROM cart_product_stops WHERE cart_order_id=?"):
+        try:
+            for r in c.execute(sql, (cart_id,)).fetchall():
+                total += 1
+                if (r[0] or "") != "rejected": live += 1
+        except Exception: pass  # جدول مش موجود على نسخة قديمة
+    return total > 0 and live == 0
+
+def _reassign_counts(c, ids):
+    """كام مرة رجع الطلب لحلقة البحث (audit_log order.reassign) — استعلام واحد لكل الصفوف، مش صف بص.
+    الأدمن بيشوف إن الطلب اترجع ٣ مرات بدل ما يعدّ الدقايق ويخمّن."""
+    ids = [i for i in ids if i]
+    if not ids: return {}
+    try:
+        q = ("SELECT target,COUNT(*) n FROM audit_log WHERE action='order.reassign' AND target IN (%s) GROUP BY target"
+             % ",".join("?" * len(ids)))
+        return {int(t): int(n) for t, n in c.execute(q, [str(i) for i in ids]).fetchall()}
+    except Exception: return {}
+
+def _dispute_reasons(c, ids):
+    """سبب الاعتراض من audit_log (order.dispute) — كان في endpoint تاني، فالكارت كان يقول
+    «سبب الاعتراض في تفاصيل الطلب» والأدمن يلف ويدور. استعلام واحد لكل الصفوف."""
+    ids = [i for i in ids if i]
+    if not ids: return {}
+    try:
+        q = ("SELECT target,detail FROM audit_log WHERE action='order.dispute' AND target IN (%s) ORDER BY id DESC"
+             % ",".join("?" * len(ids)))
+        out = {}
+        for t, d in c.execute(q, [str(i) for i in ids]).fetchall():
+            if int(t) in out: continue          # الأحدث الأول
+            try:
+                v = json.loads(d or "{}")
+            except Exception:
+                v = {}
+            out[int(t)] = str(v.get("reason") or "").strip()
+        return out
+    except Exception: return {}
 
 # قيم delivery_orders.origin_type. NULL = طلب العميل العادي (طلب دليفري).
 # shop_order = العميل طلب من محل والتوصيل عادي؛ shop_pickup = المحل بيطلب مندوب يستلم منه (بلا أجرة).
@@ -211,7 +264,8 @@ def rx_pharmacies(c, pid, created, now):
     deadline = int(created or 0) + int(_rx_timeout(c) * 60)
     for r in rows:
         at = r["resp_at"] or r["seen_at"]  # «آخر حدث» = رد أو اطلاع؛ لو مفيش، ما نعرضش وقت وهمي
-        if r["resp_status"] == "unavailable": st = "رفض"
+        if r["review"] == "rejected": st = "رد مرفوض"   # رد وصل ورفضته الإدارة — البادج ما يقولش «رد» كأنه مقبول
+        elif r["resp_status"] == "unavailable": st = "رفض"
         elif r["resp_status"] in ("available", "needs_confirmation"): st = "رد" + (" (بانتظار اعتماد الإدارة)" if r["review"] == "pending" else "")
         elif r["claim_status"] == "expired" or (deadline and now > deadline): st = "انتهت المهلة"
         elif r["seen_at"]: st = "اطّلعت، بلا رد"
@@ -249,10 +303,18 @@ def matches(item, key):
     if key == "all": return True
     if key == "partial": return bool(item.get("partial"))
     if key == "needs": return bool(item.get("needs"))
+    if key == "delivery":
+        # shop_order = العميل طلب من محل والتوصيل عادي: توصيل لعميل وطلب مندوب في نفس الوقت،
+        # فبيدخل الفلترين — نفس منطق تداخل «محتاج تدخل» (سطر واحد بيظهر تحت فلترين).
+        return item.get("kind") == "delivery" or (item.get("kind") == "courier" and item.get("origin") == "shop_order")
+    if key == "courier":
+        return item.get("kind") == "courier"
     return item.get("kind") == key
 
+FEED_MAX = ROW_CAP * 3    # أقصى صفحة واحدة — «حمّل المزيد» بيوسّع الـlimit خطوة بخطوة لحد هنا
+
 def feed(c, u, limit=30):
-    limit = max(1, min(int(limit or 30), 100))
+    limit = max(1, min(int(limit or 30), FEED_MAX))
     seen = _seen(c, u["id"]); now = int(time.time())
     items = []
     truncated = False
@@ -264,6 +326,8 @@ def feed(c, u, limit=30):
             _pend = {int(x[0]) for x in c.execute("SELECT order_id FROM fare_counters WHERE kind='delivery' AND status='pending'").fetchall()}
         except Exception: pass  # جدول مش موجود
         orders = _order_rows(c)
+        _reassigns = _reassign_counts(c, [r["id"] for r in orders])
+        _disputes = _dispute_reasons(c, [r["id"] for r in orders])
         if len(orders) >= ROW_CAP: truncated = True
         for r in orders:
             # «من غير مندوب من X دقيقة» لازم يتحسب من وقت بدء البحث الحالي، مش من إنشاء الطلب —
@@ -295,7 +359,9 @@ def feed(c, u, limit=30):
                           "offer_fee": r.get("offer_fee"), "pd_price": r.get("pd_price"), "pd_note": r.get("pd_note") or "",
                           "stops": [], "files": [], "flag": "",
                           "version": r.get("version") or 0, "courier_id": r.get("courier_id") or 0,
-                          "fare_pending": r["id"] in _pend})
+                          "fare_pending": r["id"] in _pend,
+                          "reassigns": _reassigns.get(int(r["id"]), 0),
+                          "dispute_reason": _disputes.get(int(r["id"]), "")})
         carts = c.execute("SELECT o.id,o.created_at,o.status,o.fee,o.items_total,o.dropoff_text,o.note,"
                           "CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END search_started_at,"
                           "COALESCE(NULLIF(u.name,''),'') customer,COALESCE(NULLIF(u.phone,''),'') phone,"
@@ -316,15 +382,18 @@ def feed(c, u, limit=30):
                           "pickup": "", "dropoff": r["dropoff_text"] or "", "details": r["note"] or "",
                           "courier": "", "accepted": False, "fee": r["fee"] or 0,
                           "accepted_at": None, "fare": None, "fare_status": "", "offer_fee": None, "pd_price": None, "pd_note": "",
-                          "stops": [], "files": [], "flag": ""})
+                          "stops": [], "files": [], "flag": "",
+                          "stops_declined": _cart_all_declined(c, r["id"])})
         # طلبات المنتجات اللي لسه مستنية قبول الصيدلية (مفيش delivery_order لسه، فما كانتش تظهر خالص)
         try:
             pres = c.execute("SELECT o.id,o.created_at,o.status,o.items_total,o.note,o.dropoff_text,"
                              "COALESCE(NULLIF(u.name,''),'') customer,COALESCE(NULLIF(u.phone,''),'') phone,"
                              "COALESCE(NULLIF(rg.name_ar,''),NULLIF(rg.name_en,''),'') region,"
-                             "COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') pharmacy "
+                             "COALESCE(NULLIF(p.name_ar,''),NULLIF(p.name_en,''),'') pharmacy,"
+                             "COALESCE(NULLIF(pu.phone,''),'') pharmacy_phone "
                              "FROM product_orders o LEFT JOIN users u ON u.id=o.customer_id "
-                             "LEFT JOIN providers p ON p.user_id=o.provider_id LEFT JOIN regions rg ON rg.id=p.region_id "
+                             "LEFT JOIN providers p ON p.user_id=o.provider_id LEFT JOIN users pu ON pu.id=o.provider_id "
+                             "LEFT JOIN regions rg ON rg.id=p.region_id "
                              "WHERE o.status='new' ORDER BY o.created_at DESC, o.id DESC LIMIT " + str(ROW_CAP)).fetchall()
             if len(pres) >= ROW_CAP: truncated = True
             for r in pres:
@@ -333,6 +402,7 @@ def feed(c, u, limit=30):
                 items.append({"kind": "product", "id": r["id"], "at": r["created_at"], "status": "new", "party": r["pharmacy"],
                               "title": "طلب منتجات #%d" % r["id"], "customer": r["customer"], "phone": r["phone"] or "",
                               "region": r["region"], "amount": r["items_total"], "tab": "orders", "minutes": mins,
+                              "party_phone": r["pharmacy_phone"] or "",
                               "needs": need, "origin": "product_order", "origin_label": COURIER_ORIGINS["product_order"],
                               "origin_name": r["pharmacy"], "pre": True, "rx_kind": "", "no_fee_in_app": False,
                               "pickup": "", "dropoff": r["dropoff_text"] or "", "details": r["note"] or "",
@@ -357,7 +427,7 @@ def feed(c, u, limit=30):
             mins = _mins(now, r["created_at"])
             att = _rx_attention(c, r["id"], now)
             items.append({"kind": "rx", "id": r["id"], "at": r["created_at"], "status": r["status"], "party": "",
-                          "title": "روشتة #%d" % r["id"], "customer": r["customer"], "phone": r["phone"] or "",
+                          "title": ("بحث نواقص #%d" if (r["kind"] or "rx") == "item" else "روشتة #%d") % r["id"], "customer": r["customer"], "phone": r["phone"] or "",
                           "region": r["region"], "amount": None, "sent_to": r["sent_to"], "tab": "rx", "minutes": mins,
                           "needs": att.get("needs"), "needs_key": att.get("key"), "search_state": att.get("search_state"),
                           "rx_kind": r["kind"] or "rx", "pre": False, "no_fee_in_app": False,
@@ -373,11 +443,13 @@ def feed(c, u, limit=30):
             it["party"] = "، ".join(x["pharmacy"] for x in phs)
             it["files"], it["flag"] = rx_files(c, it["id"], it.pop("_file_id", None))
             replies = [(x.get("reply") or {}) for x in phs]
-            live = [s for s in replies if s and (s.get("review") or "") != "rejected"]
+            # الرد اللي الإدارة رفضته ما يختفيش من العدّادات: بيتحسب في «ردّت»/«رد جزئي»/«رفض»
+            # وبان كمان في «ردود مرفوضة» — قبل كده كان بيتشال فالصيدلية تبان «سكتت» وردّت: 0.
             it["rx_counts"] = {"sent": len(phs),
-                               "replied": sum(1 for s in live if s.get("shape") in ("full", "partial")),
-                               "partial": sum(1 for s in live if s.get("shape") == "partial"),
-                               "refused": sum(1 for s in live if s.get("shape") == "refused"),
+                               "replied": sum(1 for s in replies if s.get("shape") in ("full", "partial")),
+                               "partial": sum(1 for s in replies if s.get("shape") == "partial"),
+                               "refused": sum(1 for s in replies if s.get("shape") == "refused"),
+                               "rejected": sum(1 for s in replies if (s.get("review") or "") == "rejected"),
                                "silent": sum(1 for x in phs if x.get("state") == "سكت"),
                                "seen": sum(1 for x in phs if x.get("state") == "اطّلعت، بلا رد"),
                                "expired": sum(1 for x in phs if x.get("state") == "انتهت المهلة")}

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -115,14 +116,20 @@ class HttpAdminApi implements AdminApi {
       Uri.parse('$baseUrl$path').replace(queryParameters: query);
 
   Never _fail(http.Response r) {
-    var message = 'تعذّر الاتصال بالسيرفر';
+    var message = '';
     try {
       final body = jsonDecode(utf8.decode(r.bodyBytes));
       if (body is Map && body['error'] is String && (body['error'] as String).isNotEmpty) {
         message = body['error'] as String;
       }
     } catch (_) {
-      // رد مش JSON (صفحة خطأ من بروكسي مثلًا) — الرسالة الافتراضية كفاية.
+      // رد مش JSON (صفحة خطأ من بروكسي مثلًا) — بنكمّل للرسالة اللي تحت.
+    }
+    if (message.isEmpty) {
+      // «السيرفر بيرجع خطأ» غير «الرد مش مفهوم»: كل واحدة ليها رسالة، وما ينفعش الاتنين يبقوا «مفيش نت».
+      message = r.statusCode >= 500
+          ? 'السيرفر بيرجع خطأ (${r.statusCode})، جرّب بعد شوية'
+          : 'الطلب اترفض (${r.statusCode})';
     }
     throw ApiException(r.statusCode, message);
   }
@@ -133,6 +140,12 @@ class HttpAdminApi implements AdminApi {
       r = await run().timeout(const Duration(seconds: 25));
     } on ApiException {
       rethrow;
+    } on TimeoutException {
+      // السيرفر بطيء — مش «مفيش نت»
+      throw ApiException(0, 'السيرفر اتأخر في الرد، جرّب تاني');
+    } on http.ClientException {
+      // اتصال اتقطع في النص (بروكسي قطع الرد) — مش نفس «مفيش نت»
+      throw ApiException(0, 'الاتصال بالسيرفر اتقطع قبل ما الرد يوصل كامل، جرّب تاني');
     } catch (_) {
       throw ApiException(0, 'مفيش اتصال بالسيرفر، اتأكد من النت وحاول تاني');
     }

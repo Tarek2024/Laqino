@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -15,6 +17,7 @@ class OpsHubScreen extends StatefulWidget {
     required this.api,
     required this.onSessionExpired,
     this.canAct = true,
+    this.active = true,
     this.onOpenRx,
     this.onOpenOrder,
   });
@@ -23,6 +26,9 @@ class OpsHubScreen extends StatefulWidget {
 
   /// الأدوار: الموظف (staff) بيشوف قراءة بس — السيرفر بيرفض أزرار التدخل عليه 403.
   final bool canAct;
+
+  /// الشاشة هي التاب المختار دلوقتي — التحديث التلقائي بيقف لما تكون في الخلفية.
+  final bool active;
 
   /// فتح تاب الروشتات من صف روشتة (الإجراءات الكاملة هناك).
   final VoidCallback? onOpenRx;
@@ -43,6 +49,22 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   String _status = 'all';
   final Set<String> _open = <String>{};
 
+  /// الصفحة المطلوبة. «حمّل المزيد» بيوسّع الـlimit والسيرفر بيرجّع من الأول:
+  /// الطلب الأقدم من أول صفحة كان بيضيع خالص (معروض 100 من 138 ومفيش وصول للباقي).
+  int _limit = 100;
+  static const int _step = 100;
+  static const int _maxLimit = 600;
+
+  /// آخر تحديث فشل واللي على الشاشة من تحديث قديم — لازم يبان قبل ما الأدمن يتصرف على بيانات بايتة.
+  bool _stale = false;
+
+  /// مناديب كل طلب: بنجيبهم عند فتح الصف عشان زرار التعيين ما يفتحش شيت فاضي
+  /// وما يسمحش بضغط على مندوب محجوب والسيرفر يرفضه 409.
+  final Map<int, List<OrderCourier>> _couriers = <int, List<OrderCourier>>{};
+  final Map<int, List<Courier>> _cartCouriers = <int, List<Courier>>{};
+
+  Timer? _ticker;
+
   static const List<List<String>> _kindFilters = [
     ['all', 'الكل'],
     ['rx', 'روشتات'],
@@ -56,10 +78,12 @@ class OpsHubScreenState extends State<OpsHubScreen> {
 
   List<String> get _statusValues {
     if (_kind == 'delivery' || _kind == 'courier') {
-      return const ['all', 'searching', 'assigned', 'heading_pickup', 'picked_up', 'collecting', 'heading_customer', 'arrived', 'awaiting_confirmation', 'disputed', 'completed', 'cancelled'];
+      // 'collecting' مش حالة دليفري (بتاعة طلب السلة) — شريحة ميتة اتشالت
+      return const ['all', 'searching', 'assigned', 'heading_pickup', 'picked_up', 'heading_customer', 'arrived', 'awaiting_confirmation', 'disputed', 'completed', 'cancelled'];
     }
     if (_kind == 'cart') {
-      return const ['all', 'new', 'searching', 'assigned', 'collecting', 'heading_customer', 'arrived', 'completed', 'cancelled'];
+      // 'new' مستحيلة على cart_orders (CHECK بتاعها مفيهاش new) — شريحة ميتة اتشالت
+      return const ['all', 'searching', 'assigned', 'collecting', 'heading_customer', 'arrived', 'completed', 'cancelled'];
     }
     if (_kind == 'rx') {
       // حالات الروشتة + «بحث نواقص» (prescriptions.kind='item')
@@ -91,28 +115,99 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   void initState() {
     super.initState();
     _load();
+    // تحديث تلقائي كل 30 ثانية طول ما الشاشة قدام: الأدمن اللي سايبها مفتوحة لازم يشوف
+    // طلب جديد أو حجز انتهى من غير ما يدوس تحديث.
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) => _autoRefresh());
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  /// الشاشة ظاهرة فعلًا: التاب المختار، ومفيش شيت/ديالوج فوقنا، والتطبيق في المقدمة.
+  bool get _onScreen {
+    if (!mounted || !widget.active) return false;
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    final lc = WidgetsBinding.instance.lifecycleState;
+    return lc == null || lc == AppLifecycleState.resumed;
+  }
+
+  void _autoRefresh() {
+    if (_busy || !_onScreen) return;
+    _load(silent: true);
+  }
+
+  Future<void> _load({bool silent = false}) async {
     setState(() {
       _busy = true;
-      _error = null;
+      if (!silent) _error = null;
     });
     try {
-      final f = await widget.api.notifications(limit: 100);
+      final f = await widget.api.notifications(limit: _limit);
       if (!mounted) return;
-      setState(() => _feed = f);
+      setState(() {
+        _feed = f;
+        _error = null;
+        _stale = false;
+        _couriers.clear();
+        _cartCouriers.clear();
+      });
     } on ApiException catch (e) {
       if (e.status == 401) {
         widget.onSessionExpired();
         return;
       }
-      if (mounted) setState(() => _error = e.message);
+      // فشل تحديث مش معناه إن اللي على الشاشة صح — بنقول إنه قديم بدل ما يفضل شكله محدّث
+      if (mounted) setState(() { _error = e.message; _stale = _feed != null; });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() { _error = '$e'; _stale = _feed != null; });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _more() async {
+    if (_busy || _limit >= _maxLimit) return;
+    setState(() => _limit = (_limit + _step).clamp(100, _maxLimit));
+    await _load();
+  }
+
+  /// مناديب الطلب: بنجيبهم مرة واحدة عند فتح الصف.
+  void _prefetchCouriers(FeedItem i) {
+    if (i.canAssignCourier || i.canTransferCourier) {
+      if (_couriers.containsKey(i.id)) return;
+      widget.api.orderCouriers(i.id).then((list) {
+        if (mounted) setState(() => _couriers[i.id] = list);
+      }, onError: (_) {});
+    } else if (i.canCartAssign) {
+      if (_cartCouriers.containsKey(i.id)) return;
+      widget.api.cartCouriers(orderId: i.id).then((list) {
+        if (mounted) setState(() => _cartCouriers[i.id] = list);
+      }, onError: (_) {});
+    }
+  }
+
+  /// سبب قفل «تعيين مندوب» لما كل المناديب محجوبين.
+  /// null = لسه بنجيبهم، '' = فيه حد متاح، غير كده = السبب اللي يتكتب في الصف.
+  String? _noCourierReason(FeedItem i) {
+    if (i.canCartAssign) {
+      final list = _cartCouriers[i.id];
+      if (list == null) return null;
+      if (list.isEmpty) return 'مفيش مندوب متاح: مفيش مناديب معتمدين';
+      final usable = list.where((c) {
+        if (c.coversKnown && !c.coversOrder) return false;
+        if (c.available != null && i.commission > 0 && c.available! < i.commission) return false;
+        return true;
+      });
+      return usable.isEmpty ? 'مفيش مندوب متاح: كلهم محجوبين' : '';
+    }
+    final list = _couriers[i.id];
+    if (list == null) return null;
+    if (list.isEmpty) return 'مفيش مندوب متاح: مفيش مناديب معتمدين';
+    final usable = list.where((c) => c.blocked == null && (!i.canTransferCourier || c.id != i.courierId));
+    return usable.isEmpty ? 'مفيش مندوب متاح: كلهم محجوبين' : '';
   }
 
   bool _matchesKind(FeedItem i) {
@@ -120,7 +215,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
       case 'rx':
         return i.kind == 'rx';
       case 'delivery':
-        return i.isDelivery;
+        // shop_order = توصيل لعميل وطلب مندوب في نفس الوقت: بيدخل الفلترين
+        return i.isDelivery || i.shopOrder;
       case 'cart':
         return i.isCart;
       case 'courier':
@@ -163,6 +259,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         return i.partial;
       case 'needs':
         return i.needs != null;
+      case 'delivery':
+        return i.kind == 'delivery' || (i.kind == 'courier' && i.shopOrder);
       default:
         return i.kind == key;
     }
@@ -177,9 +275,20 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     return '${d.day}/${d.month}/${d.year}، $h:$m ${d.hour < 12 ? 'ص' : 'م'}';
   }
 
+  /// «مرة / مرتين / ٣ مرات» — من غير بيانات لغة.
+  static String _times(int n) => n == 1 ? 'مرة واحدة' : (n == 2 ? 'مرتين' : '$n مرات');
+
+  /// فيه أحداث أقدم من اللي محمّل — «محتاج تدخل» بيبقى أقل من الحقيقة.
+  static bool _older(Feed feed) => feed.items.length < feed.total || feed.truncated;
+
   void _toast(String m) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    // عايم فوق شريط التنقل السفلي — قبل كده كان بيتغطى بيه والأدمن ما كانش بيشوف الرسالة
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(m),
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 86),
+    ));
   }
 
   Future<String?> _askText({required String title, required String hint}) async {
@@ -207,6 +316,13 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     } on ApiException catch (e) {
       if (e.status == 401) {
         widget.onSessionExpired();
+        return;
+      }
+      // 409 = الطلب اتغيّر تحت إيدينا (أدمن تاني أو مندوب): بنجدد فورًا،
+      // والصف بيفضل مقفول (_working) لحد ما التحديث يرجع.
+      if (e.status == 409) {
+        _toast(e.message);
+        await _load();
         return;
       }
       _toast(e.message);
@@ -238,7 +354,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         _toast('حدّث الصفحة — مفيش رقم نسخة للطلب');
         return;
       }
-      var couriers = await widget.api.orderCouriers(item.id);
+      var couriers = _couriers[item.id] ?? await widget.api.orderCouriers(item.id);
       if (transfer) {
         // مندوب الطلب الحالي مش اختيار صالح — السيرفر بيرفضه 409
         couriers = couriers
@@ -263,14 +379,22 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                 child: Text(transfer ? 'اختار المندوب الجديد للطلب #${item.id}' : 'اختار مندوب للطلب #${item.id}',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               ),
+              // سبب الحجب في عنوان السطر نفسه مش في سطر تحته: «رصيده صفر» و«مش بيغطي المنطقة»
+              // كانوا بيتقروا كأنهم تفاصيل عادية والزرار شغال.
               ...couriers.map((c) => ListTile(
                     dense: true,
-                    leading: const Icon(Icons.delivery_dining_outlined),
-                    title: Text(c.name),
+                    leading: Icon(c.blocked == null ? Icons.delivery_dining_outlined : Icons.block,
+                        color: c.blocked == null ? null : const Color(0xFFB3261E)),
+                    title: Text(
+                      c.blockedText.isEmpty ? c.name : '${c.name} — ${c.blockedText}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: c.blocked == null ? null : const Color(0xFFB3261E),
+                      ),
+                    ),
                     subtitle: Text([
                       if (c.region.isNotEmpty) c.region,
                       'الرصيد المتاح ${(c.availableBalance ?? 0).toStringAsFixed(0)} ج',
-                      if (c.blockedText.isNotEmpty) c.blockedText,
                     ].join(' · ')),
                     enabled: c.blocked == null,
                     onTap: c.blocked == null ? () => Navigator.pop(ctx, c) : null,
@@ -386,7 +510,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
   Future<void> _cartAssign(FeedItem item) async {
     setState(() => _working = item.id);
     try {
-      final couriers = await widget.api.cartCouriers(orderId: item.id);
+      final couriers = _cartCouriers[item.id] ?? await widget.api.cartCouriers(orderId: item.id);
       if (!mounted) return;
       final picked = await showModalBottomSheet<Courier>(
         context: context,
@@ -411,12 +535,18 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                 }
                 return ListTile(
                   dense: true,
-                  leading: const Icon(Icons.shopping_basket_outlined),
-                  title: Text(c.name),
+                  leading: Icon(blocked.isEmpty ? Icons.shopping_basket_outlined : Icons.block,
+                      color: blocked.isEmpty ? null : const Color(0xFFB3261E)),
+                  title: Text(
+                    blocked.isEmpty ? c.name : '${c.name} — $blocked',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: blocked.isEmpty ? null : const Color(0xFFB3261E),
+                    ),
+                  ),
                   subtitle: Text([
                     if (c.region.isNotEmpty) c.region,
                     if (c.available != null) 'الرصيد المتاح ${money(c.available)}',
-                    if (blocked.isNotEmpty) blocked,
                   ].join(' · ')),
                   enabled: blocked.isEmpty,
                   onTap: blocked.isEmpty ? () => Navigator.pop(ctx, c) : null,
@@ -465,11 +595,19 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('مركز العمليات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                    // «محتاج تدخل» هنا نفس رقم حبته بالظبط (نفس الليستة ونفس الشرط)
+                    // «محتاج تدخل» هنا نفس رقم حبته بالظبط (نفس الليستة ونفس الشرط).
+                    // وقت التحميل بنكتب «—» مش أصفار: «إجمالي 0» كذب وبيوهم إن مفيش حاجة.
                     Text(
-                      'إجمالي ${feed?.total ?? 0} · معروض ${feed?.items.length ?? 0} · محتاج تدخل ${_count('needs')}',
+                      feed == null
+                          ? '—'
+                          : 'معروض ${feed.items.length} من أصل ${feed.total} · محتاج تدخل ${_count('needs')}${_older(feed) ? '+' : ''}',
                       style: const TextStyle(fontSize: 11.5, color: Colors.black54),
                     ),
+                    if (feed != null && feed.items.length < feed.total)
+                      Text(
+                        'العدّادات للـ${feed.items.length} المحمّلين بس — فيه ${feed.total - feed.items.length} أحداث أقدم لسه ما اتلحقتش («حمّل المزيد»)',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFFB26A00)),
+                      ),
                     if (feed?.truncated == true)
                       const Text(
                         'فيه أحداث أقدم من آخر 200 لكل نوع — الأرقام على اللي في الصفحة بس',
@@ -491,7 +629,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
             children: _kindFilters.map((f) {
               final sel = _kind == f[0];
               return _Pill(
-                label: '${f[1]} (${_count(f[0])})',
+                label: feed == null ? '${f[1]} (—)' : '${f[1]} (${_count(f[0])})',
                 selected: sel,
                 onTap: () => setState(() {
                   _kind = f[0];
@@ -509,7 +647,12 @@ class OpsHubScreenState extends State<OpsHubScreen> {
               runSpacing: 6,
               children: _shownStatuses.map((s) {
                 final sel = _status == s;
-                final label = s == 'all' ? 'كل الحالات' : (s == 'items' ? kRxKindAr['item']! : statusLabel(s));
+                // نفس تسمية الكارت بالظبط: «جديد» في فلتر المنتجات كان اسم تاني لنفس الحالة
+                final label = s == 'all'
+                    ? 'كل الحالات'
+                    : s == 'items'
+                        ? kRxKindAr['item']!
+                        : (_kind == 'product' && s == 'new') ? 'مستني قبول الصيدلية' : statusLabel(s);
                 final n = (_feed?.items ?? const <FeedItem>[]).where(_matchesKind).where((i) => _matchesStatus(i, s)).length;
                 return _Pill(
                   label: '$label ($n)',
@@ -535,21 +678,62 @@ class OpsHubScreenState extends State<OpsHubScreen> {
         ]),
       );
     }
-    if (items.isEmpty) return const Center(child: Text('مفيش أحداث في الفلتر ده'));
+    final feed = _feed;
+    final banner = feed != null && _stale;
+    final canMore = feed != null && _limit < _maxLimit && feed.items.length < feed.total;
+    final extra = (banner ? 1 : 0) + (canMore ? 1 : 0);
+    if (items.isEmpty && extra == 0) return const Center(child: Text('مفيش أحداث في الفلتر ده'));
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 18),
-        itemCount: items.length,
+        itemCount: items.length + extra,
         separatorBuilder: (_, __) => const SizedBox(height: 8),
-        itemBuilder: (_, i) => _card(items[i]),
+        itemBuilder: (_, idx) {
+          if (idx < items.length) return _card(items[idx]);
+          var k = idx - items.length;
+          if (banner) {
+            if (k == 0) return _staleBanner();
+            k -= 1;
+          }
+          return Center(
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : _more,
+              icon: const Icon(Icons.expand_more, size: 18),
+              label: Text('حمّل المزيد (${feed!.items.length} من ${feed.total})'),
+            ),
+          );
+        },
       ),
     );
   }
 
+  /// التحديث فشل واللي على الشاشة من تحديث قديم — لازم يبان، مش توست بيطير.
+  Widget _staleBanner() => Container(
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF4E5),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE0A458)),
+        ),
+        child: Row(children: [
+          const Icon(Icons.cloud_off, size: 16, color: Color(0xFF8A5A00)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'التحديث فشل: ${_error ?? ''} — اللي على الشاشة من آخر تحديث ناجح',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF8A5A00), fontWeight: FontWeight.w600),
+            ),
+          ),
+          TextButton(onPressed: _busy ? null : _load, child: const Text('جرّب تاني')),
+        ]),
+      );
+
   Widget _row(String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: RichText(
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           text: TextSpan(
             style: DefaultTextStyle.of(context).style.copyWith(fontSize: 13),
             children: [
@@ -559,6 +743,10 @@ class OpsHubScreenState extends State<OpsHubScreen> {
           ),
         ),
       );
+
+  /// سطر بيختفي لو قيمته فاضية: «المحل: —» مش معلومة، وبتوهم إن فيه محل.
+  Widget _rowIf(String label, String value) =>
+      value.trim().isEmpty || value.trim() == '—' ? const SizedBox.shrink() : _row(label, value);
 
   /// اسم الجهة في الكارت: طلب السلة محطات (مش محل واحد)، وطلب المنتجات صيدلية.
   static String _partyLabel(FeedItem i) {
@@ -579,6 +767,13 @@ class OpsHubScreenState extends State<OpsHubScreen> {
     final key = '${i.kind}${i.id}';
     final open = _open.contains(key);
     final busy = _working == i.id;
+    final noCourier = _noCourierReason(i);
+    if (open && noCourier == null) {
+      // الصف مفتوح ومحتاج مناديب: بنجيبهم بعد ما يترسم عشان ما نعملش setState وقت البناء
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _prefetchCouriers(i);
+      });
+    }
     final kindColor = i.isRx
         ? const Color(0xFF1B7F3B)
         : i.isCourierRequest
@@ -604,19 +799,31 @@ class OpsHubScreenState extends State<OpsHubScreen> {
             onTap: () => setState(() => open ? _open.remove(key) : _open.add(key)),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              // صف مرن: النوع ممكن يطول (اسم نوع طلب مندوب) والوقت ثابت — من غير Flexible
+              // أي نوع طويل كان بيطلع بره الكارت بدل ما يتقصّ بـ«...»
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: kindColor.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)),
-                    child: Text(
-                      kindText,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: kindColor),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(color: kindColor.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)),
+                            child: Text(
+                              kindText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: kindColor),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text('#${i.id}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text('#${i.id}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  const Spacer(),
+                  const SizedBox(width: 6),
                   Text(_time(i.at), style: const TextStyle(fontSize: 11, color: Colors.black54)),
                   Icon(open ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 20),
                 ],
@@ -629,21 +836,31 @@ class OpsHubScreenState extends State<OpsHubScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (i.isRx) ...[
-                  _row('العميل', i.customer.isEmpty ? '—' : i.customer),
-                  if (i.phone.isNotEmpty) _row('تليفون العميل', i.phone),
-                  _row('صيدليات', i.party.isEmpty ? '—' : i.party),
+                  _rowIf('العميل', i.customer),
+                  _rowIf('تليفون العميل', i.phone),
+                  _rowIf('صيدليات', i.party),
+                  _rowIf('المنطقة', i.region),
                   _row('الحالة', statusLabel(i.status)),
                   if (kSearchAr[i.searchState] != null) _row('البحث', kSearchAr[i.searchState]!),
                 ] else ...[
-                  _row(i.isCourierRequest ? 'صاحب الطلب' : 'العميل', i.customer.isEmpty ? '—' : i.customer),
-                  if (i.phone.isNotEmpty) _row('تليفون العميل', i.phone),
-                  _row(_partyLabel(i), (i.originName.isNotEmpty ? i.originName : (i.party.isNotEmpty ? i.party : '—'))),
+                  _rowIf(i.isCourierRequest ? 'صاحب الطلب' : 'العميل', i.customer),
+                  _rowIf(i.isCourierRequest ? 'تليفون صاحب الطلب' : 'تليفون العميل', i.phone),
+                  // طلب سلة بلا محطات: السطر كان بيقول «المحل: —» بس ما كانش يقول إن الطلب نفسه مفيهوش محطات
+                  if (i.isCart && i.stops.isEmpty)
+                    const Text('مفيش محطات في الطلب — طلب سلة من غير أي محل أو صيدلية',
+                        style: TextStyle(fontSize: 12.5, color: Color(0xFF9C2520), fontWeight: FontWeight.w600))
+                  else
+                    _rowIf(_partyLabel(i), i.originName.isNotEmpty ? i.originName : i.party),
                   _row('الحالة', i.pre ? 'مستني قبول الصيدلية' : statusLabel(i.status)),
-                  if (!i.isProduct)
-                    _row('المندوب', i.accepted ? (i.courier.isEmpty ? 'اتعيّن' : i.courier) : 'لسه محدش اتعيّن'),
+                  if (!i.isProduct && i.accepted) _row('المندوب', i.courier.isEmpty ? 'اتعيّن' : i.courier),
+                  if (!i.isProduct && !i.accepted && !i.isCart) _row('المندوب', 'لسه محدش اتعيّن'),
                   if (i.isCart || i.isProduct) _row('قيمة الطلب', money(i.amount)),
-                  if (!i.isProduct) _row('الأجرة', _fareLabel(i)),
+                  if (!i.isProduct) _rowIf('الأجرة', _fareLabel(i)),
                   if (i.isCourierRequest && i.pdPrice != null && i.pdPrice! >= 0) _row('السعر المعروض', money(i.pdPrice)),
+                  // تليفون الصيدلية: طلب المنتجات مالوش أي إجراء، فوسيلة التواصل هي اللي تخلي «محتاج تدخل» ليها معنى
+                  if (i.isProduct) _rowIf('تليفون الصيدلية', i.partyPhone),
+                  if (i.reassigns > 0) _row('رجوع للبحث', 'رجع للبحث ${_times(i.reassigns)}'),
+                  if (i.disputeReason.isNotEmpty) _row('سبب الاعتراض', i.disputeReason),
                 ],
                 if (i.pre)
                   const Padding(
@@ -662,6 +879,22 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(i.needs!, style: const TextStyle(color: Color(0xFF9C2520), fontWeight: FontWeight.bold, fontSize: 13)),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (i.isCart && i.stopsDeclined)
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(10)),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.block, size: 16, color: Color(0xFF9C2520)),
+                        SizedBox(width: 6),
+                        Expanded(
+                          child: Text('كل المحطات اعتذرت — مفيش حد يقدر ينفّذ',
+                              style: TextStyle(color: Color(0xFF9C2520), fontWeight: FontWeight.bold, fontSize: 13)),
                         ),
                       ],
                     ),
@@ -692,7 +925,11 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                                   if (p.price != null) money(p.price),
                                   if (p.review.isNotEmpty) kReviewAr[p.review] ?? p.review,
                                   if (p.pool.isNotEmpty) 'الحجز: ${poolLabel(p.pool)}',
-                                  if (p.reservedUntil > 0) 'محجوزة لحد ${_time(p.reservedUntil)}',
+                                  // حجز وقته فات مش «محجوزة لحد وقت قديم» — بنقول إن المهلة انتهت
+                                  if (p.reservedUntil > 0)
+                                    (p.reservedUntil * 1000 <= DateTime.now().millisecondsSinceEpoch
+                                        ? 'انتهت المهلة'
+                                        : 'محجوزة لحد ${_time(p.reservedUntil)}'),
                                   if (p.sentAt > 0) 'اتبعتت ${_time(p.sentAt)}',
                                   if (p.at > 0) 'آخر حدث ${_time(p.at)}',
                                 ].join(' · '),
@@ -727,7 +964,8 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                     else if (i.pickup.isNotEmpty) _row(_partyLabel(i), i.pickup)
                     else if (i.party.isNotEmpty) _row(_partyLabel(i), i.party),
                     if (i.acceptedAt > 0) _row('وقت التعيين', _time(i.acceptedAt)),
-                    if (i.fare != null && i.fareStatus.isNotEmpty) _row('حالة الأجرة', kFareAr[i.fareStatus] ?? i.fareStatus),
+                    // fare بيبقى null في none وdraft، فالشرط القديم كان بيخفي «المندوب بيحدد الأجرة» للأبد
+                    if (i.fareStatus.isNotEmpty) _row('حالة الأجرة', kFareAr[i.fareStatus] ?? i.fareStatus),
                     if (i.offerFee != null) _row('عرض العميل', money(i.offerFee)),
                     if (i.dropoff.isNotEmpty) _row('عنوان التسليم', i.dropoff),
                     if (i.details.isNotEmpty) _row('تفاصيل الطلب', i.details),
@@ -776,13 +1014,13 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                             icon: const Icon(Icons.storefront_outlined, size: 18),
                             label: const Text('تسليم من المحل'),
                           ),
-                        if (i.canAssignCourier)
+                        if (i.canAssignCourier && (noCourier ?? '') == '')
                           FilledButton.tonalIcon(
                             onPressed: busy ? null : () => _assignCourier(i, transfer: false),
                             icon: const Icon(Icons.person_add_alt_1, size: 18),
                             label: const Text('تعيين مندوب'),
                           ),
-                        if (i.canTransferCourier)
+                        if (i.canTransferCourier && (noCourier ?? '') == '')
                           FilledButton.tonalIcon(
                             onPressed: busy ? null : () => _assignCourier(i, transfer: true),
                             icon: const Icon(Icons.swap_horiz, size: 18),
@@ -794,7 +1032,7 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                             icon: const Icon(Icons.restart_alt, size: 18),
                             label: const Text('إرجاع للبحث'),
                           ),
-                        if (i.canCartAssign)
+                        if (i.canCartAssign && (noCourier ?? '') == '')
                           FilledButton.tonalIcon(
                             onPressed: busy ? null : () => _cartAssign(i),
                             icon: const Icon(Icons.person_add_alt_1, size: 18),
@@ -820,6 +1058,19 @@ class OpsHubScreenState extends State<OpsHubScreen> {
                           ),
                       ],
                     ),
+                    // السبب في الصف نفسه بدل شيت فاضي: «كلهم محجوبين» مش زرار شغال بيرجع 409
+                    if ((noCourier ?? '').isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(children: [
+                          const Icon(Icons.block, size: 15, color: Color(0xFF9C2520)),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(noCourier!,
+                                style: const TextStyle(fontSize: 12.5, color: Color(0xFF9C2520), fontWeight: FontWeight.w700)),
+                          ),
+                        ]),
+                      ),
                   ] else if (!i.isProduct)
                     const Padding(
                       padding: EdgeInsets.only(top: 8),

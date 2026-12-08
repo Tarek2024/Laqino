@@ -7,6 +7,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// مكان خطوط Material جوه SDK فلاتر: من FLUTTER_ROOT لو موجود، وإلا من مسار dart اللي بيشغّل
+/// التيست: من `bin/cache/dart-sdk/bin/dart` لمجلد `bin/cache/artifacts/material_fonts` في نفس الـSDK.
+/// مسار ثابت زي /tmp/f335 كان بيخلّي تيستات الجولدن تفشل على أي جهاز تاني.
+String? _materialFontsDir() {
+  final root = Platform.environment['FLUTTER_ROOT'];
+  final fromDart = File(Platform.resolvedExecutable).parent.parent.parent.path;
+  for (final dir in <String>[
+    if (root != null && root.isNotEmpty) '$root/bin/cache/artifacts/material_fonts',
+    '$fromDart/artifacts/material_fonts',
+  ]) {
+    if (Directory(dir).existsSync()) return dir;
+  }
+  return null;
+}
+
 /// مركز العمليات في تطبيق الإدارة — تيست تفاعلي حقيقي: بنضغط على الفلاتر وبنتوسّع
 /// في الصفوف وبندوس على «تبديل المندوب»، وبناخد golden لكل حالة من الخمسة.
 /// البيانات وهمية بالكامل (FakeApi) — مفيش أي اتصال بأي سيرفر.
@@ -212,8 +227,9 @@ bool fontsReady = false;
 void main() {
   setUpAll(() async {
     // خط أيقونات Material عشان الأيقونات تطلع صح في الـgolden
-    final icons = File('/tmp/f335/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
-    if (icons.existsSync()) {
+    final fontsDir = _materialFontsDir();
+    final icons = fontsDir == null ? null : File('$fontsDir/MaterialIcons-Regular.otf');
+    if (icons != null && icons.existsSync()) {
       final il = FontLoader('MaterialIcons')..addFont(Future<ByteData>.value(ByteData.sublistView(icons.readAsBytesSync())));
       await il.load();
     }
@@ -228,7 +244,8 @@ void main() {
     // NotoKufiArabic مفيهوش أرقام لاتينية ولا علامات ترقيم إنجليزية — في التيست
     // بنحمّل Roboto كخط احتياطي (التطبيق الحقيقي بياخدها من فونت النظام).
     for (final f in <String>['Roboto-Regular.ttf', 'Roboto-Bold.ttf']) {
-      final path = '/tmp/f335/flutter/bin/cache/artifacts/material_fonts/$f';
+      if (fontsDir == null) break;
+      final path = '$fontsDir/$f';
       if (File(path).existsSync()) {
         final loader = FontLoader('Roboto')..addFont(Future<ByteData>.value(ByteData.sublistView(File(path).readAsBytesSync())));
         await loader.load();

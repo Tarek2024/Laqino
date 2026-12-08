@@ -184,11 +184,19 @@ def match(i, k):
     if k == 'all': return True
     if k == 'partial': return bool(i.get('partial'))
     if k == 'needs': return bool(i.get('needs'))
+    if k == 'delivery':
+        # shop_order = توصيل لعميل + طلب مندوب في نفس الوقت، فبيدخل الفلترين
+        return i['kind'] == 'delivery' or (i['kind'] == 'courier' and i.get('origin') == 'shop_order')
     return i['kind'] == k
 
 exp = {k: sum(1 for i in items if match(i, k)) for k in ('all', 'rx', 'delivery', 'cart', 'courier', 'product', 'partial', 'needs')}
 ok('٥. كل عدّاد مطابق لعدد صفوفه من نفس الرد', C == exp, {'got': C, 'exp': exp})
-ok('٥ب. «طلبات دليفري» مش بتجمع السلة معاها', C.get('delivery') == sum(1 for i in items if i['kind'] == 'delivery'), (C.get('delivery'), [i['kind'] for i in items]))
+ok('٥ب. «طلبات دليفري» مش بتجمع السلة ولا المنتجات معاها',
+   C.get('delivery') == sum(1 for i in items if i['kind'] == 'delivery' or (i['kind'] == 'courier' and i.get('origin') == 'shop_order')),
+   (C.get('delivery'), [i['kind'] for i in items]))
+ok('٥ز. طلب العميل من محل (shop_order) داخل «طلبات دليفري» و«طلبات مندوب» الاتنين',
+   any(i['id'] == o_shop and i.get('origin') == 'shop_order' and match(i, 'delivery') and match(i, 'courier') for i in items),
+   [i.get('origin') for i in items if i['id'] == o_shop])
 ok('٥ج. «طلبات سلة» عندها عدّاد لوحده (مش صفر)', C.get('cart') == 2, C.get('cart'))
 ok('٥د. «طلبات مندوب» فيها الصيدلية اللي لسه + المسندة + المحل + الاستلام من محل', C.get('courier') == 4, C.get('courier'))
 ok('٥هـ. «ردود جزئية» فيها روشتة واحدة بس', C.get('partial') == 1, C.get('partial'))
@@ -236,5 +244,55 @@ _mm = _re.search(r"const MON_MATCH=\(i,k\)=>(.*?);", _js)
 _cond = _mm.group(1) if _mm else ''
 ok('٨ب. «طلبات دليفري» في الويب دليفري بس، والسلة والمنتجات لهم حبات لوحدهم',
    "(k==='delivery'&&(i.kind==='delivery'||i.kind==='cart'))" not in _cond and "(k==='cart'&&i.kind==='cart')" in _cond and "(k==='product'&&i.kind==='product')" in _cond, _cond[:200])
+
+
+# ---------- ٩) دفعة مراجعة الحدود (9 ديسمبر 2026): الوصول لما بعد أول صفحة، عدّاد الرجوع للبحث،
+#             سبب الاعتراض، كل المحطات اعتذرت، تليفون الصيدلية، عنوان «بحث نواقص»، والردود المرفوضة ----------
+f1 = call('GET', '/admin/notifications?limit=1', None, at)[1]
+f150 = call('GET', '/admin/notifications?limit=150', None, at)[1]
+ok('٩. limit أكبر من 100 بيتقبل والصفحة الكبيرة بترجّع كل الصفوف',
+   len(f150['items']) == f150['total'] and len(f1['items']) == 1 and f1['total'] == f150['total'],
+   (len(f1['items']), f1['total'], len(f150['items'])))
+ok('٩ب. total بيفضل إجمالي كل الأحداث مهما كانت الصفحة صغيرة', f1['total'] > 1, f1['total'])
+
+for i in range(3):
+    c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)",
+              (1, 'order.reassign', str(o_cust), None, now - 100 - i))
+c.commit()
+it = row(feed(), 'delivery', o_cust)
+ok('٩ج. عدّاد «رجع للبحث» في الفيد', it is not None and it.get('reassigns') == 3, it and it.get('reassigns'))
+
+c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)",
+          (cid, 'order.dispute', str(o_cust), json.dumps({'reason': 'الطلب وصل ناقص'}, ensure_ascii=False), now - 50))
+c.commit()
+it = row(feed(), 'delivery', o_cust)
+ok('٩د. سبب الاعتراض جاي في الفيد', it is not None and it.get('dispute_reason') == 'الطلب وصل ناقص', it and it.get('dispute_reason'))
+
+ok('٩هـ. طلب السلة اللي كل محطاته اعتذرت معلّم stops_declined',
+   row(feed(), 'cart', co_dead).get('stops_declined') is True, row(feed(), 'cart', co_dead).get('stops_declined'))
+ok('٩و. طلب السلة اللي لسه محطاته شغالة مش معلّم', row(feed(), 'cart', co_live).get('stops_declined') is False)
+
+it = next(i for i in f150['items'] if i['kind'] == 'product')
+ok('٩ز. تليفون الصيدلية في صف طلب المنتجات', it.get('party_phone') == '01044440003', it.get('party_phone'))
+
+c.execute("UPDATE prescriptions SET kind='item' WHERE id=?", (rx_full,)); c.commit()
+it = row(feed(), 'rx', rx_full)
+ok('٩ح. عنوان روشتة kind=item من السيرفر «بحث نواقص»', it is not None and it.get('title').startswith('بحث نواقص #'), it and it.get('title'))
+
+it = row(feed(), 'rx', rx_rej)
+k = it.get('rx_counts') or {}
+ok('٩ط. رد مرفوض إداريًا بيتحسب في «ردّت» و«ردود مرفوضة»',
+   k.get('replied') == 1 and k.get('rejected') == 1, k)
+ok('٩ي. بادج الصيدلية بيقول «رد مرفوض» مش «رد»',
+   any(p.get('state') == 'رد مرفوض' for p in (it.get('pharmacies') or [])), [p.get('state') for p in (it.get('pharmacies') or [])])
+
+c.execute("INSERT INTO cart_stops(cart_order_id,seq,kind,shop_id,items_json,items_total,created_at) "
+          "SELECT cart_order_id,99,kind,shop_id,items_json,items_total,created_at FROM cart_stops WHERE cart_order_id=? ORDER BY seq LIMIT 1", (co_live,))
+c.commit()
+it = row(feed(), 'cart', co_live)
+shop1 = c.execute("SELECT COALESCE(NULLIF(sh.name_ar,''),NULLIF(sh.name_en,''),'') n FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq LIMIT 1", (co_live,)).fetchone()[0]
+ok('٩ك. محطتين لنفس المحل بيظهروا الاتنين في سطر المحطات (التكرار بالمفتاح مش بالاسم)',
+   it is not None and (it.get('party') or '').count(shop1) == 2, (it and it.get('party'), shop1))
+c.execute("DELETE FROM cart_stops WHERE cart_order_id=? AND seq=99", (co_live,)); c.commit()
 
 print('\n' + ('ALL PASS' if not fails else 'FAILED=%d' % len(fails)))

@@ -208,7 +208,12 @@ class OrdersScreenState extends State<OrdersScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => _CourierSheet(api: widget.api, orderId: o.id, onSessionExpired: widget.onSessionExpired),
+      builder: (_) => _CourierSheet(
+        api: widget.api,
+        orderId: o.id,
+        commission: o.commission,
+        onSessionExpired: widget.onSessionExpired,
+      ),
     );
     if (courier == null || !mounted) return;
     final feeText = await _askReason(
@@ -744,10 +749,13 @@ class _OrderCourierSheetState extends State<_OrderCourierSheet> {
 
 /// اختيار مندوب للتعيين اليدوي.
 class _CourierSheet extends StatefulWidget {
-  const _CourierSheet({required this.api, required this.orderId, required this.onSessionExpired});
+  const _CourierSheet({required this.api, required this.orderId, this.commission = 0, required this.onSessionExpired});
 
   final AdminApi api;
   final int orderId;
+
+  /// عمولة الطلب: المندوب اللي رصيده أقل منها السيرفر بيرفضه 409، فالشيت بيمنعه من الأول.
+  final num commission;
   final VoidCallback onSessionExpired;
 
   @override
@@ -817,15 +825,34 @@ class _CourierSheetState extends State<_CourierSheet> {
                   separatorBuilder: (_, __) => const Divider(height: 1),
                   itemBuilder: (context, i) {
                     final c = _list[i];
+                    // نفس قواعد شيت المركز بالظبط: منطقة مش مغطاة أو رصيد أقل من العمولة = ممنوع،
+                    // والسبب في عنوان السطر مش في سطر تحته.
+                    final blocked = (c.coversKnown && !c.coversOrder)
+                        ? 'مش بيغطي منطقة الطلب'
+                        : (c.available != null && widget.commission > 0 && c.available! < widget.commission)
+                            ? 'رصيده ${money(c.available)} أقل من عمولة الطلب ${money(widget.commission)}'
+                            : '';
+                    final disabled = blocked.isNotEmpty;
+                    final name = c.name.isEmpty ? 'مندوب #${c.id}' : c.name;
                     return ListTile(
-                      title: Text(c.name.isEmpty ? 'مندوب #${c.id}' : c.name),
+                      enabled: !disabled,
+                      leading: Icon(
+                        disabled ? Icons.block : Icons.person_outline,
+                        color: disabled ? const Color(0xFFB3261E) : const Color(0xFF1B7F3B),
+                      ),
+                      title: Text(
+                        disabled ? '$name — $blocked' : name,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: disabled ? const Color(0xFFB3261E) : null,
+                        ),
+                      ),
                       subtitle: Text([
                         if (c.region.isNotEmpty) c.region,
                         if (c.available != null) 'رصيد ${money(c.available)}',
-                        if (c.coversOrder) 'بيغطي المنطقة',
                       ].join(' · ')),
-                      trailing: const Icon(Icons.chevron_left),
-                      onTap: () => Navigator.of(context).pop(c),
+                      trailing: Icon(disabled ? Icons.block : Icons.chevron_left),
+                      onTap: disabled ? null : () => Navigator.of(context).pop(c),
                     );
                   },
                 ),

@@ -206,6 +206,31 @@ void main() {
     expect(store.session, isNull);
   });
 
+  testWidgets('500 وقت فتح الجلسة → الجلسة تفضل وشاشة إعادة محاولة (مش طرد)', (tester) async {
+    final store = MemorySessionStore(storedSession);
+    final api = FakeApi(meError: ApiException(500, 'السيرفر بيرجع خطأ (500)، جرّب بعد شوية'));
+    await pumpApp(tester, store: store, api: api);
+
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(find.text('مقدرناش نتأكد من الجلسة'), findsOneWidget);
+    expect(find.text('إعادة المحاولة'), findsOneWidget);
+    expect(store.session, isNotNull, reason: 'فشل غير 401 ما يمسحش الجلسة');
+
+    api.meError = null;
+    await tester.tap(find.text('إعادة المحاولة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('مفيش نت وقت فتح الجلسة → نفس الحكاية: الجلسة تفضل', (tester) async {
+    final store = MemorySessionStore(storedSession);
+    await pumpApp(tester, store: store, api: FakeApi(meError: ApiException(0, 'مفيش اتصال بالسيرفر، اتأكد من النت وحاول تاني')));
+
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(find.text('مقدرناش نتأكد من الجلسة'), findsOneWidget);
+    expect(store.session, isNotNull);
+  });
+
   testWidgets('أدمن → شاشة الإدارة بشاشاتها التلاتة', (tester) async {
     final store = MemorySessionStore(storedSession);
     await pumpApp(tester, store: store, api: FakeApi());

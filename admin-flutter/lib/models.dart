@@ -261,6 +261,11 @@ class FeedItem {
     this.version = 0,
     this.courierId = 0,
     this.farePending = false,
+    this.reassigns = 0,
+    this.stopsDeclined = false,
+    this.rejectedReplies = 0,
+    this.disputeReason = '',
+    this.partyPhone = '',
   });
 
   final String kind;
@@ -310,10 +315,28 @@ class FeedItem {
   /// فيه قاومة أجرة معلقة على الطلب — السيرفر بيرفض التعيين/التبديل لحد ما تتقفل.
   final bool farePending;
 
+  /// كام مرة رجع الطلب لحلقة البحث (audit_log order.reassign) — الأدمن كان بيشوف الدقايق بس.
+  final int reassigns;
+
+  /// طلب سلة كل محطاته اعتذرت: مستحيل يتنفّذ، والصف لازم يقولها صريح.
+  final bool stopsDeclined;
+
+  /// ردود الصيدلية اللي رفضتها الإدارة (rx_counts.rejected).
+  final int rejectedReplies;
+
+  /// سبب اعتراض العميل — جاي في الفيد نفسه بدل ما الأدمن يفتح تاب الطلبات يدور عليه.
+  final String disputeReason;
+
+  /// تليفون الجهة (صيدلية طلب المنتجات) — عشان الأدمن يتصل بدل ما الصف يبقى بلا وسيلة تواصل.
+  final String partyPhone;
+
   bool get isRx => kind == 'rx';
   bool get isCart => kind == 'cart';
   bool get isCourierRequest => kind == 'courier';
   bool get isDelivery => kind == 'delivery';
+
+  /// طلب العميل من محل: توصيل لعميل وطلب مندوب في نفس الوقت، فبيدخل الفلترين.
+  bool get shopOrder => origin == 'shop_order';
 
   /// طلب منتجات مستني قبول الصيدلية — مفيش مندوب ولا طلب دليفري لسه، فمفيش أزرار تدخل.
   bool get isProduct => kind == 'product';
@@ -390,6 +413,11 @@ class FeedItem {
       version: _asInt(j['version']) ?? 0,
       courierId: _asInt(j['courier_id']) ?? 0,
       farePending: j['fare_pending'] == true,
+      reassigns: _asInt(j['reassigns']) ?? 0,
+      disputeReason: _asString(j['dispute_reason']),
+      partyPhone: _asString(j['party_phone']),
+      stopsDeclined: j['stops_declined'] == true,
+      rejectedReplies: _asInt(k['rejected']) ?? 0,
       stops: (j['stops'] is List)
           ? (j['stops'] as List).whereType<Map>().map((e) => OpsStop.fromJson(Map<String, dynamic>.from(e))).toList()
           : const <OpsStop>[],
