@@ -259,4 +259,20 @@ void main() {
     expect(sent['unit_price'], '33.33', reason: 'السعر المتبعت مقرّب');
     expect(sent['qty'], '3');
   });
+
+  testWidgets('سعر فاضي: الرسالة «اكتب سعر الوحدة» والإرسال متوقف', (t) async {
+    await boot(t);
+    await t.enterText(find.byKey(const Key('rx_q_price_5_0')), '');
+    await t.pump();
+    expect(find.byKey(const Key('rx_q_err_5_0')), findsOneWidget);
+    expect(find.textContaining('اكتب سعر الوحدة'), findsWidgets);
+    expect(find.textContaining('السعر لازم يكون صفر أو أكثر'), findsNothing);
+
+    await t.ensureVisible(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+    expect(fake.sends, isEmpty, reason: 'مفيش طلب اتبعت بسعر فاضي');
+  });
 }

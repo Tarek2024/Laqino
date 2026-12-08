@@ -219,7 +219,8 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     final q = num.tryParse(_rows[i].qty.text.trim());
     if (q == null || q <= 0) return 'الكمية لازم تكون أكبر من صفر';
     final p = num.tryParse(_rows[i].price.text.trim());
-    if (p == null || p < 0) return 'السعر لازم يكون صفر أو أكثر';
+    if (p == null) return 'اكتب سعر الوحدة';
+    if (p < 0) return 'السعر لازم يكون صفر أو أكثر';
     return null;
   }
 
