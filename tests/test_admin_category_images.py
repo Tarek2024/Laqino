@@ -117,7 +117,7 @@ q("INSERT INTO product_offers(provider_id,category_id,title,price,available,stat
 s, b = call('GET', '/medical/product-categories?region_id=%d' % g)
 pc = [x for x in (J(s, b) or []) if x.get('id') == cat2]
 chk('product-categories يرجّع icon و image_file_id و image_url', s == 200 and pc and pc[0].get('icon') == 'vitamins' and pc[0].get('image_file_id') == cfid and pc[0].get('image_url') == '/api/medical/categories/%d/image/%d' % (cat2, cfid), (s, pc))
-s, b = call('GET', '/medical/pharmacies/%d' % cid_pharm)
+s, b = call('GET', '/medical/pharmacies/%d?region_id=%d' % (cid_pharm, g))
 d = J(s, b) or {}
 cats = d.get('categories') or []
 chk('pharmacies/<id> يرجّع categories بالاسم والأيقونة والصورة', s == 200 and any(x.get('id') == cat2 and x.get('icon') == 'vitamins' and x.get('image_file_id') == cfid and x.get('name') for x in cats), (s, cats))

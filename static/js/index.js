@@ -20,7 +20,8 @@ window.gq='';window.sq='';window.ms='';
 /* أيقونات 3D من السبرايت أعلى الصفحة (مرحلة 21) */
 const I3=k=>`<svg class="i3" viewBox="0 0 48 48" aria-hidden="true"><use href="#i3-${k}"/></svg>`;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const api=async(p,b,signal)=>{let r;try{r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b),...(signal?{signal}:{})})}catch(e){if(e&&e.name==='AbortError')throw new Error('request_aborted_timeout');throw 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'}const j=await r.json();if(!r.ok)throw j.error;return j};
+const rgHdr=()=>{try{const g=localStorage.getItem('rg');return g?{'X-Region-Id':g}:{}}catch(e){return {}}};
+const api=async(p,b,signal)=>{let r;try{r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b),...(signal?{signal}:{})})}catch(e){if(e&&e.name==='AbortError')throw new Error('request_aborted_timeout');throw 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'}const j=await r.json();if(!r.ok)throw j.error;return j};
 const IC={pin:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.2A7 7 0 005 9.8C5 14.8 12 21 12 21z"/><circle cx="12" cy="10" r="2.5"/></svg>',
 search:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
 moto:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h5l3-8h3"/><path d="M14 9l1 8"/></svg>',
@@ -38,6 +39,12 @@ rcpt:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a1 1
 const ago=t=>{const d=Date.now()/1000-t;return d<90?'دلوقتي':d<3600?'قبل '+Math.round(d/60)+' دقيقة':d<86400?'قبل '+Math.round(d/3600)+' ساعة':'قبل '+Math.round(d/86400)+' يوم'};
 const empty=(ic,t,p,b)=>`<div class="card empty"><div class="ic">${ic}</div><h3>${t}</h3><p>${p}</p>${b||''}</div>`;
 const chip=()=>{const b=$('rc');if(!b)return;$('rcn').textContent=R?(localStorage.getItem('rgn')||'منطقتي'):'اختار منطقتك';if(b.classList)b.classList.toggle('need',!R)};
+/* نطاق المنطقة في الفلاتر: صف الدولة «مصر» أو منطقة مش موجودة = «مفيش منطقة» — ما يتستخدمش كنطاق.
+   الفحص بسؤال السيرفر عن نفس المعرّف: with_meta بيرجّع scope=none لو المعرّف مش نطاق صالح (صف دولة أو مش موجود). */
+async function regionScopeOk(id){id=+id||0;if(!id)return 0;try{const r=await api('/medical/pharmacies?with_meta=1&region_id='+id);return (r&&r.scope==='region'&&+r.region_id===id)?id:0}catch(e){return id}}
+function clearRegion(){R=0;try{localStorage.removeItem('rg');localStorage.removeItem('rgn')}catch(e){}try{chip()}catch(e){}}
+async function sanitizeStoredRegion(){if(!R)return;const ok=await regionScopeOk(R);if(!ok)clearRegion()}
+async function adoptAccountRegion(me){const ar=+((me&&me.region_id)||0);if(!ar)return;const ok=await regionScopeOk(ar);if(ok&&!R){R=ok;try{localStorage.setItem('rg',String(ok))}catch(e){}try{chip()}catch(e){}return}if(!ok&&R===ar)clearRegion()}
 window.openRg=async()=>{$('sh').hidden=false;$('rn').textContent=R?'المنطقة الحالية: '+(localStorage.getItem('rgn')||'محفوظة'):'';if(document.body)document.body.classList.add('lock');const g=$('g');if((g.options||[]).length<2){try{const l=await api('/regions?parent_id=1');g.innerHTML='<option value="">المحافظة</option>'+l.map(x=>`<option value="${x.id}">${esc(x.name_ar)}</option>`).join('')}catch(e){g.innerHTML='<option value="">تعذّر تحميل المحافظات — اقفل النافذة وافتحها تاني</option>'}  /* فشل التحميل ما يبانش كأن مفيش محافظات */}if(g.focus)g.focus()};
 window.closeRg=()=>{$('sh').hidden=true;if(document.body)document.body.classList.remove('lock');chip();go(tab)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sh').hidden)closeRg()});
@@ -131,8 +138,11 @@ window._lt=t;tab=t;
 if(!same){V.innerHTML='<div class="sk t"></div><div class="sk"></div><div class="sk"></div>';window._sk=1}
 const fast=(p,ms)=>Promise.race([p,new Promise((_,reject)=>setTimeout(()=>reject(new Error('laqino-timeout')),ms))]);
 try{
-  if(T&&!ME&&t!==0){const me=await fast(api('/me'),1800);if(seq!==window.__laqGoSeq)return;ME=me}
+  if(T&&!ME&&t!==0){const me=await fast(api('/me'),1800);if(seq!==window.__laqGoSeq)return;ME=me;try{await fast(adoptAccountRegion(me),1500)}catch(e){}}
 }catch(e){if(seq!==window.__laqGoSeq)return;if(e&&e.message!=='laqino-timeout'){T='';localStorage.removeItem('t')}}
+if(seq!==window.__laqGoSeq)return;
+/* منطقة محفوظة مش نطاق صالح (صف الدولة أو منطقة مش موجودة): تتشال والفلتر يرجع «مفيش منطقة» مع بوابة الاختيار */
+if(R&&!window._rgChecked){window._rgChecked=1;try{await fast(sanitizeStoredRegion(),1500)}catch(e){}}
 if(seq!==window.__laqGoSeq)return;
 if(!T){AP=null;SH=[]}
 else if(t!==0){

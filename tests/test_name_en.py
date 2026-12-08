@@ -49,11 +49,11 @@ mine = [x for x in shops_list if x["id"] == sid][0]
 ok("قائمة المحلات بترجع الاسم العربي زي ما هو", mine["name_ar"] == "مطعم الشام")
 ok("وقائمة المحلات بترجع الاسم الإنجليزي", mine["name_en"] == "Al Sham Restaurant")
 ok("اسم النوع جاي معاه نوعه الإنجليزي (فاضي لو مش مسجَّل)", mine["type_name_en"] is None and mine["type_name"] == call("GET", "/shop-types")[1]["items"][0]["name_ar"])
-prof = call("GET", "/shops/%d/profile" % sid)[1]
+prof = call("GET", "/shops/%d/profile?region_id=3" % sid)[1]
 ok("صفحة المحل فيها الاسمين", prof["name_ar"] == "مطعم الشام" and prof["name_en"] == "Al Sham Restaurant")
 # الإدارة تصحّح الاسم الإنجليزي بدون ما تمس العربي
 ok("الإدارة تعدّل الاسم الإنجليزي", call("POST", "/admin/shops/%d/edit" % sid, {"type_id": tid, "name_en": "Al-Sham Grill"}, at)[0] == 200)
-prof = call("GET", "/shops/%d/profile" % sid)[1]
+prof = call("GET", "/shops/%d/profile?region_id=3" % sid)[1]
 ok("الاسم الإنجليزي اتغيّر والعربي ما اتغيّرش", prof["name_en"] == "Al-Sham Grill" and prof["name_ar"] == "مطعم الشام")
 # محل من غير اسم إنجليزي: المفتاح فاضي مش نص عربي مخترع
 owner2, _ = user("01012220002")
@@ -199,7 +199,7 @@ sql("UPDATE listings SET title_en='Car for sale' WHERE title='عربية للب�
 sql("UPDATE categories SET name_en='Furniture' WHERE id=?", cat_id)
 sql("UPDATE regions SET name_en='Riyad Center EN' WHERE id=3")
 lid = sql("SELECT id FROM listings WHERE title='عربية للبيع'")[0][0]
-det = call("GET", "/listings/%d" % lid)[1]
+det = call("GET", "/listings/%d?region_id=3" % lid)[1]
 ok("تفاصيل الإعلان فيها title_en", det.get("title_en") == "Car for sale")
 ok("والعنوان العربي زي ما هو", det["title"] == "عربية للبيع")
 catnode = det["category"][-1]

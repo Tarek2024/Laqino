@@ -38,7 +38,7 @@ def offer(title, cat, approve=True):
 offer("كريم مرطب", cats[0]); offer("شامبو اطفال", cats[0]); offer("فيتامين د", cats[1] if len(cats) > 1 else cats[0])
 offer("منتج مرفوض", cats[0], approve=False)
 
-st, r = call("GET", f"/medical/pharmacies/{uid}/category-counts")
+st, r = call("GET", f"/medical/pharmacies/{uid}/category-counts?region_id=3")
 ok("العدّاد بيرجّع 200", st == 200)
 ok("الإجمالي بيعدّ المنشور بس (٣)", r.get("total") == 3)
 c0 = [i for i in r["items"] if i["category_id"] == cats[0]][0]
@@ -47,13 +47,13 @@ ok("اسم القسم جاي مع العدّاد", bool(c0["name"]))
 if len(cats) > 1:
     ok("القسم التاني عدده ١", [i for i in r["items"] if i["category_id"] == cats[1]][0]["count"] == 1)
 
-st, page = call("GET", f"/medical/pharmacies/{uid}?limit=1")
+st, page = call("GET", f"/medical/pharmacies/{uid}?limit=1&region_id=3")
 ok("الصفحة بـlimit=1 بترجّع صنف واحد", st == 200 and len(page["items"]) == 1)
 ok("لكن total لسه ٣ (العدّاد مش من الصفحة)", page["total"] == 3)
 
-st, off = call("GET", f"/medical/pharmacies/{uid}/category-counts")
+st, off = call("GET", f"/medical/pharmacies/{uid}/category-counts?region_id=3")
 setting("products_enabled", "0")
-st, off = call("GET", f"/medical/pharmacies/{uid}/category-counts")
+st, off = call("GET", f"/medical/pharmacies/{uid}/category-counts?region_id=3")
 ok("المنتجات مطفية: عدّاد فاضي", st == 200 and off == {"items": [], "total": 0})
 st, nf = call("GET", "/medical/pharmacies/999999/category-counts")
 ok("صيدلية مش موجودة: 404", st == 404)

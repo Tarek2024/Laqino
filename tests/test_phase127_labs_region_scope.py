@@ -43,7 +43,8 @@ ok("حي تحت المركز (4) يشوف معمل المحافظة كمان", l
 ok("مركز تحت محافظة تانية يشوف معمل محافظته بس", ids("/labs?region_id=%d" % M) == [lab_govG])
 ok("صف الدولة ما بيتسحبش لفوق: معمل الدولة مش ظاهر لمركز", lab_country not in ids("/labs?region_id=3"))
 ok("ومش ظاهر لمحافظة تانية", lab_country not in ids("/labs?region_id=%d" % G))
-ok("صف الدولة نفسه لسه بيشوف الكل (سلوك قديم محفوظ)", set(ids("/labs?region_id=1")) == {lab_gov2, lab_govG, lab_country})
+# 8 ديسمبر 2026: صف الدولة «مصر» مرفوض كنطاق — كان بيرجّع كل الدولة (السلوك القديم ده اتغيّر بقرار المالك)
+ok("صف الدولة مرفوض كنطاق: مش بيرجّع كل الدولة (%s)" % ids("/labs?region_id=1"), ids("/labs?region_id=1") == [])
 ok("الفلتر لسه بيمنع التكرار (كل معمل مرة واحدة)", len(ids("/labs?region_id=3")) == len(set(ids("/labs?region_id=3"))))
 
 # is_published و is_active زي ما هما

@@ -892,22 +892,17 @@ def push_targets(c, oid, require_device=True, split=False):
     return out_dev if require_device else out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
 
-def _region_gate(c, u, row_region_id):
+def _region_gate(c, u, row_region_id, req_rid=None):
     """بوابة منطقة صفحات التفاصيل. ترجع dict رد جاهز لو المحتوى برّه نطاق الطالب، أو None لو مسموح.
 
     - الأدمن/الموظف معفيين، ومالك المحتوى بيمرّ من مساره (public/own) قبل البوابة.
-    - طالب بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
+    - المسجّل بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
+    - الزائر: نطاقه اللي بعته مع الطلب (req_rid من region_scope.request_region: region_id أو هيدر X-Region-Id)؛
+      ولو مفيش = 403 REGION_REQUIRED برسالة يختار منطقته، مش فتح محتوى أي منطقة بالتعداد.
     - الرد 403 بكود ثابت OUT_OF_REGION ورسالة مفهومة، مش 404 خام.
+    التعريف الواحد في region_scope.gate — نفس البوابة بتخدم المحلات والصيدليات كمان.
     """
-    if not u or u["role"] in ("admin", "staff"): return None
-    try: urid = int(u["region_id"] or 0)
-    except (TypeError, ValueError): urid = 0
-    try: rrid = int(row_region_id or 0)
-    except (TypeError, ValueError): rrid = 0
-    if not urid or not rrid: return None
-    if rrid in set(region_scope.scope(c, urid)): return None
-    rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (rrid,)).fetchone()
-    return {"error": "المحتوى ده مش في منطقتك", "code": "OUT_OF_REGION", "region_id": rrid, "region_name": (rn[0] if rn else None)}
+    return region_scope.gate(c, u, row_region_id, req_rid)
 
 
 def _tag_or(c, items, rowids, orid, cache=None):
@@ -1907,13 +1902,13 @@ class H(BaseHTTPRequestHandler):
                 if q.get("region_id"):
                     _rs = (q["region_id"] or [""])[0]
                     if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: raise E(400, "قيمة الفلتر غير صالحة")
-                    lrid = int(_rs)
-                else:
+                    lrid = region_scope.usable(c, int(_rs))  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق صالح (زي «مفيش منطقة»)
+                if not lrid:
                     _la, _ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
                     if _la is not None:
                         try:
                             _r, _d, _st = resolve_region(c, _la, _ln)
-                            if _r: lrid = int(_r["id"])
+                            if _r: lrid = region_scope.usable(c, int(_r["id"]))
                         except Exception: lrid = None
                     if not lrid and u and u["region_id"]: lrid = int(u["region_id"])
                 if lrid:  # العلاقة: المنطقة + أسلافها + فروعها (نفس منطق الصيدليات والمحلات)
@@ -1978,7 +1973,7 @@ class H(BaseHTTPRequestHandler):
                 own = bool(u and u["id"] == r["user_id"] and r["status"] != "deleted"); adm = bool(u and u["role"] in ("admin", "staff"))
                 if not (public or own or adm): raise E(404, "غير موجود")
                 if public and not (own or adm):
-                    _g = _region_gate(c, u, r["region_id"])
+                    _g = _region_gate(c, u, r["region_id"], region_scope.request_region(c, q, self.headers))
                     if _g: return self.send(403, _g)
                 try: data = json.loads(r["data"] or "{}")
                 except ValueError: data = {}
@@ -2513,13 +2508,13 @@ class H(BaseHTTPRequestHandler):
                 if q.get("region_id"):
                     _rs = (q.get("region_id") or [""])[0]
                     if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: raise E(400, "قيمة الفلتر غير صالحة")
-                    brid = int(_rs)
+                    brid = region_scope.usable(c, int(_rs))  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق (الإعلانات العامة بس)
                 else:
                     _la, _ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
                     if _la is not None:
                         try:
                             _rr, _dd, _ss = resolve_region(c, _la, _ln)
-                            if _rr: brid = int(_rr["id"])
+                            if _rr: brid = region_scope.usable(c, int(_rr["id"]))
                         except Exception: brid = None
                     if not brid and u and u["region_id"]: brid = int(u["region_id"])
                 _brel = products.related_regions(c, brid) if brid else []
@@ -2966,10 +2961,13 @@ class H(BaseHTTPRequestHandler):
                 except sqlite3.IntegrityError: raise E(409, "التخصص موجود")
                 audit(c, u["id"], "specialty.update", m[1], {"name": nm, "is_active": act}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/doctors":
-                qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
+                qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); _rp = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
+                rid = region_scope.usable(c, _rp) or 0  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق صالح
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
                 _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
+                if _rp and not rid and not _drid:  # طلب صراحة نطاق مرفوض ومفيش منطقة حساب: فاضي، مش كل مصر
+                    return self.send(200, [])
                 if _drid:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
                     scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
                     sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
@@ -3001,9 +2999,10 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "الطبيب غير موجود")
-                _g = _region_gate(c, u, r["region_id"])
-                if _g: return self.send(403, _g)
-                if not m[2]: return self.send(200, doc_row(r, False))
+                if not m[2]:  # البوابة على القراءة العامة بس؛ /contact مساره تسجيل الدخول أولًا (401 زي الأول)
+                    _g = _region_gate(c, u, r["region_id"], region_scope.request_region(c, q, self.headers))
+                    if _g: return self.send(403, _g)
+                    return self.send(200, doc_row(r, False))
                 self.need(u); contact_guard(c, u, "doctor.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "name_en": r["name_en"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
             if method == "GET" and path == "/api/admin/doctors":
@@ -3054,9 +3053,12 @@ class H(BaseHTTPRequestHandler):
                 if not v["address"]: raise E(409, "أدخل عنوان المعمل قبل النشر")
                 if not (v["phone"] or v["whatsapp"]): raise E(409, "أدخل رقم هاتف أو واتساب قبل النشر")
             if method == "GET" and path == "/api/labs":
-                toks = norm_search(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
+                toks = norm_search(q.get("q", [""])[0]).split(); _rp = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
+                rid = region_scope.usable(c, _rp) or 0  # صف الدولة «مصر» أو منطقة غير موجودة = مفيش نطاق صالح
                 sql = LSEL + " WHERE" + LPUB; args = []
                 _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
+                if _rp and not rid and not _lrid0:  # طلب صراحة نطاق مرفوض ومفيش منطقة حساب: فاضي، مش كل مصر
+                    return self.send(200, [])
                 if _lrid0:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
                     scope = region_scope_governorate(c, _lrid0)
                     sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
@@ -3078,9 +3080,10 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "المعمل غير موجود")
-                _g = _region_gate(c, u, r["region_id"])
-                if _g: return self.send(403, _g)
-                if not m[2]: return self.send(200, lab_row(r))
+                if not m[2]:  # البوابة على القراءة العامة بس؛ /contact مساره تسجيل الدخول أولًا (401 زي الأول)
+                    _g = _region_gate(c, u, r["region_id"], region_scope.request_region(c, q, self.headers))
+                    if _g: return self.send(403, _g)
+                    return self.send(200, lab_row(r))
                 self.need(u); contact_guard(c, u, "lab.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
             if method == "GET" and path == "/api/admin/labs":

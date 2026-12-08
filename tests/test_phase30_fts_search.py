@@ -9,7 +9,7 @@ ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 ok("FTS5 trigram index is active", server.FTS_OK)
 db = sqlite3.connect(server.DB)
 uid = db.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
-cat = db.execute("SELECT id FROM categories LIMIT 1").fetchone()[0]; reg = db.execute("SELECT id FROM regions LIMIT 1").fetchone()[0]
+cat = db.execute("SELECT id FROM categories LIMIT 1").fetchone()[0]; reg = db.execute("SELECT id FROM regions WHERE level!='country' LIMIT 1").fetchone()[0]  # صف الدولة مش نطاق (8 ديسمبر 2026)
 def add(title, desc="", status="approved"):
     cur = db.execute("INSERT INTO listings(user_id,category_id,region_id,title,description,price,status,created_at) VALUES(?,?,?,?,?,?,?,?)", (uid, cat, reg, title, desc, 100, status, int(time.time()))); db.commit(); return cur.lastrowid
 a = add("ثلاجة سامسونج نظيفة", "حالة ممتازة"); b = add("غسالة اتوماتيك", "ماركة LG ثلاجة صغيرة مجانا"); cc = add("موبايل ايفون", "100% جديد_تماما")

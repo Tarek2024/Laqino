@@ -39,7 +39,7 @@ ok("no match returns empty list, not suggestions", names("?q=" + urllib.request.
 ok("unpublished doctor not searchable by name", names("?q=" + urllib.request.quote("خالد")) == [])
 ok("public specialties only those with published doctors (عظام hidden)", [x["name_ar"] for x in call("GET", "/specialties")[1]] == ["أطفال", "باطنة"])
 ok("admin sees all specialties incl. empty", len(call("GET", "/specialties?all=1", None, at)[1]) == 3)
-det = call("GET", f"/doctors/{d1}")[1]
+det = call("GET", f"/doctors/{d1}?region_id=3")[1]
 ok("detail page shows real stored fields only (no rating/is_published leak)", det["clinic_name"] == "عيادة النور" and det["specialty"] == "أطفال" and "rating" not in det and "is_published" not in det)
 ok("published doctor can't be edited into incomplete state", call("POST", f"/admin/doctors/{d1}", {"phone": "", "schedule": "", "whatsapp": ""}, at)[0] == 409)
 ok("edit works and search index follows rename", call("POST", f"/admin/doctors/{d1}", {"name_ar": "يوسف حسن"}, at)[0] == 200 and names("?q=" + urllib.request.quote("يوسف")) == ["يوسف حسن"] and names("?q=" + urllib.request.quote("احمد")) == [])
