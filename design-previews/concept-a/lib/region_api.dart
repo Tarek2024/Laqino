@@ -83,4 +83,29 @@ class ResolveResult {
   /// 'clear' | 'ambiguous' | 'unspecified'.
   final String state;
   const ResolveResult({this.region, this.distanceKm, required this.state});
+
+  /// أوسع نصف قطر في السيرفر (RESOLVE_RADIUS_KM في server.py:238:
+  /// markaz = 40 كم، zone = 10 كم).
+  static const double maxMarkazKm = 40;
+  static const double maxZoneKm = 10;
+
+  /// مركز بعيد 25 كم أو أكتر عن النقطة = علامة إحداثيات مقلوبة (الحالة
+  /// الحقيقية: 28.85 كم لـ«مركز بيلا»). السيرفر بيقبل لحد 40 كم، فالمسافة
+  /// لوحدها مش كفاية ترفض؛ العتبة دي هي اللي بتمسك الحالة.
+  static const double suspectMarkazKm = 25;
+
+  /// حماية العميل من نتيجة غير متسقة: السيرفر بيحلّ أقرب منطقة حتى لو
+  /// النقطة بعيدة. بإحداثيات مقلوبة (30.928087, 31.31481) بيرجع «مركز بيلا»
+  /// على 28.85 كم من غير أي تحذير — منطقة غلط بتتخزن على الحساب.
+  /// أي مسافة أكبر من نصف قطر المستوى، أو منطقة بعيدة عن أوسع نصف قطر،
+  /// بتعتبر فشل: مش بتتعرض ومش بتتخزن.
+  bool get trusted {
+    if (state != 'clear' || region == null) return false;
+    final d = distanceKm;
+    if (d == null) return true; // الرد مفيهوش مسافة: مفيش تناقض نتحقق منه
+    if (d > maxMarkazKm) return false;
+    if (region!.levelName == 'zone' && d > maxZoneKm) return false;
+    if (region!.levelName == 'markaz' && d > suspectMarkazKm) return false;
+    return true;
+  }
 }

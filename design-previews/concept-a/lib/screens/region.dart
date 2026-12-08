@@ -1,11 +1,18 @@
 import '../ui.dart';
 import 'package:geolocator/geolocator.dart';
 import '../data.dart';
+import '../gps.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
 
 enum _Phase { prompt, gps, manual }
+
+/// ليه إحنا في الاختيار اليدوي بدل التحديد التلقائي؟
+///   location: مقدرناش نجيب موقعك أصلاً (صلاحية/خدمة مقفولة/timeout/إحداثيات فاضية)
+///   outside : جبنا إحداثيات سليمة والسيرفر قال مفيش منطقة عندها
+///   server  : جبنا إحداثيات بس فيه مشكلة تانية (ambiguous أو خطأ اتصال)
+enum _GpsProblem { none, location, outside, server }
 
 /// Screen a7 — «فين توصلك؟»: location-first, first thing after
 /// login, no skip.
@@ -48,6 +55,10 @@ class _RegionScreenState extends State<RegionScreen> {
   // «مفيش منطقة عند موقعك»: العميل مايتحبسش قصاد نص مسدود — بنفتح شجرة
   // المناطق على طول ونكتب سطر صغير فوقها يوضّح السبب.
   bool _manualFromGps = false;
+  _GpsProblem _gpsProblem = _GpsProblem.none;
+  /// مناطق السيرفر رجّع لها أولاد فاضية: آخر مستوى فعليًا. الـlevel لوحده
+  /// بيقول إن المركز ليه أولاد، وده اللي كان بيودّي على شاشة فاضية.
+  final Set<int> _leafIds = <int>{};
   bool _gpsDenied = false;
   // فشل قراية الـGPS نفسه (timeout أو خطأ من النظام) — رسالة عن الموقع،
   // مش رسالة اتصال بالسيرفر: السيرفر ما اتكلّمش أصلًا.
@@ -67,6 +78,7 @@ class _RegionScreenState extends State<RegionScreen> {
     _gpsAmbiguous = false;
     _gpsUnspecified = false;
     _manualFromGps = false;
+    _gpsProblem = _GpsProblem.none;
     _gpsDenied = false;
     _gpsLocationFailed = false;
     _gpsError = null;
@@ -90,7 +102,7 @@ class _RegionScreenState extends State<RegionScreen> {
     // أو السيرفر رجّع مفيش منطقة، الشاشة بتنزّل على الاختيار اليدوي.
     // قراية الـGPS مفصولة عن نداء السيرفر: فشل قراية الموقع مش فشل اتصال،
     // ورسالة «السيرفر» في الحالة دي بتضلّل العميل (عيب من دورة المناطق).
-    final Position pos;
+    Position? pos;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         _showGpsDenied();
@@ -105,12 +117,13 @@ class _RegionScreenState extends State<RegionScreen> {
         _showGpsDenied();
         return;
       }
-      pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 8),
-          ));
+      // السلسلة: high/8s → آخر موقع معروف لو عمره أقل من 5 دقايق →
+      // محاولة تانية medium/20s. أي قراءة بتنجح بتتبعت لنفس النداء تحت.
+      pos = await readPositionChain();
     } catch (_) {
+      pos = null;
+    }
+    if (pos == null) {
       // الـGPS نفسه ما رجعش قراية (timeout أو خطأ نظام): رسالة موقع.
       _showGpsLocationFailed();
       return;
@@ -125,10 +138,14 @@ class _RegionScreenState extends State<RegionScreen> {
         _phase = _Phase.gps;
         switch (result.state) {
           case 'clear':
-            if (result.region != null) {
+            // نتيجة غير متسقة مع المسافة (إحداثيات مقلوبة مثلًا) = فشل،
+            // مش «برّه التغطية»: السيرفر رد بمنطقة بس المسافة بتقول إنها
+            // بعيدة. ممنوع تتخزن وممنوع تتعرض كاقتراح.
+            if (result.trusted) {
               _gpsRegion = result.region;
             } else {
-              _gpsUnspecified = true;
+              _manualFromGps = true;
+              _gpsProblem = _GpsProblem.server;
             }
           case 'ambiguous':
             // NO candidates from the server — manual selection only.
@@ -137,18 +154,28 @@ class _RegionScreenState extends State<RegionScreen> {
           default:
             _gpsUnspecified = true;
         }
-        // مفيش منطقة على موقع العميل: نفتح الشجرة في نفس الخطوة بدل نص مسدود.
-        if (_gpsUnspecified) _manualFromGps = true;
+        // مشكلة في تحديد المنطقة: نفتح الشجرة في نفس الخطوة بدل نص مسدود،
+        // وسبب التحويل بحدد الرسالة: «برّه التغطية» مش بنقولها إلا لما
+        // يكون معانا إحداثيات سليمة والسيرفر ردّ إن مفيش منطقة.
+        if (_gpsUnspecified) {
+          _manualFromGps = true;
+          _gpsProblem = _GpsProblem.outside;
+        } else if (_gpsAmbiguous || _gpsRegion == null) {
+          _manualFromGps = true;
+          _gpsProblem = _GpsProblem.server;
+        }
       });
       if (_manualFromGps && mounted) _openManual();
     } catch (_) {
-      // النداء نفسه فشل (شبكة/سيرفر): رسالة الاتصال الحقيقية.
+      // النداء نفسه فشل (شبكة/سيرفر): رسالة عامة + الشجرة، مش رسالة تغطية.
       if (!mounted) return;
       setState(() {
         _resolvingGps = false;
-        _phase = _Phase.gps;
         _gpsError = 'تعذّر تحديد موقعك';
+        _manualFromGps = true;
+        _gpsProblem = _GpsProblem.server;
       });
+      _openManual();
     }
   }
 
@@ -157,18 +184,31 @@ class _RegionScreenState extends State<RegionScreen> {
     if (!mounted) return;
     setState(() {
       _resolvingGps = false;
-      _phase = _Phase.gps;
       _gpsLocationFailed = true;
+      _manualFromGps = true;
+      _gpsProblem = _GpsProblem.location;
     });
+    _openManual();
   }
 
   void _showGpsDenied() {
     if (!mounted) return;
     setState(() {
       _resolvingGps = false;
-      _phase = _Phase.gps;
       _gpsDenied = true;
+      _manualFromGps = true;
+      _gpsProblem = _GpsProblem.location;
     });
+    _openManual();
+  }
+
+  /// «جرّب تاني»: نرجع لشاشة البداية بالسبينر ونعيد المحاولة من الأول.
+  void _retryGps() {
+    setState(() {
+      _phase = _Phase.prompt;
+      _resetGpsOutcome();
+    });
+    _resolveGps();
   }
 
   void _openManual() {
@@ -198,6 +238,16 @@ class _RegionScreenState extends State<RegionScreen> {
               pathOverride: prefix.isEmpty ? r.name : '$prefix — ${r.name}')
       ];
       if (!mounted) return;
+      if (items.isEmpty && _trail.isNotEmpty) {
+        // مفيش أولاد فعلًا: المركز آخر مستوى — نختاره على طول بدل شاشة فاضية.
+        setState(() {
+          _manualItems = items;
+          _manualLoading = false;
+          _leafIds.add(_trail.last.id);
+          _manualSelected = _trail.last;
+        });
+        return;
+      }
       setState(() {
         _manualItems = items;
         _manualLoading = false;
@@ -223,7 +273,7 @@ class _RegionScreenState extends State<RegionScreen> {
   }
 
   void _tapManual(Region r) {
-    if (r.hasChildren) {
+    if (r.hasChildren && !_leafIds.contains(r.id)) {
       setState(() {
         _trail = [..._trail, r];
         _manualSelected = null;
@@ -245,6 +295,7 @@ class _RegionScreenState extends State<RegionScreen> {
       setState(() {
         _phase = _Phase.prompt;
         _manualFromGps = false;
+        _gpsProblem = _GpsProblem.none;
       });
     }
   }
@@ -648,6 +699,21 @@ class _RegionScreenState extends State<RegionScreen> {
     return const SizedBox.shrink();
   }
 
+  /// نص التنبيه فوق الشجرة — بيتغيّر حسب سبب التحويل، وممنوع نقول
+  /// «برّه التغطية» إلا لو معانا إحداثيات سليمة والسيرفر ردّ إن مفيش منطقة.
+  String get _gpsNoticeText {
+    switch (_gpsProblem) {
+      case _GpsProblem.location:
+        return 'مقدرناش نجيب موقعك دلوقتي (الصلاحية أو إشارة الـGPS) — اختار منطقتك من القايمة، أو جرّب تاني.';
+      case _GpsProblem.outside:
+        return 'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة';
+      case _GpsProblem.server:
+        return 'حصلت مشكلة وإحنا بنحدد منطقتك — اختار منطقتك من القايمة';
+      case _GpsProblem.none:
+        return '';
+    }
+  }
+
   Widget _manual() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -657,17 +723,35 @@ class _RegionScreenState extends State<RegionScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.info_outlined,
-                    color: AppColors.orange, size: 22),
+                Icon(
+                    _gpsProblem == _GpsProblem.location
+                        ? Icons.location_disabled_outlined
+                        : _gpsProblem == _GpsProblem.outside
+                            ? Icons.info_outlined
+                            : Icons.error_outline,
+                    color: AppColors.orange,
+                    size: 22),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                      'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة',
+                  child: Text(_gpsNoticeText,
                       style: t(13, color: AppColors.muted)),
                 ),
               ],
             ),
           ),
+          if (_gpsProblem == _GpsProblem.location)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('region_gps_retry'),
+                onPressed: _retryGps,
+                icon: const Icon(Icons.refresh, size: 18,
+                    color: AppColors.orange),
+                label: Text('جرّب تاني',
+                    style: t(14,
+                        weight: FontWeight.w800, color: AppColors.orange)),
+              ),
+            ),
           const SizedBox(height: 12),
         ],
         if (widget.changeMode) ...[

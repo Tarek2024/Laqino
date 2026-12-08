@@ -2029,6 +2029,8 @@ const Map<String, String> enStrings = {
   'موقع المندوب لسه مش متاح': 'Courier location isn\'t available yet',
   'موقعك برّه المناطق المفعّلة دلوقتي — اختار من المناطق المفعّلة بس.': 'Your location is outside the areas we currently serve. Choose from the active areas.',
   'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة': 'Your current location is outside the active areas — choose your area from the list.',
+  'مقدرناش نجيب موقعك دلوقتي (الصلاحية أو إشارة الـGPS) — اختار منطقتك من القايمة، أو جرّب تاني.': 'We couldn\'t get your location right now (permission or GPS signal) — choose your area from the list, or try again.',
+  'حصلت مشكلة وإحنا بنحدد منطقتك — اختار منطقتك من القايمة': 'Something went wrong while finding your area — choose your area from the list.',
   'موقعك قريب من أكتر من منطقة — اختار منطقتك بنفسك من المناطق المفعّلة.': 'Your location is close to more than one area. Choose your area manually from the active areas.',
   'موقعي الحالي (GPS)': 'My current location (GPS)',
   'موقوف': 'Suspended',

@@ -7,6 +7,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
 import 'i18n.dart';
+import 'gps.dart';
 import 'region_api.dart';
 import 'app_cause_log.dart';
 import 'push.dart';
@@ -155,15 +156,15 @@ class Live extends ChangeNotifier {
         gpsRegionTried = false;
         return;
       }
-      final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.low,
-        timeLimit: Duration(seconds: 8),
-      ));
+      // نفس سلسلة شاشة المنطقة: قراية سريعة → آخر موقع معروف (أقل من
+      // 5 دقايق) → محاولة تانية medium/20s.
+      final pos = await readPositionChain(firstAccuracy: LocationAccuracy.low);
+      if (pos == null) return;
       gpsLat = pos.latitude;
       gpsLng = pos.longitude;
       final r = await resolveGps(pos.latitude, pos.longitude);
-      if (r.state == 'clear' && r.region != null) {
+      // r.trusted: بيرفض نتيجة بعيدة عن نصف قطر منطقتها (إحداثيات مقلوبة).
+      if (r.trusted) {
         gpsRegionId = r.region!.id;
         // نفس applyRegion في main (static/location.js): لو مفيش منطقة
         // محفوظة خالص، الـGPS بيكتبها على الحساب فورًا (POST /api/me/region)
