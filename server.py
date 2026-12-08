@@ -3030,11 +3030,12 @@ class H(BaseHTTPRequestHandler):
                 if not r: raise E(404, "الطبيب غير موجود")
                 # بوابة المنطقة قبل التفريع: لازم تمسك /contact كمان، مش القراءة العامة بس.
                 # (كانت جوه `if not m[2]` فمسار /contact كان بيفتح بيانات تواصل طبيب في منطقة تانية.)
+                if m[2]: self.need(u)  # 401 الأول: أرقام التواصل للمسجّلين، وقبل أي فحص منطقة
                 _g = _region_gate(c, u, r["region_id"], region_scope.request_region(c, q, self.headers))
                 if _g: return self.send(403, _g)
                 if not m[2]:  # القراءة العامة: نفس البوابة اللي فوق اتطبقت خلاص
                     return self.send(200, doc_row(r, False))
-                self.need(u); contact_guard(c, u, "doctor.contact", m[1])
+                contact_guard(c, u, "doctor.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "name_en": r["name_en"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
             if method == "GET" and path == "/api/admin/doctors":
                 self.need(u, "admin", "staff"); return self.send(200, [doc_row(r) for r in c.execute(DSEL + " ORDER BY d.id DESC LIMIT 200")])
@@ -3111,11 +3112,12 @@ class H(BaseHTTPRequestHandler):
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "المعمل غير موجود")
                 # بوابة المنطقة قبل التفريع: نفس إصلاح الأطباء — /contact كان بيفلت من البوابة.
+                if m[2]: self.need(u)  # 401 الأول (زي الأطباء)
                 _g = _region_gate(c, u, r["region_id"], region_scope.request_region(c, q, self.headers))
                 if _g: return self.send(403, _g)
                 if not m[2]:
                     return self.send(200, lab_row(r))
-                self.need(u); contact_guard(c, u, "lab.contact", m[1])
+                contact_guard(c, u, "lab.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
             if method == "GET" and path == "/api/admin/labs":
                 self.need(u, "admin", "staff"); return self.send(200, [lab_row(r, True) for r in c.execute(LSEL + " ORDER BY l.id DESC LIMIT 200")])

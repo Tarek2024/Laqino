@@ -135,6 +135,13 @@ def order_region_gate(c, u, entity_region, label="المحل"):
     except (TypeError, ValueError): erid = 0
     if not erid: return None
     if erid in set(scope(c, areg)): return None
+    # نفس تفريق رسالة السلة: فرع مقفول جوه منطقة العميل ≠ محل في منطقة تانية.
+    if erid != areg:
+        _desc = {int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (areg,))}
+        if erid in _desc:
+            _a = c.execute("SELECT is_active FROM regions WHERE id=?", (erid,)).fetchone()
+            if not _a or not _a[0]:
+                return {"code": "SHOP_REGION_CLOSED", "error": "منطقة المحل مقفولة دلوقتي — جرّب محل تاني في منطقتك", "shop_region_id": erid, "active_region_id": areg, "can_change_region": False}
     tn = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (erid,)).fetchone()
     an = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (areg,)).fetchone()
     t_name, a_name = (tn[0] if tn else None), (an[0] if an else None)
