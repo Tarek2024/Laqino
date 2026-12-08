@@ -568,13 +568,6 @@ class RestaurantPage extends StatefulWidget {
 }
 
 class _RestaurantPageState extends State<RestaurantPage> {
-  String _tab = 'بيتزا';
-  static const tabs = ['بيتزا', 'فطير', 'فراخ'];
-  static const tabIcons = {
-    'بيتزا': Icons.local_pizza_outlined,
-    'فطير': Icons.cake_outlined,
-    'فراخ': Icons.fastfood_outlined,
-  };
 
   List<MenuItem>? _liveMenu;
   Map? _prof; // main: GET /shops/<id>/profile (بيانات المحل الحالية)
@@ -583,6 +576,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
   int _cat = 0;
   String _q = '';
   bool _menuLoading = false;
+  bool _menuFailed = false; // فشل تحميل المنيو (شبكة أو سيرفر)
+  bool _shopMissing = false; // 404: المحل نفسه مش موجود
   final TextEditingController _searchCtl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   Timer? _searchTimer;
@@ -626,12 +621,17 @@ class _RestaurantPageState extends State<RestaurantPage> {
         _liveMenu = _filterByQuery(r.items, query);
         _cats = [for (final c in r.categories) (id: c.id, label: c.name)];
         _menuLoading = false;
+        _menuFailed = false;
+        _shopMissing = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted || seq != _menuSeq) return;
-      setState(() => _menuLoading = false);
-      showAppSnack(context, 'تعذّر تحميل المنيو',
-          icon: Icons.error_outline);
+      final msg = e.toString();
+      setState(() {
+        _menuLoading = false;
+        _menuFailed = true;
+        _shopMissing = msg.contains('404') || msg.contains('غير موجود');
+      });
     }
   }
 
@@ -729,49 +729,6 @@ class _RestaurantPageState extends State<RestaurantPage> {
                   style: t(13,
                       weight: FontWeight.w700,
                       color: selected ? Colors.white : AppColors.ink)),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _chipRow() {
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      itemCount: tabs.length,
-      separatorBuilder: (_, __) => const SizedBox(width: 8),
-      itemBuilder: (_, i) {
-        final label = tabs[i];
-        final selected = _tab == label;
-        return Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () => setState(() => _tab = label),
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: selected ? AppColors.orange : AppColors.card,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                    color: selected ? AppColors.orange : AppColors.line),
-              ),
-              child: Row(
-                children: [
-                  Icon(tabIcons[label]!,
-                      size: 16,
-                      color: selected ? Colors.white : AppColors.orange),
-                  const SizedBox(width: 6),
-                  Text(label,
-                      style: t(13,
-                          weight: FontWeight.w800,
-                          color:
-                              selected ? Colors.white : AppColors.ink)),
-                ],
-              ),
             ),
           ),
         );
@@ -1137,13 +1094,42 @@ class _RestaurantPageState extends State<RestaurantPage> {
             ),
           // شرايط الأقسام: أقسام المنيو الحقيقية من السيرفر في وضع السيرفر،
           // والشرايط التجريبية في البريفيو بس.
-          if (!live.browsing || _cats.isNotEmpty)
+          if (_cats.length > 1)
             SliverPersistentHeader(
               pinned: true,
               delegate: _StickyChipsDelegate(
-                  live.browsing ? _liveChipRow() : _chipRow()),
+                  _liveChipRow()),
             ),
-          if (live.browsing && !_menuLoading && _menu.isEmpty)
+          if (live.browsing && !_menuLoading && _menuFailed)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
+                child: Column(children: [
+                  Icon(
+                      _shopMissing
+                          ? Icons.store_mall_directory_outlined
+                          : Icons.wifi_off_rounded,
+                      size: 40,
+                      color: AppColors.muted),
+                  const SizedBox(height: 8),
+                  Text(
+                      _shopMissing
+                          ? tr('المحل غير موجود')
+                          : tr('تعذّر تحميل المنيو'),
+                      key: const Key('menu_error'),
+                      textAlign: TextAlign.center,
+                      style: t(14, weight: FontWeight.w700)),
+                  const SizedBox(height: 10),
+                  if (!_shopMissing)
+                    FilledButton(
+                      key: const Key('menu_retry'),
+                      onPressed: () => _loadMenu(),
+                      child: Text(tr('إعادة المحاولة')),
+                    ),
+                ]),
+              ),
+            ),
+          if (live.browsing && !_menuLoading && !_menuFailed && _menu.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),

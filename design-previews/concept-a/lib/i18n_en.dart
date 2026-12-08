@@ -287,6 +287,7 @@ const Map<String, String> enStrings = {
   'إضافات اختيارية': 'Optional extras',
   'إضافة إعلان': 'Add listing',
   'إضافة صنف جديد': 'Add new item',
+  'المحل غير موجود': 'Shop not found',
   'إعادة المحاولة': 'Try again',
   'إعلانات': 'Listings',
   'إعلاناتك في السوق وحالتها': 'Your market listings and their status',
