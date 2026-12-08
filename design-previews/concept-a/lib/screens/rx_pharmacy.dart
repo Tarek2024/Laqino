@@ -169,62 +169,295 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     ]);
   }
 
+  /// إجمالي البند = الكمية × سعر الوحدة (لو الاتنين أرقام).
+  num? _lineTotal(int i) {
+    final q = num.tryParse(_rows[i].qty.text.trim());
+    final p = num.tryParse(_rows[i].price.text.trim());
+    if (q == null || p == null) return null;
+    return q * p;
+  }
+
+  int get _filledCount => _rows.where((r) => r.name.text.trim().isNotEmpty).length;
+
+  num get _grandTotal {
+    num t = 0;
+    for (var i = 0; i < _rows.length; i++) {
+      t += _lineTotal(i) ?? 0;
+    }
+    return t;
+  }
+
+  static String _money(num v) =>
+      '${v % 1 == 0 ? v.toInt() : v}${moneySuffix()}';
+
+  /// الفرق بين «كاملة» و«المتاح فقط» — كان ExpansionTile طويل، بقى خلف أيقونة info.
+  Future<void> _showHelp() => showDialog<void>(
+      context: context,
+      builder: (ctx) => AppDirectionality(
+            child: AlertDialog(
+              title: const Text('كاملة ولا المتاح فقط؟'),
+              content: const Text(
+                  '«الروشتة كاملة» تعني إنك وفّرت كل أصناف الروشتة دون استبدال أي صنف ببديل إلا بعد موافقة العميل، وبعدها يتقفل البحث. لو في صنف ناقص اختر «إرسال المتاح» وهيتعرض الباقي على صيدليات تانية.'),
+              actions: [
+                TextButton(
+                    key: Key('rx_q_help_ok_$id'),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('فهمت'))
+              ],
+            ),
+          ));
+
+  /// كارت لكل بند: ليبلات واضحة + إجمالي السطر + حذف.
+  Widget _rowCard(int i) {
+    final total = _lineTotal(i);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: AppColors.orange.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(8)),
+                child: Text('${i + 1}',
+                    style: t(12,
+                        weight: FontWeight.w800, color: AppColors.orangeDark))),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text('البند ${i + 1}',
+                    style: t(13, weight: FontWeight.w800))),
+            if (_rows.length > 1)
+              IconButton(
+                key: Key('rx_q_del_$id\_$i'),
+                tooltip: 'حذف البند',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.delete_outline,
+                    size: 20, color: AppColors.red),
+                onPressed: _busy
+                    ? null
+                    : () {
+                        final gone = _rows.removeAt(i);
+                        setState(() {});
+                        WidgetsBinding.instance
+                            .addPostFrameCallback((_) => gone.dispose());
+                      },
+              ),
+          ]),
+          const SizedBox(height: 4),
+          TextField(
+              key: Key('rx_q_name_$id\_$i'),
+              controller: _rows[i].name,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                  labelText: tr('اسم الدواء'),
+                  hintText: tr('اسم الدواء المتوفر'),
+                  isDense: true)),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+                flex: 2,
+                child: TextField(
+                    key: Key('rx_q_qty_$id\_$i'),
+                    controller: _rows[i].qty,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                        labelText: tr('الكمية'), hintText: '1', isDense: true))),
+            const SizedBox(width: 8),
+            Expanded(
+                flex: 3,
+                child: TextField(
+                    key: Key('rx_q_price_$id\_$i'),
+                    controller: _rows[i].price,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                        labelText: tr('سعر الوحدة'),
+                        hintText: '0',
+                        suffixText: tr('ج'),
+                        isDense: true))),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Text('إجمالي البند', style: caption),
+            const Spacer(),
+            Text(total == null ? '—' : _money(total),
+                key: Key('rx_q_line_$id\_$i'),
+                style: t(13, weight: FontWeight.w800, color: AppColors.navy)),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  /// شريط ملخص: عدد الأصناف + الإجمالي (بيتحدّث مع كل كتابة).
+  Widget _summaryBar() {
+    final total = _grandTotal;
+    return Container(
+      key: Key('rx_q_summary_$id'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+          color: AppColors.navy, borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('عدد الأصناف', style: t(11, color: Colors.white70)),
+          Text('$_filledCount',
+              key: Key('rx_q_count_$id'),
+              style: t(15, weight: FontWeight.w800, color: Colors.white)),
+        ])),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text('الإجمالي', style: t(11, color: Colors.white70)),
+          Text(total == 0 ? '—' : _money(total),
+              key: Key('rx_q_total_$id'),
+              style: t(17, weight: FontWeight.w800, color: Colors.white)),
+        ]),
+      ]),
+    );
+  }
+
   Widget _form() {
     final req = (rx['requested_items'] as List?) ?? const [];
     final st = rx['my_status'];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Expanded(child: SectionHeader(title: 'بنود التسعير')),
+        IconButton(
+            key: Key('rx_q_info_$id'),
+            tooltip: 'كاملة ولا المتاح فقط؟',
+            icon: const Icon(Icons.info_outline, size: 20),
+            onPressed: _showHelp),
+      ]),
       Text(
           req.isNotEmpty
-              ? trArgs('مطلوب استكمال الأصناف الناقصة فقط: {0}', [req.map((i) => '${(i as Map)['name']} ×${i['qty']}').join(sep())])
+              ? trArgs('مطلوب استكمال الأصناف الناقصة فقط: {0}', [
+                  req
+                      .map((i) => '${(i as Map)['name']} ×${i['qty']}')
+                      .join(sep())
+                ])
               : 'اكتب الأصناف المتوفرة عندك فقط مع سعر كل صنف. عدد الأصناف هو مقياس أفضل رد لو الروشتة لم تكتمل.',
           style: caption),
-      for (var i = 0; i < _rows.length; i++)
-        Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(children: [
-              Expanded(flex: 5, child: TextField(key: Key('rx_q_name_$id\_$i'), controller: _rows[i].name, decoration: InputDecoration(hintText: tr('اسم الدواء المتوفر'), isDense: true))),
-              const SizedBox(width: 6),
-              Expanded(flex: 2, child: TextField(key: Key('rx_q_qty_$id\_$i'), controller: _rows[i].qty, keyboardType: TextInputType.number, decoration: InputDecoration(hintText: tr('الكمية'), isDense: true))),
-              SizedBox(width: 6),
-              Expanded(flex: 3, child: TextField(key: Key('rx_q_price_$id\_$i'), controller: _rows[i].price, keyboardType: TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: tr('سعر الوحدة'), isDense: true))),
-            ])),
-      Align(alignment: AlignmentDirectional.centerStart, child: TextButton(key: Key('rx_q_add_$id'), onPressed: () => setState(() => _rows.add(_Row())), child: const Text('+ بند'))),
-      ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: Text('ما الفرق بين «كاملة» و«المتاح فقط»؟', style: caption),
-          children: [
-            Text(
-                '«الروشتة كاملة» تعني إنك وفّرت كل أصناف الروشتة دون استبدال أي صنف ببديل إلا بعد موافقة العميل، وبعدها يتقفل البحث. لو في صنف ناقص اختر «تم إرسال المتاح وسيتم توفير الناقص» وهيتعرض الباقي على صيدليات تانية.',
-                style: caption)
-          ]),
-      TextField(key: Key('rx_q_note_$id'), controller: _note, decoration: InputDecoration(hintText: tr('ملاحظة (اختياري)'), isDense: true)),
-      SizedBox(height: 8),
-      SizedBox(
-          height: 44,
-          width: double.infinity,
-          child: FilledButton(
-              key: Key('rx_q_full_$id'),
-              onPressed: _busy ? null : () => _send('full'),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-              child: Text('الروشتة كاملة ← إرسال'))),
-      SizedBox(height: 6),
-      SizedBox(
-          height: 44,
-          width: double.infinity,
-          child: OutlinedButton(key: Key('rx_q_partial_$id'), onPressed: _busy ? null : () => _send('partial'), child: const Text('تم إرسال المتاح وسيتم توفير الناقص'))),
+      const SizedBox(height: 10),
+      for (var i = 0; i < _rows.length; i++) _rowCard(i),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+            key: Key('rx_q_add_$id'),
+            onPressed: () => setState(() => _rows.add(_Row())),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('إضافة بند')),
+      ),
+      const SizedBox(height: 4),
+      TextField(
+          key: Key('rx_q_note_$id'),
+          controller: _note,
+          decoration: InputDecoration(
+              labelText: tr('ملاحظة (اختياري)'),
+              hintText: tr('مثال: البديل المتوفر بنفس المادة الفعالة'),
+              isDense: true)),
+      const SizedBox(height: 12),
+      _summaryBar(),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(
+            child: SizedBox(
+                height: 48,
+                child: FilledButton(
+                    key: Key('rx_q_full_$id'),
+                    onPressed: _busy ? null : () => _send('full'),
+                    style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.navy,
+                        foregroundColor: Colors.white),
+                    child: Text(tr('إرسال كاملة'),
+                        style: t(13,
+                            weight: FontWeight.w800, color: Colors.white))))),
+        const SizedBox(width: 8),
+        Expanded(
+            child: SizedBox(
+                height: 48,
+                child: OutlinedButton(
+                    key: Key('rx_q_partial_$id'),
+                    onPressed: _busy ? null : () => _send('partial'),
+                    child: Text(tr('إرسال المتاح'),
+                        style: t(13,
+                            weight: FontWeight.w800,
+                            color: AppColors.navy))))),
+      ]),
       if (st != null) ...[
         const SizedBox(height: 6),
-        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']} ${tr('ج')}' : '']), style: caption),
+        Text(
+            trArgs('ردك الحالي: {0}{1}', [
+              _myStatus[st] ?? st,
+              rx['my_price'] != null ? ' — ${rx['my_price']} ${tr('ج')}' : ''
+            ]),
+            style: caption),
         Text(
             rx['my_review'] == 'approved'
                 ? '✔ اعتمدته الإدارة وظهر للعميل'
                 : rx['my_review'] == 'rejected'
-                    ? trArgs('رفضته الإدارة{0} — عدّله وأعد الإرسال', ['${rx['my_review_reason'] ?? ''}'.isNotEmpty ? ': ${rx['my_review_reason']}' : ''])
+                    ? trArgs('رفضته الإدارة{0} — عدّله وأعد الإرسال', [
+                        '${rx['my_review_reason'] ?? ''}'.isNotEmpty
+                            ? ': ${rx['my_review_reason']}'
+                            : ''
+                      ])
                     : 'بانتظار اعتماد الإدارة قبل أن يراه العميل',
             style: caption),
       ],
     ]);
   }
+
+  /// صور الروشتة: شريط مصغّرات بحواف دائرية، والضغط بيفتح الصورة كاملة.
+  Widget _imageStrip(List<int> images) {
+    final h = _replied ? 92.0 : 140.0;
+    return SizedBox(
+      height: h,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: images.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final f = images[i];
+          return GestureDetector(
+            key: Key('rx_img_$f'),
+            onTap: () => showDialog(
+                context: context,
+                builder: (_) =>
+                    Dialog(child: InteractiveViewer(child: rxAuthImage(f)))),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                width: h * .8,
+                decoration: BoxDecoration(
+                    color: AppColors.bg,
+                    border: Border.all(color: AppColors.line),
+                    borderRadius: BorderRadius.circular(14)),
+                child: Stack(fit: StackFit.expand, children: [
+                  rxAuthImage(f, fit: BoxFit.cover),
+                  PositionedDirectional(
+                      bottom: 6,
+                      end: 6,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .45),
+                            borderRadius: BorderRadius.circular(8)),
+                        child: const Icon(Icons.zoom_in,
+                            size: 14, color: Colors.white),
+                      )),
+                ]),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -232,12 +465,10 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     final children = <Widget>[
       if (_msg.isNotEmpty)
         Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(_msg, key: const Key('rx_p_msg'), style: t(13, weight: FontWeight.w700, color: _err ? AppColors.red : AppColors.green))),
-      for (final f in images)
-        Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: GestureDetector(
-                onTap: () => showDialog(context: context, builder: (_) => Dialog(child: InteractiveViewer(child: rxAuthImage(f)))),
-                child: SizedBox(height: _replied ? 90 : 220, child: rxAuthImage(f)))),
+      if (images.isNotEmpty) ...[
+        _imageStrip(images),
+        const SizedBox(height: 8),
+      ],
     ];
     if (rx['offer_state'] == 'open' && rx['claim_expires_at'] == null) {
       children.add(_note1(key: Key('rx_offer_box'), [
