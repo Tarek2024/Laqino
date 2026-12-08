@@ -663,7 +663,7 @@ class _HomeTabState extends State<HomeTab> {
                 listenable: cart,
                 builder: (_, __) => _headerCircle(
                   icon: Icons.shopping_cart_outlined,
-                  badge: cart.count,
+                  badge: cart.totalCount,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => CartPage(cart: cart))),
                 ),

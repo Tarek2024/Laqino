@@ -385,6 +385,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
     while (true) {
       try {
         await live.client.cartRxReply(rxId, providerId);
+        await syncRxMirror(); // بادج السلة يعدّ الروشتة من غير ما السلة تتفتح
         if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
         break;
       } on api.ApiError catch (e) {
@@ -907,6 +908,7 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
       try {
         await live.client.cartRxReply(widget.rxId, _pid);
         await _checkCart();
+        await syncRxMirror(); // بادج السلة يعدّ الروشتة من غير ما السلة تتفتح
         if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
         break;
       } on api.ApiError catch (e) {
@@ -1057,7 +1059,12 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
                       child: Text('اطلب توصيل'))),
               TextButton(
                   key: Key('rx_quote_remove_cart'),
-                  onPressed: _busy ? null : () => _run(() => live.client.cartRxReplyRemove(widget.rxId, pid), 'اتشال من السلة'),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() async {
+                            await live.client.cartRxReplyRemove(widget.rxId, pid);
+                            await syncRxMirror();
+                          }, 'اتشال من السلة'),
                   child: const Text('احذفه من السلة')),
             ],
           ],

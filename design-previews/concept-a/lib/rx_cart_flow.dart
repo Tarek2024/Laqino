@@ -14,7 +14,17 @@ import 'theme.dart' show showAppSnack;
 import 'ui.dart';
 import 'screens/live_screens.dart' show LiveCartPage;
 
-/// يفتح سلة التطبيق (CartModel.shared) — نفس اللي «اطلب توصيل» بيفتحه.
+/// يفتح سلة التطبيق (CartModel.shared) — نفس اللي «اطلب توصيل» بيفتحه./// مرآة محطات الروشتات في السلة المحلية (CartModel.shared) بعد أي إضافة أو
+/// إزالة للروشتة من شاشة الرد: نفس اللي بيتعمل لما شاشة السلة تتفتح
+/// (live_screens)، عشان بادج السلة يعدّ الروشتة فورًا من غير ما العميل يفتحها.
+/// فشل القراءة مش بيوقف الإضافة: البادج هيتحدّث لما السلة تتفتح.
+Future<void> syncRxMirror() async {
+  try {
+    final c = await live.client.cart();
+    CartModel.shared.setRxReplies(c.rxReplies);
+  } catch (_) {/* السلة على السيرفر مش متاحة */}
+}
+
 Future<void> openRxCartPage(BuildContext context) async {
   await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => AppDirectionality(child: LiveCartPage(cart: CartModel.shared))));
@@ -50,6 +60,7 @@ Future<bool> rxOrderFromCart(BuildContext context,
       return false;
     }
   }
+  await syncRxMirror();
   if (!context.mounted) return false;
   await openRxCartPage(context);
   return true;
