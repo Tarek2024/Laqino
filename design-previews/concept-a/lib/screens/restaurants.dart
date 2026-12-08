@@ -889,8 +889,12 @@ class _RestaurantPageState extends State<RestaurantPage> {
                       icon: Icons.share_outlined)),
               const SizedBox(width: 8),
             ],
+            // اسم المحل ممكن يبقى طويل («الإيمان للمخبوزات الفلاحي والاكل
+            // البيتي»): سطرين بخط أصغر، والنقط على آخر سطر بس.
             title: Text(r.name,
-                style: t(18, weight: FontWeight.w800, color: Colors.white)),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: t(16, weight: FontWeight.w800, color: Colors.white)),
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,
