@@ -102,6 +102,14 @@ class Live extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// صورة محمية بالتوكن: [NetworkImage] بهيدر Authorization. الصور دي مش
+  /// بتتحفظ على الدسك (نفس قاعدة net_image.dart): المسارات المحمية زي
+  /// /api/provider/identity/images/<fid> بترجع 401 من غير التوكن، وnetImage
+  /// بيعمل CachedNetworkImageProvider من غير هيدرات — فاللوجو/الغلاف ما كانوش
+  /// بيظهروا في لوحة الصيدلية (عيب 8 ديسمبر 2026).
+  ImageProvider authImage(String url) =>
+      NetworkImage(url, headers: {'Authorization': 'Bearer ${client.token}'});
+
   /// Last GPS fix we saw (set by the region screen on first open).
   double? gpsLat;
   double? gpsLng;

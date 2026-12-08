@@ -15,7 +15,6 @@ import '../data.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
-import '../net_image.dart';
 
 
 /// منتقي صورة الصيدلية (لوجو/غلاف). الاختبارات بتستبدله.
@@ -686,9 +685,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
           borderRadius: BorderRadius.circular(14),
           child: _logoFid != null
               ? SquareImage(
-                  image: netImage(
-                      live.client.providerIdentityImageUrl(_logoFid!),
-                      cacheWidth: 176),
+                  // مسار المزوّد محمي بالتوكن — netImage بيسقط الهيدر وياخد 401.
+                  image: live.authImage(
+                      live.client.providerIdentityImageUrl(_logoFid!)),
                   key: const Key('pharmacy_logo_avatar'),
                   width: 44,
                   height: 44,
@@ -744,8 +743,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             borderRadius: BorderRadius.circular(10),
             child: fid != null
                 ? SquareImage(
-                    image: netImage(live.client.providerIdentityImageUrl(fid),
-                        cacheWidth: (w * 2).round()),
+                    image: live.authImage(
+                        live.client.providerIdentityImageUrl(fid)),
                     key: Key('pharmacy_${kind}_preview'),
                     width: w,
                     height: h,
