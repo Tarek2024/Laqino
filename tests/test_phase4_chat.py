@@ -37,7 +37,7 @@ def listing(title, mode=None, approve=True, anonymous=False):
 # ---------- المخطط والوضع الافتراضي
 cols = {r[1] for r in sql("PRAGMA table_info(listings)")}
 ok("listings.contact_mode column + chat tables exist", "contact_mode" in cols and {"chat_threads", "chat_messages", "chat_reports"} <= {r[0] for r in sql("select name from sqlite_master where type='table'")})
-c0 = server.db(); chat.install(c0); chat.install(c0); c0.close(); ok("chat.install is idempotent", True)
+c0 = server.boot_db(); chat.install(c0); chat.install(c0); c0.close(); ok("chat.install is idempotent", True)
 Ld = listing("افتراضي"); Lc = listing("محادثة فقط", "chat"); Lp = listing("رقم فقط", "phone"); Lb = listing("الاثنان", "both"); Lpend = listing("معلّق", "chat", approve=False)
 ok("default contact_mode is 'both' (keeps current behaviour)", call("GET", f"/listings/{Ld}")[1]["contact_mode"] == "both")
 ok("listing created with contact_mode=chat", call("GET", f"/listings/{Lc}")[1]["contact_mode"] == "chat")

@@ -12,7 +12,7 @@ ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 
 # 1) ابنِ قاعدة بمخطط Phase 15 (بلا photo_file_id) وفيها بيانات حقيقية الشكل
 server.init("01000000000", "AdminPass123")
-c = server.db(); now = int(time.time())
+c = server.boot_db(); now = int(time.time())
 for t in ("doctors", "labs"):
     c.execute("ALTER TABLE %s DROP COLUMN photo_file_id" % t)
 pw = server.hash_pw("password1") if hasattr(server, "hash_pw") else None
@@ -39,7 +39,7 @@ shutil.copy(server.DB, os.path.join(_TMP, "backup.db"))  # كما في خطوة 
 
 # 2) رحّل (مرتين)
 server.init("01000000000", "AdminPass123"); server.init("01000000000", "AdminPass123")
-c = server.db(); after = dump(c)
+c = server.boot_db(); after = dump(c)
 ok("every pre-existing table has exactly the same rows after migration (all columns)", before == after)
 ok("doctors and labs gained photo_file_id = NULL only", all("photo_file_id" in cols(t) for t in ("doctors", "labs")) and c.execute("SELECT photo_file_id FROM doctors WHERE id=5").fetchone()[0] is None and c.execute("SELECT photo_file_id FROM labs WHERE id=4").fetchone()[0] is None)
 ok("PRAGMA integrity_check ok and foreign_key_check empty", c.execute("PRAGMA integrity_check").fetchone()[0] == "ok" and c.execute("PRAGMA foreign_key_check").fetchall() == [])

@@ -23,7 +23,7 @@ OLD_DDL = ("CREATE TABLE rx_offers(prescription_id INTEGER NOT NULL REFERENCES p
 
 # ---- 1) قاعدة «قديمة»: نفس شكل ما كانت البرودكشن قبل م89، وبعدها كل الترحيلات بتشتغل ----
 server.init("01000000000", "AdminPass123")
-c = server.db()
+c = server.boot_db()
 now = int(time.time())
 region = c.execute("SELECT id FROM regions ORDER BY id LIMIT 1").fetchone()[0]
 admin = c.execute("SELECT id FROM users WHERE role='admin' LIMIT 1").fetchone()[0]
@@ -35,7 +35,7 @@ c.execute("DROP TABLE rx_offers")
 c.execute(OLD_DDL)
 c.execute("CREATE INDEX IF NOT EXISTS ix_rx_offers_open ON rx_offers(state,prescription_id)")
 c.commit(); c.close()
-c = server.db(); server.notif.install(c); rx.install(c); c.close()   # إقلاع كامل = كل الترحيلات
+c = server.boot_db(); server.notif.install(c); rx.install(c); c.close()   # إقلاع كامل = كل الترحيلات
 
 conn = sqlite3.connect(DB)
 ok = lambda n, cond, extra="": print(("PASS " if cond else "FAIL ") + n + ("" if cond else " -> " + str(extra))) or (cond or None)

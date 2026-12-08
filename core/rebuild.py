@@ -9,16 +9,20 @@ INSERT ... SELECT ثم DROP. الخطر اللي ضرب البرودكشن: من
   • PRAGMA legacy_alter_table=ON حوالين إعادة البناء: الـRENAME يغيّر الاسم بس، ومابيلمسش
     أجسام الـtriggers/views (وبيرجع OFF في finally).
   • معاملة واحدة (BEGIN IMMEDIATE) + rollback صريح عند أي فشل.
-  • تنظيف البقايا: <table>_old (الاسم اللي سابه العيب الأصلي) و<table>_legacy — الصفوف
+  • تنظيف البقايا: <table>_old (الاسم اللي سابه العيب الأصلي) و<table>_legacy و<table>_new — الصفوف
     الناقصة بتتنقل الأول (مع FKs مطفي، فصف يتيم قديم ما يمنعش الدمج) وبعدين الجدول المؤقت
     بيتمسح. لو البقايا بشكل أعمدة مختلف بتتحوّل جانبًا باسم حر (بلا فقدان صف) بدل ما تتعارض
     مع اسم الجدول المؤقت الجديد.
-  • حارس: لو على الجدول نفسه triggers، الدالة بترفض (الـDROP بيشيلهم في صمت) — استخدم
-    إسقاط الـtriggers قبل وإعادة إنشائها بعد، زي medicine_inquiries في server.py.
+  • triggers الجدول نفسه: بتتسقط قبل الـRENAME وترجع بنفس تعريفها بعد الـDROP (الـDROP بيشيلهم،
+    فالسكوت عنهم كان بيفقد مزامنة listings_fts_* بعد ترحيل السوق).
   • فحص عدد الصفوف قبل = بعد.
+  • البقايا: لو مش كل صفوف البقايا دخلت (INSERT OR IGNORE تجاهل صفوف موجودة/متعارضة)، الجدول
+    بيتحوّل جانبًا لـ<table>_leftover_backup بدل ما يتمسح — مفيش فقد صامت.
   • fk_safe (الافتراضي): PRAGMA foreign_keys=OFF حوالين إعادة البناء، ومقارنة مخالفات
     foreign_key_check **للجدول نفسه** قبل وبعد: صف يتيم قديم ما يمنعش الإقلاع (بيتحفظ زي ما
     هو)، ومخالفة جديدة (عيب في النسخ) تتراجع. الـPRAGMA بترجع ON في finally.
+    استثناء: لو الجدول القديم مش معلن فيه أي FK، المخالفات اللي بتظهر بعده بيانات قديمة يتيمة
+    مش عيب نسخ — بتتكتب تحذير (error_log) والإقلاع بيكمّل.
     ملاحظة: PRAGMA foreign_keys ما يتغيّرش جوه معاملة، فلو فيه معاملة مفتوحة بتتعمل commit
     قبلها (نفس أسلوب market.migrate / medicine_inquiries في server.py).
 لا تستخدمها لجدول ليه أعمدة مولّدة أو FKs داخلية بتشاور على نفسها.
@@ -26,7 +30,9 @@ INSERT ... SELECT ثم DROP. الخطر اللي ضرب البرودكشن: من
 import sqlite3
 import sys
 
-LEFTOVER_SUFFIXES = ("_old", "_legacy")
+from core import guarded_sqlite as _guarded
+
+LEFTOVER_SUFFIXES = ("_old", "_legacy", "_new")  # _new: بقايا محاولة إعادة بناء قديمة انقطعت في النص
 
 
 def _has_table(c, name):
@@ -93,8 +99,17 @@ def merge_leftover(c, table, columns, defaults=None):
             continue
         ins = ", ".join(common + fill)
         sel = ", ".join(common + [defaults[x] for x in fill])
+        keys = [k for k in _key_cols(c, table) if k in have]
+        where = " AND ".join("t.%s=l.%s" % (k, k) for k in keys)
+        missing = c.execute("SELECT COUNT(*) FROM %s l WHERE NOT EXISTS (SELECT 1 FROM %s t WHERE %s)" % (legacy, table, where)).fetchone()[0]
         n = c.execute("INSERT OR IGNORE INTO %s(%s) SELECT %s FROM %s" % (table, ins, sel, legacy)).rowcount
         moved += n
+        if n < missing:  # فيه صفوف ما دخلتش — ما نمسحش البقايا (فقد صامت)؛ بنحوّلها جانبًا
+            aside = _unique_name(c, table + "_leftover_backup")
+            c.execute("ALTER TABLE %s RENAME TO %s" % (legacy, aside))
+            _warn("leftover %s: دخل %d من %d صف — اتحوّل جانبًا لـ%s بدل المسح، الصفوف محفوظة"
+                  % (legacy, n, missing, aside))
+            continue
         _warn("leftover %s merged into %s (%d row(s))%s" % (legacy, table, n,
               ", older shape missing %s (defaults used)" % ",".join(fill) if fill else ""))
         c.execute("DROP TABLE %s" % legacy)
@@ -119,14 +134,19 @@ def merge_leftover_safe(c, table, columns, defaults=None):
         c.execute("PRAGMA foreign_keys=ON")
 
 
-def rebuild_table(c, table, ddl, columns, fk_safe=True, defaults=None):
-    """يعيد بناء table بـddl الجديد وينسخ columns بالاسم. يرجّع عدد الصفوف بعد البناء."""
-    own_triggers = [r[0] for r in c.execute(
-        "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name=?", (table,))]
-    if own_triggers:
-        raise RuntimeError("rebuild_table(%s): الجدول عليه triggers (%s) — الـDROP هيشيلهم. "
-                           "أسقطهم قبل إعادة البناء وأعد إنشاءهم بعده." % (table, ", ".join(own_triggers)))
+def rebuild_table(c, table, ddl, columns, fk_safe=True, defaults=None, source=None):
+    """يعيد بناء table بـddl الجديد وينسخ columns. يرجّع عدد الصفوف بعد البناء.
+    source: تعبير SQL لكل عمود بدل اسمه (ترحيل بيحوّل قيم، زي status 'answered'→'closed')؛
+    أي عمود مش في source بيتنسخ بالاسم. triggers الجدول نفسه بتتسقط وتترجع زي ما هي."""
+    own_triggers = c.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name=? AND sql IS NOT NULL",
+                             (table,)).fetchall()
     cols = ", ".join(columns)
+    sel = ", ".join(source.get(x, x) for x in columns) if source else cols
+    with _guarded.privileged(c):  # المكان الوحيد المسموح فيه DDL: شوف core/guarded_sqlite.py
+        return _rebuild_locked(c, table, ddl, columns, cols, sel, fk_safe, defaults, own_triggers)
+
+
+def _rebuild_locked(c, table, ddl, columns, cols, sel, fk_safe, defaults, own_triggers):
     legacy = table + "_legacy"
     if fk_safe:
         if c.in_transaction: c.commit()  # PRAGMA foreign_keys ما يتغيّرش جوه معاملة
@@ -135,20 +155,27 @@ def rebuild_table(c, table, ddl, columns, fk_safe=True, defaults=None):
     c.execute("PRAGMA legacy_alter_table=ON")
     try:
         merge_leftover(c, table, columns, defaults)
+        old_fks = c.execute("PRAGMA foreign_key_list(%s)" % table).fetchall()  # قبل الـRENAME: الجدول القديم
         before = c.execute("SELECT COUNT(*) FROM %s" % table).fetchone()[0]
         # مخالفات الجدول نفسه (مش القاعدة كلها) — الجدول المؤقت لسه موجود فمخالفات القاعدة كلها بتتحسب مرتين
         fk_before = len(c.execute("PRAGMA foreign_key_check(%s)" % table).fetchall()) if fk_safe else 0
+        for _n, _sql in own_triggers: c.execute('DROP TRIGGER IF EXISTS "%s"' % _n)  # الـDROP هيشيلهم، فبنرجعهم بعده
         c.execute("ALTER TABLE %s RENAME TO %s" % (table, legacy))
         c.execute(ddl)
-        c.execute("INSERT INTO %s(%s) SELECT %s FROM %s" % (table, cols, cols, legacy))
+        c.execute("INSERT INTO %s(%s) SELECT %s FROM %s" % (table, cols, sel, legacy))
         after = c.execute("SELECT COUNT(*) FROM %s" % table).fetchone()[0]
         if after != before:
             raise sqlite3.IntegrityError("%s rebuild lost rows: %d -> %d" % (table, before, after))
         if fk_safe:
             fk_after = len(c.execute("PRAGMA foreign_key_check(%s)" % table).fetchall())
             if fk_after > fk_before:  # مخالفة جديدة = عيب في النسخ؛ اليتيم القديم ما يمنعش الإقلاع
-                raise sqlite3.IntegrityError("%s rebuild added %d foreign-key violation(s)" % (table, fk_after - fk_before))
+                if old_fks:
+                    raise sqlite3.IntegrityError("%s rebuild added %d foreign-key violation(s)" % (table, fk_after - fk_before))
+                # الجدول القديم ماكانش معلن فيه FKs خالص: المخالفات دي بيانات قديمة يتيمة، مش عيب نسخ
+                _warn("%s: %d صف يتيم ظهر بعد إعلان FKs (الجدول القديم ماكانش معلن فيه FKs) — الصفوف اتحفظت"
+                      % (table, fk_after - fk_before))
         c.execute("DROP TABLE %s" % legacy)
+        for _n, _sql in own_triggers: c.execute(_sql)
         c.commit()
         flush_warnings(c)
         return after

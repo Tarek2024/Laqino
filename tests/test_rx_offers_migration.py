@@ -18,7 +18,7 @@ OLD_DDL = ("CREATE TABLE rx_offers(prescription_id INTEGER NOT NULL REFERENCES p
            "state TEXT NOT NULL CHECK(state IN('open','accepted','taken','declined','expired')), "
            "PRIMARY KEY(prescription_id,provider_id))")
 
-c = server.db()
+c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
 region = c.execute("SELECT id FROM regions ORDER BY id LIMIT 1").fetchone()[0]
 admin = c.execute("SELECT id FROM users WHERE role='admin' LIMIT 1").fetchone()[0]
 
@@ -55,7 +55,7 @@ def trig():
     return r[0] if r else ""
 
 # ---- إعادة تشغيل زي ما server.init بيعمل بالظبط: notif.install قبل rx.install ----
-c = server.db()
+c = server.boot_db()
 server.notif.install(c)
 rx.install(c)
 ok("1. جسم ntf_rx_access ما اتغيّرش لـrx_offers_old", "rx_offers_old" not in trig())
@@ -70,7 +70,7 @@ class H:
     def body(s): return s.b
     def send(s, code, obj): s.out = (code, obj)
 def admin_call(path, body):
-    cc = server.db()
+    cc = server.boot_db()
     try:
         h = H(body)
         assert rx.handle(h, cc, {"id": admin, "role": "admin"}, "POST", path, {}), path
@@ -87,7 +87,7 @@ cc.close()
 
 # ---- الترحيل مرتين ورا بعض على نفس القاعدة ----
 for i in (1, 2):
-    cc = server.db()
+    cc = server.boot_db()
     server.notif.install(cc); rx.install(cc); rx.install(cc)
     cc.close()
 cc = sqlite3.connect(DB)
@@ -106,7 +106,7 @@ R2 = cc.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,st
 cc.execute(OLD_DDL.replace("rx_offers(", "rx_offers_legacy(", 1))
 cc.execute("INSERT INTO rx_offers_legacy VALUES(?,?,?,'open')", (R2, P[0], 12345))  # صف مش موجود في الجدول الجديد
 cc.commit(); cc.close()
-cc = server.db(); server.notif.install(cc); rx.install(cc); cc.close()
+cc = server.boot_db(); server.notif.install(cc); rx.install(cc); cc.close()
 cc = sqlite3.connect(DB)
 ok("12. بقايا rx_offers_legacy اندمجت واتمسحت", not cc.execute("SELECT 1 FROM sqlite_master WHERE name='rx_offers_legacy'").fetchone()
    and cc.execute("SELECT offered_at FROM rx_offers WHERE prescription_id=? AND provider_id=?", (R2, P[0])).fetchone()[0] == 12345)
@@ -121,7 +121,7 @@ cc.execute(OLD_DDL.replace("rx_offers(", "rx_offers_old(", 1))
 cc.execute("INSERT INTO rx_offers_old VALUES(?,?,?,'open')", (R3, P[0], 111))
 cc.execute("INSERT INTO rx_offers_old VALUES(?,?,?,'expired')", (R4, P[1], 222))
 cc.commit(); cc.close()
-cc = server.db(); server.notif.install(cc); rx.install(cc); cc.close()   # init بعد إعادة تشغيل
+cc = server.boot_db(); server.notif.install(cc); rx.install(cc); cc.close()   # init بعد إعادة تشغيل
 cc = sqlite3.connect(DB)
 ok("13. بقايا rx_offers_old (صفّين) اندمجت والجدول اتمسح",
    not cc.execute("SELECT 1 FROM sqlite_master WHERE name='rx_offers_old'").fetchone()

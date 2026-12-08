@@ -13,7 +13,8 @@ import market
 import community
 
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import, push_broadcast
-from core.rebuild import rebuild_table  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
+from core.rebuild import rebuild_table
+from core import guarded_sqlite  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
 ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
     E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
@@ -196,11 +197,24 @@ def opt_en(v, hi=120):
 
 
 def db():
-    c = sqlite3.connect(DB, timeout=10); c.row_factory = sqlite3.Row; c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA busy_timeout=10000")
+    c = sqlite3.connect(DB, timeout=10, factory=guarded_sqlite.GuardedConnection); c.row_factory = sqlite3.Row; c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA busy_timeout=10000")
+    guarded_sqlite.install(c)  # قفل DDL على main: أي CREATE/DROP/ALTER برة rebuild_table بيرمي SchemaLocked
     if not getattr(db, "wal", False):
         try: c.execute("PRAGMA journal_mode=WAL"); db.wal = True  # concurrent readers during writes; persists in the db file
         except sqlite3.Error: pass
     return c
+_BOOT_THREAD = None  # الخيط اللي مسموح له يفتح اتصال إقلاع (main فقط: init والسكربتات)
+
+
+def boot_db():
+    """اتصال الإقلاع: DDL مسموح — لـserver.init والتيستات اللي بتحاكي الإقلاع فقط.
+    أي نداء من خيط غير الخيط الرئيسي (معالج طلب/عامل خلفي) بيرمي استثناء: القفل ما يتفتحش من مسار طلب."""
+    if threading.current_thread() is not threading.main_thread():
+        raise RuntimeError("boot_db() ممنوعة برة الإقلاع: اتصال الإقلاع بيفتح قفل DDL (شوف core/guarded_sqlite.py). "
+                           "من معالج طلب استخدم server.db()، ولو محتاج إعادة بناء جدول استخدم rebuild_table.")
+    return guarded_sqlite.allow_boot(db())
+
+
 def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
@@ -363,7 +377,8 @@ def init(admin_phone=None, admin_pw=None):
     bk = auto_backup()
     if bk: print("auto-backup:", bk)
     if os.environ.get("LAQINO_WA_VERIFY", "1") != "1": print("WARNING: LAQINO_WA_VERIFY=0 — التسجيل بدون تحقق من الهاتف (للتطوير والاختبارات فقط؛ في الإنتاج اتركه الافتراضي 1)", file=sys.stderr)
-    c = db(); c.executescript(SCHEMA)
+    c = boot_db()  # مسار الإقلاع الموثّق: إنشاء المخطط وتزويد الأعمدة (شوف core/guarded_sqlite.py)
+    c.executescript(SCHEMA)
     c.execute("""CREATE TABLE IF NOT EXISTS home_campaigns(
         id INTEGER PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',
         image_file_id INTEGER REFERENCES files(id),destination_type TEXT NOT NULL,destination_value TEXT NOT NULL DEFAULT '',
@@ -492,31 +507,13 @@ def init(admin_phone=None, admin_pw=None):
             # مش بنعيد بناء جدول فيه أعمدة مش معروفة (هنضيّع بيانات) أو ناقص أعمدة أساسية: نسيب الجدول زي ما هو.
             print("medicine_inquiries: rebuild skipped — extra columns %s, missing core columns %s; table left untouched" % (mi_extra, mi_core_missing), file=sys.stderr)
         else:
-            c.commit()  # إنهاء أي معاملة مفتوحة قبل إيقاف المفاتيح الأجنبية (نفس نمط market.migrate)
-            c.execute("PRAGMA foreign_keys=OFF")
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                # triggers الإشعارات على inquiry_responses بتشاور على medicine_inquiries؛
-                # تُسقط قبل إعادة البناء وnotif.install (لاحقًا في init) يعيد إنشاءها كل إقلاع.
-                c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_ins")
-                c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_upd")
-                c.execute("DROP TABLE IF EXISTS medicine_inquiries_new")
-                c.execute("""CREATE TABLE medicine_inquiries_new(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
- status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL)""")
-                mi_status_src = ("CASE status WHEN 'answered' THEN 'closed' WHEN 'closed' THEN 'closed' WHEN 'cancelled' THEN 'cancelled' WHEN 'expired' THEN 'expired' ELSE 'open' END"
-                                  if "status" in mi_have else "'open'")  # حالة قديمة زي answered تتحوّل closed؛ أي قيمة مش معروفة تفضل open — الصف ما يضيعش والبيان ما يفشلش
-                mi_src = ",".join(k if k in mi_have and k != "status" else (mi_status_src if k == "status" else "NULL") for k in MI_COLS)
-                mi_before = c.execute("SELECT COUNT(*) FROM medicine_inquiries").fetchone()[0]
-                c.execute("INSERT INTO medicine_inquiries_new(" + ",".join(MI_COLS) + ") SELECT " + mi_src + " FROM medicine_inquiries")
-                if c.execute("SELECT COUNT(*) FROM medicine_inquiries_new").fetchone()[0] != mi_before: raise RuntimeError("medicine_inquiries rebuild lost rows")
-                c.execute("DROP TABLE medicine_inquiries")
-                c.execute("ALTER TABLE medicine_inquiries_new RENAME TO medicine_inquiries")
-                c.execute("COMMIT")
-            except BaseException:
-                if c.in_transaction: c.execute("ROLLBACK")
-                raise
-            finally:
-                c.execute("PRAGMA foreign_keys=ON")
+            # إعادة البناء بتمر على core.rebuild.rebuild_table (legacy_alter_table + معاملة واحدة + rollback
+            # + إعادة triggers الجدول + مقارنة foreign_key_check للجدول) — مفيش RENAME يدوي هنا.
+            mi_status_src = ("CASE status WHEN 'answered' THEN 'closed' WHEN 'closed' THEN 'closed' WHEN 'cancelled' THEN 'cancelled' WHEN 'expired' THEN 'expired' ELSE 'open' END"
+                              if "status" in mi_have else "'open'")  # حالة قديمة زي answered تتحوّل closed؛ أي قيمة مش معروفة تفضل open — الصف ما يضيعش والبيان ما يفشلش
+            mi_src = {k: (k if (k in mi_have and k != "status") else (mi_status_src if k == "status" else "NULL")) for k in MI_COLS}
+            rebuild_table(c, "medicine_inquiries", """CREATE TABLE medicine_inquiries(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL)""", MI_COLS, source=mi_src)
     c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('inquiry_ttl_hours','24')")  # الحد الزمني الافتراضي لاستفسار التوفر: 24 ساعة
     market.migrate(c, DB)
     community.migrate(c)  # «الدايرة»: جداول community_ إضافية وأعلام مقفولة افتراضيًا  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent
@@ -568,6 +565,8 @@ def init(admin_phone=None, admin_pw=None):
     staffperms.install(c)  # صلاحيات الموظفين لكل موظف (جدول جديد فقط؛ بدون صفوف = السلوك الحالي)
     idempotency.install(c)  # منع تكرار مسارات الإنشاء (جدول جديد فقط؛ بلا مفاتيح = السلوك الحالي)
     errorlog.install(c)  # سجل الأخطاء (جدول جديد فقط)
+    prefs.install(c)  # تفضيلات المستخدم (لغة/وضع داكن) — وقت الإقلاع مش على مسار الطلب
+    client_extras.install(c)  # courier_locations + rx_reservations — وقت الإقلاع مش على مسار الطلب
     exchange.install(c)  # سوق الصيدليات (إضافة بعد الخطوة 7): exchange_deals/images/reports (idempotent)
     provider_delivery.bind(push_new_order, audit, default_delivery_region, COUNT_SQL["orders"], push_completed=_delivery_completed_push); provider_delivery.install(c)  # Phase 40: زر «اطلب دليفري» للصيدليات
     shops.bind(audit, UP, resolve_region=resolve_region); shops.install(c)  # Phase 66 (م1 المحلات): shop_types + shops + مفتاح shops_enabled مطفي (idempotent)

@@ -95,4 +95,40 @@ c = sqlite3.connect(db)
 w = c.execute("SELECT message, count FROM error_log WHERE code='REBUILD_LEFTOVER' AND kind='warning'").fetchall()
 ok("د. التحذير وصل لسجل الأدمن (error_log): %r" % (w,), any("rx_offers_old" in m for m, _ in w))
 c.close()
+
+# ---- هـ. جدول قديم بلا أي FK معلنة وفيه صف يتيم: الإقلاع يكمّل بتحذير (مش IntegrityError) ----
+server, db = fresh()
+c = sqlite3.connect(db); c.execute("PRAGMA foreign_keys=OFF")
+c.execute("DROP TABLE order_offers")
+c.execute("CREATE TABLE order_offers(order_id INTEGER NOT NULL, courier_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'offered' "
+          "CHECK(status IN('offered','rejected','expired','accepted','lost')), offered_at INTEGER NOT NULL, responded_at INTEGER, "
+          "rounds INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(order_id,courier_id))")  # مفيش REFERENCES خالص
+c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at) VALUES(999101,999102,'offered',?)", (now,))
+c.commit(); c.close()
+try:
+    boot(server, db); err = None
+except Exception as e:
+    err = e
+ok("هـ. جدول قديم بلا FKs معلنة + صف يتيم: الإقلاع ما وقعش (%r)" % (err,), err is None)
+c = sqlite3.connect(db)
+ok("هـ. الصف اليتيم اتحفظ والجدول اتحدّث", c.execute("SELECT COUNT(*) FROM order_offers").fetchone()[0] == 1
+   and "admin_pulled" in c.execute("SELECT sql FROM sqlite_master WHERE name='order_offers'").fetchone()[0])
+ok("هـ. فيه تحذير في سجل الأدمن عن الصفوف اليتيمة",
+   c.execute("SELECT COUNT(*) FROM error_log WHERE code='REBUILD_LEFTOVER' AND message LIKE '%order_offers%'").fetchone()[0] >= 1)
+c.close()
+
+# ---- و. بقايا فيها صف مش قادر يدخل (state مرفوضة في CHECK): تتحوّل جانبًا، مش تمسح ----
+server, db = fresh()
+c = sqlite3.connect(db); c.execute("PRAGMA foreign_keys=OFF")
+c.execute("CREATE TABLE rx_offers_old(prescription_id INTEGER, provider_id INTEGER, offered_at INTEGER, state TEXT)")
+c.execute("INSERT INTO rx_offers_old VALUES(999201,999202,?,'answered')", (now,))
+c.commit(); c.close()
+boot(server, db)
+c = sqlite3.connect(db)
+tabs = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+ok("و. البقايا اللي ما دخلتش اتحوّلت جانبًا (مفيش rx_offers_old ومفيش فقد)",
+   "rx_offers_old" not in tabs and "rx_offers_leftover_backup" in tabs
+   and c.execute("SELECT state FROM rx_offers_leftover_backup").fetchone() == ("answered",))
+c.close()
+
 print("ALL PASSED")

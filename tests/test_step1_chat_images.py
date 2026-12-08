@@ -40,7 +40,7 @@ tid = call("POST", f"/listings/{L}/chat", None, tk[B1])[1]["thread_id"]
 
 # ---------- المخطط
 ok("chat_messages.file_id column exists", "file_id" in {r[1] for r in sql("PRAGMA table_info(chat_messages)")})
-c0 = server.db(); chat.install(c0); chat.install(c0)
+c0 = server.boot_db(); chat.install(c0); chat.install(c0)
 ok("chat.install idempotent with the new column", True)
 try:
     c0.execute("ALTER TABLE chat_messages DROP COLUMN file_id"); c0.commit()
@@ -101,7 +101,7 @@ ok("last preview shows 📷 for an image-only message", lst["last"]["body"] == "
 ok("image messages count as unread for the other side", lst["unread"] >= 3)
 
 # ---------- ملفات: السقف والحذف
-cc = server.db(); uidb1 = call("GET", "/me", None, tk[B1])[1]["id"]
+cc = server.boot_db(); uidb1 = call("GET", "/me", None, tk[B1])[1]["id"]
 ok("chat images do not consume the customer's 20-file cap", cc.execute(server.COUNT_SQL["files"], (uidb1,)).fetchone()[0] == 0); cc.close()
 ok("file delete route refuses a chat image (409)", call("POST", f"/files/{fid}/delete", {}, tk[B1])[0] == 409)
 ok("the file survived the refused delete", os.path.exists(os.path.join(_UP, path)))

@@ -33,7 +33,7 @@ s, r = call("POST", "/admin/products/seed-categories", {}, at); ok("admin seeds 
 s, cats = call("GET", "/medical/product-categories"); ok("seeded medical sub-categories visible publicly", s == 200 and {x["name"] for x in cats} >= {"مستحضرات تجميل", "الأم والطفل"})
 cos = next(x["id"] for x in cats if x["name"] == "مستحضرات تجميل"); mom = next(x["id"] for x in cats if x["name"] == "الأم والطفل")
 c = sqlite3.connect(DB); n1 = c.execute("SELECT COUNT(*) FROM categories WHERE section='medical'").fetchone()[0]; c.close()
-import products; c2 = server.db(); products.install(c2); products.install(c2); n2 = c2.execute("SELECT COUNT(*) FROM categories WHERE section='medical'").fetchone()[0]; c2.close()
+import products; c2 = server.boot_db(); products.install(c2); products.install(c2); n2 = c2.execute("SELECT COUNT(*) FROM categories WHERE section='medical'").fetchone()[0]; c2.close()
 ok("install and re-seeding are idempotent (no duplicate categories)", n1 == n2 and call("POST", "/admin/products/seed-categories", {}, at)[1]["created"] == 0 and call("GET", "/medical/product-categories")[1].__len__() == 4)
 
 P = {"title": "كريم مرطب للوجه", "brand": "نيفيا", "description": "مرطب يومي", "category_id": cos, "price": 85, "old_price": 100}
