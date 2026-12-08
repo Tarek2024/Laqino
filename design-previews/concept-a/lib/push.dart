@@ -7,7 +7,6 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'screens/chat_list.dart';
 import 'screens/circle/circle_home.dart';
 import 'screens/courier_dashboard.dart';
-import 'screens/inquiries_live.dart';
 import 'screens/my_delivery_orders.dart';
 import 'screens/my_listings_live.dart';
 import 'screens/notifications.dart';
@@ -133,8 +132,8 @@ class Push {
         // طلب جديد من عميل → لوحة المحل
         push(const ShopDashboardScreen());
       case 'inquiry':
-        // استفسار دواء جديد → استفسارات الصيدلية
-        push(const MedicineInquiriesPage());
+        // استفسار دواء جديد → تاب الاستفسارات في لوحة الصيدلية (مش شاشة العميل)
+        push(const PharmacyDashboardScreen(initialTab: 1));
       case 'medical':
         // روشتة/رد طبي: نسخة الصيدلية توصلها بـ data.url = /pharmacy.html
         if (url.contains('pharmacy')) {

@@ -10,6 +10,7 @@ import 'package:concept_a/screens/chat_list.dart';
 import 'package:concept_a/screens/circle/circle_home.dart';
 import 'package:concept_a/screens/circle/request_detail_live.dart';
 import 'package:concept_a/screens/courier_dashboard.dart';
+import 'package:concept_a/screens/inquiries_live.dart';
 import 'package:concept_a/screens/delivery_dashboard_live.dart';
 import 'package:concept_a/screens/join.dart';
 import 'package:concept_a/screens/notifications.dart';
@@ -75,6 +76,18 @@ Future<void> tapOpens(WidgetTester t, Map<String, Object?> n, void Function() ch
 }
 
 void main() {
+  testWidgets('inquiry للصيدلية: تاب الاستفسارات في لوحة الصيدلية مش شاشة العميل', (t) async {
+    await tapOpens(t, item(20, 'استفسار دواء جديد في منطقتك', 'inquiry', 7, 'pharmacy'), () {
+      expect(t.widget<PharmacyDashboardScreen>(find.byType(PharmacyDashboardScreen)).initialTab, 1);
+    });
+  });
+
+  testWidgets('inquiry للعميل: قايمة «استعلاماتي»', (t) async {
+    await tapOpens(t, item(21, 'صيدلية ردّت: الدواء متوفر', 'inquiry', 7, 'medical'), () {
+      expect(find.byType(MedicineInquiriesPage), findsOneWidget);
+    });
+  });
+
   testWidgets('chat: يفتح المحادثة برقم ref_id', (t) async {
     await tapOpens(t, item(1, 'رسالة جديدة', 'chat', 9), () {
       expect(t.widget<ChatListScreen>(find.byType(ChatListScreen)).openThreadId, 9);
