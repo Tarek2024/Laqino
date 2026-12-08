@@ -17,7 +17,7 @@ from core.rebuild import rebuild_table
 from core import guarded_sqlite  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
 ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
-    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
+    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, norm_search, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password, image_dimensions,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
@@ -2895,7 +2895,7 @@ class H(BaseHTTPRequestHandler):
                 except sqlite3.IntegrityError: raise E(409, "التخصص موجود")
                 audit(c, u["id"], "specialty.update", m[1], {"name": nm, "is_active": act}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/doctors":
-                qq = norm_ar(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])
+                qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
                 _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
@@ -2907,9 +2907,13 @@ class H(BaseHTTPRequestHandler):
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
+                _dtotal = len(out)  # سقف على الرد: الافتراضي 100 والأقصى 200، و?offset= للصفحة التالية؛ X-Total-Count/X-Has-More بيقولوا إن فيه أكتر
+                _dlim = min(max(toint(q.get("limit", [100])[0], 100), 1), 200); _doff = max(toint(q.get("offset", [0])[0], 0), 0)
+                out = out[_doff:_doff + _dlim]
                 _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone() if _drid else None
-                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None),
-                                 extra={"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")} if _drid else None)
+                _dx = {"X-Total-Count": str(_dtotal), "X-Has-More": "1" if _doff + len(out) < _dtotal else "0"}
+                if _drid: _dx.update({"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")})
+                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None), extra=_dx)
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
@@ -2972,7 +2976,7 @@ class H(BaseHTTPRequestHandler):
                 if not v["address"]: raise E(409, "أدخل عنوان المعمل قبل النشر")
                 if not (v["phone"] or v["whatsapp"]): raise E(409, "أدخل رقم هاتف أو واتساب قبل النشر")
             if method == "GET" and path == "/api/labs":
-                toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
+                toks = norm_search(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
                 _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
                 if _lrid0:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
