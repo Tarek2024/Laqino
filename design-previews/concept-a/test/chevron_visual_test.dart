@@ -1,5 +1,6 @@
 // تحقق بصري من اتجاه أسهم التنقل في الوضع العربي (RTL).
-// بيحفظ لقطة PNG لكل شاشة في /tmp/chevrons/ ويطبع مكان كل سهم.
+// بيحفظ لقطة PNG لكل شاشة (افتراضيًا في مجلد مؤقت، أو CHEVRON_SHOTS_DIR)
+// ويطبع مكان كل سهم.
 //   flutter test test/chevron_visual_test.dart
 import 'dart:convert';
 import 'dart:io';
@@ -32,9 +33,13 @@ import 'package:concept_a/screens/profile.dart';
 import 'package:concept_a/screens/region.dart';
 import 'package:concept_a/theme.dart';
 import 'package:concept_a/ui.dart' show ForwardChevron, BackChevron;
+import 'icon_font.dart';
 
 const _shotKey = Key('shot');
-final Directory _outDir = Directory('/tmp/chevrons')..createSync(recursive: true);
+// مكان اللقطات: افتراضيًا مجلد مؤقت، وينفع تغيّره بـ CHEVRON_SHOTS_DIR.
+final Directory _outDir = Directory(
+    Platform.environment['CHEVRON_SHOTS_DIR'] ?? '${Directory.systemTemp.path}/chevrons')
+  ..createSync(recursive: true);
 
 http.Response _j(String b) => http.Response.bytes(utf8.encode(b), 200,
     headers: {'content-type': 'application/json; charset=utf-8'});
@@ -69,16 +74,7 @@ Future<void> _boot(WidgetTester t) async {
     ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
   await fl.load();
-  // خط أيقونات Material مش محمّل في بيئة التست، فكل الأيقونات بتطلع مربعات.
-  // بنحمّله من Flutter SDK عشان اللقطات تبان فيها الأسهم فعلًا.
-  const iconFontPath =
-      '/tmp/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
-  if (File(iconFontPath).existsSync()) {
-    final bytes = File(iconFontPath).readAsBytesSync();
-    await (FontLoader('MaterialIcons')
-          ..addFont(Future.value(ByteData.view(bytes.buffer))))
-        .load();
-  }
+  await loadMaterialIcons();
   t.view.physicalSize = const Size(430, 932);
   t.view.devicePixelRatio = 1.0; // منطقي 430×932، واللقطة بضرب 2
   addTearDown(t.view.reset);

@@ -7,7 +7,6 @@
 //
 //   flutter test test/chevron_direction_test.dart
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -15,6 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:concept_a/ui.dart' show BackChevron, ForwardChevron;
+import 'icon_font.dart';
 
 class _Shot {
   final Uint8List px;
@@ -89,15 +89,19 @@ Future<String> _side(WidgetTester t, Widget arrow, TextDirection dir,
 }
 
 void main() {
-  setUpAll(() async {
-    // خط الأيقونات مش محمّل في التست افتراضيًا.
-    final f = File(
-        '/tmp/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
-    if (f.existsSync()) {
-      final loader = FontLoader('MaterialIcons')
-        ..addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
-      await loader.load();
-    }
+  setUpAll(loadMaterialIcons);
+
+  group('مسار خط الأيقونات', () {
+    test('بييجي من FLUTTER_ROOT وبيفشل صريح لو الخط مش موجود', () {
+      expect(
+          () => iconFontPath(
+              env: const {'FLUTTER_ROOT': '/nonexistent'},
+              dartExe: '/nonexistent/bin/cache/dart-sdk/bin/dart'),
+          throwsStateError);
+      final p = iconFontPath();
+      expect(p, endsWith('MaterialIcons-Regular.otf'));
+      expect(File(p).existsSync(), isTrue, reason: 'الخط مش موجود في $p');
+    });
   });
 
   group('اتجاه السهم المرسوم', () {
