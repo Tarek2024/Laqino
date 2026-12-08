@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:concept_a/campaign_card.dart';
+import 'package:concept_a/i18n.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:concept_a/net_image.dart';
 import 'package:concept_a/theme.dart';
 
@@ -374,6 +376,55 @@ void main() {
       ),
     );
   }
+
+  test('نص زرار الإعلان بيتترجم في الوضع الإنجليزي', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AppSettings.instance.setLang(AppLang.en);
+    addTearDown(() => AppSettings.instance.setLang(AppLang.ar));
+    final ar = RegExp(r'[\u0600-\u06FF]');
+    const expected = {
+      CampaignTarget.restaurants: 'View the shops',
+      CampaignTarget.market: 'Open the marketplace',
+      CampaignTarget.delivery: 'Request delivery',
+      CampaignTarget.health: 'Open medical services',
+      CampaignTarget.account: 'Open my account',
+      CampaignTarget.external: 'Open the link',
+      CampaignTarget.web: 'Learn more',
+      CampaignTarget.unknown: 'View the offer',
+    };
+    for (final e in expected.entries) {
+      final s = campaignCtaLabel(e.key);
+      expect(ar.hasMatch(s), false, reason: 'الوجهة ${e.key} لسه عربية: $s');
+      expect(s, e.value, reason: 'ترجمة الوجهة ${e.key}');
+    }
+  });
+
+  testWidgets('زرار الكارت في الوضع الإنجليزي مش عربي', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await AppSettings.instance.setLang(AppLang.en);
+    addTearDown(() => AppSettings.instance.setLang(AppLang.ar));
+    await t.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Scaffold(
+          body: Center(
+            child: CampaignCard(
+              campaign: const {
+                'id': 3,
+                'title': 'Hungry? We got you',
+                'href': '/shops.html',
+              },
+              width: 320,
+              onTap: () {},
+            ),
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('View the shops'), findsOneWidget);
+    expect(find.text('شوف المطاعم'), findsNothing);
+  });
 
   testWidgets('كارت single بعرض الشاشة ناقص 32 ومتوسّط على مقاسين', (t) async {
     addTearDown(() {
