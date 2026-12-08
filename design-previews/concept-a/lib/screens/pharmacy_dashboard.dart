@@ -538,22 +538,36 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                   ],
                 ),
               ),
-              Switch(
-                value: _deliveryOpen,
-                activeThumbColor: AppColors.green,
-                // في الوضع الحي الأدمن هو اللي بيفتح التوصيل (مفيش endpoint
-                // للصيدلية نفسها) — فالسويتش معطّل.
-                onChanged: _liveMode
-                    ? null
-                    : (v) {
-                        setState(() => _deliveryOpen = v);
-                        showAppSnack(
-                            context,
-                            v
-                                ? 'التوصيل اتفتح لمحلك'
-                                : 'التوصيل اتقفل لمحلك');
-                      },
-              ),
+              // في الوضع الحي الأدمن هو اللي بيفتح التوصيل (مفيش endpoint
+              // للصيدلية نفسها) — فبنعرض الحالة كبادج «مفتوح/مقفول» بدل سويتش
+              // معطّل بيترسم رمادي وكأته التوصيل مقفول.
+              if (_liveMode)
+                Container(
+                  key: const Key('ph_delivery_state_badge'),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: (_deliveryOpen ? AppColors.green : AppColors.muted)
+                        .withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(_deliveryOpen ? tr('مفتوح') : tr('مقفول'),
+                      style: t(12,
+                          weight: FontWeight.w800,
+                          color: _deliveryOpen
+                              ? AppColors.green
+                              : AppColors.muted)),
+                )
+              else
+                Switch(
+                  value: _deliveryOpen,
+                  activeThumbColor: AppColors.green,
+                  onChanged: (v) {
+                    setState(() => _deliveryOpen = v);
+                    showAppSnack(context,
+                        v ? 'التوصيل اتفتح لمحلك' : 'التوصيل اتقفل لمحلك');
+                  },
+                ),
             ],
           ),
           if (!_deliveryOpen) ...[

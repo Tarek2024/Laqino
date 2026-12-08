@@ -171,7 +171,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     return _note1(key: const Key('rx_done_box'), [
       Text(rx['offer_state'] == 'open' ? '' : (st != null ? 'تم إرسال ردك لهذا الطلب.' : 'انتهى حجز هذا الطلب.'), style: caption),
       if (st != null) ...[
-        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${rx['my_price']}${moneySuffix()}' : '']), style: caption),
+        Text(trArgs('ردك الحالي: {0}{1}', [_myStatus[st] ?? st, rx['my_price'] != null ? ' — ${_money(rx['my_price'] as num)}' : '']), style: caption),
         if (rx['my_review'] == 'approved')
           Text('✔ ظهر للعميل', style: caption)
         else if (rx['my_review'] == 'rejected')
@@ -449,7 +449,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
         Text(
             trArgs('ردك الحالي: {0}{1}', [
               _myStatus[st] ?? st,
-              rx['my_price'] != null ? ' — ${rx['my_price']} ${tr('ج')}' : ''
+              rx['my_price'] != null ? ' — ${_money(rx['my_price'] as num)}' : ''
             ]),
             style: caption),
         Text(

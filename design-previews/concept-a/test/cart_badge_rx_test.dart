@@ -107,6 +107,7 @@ void main() {
     addTearDown(cart.clear);
     final f = FakeCartApi(rx);
     live.client = f;
+    live.active = true;
 
     await t.pumpWidget(host(AppNavBar(cart: cart)));
     await settle(t);
@@ -114,7 +115,7 @@ void main() {
 
     // نفس اللي بيتنفّذ بعد «أضف للسلة» في شاشة الرد: قراءة السلة من السيرفر
     // وتحديث المرآة المحلية — من غير ما شاشة السلة تتفتح.
-    await syncRxMirror();
+    await syncRxCartMirror();
     await settle(t);
 
     expect(f.calls, 1);

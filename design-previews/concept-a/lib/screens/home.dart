@@ -399,6 +399,7 @@ class _HomeTabState extends State<HomeTab> {
   void initState() {
     super.initState();
     live.refreshNotifCount();
+    _loadRxCartMirror();
     _loadHomeAdmin();
     _loadQuickPrefs();
     // الصفحة الرئيسية بتحمّل اللي بتعرضه بنفسها، مش بتستنى تاب «صحة» ولا «المحلات».
@@ -410,6 +411,15 @@ class _HomeTabState extends State<HomeTab> {
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
+  }
+
+  /// مرآة محطات الروشتات في السلة المحلية: عدّاد السلة بيقراها، ومن غيرها
+  /// بيرجع صفر بعد إعادة فتح التطبيق لحد ما شاشة السلة تتفتح.
+  Future<void> _loadRxCartMirror() async {
+    if (!live.active) return;
+    try {
+      widget.cart.setRxReplies((await live.client.cart()).rxReplies);
+    } catch (_) {/* السلة على السيرفر مش متاحة: المرآة زي ما هي */}
   }
 
   Future<void> _loadNearby() async {

@@ -26,6 +26,18 @@ bool _titleOnlyQuery(String q) {
   return ws.isNotEmpty && ws.every(_qTitles.contains);
 }
 
+/// أنواع أقسام تانية (مطعم/محل/سوق): كارت «مش لاقي دواك؟» مالوش معنى عليها —
+/// البحث فشل لأن مفيش نتايج في القسم ده، مش لأن الدوا مش موجود.
+const _otherKinds = {'مطعم', 'محل', 'سوق'};
+
+bool _otherKindQuery(String q) {
+  final ws = _normAr(q)
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .map((w) => w.replaceAll('.', ''));
+  return ws.any(_otherKinds.contains);
+}
+
 /// البحث الشامل (وضع متصل): GET /api/search، أدوية وصيدليات وإعلانات وتخصصات.
 class SearchLivePage extends StatefulWidget {
   const SearchLivePage({super.key});
@@ -160,7 +172,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
         // كارت «مش لاقي دواك؟» (بيبعت استفسار للصيدليات فعلًا) يظهر بس لما البحث
         // ما لقيش حاجة في أي قسم والاستعلام مش لقب/نوع لوحده. مطابقة أطباء/معامل/
         // محلات/إعلانات/تخصصات معناها البحث نجح، فالكارت يختفي خالص.
-        if (_r != null && empty && _r!['needs_region'] != true && !_titleOnlyQuery(_lastQ))
+        if (_r != null && empty && _r!['needs_region'] != true && !_titleOnlyQuery(_lastQ) && !_otherKindQuery(_lastQ))
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: AppCard(

@@ -18,7 +18,8 @@ import 'screens/live_screens.dart' show LiveCartPage;
 /// إزالة للروشتة من شاشة الرد: نفس اللي بيتعمل لما شاشة السلة تتفتح
 /// (live_screens)، عشان بادج السلة يعدّ الروشتة فورًا من غير ما العميل يفتحها.
 /// فشل القراءة مش بيوقف الإضافة: البادج هيتحدّث لما السلة تتفتح.
-Future<void> syncRxMirror() async {
+Future<void> syncRxCartMirror() async {
+  if (!live.active) return;
   try {
     final c = await live.client.cart();
     CartModel.shared.setRxReplies(c.rxReplies);
@@ -60,7 +61,7 @@ Future<bool> rxOrderFromCart(BuildContext context,
       return false;
     }
   }
-  await syncRxMirror();
+  await syncRxCartMirror();
   if (!context.mounted) return false;
   await openRxCartPage(context);
   return true;

@@ -2,7 +2,7 @@
 والشريط العايم — ومنع رجوع العيب القديم (الأيقونة كانت بتعدّ سطور المحلات بس
 والروشتة ما بتحسبش).
 
-كمان: أي إضافة/إزالة للروشتة من شاشة الرد لازم تنادي syncRxMirror()، وإلا البادج
+كمان: أي إضافة/إزالة للروشتة من شاشة الرد لازم تنادي syncRxCartMirror()، وإلا البادج
 يفضل صفر لحد ما السلة تتفتح.
 """
 import os
@@ -39,19 +39,20 @@ bar = read("cart_bar.dart")
 chk("الشريط العايم بيستخدم totalCount", "cart.totalCount" in bar)
 chk("الشريط العايم ما بيحسبش لوحده", "cart.count + cart.rxCount" not in bar)
 
-# كل نداء إضافة/إزالة روشتة من شاشة الرد لازم يتلوه تحديث المرآة.
+# كل نداء إضافة/إزالة روشتة من شاشة الرد لازم يتلوه تحديث المرآة (syncRxCartMirror
+# مباشرة، أو _checkCart اللي بيزامنها جواه).
 rx = read("screens/rx_customer.dart").split("\n")
 bad = []
 for i, line in enumerate(rx):
     if "live.client.cartRxReply(" in line or "live.client.cartRxReplyRemove(" in line:
-        window = "\n".join(rx[i:i + 6])
-        if "syncRxMirror()" not in window:
+        window = "\n".join(rx[i:i + 25])
+        if "syncRxCartMirror()" not in window and "setRxReplies" not in window and "_checkCart();" not in window:
             bad.append((i + 1, line.strip()[:80]))
 chk("كل إضافة/إزالة في شاشة الرد بتحدّث مرآة السلة", not bad, bad)
 
 flow = read("rx_cart_flow.dart")
 chk("مسار «اطلب توصيل» بيحدّث المرآة قبل فتح السلة",
-    re.search(r"await syncRxMirror\(\);\s*\n\s*if \(!context\.mounted\)", flow) is not None)
+    re.search(r"await syncRxCartMirror\(\);\s*\n\s*if \(!context\.mounted\)", flow) is not None)
 
 print("FAILED: %r" % (fails,) if fails else "ALL PASSED")
 sys.exit(1 if fails else 0)

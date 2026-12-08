@@ -210,4 +210,13 @@ void main() {
     await _search(t, 'دكتور مجهول تماما');
     expect(find.byKey(const Key('search_send_inquiry')), findsOneWidget);
   });
+
+  testWidgets('بحث في قسم تاني (مطعم): مفيش كارت استفسار صيدلية', (t) async {
+    live.client = _Api(_empty);
+    await t.pumpWidget(_host(const SearchLivePage()));
+    await _search(t, 'مطعم العمده');
+    expect(find.byKey(const Key('search_send_inquiry')), findsNothing,
+        reason: '«مطعم» قسم تاني خالص — استفسار الصيدلية مالوش معنى هنا');
+    expect(find.text('مش لاقي دواك؟'), findsNothing);
+  });
 }
