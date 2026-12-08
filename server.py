@@ -219,6 +219,14 @@ def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
     except (IndexError, KeyError, TypeError): return False
+def drop_file(c, fid):
+    """حذف ملف إداري (صف + قرص). بتُستخدم لصور الأقسام بعد استبدالها أو حذف القسم."""
+    row = c.execute("SELECT path FROM files WHERE id=?", (fid,)).fetchone()
+    if not row: return
+    c.execute("UPDATE categories SET image_file_id=NULL WHERE image_file_id=?", (fid,))  # نفض أي مرجع قبل الحذف (FK)
+    try: os.remove(os.path.join(UP, row["path"]))
+    except OSError: pass
+    c.execute("DELETE FROM files WHERE id=?", (fid,)); c.commit()
 def audit(c, actor, action, target=None, detail=None):
     c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (actor, action, target, json.dumps(detail, ensure_ascii=False), int(time.time())))
 def charge_commission(c, oid):
@@ -392,6 +400,8 @@ def init(admin_phone=None, admin_pw=None):
                 "ALTER TABLE categories ADD COLUMN description TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE categories ADD COLUMN display_mode TEXT NOT NULL DEFAULT 'auto'",
+                # صورة القسم (قرار المالك 8 ديسمبر 2026): عمود إضافي فقط nullable، والأيقونة النصية تفضل احتياطيًا.
+                "ALTER TABLE categories ADD COLUMN image_file_id INTEGER REFERENCES files(id)",
                 # الموقع الموحد (المرحلة 22): إحداثيات اختيارية للمناطق (تحدّدها الإدارة) وموقع تسليم اختياري على طلب التوصيل
                 'ALTER TABLE regions ADD COLUMN lat REAL', 'ALTER TABLE regions ADD COLUMN lng REAL',
                 'ALTER TABLE delivery_orders ADD COLUMN dropoff_lat REAL', 'ALTER TABLE delivery_orders ADD COLUMN dropoff_lng REAL',
@@ -1666,8 +1676,8 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/categories":
                 sec = q.get("section", [None])[0]; allv = q.get("all", ["0"])[0] == "1" and u and u["role"] in ("admin", "staff")
-                sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
-                rows = [dict(r) for r in c.execute(sql, (sec,))]
+                sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active,image_file_id FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
+                rows = [{**dict(r), "image_url": ("/api/medical/categories/%d/image/%d" % (r["id"], r["image_file_id"])) if r["image_file_id"] else None} for r in c.execute(sql, (sec,))]
                 if q.get("browse", ["0"])[0] == "1" and not allv:  # browsing view: hide categories with no approved listing (in the user's region if given); posting still sees every active category
                     rid = toint(q.get("region_id", [0])[0])
                     _cscope = region_scope_governorate(c, rid) if rid else []  # كان COVER (نزول فقط): تصنيف إعلاناته على المركز كان بيختفي عن ساكن الحي
@@ -1678,6 +1688,15 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 adm = int(bool(u and u["role"] in ("admin", "staff")))  # admins also see the fields of hidden categories
                 return self.send(200, [dict(r) for r in c.execute("SELECT f.* FROM category_fields f JOIN categories k ON k.id=f.category_id WHERE f.category_id=? AND (k.is_active=1 OR ?) ORDER BY f.sort,f.id", (int(m[1]), adm))])
+            m = re.fullmatch(r"/api/medical/categories/(\d+)/image/(\d+)", path)
+            if method == "GET" and m:  # صورة القسم (عقد فلاتر): الملف لازم يكون صورة القسم نفسه، وعامة للقسم المفعّل الظاهر فقط زي صور المنتجات
+                r = c.execute("SELECT k.id,k.is_active,f.path,f.mime FROM categories k JOIN files f ON f.id=k.image_file_id WHERE k.id=? AND k.image_file_id=?", (int(m[1]), int(m[2]))).fetchone()
+                if not r: raise E(404, "غير موجود")
+                public = bool(r["is_active"]) and market.is_visible_category(c, r["id"])
+                if not public and not (u and u["role"] in ("admin", "staff")): raise E(404, "غير موجود")
+                try: raw = open(os.path.join(UP, r["path"]), "rb").read()
+                except OSError: raise E(404, "غير موجود")
+                return self.send(200, None, r["mime"], raw, {"Cache-Control": "public, max-age=3600" if public else "private, no-store"})
             if method == "POST" and path == "/api/admin/categories":
                 self.need(u, "admin"); d = self.body()
                 if d.get("parent_id") is not None:
@@ -1687,6 +1706,9 @@ class H(BaseHTTPRequestHandler):
                 try: cur = c.execute("INSERT INTO categories(parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active) VALUES(?,?,?,?,?,?,?,?,?,?)", (d.get("parent_id"), d.get("section"), d.get("slug"), d.get("name_ar"), name_en, str(d.get("description") or "")[:500], str(d.get("icon") or "")[:40], d.get("display_mode") if d.get("display_mode") in ("auto","categories","content","both") else "auto", int(d.get("sort") or 0), int(bool(d.get("is_active")))))
                 except sqlite3.Error: raise E(400, "بيانات التصنيف غير صالحة")
                 audit(c, u["id"], "category.create", str(cur.lastrowid), d); c.commit(); return self.send(201, {"id": cur.lastrowid})
+            if method == "GET" and path == "/api/admin/categories/counts":  # عدّ المنتجات والإعلانات لكل قسم — شاشة الأقسام بتستخدمه قبل الحذف
+                self.need(u, "admin")
+                return self.send(200, {str(r["id"]): {"products": r["products"], "products_all": r["products_all"], "listings": r["listings"]} for r in c.execute("SELECT k.id,(SELECT COUNT(*) FROM product_offers o WHERE o.category_id=k.id AND o.status!='deleted') products,(SELECT COUNT(*) FROM product_offers o WHERE o.category_id=k.id) products_all,(SELECT COUNT(*) FROM listings l WHERE l.category_id=k.id) listings FROM categories k")})
             if method == "POST" and path == "/api/admin/categories/reorder":  # {"ids":[...]} — كلها أبناء أب واحد؛ الترتيب = ترتيب القائمة
                 self.need(u, "admin"); ids = self.body().get("ids")
                 if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids): raise E(400, "قائمة الترتيب غير صالحة")
@@ -1701,18 +1723,29 @@ class H(BaseHTTPRequestHandler):
                 if not cat: raise E(404, "التصنيف غير موجود")
                 if cat["parent_id"] is None: raise E(409, "لا يمكن حذف جذر القسم")
                 if c.execute("SELECT 1 FROM categories WHERE parent_id=?", (cid,)).fetchone(): raise E(409, "التصنيف فيه تصنيفات فرعية؛ احذفها أو انقلها أولًا")
+                offers_all, offers_live = products.offer_counts_in_category(c, cid)  # قرار المالك 8/12: قسم فيه منتجات ما ينحذفش، والرسالة تقول العدد — مفيش حذف منتجات تلقائي
+                if offers_all: raise E(409, "القسم فيه %d منتج (%d منها غير محذوف)؛ ما ينحذفش نهائيًا. انقل المنتجات لقسم تاني أو عطّل القسم بدل الحذف" % (offers_all, offers_live))
                 live, total = market.listing_counts(c, cid)
                 if total: raise E(409, "عليه %d إعلان (%d منها غير محذوف)؛ لا يُحذف نهائيًا، عطّله بدلًا من ذلك" % (total, live))
-                c.execute("DELETE FROM categories WHERE id=?", (cid,)); audit(c, u["id"], "category.delete", str(cid)); c.commit(); return self.send(200, {"ok": True})
+                img = c.execute("SELECT image_file_id FROM categories WHERE id=?", (cid,)).fetchone()["image_file_id"]
+                c.execute("DELETE FROM categories WHERE id=?", (cid,)); audit(c, u["id"], "category.delete", str(cid)); c.commit()
+                if img: drop_file(c, img)  # صورة القسم بتتشال مع القسم (ملف إداري مش مستخدم في حاجة تانية)
+                return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/categories/(\d+)", path)
             if method == "POST" and m:
-                self.need(u, "admin"); d = self.body(); cid = int(m[1]); ch = {k: d[k] for k in ("name_ar", "name_en", "description", "icon", "display_mode", "sort", "is_active") if k in d}
+                self.need(u, "admin"); d = self.body(); cid = int(m[1]); ch = {k: d[k] for k in ("name_ar", "name_en", "description", "icon", "display_mode", "sort", "is_active", "image_file_id") if k in d}
                 cat = c.execute("SELECT id,parent_id,section FROM categories WHERE id=?", (cid,)).fetchone()
                 if not cat: raise E(404, "التصنيف غير موجود")
                 if not ch and "parent_id" not in d: raise E(400, "لا توجد تعديلات")
                 if "name_en" in ch: ch["name_en"] = _en_name(ch["name_en"])
                 if "description" in ch: ch["description"] = str(ch["description"] or "")[:500]
                 if "icon" in ch: ch["icon"] = str(ch["icon"] or "")[:40]
+                if "image_file_id" in ch and ch["image_file_id"] is not None:  # صورة القسم: ملف رفعه نفس الأدمن، JPG أو PNG، وnull بيشيلها
+                    fid = ch["image_file_id"]
+                    if isinstance(fid, bool) or not isinstance(fid, int): raise E(400, "الصورة غير صالحة")
+                    f = c.execute("SELECT id,owner_id,mime FROM files WHERE id=?", (fid,)).fetchone()
+                    if not f or f["owner_id"] != u["id"]: raise E(404, "الصورة غير موجودة")
+                    if f["mime"] not in ("image/jpeg", "image/png"): raise E(400, "الصيغة المدعومة: JPG أو PNG")
                 if "display_mode" in ch and ch["display_mode"] not in ("auto", "categories", "content", "both"): raise E(400, "طريقة العرض غير صالحة")
                 if "name_ar" in ch:
                     ch["name_ar"] = str(ch["name_ar"] or "").strip()
@@ -1733,9 +1766,12 @@ class H(BaseHTTPRequestHandler):
                         if live and d.get("confirm") is not True: raise E(409, "في التصنيف %d إعلان؛ أعد الطلب مع confirm=true لتأكيد النقل" % live)
                         ch["parent_id"] = npar
                 if not ch: raise E(400, "لا توجد تعديلات")
+                old_img = c.execute("SELECT image_file_id FROM categories WHERE id=?", (cid,)).fetchone()["image_file_id"]
                 c.execute("UPDATE categories SET " + ",".join(k + "=?" for k in ch) + " WHERE id=?", (*ch.values(), cid))
                 live, _ = market.listing_counts(c, cid)
-                audit(c, u["id"], "category.update", m[1], ch); c.commit(); return self.send(200, {"ok": True, "affected_listings": live})
+                audit(c, u["id"], "category.update", m[1], ch); c.commit()
+                if "image_file_id" in ch and old_img and old_img != ch["image_file_id"]: drop_file(c, old_img)  # الصورة القديمة بتتشال بعد ما التعديل اتسجل (بس لو الصورة نفسها هي اللي اتغيرت)
+                return self.send(200, {"ok": True, "affected_listings": live})
             m = re.fullmatch(r"/api/admin/categories/(\d+)/fields", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body()

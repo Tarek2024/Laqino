@@ -304,6 +304,12 @@ def pharmacy_region_block(c, u, provider_region_id):
     _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (pr,)).fetchone()
     return {"error": "الصيدلية دي مش في منطقتك", "code": "OUT_OF_REGION", "region_id": pr, "region_name": (_rn[0] if _rn else None)}
 
+def offer_counts_in_category(c, cid):
+    """(كل العروض، غير المحذوفة) في التصنيف — حارس حذف الأقسام.
+    العروض المحذوفة منطقيًا بتتحسب كمان لأن صفها لسه موجود وبيشاور على التصنيف (FK)، فحذف التصنيف بيكسرها."""
+    r = c.execute("SELECT COUNT(*), COALESCE(SUM(CASE WHEN status!='deleted' THEN 1 ELSE 0 END),0) FROM product_offers WHERE category_id=?", (cid,)).fetchone()
+    return (r[0] or 0), (r[1] or 0)
+
 
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب. h = معالج السيرفر (send/body). الأخطاء تُرجَع مباشرة عبر h.send."""
@@ -314,9 +320,9 @@ def handle(h, c, u, method, path, q):
         autoseed(c)
         rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62)
         if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
-        cats = c.execute("SELECT k.id,k.name_ar,k.name_en FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
+        cats = c.execute("SELECT k.id,k.name_ar,k.name_en,k.icon,k.image_file_id FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
         # بلا منطقة معروفة: التصنيفات تظهر بعدد صفر (بلا أي أعداد من مناطق تانية)، والواجهة تطلب اختيار المنطقة
-        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": count_public_products(c, rid, k["id"]) if rid else 0} for k in cats],
+        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "icon": k["icon"], "image_file_id": k["image_file_id"], "image_url": ("/api/medical/categories/%d/image/%d" % (k["id"], k["image_file_id"])) if k["image_file_id"] else None, "count": count_public_products(c, rid, k["id"]) if rid else 0} for k in cats],
                extra={"X-Laqino-Scope": "region" if rid else "none", "X-Laqino-Region": str(rid or "none")}); return True
     if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
         la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
