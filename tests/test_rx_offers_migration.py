@@ -61,7 +61,7 @@ rx.install(c)
 ok("1. جسم ntf_rx_access ما اتغيّرش لـrx_offers_old", "rx_offers_old" not in trig())
 ok("2. CHECK الجديد (withdrawn/admin_direct) اتطبق", "'admin_direct'" in c.execute("SELECT sql FROM sqlite_master WHERE name='rx_offers'").fetchone()[0])
 ok("3. كل صفوف rx_offers اتنسخت زي ما هي", sorted(tuple(r) for r in c.execute("SELECT prescription_id,provider_id,offered_at,state FROM rx_offers").fetchall()) == before)
-ok("4. مفيش جدول مؤقت فاضل", not c.execute("SELECT 1 FROM sqlite_master WHERE name='rx_offers_old'").fetchone())
+ok("4. مفيش جدول مؤقت فاضل", not c.execute("SELECT 1 FROM sqlite_master WHERE name='rx_offers_legacy'").fetchone())
 c.close()
 
 # ---- التحويل من الأدمن عبر نفس مسار الواجهة ----
@@ -103,12 +103,12 @@ ok("11. التحويل لسه شغال بعد التكرار", admin_call("/api/
 cc = sqlite3.connect(DB)
 R2 = cc.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,status,created_at) VALUES(?,?,?,?,'pending',?)",
                 (cust, region, fid, "n2", now)).lastrowid
-cc.execute(OLD_DDL.replace("rx_offers(", "rx_offers_old(", 1))
-cc.execute("INSERT INTO rx_offers_old VALUES(?,?,?,'open')", (R2, P[0], 12345))  # صف مش موجود في الجدول الجديد
+cc.execute(OLD_DDL.replace("rx_offers(", "rx_offers_legacy(", 1))
+cc.execute("INSERT INTO rx_offers_legacy VALUES(?,?,?,'open')", (R2, P[0], 12345))  # صف مش موجود في الجدول الجديد
 cc.commit(); cc.close()
 cc = server.db(); server.notif.install(cc); rx.install(cc); cc.close()
 cc = sqlite3.connect(DB)
-ok("12. بقايا rx_offers_old اندمجت واتمسحت", not cc.execute("SELECT 1 FROM sqlite_master WHERE name='rx_offers_old'").fetchone()
+ok("12. بقايا rx_offers_legacy اندمجت واتمسحت", not cc.execute("SELECT 1 FROM sqlite_master WHERE name='rx_offers_legacy'").fetchone()
    and cc.execute("SELECT offered_at FROM rx_offers WHERE prescription_id=? AND provider_id=?", (R2, P[0])).fetchone()[0] == 12345)
 cc.close()
 print("ALL PASSED")

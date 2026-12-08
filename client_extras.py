@@ -81,7 +81,7 @@ def handle(h, c, u, method, path, q):
         la, ln = _num(d.get("lat"), -90, 90), _num(d.get("lng"), -180, 180)
         if la is None or ln is None: return err(400, "إحداثيات غير صالحة")
         _ensure(c)
-        c.execute("INSERT INTO courier_locations VALUES(?,?,?,?) ON CONFLICT(courier_id) DO UPDATE SET lat=excluded.lat,lng=excluded.lng,updated_at=excluded.updated_at", (u["id"], la, ln, now))
+        c.execute("INSERT INTO courier_locations(courier_id,lat,lng,updated_at) VALUES(?,?,?,?) ON CONFLICT(courier_id) DO UPDATE SET lat=excluded.lat,lng=excluded.lng,updated_at=excluded.updated_at", (u["id"], la, ln, now))
         c.commit(); h.send(200, {"ok": True}); return True
 
     m = re.fullmatch(r"/api/delivery/orders/(\d+)/courier-location", path)
