@@ -91,6 +91,8 @@ Future<void> warmImages(WidgetTester t, Map<int, ImageProvider> imgs) async {
 }
 
 void main() {
+  // الخطوط تتحمّل مرة واحدة قبل أي تست: تحميلها جوه جسم التست بيسيب أنيميشن شغال بعد ما الشجرة تتقفل
+  setUpAll(loadFonts);
   setUp(() => netImageDiskCache = false);
 
   group('تحويل وجهة الإعلان', () {
@@ -198,7 +200,6 @@ void main() {
 
   testWidgets('شكل الكارت: 16:9 + صورة مالية المربع + شارة عرض + زرار واحد',
       (t) async {
-    await loadFonts();
     t.view.physicalSize = const Size(1170, 1260);
     t.view.devicePixelRatio = 3;
     addTearDown(() {
@@ -271,7 +272,6 @@ void main() {
 
   testWidgets('التلات إعلانات بنفس المقاس مهما كانت نسبة الصورة الأصلية',
       (t) async {
-    await loadFonts();
     t.view.physicalSize = const Size(1170, 3240);
     t.view.devicePixelRatio = 3;
     addTearDown(() {
@@ -576,7 +576,6 @@ void main() {
   });
 
   testWidgets('صورة للشكل النهائي: كارت واحد بس في نص الشاشة', (t) async {
-    await loadFonts();
     t.view.physicalSize = const Size(1170, 1230);
     t.view.devicePixelRatio = 3;
     addTearDown(() {
