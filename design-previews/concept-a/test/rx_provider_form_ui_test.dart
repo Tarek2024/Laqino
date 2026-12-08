@@ -14,10 +14,12 @@ import 'package:laqino_api/laqino_api.dart' as api;
 class Fake extends api.LaqinoApi {
   Fake() : super(base: 'http://127.0.0.1:9');
   final sends = <String>[];
+  final sentItems = <List<Map>>[];
   @override
   Future<Map> providerRxQuoteSend(int id,
       {required List<Map> items, required String sendMode, String note = ''}) async {
     sends.add('$sendMode:${items.length}');
+    sentItems.add(items);
     num total = 0;
     for (final m in items) {
       final q = num.tryParse('${m['qty']}') ?? 0;
@@ -98,24 +100,24 @@ void main() {
     expect(find.text('إجمالي البند'), findsWidgets);
 
     // 2 × 20 = 40 من بيانات السيرفر
-    expect(find.text('40 ج'), findsWidgets);
+    expect(find.text('40.00 ج'), findsWidgets);
 
     await t.enterText(find.byKey(const Key('rx_q_qty_5_0')), '3');
     await t.pump();
     // 3 × 20 = 60
     expect(find.byKey(const Key('rx_q_line_5_0')), findsOneWidget);
-    expect(txt(t, 'rx_q_line_5_0'), '60 ج');
+    expect(txt(t, 'rx_q_line_5_0'), '60.00 ج');
   });
 
   testWidgets('شريط الملخص: عدد الأصناف + الإجمالي', (t) async {
     await boot(t);
     expect(find.byKey(const Key('rx_q_summary_5')), findsOneWidget);
     expect(txt(t, 'rx_q_count_5'), '2');
-    expect(txt(t, 'rx_q_total_5'), '40 ج');
+    expect(txt(t, 'rx_q_total_5'), '40.00 ج');
 
     await t.enterText(find.byKey(const Key('rx_q_price_5_1')), '15');
     await t.pump();
-    expect(txt(t, 'rx_q_total_5'), '55 ج');
+    expect(txt(t, 'rx_q_total_5'), '55.00 ج');
   });
 
   testWidgets('حذف بند: الكارت بيتشال والملخص بيتحدّث', (t) async {
@@ -125,7 +127,7 @@ void main() {
     await t.pump();
     expect(find.byKey(const Key('rx_q_name_5_1')), findsNothing);
     expect(txt(t, 'rx_q_count_5'), '1');
-    expect(txt(t, 'rx_q_total_5'), '40 ج');
+    expect(txt(t, 'rx_q_total_5'), '40.00 ج');
   });
 
   testWidgets('الشرح خلف أيقونة info، ومفيش ExpansionTile للشرح', (t) async {
@@ -172,14 +174,14 @@ void main() {
     expect(txt(t, 'rx_q_line_5_0'), '20.01 ج');
     await t.enterText(find.byKey(const Key('rx_q_price_5_0')), '40.0000001');
     await t.pump();
-    expect(txt(t, 'rx_q_line_5_0'), '40 ج',
-        reason: '40.0000001 تتقرّب لـ40 مش تطلع رقم عايم');
+    expect(txt(t, 'rx_q_line_5_0'), '40.00 ج',
+        reason: '40.0000001 تتقرّب لـ40.00 مش تطلع رقم عايم');
   });
 
   testWidgets('الملخص بيحسب الصفوف اللي هتتبعت بس (اللي ليها اسم)', (t) async {
     await boot(t);
     expect(txt(t, 'rx_q_count_5'), '2');
-    expect(txt(t, 'rx_q_total_5'), '40 ج');
+    expect(txt(t, 'rx_q_total_5'), '40.00 ج');
 
     await t.tap(find.byKey(const Key('rx_q_add_5')));
     await t.pump();
@@ -188,7 +190,7 @@ void main() {
 
     expect(txt(t, 'rx_q_count_5'), '2',
         reason: 'صف من غير اسم مش هيتحسب ولا هيتبعت');
-    expect(txt(t, 'rx_q_total_5'), '40 ج');
+    expect(txt(t, 'rx_q_total_5'), '40.00 ج');
   });
 
   testWidgets('تحقق مبكر: كمية صفر بتوقف الإرسال قبل السيرفر', (t) async {
@@ -230,5 +232,31 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 200));
     expect(fake.sends, ['full:2']);
+  });
+
+  testWidgets('سعر 33.333 × 3: المتبعت 33.33 والإجمالي 99.99 مش 100', (t) async {
+    await boot(t);
+    await t.enterText(find.byKey(const Key('rx_q_qty_5_0')), '3');
+    await t.enterText(find.byKey(const Key('rx_q_price_5_0')), '33.333');
+    await t.tap(find.byKey(const Key('rx_q_del_5_1')));
+    await t.pump();
+
+    expect(txt(t, 'rx_q_line_5_0'), '99.99 ج',
+        reason: 'الوحدة بتتقرّب لـ33.33 قبل الضرب: 3 × 33.33 = 99.99');
+    expect(txt(t, 'rx_q_total_5'), '99.99 ج',
+        reason: 'الملخص لازم يطابق اللي هيتبعت، مش 100');
+    expect(find.byKey(const Key('rx_q_priceeff_5_0')), findsOneWidget,
+        reason: 'الشاشة بتقول إن المحتسب 33.33 مش 33.333');
+    expect(txt(t, 'rx_q_priceeff_5_0'), 'يُحتسب 33.33 ج للوحدة');
+
+    await t.ensureVisible(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('rx_q_full_5')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+
+    final sent = fake.sentItems.single.single;
+    expect(sent['unit_price'], '33.33', reason: 'السعر المتبعت مقرّب');
+    expect(sent['qty'], '3');
   });
 }

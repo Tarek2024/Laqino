@@ -139,12 +139,18 @@ class _RxProviderBodyState extends State<RxProviderBody> {
           if (e != null) throw api.ApiError(0, 'راجع البند ${i + 1}: $e');
         }
         final rows = [
-          for (final r in _rows)
-            if (r.name.text.trim().isNotEmpty) {'name': r.name.text.trim(), 'qty': r.qty.text, 'unit_price': r.price.text}
+          for (var i = 0; i < _rows.length; i++)
+            if (_willSend(i))
+              {
+                'name': _rows[i].name.text.trim(),
+                'qty': _rows[i].qty.text.trim(),
+                // السعر المقرّب هو اللي بيتبعت، مش الخام.
+                'unit_price': _unitPrice(i)!.toStringAsFixed(2),
+              }
         ];
         if (rows.isEmpty) throw api.ApiError(0, 'أضف بندًا واحدًا على الأقل');
         final r = await live.client.providerRxQuoteSend(id, items: rows, sendMode: mode, note: _note.text);
-        return trArgs('{0}الإجمالي {1} ج', [mode == 'partial' ? 'تم إرسال المتاح — سيتم توفير الناقص. ' : 'تم إرسال الروشتة كاملة. ', r['total']]);
+        return trArgs('{0}الإجمالي {1}', [mode == 'partial' ? 'تم إرسال المتاح — سيتم توفير الناقص. ' : 'تم إرسال الروشتة كاملة. ', _money((r['total'] as num?) ?? _grandTotal)]);
       });
 
   String _countdown() {
@@ -176,12 +182,19 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     ]);
   }
 
-  /// إجمالي البند = الكمية × سعر الوحدة (لو الاتنين أرقام).
+  /// سعر الوحدة مقرّب لمنزلتين — هو اللي بيتحسب بيه وبيتبعت للسيرفر حرفيًا،
+  /// عشان الرقم اللي على الشاشة يبقى هو نفسه اللي السيرفر بيحسبه.
+  num? _unitPrice(int i) {
+    final p = num.tryParse(_rows[i].price.text.trim());
+    return p == null ? null : _round2(p);
+  }
+
+  /// إجمالي البند = الكمية × سعر الوحدة **المقرّب**، والناتج مقرّب لمنزلتين.
   num? _lineTotal(int i) {
     final q = num.tryParse(_rows[i].qty.text.trim());
-    final p = num.tryParse(_rows[i].price.text.trim());
+    final p = _unitPrice(i);
     if (q == null || p == null) return null;
-    return q * p;
+    return _round2(q * p);
   }
 
   /// الصفوف اللي هتتبعت فعلًا: اللي ليها اسم (نفس شرط _send بالحرف).
@@ -197,7 +210,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
     for (var i = 0; i < _rows.length; i++) {
       if (_willSend(i)) t += _lineTotal(i) ?? 0;
     }
-    return t;
+    return _round2(t);
   }
 
   /// تحقق مبكر للبند: الكمية رقم > 0، والسعر رقم ≥ 0. البند يتوقف في الواجهة
@@ -213,11 +226,8 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   /// تقريب لمنزلتين عشريتين قبل العرض (40.0000001 → 40، 40.005 → 40.01).
   static num _round2(num v) => (v * 100).roundToDouble() / 100;
 
-  static String _money(num v) {
-    final r = _round2(v);
-    final txt = r % 1 == 0 ? r.toInt().toString() : r.toStringAsFixed(2);
-    return '$txt${moneySuffix()}';
-  }
+  /// كل رقم بيتعرض بمنزلتين (100.00 مش 100) — نفس شكل الرقم المتبعت.
+  static String _money(num v) => '${_round2(v).toStringAsFixed(2)}${moneySuffix()}';
 
   /// الفرق بين «كاملة» و«المتاح فقط» — كان ExpansionTile طويل، بقى خلف أيقونة info.
   Future<void> _showHelp() => showDialog<void>(
@@ -239,6 +249,10 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   /// كارت لكل بند: ليبلات واضحة + إجمالي السطر + حذف.
   Widget _rowCard(int i) {
     final total = _lineTotal(i);
+    final rawP = num.tryParse(_rows[i].price.text.trim());
+    final effP = _unitPrice(i);
+    // السعر الخام مختلف عن المقرّب (33.333 → 33.33): بنقول للمستخدم الرقم المحتسب.
+    final rounds = rawP != null && effP != null && rawP != effP;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
@@ -310,6 +324,12 @@ class _RxProviderBodyState extends State<RxProviderBody> {
                         suffixText: tr('ج'),
                         isDense: true))),
           ]),
+          if (rounds) ...[
+            const SizedBox(height: 4),
+            Text('يُحتسب ${_money(effP)} للوحدة',
+                key: Key('rx_q_priceeff_$id\_$i'),
+                style: t(11, color: AppColors.navy)),
+          ],
           const SizedBox(height: 8),
           Row(children: [
             Text('إجمالي البند', style: caption),
