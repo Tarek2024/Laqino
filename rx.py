@@ -66,7 +66,7 @@ END""")
 
 
 OFFER_COLUMNS = ("prescription_id", "provider_id", "offered_at", "state")
-OFFER_DEFAULTS = {"state": "'open'"}  # بقايا أقدم من عمود state: العرض كان مفتوحًا (مش متأكد 100% — مذكور في التحذير)
+OFFER_DEFAULTS = {"state": "'expired'"}  # بقايا أقدم من عمود state: العرض انتهى زمنه (قرار المالك 8 ديسمبر 2026: expired مش open — عروض قديمة ما ترجعش تبان شغالة)
 OFFERS_DDL = ("CREATE TABLE rx_offers(prescription_id INTEGER NOT NULL REFERENCES prescriptions(id), provider_id INTEGER NOT NULL REFERENCES providers(user_id), "
               "offered_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN('open','accepted','taken','declined','expired','withdrawn','admin_direct')), PRIMARY KEY(prescription_id,provider_id))")
 

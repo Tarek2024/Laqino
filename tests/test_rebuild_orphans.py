@@ -83,8 +83,10 @@ for i in (1, 2, 3):
     tabs = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     ok("د.%d: لا _old ولا _legacy متبقي" % i, not ({"rx_offers_old", "rx_offers_legacy"} & tabs))
     ok("د.%d: rx_offers فيه 3 صفوف (1 أصلي + 2 مدموجين)" % i, c.execute("SELECT COUNT(*) FROM rx_offers").fetchone()[0] == 3)
-    ok("د.%d: الصفوف المدموجة بقيمة state الافتراضية open" % i,
-       c.execute("SELECT state FROM rx_offers WHERE prescription_id=999020").fetchone() == ("open",))
+    ok("د.%d: الصفوف المدموجة بقيمة state الافتراضية expired" % i,
+       c.execute("SELECT state FROM rx_offers WHERE prescription_id=999020").fetchone() == ("expired",))
+    ok("د.%d: الصيدلية مش بتشوف الصف القديم كعرض شغال (مفيش open للروشتة)" % i,
+       not c.execute("SELECT 1 FROM rx_offers WHERE prescription_id IN(999020,999022) AND state='open'").fetchone())
     ok("د.%d: الصف المتعارض اتحفظ في جدول backup" % i,
        any(t.startswith("rx_offers_leftover_backup") for t in tabs) and
        c.execute("SELECT x FROM rx_offers_leftover_backup").fetchone() == (7,))
