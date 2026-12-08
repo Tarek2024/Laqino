@@ -109,11 +109,15 @@ ok("5) استئناف بعد restart: الطلب المعلّق اترجع وإ�
 # ---- 6) انتهاء نافذة البحث: إلغاء + إشعار عميل، ومفيش إيقاظ مندوب لطلب ملغي
 o6 = new_delivery_order()
 q("UPDATE delivery_orders SET status='searching', courier_id=NULL, search_started_at=? WHERE id=?", int(time.time()) - 3600, o6)
-CALLS.clear()
 server.expire_stuck_searches(oid=o6)
-time.sleep(0.4)
 ok("6) انتهاء النافذة: الطلب اتلغى", q("SELECT status FROM delivery_orders WHERE id=?", o6)[0][0] == "cancelled")
 ok("6) انتهاء النافذة: العميل اتبعتله إشعار", q("SELECT COUNT(*) FROM notifications WHERE user_id=? AND ref_id=?", cid, o6)[0][0] >= 1)
+# حتمية: حلقة الإرسال المتكرر (كل 5 ثواني) ممكن تكون بدأت جولة قبل الإلغاء وتسجّل إيقاظًا بعد المسح.
+# نوقف الحلقة للطلب، نستنى جولة كاملة (6 ثواني > PUSH_MIN_GAP=5)، نمسح، وبعدين نتأكد إن مفيش جديد.
+server.push_stop_order(o6)
+time.sleep(6)
+CALLS.clear()
+time.sleep(5.5)  # دورة كاملة كمان بعد ما الحلقة اتوقفت: لو رجعت تشتغل، الإيقاظ هيبان
 ok("6) انتهاء النافذة: مفيش إيقاظ مندوب على طلب ملغي", wakes(o6) == [])
 
 # ---- 7) طلب متجر/مطعم (المطعم نوع محل 1): نفس مسار push_new_order
