@@ -1,0 +1,207 @@
+name: Flutter Release AAB (Play) - temp branch run
+
+# بناء AAB للنشر على Google Play من مشروع فلاتر (design-previews/concept-a) — يدوي فقط.
+# - الحزمة: com.tarekmarket.app (نفس هوية Play) عبر flavor "app".
+# - Firebase: ملف الإنتاج بييجي من سيكرت GOOGLE_SERVICES_JSON ويتكتب في
+#   android/app/src/app/google-services.json وقت البناء فقط (مش في الريبو).
+# - التوقيع: نفس سيكرتات ANDROID_KEYSTORE_* اللي بيستخدمها android-release-aab.yml،
+#   والشهادة لازم تطابق نفس SHA-256.
+on:
+  push:
+    branches: [ci/flutter-release-aab-28a254f8]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-release-aab
+  cancel-in-progress: false
+
+jobs:
+  build-release-aab:
+    name: Build Flutter release AAB (com.tarekmarket.app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Write production Firebase config from the secret
+        working-directory: design-previews/concept-a
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          raw = os.environ.get("GOOGLE_SERVICES_JSON", "")
+          if not raw.strip():
+              raise SystemExit("Missing GitHub secret GOOGLE_SERVICES_JSON")
+          data = json.loads(raw)
+          names = [c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+                   for c in data.get("client", [])]
+          if "com.tarekmarket.app" not in names:
+              raise SystemExit("Firebase config does not contain package com.tarekmarket.app: %r" % (names,))
+          os.makedirs("android/app/src/app", exist_ok=True)
+          with open("android/app/src/app/google-services.json", "w", encoding="utf-8") as f:
+              json.dump(data, f)
+          print("Firebase config written for com.tarekmarket.app (project %s)"
+                % data.get("project_info", {}).get("project_id"))
+          PY
+
+      - name: Configure release signing from secrets
+        working-directory: design-previews/concept-a/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -eu
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::Missing ANDROID_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Missing ANDROID_KEY_ALIAS"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Missing ANDROID_KEY_PASSWORD"; exit 1; }
+          KEYSTORE_PATH="$RUNNER_TEMP/laqino-upload.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          export KEYSTORE_PATH
+          python3 - <<'PY'
+          import os
+          def prop(value):
+              return value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace(":", "\\:").replace("=", "\\=")
+          values = {
+              "storeFile": os.environ["KEYSTORE_PATH"],
+              "storePassword": os.environ["ANDROID_KEYSTORE_PASSWORD"],
+              "keyAlias": os.environ["ANDROID_KEY_ALIAS"],
+              "keyPassword": os.environ["ANDROID_KEY_PASSWORD"],
+          }
+          with open("key.properties", "w", encoding="utf-8") as f:
+              for key, value in values.items():
+                  f.write(key + "=" + prop(value) + "\n")
+          print("key.properties written (secret values not printed)")
+          PY
+
+      - name: Flutter pub get
+        working-directory: design-previews/concept-a
+        run: flutter pub get
+
+      - name: Build release AAB for the app flavor
+        working-directory: design-previews/concept-a
+        run: |
+          flutter --version
+          flutter build appbundle --flavor app --release \
+            --dart-define=API_BASE=https://laqino.tech \
+            --dart-define=TEST_BUILD=false
+
+      - name: Verify AAB identity (package, versionCode, versionName)
+        working-directory: design-previews/concept-a
+        run: |
+          set -eu
+          AAB="$(ls build/app/outputs/bundle/*/app-*release*.aab 2>/dev/null | head -1)"
+          if [ -z "$AAB" ] || [ ! -s "$AAB" ]; then
+            echo "::error::AAB not found at $AAB"
+            find build/app/outputs -name '*.aab' || true
+            exit 1
+          fi
+          curl -sSL -o "$RUNNER_TEMP/bundletool.jar" \
+            https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle "$AAB" > "$RUNNER_TEMP/manifest.xml"
+          head -3 "$RUNNER_TEMP/manifest.xml"
+          grep -q 'package="com.tarekmarket.app"' "$RUNNER_TEMP/manifest.xml" || {
+            echo "::error::AAB package is not com.tarekmarket.app"; cat "$RUNNER_TEMP/manifest.xml"; exit 1; }
+          grep -q 'android:versionCode="200"' "$RUNNER_TEMP/manifest.xml" || {
+            echo "::error::AAB versionCode is not 200"; cat "$RUNNER_TEMP/manifest.xml"; exit 1; }
+          grep -q 'android:versionName="1.0.0"' "$RUNNER_TEMP/manifest.xml" || {
+            echo "::error::AAB versionName is not 1.0.0"; cat "$RUNNER_TEMP/manifest.xml"; exit 1; }
+          echo "PASS: AAB identity is com.tarekmarket.app / versionCode 200 / versionName 1.0.0"
+
+      - name: Verify AAB signature certificate
+        working-directory: design-previews/concept-a
+        run: |
+          set -eu
+          AAB="$(ls build/app/outputs/bundle/*/app-*release*.aab 2>/dev/null | head -1)"
+          test -s "$AAB"
+          echo "AAB: $AAB"
+          VERIFY_OUTPUT="$(jarsigner -verify "$AAB" 2>&1)"
+          case "$VERIFY_OUTPUT" in *"jar verified"*) ;; *) echo "::error::AAB signature verification failed"; printf '%s\n' "$VERIFY_OUTPUT"; exit 1 ;; esac
+          keytool -printcert -jarfile "$AAB" > "$RUNNER_TEMP/cert.txt"
+          python3 - <<'PY'
+          import os, re
+          expected = "a0a3485dc2c52990d0bf5539142c4dc5ea95210ac6274866b42821d4f6f7b40a"
+          text = open(os.environ["RUNNER_TEMP"] + "/cert.txt", encoding="utf-8").read()
+          match = re.search(r"SHA256:\s*([0-9A-Fa-f:]+)", text)
+          if not match:
+              raise SystemExit("Could not read the SHA256 fingerprint from keytool output")
+          got = match.group(1).replace(":", "").lower()
+          if got != expected:
+              raise SystemExit("AAB signing certificate mismatch: got %s expected %s" % (got, expected))
+          print("PASS: AAB signing certificate SHA-256 matches the Play upload key (%s)" % expected)
+          PY
+
+      - name: Build release APK for the app flavor (same signing, same Firebase)
+        working-directory: design-previews/concept-a
+        run: |
+          flutter build apk --flavor app --release \
+            --dart-define=API_BASE=https://laqino.tech \
+            --dart-define=TEST_BUILD=false
+
+      - name: Verify APK identity (package + versionCode)
+        working-directory: design-previews/concept-a
+        run: |
+          set -eu
+          APK="$(ls build/app/outputs/flutter-apk/app-*release*.apk 2>/dev/null | head -1)"
+          if [ -z "$APK" ] || [ ! -s "$APK" ]; then
+            echo "::error::APK not found at $APK"
+            find build/app/outputs -name '*.apk' || true
+            exit 1
+          fi
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | head -1
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.tarekmarket.app'" || {
+            echo "::error::APK package is not com.tarekmarket.app"; exit 1; }
+          printf '%s\n' "$BADGING" | grep -F "versionCode='200'" || {
+            echo "::error::APK versionCode is not 200"; exit 1; }
+          echo "PASS: APK identity is com.tarekmarket.app / versionCode 200"
+          # إثبات إن عنوان السيرفر الإنتاجي دخل البناء فعلًا (مش القيمة الافتراضية 10.0.2.2)
+          if unzip -p "$APK" lib/arm64-v8a/libapp.so | strings | grep -q "https://laqino.tech"; then
+            echo "PASS: production API base https://laqino.tech is compiled into the APK"
+          else
+            echo "::error::production API base is not compiled into the APK"; exit 1
+          fi
+          if unzip -p "$APK" lib/arm64-v8a/libapp.so | strings | grep -q "10.0.2.2:8000"; then
+            echo "::error::APK still carries the emulator API base 10.0.2.2:8000"; exit 1
+          fi
+
+      - name: Upload the release AAB and APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: laqino-flutter-release
+          path: |
+            design-previews/concept-a/build/app/outputs/bundle/*/app-*release*.aab
+            design-previews/concept-a/build/app/outputs/flutter-apk/app-*release*.apk
+          if-no-files-found: error
+          retention-days: 14
