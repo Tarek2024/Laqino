@@ -239,9 +239,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 initialTab: 3, focusDeliveryId: n.refId)));
         return;
       case 'courier_order':
-        nav.push(MaterialPageRoute(
-            builder: (_) => CourierDashboardScreen(
-                initialTab: 1, focusOrderId: (id != null && id > 0) ? id : null)));
+        // «طلب متاح» وتحديث طلب للمندوب: لوحة المندوب على الطلب نفسه.
+        // الطلب المتاح مكانه تاب «متاح» (0)، واللوحة بتنقل نفسها لـ«طلبي
+        // الحالي» لو الطلب بقى مع المندوب — الرقم هو اللي بيحدد مش التاب.
+        openCourierOrder(context,
+            deliveryOrderId: (id != null && id > 0) ? id : null);
         return;
       case 'community_request':
       case 'community':

@@ -66,6 +66,15 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   // مؤقت بيطفي بعد ثانيتين ونص.
   final GlobalKey _focusKey = GlobalKey();
   bool _focusLit = false;
+
+  /// مكان تحديد السعر (كارت الأجرة). بعد القبول بنمرّر عليه هو نفسه مش أول
+  /// البلوك — المندوب مش لازم يدوّر على حقل الأجرة. نفس المفتاح مستخدم في
+  /// الوضع الحي والديمو (تاب «طلبي الحالي» واحد في كل وضع).
+  final GlobalKey _fareKey = GlobalKey();
+  final FocusNode _fareFocus = FocusNode();
+
+  /// قسم طلبات السلة جوه «طلبي الحالي» (السلة ليها حقل أجرة جوه كارت الطلب).
+  final GlobalKey _cartKey = GlobalKey();
   // الطلب اللي لسه اتحوّل لـ«طلبي الحالي» (قبول/تعيين): بننقّل التاب له
   // ونبرزه، عشان المندوب مايحسّش إن الطلب اختفى من «متاح».
   /// إبراز كارت التوصيل في «طلبي الحالي» (مساحة أرقام التوصيل).
@@ -403,8 +412,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     if (mounted) setState(() => _focusLit = false);
   }
 
-  /// الطلب اتحوّل من «متاح» لـ«طلبي الحالي» (قبول/تعيين/إلغاء): ننقل التاب
-  /// ونبرز الطلب فورًا بدل ما نسيبه على «متاح» كأنه اختفى.
+  /// الطلب اتحوّل من «متاح» لـ«طلبي الحالي» (قبول/تعيين/إلغاء): ننقل التاب،
+  /// نبرز الطلب، وبنمرّر على مكان تحديد السعر نفسه (كارت الأجرة) بدل أول
+  /// البلوك — المندوب مش لازم يدوّر على حقل الأجرة بعد ما يقبل.
   Future<void> _jumpToCurrentOrder(int id) async {
     if (!mounted) return;
     setState(() {
@@ -413,18 +423,36 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       _highlightLit = true;
       _badgeCurrent = false;
     });
-    BuildContext? ctx = _focusKey.currentContext;
-    for (var i = 0; i < 6 && ctx == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      if (!mounted) return;
-      ctx = _focusKey.currentContext;
-    }
-    if (ctx != null && ctx.mounted) {
-      await Scrollable.ensureVisible(ctx,
-          duration: const Duration(milliseconds: 300), alignment: 0.2);
-    }
+    await _revealAfterSwitch([_fareKey, _focusKey], focus: _fareFocus);
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     if (mounted) setState(() => _highlightLit = false);
+  }
+
+  /// بنمرّر الشاشة لأول هدف ظاهر من `targets` (كارت الأجرة، وإلا كارت الطلب
+  /// لو الطلب بلا أجرة زي طلبات الاستلام)، وبعدين بنركّز على الحقل لو اترسم.
+  /// المسار واحد للتوصيل والسلة.
+  Future<void> _revealAfterSwitch(List<GlobalKey> targets,
+      {FocusNode? focus}) async {
+    BuildContext? ctx;
+    for (var i = 0; i < 20 && ctx == null; i++) {
+      for (final k in targets) {
+        final c = k.currentContext;
+        if (c != null && c.mounted) {
+          ctx = c;
+          break;
+        }
+      }
+      if (ctx != null) break;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+    }
+    if (ctx == null || !ctx.mounted) return;
+    await Scrollable.ensureVisible(ctx,
+        duration: const Duration(milliseconds: 300), alignment: 0.1);
+    if (focus == null || !mounted) return;
+    // فريم واحد بعد التمرير عشان الحقل يستقر قبل ما الكيبورد يفتح.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (mounted) focus.requestFocus();
   }
 
   /// نفس الانتقال لكن لطلب سلة: بنبرز كارت السلة لوحده (_highlightCartId)
@@ -437,6 +465,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       _highlightCartId = id;
       _badgeCurrent = false;
     });
+    // نفس مسار التوصيل: نمرّر على قسم السلة في «طلبي الحالي». اللوحة نفسها
+    // بتكمّل التمرير لكارت الطلب وتفوّكس حقل الأجرة (focusOrderId).
+    await _revealAfterSwitch([_cartKey]);
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     if (mounted && _highlightCartId == id) {
       setState(() => _highlightCartId = null);
@@ -563,6 +594,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     _locTimer?.cancel();
     _pollTimer?.cancel();
     _fareController.dispose();
+    _fareFocus.dispose();
     _codeController.dispose();
     _topupController.dispose();
     _topupRefController.dispose();
@@ -655,6 +687,10 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     });
     showAppSnack(context, trArgs('قبلت الطلب {0} — انتقل لـ«طلبي الحالي»', [order.id]),
         icon: Icons.check_circle_outline);
+    // الديمو بيمشي على نفس مسار الوضع الحي: انتقال لـ«طلبي الحالي» وتمرير
+    // على مكان تحديد السعر، مش مجرد نقطة على التاب.
+    final demoId = int.tryParse(order.id) ?? 0;
+    if (demoId > 0) unawaited(_jumpToCurrentOrder(demoId));
   }
 
   void _rejectOrder(_AvailOrder order) {
@@ -938,9 +974,18 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                       const SizedBox(height: 10),
                     ],
                     const SizedBox(height: 16),
-                    if (_tab == 0) _availableTab(),
-                    if (_tab == 1) _currentTab(),
-                    if (_tab == 2) _walletTab(),
+                    if (_tab == 0)
+                      KeyedSubtree(
+                          key: const Key('courier_tab_available'),
+                          child: _availableTab()),
+                    if (_tab == 1)
+                      KeyedSubtree(
+                          key: const Key('courier_tab_current'),
+                          child: _currentTab()),
+                    if (_tab == 2)
+                      KeyedSubtree(
+                          key: const Key('courier_tab_wallet'),
+                          child: _walletTab()),
                     const SizedBox(height: 32),
                   ],
                 ),
@@ -1629,7 +1674,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CourierCartPanel(mine: true, onChanged: _refreshLive, focusOrderId: _highlightCartId),
+          CourierCartPanel(
+              key: _cartKey,
+              mine: true,
+              onChanged: _refreshLive,
+              focusOrderId: _highlightCartId),
           _emptyCard(
             'مفيش طلب حالي',
             _lastDeliveredId == null
@@ -1689,7 +1738,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // طلبات السلة (قرار المالك 10:45): رحلة بمحطات متعددة وأجرة واحدة.
-        CourierCartPanel(mine: true, onChanged: _refreshLive, focusOrderId: _highlightCartId),
+        CourierCartPanel(
+            key: _cartKey,
+            mine: true,
+            onChanged: _refreshLive,
+            focusOrderId: _highlightCartId),
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1823,6 +1876,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
 
   Widget _liveFareCard(int id, String fareStatus, double? fee) {
     return AppCard(
+      key: _fareKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1835,6 +1889,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           const SizedBox(height: 12),
           if (fareStatus == 'draft' || fareStatus == 'none') ...[
             TextField(
+              key: const Key('courier_fare_input'),
+              focusNode: _fareFocus,
               controller: _fareController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -2015,6 +2071,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
 
   Widget _fareCard() {
     return AppCard(
+      key: _fareKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2027,6 +2084,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           const SizedBox(height: 12),
           if (_fareState == 'none') ...[
             TextField(
+              key: const Key('courier_fare_input'),
+              focusNode: _fareFocus,
               controller: _fareController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -2547,4 +2606,16 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       ),
     );
   }
+}
+
+/// المسار العام لفتح طلب مندوب بعينه — توصيل أو سلة.
+/// الإشعارات والـpush بيمرّوا من هنا، فسلوك «افتح الطلب نفسه» واحد في كل
+/// المداخل، وأي نوع طلب جديد (زي رحلات السلة) بياخد نفس المسار بنفس الرقم.
+void openCourierOrder(BuildContext context,
+    {int? deliveryOrderId, int? cartOrderId, int initialTab = 0}) {
+  Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CourierDashboardScreen(
+          initialTab: initialTab,
+          focusOrderId: deliveryOrderId,
+          focusCartOrderId: cartOrderId)));
 }

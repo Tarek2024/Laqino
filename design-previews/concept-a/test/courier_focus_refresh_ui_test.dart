@@ -123,6 +123,35 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('طلب متاح لسه ماتحمّلش: المندوب يفضل على تاب «متاح» مش «طلبي الحالي»',
+      (t) async {
+    await boot(t);
+    final f = FakeCourierApi(orderAppearsOnCall: 99);
+    live.client = f;
+    live.active = true;
+    live.canCourier = true;
+
+    // نفس اللي شاشة الإشعارات بتعمله دلوقتي: تاب «متاح» + رقم الطلب.
+    await t.pumpWidget(
+        host(const CourierDashboardScreen(initialTab: 0, focusOrderId: 55)));
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 250));
+    }
+
+    expect(find.byKey(const Key('courier_tab_available')), findsOneWidget,
+        reason: 'المندوب فضل على تاب «متاح» — هو مكان الطلب المتاح');
+    expect(find.byKey(const Key('courier_tab_current')), findsNothing,
+        reason: 'مفيش تحويل لتاب «طلبي الحالي» قبل ما الطلب يتحصّل');
+    expect(find.text('الطلب مش ظاهر في القايمة لسه — اسحب لتحديث'), findsOneWidget,
+        reason: 'الرسالة بتقول إن الطلب لسه مش ظاهر');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('الطلب المستهدف رقم 8 من 10: بيتعمله scroll وبيبرز ثم الإبراز يطفي',
       (t) async {
     await boot(t);
