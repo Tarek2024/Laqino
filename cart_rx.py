@@ -107,7 +107,9 @@ def handle(h, c, u, method, path, err, ok, audit, now):
     import cart, cart_products
     mine = path in ("/api/cart/rx-reply", "/api/cart/rx-reply/remove") or path.startswith("/api/cart/provider/")
     if not mine: return None
-    if not enabled(c): return err(404, "غير موجود")
+    # مراجعة 8 ديسمبر 2026: الفلاج بيتطبق وقت الإضافة بس. الشيل من السلّة وقبول/
+    # تجهيز/اعتذار الصيدلية على محطة موجودة شغالين مهما كان الفلاج.
+    if path == "/api/cart/rx-reply" and not enabled(c): return err(404, "غير موجود")
     if path in ("/api/cart/rx-reply", "/api/cart/rx-reply/remove"):
         if method != "POST": return False
         d = h.body(); rid, pid = cart._int(d.get("prescription_id")), cart._int(d.get("provider_id"))

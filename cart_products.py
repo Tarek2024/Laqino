@@ -130,7 +130,9 @@ def handle(h, c, u, method, path, err, ok, audit, now):
     """مسارات الصيدلية على محطات منتجاتها في السلة. يرجع None لو المسار مش بتاعها."""
     import cart
     if not (path == "/api/cart/pharmacy/stops" or path.startswith("/api/cart/pharmacy/stops/")): return None
-    if not enabled(c): return None  # مطفي: المسار مش موجود (cart.handle بيرجع False فيردّ السيرفر 404)
+    # مراجعة 8 ديسمبر 2026: فلاج المنتجات بيتطبق وقت الإضافة بس (POST /api/cart/pharmacy-items).
+    # القايمة والقبول/التجهيز/الاعتذار على محطة موجودة شغالين مهما كان الفلاج — وإلا
+    # محطة على طلب مفتوح تبقى مستحيلة وتعلّق الطلب للأبد.
     pv = c.execute("SELECT * FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone()
     if not pv: return err(403, "حساب الصيدلية غير معتمد")
     if path == "/api/cart/pharmacy/stops":

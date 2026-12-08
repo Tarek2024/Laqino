@@ -63,7 +63,9 @@ GOOD = {"dropoff_text": "عمارة 7 شقة 2", "request_key": "rx-1"}
 call("POST", "/admin/cart", {"enabled": True, "max_stops": 10}, at)
 
 # ---- 1) الفلاج مطفي افتراضيًا (ومفعّل cart_enabled)
-ok("rx flag off by default: every new path is 404", ADD(cu, R1, P1["uid"])[0] == 404 and call("GET", "/cart/provider/stops", None, P1["t"])[0] == 404 and call("GET", "/admin/cart/rx", None, at)[1] == {"enabled": False, "cart_enabled": True})
+# مراجعة 8 ديسمبر 2026: الفلاج بيتطبق وقت الإضافة بس — الإضافة 404، وقايمة محطات
+# الصيدلية الموجودة تفضل شغالة (وإلا محطة على طلب مفتوح تبقى مستحيلة).
+ok("rx flag off by default: adding a new reply is 404, existing stops stay readable", ADD(cu, R1, P1["uid"])[0] == 404 and call("GET", "/cart/provider/stops", None, P1["t"])[0] == 200 and call("GET", "/admin/cart/rx", None, at)[1] == {"enabled": False, "cart_enabled": True})
 ok("only admin changes the rx flag; bad value refused", call("POST", "/admin/cart/rx", {"enabled": True}, cu)[0] == 403 and call("POST", "/admin/cart/rx", {"enabled": "yes"}, at)[0] == 400)
 ok("admin enables the rx flag", call("POST", "/admin/cart/rx", {"enabled": True}, at)[1]["enabled"] is True)
 
@@ -137,5 +139,7 @@ ok("cancel works before pickup", call("POST", f"/cart/orders/{co3['id']}/cancel"
 ok("cancelled order's stops disappear from the pharmacy list", all(s["order_id"] != co3["id"] for s in call("GET", "/cart/provider/stops", None, P1["t"])[1]))
 
 # ---- 7) فلاج مطفي تاني: مخفي بلا مسح بيانات، والسلة القديمة سليمة
-ADD(cu2, R3, P1["uid"]); ok("flag off hides pharmacy items, plain cart still works", call("POST", "/admin/cart/rx", {"enabled": False}, at)[0] == 200 and "rx_replies" not in call("GET", "/cart", None, cu2)[1] and add(cu2, A)[0] == 200 and call("POST", "/cart/checkout", {"dropoff_text": "شارع النصر", "request_key": "rx-3"}, cu2)[1]["stops"] == 1 and sqlv("SELECT COUNT(*) FROM cart_rx_items")[0][0] == 1)
+# مراجعة 8 ديسمبر 2026: بدل ما الرد يختفي والدفع يكمّل من غيره في صمت — الرد
+# الموجود بيفضل ظاهر في السلّة عشان العميل يشيله، والدفع يرفض بـ409 واضح.
+ADD(cu2, R3, P1["uid"]); ok("flag off: the existing rx reply stays visible in the cart and checkout refuses with 409", call("POST", "/admin/cart/rx", {"enabled": False}, at)[0] == 200 and bool(call("GET", "/cart", None, cu2)[1].get("rx_replies")) and add(cu2, A)[0] == 200 and call("POST", "/cart/checkout", {"dropoff_text": "شارع النصر", "request_key": "rx-3"}, cu2)[0] == 409 and sqlv("SELECT COUNT(*) FROM cart_rx_items")[0][0] == 1)
 print("ALL CART RX TESTS PASSED")

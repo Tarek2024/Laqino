@@ -156,10 +156,11 @@ ADD(cust2, P1["uid"], o2); st, rej = checkout(cust2, "reject-1")
 pstop2 = sql("SELECT id FROM cart_product_stops WHERE cart_order_id=?", rej["id"])[0][0]
 ok("pharmacy rejects its only stop -> order cancelled and total zeroed", call("POST", f"/cart/pharmacy/stops/{pstop2}/reject", {"reason": "خلص المنتج"}, P1["t"])[0] == 200 and sql("SELECT status,items_total FROM cart_orders WHERE id=?", rej["id"])[0] == ("cancelled", 0))
 
-# ---- 14) إطفاء المنتجات بعد وجود سطور: السلة تنسى السطور ولا تنكسر، والمسح يشيلها
+# ---- 14) إطفاء المنتجات بعد وجود سطور (مراجعة 8 ديسمبر 2026): السطور تفضل ظاهرة
+# في السلّة عشان العميل يشيلها بنفسه، والدفع يرفض بـ409 واضح بدل ما يمسحها في صمت.
 ADD(cust2, P1["uid"], o2); setting("products_enabled", "0")
-ok("products off: product lines disappear from the cart view", "pharmacy_products" not in cartof(cust2))
-ok("products off: checkout with only product lines says the cart is empty (400, no crash)", checkout(cust2, "off-1")[0] == 400)
+ok("products off: the existing product lines are still visible in the cart (so they can be removed)", bool(cartof(cust2).get("pharmacy_products")))
+ok("products off: checkout refuses with a clear 409 instead of silently dropping the lines", checkout(cust2, "off-1")[0] == 409)
 ok("clear removes the stale product lines", call("POST", "/cart/clear", {}, cust2)[0] == 200 and sql("SELECT COUNT(*) FROM cart_items WHERE kind='pharmacy_product'")[0][0] == 0)
 setting("products_enabled", "1")
 # ---- 15) الفشل الجزئي وقت الإنشاء: مفيش نص-طلب — الطلب كله معاملة واحدة والفشل بيرجّع كل حاجة
@@ -214,3 +215,37 @@ s2 = sql("SELECT id FROM cart_stops WHERE cart_order_id=?", p2["id"])[0][0]
 ok("last stop rejected too -> order cancelled and total zeroed", call("POST", f"/cart/shop/{A['sid']}/stops/{s2}/reject", {"reason": "خلص"}, A["t"])[0] == 200 and sql("SELECT status,items_total FROM cart_orders WHERE id=?", p2["id"])[0] == ("cancelled", 0))
 
 print("ALL CART PHARMACY PRODUCT TESTS PASSED")
+
+# ---- الفلاج بيتطبق وقت الإضافة بس (مراجعة 8 ديسمبر 2026): قفل الفلاج والطلب شغال
+# ما يمنعش قبول/تجهيز/اعتذار الصيدلية ولا استلام المندوب، وما يخلّيش checkout يمسح
+# أصناف العميل في صمت.
+cust3, cuid3 = user("01092000009"); call("POST", "/me/region", {"region_id": Z2}, cust3)
+setting("products_enabled", "0")
+ok("flag off: adding a new product line is still refused", ADD(cust3, P1["uid"], o1)[0] == 404)
+setting("products_enabled", "1")
+addshop(cust3, A); ADD(cust3, P1["uid"], o1, 2)
+st3, co3 = checkout(cust3, "flag-guard-1")
+ok("mixed cart (shop + pharmacy product) created while the flag is on", st3 == 201)
+oid3 = co3["id"]
+pstop3 = sql("SELECT id FROM cart_product_stops WHERE cart_order_id=?", oid3)[0][0]
+setting("products_enabled", "0")  # الفلاج بيتقفل بعد الإضافة
+ok("flag off: pharmacy can still accept its existing stop", call("POST", f"/cart/pharmacy/stops/{pstop3}/accept", {}, P1["t"])[0] == 200)
+ok("flag off: pharmacy can still mark it ready", call("POST", f"/cart/pharmacy/stops/{pstop3}/ready", {}, P1["t"])[0] == 200)
+ok("flag off: the existing stop is still listed for the pharmacy", any(r["stop_id"] == pstop3 for r in call("GET", "/cart/pharmacy/stops", None, P1["t"])[1]))
+ok("courier accepts the trip", call("POST", f"/cart/courier/{oid3}/accept", {}, c1)[0] == 200)
+ok("courier proposes the fare", call("POST", f"/cart/courier/{oid3}/fare", {"fee": 25}, c1)[0] == 200)
+ok("customer approves the fare", call("POST", f"/cart/orders/{oid3}/fare/approve", {"fee": 25}, cust3)[0] == 200)
+ok("flag off: courier can still pick the product stop", call("POST", f"/cart/courier/{oid3}/product-stops/{pstop3}/picked", {}, c1)[0] == 200)
+setting("products_enabled", "1")
+
+# checkout بفلاج مقفول وسلة فيها أصناف المنتجات: 409 واضح ومفيش مسح
+addshop(cust3, A); ADD(cust3, P1["uid"], o1, 1)
+setting("products_enabled", "0")
+q = "SELECT COUNT(*) FROM cart_items WHERE cart_id=(SELECT id FROM carts WHERE customer_id=?)"
+before3 = sql(q, cuid3)[0][0]
+st4, e4 = checkout(cust3, "flag-guard-2")
+after3 = sql(q, cuid3)[0][0]
+ok("flag off with product lines in the cart -> 409 with a clear message", st4 == 409 and "متوقف" in (e4.get("error") or ""))
+ok("nothing was deleted from the cart", before3 == after3 and after3 > 0)
+setting("products_enabled", "1")
+print("FLAG-GUARD DONE")

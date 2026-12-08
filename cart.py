@@ -579,10 +579,12 @@ def handle(h, c, u, method, path, q):
             groups.append({"shop_id": sid, "shop_name": ((s["name_en"] or s["name_ar"]) if s else None), "shop_name_en": (s["name_en"] if s else None), "is_open": bool(s and s["is_open"]), "orderable": ok_shop, "lines": lines, "subtotal": total}); grand += total
         rid = cart["region_id"] if cart else None; f = _H["region_fee"](c, rid) if rid else None
         out = {"enabled": True, "max_stops": max_stops(c), "shops": groups, "items_total": round(grand, 2), "reference_fee": f["fee"] if f else None}
-        if cart_rx.enabled(c):
-            rxg, rxt = cart_rx.cart_view(c, u["id"], cart); out["rx_replies"] = rxg; grand += rxt
-        if cart_products.enabled(c):
-            prg, prt = cart_products.cart_view(c, cart); out["pharmacy_products"] = prg; grand += prt
+        # القراءة دايمًا (مراجعة 8 ديسمبر 2026): لو الفلاج اتقفل بعد ما العميل ضاف،
+        # الأصناف تفضل ظاهرة في السلّة عشان يقدر يشيلها بنفسه. الحجب وقت الإضافة بس.
+        rxg, rxt = cart_rx.cart_view(c, u["id"], cart)
+        if rxg or cart_rx.enabled(c): out["rx_replies"] = rxg; grand += rxt
+        prg, prt = cart_products.cart_view(c, cart)
+        if prg or cart_products.enabled(c): out["pharmacy_products"] = prg; grand += prt
         out["items_total"] = round(grand, 2)
         return ok(out)
     if path == "/api/cart/clear" and method == "POST":
@@ -663,6 +665,12 @@ def handle(h, c, u, method, path, q):
                 dup = c.execute("SELECT id,status,delivery_code FROM cart_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()
                 if dup: c.rollback(); return ok({"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
             cart, by = _cart_rows(c, u["id"])
+            # حارس الفلاج (مراجعة 8 ديسمبر 2026): لو وحدة اتقفلت بعد ما العميل ضاف
+            # أصنافها، الطلب ما يكمّلش والأصناف تختفي — 409 واضح قبل أي مسح.
+            if cart and not cart_rx.enabled(c) and c.execute("SELECT 1 FROM cart_rx_items WHERE cart_id=?", (cart["id"],)).fetchone():
+                c.rollback(); return err(409, "في سلتك رد روشتة من قسم متوقف دلوقتي — شيله من السلّة أو استنى لما الإدارة تفتحه")
+            if cart and not cart_products.enabled(c) and c.execute("SELECT 1 FROM cart_items WHERE cart_id=? AND kind='pharmacy_product'", (cart["id"],)).fetchone():
+                c.rollback(); return err(409, "في سلتك أصناف من صيدلية في قسم متوقف دلوقتي — شيلها من السلّة أو استنى لما الإدارة تفتحه")
             rxs = []
             if cart_rx.enabled(c):
                 rxs, e = cart_rx.checkout_stops(c, u["id"], cart)
@@ -879,8 +887,9 @@ def handle(h, c, u, method, path, q):
         m3 = re.fullmatch(r"/api/cart/courier/(\d+)/rx-stops/(\d+)/picked", path)
         m4 = re.fullmatch(r"/api/cart/courier/(\d+)/product-stops/(\d+)/picked", path)
         if not (m or m2 or m3 or m4) or method != "POST": return False
-        if m3 and not cart_rx.enabled(c): return err(404, "غير موجود")
-        if m4 and not cart_products.enabled(c): return err(404, "غير موجود")
+        # مراجعة 8 ديسمبر 2026: فلاج الوحدة (cart_rx_enabled/products_enabled) بيتطبق
+        # وقت الإضافة بس. محطة موجودة على طلب مفتوح لازم المندوب يقدر يستلمها مهما
+        # كان الفلاج — وإلا الطلب يعلق للأبد و«في الطريق للعميل» يفضل 409.
         oid = int((m or m2 or m3 or m4)[1]); d = h.body(); c.commit(); _expire_counters(c, now); c.commit(); c.execute("BEGIN IMMEDIATE")
         try:
             if m and m[2] == "accept":
