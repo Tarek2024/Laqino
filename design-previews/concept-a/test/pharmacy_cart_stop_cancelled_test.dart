@@ -69,7 +69,8 @@ void main() {
 
     expect(find.text('ملغي'), findsOneWidget,
         reason: 'علامة «ملغي» على المحطة المستلمة في طلب ملغي');
-    expect(find.textContaining('السجل محفوظ عندك للمحاسبة'), findsOneWidget);
+    expect(find.textContaining('السجل محفوظ عندك للمحاسبة', findRichText: true),
+        findsOneWidget);
     expect(find.text('المندوب استلمه'), findsOneWidget, reason: 'حالة المحطة نفسها');
     expect(find.textContaining('طلب 42'), findsOneWidget);
     // مفيش أزرار قبول/تجهيز على طلب ملغي
@@ -84,7 +85,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 50));
 
     expect(find.text('ملغي'), findsOneWidget);
-    expect(find.textContaining('السجل محفوظ عندك للمحاسبة'), findsOneWidget);
+    expect(find.textContaining('السجل محفوظ عندك للمحاسبة', findRichText: true),
+        findsOneWidget);
     expect(find.text('المندوب استلمه'), findsOneWidget);
     expect(find.text('قبول المحطة'), findsNothing);
   });

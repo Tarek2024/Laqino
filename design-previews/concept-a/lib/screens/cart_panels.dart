@@ -113,20 +113,30 @@ List<Map> _visibleCartStops(List<Map> stops) => stops.where((s) {
     }).toList();
 
 /// شريط «ملغي» + سطر التوضيح لمحطة استلمها المندوب على طلب اتلغى.
-Widget _cancelledOrderNote() => Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-          borderRadius: BorderRadius.circular(10)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _badge('ملغي', const Color(0xFFB42318)),
-        const SizedBox(height: 6),
-        Text('الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة',
-            style: caption),
-      ]),
+Widget _cancelledOrderNote() => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      // بادج inline في أول السطر (يمين في RTL) والنص الرمادي يكمّل بعده؛ لو
+      // المساحة ضيقة النص ينزل تحته محاذي لليمين — مفيش إطار ولا خلفية مدوّرة
+      // عشان مايقراش كأنه خانة إدخال (مراجعة 8 ديسمبر 2026).
+      child: RichText(
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.start,
+        text: TextSpan(
+          style: caption,
+          children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: _badge('ملغي', const Color(0xFFB42318)),
+            ),
+          ),
+            const TextSpan(
+                text:
+                    'الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة'),
+          ],
+        ),
+      ),
     );
 
 Widget _action(String label, Color color, VoidCallback? onTap) => SizedBox(
