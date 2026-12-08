@@ -136,6 +136,9 @@ class CampaignCard extends StatelessWidget {
     final title = '${campaign['title'] ?? ''}'.trim();
     final desc = '${campaign['description'] ?? ''}'.trim();
     final target = campaignTargetOf('${campaign['href'] ?? ''}');
+    // نص الزرار: لو الإدارة كتبت نص بنفسها بنعرضه زي ما هو (ومش بنترجمه —
+    // ده نص المالك)، وإلا النص المحسوب من الوجهة (campaignCtaLabel).
+    final ctaOverride = '${campaign['cta_label'] ?? ''}'.trim();
     final regionBadge = outOfRegionBadge(campaign, compact: true);
     return SizedBox(
       width: width,
@@ -213,7 +216,10 @@ class CampaignCard extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Flexible(
-                                child: Text(campaignCtaLabel(target),
+                                child: Text(
+                                    ctaOverride.isNotEmpty
+                                        ? ctaOverride
+                                        : campaignCtaLabel(target),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: t(14,
