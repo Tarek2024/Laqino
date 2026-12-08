@@ -434,40 +434,39 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                         const SizedBox(height: 16),
                       ],
                       if (_cat != null) ...[
-                        const SizedBox(height: 14),
-                        // جوه القسم: سطر واحد بس — اسم القسم وزر رجوع واضح
-                        // للشبكة. مفيش شبكة أقسام ولا فلتر أقسام جوه القسم.
-                        Row(children: [
-                          Material(
-                            color: AppColors.card,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              key: const Key('ph_cat_back'),
-                              customBorder: const CircleBorder(),
-                              onTap: () => setState(() => _cat = null),
-                              child: SizedBox(
-                                width: 38,
-                                height: 38,
-                                child: Icon(Icons.arrow_forward_outlined,
-                                    size: 18, color: AppColors.orange),
-                              ),
-                            ),
+                        const SizedBox(height: 12),
+                        // جوه القسم: شريط أقسام أفقي فوق المنتجات — القسم الحالي
+                        // متعلم، والتنقل بين الأقسام من الشريط من غير رجوع للشبكة.
+                        // «كل الأقسام» بيرجّع الشبكة. مفيش شبكة أقسام هنا.
+                        SizedBox(
+                          height: 48,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                                  child: ChoiceChip(
+                                      key: const Key('ph_chip_all'),
+                                      label: Text('كل الأقسام',
+                                          style: t(12.5, weight: FontWeight.w800, color: AppColors.ink)),
+                                      selected: false,
+                                      onSelected: (_) => setState(() => _cat = null))),
+                              for (final c in cats)
+                                Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                                    child: ChoiceChip(
+                                        key: Key('ph_chip_$c'),
+                                        label: Text(c,
+                                            style: t(12.5,
+                                                weight: FontWeight.w800,
+                                                color: _cat == c ? Colors.white : AppColors.ink)),
+                                        selected: _cat == c,
+                                        selectedColor: AppColors.navy,
+                                        showCheckmark: false,
+                                        onSelected: (_) => setState(() => _cat = c))),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(_cat!,
-                                    style: t(16, weight: FontWeight.w900),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis),
-                                Text(trArgs('{0} منتج', [items.length]),
-                                    style: caption),
-                              ],
-                            ),
-                          ),
-                        ]),
+                        ),
                       ],
                       const SizedBox(height: 12),
                       if (items.isEmpty)

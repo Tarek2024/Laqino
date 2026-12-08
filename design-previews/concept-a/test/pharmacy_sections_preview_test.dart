@@ -67,15 +67,21 @@ void main() {
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/pharmacy_sections_filtered.png'));
 
-    // جوه القسم: مفيش شبكة أقسام ولا فلتر أقسام — سطر القسم وزرار الرجوع بس.
+    // جوه القسم: شبكة الأقسام مخفية، وشريط أفقي فيه كل الأقسام والقسم الحالي متعلم.
     expect(find.byKey(const Key('ph_cat_all')), findsNothing,
         reason: 'شبكة الأقسام بتختفي جوه القسم');
     expect(find.text('تسوق حسب الفئة'), findsNothing);
-    expect(find.byKey(const Key('ph_cat_back')), findsOneWidget);
-    expect(find.text('مستلزمات طبية'), findsOneWidget);
+    expect(find.byKey(const Key('ph_chip_all')), findsOneWidget);
+    expect(find.byKey(const Key('ph_chip_مستلزمات طبية')), findsOneWidget);
 
-    // الرجوع بيرجّع شبكة الأقسام
-    await t.tap(find.byKey(const Key('ph_cat_back')));
+    // التنقل بين الأقسام من الشريط من غير رجوع للشبكة
+    await t.tap(find.byKey(const Key('ph_chip_عناية شخصية')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('ph_chip_عناية شخصية')), findsOneWidget);
+    expect(find.byKey(const Key('ph_cat_all')), findsNothing);
+
+    // «كل الأقسام» بيرجّع الشبكة
+    await t.tap(find.byKey(const Key('ph_chip_all')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('ph_cat_all')), findsOneWidget);
     expect(find.text('تسوق حسب الفئة'), findsOneWidget);
