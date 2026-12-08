@@ -1,4 +1,4 @@
-name: TMP gate (delete after use)
+name: TMP flake check (delete after use)
 
 on:
   push:
@@ -8,14 +8,11 @@ on:
 permissions:
   contents: read
 
-env:
-  LAQINO_WA_VERIFY: "0"
-
 jobs:
-  test:
-    name: Full test gate (same as deploy)
+  flake:
+    name: phase38 courier profile — branch vs main
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,28 +23,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Install test dependencies (incl. Playwright + Chromium so the browser tests really run, not skip)
+      - name: Install test dependencies
         run: |
           python -m pip install -r requirements.txt -r requirements-dev.txt
           python -m playwright install --with-deps chromium
-      - name: Run the full suite in isolation
-        run: bash run_tests.sh
-      - name: Version and docs inventory consistency
-        run: python3 check_versions.py
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.35.7'
-          channel: stable
-          cache: true
-      - name: pub get (app + api package)
-        working-directory: design-previews/concept-a
+      - name: Branch — run the failing test twice
         run: |
-          flutter pub get
-          (cd ../laqino_api && flutter pub get)
-      - name: Flutter suite on a local server (blocks deploy on any failure)
-        working-directory: design-previews/concept-a
-        env:
-          PORT: '8110'
+          set +e
+          export LAQINO_WA_VERIFY=0
+          for i in 1 2; do
+            echo "== branch run $i"
+            python3 tests/test_phase38_courier_profile.py > /tmp/b$i.log 2>&1
+            echo "branch_exit_$i=$?"
+            grep -E "^FAIL|ALL PASSED" /tmp/b$i.log | tail -3
+          done
+      - name: main — same test twice
         run: |
-          chmod +x tool/run_connected_suite.sh
-          tool/run_connected_suite.sh all
+          set +e
+          export LAQINO_WA_VERIFY=0
+          git worktree add /tmp/mainwt origin/main
+          cd /tmp/mainwt
+          git log --oneline -1
+          for i in 1 2; do
+            echo "== main run $i"
+            python3 tests/test_phase38_courier_profile.py > /tmp/m$i.log 2>&1
+            echo "main_exit_$i=$?"
+            grep -E "^FAIL|ALL PASSED" /tmp/m$i.log | tail -3
+          done
