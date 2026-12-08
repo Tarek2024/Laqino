@@ -155,6 +155,47 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   /// سعر المنتج، أو null لو مش متسعّر (ساعتها بنقول «غير متاح»).
   int? _priceOf(Map x) => (x['price'] as num?)?.round();
 
+  /// شريحة قسم أفقية بشكل التطبيق (مش شكل ويب): مدورة، أيقونة + اسم،
+  /// والمختار برتقالي كامل بظل خفيف — نفس لغة شرايط أقسام المحل.
+  Widget _catPill({
+    required Key key,
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.orange : AppColors.card,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: selected ? AppColors.orange : AppColors.line),
+              boxShadow: selected
+                  ? const [BoxShadow(color: Color(0x33FF6B00), blurRadius: 12, offset: Offset(0, 4))]
+                  : null,
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 16, color: selected ? Colors.white : AppColors.orange),
+              const SizedBox(width: 6),
+              Text(label,
+                  style: t(12.5,
+                      weight: FontWeight.w800,
+                      color: selected ? Colors.white : AppColors.ink)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// كارت قسم: أيقونة برتقالية واسم القسم وعدد منتجاته — شكل شبكة الأقسام
   /// المرجعي. الضغط بيختار القسم فيتفلتر تحته المنتجات.
   Widget _sectionCard({
@@ -435,35 +476,28 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                       ],
                       if (_cat != null) ...[
                         const SizedBox(height: 12),
-                        // جوه القسم: شريط أقسام أفقي فوق المنتجات — القسم الحالي
-                        // متعلم، والتنقل بين الأقسام من الشريط من غير رجوع للشبكة.
-                        // «كل الأقسام» بيرجّع الشبكة. مفيش شبكة أقسام هنا.
+                        // جوه القسم: شريط أقسام أفقي بشكل التطبيق (زي شرايط أقسام
+                        // المحل): شريحة مدورة بأيقونة القسم واسمه، والمختار برتقالي
+                        // كامل بظل خفيف. التنقل من الشريط من غير رجوع للشبكة.
                         SizedBox(
-                          height: 48,
+                          height: 52,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                             children: [
-                              Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                                  child: ChoiceChip(
-                                      key: const Key('ph_chip_all'),
-                                      label: Text('كل الأقسام',
-                                          style: t(12.5, weight: FontWeight.w800, color: AppColors.ink)),
-                                      selected: false,
-                                      onSelected: (_) => setState(() => _cat = null))),
+                              _catPill(
+                                  key: const Key('ph_chip_all'),
+                                  label: 'كل الأقسام',
+                                  icon: Icons.apps_outlined,
+                                  selected: false,
+                                  onTap: () => setState(() => _cat = null)),
                               for (final c in cats)
-                                Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                                    child: ChoiceChip(
-                                        key: Key('ph_chip_$c'),
-                                        label: Text(c,
-                                            style: t(12.5,
-                                                weight: FontWeight.w800,
-                                                color: _cat == c ? Colors.white : AppColors.ink)),
-                                        selected: _cat == c,
-                                        selectedColor: AppColors.navy,
-                                        showCheckmark: false,
-                                        onSelected: (_) => setState(() => _cat = c))),
+                                _catPill(
+                                    key: Key('ph_chip_$c'),
+                                    label: c,
+                                    icon: categoryIcon(c),
+                                    selected: _cat == c,
+                                    onTap: () => setState(() => _cat = c)),
                             ],
                           ),
                         ),
