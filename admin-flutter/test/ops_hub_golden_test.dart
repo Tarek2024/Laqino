@@ -27,7 +27,9 @@ String? _materialFontsDir() {
 /// البيانات وهمية بالكامل (FakeApi) — مفيش أي اتصال بأي سيرفر.
 
 class FakeApi extends AdminApi {
-  FakeApi(this.feed, {this.couriers = const <OrderCourier>[]});
+  // مندوب متاح افتراضي: زرار «تعيين مندوب» بقى بيتقفل لما مفيش مندوب متاح،
+  // فالتيست لازم يوري الحالة الطبيعية (وفيه حالات بتمرّر ليستة مخصوصة).
+  FakeApi(this.feed, {this.couriers = const <OrderCourier>[OrderCourier(id: 999, name: 'مندوب متاح')]});
   final Feed feed;
   final List<OrderCourier> couriers;
   final List<String> calls = <String>[];
@@ -38,7 +40,7 @@ class FakeApi extends AdminApi {
   String? get token => 'test';
 
   @override
-  Future<Feed> notifications({int limit = 30}) async => feed;
+  Future<Feed> notifications({int limit = 30, int offset = 0}) async => feed;
   @override
   Future<List<DeliveryOrder>> orders() async => const <DeliveryOrder>[
         DeliveryOrder(id: 1, status: 'searching', version: 3),
