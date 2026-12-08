@@ -477,31 +477,13 @@ def init(admin_phone=None, admin_pw=None):
             # مش بنعيد بناء جدول فيه أعمدة مش معروفة (هنضيّع بيانات) أو ناقص أعمدة أساسية: نسيب الجدول زي ما هو.
             print("medicine_inquiries: rebuild skipped — extra columns %s, missing core columns %s; table left untouched" % (mi_extra, mi_core_missing), file=sys.stderr)
         else:
-            c.commit()  # إنهاء أي معاملة مفتوحة قبل إيقاف المفاتيح الأجنبية (نفس نمط market.migrate)
-            c.execute("PRAGMA foreign_keys=OFF")
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                # triggers الإشعارات على inquiry_responses بتشاور على medicine_inquiries؛
-                # تُسقط قبل إعادة البناء وnotif.install (لاحقًا في init) يعيد إنشاءها كل إقلاع.
-                c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_ins")
-                c.execute("DROP TRIGGER IF EXISTS ntf_inquiry_responses_upd")
-                c.execute("DROP TABLE IF EXISTS medicine_inquiries_new")
-                c.execute("""CREATE TABLE medicine_inquiries_new(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
- status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL)""")
-                mi_status_src = ("CASE status WHEN 'answered' THEN 'closed' WHEN 'closed' THEN 'closed' WHEN 'cancelled' THEN 'cancelled' WHEN 'expired' THEN 'expired' ELSE 'open' END"
-                                  if "status" in mi_have else "'open'")  # حالة قديمة زي answered تتحوّل closed؛ أي قيمة مش معروفة تفضل open — الصف ما يضيعش والبيان ما يفشلش
-                mi_src = ",".join(k if k in mi_have and k != "status" else (mi_status_src if k == "status" else "NULL") for k in MI_COLS)
-                mi_before = c.execute("SELECT COUNT(*) FROM medicine_inquiries").fetchone()[0]
-                c.execute("INSERT INTO medicine_inquiries_new(" + ",".join(MI_COLS) + ") SELECT " + mi_src + " FROM medicine_inquiries")
-                if c.execute("SELECT COUNT(*) FROM medicine_inquiries_new").fetchone()[0] != mi_before: raise RuntimeError("medicine_inquiries rebuild lost rows")
-                c.execute("DROP TABLE medicine_inquiries")
-                c.execute("ALTER TABLE medicine_inquiries_new RENAME TO medicine_inquiries")
-                c.execute("COMMIT")
-            except BaseException:
-                if c.in_transaction: c.execute("ROLLBACK")
-                raise
-            finally:
-                c.execute("PRAGMA foreign_keys=ON")
+            # إعادة البناء بتمر على core.rebuild.rebuild_table (legacy_alter_table + معاملة واحدة + rollback
+            # + إعادة triggers الجدول + مقارنة foreign_key_check للجدول) — مفيش RENAME يدوي هنا.
+            mi_status_src = ("CASE status WHEN 'answered' THEN 'closed' WHEN 'closed' THEN 'closed' WHEN 'cancelled' THEN 'cancelled' WHEN 'expired' THEN 'expired' ELSE 'open' END"
+                              if "status" in mi_have else "'open'")  # حالة قديمة زي answered تتحوّل closed؛ أي قيمة مش معروفة تفضل open — الصف ما يضيعش والبيان ما يفشلش
+            mi_src = {k: (k if (k in mi_have and k != "status") else (mi_status_src if k == "status" else "NULL")) for k in MI_COLS}
+            rebuild_table(c, "medicine_inquiries", """CREATE TABLE medicine_inquiries(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES users(id), region_id INTEGER NOT NULL REFERENCES regions(id), medicine_name TEXT NOT NULL, note TEXT,
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','closed','cancelled','expired')), created_at INTEGER NOT NULL)""", MI_COLS, source=mi_src)
     c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('inquiry_ttl_hours','24')")  # الحد الزمني الافتراضي لاستفسار التوفر: 24 ساعة
     market.migrate(c, DB)
     community.migrate(c)  # «الدايرة»: جداول community_ إضافية وأعلام مقفولة افتراضيًا  # Phase 2: market schema (listing statuses/columns, images, favorites, reports); idempotent

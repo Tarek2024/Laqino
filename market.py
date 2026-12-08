@@ -5,14 +5,21 @@
 """
 import os, sqlite3, time
 
+from core.rebuild import rebuild_table  # مسار إعادة بناء الجدول الوحيد (فئة عيب 8 ديسمبر 2026)
+
 LISTING_STATUSES = ("pending", "approved", "rejected", "hidden", "deleted")
 CONDITIONS = ("new", "used")
 CLOSED_KINDS = ("sold", "rented")
 
 # أعمدة الجدول القديم (المرحلة 16 وما قبلها) التي تُنسخ كما هي
 _OLD_COLS = "id,user_id,category_id,region_id,title,description,price,data,status,reject_reason,created_at"
+# أعمدة الجدول الجديد بالاسم (النسخ بالاسم مش SELECT *) — والأعمدة اللي مش موجودة في القديم بتاخد افتراضيها
+_LISTING_COLUMNS = ("id", "user_id", "category_id", "region_id", "title", "description", "price", "data", "status",
+                    "reject_reason", "created_at", "condition", "negotiable", "closed_kind", "updated_at",
+                    "reviewed_by", "reviewed_at", "hidden_reason")
+_NEW_COL_DEFAULTS = {"negotiable": "0"}
 
-_LISTINGS_NEW = """CREATE TABLE listings_new(
+_LISTINGS_DDL = """CREATE TABLE listings(
  id INTEGER PRIMARY KEY,
  user_id INTEGER NOT NULL REFERENCES users(id),
  category_id INTEGER NOT NULL REFERENCES categories(id),
@@ -89,26 +96,16 @@ def migrate(c, db_path=None):
     if needs_rebuild(c):
         out["backup"] = _pre_migration_backup(c, db_path)
         c.commit()
-        c.execute("PRAGMA foreign_keys=OFF")  # لا يمكن تغييره داخل معاملة
-        try:
-            c.execute("BEGIN IMMEDIATE")
-            c.execute("DROP TABLE IF EXISTS listings_new")  # بقايا محاولة سابقة منقطعة
-            c.execute(_LISTINGS_NEW)
-            c.execute("INSERT INTO listings_new(%s,updated_at) SELECT %s,created_at FROM listings" % (_OLD_COLS, _OLD_COLS))
-            old_n = c.execute("SELECT COUNT(*) FROM listings").fetchone()[0]
-            new_n = c.execute("SELECT COUNT(*) FROM listings_new").fetchone()[0]
-            if old_n != new_n: raise sqlite3.IntegrityError("listings row count mismatch: %d -> %d" % (old_n, new_n))
-            c.execute("DROP TABLE listings")
-            c.execute("ALTER TABLE listings_new RENAME TO listings")
-            bad = c.execute("PRAGMA foreign_key_check").fetchall()
-            if bad: raise sqlite3.IntegrityError("foreign key violations after rebuild: %d" % len(bad))
-            c.execute("COMMIT")
-            out["rebuilt"], out["rows"] = True, new_n
-        except BaseException:
-            if c.in_transaction: c.execute("ROLLBACK")
-            raise
-        finally:
-            c.execute("PRAGMA foreign_keys=ON")
+        have = {r[1] for r in c.execute("PRAGMA table_info(listings)")}
+        src = {}
+        for col in _LISTING_COLUMNS:
+            if col == "updated_at": src[col] = "created_at" if "created_at" in have else "0"
+            elif col in have: continue
+            else: src[col] = _NEW_COL_DEFAULTS.get(col, "NULL")
+        # إعادة البناء بتمر على core.rebuild.rebuild_table (legacy_alter_table + معاملة واحدة + rollback +
+        # إعادة triggers الجدول + مقارنة foreign_key_check للجدول) — مفيش RENAME يدوي هنا.
+        out["rows"] = rebuild_table(c, "listings", _LISTINGS_DDL, _LISTING_COLUMNS, source=src)
+        out["rebuilt"] = True
     if "title_en" not in {r[1] for r in c.execute("PRAGMA table_info(listings)")}:
         # الاسم الإنجليزي الاختياري للإعلان: إضافة فقط وبعد أي إعادة بناء للجدول (إعادة البناء نفسها بتحصل مرة واحدة
         # على قاعدة قديمة قبل وجود أي أسماء إنجليزية، فمفيش قيمة بتضيع)
