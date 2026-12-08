@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:laqino_api/laqino_api.dart' as api;
+
 import '../ui.dart';
 import '../photo_viewer.dart';
 import '../cart_bar.dart';
@@ -563,9 +565,17 @@ class RestaurantPage extends StatefulWidget {
   const RestaurantPage(
       {super.key, required this.cart, required this.restaurant});
 
+  /// للاختبارات فقط — في الإنتاج بيفضل null وبيتنادى السيرفر الحقيقي.
+  static MenuLoader? debugMenuLoader;
+
   @override
   State<RestaurantPage> createState() => _RestaurantPageState();
 }
+
+/// محمّل منيو قابل للحقن: الاختبارات بتحلّه محل نداء السيرفر.
+typedef MenuLoader = Future<
+        ({List<api.MenuCategory> categories, List<MenuItem> items})> Function(
+    int shopId, {int? categoryId, String q});
 
 class _RestaurantPageState extends State<RestaurantPage> {
 
@@ -614,8 +624,12 @@ class _RestaurantPageState extends State<RestaurantPage> {
     final query = q ?? _q;
     setState(() => _menuLoading = true);
     try {
-      final r = await live.menuWithCats(widget.restaurant.id,
-          categoryId: cat == 0 ? null : cat, q: query);
+      final loader = RestaurantPage.debugMenuLoader;
+      final r = loader == null
+          ? await live.menuWithCats(widget.restaurant.id,
+              categoryId: cat == 0 ? null : cat, q: query)
+          : await loader(widget.restaurant.id,
+              categoryId: cat == 0 ? null : cat, q: query);
       if (!mounted || seq != _menuSeq) return;
       setState(() {
         _liveMenu = _filterByQuery(r.items, query);
