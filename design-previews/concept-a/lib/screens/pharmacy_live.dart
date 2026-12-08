@@ -11,6 +11,7 @@ import '../net_image.dart';
 import '../out_of_region.dart';
 import 'product_details_page.dart';
 import '../cart.dart';
+import '../guest_gate.dart';
 import '../app_nav_bar.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 
@@ -57,6 +58,12 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   void _setQty(Map x, int q) {
     final id = (x['id'] as num?)?.toInt() ?? 0;
     if (id == 0) return;
+    // إضافة منتج للسلة فعل تنفيذي: الزائر بياخد رسالة الدخول الزرقاء قبل ما
+    // يتبنى طلب — نفس بوابة المطاعم (restaurants.dart:_addItem). التقليل
+    // والمسح مش فعل تنفيذي، فمش بيتقفلوا عشان العميل يقدر يصلّح سلته.
+    if (q > _qtyOf(id) && !requireLogin(context, action: tr('الإضافة للسلة'))) {
+      return;
+    }
     CartModel.shared.setPharmacyQty(
       providerId: widget.pharmacyId,
       providerName: _providerName,

@@ -99,7 +99,9 @@ Future<void> fonts(WidgetTester t) async {
 Future<void> openPharmacy(WidgetTester t, FakePharmacyApi fake) async {
   await fonts(t);
   live.client = fake;
-  live.active = false; // مفيش نداءات سلة على السيرفر جوه التست
+  // الإضافة للسلة بقت فعل تنفيذي متبوّب بالدخول (زائر = بوابة دخول)،
+  // فالتيستات دي بتشتغل كعميل مسجّل — والـfake بيغطي نداءات السلة.
+  live.active = true;
   await t.pumpWidget(
       wrap(const LivePharmacyPage(pharmacyId: 5, name: 'صيدلية النور')));
   await settle(t);
@@ -150,7 +152,7 @@ void main() {
 
   testWidgets('سلة واحدة: صنف محل + صنف صيدلية مع بعض', (t) async {
     await fonts(t);
-    live.active = false;
+    live.active = true;
     final cart = CartModel.shared;
     cart.add(
         const MenuItem('بيتزا مارجريتا', 'جبنة وريحان', 145,
@@ -231,7 +233,7 @@ void main() {
 
   testWidgets('سلة فيها رد صيدلية بس: الشريط العايم بيظهر ويعدّها', (t) async {
     await fonts(t);
-    live.active = false;
+    live.active = true;
     CartModel.shared.setRxReplies([
       {
         'prescription_id': 3,
