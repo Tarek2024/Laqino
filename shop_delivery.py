@@ -161,7 +161,7 @@ def handle(h, c, u, method, path, q):
             if not (0 <= lm <= 1440): return err(400, "حد التأخير غير صالح")
             kv.append(("shop_delivery_late_minutes", str(lm)))
         rc_clear = False
-        if "restaurant_commission_type" in d or "restaurant_commission_value" in d:  # optional: absent keeps the current value; empty value clears it (general commission applies again)
+        if "restaurant_commission_type" in d or "restaurant_commission_value" in d:  # optional: absent keeps the current value; empty value deletes it, so restaurant orders carry 0 commission (free) — it never falls back to the general commission (see restaurant_commission)
             rt, rv = d.get("restaurant_commission_type"), d.get("restaurant_commission_value")
             if rv is None or str(rv).strip() == "": rc_clear = True
             else:

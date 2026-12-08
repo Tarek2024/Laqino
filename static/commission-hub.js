@@ -45,12 +45,12 @@ const card=()=>{
 <td><input id="ch-rv" type="number" min="0" step="0.5" value="${rVal}" placeholder="فارغ = 0" style="width:120px"></td>
 <td><button onclick="chSaveRestaurant()">حفظ</button></td></tr>
 <tr><td><b>عمولة المحل لما يطلب مندوب</b><br><small>زر «اطلب دليفري» من المحل — ثابتة بالجنيه بس</small></td>
-<td><input id="ch-sc" type="number" min="0" step="0.5" value="${n2(SD.commission)}" style="width:120px"> <small>ج</small></td>
-<td><small>0 = مجانية</small></td>
+<td><small>ثابتة بالجنيه — مفيش نسبة</small></td>
+<td><input id="ch-sc" type="number" min="0" step="0.5" value="${n2(SD.commission)}" style="width:120px"> <small>ج</small><br><small>0 = مجانية</small></td>
 <td><button onclick="chSaveShopPickup()">حفظ</button></td></tr>
 <tr><td><b>عمولة الصيدلية لما تطلب مندوب</b><br><small>زر «اطلب دليفري» من الصيدلية — ثابتة بالجنيه بس</small></td>
-<td><input id="ch-pc" type="number" min="0" step="0.5" value="${n2(PD.commission)}" style="width:120px"> <small>ج</small></td>
-<td><small>0 = مجانية</small></td>
+<td><small>ثابتة بالجنيه — مفيش نسبة</small></td>
+<td><input id="ch-pc" type="number" min="0" step="0.5" value="${n2(PD.commission)}" style="width:120px"> <small>ج</small><br><small>0 = مجانية</small></td>
 <td><button onclick="chSaveProviderPickup()">حفظ</button></td></tr>
 </tbody></table>
 ${EXPLAIN}
