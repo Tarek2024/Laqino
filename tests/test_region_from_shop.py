@@ -1,6 +1,7 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)
-"""منطقة الطلب = منطقة المحل (قرار المالك 6 ديسمبر): عميل حسابه GA يطلب من محل GB والجسم بيقول GB أو منطقة ثالثة GC:
-الطلب يتسجل على GB ويظهر لمناديب GB بس. التصفح بيتبع users.region_id (والتغيير اليدوي شغال). سلة بمنطقتين = 409."""
+"""قرار المالك 8 ديسمبر 2026 بدّل معنى الاختبار ده: قبل كده كان بيثبت إن عميل حسابه GA يطلب من محل GB والطلب يتسجل على GB.
+دلوقتي: الإضافة من محل خارج منطقة العميل بترجع 403 CART_SHOP_OUT_OF_REGION، والطلب مايتسجلش غير على منطقة العميل
+(body region مختلف = 400 DELIVERY_REGION_NOT_YOURS)، والسلة القديمة مبتتفضاش. التصفح لسه بيتبع users.region_id."""
 import os, sys, json, threading, time, sqlite3, tempfile, urllib.request, urllib.error, urllib.parse
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp(); os.environ["LAQINO_WA_VERIFY"] = "0"
 import server, market
@@ -75,24 +76,26 @@ for t, uid, rg in ((cb, cbid, GB), (ca, caid, GA)):
 for tp in call("GET", "/admin/topups", None, at)[1]: call("POST", "/admin/topups/%d/review" % tp["id"], {"status": "approved"}, at)
 for t in (cb, ca): call("POST", "/courier/online", {"online": True}, t)
 
-# 1) الطلب من محل 14 لعميل حساب 13: الجسم 14 ثم جسم مزوّر 15
+# 1) الإضافة من محل 14 لعميل حسابه 13 = رفض (الجسم 14 أو جسم مزوّر 15)
 for body_rid in (GB, GC):
     s, r, _ = call("POST", "/cart/items", {"shop_id": sb, "item_id": ib, "qty": 1, "region_id": body_rid}, cu)
-    ok("add from shop B (account A, body %s) = 200" % body_rid, s == 200, (s, r))
-    s, r, _ = call("POST", "/cart/checkout", {"region_id": body_rid, "dropoff_text": "ش 1", "request_key": "rk%s" % body_rid}, cu)
-    ok("checkout body %s = 201" % body_rid, s == 201, (s, r))
-    ok("order region = shop region B (not body, not account)", s == 201 and sql("SELECT region_id FROM cart_orders WHERE id=?", r["id"])[0][0] == GB, r)
-oid = sql("SELECT MIN(id) FROM cart_orders")[0][0]
-va = call("GET", "/cart/courier/available", None, cb)[1]; vb = call("GET", "/cart/courier/available", None, ca)[1]
-ids = lambda v: [x["id"] for x in (v["items"] if isinstance(v, dict) and "items" in v else v)]
-ok("courier of B sees both orders (count=%d)" % len(ids(va)), len(ids(va)) == 2, va)
-ok("courier of A sees zero (count=%d)" % len(ids(vb)), len(ids(vb)) == 0, vb)
-ok("customer account region unchanged by ordering", sql("SELECT region_id FROM users WHERE id=?", cuid)[0][0] == GA)
+    ok("add from shop B (account A, body %s) = 403 CART_SHOP_OUT_OF_REGION" % body_rid,
+       s == 403 and r.get("code") == "CART_SHOP_OUT_OF_REGION", (s, r))
+cart = call("GET", "/cart", None, cu)[1]
+ok("cart still empty after rejected adds", "shop_id" not in json.dumps(cart, ensure_ascii=False), cart)
 
-# 2) سلة بمنطقتين = 409
-call("POST", "/cart/items", {"shop_id": sb, "item_id": ib, "qty": 1}, cu)
+# 2) محل من منطقة العميل: الطلب يتسجل على منطقة العميل، وأي region_id في الجسم غير منطقته = رفض
 s, r, _ = call("POST", "/cart/items", {"shop_id": sa, "item_id": ia, "qty": 1}, cu)
-ok("cart with shops from two regions = 409", s == 409, (s, r))
+ok("add from shop A (account A) = 200", s == 200, (s, r))
+s, r, _ = call("POST", "/cart/checkout", {"region_id": GB, "dropoff_text": "ش 1", "request_key": "rk-own"}, cu)
+ok("checkout from shop A (account A) = 201", s == 201, (s, r))
+ok("order region = customer region A, body region B ignored",
+   s == 201 and sql("SELECT region_id FROM cart_orders WHERE id=?", r["id"])[0][0] == GA, r)
+va = call("GET", "/cart/courier/available", None, ca)[1]; vb = call("GET", "/cart/courier/available", None, cb)[1]
+ids = lambda v: [x["id"] for x in (v["items"] if isinstance(v, dict) and "items" in v else v)]
+ok("courier of A sees the order (count=%d)" % len(ids(va)), len(ids(va)) == 1, va)
+ok("courier of B sees zero (count=%d)" % len(ids(vb)), len(ids(vb)) == 0, vb)
+ok("customer account region unchanged by ordering", sql("SELECT region_id FROM users WHERE id=?", cuid)[0][0] == GA)
 call("POST", "/cart/clear", {}, cu)
 
 # 3) التصفح من users.region_id: عدّ العناصر ومناطقها
@@ -107,5 +110,13 @@ ok("A customer sees zero from region B", sum(1 for x in it if x["region_id"] == 
 ok("manual region change to B = 200", call("POST", "/me/region", {"region_id": GB}, cu)[0] == 200)
 it = browse(); regs = [x["region_id"] for x in it]
 ok("browse after manual change: %d shops all in B, zero from A" % len(it), len(it) == 2 and set(regs) == {GB}, regs)
+
+# 5) سلة قديمة من منطقة: الإضافة من منطقة تانية بترفض والسلة القديمة بتفضل زي ما هي (مش بتتفضى)
+s, r, _ = call("POST", "/cart/items", {"shop_id": sb, "item_id": ib, "qty": 1}, cu)
+ok("add from shop B after moving account to B = 200", s == 200, (s, r))
+s, r, _ = call("POST", "/cart/items", {"shop_id": sa, "item_id": ia, "qty": 1}, cu)
+ok("add from shop A (account B) = 403 CART_SHOP_OUT_OF_REGION", s == 403 and r.get("code") == "CART_SHOP_OUT_OF_REGION", (s, r))
+cart = json.dumps(call("GET", "/cart", None, cu)[1], ensure_ascii=False)
+ok("old cart from region B kept, not emptied", ('"shop_id": %d' % sb) in cart, cart[:400])
 
 print("FAILS:", F or "لا شيء"); sys.exit(1 if F else 0)
