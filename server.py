@@ -402,6 +402,8 @@ def init(admin_phone=None, admin_pw=None):
                 'ALTER TABLE phone_verifications ADD COLUMN salt TEXT',  # P0: أكواد تحقق واتساب تُخزَّن كهاش PBKDF2 بملح؛ الصفوف القديمة (salt NULL) تُقارن كنص حتى انتهائها (10 دقائق)
                 # إعلانات الرئيسية: عمود منطقة اختياري (NULL = يظهر في كل المناطق). إضافة فقط، بلا لمس أي صف موجود
                 'ALTER TABLE home_campaigns ADD COLUMN region_id INTEGER REFERENCES regions(id)',
+                # نص زرار الإعلان (اختياري، يكتبه الأدمن): فاضي = التطبيق والويب بيحسبوا النص من الوجهة.
+                "ALTER TABLE home_campaigns ADD COLUMN cta_label TEXT NOT NULL DEFAULT ''",
                 'ALTER TABLE product_orders ADD COLUMN completed_at INTEGER',
                 # م88 (تعيين/تحويل الطلب من الأدمن): رقم نسخة الطلب يمنع تعارض أدمنين. إضافة عمود فقط، كل الصفوف تبدأ من 0
                 'ALTER TABLE delivery_orders ADD COLUMN version INTEGER NOT NULL DEFAULT 0'):  # المهمة 7: إضافة فقط (بدون إعادة بناء الجدول) — وقت تسليم طلب المنتجات
@@ -2465,7 +2467,7 @@ class H(BaseHTTPRequestHandler):
                     if typ=="listing": href="/market.html#/l/%d" % int(val)
                     elif typ=="external": href=val
                     elif typ=="whatsapp": href="https://wa.me/"+re.sub(r"\D","",val)
-                    out.append({"id":r["id"],"title":r["title"],"description":r["description"],"image_url":("/api/home-campaigns/%d/image"%r["id"]) if r["image_file_id"] else None,"href":href,"external":typ in ("external","whatsapp")})
+                    out.append({"id":r["id"],"title":r["title"],"description":r["description"],"image_url":("/api/home-campaigns/%d/image"%r["id"]) if r["image_file_id"] else None,"href":href,"external":typ in ("external","whatsapp"),"cta_label":(r["cta_label"] or "")})
                 return self.send(200,out)
             m=re.fullmatch(r"/api/home-campaigns/(\d+)/image",path)
             if method=="GET" and m:
@@ -2497,8 +2499,10 @@ class H(BaseHTTPRequestHandler):
                 self.need(u,"admin")
                 if path!="/api/admin/home-campaigns": d=self.body()
                 title=str(d.get("title","")).strip(); desc=str(d.get("description","")).strip()
+                cta_label=str(d.get("cta_label") or "").strip()
                 typ=str(d.get("destination_type","")); val=str(d.get("destination_value","")).strip()
                 if not 2<=len(title)<=80 or len(desc)>180: raise E(400,"العنوان مطلوب (2–80 حرفًا) والوصف حتى 180 حرفًا")
+                if len(cta_label)>40: raise E(400,"نص الزرار حتى 40 حرفًا")
                 if typ not in ("home","medical","market","services","delivery","shops","pharmacy","contact","listing","external","whatsapp","screen"): raise E(400,"وجهة الإعلان غير صالحة")
                 if typ in ("home","medical","market","services","delivery","shops","pharmacy","contact"): val=""
                 elif typ=="screen":
@@ -2546,13 +2550,13 @@ class H(BaseHTTPRequestHandler):
                 except (TypeError,ValueError): raise E(400,"الترتيب غير صالح")
                 if not 1<=order<=100: raise E(400,"الترتيب من 1 إلى 100")
                 active=1 if d.get("is_active") is True else 0; now=int(time.time())
-                values=(title,desc,image_id,typ,val,start,end,order,active,region_id,now)
+                values=(title,desc,cta_label,image_id,typ,val,start,end,order,active,region_id,now)
                 if path=="/api/admin/home-campaigns":
-                    cur=c.execute("INSERT INTO home_campaigns(title,description,image_file_id,destination_type,destination_value,start_date,end_date,sort_order,is_active,region_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",values+(now,))
+                    cur=c.execute("INSERT INTO home_campaigns(title,description,cta_label,image_file_id,destination_type,destination_value,start_date,end_date,sort_order,is_active,region_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",values+(now,))
                     cid=cur.lastrowid; action="create"
                 else:
                     cid=int(re.fullmatch(r"/api/admin/home-campaigns/(\d+)",path)[1])
-                    c.execute("UPDATE home_campaigns SET title=?,description=?,image_file_id=?,destination_type=?,destination_value=?,start_date=?,end_date=?,sort_order=?,is_active=?,region_id=?,updated_at=? WHERE id=?",values+(cid,)); action="update"
+                    c.execute("UPDATE home_campaigns SET title=?,description=?,cta_label=?,image_file_id=?,destination_type=?,destination_value=?,start_date=?,end_date=?,sort_order=?,is_active=?,region_id=?,updated_at=? WHERE id=?",values+(cid,)); action="update"
                 audit(c,u["id"],"home_campaign."+action,str(cid),{"title":title,"destination_type":typ,"region_id":region_id}); c.commit()
                 return self.send(201 if action=="create" else 200,{"ok":True,"id":cid})
             if path == "/api/home-sections":

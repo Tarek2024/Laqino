@@ -399,6 +399,55 @@ void main() {
     }
   });
 
+  testWidgets('نص الزرار: نص المالك لو موجود، وإلا النص المحسوب من الوجهة', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    Future<void> show(Map<String, Object?> c) async {
+      await t.pumpWidget(MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Center(
+              child: CampaignCard(campaign: c, width: 320, onTap: () {}),
+            ),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+    }
+
+    // الحقل فاضي → النص المحسوب من الوجهة
+    await show(const {'id': 1, 'title': 'ت', 'href': '/shops.html', 'cta_label': ''});
+    expect(find.text('شوف المطاعم'), findsOneWidget);
+    // الحقل مش موجود خالص (إعلان قديم) → برضه المحسوب
+    await show(const {'id': 1, 'title': 'ت', 'href': '/shops.html'});
+    expect(find.text('شوف المطاعم'), findsOneWidget);
+    // مسافات بس = فاضي
+    await show(const {'id': 1, 'title': 'ت', 'href': '/shops.html', 'cta_label': '   '});
+    expect(find.text('شوف المطاعم'), findsOneWidget);
+    // نص المالك → بيتعرض زي ما هو
+    await show(const {
+      'id': 1,
+      'title': 'ت',
+      'href': '/shops.html',
+      'cta_label': 'اطلب من هنا',
+    });
+    expect(find.text('اطلب من هنا'), findsOneWidget);
+    expect(find.text('شوف المطاعم'), findsNothing);
+
+    // في الإنجليزي: نص المالك مش بيترجم، والنص المحسوب بيترجم
+    await AppSettings.instance.setLang(AppLang.en);
+    addTearDown(() => AppSettings.instance.setLang(AppLang.ar));
+    await show(const {
+      'id': 1,
+      'title': 't',
+      'href': '/shops.html',
+      'cta_label': 'اطلب من هنا',
+    });
+    expect(find.text('اطلب من هنا'), findsOneWidget);
+    await show(const {'id': 1, 'title': 't', 'href': '/shops.html'});
+    expect(find.text('View the shops'), findsOneWidget);
+  });
+
   testWidgets('زرار الكارت في الوضع الإنجليزي مش عربي', (t) async {
     SharedPreferences.setMockInitialValues({});
     await AppSettings.instance.setLang(AppLang.en);
