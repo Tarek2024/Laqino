@@ -331,12 +331,11 @@ class _PharmacyTabState extends State<PharmacyTab> {
                   SizedBox(
                     height: 38,
                     child: FilledButton(
+                      // «اختر العرض»: نفس مسار «اطلب المتاح» — الرد يدخل السلة
+                      // والسلة بتتفتح، مش طلب دليفري مستقل (نفس عيب البند اللي
+                      // اتصلح فوق، ما يفضلش مسار قديم شغال في الواجهة).
                       onPressed: o.status == 'available'
-                          ? () => _pharmacyDeliveryTap(context,
-                              sourceId: rx.id,
-                              providerId: o.providerId,
-                              pharmacy: o.pharmacy,
-                              existingOrderId: o.deliveryOrderId)
+                          ? () => _orderAvailableFromCart(rx.id, o)
                           : null,
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.orange,

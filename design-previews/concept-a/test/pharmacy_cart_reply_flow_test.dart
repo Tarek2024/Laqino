@@ -7,6 +7,7 @@ import 'package:concept_a/cart.dart';
 import 'package:concept_a/data.dart';
 import 'package:concept_a/i18n.dart';
 import 'package:concept_a/live.dart';
+import 'package:concept_a/rx_cart_flow.dart';
 import 'package:concept_a/screens/live_screens.dart' show LiveCartPage;
 import 'package:concept_a/screens/pharmacy.dart';
 import 'package:flutter/material.dart';
@@ -51,13 +52,13 @@ class _Api extends api.LaqinoApi {
   Future<List> cartPharmacyStops() async => const [];
 }
 
-api.Prescription rxWithOffer(int id, int providerId) => api.Prescription(
+api.Prescription rxWithOffer(int id, int providerId, {String stage = 'at_pharmacies'}) => api.Prescription(
       id,
       'rx',
       'forwarded',
       '',
       0,
-      'at_pharmacies',
+      stage,
       '',
       const [],
       [api.RxOffer(providerId, 'صيدلية النور', 'available', 90, '', 0, null)],
@@ -120,6 +121,46 @@ void main() {
     // والصنف اللي كان في السلة لسه موجود
     expect(CartModel.shared.lines.length, before);
     expect(CartModel.shared.lines.first.name, 'شاورما');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('الدالة المشتركة rxOrderFromCart: تضيف للسلة وتفتحها بلا delivery_orders', (t) async {
+    // «اختر العرض» و«اطلب المتاح» بيمشوا على نفس الدالة دي، فده بيغطي المسار
+    // المشترك اللي الاتنين بيستخدموه.
+    final f = _Api();
+    live.client = f;
+    live.active = true;
+    CartModel.shared.add(
+        const MenuItem('شاورما', 'وصف', 40, Icons.lunch_dining, Colors.orange, Colors.red),
+        shop: 'محل النور',
+        shopId: 3);
+    final before = CartModel.shared.lines.length;
+
+    await t.pumpWidget(MaterialApp(
+      key: UniqueKey(),
+      theme: ThemeData(fontFamily: 'Cairo'),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: Builder(
+            builder: (ctx) => TextButton(
+              key: const Key('go'),
+              onPressed: () => rxOrderFromCart(ctx, rxId: 56, providerId: 7),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.byKey(const Key('go')));
+    await settle(t);
+
+    expect(f.calls, contains('cart.rxReply.56.7'));
+    expect(f.calls.where((c) => c.startsWith('medical')), isEmpty);
+    expect(find.byType(LiveCartPage), findsOneWidget);
+    expect(CartModel.shared.lines.length, before);
 
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
