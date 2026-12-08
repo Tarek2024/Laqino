@@ -41,6 +41,7 @@ def region(slug, nm, active=1):
 RA = region("rg-a", "محافظة أ للحراسة")
 RB = region("rg-b", "محافظة ب للحراسة")
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
+call("POST", "/admin/shop-delivery", {"enabled": True}, at)  # المفتاحين مطلوبين مع بعض
 call("POST", "/admin/cart/rx", {"enabled": True}, at)
 
 def shop(ph, nm, rid):
@@ -113,6 +114,14 @@ s, r = call("POST", "/cart/rx-reply", {"prescription_id": RX, "provider_id": PB[
 # نتيجة القياس قبل الإصلاح: 200 (الرد اتدخل السلة من صيدلية في منطقة تانية) — الحارس ما كانش على المسار ده.
 ok("رد صيدلية من منطقة تانية: 403 CART_SHOP_OUT_OF_REGION (%s %s)" % (s, (r or {}).get("code")), s == 403 and (r or {}).get("code") == "CART_SHOP_OUT_OF_REGION")
 ok("ومفيش محطة روشتة اتضافت للسلة", sql("SELECT COUNT(*) FROM cart_rx_items")[0][0] == 0)
+
+# ---- 6) الطلب من محل واحد (POST /shops/<id>/order): بقى عليه نفس الحارس
+s, r = call("POST", "/shops/%d/order" % SB["sid"], {"items": [{"item_id": SB["item"], "qty": 1}], "dropoff_text": "بيت العميل"}, cust)
+ok("طلب من محل في منطقة تانية: 403 OUT_OF_REGION (%s %s)" % (s, (r or {}).get("code")), s == 403 and (r or {}).get("code") == "OUT_OF_REGION")
+ok("الرد فيه اسم منطقتين وids (عقد موحّد)", (r or {}).get("shop_region_id") == RB and (r or {}).get("active_region_id") == RA and "حوّل منطقتك" in ((r or {}).get("error") or ""))
+ok("ومفيش طلب اتعمل", sql("SELECT COUNT(*) FROM delivery_orders WHERE region_id=?", RB)[0][0] == 0)
+s, r = call("POST", "/shops/%d/order" % SA["sid"], {"items": [{"item_id": SA["item"], "qty": 1}], "dropoff_text": "بيت العميل"}, cust)
+ok("طلب من محل في منطقته: 201 (%s)" % s, s == 201)
 
 print(("ALL REGION GUARD TESTS PASSED" if not F else "FAILS: %r" % (F,)))
 sys.exit(1 if F else 0)

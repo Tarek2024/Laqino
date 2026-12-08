@@ -118,3 +118,29 @@ def gate(c, u, row_region_id, req_rid=None, out_msg=None, need_msg=None):
     rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (rrid,)).fetchone()
     rn = (rn[0] if not isinstance(rn, tuple) else rn[0]) if rn else None
     return {"error": out_msg or OUT_OF_REGION_MSG, "code": "OUT_OF_REGION", "region_id": rrid, "region_name": rn}
+
+def order_region_gate(c, u, entity_region, label="المحل"):
+    """حارس المنطقة الموحد لمسارات الطلب (قرار 8 ديسمبر 2026).
+
+    بيرجع dict رد جاهز (403) بعقد OUT_OF_REGION الموحد (نفس شكل product_orders.ooreg: اسم المنطقتين
+    والids + «حوّل منطقتك الأول»)، أو None لو الطلب مسموح. منطقة الحساب هي الحاكمة — مش أي بارام من العميل.
+    """
+    areg = None
+    if u:
+        try: areg = int(u["region_id"]) if u["region_id"] is not None else None
+        except (TypeError, ValueError): areg = None
+    if not areg:
+        return {"error": NEED_REGION_MSG, "code": "REGION_REQUIRED"}
+    try: erid = int(entity_region)
+    except (TypeError, ValueError): erid = 0
+    if not erid: return None
+    if erid in set(scope(c, areg)): return None
+    tn = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (erid,)).fetchone()
+    an = c.execute("SELECT name_ar,COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (areg,)).fetchone()
+    t_name, a_name = (tn[0] if tn else None), (an[0] if an else None)
+    t_en, a_en = (tn[1] if tn else None), (an[1] if an else None)
+    return {"code": "OUT_OF_REGION",
+            "error": "%s ده في منطقة %s، وانت شغال على %s. حوّل منطقتك الأول" % (label, t_name or "—", a_name or "—"),
+            "shop_region_id": erid, "shop_region_name": t_name, "region_name_en": t_en,
+            "active_region_id": areg, "active_region_name": a_name, "active_region_name_en": a_en,
+            "can_change_region": True}

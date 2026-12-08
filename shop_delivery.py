@@ -266,6 +266,10 @@ def handle(h, c, u, method, path, q):
         s = c.execute("SELECT * FROM shops WHERE id=? AND status='approved'", (sid,)).fetchone()
         if not s: return err(404, "المحل غير موجود")
         if not shops.region_ok(c, s["region_id"]): return err(404, "المحل غير موجود")
+        # قرار 8 ديسمبر 2026: الطلب من محل واحد بقى عليه حارس المنطقة (كان المنيو مقفول والطلب مفتوح —
+        # عميل منطقة 3 كان يطلب من محل في 13 ويتعمل الطلب على منطقة المحل).
+        _g = region_scope.order_region_gate(c, u, s["region_id"], "المحل")
+        if _g: return (h.send(403, _g), True)[1]
         if s["owner_id"] == u["id"]: return err(403, "لا يمكنك الطلب من محلك")
         if not s["is_open"]: return err(409, "المحل مغلق حاليًا")
         # قرار 5 ديسمبر (مراجعة A/B): لو السلة فيها منتجات صيدلية والطلب جاي على مسار المحل الواحد،
