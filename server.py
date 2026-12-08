@@ -234,16 +234,18 @@ def file_refs(c, fid):
     """كل الأعمدة اللي لسه بتشاور على الملف ده — مكتشفة من الـschema نفسها (أي عمود
     اسمه file_id أو بينتهي بـ_file_id في أي جدول)، فأي جدول جديد بيتحسب تلقائيًا."""
     refs = []
+    # fail-closed: لو الفحص ما اكتملش (قاعدة مقفولة/جدول مش مقروء) بنرجع None (مش معروف)،
+    # مش قايمة فاضية — لأن القايمة الفاضية معناها «مفيش مراجع» وده بيسمح بمسح ملف ممكن يكون مستخدم.
     try: tabs = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
-    except Exception: return refs
+    except Exception: return None
     for t in tabs:
         try: cols = [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)]
-        except Exception: continue
+        except Exception: return None
         for col in cols:
             if col == "file_id" or col.endswith("_file_id"):
                 try:
                     if c.execute("SELECT 1 FROM %s WHERE %s=? LIMIT 1" % (t, col), (fid,)).fetchone(): refs.append("%s.%s" % (t, col))
-                except Exception: pass
+                except Exception: return None
     return refs
 
 
@@ -256,7 +258,10 @@ def drop_file(c, fid):
     if not row: return
     # ما بنلمسش أي عمود هنا: اللي بيحذف القسم/يغيّر صورته بيفكّ مرجعه هو الأول، وأي
     # مرجع فاضل (قسم تاني، لوجو، منتج...) معناه الملف لسه مستخدم — بنسيبه ونخرج.
-    if file_refs(c, fid):
+    refs = file_refs(c, fid)
+    if refs is None:  # الفحص ما اكتملش = fail-closed: ما نمسحش الملف ولا الصف
+        return
+    if refs:
         return
     try: os.remove(os.path.join(UP, row["path"]))
     except OSError: pass
