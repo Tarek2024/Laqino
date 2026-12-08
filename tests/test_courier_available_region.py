@@ -26,8 +26,9 @@ def user(*a, **kw):
 
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 40}, at); call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 5}, at)
-q("INSERT INTO regions(parent_id,level,slug,name_ar,is_active) VALUES(1,'governorate','zz-qa-avail','zz-qa-avail',1)")
-R23 = q("SELECT id FROM regions WHERE slug='zz-qa-avail'")[0][0]
+# سلاج مش تجريبي (8 ديسمبر): المناطق اللي سلاجها zzqa/qa-/test- بتتعامل كمنطقة تجربة و/me/region بيرفضها
+q("INSERT INTO regions(parent_id,level,slug,name_ar,is_active) VALUES(1,'governorate','avail-region-23','منطقة الأفيلاب 23',1)")
+R23 = q("SELECT id FROM regions WHERE slug='avail-region-23'")[0][0]
 def mk(ph, region):
     t = user(ph); i = call("GET", "/me", None, t)[1]["id"]; apply_docs(call, t)
     call("POST", f"/admin/couriers/{i}/review", {"status": "approved"}, at)
@@ -45,6 +46,8 @@ got = ids(A)
 ok("2. بعد الانتقال لـ23: عرض منطقة 3 مش ظاهر في القايمة", oid3 not in got)
 code, body = call("POST", f"/courier/orders/{oid3}/accept", {}, A)
 ok("2b. القبول لسه بيرفض بـ409 (السلوك المحفوظ)", code == 409 and body["error"] == "الطلب لم يعد متاحًا")
+# تحديث العقد (8 ديسمبر): الطلب لازم يكون في منطقة العميل، فبننقل حساب العميل للمنطقة الجديدة الأول.
+ok_region = call("POST", "/me/region", {"region_id": R23}, cust)[0] in (200, 201)
 oid23 = call("POST", "/delivery/orders", {"region_id": R23, "pickup_text": "aaa", "dropoff_text": "bbb"}, cust)[1]["id"]
 got = ids(A)
 ok("3. طلب في المنطقة الجديدة 23 ظاهر، والقديم لسه مخفي", oid23 in got and oid3 not in got)

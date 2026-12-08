@@ -751,6 +751,12 @@ def handle(h, c, u, method, path, q):
                 if p["provider_id"] == u["id"]: c.rollback(); return err(403, "لا يمكنك الطلب من صيدليتك")
                 if region is not None and p["region_id"] != region: c.rollback(); return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
                 region = p["region_id"]
+            # قرار المالك 8 ديسمبر 2026: طلب في منطقة مقفولة يترفض دايمًا — قبل كده الفحص ده كان جوه
+            # فرع «مفيش صف أجرة»، فمنطقة مقفولة ولها صف أجرة كانت بتعدّي وتتعمل الطلب.
+            if region is not None:
+                _ra = c.execute("SELECT is_active FROM regions WHERE id=?", (region,)).fetchone()
+                if not _ra or not _ra[0]:
+                    c.rollback(); return (h.send(400, {"code": "REGION_INACTIVE", "error": "منطقة التوصيل دي مش مفعّلة حاليًا — اختار منطقة تانية."}), True)[1]
             f = _H["region_fee"](c, region)  # قرار المالك (6 ديسمبر 2026): أجرة المنطقة اختيارية — المندوب يقترح الأجرة والعميل يوافق أو يقاوم أو يرفض
             if not f:  # بس لسه بنفرّق بين الحالتين اللي بتمنع الطلب فعلًا: مفيش منطقة متحددة، أو منطقة مش مفعّلة
                 c.rollback()

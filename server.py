@@ -784,6 +784,9 @@ def delivery_region_guard(c, u, requested=None):
                 raise E(400, "الطلب لازم يكون في منطقتك — المنطقة المختارة مش منطقة حسابك", "DELIVERY_REGION_NOT_YOURS")
             if req not in {int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (areg,))}:
                 raise E(400, "الطلب لازم يكون في منطقتك — المنطقة المختارة مش منطقة حسابك", "DELIVERY_REGION_NOT_YOURS")
+        # بنرجّع المنطقة المطلوبة نفسها (القرية/الحي) مش منطقة الحساب: تسجيل الطلب على المدينة
+        # كان بيخلي مندوب قرية تانية يشوف طلب القرية (عيب 8 ديسمبر في دمج بوابة الدليفري).
+        return req
     return areg
 
 def region_fee(c, rid):

@@ -80,8 +80,10 @@ ok("2b. الطلب اتعمل بأجرة 25 ومرجعية 25 (%s %s)" % (s3, r3
 ok("2c. العمولة الثابتة 4 زي ما هي", sql("SELECT commission FROM cart_orders WHERE id=?", r3["id"])[0][0] == 4)
 
 # ---- 3) منطقة مش مفعّلة: لسه بترفض (REGION_INACTIVE)
-sql("UPDATE regions SET is_active=0 WHERE id=?", Z2)
+# تحديث (8 ديسمبر): الإضافة للسلة بقت مرفوضة لو منطقة العميل مقفولة، فبنملأ السلة وهي مفعّلة
+# وبعدين نقفلها — اللي بنختبره هو رفض الـcheckout بكود REGION_INACTIVE زي ما هو.
 ok("السلة اتملت تالت", fill())
+sql("UPDATE regions SET is_active=0 WHERE id=?", Z2)
 s4, r4 = call("POST", "/cart/checkout", {"dropoff_text": "عمارة 5 شقة 3", "request_key": "rk-a3"}, ct)
 ok("3. منطقة مش مفعّلة → 400 REGION_INACTIVE (%s %s)" % (s4, (r4 or {}).get("code")), s4 == 400 and (r4 or {}).get("code") == "REGION_INACTIVE")
 sql("UPDATE regions SET is_active=1 WHERE id=?", Z2)

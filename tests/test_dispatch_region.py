@@ -92,10 +92,18 @@ for tp in call("GET", "/admin/topups", None, at)[1]:
     if tp.get("status") != "approved": call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
 call("POST", "/courier/online", {"online": True}, tC)
 for _o in (o1, o2, o3, o4, soid): call("POST", f"/delivery/orders/{_o}/cancel", None, cust2)
+# تحديث العقد (8 ديسمبر 2026): مفيش تحويل صامت لمنطقة الموقع — منطقة الحساب هي الحاكمة،
+# ولو GPS في منطقة تانية عن منطقة الطلب، الطلب يترفض بكود DELIVERY_GPS_OUT_OF_REGION.
 s, r = call("POST", "/delivery/orders", {"dropoff_lat": lat, "dropoff_lng": lng, "pickup_text": "مخبز", "dropoff_text": "بيت"}, cust2)
-ok("طلب بموقع GPS بس (بدون اختيار منطقة) → اتحددت منطقة الموقع", s == 201 and sql("SELECT region_id FROM delivery_orders WHERE id=?", r["id"])[0][0] == M2)
+ok("طلب بـGPS في منطقة تانية عن منطقة العميل → 400 DELIVERY_GPS_OUT_OF_REGION (%s %s)" % (s, (r or {}).get("code")),
+   s == 400 and (r or {}).get("code") == "DELIVERY_GPS_OUT_OF_REGION")
+ok("ومفيش طلب اتسجل من المحاولة دي", sql("SELECT COUNT(*) FROM delivery_orders WHERE customer_id=? AND region_id=?", cust2, M2)[0][0] == 0)
+ok("حساب العميل اتنقل لمنطقة الموقع", call("POST", "/me/region", {"region_id": M2}, cust2)[0] == 200)
+s, r = call("POST", "/delivery/orders", {"dropoff_lat": lat, "dropoff_lng": lng, "pickup_text": "مخبز", "dropoff_text": "بيت"}, cust2)
+ok("بعد ما حسابه بقى في نفس منطقة الموقع → 201 والطلب على منطقة الموقع", s == 201 and sql("SELECT region_id FROM delivery_orders WHERE id=?", r["id"])[0][0] == M2)
 ok("الطلب ده بيوصل لمندوب منطقة الموقع", any(o["id"] == r["id"] for o in call("GET", "/courier/available", None, tC)[1]))
 ok("ومش بيوصل لمندوب منطقة تانية (الرياض)", not any(o["id"] == r["id"] for o in call("GET", "/courier/available", None, tA)[1]))
+call("POST", "/me/region", {"region_id": 3}, cust2)  # رجوع لمنطقة الاختبار الأصلية لباقي الأقسام
 
 # ---- 9) طلب محل: إرسال متوازي — مندوب يقبل قبل ما المحل يقبل
 tS2, uS2 = user("01033330005")

@@ -131,12 +131,19 @@ ok("checkout refuses the changed price", checkout(cust2, "price-change")[0] == 4
 ok("re-adding at the new price goes through", ADD(cust2, P1["uid"], o1)[0] == 200 and checkout(cust2, "price-ok")[0] == 201)
 cancel(cust2, sql("SELECT MAX(id) FROM cart_orders")[0][0])
 
-# ---- 10) المنطقة (قرار المالك 6 ديسمبر): صيدلية في منطقة تانية بتتقبل، ومنطقة الطلب = منطقة الصيدلية
+# ---- 10) المنطقة (قرار المالك 8 ديسمبر 2026): منطقة الطلب = منطقة العميل دايمًا.
+# مكان الصيدلية مسألة توريد مش توصيل: التوجيه اليدوي للروشتة (مسار cart_rx) بيعدي،
+# لكن الإضافة المباشرة للسلة من صيدلية برّه منطقة العميل بتترفض، والطلب ما يتسجلش على منطقة الصيدلية.
 st, ores = ADD(cust2, P2["uid"], o3)
-ok("pharmacy in another region -> 200 (no OUT_OF_REGION; order region = pharmacy region)", st == 200 and ores.get("code") != "OUT_OF_REGION")
-ok("the pharmacy_product line was written", sql("SELECT COUNT(*) FROM cart_items WHERE kind='pharmacy_product'")[0][0] == 1)
-ok("the cart region is the pharmacy's region", sql("SELECT region_id FROM carts ORDER BY updated_at DESC,id DESC LIMIT 1")[0][0] == sql("SELECT region_id FROM providers WHERE user_id=?", P2["uid"])[0][0])
-ADD(cust2, P2["uid"], o3, 0)  # تنظيف: شيل السطر عشان باقي الأقسام تفضل زي ما كانت
+ok("صيدلية في منطقة تانية -> 403 CART_SHOP_OUT_OF_REGION (%s %s)" % (st, (ores or {}).get("code")),
+   st == 403 and (ores or {}).get("code") == "CART_SHOP_OUT_OF_REGION")
+ok("ومفيش سطر اتكتب في السلة", sql("SELECT COUNT(*) FROM cart_items WHERE kind='pharmacy_product'")[0][0] == 0)
+st, ores = ADD(cust2, P1["uid"], o1)
+ok("صيدلية في منطقة العميل: 200 (%s)" % (st,), st == 200)
+# منطقة السلة = منطقة العميل (والطلب بيتسجل على منطقة السلة). التحقق من منطقة الطلب نفسه في القسم 17
+# على أوردر حقيقي، من غير ما نزوّد طلب هنا (سقف الطلبات في الساعة في cart.py).
+ok("الصيدلية ظاهرة في السلة", len(cartof(cust2).get("pharmacy_products") or []) == 1)
+ADD(cust2, P1["uid"], o1, 0)
 
 # ---- 11) max_stops محترم مع المحطات المختلطة
 call("POST", "/admin/cart", {"max_stops": 2}, at)
@@ -206,6 +213,7 @@ cancel(cust2, h1["id"])
 call("POST", "/cart/clear", {}, cust2); addshop(cust2, A); ADD(cust2, P1["uid"], o2)
 st, p1 = checkout(cust2, "part-1")
 sstop = sql("SELECT id FROM cart_stops WHERE cart_order_id=?", p1["id"])[0][0]
+ok("منطقة الطلب = منطقة العميل", sql("SELECT region_id FROM cart_orders WHERE id=?", p1["id"])[0][0] == Z2)
 ok("shop rejects its stop -> order stays alive on the pharmacy stop", call("POST", f"/cart/shop/{A['sid']}/stops/{sstop}/reject", {"reason": "خلص"}, A["t"])[0] == 200)
 row = sql("SELECT status,items_total,fee FROM cart_orders WHERE id=?", p1["id"])[0]
 ok("order not cancelled, items_total = pharmacy total only, single fare unchanged, pharmacy stop untouched", row == ("searching", 45.5, 25) and sql("SELECT stop_status FROM cart_product_stops WHERE cart_order_id=?", p1["id"])[0][0] == "new")
