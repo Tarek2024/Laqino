@@ -62,6 +62,11 @@ void main() {
 
   testWidgets('الكمية بترجع لصفحة الصيدلية مع الرجوع بإيماءة النظام', (t) async {
     await open(t, FakeApi());
+    // الإضافة للسلة فعل تنفيذي: بوابة الزائر (guest_gate) بترفضها، وopen() بتظبط
+    // live.active=false، فبنخلي المستخدم مسجّل دخول بعد الفتح. موضوع التست إن
+    // الكمية تفضل بعد الرجوع، مش سلوك الزائر.
+    live.active = true;
+    addTearDown(() => live.active = false);
 
     await t.tap(find.byKey(const Key('ph_card_102')));
     await settle(t);

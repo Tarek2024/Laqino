@@ -45,12 +45,12 @@ const card=()=>{
 <td><input id="ch-rv" type="number" min="0" step="0.5" value="${rVal}" placeholder="فارغ = 0" style="width:120px"></td>
 <td><button onclick="chSaveRestaurant()">حفظ</button></td></tr>
 <tr><td><b>عمولة المحل لما يطلب مندوب</b><br><small>زر «اطلب دليفري» من المحل — ثابتة بالجنيه بس</small></td>
-<td><input id="ch-sc" type="number" min="0" step="0.5" value="${n2(SD.commission)}" style="width:120px"> <small>ج</small></td>
-<td><small>0 = مجانية</small></td>
+<td><small>ثابتة بالجنيه — مفيش نسبة</small></td>
+<td><input id="ch-sc" type="number" min="0" step="0.5" value="${n2(SD.commission)}" style="width:120px"> <small>ج</small><br><small>0 = مجانية</small></td>
 <td><button onclick="chSaveShopPickup()">حفظ</button></td></tr>
 <tr><td><b>عمولة الصيدلية لما تطلب مندوب</b><br><small>زر «اطلب دليفري» من الصيدلية — ثابتة بالجنيه بس</small></td>
-<td><input id="ch-pc" type="number" min="0" step="0.5" value="${n2(PD.commission)}" style="width:120px"> <small>ج</small></td>
-<td><small>0 = مجانية</small></td>
+<td><small>ثابتة بالجنيه — مفيش نسبة</small></td>
+<td><input id="ch-pc" type="number" min="0" step="0.5" value="${n2(PD.commission)}" style="width:120px"> <small>ج</small><br><small>0 = مجانية</small></td>
 <td><button onclick="chSaveProviderPickup()">حفظ</button></td></tr>
 </tbody></table>
 ${EXPLAIN}
@@ -63,11 +63,12 @@ function put(){const a=document.getElementById('ct');const c=a&&a.closest('.card
  Promise.all([api('/admin/settings'),api('/admin/shop-delivery'),api('/admin/provider-delivery')])
   .then(([g,s,p])=>{G=g;SD=s;PD=p}).catch(()=>{}).finally(()=>{BZ=0;if(G&&SD&&PD)put()});
 }
+function refresh(t){try{if(typeof window.shell==='function'){window.shell();okm(t);return}}catch(e){}redraw();okm(t)}
 function redraw(){const o=document.getElementById(HUB);if(o&&G&&SD&&PD)o.outerHTML=card()}
 function msg(t){const m=document.getElementById('ch-msg');if(m)m.textContent=t}
-window.chSaveGeneral=async()=>{try{await api('/admin/settings',{commission_type:document.getElementById('ch-gt').value,commission_value:document.getElementById('ch-gv').value});G=await api('/admin/settings');redraw();okm('تم حفظ عمولة السلة')}catch(e){msg(String(e));fail(e)}};
-window.chSaveRestaurant=async()=>{try{SD=await api('/admin/shop-delivery',{enabled:SD.enabled,commission:SD.commission,late_minutes:SD.late_minutes,restaurant_commission_type:document.getElementById('ch-rt').value,restaurant_commission_value:document.getElementById('ch-rv').value});redraw();okm('تم حفظ عمولة طلبات المطاعم')}catch(e){msg(String(e));fail(e)}};
-window.chSaveShopPickup=async()=>{try{SD=await api('/admin/shop-delivery',{enabled:SD.enabled,commission:Number(document.getElementById('ch-sc').value||0),late_minutes:SD.late_minutes});redraw();okm('تم حفظ عمولة «المحل يطلب مندوب»')}catch(e){msg(String(e));fail(e)}};
-window.chSaveProviderPickup=async()=>{try{PD=await api('/admin/provider-delivery',{enabled:PD.enabled,commission:Number(document.getElementById('ch-pc').value||0),late_minutes:PD.late_minutes});redraw();okm('تم حفظ عمولة «الصيدلية تطلب مندوب»')}catch(e){msg(String(e));fail(e)}};
+window.chSaveGeneral=async()=>{try{await api('/admin/settings',{commission_type:document.getElementById('ch-gt').value,commission_value:document.getElementById('ch-gv').value});G=await api('/admin/settings');refresh('تم حفظ عمولة السلة')}catch(e){msg(String(e));fail(e)}};
+window.chSaveRestaurant=async()=>{try{SD=await api('/admin/shop-delivery',{enabled:SD.enabled,commission:SD.commission,late_minutes:SD.late_minutes,restaurant_commission_type:document.getElementById('ch-rt').value,restaurant_commission_value:document.getElementById('ch-rv').value});refresh('تم حفظ عمولة طلبات المطاعم')}catch(e){msg(String(e));fail(e)}};
+window.chSaveShopPickup=async()=>{try{SD=await api('/admin/shop-delivery',{enabled:SD.enabled,commission:Number(document.getElementById('ch-sc').value||0),late_minutes:SD.late_minutes});refresh('تم حفظ عمولة «المحل يطلب مندوب»')}catch(e){msg(String(e));fail(e)}};
+window.chSaveProviderPickup=async()=>{try{PD=await api('/admin/provider-delivery',{enabled:PD.enabled,commission:Number(document.getElementById('ch-pc').value||0),late_minutes:PD.late_minutes});refresh('تم حفظ عمولة «الصيدلية تطلب مندوب»')}catch(e){msg(String(e));fail(e)}};
 const app=document.getElementById('app');if(app){new MutationObserver(put).observe(app,{childList:true,subtree:true});put()}
 })();

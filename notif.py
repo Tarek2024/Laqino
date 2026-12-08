@@ -130,6 +130,28 @@ def _safe(fn):
     return w
 
 @_safe
+def order_available(c, oid, uids):
+    """إشعار «طلب متاح» داخل التطبيق لكل مندوب مؤهّل للطلب (نفس أهلية push_targets بلا شرط وجود جهاز).
+    يُنادى من push_new_order عند الإنشاء وإعادة البحث والتحرير وإعادة الإسناد، ومن كل جولة إرسال (التوسّع للمجاورة).
+    الحارس NOT EXISTS يمنع صفًا ثانيًا لنفس (المندوب، الطلب) مهما تكررت النداءات.
+    النوع order.available + ref_type=courier_order: التطبيق يوجّهه للوحة المندوب (تاب الطلبات المتاحة) بنفس مسار order.courier."""
+    n = 0
+    for uid in uids or ():
+        n += c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) "
+                       "SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM notifications WHERE user_id=? AND kind='order.available' AND ref_type='courier_order' AND ref_id=?)",
+                       (int(uid), "order.available", "طلب توصيل متاح في منطقتك", "طلب رقم %d — الأجرة بتتفق عليها بعد القبول" % int(oid),
+                        "courier", "courier_order", int(oid), int(time.time()), int(uid), int(oid))).rowcount
+    c.commit(); return n
+
+@_safe
+def order_available_prune(c):
+    """يمسح إشعارات «طلب متاح» لطلبات مابقاش متاح (اتقبل/اتلغى/انتهت مهلته/اتسند) — كنسة دورية.
+    الشرط على جدول الطلبات نفسه، فبيغطي كل المسارات (قبول/إلغاء/انتهاء مهلة/إعادة إسناد) من غير تكرار كود في كل مسار."""
+    n = c.execute("DELETE FROM notifications WHERE kind='order.available' AND ref_type='courier_order' "
+                  "AND ref_id NOT IN (SELECT id FROM delivery_orders WHERE status='searching' AND courier_id IS NULL)").rowcount
+    c.commit(); return n
+
+@_safe
 def inquiry_created(c, inquiry_id, region_ids):
     """استفسار دواء جديد -> كل صيدلية معتمدة في منطقة متداخلة معه (نفس منطق /api/provider/inquiries). يرجع عدد المُشعَرين."""
     row = c.execute("SELECT medicine_name,customer_id FROM medicine_inquiries WHERE id=? AND status='open'", (inquiry_id,)).fetchone()

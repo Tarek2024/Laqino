@@ -87,7 +87,7 @@ sql("INSERT OR REPLACE INTO settings(key,value) VALUES('search_timeout','1')")
 sql("INSERT OR REPLACE INTO settings(key,value) VALUES('push_repeat_secs','1')")
 loop_order = new_order(CUST2, age=0)
 _orig_targets, _orig_push = server.push_targets, server._push_to_users
-server.push_targets = lambda cc, oid: [COURIER]
+server.push_targets = lambda cc, oid, **kw: ([COURIER], [COURIER]) if kw.get("split") else [COURIER]  # التوقيع الجديد: split=True بيرجّع (الكل، اللي عندهم جهاز)
 server._push_to_users = lambda *a, **k: 0
 try:
     server.push_new_order(loop_order)

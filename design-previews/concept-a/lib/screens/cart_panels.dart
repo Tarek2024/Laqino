@@ -102,6 +102,43 @@ Widget _badge(String label, Color color) => Container(
       child: Text(label, style: t(12, weight: FontWeight.w800, color: color)),
     );
 
+/// المحطات اللي تتعرض في لوحة المحل/الصيدلية. المرفوضة لأ. والمستلمة (picked)
+/// بتظهر بس لما الطلب يكون ملغي: ساعتها بتبقى سجل بضاعة خرجت فعلًا (مراجعة
+/// 8 ديسمبر 2026)، فبتتعرض بعلامة «ملغي» بدل ما تختفي ويمسح السجل.
+List<Map> _visibleCartStops(List<Map> stops) => stops.where((s) {
+      final st = '${s['status']}';
+      if (st == 'rejected') return false;
+      if (st == 'picked') return '${s['order_status']}' == 'cancelled';
+      return true;
+    }).toList();
+
+/// شريط «ملغي» + سطر التوضيح لمحطة استلمها المندوب على طلب اتلغى.
+Widget _cancelledOrderNote() => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      // بادج inline في أول السطر (يمين في RTL) والنص الرمادي يكمّل بعده؛ لو
+      // المساحة ضيقة النص ينزل تحته محاذي لليمين — مفيش إطار ولا خلفية مدوّرة
+      // عشان مايقراش كأنه خانة إدخال (مراجعة 8 ديسمبر 2026).
+      child: RichText(
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.start,
+        text: TextSpan(
+          style: caption,
+          children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: _badge('ملغي', const Color(0xFFB42318)),
+            ),
+          ),
+            TextSpan(
+                text: tr(
+                    'الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة')),
+          ],
+        ),
+      ),
+    );
+
 Widget _action(String label, Color color, VoidCallback? onTap) => SizedBox(
       height: 42,
       width: double.infinity,
@@ -168,7 +205,7 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = _stops.where((s) => '${s['status']}' != 'picked' && '${s['status']}' != 'rejected').toList();
+    final rows = _visibleCartStops(_stops);
     if (rows.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -197,6 +234,7 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
                 Text(cartItemsSummary(items), style: body),
                 const SizedBox(height: 2),
                 Text(trArgs('الإجمالي: {0} ج', [s['items_total']]), style: caption),
+                if ('${s['order_status']}' == 'cancelled') _cancelledOrderNote(),
                 if (status == 'new') ...[
                   const SizedBox(height: 10),
                   _action('قبول المحطة', AppColors.navy, _busy ? null : () => _act(stopId, 'accept')),
@@ -289,9 +327,7 @@ class _ShopCartStopsSectionState extends State<ShopCartStopsSection> {
 
   @override
   Widget build(BuildContext context) {
-    final live_ = _stops
-        .where((s) => '${s['status']}' != 'picked' && '${s['status']}' != 'rejected')
-        .toList();
+    final live_ = _visibleCartStops(_stops);
     if (live_.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,6 +358,7 @@ class _ShopCartStopsSectionState extends State<ShopCartStopsSection> {
                   Text(cartItemsSummary(items), style: body),
                   const SizedBox(height: 2),
                   Text(trArgs('الإجمالي: {0} ج', [s['items_total']]), style: caption),
+                if ('${s['order_status']}' == 'cancelled') _cancelledOrderNote(),
                   if (status == 'new') ...[
                     const SizedBox(height: 10),
                     _action('قبول المحطة', AppColors.navy,

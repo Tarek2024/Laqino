@@ -54,11 +54,17 @@ void main() {
     await close(t);
   });
 
-  testWidgets('cart_update للمندوب: يفتح لوحة المندوب', (t) async {
+  testWidgets('cart_update للمندوب: اللوحة تفتح على طلب السلة نفسه',
+      (t) async {
     live.canCourier = true;
-    await expectOpens(t,
-        {'kind': 'cart_update', 'url': '/', 'oid': '91', 'oid_kind': 'cart'},
-        CourierDashboardScreen);
+    await open(t,
+        {'kind': 'cart_update', 'url': '/', 'oid': '91', 'oid_kind': 'cart'});
+    expect(find.byType(CourierDashboardScreen), findsOneWidget);
+    final s = t.widget<CourierDashboardScreen>(find.byType(CourierDashboardScreen));
+    expect(s.focusCartOrderId, 91,
+        reason: 'الإيقاظ لازم يودّي على طلب السلة 91 نفسه، مش تاب عام');
+    expect(s.initialTab, 1);
+    await close(t);
   });
 
   testWidgets('cart_update من غير oid: طلباتي مش شاشة الإشعارات', (t) async {

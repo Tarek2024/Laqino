@@ -6,6 +6,7 @@ const Map<String, String> enStrings = {
   'افتح الطلب': 'Open the order',
   'الطلب رقم #{0}': 'Order #{0}',
   'الطلب ده اتبعت خلاص': 'This order was already sent',
+  'الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة': 'This order was cancelled after the courier picked up this part - the record is kept for your accounting',
   'أخبار الإدارة': "Admin news",
   'أعضاء جدد': "New members",
   'إبلاغاتي': "My reports",
@@ -2307,4 +2308,7 @@ const Map<String, String> enStrings = {
   'رفع روشتة': 'uploading a prescription',
   'التواصل مع البائع': 'contacting the seller',
   'المفضلة': 'Favorites',
+  'امسح البحث': 'Clear search',
+  'جرّب كلمة تانية أو امسح البحث.': 'Try another word or clear the search.',
+  'مفيش نتائج لـ «{0}»': 'No results for «{0}»',
 };

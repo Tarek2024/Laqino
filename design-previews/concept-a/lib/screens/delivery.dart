@@ -463,7 +463,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
                             Text('الطلب الجاري والطلبات السابقة', style: caption),
                           ]),
                         ),
-                        Icon(Icons.chevron_left, color: AppColors.muted),
+                        ForwardChevron(color: AppColors.muted),
                       ]),
                     ),
                   ),

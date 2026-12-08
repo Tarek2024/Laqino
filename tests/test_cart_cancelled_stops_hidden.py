@@ -19,9 +19,11 @@ def call(m, p, d=None, t=None):
     r = urllib.request.Request(BASE + "/api" + p, json.dumps(d).encode() if d is not None else None, {"Content-Type": "application/json", **({"Authorization": "Bearer " + t} if t else {})}, method=m)
     try: x = urllib.request.urlopen(r); return x.status, json.loads(x.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
+FAILS = []
 def ok(n, c, why=""):
+    """مش بنخرج على أول فشل: عايزين نشوف كل الحالات اللي كسرت في نفس التشغيل (قبل/بعد)."""
     print(("PASS " if c else "FAIL ") + n + ("" if c or not why else " -- " + str(why)))
-    if not c: exit(1)
+    if not c: FAILS.append(n)
 def sqlv(q, *a):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 def user(ph):
@@ -59,11 +61,13 @@ def stop_for(oid):
 o1 = new_order("rk-cancel-1")
 s1 = stop_for(o1)
 ok("live order: the shop sees its stop as new", len(s1) == 1 and s1[0]["status"] == "new" and s1[0]["order_status"] == "searching")
+print("  GET /cart/shop/%d/stops before cancel: %s" % (A["sid"], json.dumps(stop_for(o1), ensure_ascii=False)))
 
 # ---- 2) إلغاء العميل: المحطة متبقاش قابلة للقبول ولا ظاهرة كطلب جديد
 st, body = call("POST", "/cart/orders/%d/cancel" % o1, {}, cust)
 ok("customer cancel succeeds", st == 200 and body.get("status") == "cancelled")
 ok("customer cancel still notifies the shop owner", any(n.get("kind") == "cart.cancelled" for n in notifs(A["t"])))
+print("  GET /cart/shop/%d/stops after cancel: %s" % (A["sid"], json.dumps(stop_for(o1), ensure_ascii=False)))
 ok("cancelled order: the shop list no longer shows the stop (no ghost 'New' + Accept)",
    stop_for(o1) == [], "returned %s" % stop_for(o1))
 ok("cancelled order: the stop row is closed in the DB, not left 'new'",
@@ -94,4 +98,32 @@ c = sqlite3.connect(DB); c.execute("UPDATE cart_orders SET status='cancelled' WH
 ok("legacy inconsistent row (cancelled order + new stop) is hidden from the shop list",
    stop_for(o3) == [], "returned %s" % stop_for(o3))
 
+# ---- 6) ثقب محاسبي (مراجعة 8 ديسمبر 2026): الأدمن يقدر يلغي طلب في collecting،
+#     والمحطة اللي استلمها المندوب (picked) كانت تختفي من قايمة المحل = المحل يخسر
+#     سجل بضاعة خرجت. القرار: المحطة تفضل ظاهرة بعلامة «ملغي».
+o5 = new_order("rk-cancel-5")
+stid5 = stop_for(o5)[0]["stop_id"]
+c = sqlite3.connect(DB)
+c.execute("UPDATE cart_stops SET stop_status='picked' WHERE cart_order_id=?", (o5,))
+c.execute("UPDATE cart_orders SET status='collecting' WHERE id=?", (o5,))
+c.commit(); c.close()
+ok("picked stop is visible to the shop while the order is collecting",
+   [s["status"] for s in stop_for(o5)] == ["picked"], "returned %s" % stop_for(o5))
+st, body = call("POST", "/admin/cart/orders/%d/cancel" % o5, {"reason": "إلغاء إداري بعد ما المندوب استلم"}, at)
+ok("admin can still cancel a collecting order", st == 200 and body.get("status") == "cancelled", (st, body))
+rows5 = stop_for(o5)
+ok("picked stop stays visible on the cancelled order (accounting record kept)",
+   len(rows5) == 1 and rows5[0]["status"] == "picked" and rows5[0]["order_status"] == "cancelled",
+   "returned %s" % rows5)
+print("  GET /cart/shop/%d/stops after admin cancel of a collecting order: %s" % (A["sid"], json.dumps(rows5, ensure_ascii=False)))
+ok("picked stop keeps picked in the DB (cancel does not overwrite the record)",
+   [r[0] for r in sqlv("SELECT stop_status FROM cart_stops WHERE cart_order_id=?", o5)] == ["picked"])
+ok("the shop cannot accept a stop on a cancelled order",
+   call("POST", "/cart/shop/%d/stops/%d/accept" % (A["sid"], stid5), {}, A["t"])[0] == 409)
+ok("admin cancel notifies the shop owner (same shape as customer cancel)",
+   any(n.get("kind") == "cart.cancelled" and "الإدارة" in str(n.get("title") or "") for n in notifs(A["t"])),
+   [n.get("title") for n in notifs(A["t"])])
+
+if FAILS:
+    print("FAILED: %d حالة" % len(FAILS)); exit(1)
 print("ALL PASSED")

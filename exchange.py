@@ -174,7 +174,7 @@ def board(c, me, qtext, rid, limit, offset):
     """السوق: إعلانات معتمدة/محجوزة وصلاحيتها كافية وصيدلية صاحبها ما زالت معتمدة."""
     import gsearch
     w, a = ["d.status IN ('approved','reserved')", "d.expiry_date>=?", "p.status='approved'"], [_visible_cut()]
-    if rid: w.append("p.region_id=?"); a.append(rid)
+    if rid: w.append("p.region_id=?"); a.append(rid)  # مطابقة المنطقة بالحرف: اللوحة مش بتتوسّع للمحافظة
     rows = c.execute(SEL + "WHERE " + " AND ".join(w) + " ORDER BY d.expiry_date ASC,d.id DESC LIMIT ?", (*a, SCAN)).fetchall()
     toks = gsearch.norm(qtext).split()
     hit = [_row(r, me) for r in rows if not toks or gsearch._match(toks, r["title"], r["title_en"], r["details"])]  # title_en داخل البحث
@@ -266,8 +266,11 @@ def handle(h, c, u, method, path, q):
     if method == "GET" and m: return send_img(int(m[1]), int(m[2]), lambda r: r["provider_id"] == me or r["status"] in ("approved", "reserved"))
     if method == "GET" and path == "/api/provider/exchange":
         qt = (q.get("q", [""])[0] or "").strip()[:80]
-        items, total = board(c, me, qt, _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62), _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6))
-        h.send(200, {"items": items, "total": total}); return True
+        _rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62) or int(pv["region_id"] or 0)
+        if not _rid:  # بلا منطقة معروفة: مفيش لوحة كل الدولة
+            h.send(200, {"items": [], "total": 0, "needs_region": True, "region_id": None}); return True
+        items, total = board(c, me, qt, _rid, _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6))
+        h.send(200, {"items": items, "total": total, "needs_region": False, "region_id": _rid}); return True
     if method == "GET" and path == "/api/provider/exchange/mine":
         rows = c.execute(SEL + "WHERE d.provider_id=? AND d.status!='deleted' ORDER BY d.id DESC LIMIT ?", (me, MAX_PER_PHARMACY + 50)).fetchall()
         extra = {r["id"]: r for r in c.execute("SELECT id,reject_reason FROM exchange_deals WHERE provider_id=?", (me,))}

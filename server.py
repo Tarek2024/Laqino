@@ -3,7 +3,7 @@ import html as html_lib
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
-import notif, account, client_extras, errorlog, staffperms, admin_notifications, idempotency, region_scope
+import notif, account, client_extras, errorlog, staffperms, admin_notifications, idempotency, region_scope, region_cleanup
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
@@ -587,6 +587,12 @@ def init(admin_phone=None, admin_pw=None):
     chat.install(c)  # Phase 4: chat_* tables + listings.contact_mode (idempotent; after market.migrate)
     fcm.install(c)  # Phase 8: fcm_tokens (Android push; idempotent, inert until LAQINO_FCM_SERVICE_ACCOUNT is set)
     fcm.db_factory = db  # إشعارات الإدارة بتتبعت في ثريد مستقل، فبيفتح اتصال خاص بيه
+    try:  # الترحيل ماينفعش يمنع الإقلاع: أي فشل بيتسجّل والسيرفر بيكمل (ممنوع crash loop على البرودكشن)
+        region_cleanup.migrate(c, audit)  # ترحيل لمرة واحدة (قرار المالك 7 ديسمبر): حذف مناطق الرياض الفرعية العشر وأجورتها — idempotent وبيرفض لو فيه اعتمادية
+    except Exception as e:
+        print("region_cleanup: فشل الترحيل، السيرفر هيكمل من غيره:", repr(e), file=sys.stderr, flush=True)
+        try: errorlog.record(c, "server", path="region_cleanup.migrate", kind="migration", message=repr(e))
+        except Exception: pass
     c.commit(); c.close()
 def listing_clean_fields(c, cat_id, vals):
     """يتحقق من حقول التصنيف ويعيد (البيانات النظيفة، السعر). نفس قواعد النشر القديمة حرفيًا."""
@@ -814,21 +820,50 @@ def active_vehicle_type(c, key):
     key = str(key or "").strip()
     if not key: return None
     return c.execute("SELECT key FROM vehicle_types WHERE key=? AND is_active=1", (key,)).fetchone()
-def push_targets(c, oid):
+# شرط «عنده جهاز مسجّل» في push_targets — منفصل عشان إشعار «طلب متاح» داخل التطبيق يستخدم نفس الأهلية بلا هذا الشرط.
+_DEV = " AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id))"
+def push_targets(c, oid, require_device=True, split=False):
     """Couriers to wake for an order: approved, receiving orders (couriers.is_available = the courier's standing choice), covering the region, with a registered push device, enough wallet for the commission, not the customer, not already rejected it.
-    Heartbeat freshness (last_seen) is deliberately NOT a condition: a closed app has no heartbeat. Waking is NOT dispatch: offers/accept still require a fresh heartbeat, which the courier panel resumes by itself when opened."""
+    Heartbeat freshness (last_seen) is deliberately NOT a condition: a closed app has no heartbeat. Waking is NOT dispatch: offers/accept still require a fresh heartbeat, which the courier panel resumes by itself when opened.
+    require_device=False: same eligibility without the "has a push device" condition — used by the in-app "order available" notification so a courier who is eligible for the order sees it in the notifications list even with no registered device."""
     o = c.execute("SELECT customer_id,region_id,commission,search_started_at,created_at,vehicle_type FROM delivery_orders WHERE id=? AND status='searching'", (oid,)).fetchone()
-    if not o: return []
-    out = []
-    for r in c.execute("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ") AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["vehicle_type"], o["region_id"], o["region_id"], oid)).fetchall():
-        if wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
+    if not o: return ([], []) if split else []
+    # عمود has_dev جوه نفس الاستعلام: نداء أهلية واحد يخدم الاتنين — القايمة الكاملة
+    # للإشعار الداخلي، والقايمة اللي عندها جهاز للإيقاظ والـsweep. من غير ما نعيد الاستعلام.
+    _HD = ", (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AS has_dev"
+    out, out_dev = [], []
+    def _add(uid_, has_dev):
+        if uid_ in out: return
+        out.append(uid_)
+        if has_dev: out_dev.append(uid_)
+    for r in c.execute("SELECT cr.user_id" + _HD + " FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND (cr.region_id IN " + COVER_REV + " OR cr.region_id IN " + COVER + ") AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))", (o["customer_id"], o["vehicle_type"], o["region_id"], o["region_id"], oid)).fetchall():
+        if wallet_free(c, r["user_id"])[1] >= o["commission"]: _add(r["user_id"], bool(r["has_dev"]))
     nb = neighbor_cover(c, o["region_id"])
     if nb and expansion_open(c, o["region_id"], o["search_started_at"] if o["search_started_at"] > 0 else o["created_at"], int(time.time())):  # المرحلة 64: المناطق المجاورة
         nbl = sorted(nb)
-        for r in c.execute("SELECT cr.user_id FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND cr.region_id IN (%s) AND (EXISTS(SELECT 1 FROM push_subs p WHERE p.user_id=cr.user_id) OR EXISTS(SELECT 1 FROM fcm_tokens ft WHERE ft.user_id=cr.user_id)) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))" % ",".join("?" * len(nbl)), (o["customer_id"], o["vehicle_type"], *nbl, oid)).fetchall():
-            if r["user_id"] not in out and wallet_free(c, r["user_id"])[1] >= o["commission"]: out.append(r["user_id"])
-    return out
+        for r in c.execute(("SELECT cr.user_id" + _HD + " FROM couriers cr JOIN users u ON u.id=cr.user_id AND u.role='courier' WHERE cr.status='approved' AND cr.is_available=1 AND cr.user_id!=? AND cr.vehicle_type=? AND cr.region_id IN (%s) AND NOT EXISTS(SELECT 1 FROM order_offers f WHERE f.order_id=? AND f.courier_id=cr.user_id AND f.status IN('rejected','lost'))") % ",".join("?" * len(nbl)), (o["customer_id"], o["vehicle_type"], *nbl, oid)).fetchall():
+            if wallet_free(c, r["user_id"])[1] >= o["commission"]: _add(r["user_id"], bool(r["has_dev"]))
+    if split: return out, out_dev
+    return out_dev if require_device else out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
+
+def _region_gate(c, u, row_region_id):
+    """بوابة منطقة صفحات التفاصيل. ترجع dict رد جاهز لو المحتوى برّه نطاق الطالب، أو None لو مسموح.
+
+    - الأدمن/الموظف معفيين، ومالك المحتوى بيمرّ من مساره (public/own) قبل البوابة.
+    - طالب بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
+    - الرد 403 بكود ثابت OUT_OF_REGION ورسالة مفهومة، مش 404 خام.
+    """
+    if not u or u["role"] in ("admin", "staff"): return None
+    try: urid = int(u["region_id"] or 0)
+    except (TypeError, ValueError): urid = 0
+    try: rrid = int(row_region_id or 0)
+    except (TypeError, ValueError): rrid = 0
+    if not urid or not rrid: return None
+    if rrid in set(region_scope.scope(c, urid)): return None
+    rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (rrid,)).fetchone()
+    return {"error": "المحتوى ده مش في منطقتك", "code": "OUT_OF_REGION", "region_id": rrid, "region_name": (rn[0] if rn else None)}
+
 
 def _tag_or(c, items, rowids, orid, cache=None):
     """يضيف out_of_region + region_name لقايمة نتائج (dicts) مقابل المنطقة الحاكمة orid — القايمة نفسها تفضل شجرة المنطقة."""
@@ -1096,7 +1131,11 @@ def search_expiry_worker(stop_event=None, interval=None, db_factory=None):
     db_factory = db_factory or db
     while not stop_event.is_set():
         try:
-            n = len(expire_stuck_searches(db_factory()))
+            _sc = db_factory()
+            n = len(expire_stuck_searches(_sc))
+            try: notif.order_available_prune(_sc)  # إشعارات «طلب متاح» لطلبات مابقاش متاح تتشال في نفس الكنسة
+            except Exception as e: print("available prune failed:", e, file=sys.stderr)
+            finally: _sc.close()
             if n: print("search expiry sweep: %d order(s) cancelled (no courier accepted)" % n, flush=True)
         except Exception as e:
             print("search expiry sweep failed:", e, file=sys.stderr)
@@ -1109,9 +1148,19 @@ def push_new_order(oid):
         try:
             c = db()
             fcm.notify_admins(c, "admin_delivery", oid=oid, oid_kind="delivery")  # إشعار لوحة الإدارة: طلب دليفري جديد (قبل فحص المناديب، فالإدارة تعرف حتى لو مفيش مندوب متاح)
+            # إشعار «طلب متاح» داخل التطبيق (مش push): نفس أهلية push_targets بلا شرط وجود جهاز، فيظهر في قايمة إشعارات المندوب.
+            # best-effort: فشل الإشعار ما يوقفش الإرسال، والتكرار محروس بـNOT EXISTS لكل (مندوب، طلب).
+            try: notif.order_available(c, oid, push_targets(c, oid, require_device=False))
+            except Exception as e: print("available notification failed:", e, file=sys.stderr)
             targets = push_targets(c, oid)
             if not targets: c.close(); return  # nothing to send: avoid any DB write that could contend with request handlers
-            ttl = int(cfg(c, "search_timeout", 300)); gap = float(cfg(c, "push_repeat_secs", 25)); n = _push_to_users(c, targets, ttl)
+            ttl = int(cfg(c, "search_timeout", 300)); gap = float(cfg(c, "push_repeat_secs", 25))
+            # كل إيقاظ لمندوب على طلب توصيل بيحمل رقم الطلب ونوعه في بيانات الإشعار،
+            # فالتطبيق يفتح الطلب نفسه بدل تاب «متاح» العام. نفس النداء في الجولة الأولى
+            # وفي جولات التكرار — مسار واحد مش نسختين.
+            def wake(conn, uids, ttl_):
+                return _push_to_users(conn, uids, ttl_, oid=oid, oid_kind="delivery")
+            n = wake(c, targets, ttl)
             audit(c, None, "push.order", str(oid), {"sent": n}); c.commit(); c.close()
             if gap <= 0: return  # repeating switched off: behaves exactly like phase 10 (one wake-up push)
             gap = max(gap, PUSH_MIN_GAP)
@@ -1135,8 +1184,13 @@ def push_new_order(oid):
                         try: expire_stuck_searches(c, oid)
                         except Exception as e: print("search expiry (loop) failed:", e, file=sys.stderr)
                         break
-                    tg = push_targets(c, oid)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
-                    if tg: _push_to_users(c, tg, max(30, left)); st["notified"].update(tg)
+                    # نداء أهلية واحد لكل جولة: بيرجّع (كل المؤهلين، المؤهلين اللي عندهم جهاز).
+                    # الإشعار الداخلي «طلب متاح» بياخد الكل، والإيقاظ والـsweep بياخدوا اللي عندهم جهاز بس —
+                    # عشان رقم swept في التدقيق يفضل يعني «مندوب اتبعتله إشعار فعلًا» مش «مندوب مؤهل».
+                    tg_all, tg_dev = push_targets(c, oid, split=True)  # re-evaluated every round: a courier who went offline / rejected / ran out of balance is no longer woken
+                    try: notif.order_available(c, oid, tg_all)  # الجولة قد توسّع للمناطق المجاورة: المندوب الجديد يشوف «طلب متاح» كمان
+                    except Exception as e: print("available notification failed:", e, file=sys.stderr)
+                    if tg_dev: wake(c, tg_dev, max(30, left)); st["notified"].update(tg_dev)
                 finally: c.close()
                 rounds += 1
             c = db()
@@ -1850,6 +1904,9 @@ class H(BaseHTTPRequestHandler):
                 public = r["status"] == "approved" and market.is_visible_category(c, r["category_id"])
                 own = bool(u and u["id"] == r["user_id"] and r["status"] != "deleted"); adm = bool(u and u["role"] in ("admin", "staff"))
                 if not (public or own or adm): raise E(404, "غير موجود")
+                if public and not (own or adm):
+                    _g = _region_gate(c, u, r["region_id"])
+                    if _g: return self.send(403, _g)
                 try: data = json.loads(r["data"] or "{}")
                 except ValueError: data = {}
                 fields = [{"key": f["key"], "label": f["label_ar"], "type": f["type"], "value": data[f["key"]]} for f in c.execute("SELECT * FROM category_fields WHERE category_id=? ORDER BY sort,id", (r["category_id"],)) if f["key"] in data]
@@ -2835,16 +2892,18 @@ class H(BaseHTTPRequestHandler):
                 qq = norm_ar(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
-                if rid:
-                    scope = region_scope_governorate(c, rid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة — كان COVER (نزول فقط) فساكن الحي كان بيشوف صفر أطباء
+                _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
+                if _drid:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
+                    scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
                     sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
-                _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or None
-                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid))
+                _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone() if _drid else None
+                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None),
+                                 extra={"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")} if _drid else None)
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
@@ -2854,6 +2913,8 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "الطبيب غير موجود")
+                _g = _region_gate(c, u, r["region_id"])
+                if _g: return self.send(403, _g)
                 if not m[2]: return self.send(200, doc_row(r, False))
                 self.need(u); contact_guard(c, u, "doctor.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "name_en": r["name_en"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
@@ -2907,16 +2968,19 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/labs":
                 toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 sql = LSEL + " WHERE" + LPUB; args = []
-                if rid:
-                    scope = region_scope_governorate(c, rid)
+                _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
+                if _lrid0:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
+                    scope = region_scope_governorate(c, _lrid0)
                     sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
-                _lrid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or None
-                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid))
+                _lrid = _lrid0
+                _lrn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_lrid,)).fetchone() if _lrid else None
+                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid or None),
+                                 extra={"X-Region-Id": str(_lrid), "X-Region-Name": quote(_lrn[0] or "")} if _lrid else None)
             m = re.fullmatch(r"/api/labs/(\d+)/photo", path)
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
@@ -2926,6 +2990,8 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "المعمل غير موجود")
+                _g = _region_gate(c, u, r["region_id"])
+                if _g: return self.send(403, _g)
                 if not m[2]: return self.send(200, lab_row(r))
                 self.need(u); contact_guard(c, u, "lab.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
@@ -3225,6 +3291,29 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin"); return self.send(200, [dict(r) for r in c.execute("SELECT a.id,a.action,a.target,a.detail,a.at,u.name actor FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.id DESC LIMIT 100")])
             if method == "GET" and path == "/api/admin/reports":
                 self.need(u, "admin"); one = lambda sql: c.execute(sql).fetchone()[0]; rows = lambda sql: [dict(r) for r in c.execute(sql)]
+                def cart_cancel_reasons():
+                    """أسباب إلغاء طلبات السلة من cart_events (الحدث cancelled): why=all_stops_rejected أو by=customer/admin."""
+                    lbl = {"all_stops_rejected": "كل المحلات اعتذرت", "customer": "العميل ألغى", "admin": "الإدارة ألغت"}
+                    cnt = {}
+                    cut = int(time.time()) - 30 * 86400  # نافذة 30 يوم: تقرير الإدارة مايقراش تاريخ الأحداث كله في كل نداء
+                    for r_ in c.execute("SELECT detail FROM cart_events WHERE event='cancelled' AND at>=?", (cut,)):
+                        try: d_ = json.loads(r_["detail"] or "{}")
+                        except (TypeError, ValueError): d_ = {}
+                        k_ = lbl.get(d_.get("why") or "") or lbl.get(d_.get("by") or "") or "غير محدد"
+                        cnt[k_] = cnt.get(k_, 0) + 1
+                    return [{"reason": k_, "n": v_} for k_, v_ in sorted(cnt.items(), key=lambda x_: (-x_[1], x_[0]))]
+                def cart_stop_rejections():
+                    """اعتذارات المحلات/الصيدليات عن محطة — من cart_events (stop_rejected) مش من cart_stops:
+                    إلغاء الطلب بيقفل المحطات الحية في نفس عمود reject_reason، فلو قرينا cart_stops كان الإلغاء هيتحسب اعتذار محل."""
+                    tmap = {"shop": "محل", "pharmacy": "صيدلية", "pharmacy_product": "منتج صيدلية"}
+                    cnt = {}
+                    cut = int(time.time()) - 30 * 86400  # نفس النافذة الزمنية لتقرير الاعتذارات
+                    for r_ in c.execute("SELECT detail FROM cart_events WHERE event='stop_rejected' AND at>=?", (cut,)):
+                        try: d_ = json.loads(r_["detail"] or "{}")
+                        except (TypeError, ValueError): d_ = {}
+                        k_ = "%s: %s" % (tmap.get(d_.get("stop_type") or "", "محطة"), (d_.get("reason") or "بدون سبب")[:80])
+                        cnt[k_] = cnt.get(k_, 0) + 1
+                    return [{"reason": k_, "n": v_} for k_, v_ in sorted(cnt.items(), key=lambda x_: (-x_[1], x_[0]))]
                 return self.send(200, {"orders_by_status": rows("SELECT status,COUNT(*) n FROM delivery_orders GROUP BY status"),
                     "completed_fees": one("SELECT COALESCE(SUM(fee),0) FROM delivery_orders WHERE status='completed'"), "commission_collected": one("SELECT COALESCE(-SUM(amount),0) FROM wallet_entries WHERE kind='commission'"),
                     "topups_credited": one("SELECT COALESCE(SUM(amount),0) FROM wallet_entries WHERE kind='topup'"), "adjustments_net": one("SELECT COALESCE(SUM(amount),0) FROM wallet_adjustments"), "pending_topups": one("SELECT COUNT(*) FROM topup_requests WHERE status='pending'"),
@@ -3232,7 +3321,21 @@ class H(BaseHTTPRequestHandler):
                     "completed_by_region": rows("SELECT r.name_ar region,COUNT(*) n FROM delivery_orders o JOIN regions r ON r.id=o.region_id WHERE o.status='completed' GROUP BY r.id"),
                     "rx_by_route": rows("SELECT CASE WHEN d.prescription_id IS NOT NULL THEN 'direct' WHEN EXISTS(SELECT 1 FROM rx_claims c2 WHERE c2.prescription_id=p.id) THEN 'claim' ELSE 'legacy' END route, COUNT(*) n FROM prescriptions p LEFT JOIN rx_direct d ON d.prescription_id=p.id GROUP BY 1"),
                     "rx_offers_by_state": rows("SELECT state,COUNT(*) n FROM rx_offers GROUP BY state"),
-                    "rx_direct_response": rows("SELECT COUNT(*) n, COALESCE(AVG((x.first_at - d.set_at)/60.0),0) avg_minutes FROM rx_direct d JOIN (SELECT prescription_id, MIN(COALESCE(reviewed_at,updated_at)) first_at FROM prescription_responses WHERE review='approved' GROUP BY prescription_id) x ON x.prescription_id=d.prescription_id")})
+                    "rx_direct_response": rows("SELECT COUNT(*) n, COALESCE(AVG((x.first_at - d.set_at)/60.0),0) avg_minutes FROM rx_direct d JOIN (SELECT prescription_id, MIN(COALESCE(reviewed_at,updated_at)) first_at FROM prescription_responses WHERE review='approved' GROUP BY prescription_id) x ON x.prescription_id=d.prescription_id"),
+                    # ---- السلة: أرقام من جداول cart_orders/cart_stops/fare_counters/cart_ratings/cart_events نفسها (لا تقديرات) ----
+                    "cart_orders_by_status": rows("SELECT status,COUNT(*) n FROM cart_orders GROUP BY status"),
+                    "cart_total": one("SELECT COUNT(*) FROM cart_orders"),
+                    "cart_cancelled": one("SELECT COUNT(*) FROM cart_orders WHERE status='cancelled'"),
+                    "cart_avg_value": one("SELECT COALESCE(AVG(items_total),0) FROM cart_orders WHERE status!='cancelled'"),
+                    "cart_avg_completed_value": one("SELECT COALESCE(AVG(items_total),0) FROM cart_orders WHERE status='completed'"),
+                    "cart_fees_collected": one("SELECT COALESCE(SUM(fee),0) FROM cart_orders WHERE status='completed'"),
+                    "cart_commission_collected": one("SELECT COALESCE(-SUM(amount),0) FROM wallet_entries WHERE kind='commission' AND ref_type='cart_order'"),
+                    "cart_completed_by_region": rows("SELECT r.name_ar region,COUNT(*) n FROM cart_orders o JOIN regions r ON r.id=o.region_id WHERE o.status='completed' GROUP BY r.id"),
+                    "cart_cancel_reasons": cart_cancel_reasons(),
+                    "cart_stop_rejections": cart_stop_rejections(),
+                    "cart_fare_counters": rows("SELECT status,COUNT(*) n FROM fare_counters WHERE kind='cart' GROUP BY status"),
+                    "cart_ratings_by_stars": rows("SELECT stars,COUNT(*) n FROM cart_ratings GROUP BY stars"),
+                    "cart_low_ratings": one("SELECT COUNT(*) FROM cart_ratings WHERE stars<=2")})
             if method == "GET" and path == "/api/delivery/fee":
                 f = region_fee(c, q.get("region_id", [0])[0])
                 return self.send(200, {"available": bool(f)})  # السعر لا يظهر للعميل قبل اقتراح المندوب

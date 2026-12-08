@@ -336,7 +336,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
               ),
             const SizedBox(height: 8),
             Row(children: [
-              const Icon(Icons.chevron_left, size: 18, color: AppColors.orange),
+              const ForwardChevron(size: 18, color: AppColors.orange),
               Text('دوس للمتابعة المباشرة',
                   style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
             ]),
@@ -380,7 +380,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
             if (isActive) ...[
               const SizedBox(height: 8),
               Row(children: [
-                const Icon(Icons.chevron_left, size: 18, color: AppColors.orange),
+                const ForwardChevron(size: 18, color: AppColors.orange),
                 Text('دوس للمتابعة المباشرة', style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
               ]),
             ],

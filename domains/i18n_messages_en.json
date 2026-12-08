@@ -299,5 +299,7 @@
  "المندوب اقترح أجرة التوصيل": "The courier proposed a delivery fare",
  "راجعها ووافق أو ارفض": "Review it and accept or decline",
  "راجع المبلغ واقبل أو اعتذر": "Review the amount and accept or decline",
- "الأجرة النهائية %s ج": "Final fare: %s EGP"
+ "الأجرة النهائية %s ج": "Final fare: %s EGP",
+ "طلب توصيل متاح في منطقتك": "A delivery order is available in your area",
+ "طلب رقم %d — الأجرة بتتفق عليها بعد القبول": "Order #%d — the fare is agreed after you accept"
 }

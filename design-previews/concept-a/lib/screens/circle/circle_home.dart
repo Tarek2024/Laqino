@@ -481,7 +481,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
               ],
             ),
           ),
-          Icon(Icons.chevron_left_outlined, color: AppColors.muted),
+          ForwardChevron(color: AppColors.muted),
         ],
       ),
     );

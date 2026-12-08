@@ -90,7 +90,8 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.chevron_right_outlined, size: 22),
+                  // زرار رجوع (maybePop) مش تقدّم: في العربي بيشاور يمين.
+                  icon: const BackChevron(outlined: true, size: 22),
                   color: Colors.white,
                   style: IconButton.styleFrom(
                     backgroundColor: AppColors.card.withValues(alpha: 0.12),

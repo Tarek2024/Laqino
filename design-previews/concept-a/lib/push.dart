@@ -79,10 +79,9 @@ class Push {
         // التوصيل: بتروح focusCartOrderId عشان ما تطابقش طلب توصيل بنفس الرقم.
         final okind = '${data['oid_kind'] ?? ''}'.toLowerCase();
         final isCart = okind == 'cart' || okind == 'product';
-        push(CourierDashboardScreen(
-            initialTab: 0,
-            focusOrderId: isCart ? null : oid,
-            focusCartOrderId: isCart ? oid : null));
+        openCourierOrder(nav.context,
+            deliveryOrderId: isCart ? null : oid,
+            cartOrderId: isCart ? oid : null);
       case 'order_update':
         // إشعار الصيدلية (طلب توصيل من ردّها): url فيه pharmacy والطلب مش
         // طلب العميل — فتح تتبع العميل بيطلّع «الطلب غير موجود». بنفتح
@@ -100,14 +99,16 @@ class Push {
         }
       case 'courier_order':
         // تحديث طلب للمندوب: لوحته مع إبراز الطلب (مش تتبع العميل).
-        push(CourierDashboardScreen(
-            initialTab: 1,
-            focusOrderId: (oid != null && oid > 0) ? oid : null));
+        openCourierOrder(nav.context,
+            deliveryOrderId: (oid != null && oid > 0) ? oid : null,
+            initialTab: 1);
       case 'cart_update':
         // السيرفر (cart.py) بيبعته للعميل وللمندوب: المندوب لوحته، والعميل
         // تتبع السلة بنفس الرقم (oid_kind=cart).
         if (live.isCourierAccount) {
-          push(const CourierDashboardScreen(initialTab: 1));
+          openCourierOrder(nav.context,
+              cartOrderId: (oid != null && oid > 0) ? oid : null,
+              initialTab: 1);
         } else if (oid != null && oid > 0) {
           openOrderTracking(nav.context, oid, OrderKind.cart);
         } else {

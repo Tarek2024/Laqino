@@ -74,7 +74,12 @@ class Live extends ChangeNotifier {
   Region? get currentRegion => activeRegion;
 
   /// توافق قديم للاختبارات/الشاشات القديمة: بيكتب على نفس القيمة.
-  set currentRegion(Region? r) => activeRegion = r;
+  /// لو المنطقة اتغيّرت فعلًا بنفضّي القوايم (نفس قاعدة saveRegion).
+  set currentRegion(Region? r) {
+    final changed = r?.id != activeRegion?.id;
+    activeRegion = r;
+    if (changed) _clearRegionLists();
+  }
 
   /// عدد الإشعارات غير المقروءة (الجرس). 0 لو مش مسجّل أو حصل خطأ.
   final ValueNotifier<int> notifUnread = ValueNotifier<int>(0);
@@ -254,6 +259,7 @@ class Live extends ChangeNotifier {
       if (rid == null) {
         // مفيش منطقة: قايمة فاضية وحالة واضحة، مش كل الصيدليات ومش سبينر.
         nearbyPharmacies = const [];
+        pharmaciesLoadedFor = rid;
         pharmaciesNeedRegion = true;
         return;
       }
@@ -268,6 +274,7 @@ class Live extends ChangeNotifier {
       final needs = client.lastPharmaciesNeedsRegion;
       pharmaciesNeedRegion = needs;
       nearbyPharmacies = needs ? const [] : rows;
+      pharmaciesLoadedFor = rid;
     } catch (_) {
       if (!stale()) nearbyFailed = true;
       rethrow;
@@ -381,6 +388,7 @@ class Live extends ChangeNotifier {
   /// بوابة المنطقة ترجع تظهر بدل قوايم فاضية.
   Future<void> clearRegion() async {
     activeRegion = null;
+    _clearRegionLists();
     regionSuggestion = null;
     regionRevertTo = null;
     _savedRegionId = null;
@@ -406,6 +414,12 @@ class Live extends ChangeNotifier {
   /// Returns null on success; on a 400 the server message verbatim
   /// (expected «المنطقة غير مفعّلة»); on a 401 signs out and returns
   /// the sentinel '__unauthorized__' so the caller routes to login.
+  ///
+  /// السيرفر بيسجّل المنطقة على الحساب بس (`POST /api/me/region` بيعدي من
+  /// `self.need(u)` في server.py)، فالاختيار بيتحفظ على السيرفر للمسجّل
+  /// فورًا، وللزائر محليًا — وأول ما يدخل أو يعمل حساب بيتبعت من
+  /// [refreshAccount] مرة واحدة. ممنوع نبعت النداء من غير جلسة: بيرجع 401
+  /// وبيطلّع الزائر من وضع الزائر على شاشة الدخول.
   Future<String?> saveRegion(Region r) async {
     if (active) {
       try {
@@ -421,6 +435,7 @@ class Live extends ChangeNotifier {
       }
     }
     activeRegion = r;
+    _clearRegionLists(); // قوايم المنطقة القديمة ممنوع تفضل معروضة (مراجعة 8 ديسمبر)
     // الاختيار اليدوي دايمًا يكسب: بنصفّر مرشّح الـGPS عشان ما يقترحش
     // نفس المنطقة اللي العميل لسه مختارها، وبنشيل زرار الرجوع.
     regionSuggestion = null;
@@ -475,6 +490,7 @@ class Live extends ChangeNotifier {
       }
       found ??= _savedRegionFallback;
       if (found != null) {
+        if (found.id != activeRegion?.id) _clearRegionLists();
         activeRegion = found;
         notifyListeners();
       }
@@ -861,6 +877,40 @@ class Live extends ChangeNotifier {
   int _nearbyGen = 0;
   int _marketGen = 0;
 
+  /// المنطقة اللي القوايم الحالية اتحمّلت بيها. أي قايمة مش تابعة لمنطقة الطلب
+  /// الحالية ممنوع تتعرض على الشاشة (مراجعة 8 ديسمبر 2026): قبل كده بعد تأكيد
+  /// منطقة جديدة كان العميل يفضل شايف شيبس المنطقة القديمة — وتحتها اسم المنطقة
+  /// القديمة — لحد ما رد المنطقة الجديدة يوصل، ولو الرد فشل تفضل على الشاشة
+  /// من غير أي رسالة خطأ.
+  int? shopsLoadedFor;
+  int? pharmaciesLoadedFor;
+  int? marketLoadedFor;
+
+  /// القوايم المعروضة فعلاً: فاضية لو مش تابعة لمنطقة الطلب الحالية.
+  List<Restaurant> get shopsForRegion =>
+      shopsLoadedFor == listRegionId ? restaurants : const <Restaurant>[];
+  List<Map> get pharmaciesForRegion =>
+      pharmaciesLoadedFor == listRegionId ? nearbyPharmacies : const <Map>[];
+  List<MarketAd> get marketForRegion =>
+      marketLoadedFor == listRegionId ? marketAds : const <MarketAd>[];
+
+  /// تفضية قوايم المنطقة القديمة لحظة تغيير المنطقة: أي شاشة بتقرا القوايم
+  /// مباشرة تعرض تحميل/فاضي بدل بيانات منطقة تانية.
+  ///
+  /// بتتنادى في أي لحظة بيتغيّر فيها [listRegionId]، مش في اختيار المستخدم بس:
+  /// 1) saveRegion (اختيار العميل من شاشة المنطقة)،
+  /// 2) حل الـGPS لمنطقة جديدة (ensureGpsRegion بينادي saveRegion نفسه)،
+  /// 3) resolveRegion بعد الدخول/استرجاع المنطقة المحفوظة،
+  /// 4) clearRegion وتسجيل الخروج.
+  /// يعني لو شفت القوايم اختفت، ده مش عيب «قوايم راحت»: القوايم اللي كانت
+  /// معروضة كانت لمنطقة تانية، وعرضها تحت منطقة جديدة هو العيب نفسه.
+  void _clearRegionLists() {
+    restaurants = <Restaurant>[];
+    nearbyPharmacies = const <Map>[];
+    marketAds = <MarketAd>[];
+    featuredAds = <MarketAd>[];
+  }
+
   Future<void> loadShops({bool forceRegion = false}) async {
     final gen = ++_shopsGen;
     shopsLoading = true;
@@ -887,6 +937,7 @@ class Live extends ChangeNotifier {
     if (rid == null) {
       // مفيش منطقة نفلتر بيها: منعرضش كل المحلات.
       restaurants = [];
+      shopsLoadedFor = rid;
       shopsNeedRegion = true;
       notifyListeners();
       return;
@@ -902,6 +953,7 @@ class Live extends ChangeNotifier {
       // فإعادة القراية مش هتغيّر listRegionId في الحالتين.
       // فإعادة القراية كانت كود ميت. بنعرض حالة «محتاجين منطقتك» على طول.
       restaurants = [];
+      shopsLoadedFor = rid;
       shopsNeedRegion = true;
       notifyListeners();
       return;
@@ -934,6 +986,7 @@ class Live extends ChangeNotifier {
                   : client.shopImageUrl(s.id, s.coverFileId!));
         }()
     ];
+    shopsLoadedFor = rid;
     notifyListeners();
   }
 
@@ -988,6 +1041,7 @@ class Live extends ChangeNotifier {
     if (stale()) return; // رد منطقة قديمة: ممنوع يكتب فوق إعلانات المنطقة الجديدة
     marketAds = [for (final l in ls) toAd(l)];
     featuredAds = [for (final l in feat) toAd(l)];
+    marketLoadedFor = listRegionId;
     notifyListeners();
   }
 
@@ -1046,6 +1100,7 @@ class Live extends ChangeNotifier {
     communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.
     activeRegion = null;
+    _clearRegionLists();
     try {
       final p = await SharedPreferences.getInstance();
       await p.remove(_kRegionId);

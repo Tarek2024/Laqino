@@ -32,6 +32,9 @@ class AppCause {
   final String stackHash;
   final int ts;
 
+  /// عدد محاولات الإرسال الفاشلة لهذا السطر (سقف المحاولات بيستخدمه).
+  final int attempts;
+
   const AppCause({
     required this.code,
     required this.messageAr,
@@ -43,8 +46,25 @@ class AppCause {
     this.regionId,
     this.requestId,
     this.stackHash = '',
+    this.attempts = 0,
     required this.ts,
   });
+
+  /// نفس السطر بعد محاولة إرسال فاشلة.
+  AppCause nextAttempt() => AppCause(
+        code: code,
+        messageAr: messageAr,
+        httpStatus: httpStatus,
+        method: method,
+        endpoint: endpoint,
+        userId: userId,
+        role: role,
+        regionId: regionId,
+        requestId: requestId,
+        stackHash: stackHash,
+        attempts: attempts + 1,
+        ts: ts,
+      );
 
   Map<String, dynamic> toJson() => {
         'ts': ts,
@@ -58,6 +78,7 @@ class AppCause {
         if (requestId != null) 'request_id': requestId,
         'message_ar': messageAr,
         'stack_hash': stackHash,
+        'attempts': attempts,
       };
 
   factory AppCause.fromJson(Map j) => AppCause(
@@ -72,6 +93,7 @@ class AppCause {
         requestId: j['request_id'] == null ? null : '${j['request_id']}',
         messageAr: '${j['message_ar'] ?? ''}',
         stackHash: '${j['stack_hash'] ?? ''}',
+        attempts: (j['attempts'] as num?)?.toInt() ?? 0,
       );
 
   /// نفس عقد السيرفر في /api/app/error (بدون أي تغيير على السيرفر).
@@ -102,6 +124,52 @@ class AppCauseLog {
   static const String _kQueue = 'app_cause_queue_v1';
   static const int maxQueue = 50;
 
+  // ---- حماية من عاصفة التقارير (8 ديسمبر 2026) ---------------------------
+  // العيب المقاس: على شبكة مقطوعة، كل فشل نداء كان بيعمل flush للطابور كله،
+  // وكل إرسال تقرير فاشل كان بيرجع يسجل فشل جديد على نفس العميل → ~3,956
+  // تقرير في جولة واحدة وذروة ~66 طلب/ث. الحدود دي بتقفل الحلقة.
+  /// أقصى محاولات للسطر الواحد، وبعدها بيتشال من الطابور.
+  static const int maxAttempts = 4;
+  /// أساس الـbackoff: 5 ثواني، بيتضاعف مع كل فشل متتالي.
+  static const Duration backoffBase = Duration(seconds: 5);
+  /// سقف الـbackoff.
+  static const Duration backoffMax = Duration(minutes: 15);
+  /// نفس الكود+endpoint في النافذة دي مايتضافش للطابور تاني (بيتعد بس).
+  static const Duration dedupeWindow = Duration(minutes: 10);
+  /// أقصى إرسال ناجح في الدفعة الواحدة.
+  static const int maxPerFlush = 3;
+
+  /// الساعة (بتتحقن في التستات).
+  static DateTime Function() clock = DateTime.now;
+
+  static final DateTime _epoch = DateTime.fromMillisecondsSinceEpoch(0);
+  static DateTime _nextAttemptAt = _epoch;
+  static int _consecutiveFailures = 0;
+  static bool _flushing = false;
+  static final Map<String, DateTime> _lastSeen = <String, DateTime>{};
+  static final Map<String, int> _suppressed = <String, int>{};
+
+  /// كام تقرير اتمنع في نافذة التكرار من آخر reset (للتشخيص والتست).
+  static int get suppressedCount =>
+      _suppressed.values.fold(0, (a, b) => a + b);
+
+  static int get consecutiveFailures => _consecutiveFailures;
+
+  /// الـbackoff الحالي (صفر لو مفيش فشل).
+  static Duration get backoff => _backoffFor(_consecutiveFailures);
+
+  static DateTime get nextAttemptAt => _nextAttemptAt;
+
+  static Duration _backoffFor(int failures) {
+    if (failures <= 0) return Duration.zero;
+    final steps = failures - 1 > 20 ? 20 : failures - 1;
+    final d = backoffBase * (1 << steps);
+    return d > backoffMax ? backoffMax : d;
+  }
+
+  static String _fingerprint(AppCause c) =>
+      '${c.code}|${c.method}|${c.endpoint}';
+
   /// حقن الإرسال في الاختبارات (افتراضيًا بيروح للسيرفر).
   static Future<bool> Function(AppCause c)? poster;
 
@@ -120,6 +188,7 @@ class AppCauseLog {
     String? requestId,
     String? stackSeed,
   }) async {
+    final t = clock();
     final c = AppCause(
       code: code,
       messageAr: messageAr,
@@ -130,10 +199,20 @@ class AppCauseLog {
       regionId: regionId ?? live.activeRegionId,
       requestId: requestId,
       stackHash: stackHashOf(stackSeed ?? '$code|$method|$endpoint|$httpStatus'),
-      ts: DateTime.now().millisecondsSinceEpoch,
+      ts: t.millisecondsSinceEpoch,
     );
     _memory.add(c);
     if (_memory.length > maxQueue) _memory.removeAt(0);
+    // نفس الفشل (كود + endpoint) في النافذة: بيتعد ومش بيتضاف للطابور،
+    // فمفيش إرسال جديد ومفيش تضخم في الطابور ورا بعضه.
+    final fp = _fingerprint(c);
+    final last = _lastSeen[fp];
+    if (last != null && t.difference(last) < dedupeWindow) {
+      _suppressed[fp] = (_suppressed[fp] ?? 0) + 1;
+      return;
+    }
+    if (_lastSeen.length > 200) _lastSeen.clear();
+    _lastSeen[fp] = t;
     final queue = await _load()..add(c);
     await _persist(queue);
     await flush();
@@ -149,26 +228,79 @@ class AppCauseLog {
     return h.toRadixString(16).padLeft(8, '0');
   }
 
-  /// محاولة إرسال كل اللي في الطابور؛ اللي بيفشل بيفضل مكانه.
-  static Future<void> flush() async {
-    final queue = await _load();
-    if (queue.isEmpty) return;
-    final left = <AppCause>[];
-    for (final c in queue) {
-      bool ok;
-      try {
-        ok = await (poster ?? _post)(c);
-      } catch (_) {
-        ok = false;
+  /// محاولة إرسال اللي في الطابور — بحدود:
+  /// - flush واحد في نفس الوقت (مفيش دفعات متزامنة)
+  /// - فترة backoff تصاعدي بعد أي فشل: مفيش أي إرسال لحد ما تخلص
+  /// - أقصى [maxPerFlush] إرسال ناجح في الدفعة، وأول فشل بيوقف الدفعة
+  /// - السطر اللي وصل [maxAttempts] بيتشال من الطابور
+  static Future<void> flush({DateTime? at}) async {
+    final t = at ?? clock();
+    if (_flushing) return;
+    if (t.isBefore(_nextAttemptAt)) return;
+    _flushing = true;
+    try {
+      final queue = await _load();
+      if (queue.isEmpty) {
+        _consecutiveFailures = 0;
+        _nextAttemptAt = _epoch;
+        return;
       }
-      if (!ok) left.add(c);
+      final left = <AppCause>[];
+      var failed = false;
+      var sent = 0;
+      var i = 0;
+      for (; i < queue.length; i++) {
+        final c = queue[i];
+        if (c.attempts >= maxAttempts) continue; // سقف المحاولات
+        if (sent >= maxPerFlush) break;
+        var ok = false;
+        try {
+          ok = await (poster ?? _post)(c);
+        } catch (_) {
+          ok = false;
+        }
+        if (!ok) {
+          left.add(c.nextAttempt());
+          i++;
+          failed = true;
+          break; // النقل فاشل: مفيش محاولات زيادة في الدفعة دي
+        }
+        sent++;
+      }
+      for (; i < queue.length; i++) {
+        if (queue[i].attempts < maxAttempts) left.add(queue[i]);
+      }
+      if (failed) {
+        _consecutiveFailures++;
+        _nextAttemptAt = t.add(_backoffFor(_consecutiveFailures));
+      } else {
+        _consecutiveFailures = 0;
+        _nextAttemptAt = _epoch;
+      }
+      await _persist(left);
+    } finally {
+      _flushing = false;
     }
-    await _persist(left);
+  }
+
+  static api.LaqinoApi? _sender;
+  static String _senderBase = '';
+
+  /// عميل مخصوص لإرسال التقرير، من غير onFailure.
+  ///
+  /// لو الإرسال نفسه فشل، الفشل مايتحولش لسطر لوج جديد — وإلا الدايرة تقفل
+  /// على نفسها وتولّد آلاف الطلبات على شبكة مقطوعة (عيب 8 ديسمبر).
+  static api.LaqinoApi get _reportClient {
+    if (_sender == null || _senderBase != live.baseUrl) {
+      _senderBase = live.baseUrl;
+      _sender = api.LaqinoApi(base: _senderBase);
+    }
+    return _sender!;
   }
 
   static Future<bool> _post(AppCause c) async {
     try {
-      await live.client.raw('POST', '/app/error', c.toServerBody());
+      await _reportClient.raw('POST', '/app/error', c.toServerBody());
       return true;
     } catch (_) {
       return false;
@@ -202,9 +334,15 @@ class AppCauseLog {
     } catch (_) {}
   }
 
-  /// للاختبارات: تفريغ الذاكرة والطابور.
+  /// للاختبارات: تفريغ الذاكرة والطابور وحالة الحماية (backoff والتكرار).
   static Future<void> reset() async {
     _memory.clear();
+    _lastSeen.clear();
+    _suppressed.clear();
+    _consecutiveFailures = 0;
+    _flushing = false;
+    _nextAttemptAt = _epoch;
+    clock = DateTime.now;
     await _persist(<AppCause>[]);
   }
 
@@ -212,6 +350,8 @@ class AppCauseLog {
   /// بالكود والـendpoint والحالة.
   static void attach(api.LaqinoApi client) {
     client.onFailure = (f) {
+      // مسار تقرير الخطأ نفسه خارج الدورة: فشله مايتسجلش كسطر جديد.
+      if (f.path.startsWith('/app/error')) return;
       final net = f.status == 0;
       record(
         code: (f.code == null || f.code!.isEmpty)
