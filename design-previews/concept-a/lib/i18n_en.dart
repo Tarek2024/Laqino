@@ -702,6 +702,7 @@ const Map<String, String> enStrings = {
   'مطروح': 'Matrouh',
   'المنيا': 'Minya',
   'المنوفية': 'Monufia',
+  'قنا': 'Qena',
   'شمال سيناء': 'North Sinai',
   'بورسعيد': 'Port Said',
   'الشرقية': 'Sharqia',

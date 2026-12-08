@@ -23,6 +23,7 @@ void main() {
       'مطروح': 'Matrouh',
       'المنيا': 'Minya',
       'المنوفية': 'Monufia',
+      'قنا': 'Qena',
       'شمال سيناء': 'North Sinai',
       'بورسعيد': 'Port Said',
       'قنا': 'Qena',
