@@ -371,6 +371,30 @@ void main() {
     );
   }
 
+  testWidgets('كارت single بعرض الشاشة ناقص 32 ومتوسّط على مقاسين', (t) async {
+    addTearDown(() {
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    for (final screen in [390.0, 430.0]) {
+      t.view.physicalSize = Size(screen, 844);
+      t.view.devicePixelRatio = 1;
+      await t.pumpWidget(sectionHost());
+      await t.pumpAndSettle();
+      final card = find.byType(CampaignCard);
+      expect(t.getSize(card).width, closeTo(screen - 32, 0.5),
+          reason: 'عرض الكارت في single = الشاشة ناقص 32 على مقاس $screen');
+      final r = t.getRect(card);
+      expect(r.left, closeTo(16, 0.5),
+          reason: 'هامش شمال 16 على مقاس $screen');
+      expect(r.right, closeTo(screen - 16, 0.5),
+          reason: 'هامش يمين 16 على مقاس $screen');
+      expect(r.left, closeTo(screen - r.right, 0.5),
+          reason: 'الكارت متوسّط على مقاس $screen');
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('كارت واحد بيتقلب لوحده كل 6 ثواني', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;

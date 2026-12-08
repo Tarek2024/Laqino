@@ -351,6 +351,9 @@ class CampaignsSection extends StatefulWidget {
 
 class _CampaignsSectionState extends State<CampaignsSection>
     with WidgetsBindingObserver {
+  /// هامش صفحة وضع الكارت الواحد (16 على كل جنب = 32 من عرض الشاشة).
+  static const double _singlePageMargin = 16;
+
   final PageController _pages = PageController();
   Timer? _timer;
   int _page = 0;
@@ -459,8 +462,12 @@ class _CampaignsSectionState extends State<CampaignsSection>
       );
     }
     return LayoutBuilder(builder: (context, c) {
-      final cw =
-          CampaignCarousel.cardWidthFor(c.maxWidth, maxCardWidth: widget.maxCardWidth);
+      // كارت واحد: عرض الصفحة ناقص هامش 16 على كل جنب، من غير سقف 330 بتاع
+      // وضع السحب (السقف ده موجود عشان الكارت اللي بعده يبان جزئيًا في
+      // الكاروسيل، ومالوش لازمة هنا)، والكارت متوسّط في نص الصفحة.
+      final cw = c.maxWidth > _singlePageMargin * 2
+          ? c.maxWidth - _singlePageMargin * 2
+          : c.maxWidth;
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
