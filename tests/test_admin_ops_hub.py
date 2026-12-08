@@ -1,0 +1,177 @@
+import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)
+"""مركز العمليات في «المتابعة» (قرار المالك 8 ديسمبر 2026): ليستة واحدة للتلات أنواع.
+الملف بيثبت:
+  1. طلب العميل العادي = «طلب دليفري»، وأي origin_type مؤسسة = «طلب مندوب» (صيدلية/محل) — نفس الجدول، تفريق بالـorigin_type.
+  2. اسم المحل/الصيدلية الحقيقي (مش نص حر): shop_delivery_links للمحل، providers لطلب الصيدلية.
+  3. المندوب: قبل ولا لسه + وقت القبول + الأجرة اللي حددها وحالتها.
+  4. طلب السلة: محطاته وحالة كل محطة.
+  5. الروشتة: عدّادات صيدليات/ردّت/جزئي/رفض/سكتت/انتهت مهلتها، وعلامة «ردود جزئية».
+  6. عدّادات الفلاتر مطابقة للليستة.
+  7. القراءة فقط: صفوف الطلبات ما بتتغيرش من عرض الشاشة.
+"""
+import os, tempfile, threading, json, time, urllib.request, urllib.error
+os.environ['LAQINO_DB'] = tempfile.mktemp(suffix='.db'); os.environ['LAQINO_UPLOADS'] = tempfile.mkdtemp(prefix='hub-'); os.environ['LAQINO_WA_VERIFY'] = '0'
+import server
+from http.server import ThreadingHTTPServer
+server.init('01000000000', 'AdminPass123')
+srv = ThreadingHTTPServer(('127.0.0.1', 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = 'http://127.0.0.1:%d/api' % srv.server_address[1]
+
+def call(m, p, d=None, t=None):
+    r = urllib.request.Request(base + p, json.dumps(d).encode() if d is not None else None,
+                              {'Content-Type': 'application/json', **({'Authorization': 'Bearer ' + t} if t else {})}, method=m)
+    try:
+        with urllib.request.urlopen(r, timeout=30) as x: return x.status, json.loads(x.read())
+    except urllib.error.HTTPError as e:
+        try: return e.code, json.loads(e.read())
+        except Exception: return e.code, None
+
+fails = []
+def ok(name, cond, extra=''):
+    print(('PASS ' if cond else 'FAIL ') + name + ((' :: ' + str(extra)[:300]) if (not cond and extra != '') else ''))
+    if not cond: fails.append(name)
+
+def user(ph):
+    call('POST', '/register', {'phone': ph, 'name': 'u' + ph[-3:], 'password': 'password1'})
+    t = call('POST', '/login', {'phone': ph, 'password': 'password1'})[1]['token']
+    return t, call('GET', '/me', None, t)[1]['id']
+
+at = call('POST', '/login', {'phone': '01000000000', 'password': 'AdminPass123'})[1]['token']
+c = server.db(); now = int(time.time())
+rid = c.execute("INSERT INTO regions(name_ar,slug,level,is_active,sort) VALUES('مركز الاختبار','hub-r','markaz',1,1)").lastrowid; c.commit()
+
+def feed():
+    return call('GET', '/admin/notifications?limit=100', None, at)[1]
+
+def row(f, kind, oid):
+    return next((i for i in f['items'] if i['kind'] == kind and i['id'] == oid), None)
+
+# ---------- مستخدمين: عميل + صيدليتين + مندوب ----------
+_, cid = user('01044440001')
+_, p1 = user('01044440002'); _, p2 = user('01044440003')
+c.execute("UPDATE users SET region_id=?, role='medical_provider' WHERE id IN (?,?)", (rid, p1, p2))
+for uid, nm in ((p1, 'صيدلية النور'), (p2, 'صيدلية الشفاء')):
+    c.execute("INSERT INTO providers(user_id,name_ar,kind,region_id,address,status,created_at,distribution_enabled) VALUES(?,?,'pharmacy',?,'ش','approved',?,1)", (uid, nm, rid, now))
+c.execute("UPDATE users SET region_id=? WHERE id=?", (rid, cid))
+c.commit()
+_, cou = user('01044440009')
+c.execute("UPDATE users SET region_id=?, role='courier' WHERE id=?", (rid, cou))
+try: c.execute("INSERT INTO couriers(user_id,status,region_id,vehicle_type,is_available,last_seen,created_at) VALUES(?,?,?,'motorcycle',1,?,?)", (cou, 'approved', rid, now, now))
+except Exception as e: print('couriers row warn:', e)
+c.commit()
+
+# ---------- طلبات ----------
+def order(origin, customer, pickup, status='searching', fee=0.0, fare_status='approved', courier_id=None, ago=3000, **kw):
+    cols = dict(origin_type=origin, pickup_text=pickup, dropoff_text='٧ شارع الجيزة', details=kw.get('details', ''),
+                fee=fee, status=status, commission=0, created_at=now - ago, updated_at=now - ago,
+                search_started_at=now - ago, delivery_code=kw.get('code', '%06d' % (now % 999999)),
+                fare_status=fare_status, comm_type='fixed', comm_value=0, vehicle_type='motorcycle')
+    if courier_id: cols['courier_id'] = courier_id
+    for k in ('pd_price', 'pd_note'):
+        if k in kw: cols[k] = kw[k]
+    ks = ','.join(cols)
+    oid = c.execute("INSERT INTO delivery_orders(customer_id,region_id,%s) VALUES(?,?,%s)" % (ks, ','.join('?' * len(cols))),
+                    (customer, rid, *cols.values())).lastrowid
+    c.commit(); return oid
+
+o_cust = order(None, cid, 'مطعم النور — الدقي', code='900001')                                    # طلب عميل عادي
+o_ph = order('provider_pickup', p1, 'صيدلية النور — الدقي', code='900002', pd_price=40, pd_note='معايا روشتة العميل')  # طلب مندوب من صيدلية
+o_asg = order('provider_pickup', p2, 'صيدلية الشفاء — المهندسين', status='assigned', fee=35.0, courier_id=cou, ago=2400, code='900003')
+c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,?,NULL,'searching',?)", (o_asg, p2, now - 2400))
+c.execute("INSERT INTO order_events(order_id,actor_id,from_status,to_status,at) VALUES(?,?,'searching','assigned',?)", (o_asg, cou, now - 600))
+# محل (مطعم) يطلب مندوب: الاسم الحقيقي من shop_delivery_links
+c.execute("INSERT OR IGNORE INTO shop_types(slug,name_ar,sort,is_active,created_at) VALUES('restaurant','مطاعم',1,1,?)", (now,))
+c.commit()
+tid = c.execute("SELECT id FROM shop_types ORDER BY id LIMIT 1").fetchone()[0]
+_, sown = user('01044440008')
+c.execute("INSERT INTO shops(owner_id,type_id,name_ar,name_norm,address,phone,region_id,status,is_open,created_at,updated_at) VALUES(?,?,'مطعم البركة','مطعم البركة','ش','01044440008',?,'approved',1,?,?)", (sown, tid, rid, now, now))
+sid = c.execute("SELECT id FROM shops WHERE name_ar='مطعم البركة'").fetchone()[0]
+o_shop = order('shop_order', sown, 'نص حر مش اسم المحل', ago=1500, fare_status='none', code='900004')
+c.execute("INSERT INTO shop_delivery_links(order_id,shop_id,kind,items_json,items_total,note,created_at) VALUES(?,?,'shop_order','[]',210,'٣ وجبات',?)", (o_shop, sid, now - 1500))
+c.commit()
+
+# ---------- طلبات السلة: واحدة بمحطات حية، وواحدة كل محطاتها اعتذرت ----------
+def cart(status='searching', ago=2600, fare_status='none', fee=0.0, code='800001'):
+    return c.execute("INSERT INTO cart_orders(customer_id,region_id,dropoff_text,items_total,status,fee,fare_status,commission,delivery_code,search_started_at,created_at,updated_at) "
+                     "VALUES(?,?,'١٢ شارع التحرير',310,?,?,?,0,?,?,?,?)", (cid, rid, status, fee, fare_status, code, now - ago, now - ago, now - ago)).lastrowid
+co_live = cart(code='800001')
+c.execute("INSERT INTO cart_stops(cart_order_id,seq,kind,shop_id,items_json,items_total,stop_status,accepted_at,created_at) VALUES(?,1,'shop',?,'[]',210,'accepted',?,?)", (co_live, sid, now - 2400, now - 2600))
+rx_for_stop = c.execute("INSERT INTO prescriptions(customer_id,region_id,status,kind,note,created_at) VALUES(?,?,'forwarded','rx','روشتة محطة',?)", (cid, rid, now - 2600)).lastrowid
+c.execute("INSERT INTO cart_rx_stops(cart_order_id,seq,provider_id,prescription_id,items_json,items_total,stop_status,created_at) VALUES(?,2,?,?,'[]',100,'new',?)", (co_live, p2, rx_for_stop, now - 2600))
+co_dead = cart(ago=3000, code='800002')
+c.execute("INSERT INTO cart_stops(cart_order_id,seq,kind,shop_id,items_json,items_total,stop_status,created_at) VALUES(?,1,'shop',?,'[]',210,'rejected',?)", (co_dead, sid, now - 3000))
+c.commit()
+
+# ---------- روشتات: واحدة برد جزئي وواحدة برد كامل ----------
+def new_rx(ago=1800, status='forwarded'):
+    r = c.execute("INSERT INTO prescriptions(customer_id,region_id,status,kind,note,created_at) VALUES(?,?,?,'rx','روشتة',?)", (cid, rid, status, now - ago)).lastrowid
+    c.commit(); return r
+def reply(prid, pid, status, price, items):
+    c.execute("INSERT INTO prescription_access(prescription_id,provider_id,sent_at) VALUES(?,?,?)", (prid, pid, now - 1700))
+    c.execute("INSERT INTO prescription_responses(prescription_id,provider_id,status,price,review,updated_at) VALUES(?,?,?,?,'approved',?)", (prid, pid, status, price, now - 900))
+    c.execute("UPDATE prescription_responses SET review='approved' WHERE prescription_id=? AND provider_id=?", (prid, pid))
+    for i, (nm, st) in enumerate(items):
+        c.execute("INSERT INTO rx_quote_items(prescription_id,provider_id,line_no,name,qty,unit_price,available) VALUES(?,?,?,?,1,20,?)", (prid, pid, i, nm, 1 if st == 'available' else 0))
+        c.execute("INSERT INTO rx_quote_item_status(prescription_id,provider_id,line_no,item_status) VALUES(?,?,?,?)", (prid, pid, i, st))
+    c.commit()
+rx_part = new_rx(); reply(rx_part, p1, 'needs_confirmation', 180, [('بنادول', 'available'), ('أوجمntين', 'unavailable'), ('فيتامين', 'available')])
+rx_full = new_rx(); reply(rx_full, p2, 'available', 240, [('بنادول', 'available'), ('أوجمنتين', 'available')])
+
+# ---------- القراءة فقط: لقطة قبل/بعد ----------
+snap_sql = ("SELECT COUNT(*) FROM delivery_orders", "SELECT COUNT(*) FROM cart_orders",
+            "SELECT COALESCE(SUM(fee),0) FROM delivery_orders", "SELECT COALESCE(SUM(items_total),0) FROM cart_orders")
+before = [c.execute(q).fetchone()[0] for q in snap_sql]
+f = feed()
+after = [c.execute(q).fetchone()[0] for q in snap_sql]
+ok('٠. الشاشة قراءة فقط — صفوف وإجماليات الطلبات ما اتغيرتش', before == after, (before, after))
+
+# ---------- ١) التفريق بين طلب العميل وطلب المؤسسة ----------
+it = row(f, 'delivery', o_cust)
+ok('١. طلب العميل العادي = «طلب دليفري»', it is not None and it['kind'] == 'delivery' and 'مطعم النور' in (it.get('party') or ''), it and it.get('party'))
+it = row(f, 'courier', o_ph)
+ok('١ب. طلب مندوب من صيدلية = «طلب مندوب» مش «طلب دليفري»',
+   it is not None and it['origin'] == 'provider_pickup' and it['origin_label'] == 'طلب مندوب من صيدلية', it and (it.get('origin'), it.get('origin_label')))
+ok('١ج. اسم الصيدلية الحقيقي من providers (مش نص حر)', it is not None and it.get('origin_name') == 'صيدلية النور', it and it.get('origin_name'))
+ok('١د. السعر اللي الصيدلية كتبته والملاحظة ظاهرين', it is not None and it.get('pd_price') == 40 and it.get('pd_note') == 'معايا روشتة العميل', it and (it.get('pd_price'), it.get('pd_note')))
+ok('١هـ. طلب المندوب اللي بيتبحث له = «محتاج تدخل» بسبب واضح', it is not None and bool(it.get('needs')) and 'من غير مندوب' in it['needs'], it and it.get('needs'))
+it = row(f, 'courier', o_shop)
+ok('١و. طلب مندوب من محل: الاسم الحقيقي من shop_delivery_links مش النص الحر',
+   it is not None and it.get('origin_name') == 'مطعم البركة' and 'مطعم البركة' in (it.get('party') or ''), it and (it.get('origin_name'), it.get('party')))
+
+# ---------- ٢) المندوب: قبل ولا لسه + الأجرة اللي حددها ----------
+it = row(f, 'courier', o_asg)
+ok('٢. طلب عليه مندوب: قبل + اسمه + وقت القبول', it is not None and it['accepted'] and it.get('courier') == 'u009' and it.get('accepted_at'), it and (it.get('accepted'), it.get('courier'), it.get('accepted_at')))
+ok('٢ب. الأجرة اللي المندوب حددها + حالتها', it is not None and it.get('fare') == 35.0 and it.get('fare_status') == 'approved', it and (it.get('fare'), it.get('fare_status')))
+ok('٢ج. الطلب المسند مش «محتاج تدخل»', it is not None and not it.get('needs'), it and it.get('needs'))
+it = row(f, 'courier', o_ph)
+ok('٢د. الطلب اللي لسه محدش قبله: الأجرة لسه محددة', it is not None and it.get('accepted') is False and it.get('fare') is None, it and (it.get('accepted'), it.get('fare')))
+
+# ---------- ٣) طلب السلة: المحطات ----------
+it = row(f, 'cart', co_live)
+ok('٣. طلب السلة: محطتيه ظاهرين بحالتهم', it is not None and len(it.get('stops') or []) == 2 and {s['state'] for s in it['stops']} == {'accepted', 'new'}, it and it.get('stops'))
+ok('٣ب. طلب السلة من غير مندوب = «محتاج تدخل»', it is not None and bool(it.get('needs')), it and it.get('needs'))
+it = row(f, 'cart', co_dead)
+ok('٣ج. طلب السلة اللي كل محطاته اعتذرت مش «محتاج تدخل»', it is not None and not it.get('needs'), it and it.get('needs'))
+
+# ---------- ٤) الروشتات: العدّادات وعلامة الرد الجزئي ----------
+it = next(i for i in f['items'] if i['kind'] == 'rx' and i['id'] == rx_part)
+k = it.get('rx_counts') or {}
+ok('٤. الروشتة اللي فيها رد جزئي معلّمة «ردود جزئية»', it.get('partial') is True, it.get('partial'))
+ok('٤ب. عدّاد الصيدليات: اتبعتت لواحدة، ردّت واحدة، جزئي ١', k.get('sent') == 1 and k.get('replied') == 1 and k.get('partial') == 1, k)
+it = next(i for i in f['items'] if i['kind'] == 'rx' and i['id'] == rx_full)
+ok('٤ج. الرد الكامل مش بيتحسب «ردود جزئية»', it.get('partial') is False and (it.get('rx_counts') or {}).get('partial') == 0, it.get('rx_counts'))
+
+# ---------- ٥) عدّادات الفلاتر ----------
+C = f.get('counts') or {}
+items = f['items']
+exp = {'all': len(items),
+       'rx': sum(1 for i in items if i['kind'] == 'rx'),
+       'delivery': sum(1 for i in items if i['kind'] in ('delivery', 'cart')),
+       'courier': sum(1 for i in items if i['kind'] == 'courier'),
+       'partial': sum(1 for i in items if i.get('partial')),
+       'needs': sum(1 for i in items if i.get('needs'))}
+ok('٥. عدّادات الفلاتر الستة مطابقة للليستة', C == exp, {'got': C, 'exp': exp})
+ok('٥ب. فلتر «طلبات مندوب» فيه التلاتة (صيدلية لسه + صيدلية مسندة + محل)', C.get('courier') == 3, C.get('courier'))
+ok('٥ج. فلتر «ردود جزئية» فيه روشتة واحدة بس', C.get('partial') == 1, C.get('partial'))
+
+print('\n' + ('ALL PASS' if not fails else 'FAILED=%d' % len(fails)))
