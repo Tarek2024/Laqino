@@ -84,16 +84,18 @@ with sync_playwright() as p:
         ok("%d: اختيار قسم بيقفل الدرج وبيفتح القسم" % w, (not after["open"]) and after["vis"] == "hidden" and "الطلبات" in after["crumb"], after)
         ok("%d: مفيش أخطاء JS" % w, not errs, errs[:2])
         ctx.close()
-    ctx = b.new_context(service_workers="block", viewport={"width": 1400, "height": 900})
-    pg = ctx.new_page()
-    pg.goto(BASE + "/admin.html", wait_until="domcontentloaded")
-    pg.wait_for_selector("#p", timeout=20000)
-    pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click('button:has-text("دخول")')
-    pg.wait_for_selector("nav button[data-k]", timeout=15000); pg.wait_for_timeout(1000)
-    d = pg.evaluate("""()=>{const q=s=>document.querySelector(s);const r=q('#app>nav').getBoundingClientRect();
-      return {pos:getComputedStyle(q('#app>nav')).position,vis:getComputedStyle(q('#app>nav')).visibility,btn:getComputedStyle(q('header.adm-top .menu-btn')).display,w:Math.round(r.width)}}""")
-    ok("ديسكتوب: القائمة ظاهرة جانبية زي الأول وزر ☰ مخفي", d["pos"] == "sticky" and d["vis"] == "visible" and d["btn"] == "none" and d["w"] >= 200, d)
-    ctx.close(); b.close()
+    for dw, dh in ((1280, 800), (1400, 900)):
+        ctx = b.new_context(service_workers="block", viewport={"width": dw, "height": dh})
+        pg = ctx.new_page()
+        pg.goto(BASE + "/admin.html", wait_until="domcontentloaded")
+        pg.wait_for_selector("#p", timeout=20000)
+        pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.click('button:has-text("دخول")')
+        pg.wait_for_selector("nav button[data-k]", timeout=15000); pg.wait_for_timeout(1000)
+        d = pg.evaluate("""()=>{const q=s=>document.querySelector(s);const r=q('#app>nav').getBoundingClientRect();
+          return {pos:getComputedStyle(q('#app>nav')).position,vis:getComputedStyle(q('#app>nav')).visibility,btn:getComputedStyle(q('header.adm-top .menu-btn')).display,w:Math.round(r.width)}}""")
+        ok("%dx%d: ديسكتوب — القائمة ظاهرة جانبية زي الأول وزر ☰ مخفي" % (dw, dh), d["pos"] == "sticky" and d["vis"] == "visible" and d["btn"] == "none" and d["w"] >= 200, d)
+        ctx.close()
+    b.close()
 print("ALL PASS")
 
 # خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
