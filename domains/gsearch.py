@@ -10,6 +10,7 @@ import market
 from core.helpers import norm_ar, norm_search, search_kinds, split_query
 from core import name_en
 import domains.prefs as prefs
+import region_scope
 
 MAX_LIMIT = 20
 norm = norm_ar  # الاسم القديم محفوظ زي ما هو (rx.py بينادي gsearch.norm)
@@ -175,9 +176,11 @@ def handle(h, c, u, method, path, q):
     if method != "GET" or path != "/api/search": return False
     qt = (q.get("q", [""])[0] or "").strip()[:80]
     if len(norm(qt)) < 2: h.send(400, {"error": "اكتب حرفين على الأقل"}); return True
-    try: rid = int(q.get("region_id", [0])[0] or 0)
-    except (TypeError, ValueError): h.send(400, {"error": "قيمة رقمية غير صحيحة"}); return True
-    if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر (زي باقي الأقسام)
+    # نطاق البحث من نفس مصدر كل القوايم (region_scope.list_region): منطقة الحساب للعميل المسجّل،
+    # والهيدر/region_id للزائر والأدمن. قبل كده كان بياخد region_id من الكويري مباشرة،
+    # فأي عميل يقدر يبصّ على محلات وصيدليات منطقة تانية بمجرد ما يحط الرقم في اللينك.
+    try: rid = int(region_scope.list_region(c, u, q, getattr(h, "headers", None)) or 0)
+    except (TypeError, ValueError): rid = 0
     try: lim = max(1, min(int(q.get("limit", [10])[0]), MAX_LIMIT))
     except (TypeError, ValueError): lim = 10
     h.send(200, search(c, qt, rid, lim, prefs.wants_en(getattr(h, "headers", None) or {}))); return True
