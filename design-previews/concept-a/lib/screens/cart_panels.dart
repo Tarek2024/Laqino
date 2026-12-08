@@ -118,16 +118,14 @@ Widget _cancelledOrderNote() => Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-          color: const Color(0xFFFDECEC),
-          border: Border.all(color: const Color(0xFFF2B8B5)),
+          color: const Color(0xFFF8FAFC),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
           borderRadius: BorderRadius.circular(10)),
-      child: Row(children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _badge('ملغي', const Color(0xFFB42318)),
-        const SizedBox(width: 8),
-        Expanded(
-            child: Text(
-                'الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة',
-                style: body)),
+        const SizedBox(height: 6),
+        Text('الطلب اتلغى بعد ما المندوب استلم الجزء ده — السجل محفوظ عندك للمحاسبة',
+            style: caption),
       ]),
     );
 
