@@ -1,7 +1,14 @@
+// مولّد لقطات — **مش اختبار**.
+//
+// الملف ده مبيعملش أي تأكيد (مفيش expect)، فمينفعش يتقرأ على إنه «التحقق
+// البصري عدّى». اللي بيتأكد فعليًا من اتجاه السهم بالبكسل هو
+// test/chevron_direction_test.dart. الملف ده بيولّد PNG لكل شاشة عربية
+// (ومكان كل سهم) عشان المراجعة البشرية/التسليم بس.
+//
 // تحقق بصري من اتجاه أسهم التنقل في الوضع العربي (RTL).
 // بيحفظ لقطة PNG لكل شاشة (افتراضيًا في مجلد مؤقت، أو CHEVRON_SHOTS_DIR)
 // ويطبع مكان كل سهم.
-//   flutter test test/chevron_visual_test.dart
+//   flutter test tool/chevron_shots.dart
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -33,7 +40,8 @@ import 'package:concept_a/screens/profile.dart';
 import 'package:concept_a/screens/region.dart';
 import 'package:concept_a/theme.dart';
 import 'package:concept_a/ui.dart' show ForwardChevron, BackChevron;
-import 'icon_font.dart';
+// نفس helper التستات: مسار خط الأيقونات من FLUTTER_ROOT (مفيش مسار مثبّت).
+import '../test/icon_font.dart';
 
 const _shotKey = Key('shot');
 // مكان اللقطات: افتراضيًا مجلد مؤقت، وينفع تغيّره بـ CHEVRON_SHOTS_DIR.
