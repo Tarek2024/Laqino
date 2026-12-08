@@ -5,14 +5,13 @@ import '../photo_viewer.dart';
 import '../cart_bar.dart';
 import '../app_nav_bar.dart';
 import 'region.dart';
-import 'item_options_sheet.dart';
+import 'item_options_sheet_v2.dart';
 import '../cart.dart';
 import '../data.dart';
 import '../guest_gate.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
-import 'cart_page.dart';
 import '../region_badge.dart';
 
 /// Screen 3a — Restaurants list tab.
@@ -531,6 +530,28 @@ class _StickyChipsDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.child != child;
 }
 
+/// اختيار الاختيارات (لو الصنف عنده) وبعدين إضافة للسلة.
+/// `groups` فاضية = إضافة مباشرة من غير شيت. مفيش أي شرط على نوع المحل:
+/// نفس المسار لكل الأنواع اللي بتبيع أصناف بمنيو (مطعم/سوبر ماركت/غيرها).
+/// بيرجع true لو الصنف اتضاف فعلًا.
+@visibleForTesting
+Future<bool> chooseAndAddMenuItem(
+    BuildContext context, MenuItem m, CartModel cart, Restaurant shop) async {
+  if (m.groups.isEmpty) {
+    cart.add(m, shop: shop.name, shopId: shop.id);
+    return true;
+  }
+  final pick = await showItemOptionsSheetV2(context, m);
+  if (pick == null) return false;
+  cart.add(m,
+      shop: shop.name,
+      shopId: shop.id,
+      optionIds: pick.ids,
+      extra: pick.extra,
+      optionsLabel: pick.label);
+  return true;
+}
+
 /// Screen 3b — Restaurant menu page, rebuilt to the owner's reference:
 /// full-bleed photo hero, logo tile overlapping the hero's bottom edge,
 /// open/closed badge, info chips (status + region + item count),
@@ -773,19 +794,8 @@ class _RestaurantPageState extends State<RestaurantPage> {
           icon: Icons.storefront_outlined);
       return;
     }
-    if (m.groups.isEmpty) {
-      widget.cart.add(m, shop: widget.restaurant.name, shopId: widget.restaurant.id);
-      showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.name]), icon: Icons.shopping_cart_outlined);
-      return;
-    }
-    final pick = await showItemOptionsSheet(context, m);
-    if (pick == null || !mounted) return;
-    widget.cart.add(m,
-        shop: widget.restaurant.name,
-        shopId: widget.restaurant.id,
-        optionIds: pick.ids,
-        extra: pick.extra,
-        optionsLabel: pick.label);
+    final added = await chooseAndAddMenuItem(context, m, widget.cart, widget.restaurant);
+    if (!added || !mounted) return;
     showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.name]), icon: Icons.shopping_cart_outlined);
   }
 
