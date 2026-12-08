@@ -28,6 +28,12 @@ def sql(q, *a):
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"})
     return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+_user_base = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(ph):
+    _r = _user_base(ph)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 40}, at)
 
