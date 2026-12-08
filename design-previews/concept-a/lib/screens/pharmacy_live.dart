@@ -404,7 +404,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                         decoration: InputDecoration(hintText: tr('دوّر على منتج في الصيدلية')),
                         onChanged: (_) => setState(() {}),
                       ),
-                      if (cats.isNotEmpty) ...[
+                      if (cats.isNotEmpty && _cat == null) ...[
                         const SizedBox(height: 18),
                         const SectionHeader(title: 'تسوق حسب الفئة'),
                         const SizedBox(height: 12),
@@ -432,6 +432,42 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                           ]);
                         }),
                         const SizedBox(height: 16),
+                      ],
+                      if (_cat != null) ...[
+                        const SizedBox(height: 14),
+                        // جوه القسم: سطر واحد بس — اسم القسم وزر رجوع واضح
+                        // للشبكة. مفيش شبكة أقسام ولا فلتر أقسام جوه القسم.
+                        Row(children: [
+                          Material(
+                            color: AppColors.card,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              key: const Key('ph_cat_back'),
+                              customBorder: const CircleBorder(),
+                              onTap: () => setState(() => _cat = null),
+                              child: SizedBox(
+                                width: 38,
+                                height: 38,
+                                child: Icon(Icons.arrow_forward_outlined,
+                                    size: 18, color: AppColors.orange),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_cat!,
+                                    style: t(16, weight: FontWeight.w900),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
+                                Text(trArgs('{0} منتج', [items.length]),
+                                    style: caption),
+                              ],
+                            ),
+                          ),
+                        ]),
                       ],
                       const SizedBox(height: 12),
                       if (items.isEmpty)

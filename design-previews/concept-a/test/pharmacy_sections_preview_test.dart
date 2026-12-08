@@ -66,7 +66,19 @@ void main() {
     await t.tap(realCat);
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/pharmacy_sections_filtered.png'));
-    expect(find.text('تسوق حسب الفئة'), findsOneWidget, reason: 'الشبكة تفضل ظاهرة بعد الاختيار');
+
+    // جوه القسم: مفيش شبكة أقسام ولا فلتر أقسام — سطر القسم وزرار الرجوع بس.
+    expect(find.byKey(const Key('ph_cat_all')), findsNothing,
+        reason: 'شبكة الأقسام بتختفي جوه القسم');
+    expect(find.text('تسوق حسب الفئة'), findsNothing);
+    expect(find.byKey(const Key('ph_cat_back')), findsOneWidget);
+    expect(find.text('مستلزمات طبية'), findsOneWidget);
+
+    // الرجوع بيرجّع شبكة الأقسام
+    await t.tap(find.byKey(const Key('ph_cat_back')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('ph_cat_all')), findsOneWidget);
+    expect(find.text('تسوق حسب الفئة'), findsOneWidget);
 
     // تنظيف: الصفحة بتسيب مؤقتات صور/سلة، بنقفل الشجرة ونسيبها تخلص.
     await t.pumpWidget(const SizedBox());
