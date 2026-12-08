@@ -620,7 +620,7 @@ class PharmacyChip extends StatelessWidget {
 List<({String name, String addr, bool open, Pharmacy? ph, int id, String? img})> nearbyPharmacyItems() {
   if (live.active) {
     return [
-      for (final p in live.nearbyPharmacies)
+      for (final p in live.pharmaciesForRegion)
         () {
           final id = (p['id'] as num?)?.toInt() ?? 0;
           final fid = (p['logo_file_id'] as num?)?.toInt() ??
