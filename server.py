@@ -18,7 +18,7 @@ ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "respon
 from core.helpers import (
     E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
-    _exif_orientation, strip_image_metadata, check_admin_password,
+    _exif_orientation, strip_image_metadata, check_admin_password, image_dimensions,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
     error_catalog, catalog_entry, ERR_CODES,
 )
@@ -78,6 +78,21 @@ HOME_CAMPAIGN_SCREENS = {
     "delivery": {"label": "إنشاء طلب توصيل", "href": "/?screen=delivery"},
     "account": {"label": "حسابي وطلباتي", "href": "/?screen=account"},
 }
+
+
+CAMPAIGN_MIN_IMAGE = (1200, 675)  # أقل مقاس لصورة إعلان الرئيسية (16:9) — نفس الحد في لوحة الإدارة
+
+
+def campaign_image_dims(c, image_id):
+    """مقاس صورة الإعلان من الملف المحفوظ، أو None لو مش مقروء."""
+    f = c.execute("SELECT path FROM files WHERE id=?", (image_id,)).fetchone()
+    if not f:
+        return None
+    try:
+        raw = open(os.path.join(UP, f["path"]), "rb").read()
+    except OSError:
+        return None
+    return image_dimensions(raw)
 
 
 def home_campaign_today():
@@ -2448,6 +2463,16 @@ class H(BaseHTTPRequestHandler):
                     try: image_id=int(image_id)
                     except (TypeError,ValueError): raise E(400,"الصورة غير صالحة")
                     if not c.execute("SELECT id FROM files WHERE id=? AND owner_id=?",(image_id,u["id"])).fetchone(): raise E(400,"ارفع صورة الإعلان من حساب الإدارة أولًا")
+                    # صورة صغيرة = كارت مبكسّل. بنرفض الصورة الجديدة بس؛ إعلان قديم
+                    # صورته صغيرة بيفضل قابل للتعديل من غير ما نكسر شغله.
+                    _dims = campaign_image_dims(c, image_id)
+                    _prev = None
+                    _mm = re.fullmatch(r"/api/admin/home-campaigns/(\d+)", path)
+                    if _mm:
+                        _row = c.execute("SELECT image_file_id FROM home_campaigns WHERE id=?", (int(_mm[1]),)).fetchone()
+                        _prev = _row["image_file_id"] if _row else None
+                    if _dims and image_id != _prev and (max(_dims) < CAMPAIGN_MIN_IMAGE[0] or min(_dims) < CAMPAIGN_MIN_IMAGE[1]):
+                        raise E(400, "صورة الإعلان %d×%d صغيرة — الحد الأدنى %d×%d عشان تبان واضحة" % (_dims[0], _dims[1], CAMPAIGN_MIN_IMAGE[0], CAMPAIGN_MIN_IMAGE[1]))
                 else: image_id=None
                 region_id=d.get("region_id")
                 if region_id in (None,"",0,"0"): region_id=None

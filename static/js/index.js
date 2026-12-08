@@ -196,7 +196,7 @@ const initialTiles='<div class="home-config-state loading" role="status" aria-li
 const fallbackPromo=`<div class="home-promo-slide home-promo-welcome"><span class="home-promo-kicker">منكم وليكم</span><strong>لاقينو يقربك من اللي محتاجه</strong><span class="home-promo-cta">ابحث عن منتج أو خدمة في منطقتك</span></div>`;
 const shell=`<section class="home-hero" aria-label="البحث وإعلانات لاقينو">
 <div class="home-search">${gsbar('lg')}</div>
-<div class="home-promo"><div class="home-promo-glow" aria-hidden="true"></div><img class="home-promo-mascot" src="/assets/mascot-cut.webp" alt="" width="88" height="116" decoding="async" fetchpriority="low"><div class="home-promo-window"><div class="home-promo-track" id="homePromoTrack">${fallbackPromo}</div></div></div>
+<div class="home-promo"><div class="home-promo-glow" aria-hidden="true"></div><img class="home-promo-mascot" src="/assets/mascot-cut.webp" alt="" width="88" height="116" decoding="async" fetchpriority="low"><div class="home-promo-window"><div class="home-promo-track" id="homePromoTrack">${fallbackPromo}</div></div><div class="home-ads" id="homeAds" hidden></div></div>
 </section>
 <div class="home">${R?'':`<div class="need-rg"><span class="pn">${IC.pin}</span><div>اختار منطقتك الأول عشان تشوف اللي متاح عندك.</div><button onclick="openRg()">اختار</button></div>`}
 <div class="sec home-hub-head">الوصول السريع</div><div class="tiles" id="homeTiles" aria-busy="true">${initialTiles}</div><div id="homePanels">${pnls()}</div>
@@ -252,8 +252,21 @@ tiles.innerHTML=tileHtml;tiles.setAttribute('aria-busy','false');const hubHead=t
 // الخدمات المحلية تظل في مكانها، لكنها لا تصبح قابلة للضغط قبل التأكد من وجود مقدّمي خدمة منشورين.
 renderHomeTiles(false);
 const campaigns=campaignResult.status==='fulfilled'&&Array.isArray(campaignResult.value)?campaignResult.value:[];
-const managedSlides=campaigns.slice(0,8).map(a=>`<a class="home-promo-slide" href="${esc(a.href||'/')}" ${a.external?'target="_blank" rel="noopener noreferrer"':''} aria-label="فتح إعلان ${esc(a.title)}">${a.image_url?`<img class="home-promo-thumb" src="${esc(a.image_url)}" alt="" loading="lazy" decoding="async">`:''}<span class="home-promo-kicker">من لاقينو</span><strong>${esc(a.title)}</strong>${a.description?`<span class="home-promo-description">${esc(a.description)}</span>`:''}<span class="home-promo-cta">اعرف أكتر <span aria-hidden="true">←</span></span></a>`).join('');
-const track=document.getElementById('homePromoTrack');if(track){track.innerHTML=managedSlides||fallbackPromo;startHomePromo()}
+// كارت إعلان الرئيسية على الويب = نفس كارت التطبيق بالحرف (campaign_card.dart):
+// صورة 16:9 مالية المربع، شارة «عرض»، عنوان، وصف سطرين، وزرار واحد.
+// أي تغيير في المقاسات لازم يتعمل في الاتنين مع بعض.
+const adCta=h=>{const s=String(h||'');if(/^https?:/i.test(s))return 'افتح الرابط';if(s.indexOf('/shops')===0)return 'شوف المطاعم';if(s.indexOf('/market')===0)return 'افتح السوق';if(s.indexOf('screen=delivery')>-1||s.indexOf('section=delivery')>-1)return 'اطلب دليفري';if(s.indexOf('screen=account')>-1)return 'افتح حسابي';if(s.indexOf('medical')>-1||s.indexOf('/pharmacy')===0)return 'افتح الخدمات الطبية';return 'اعرض العرض'};
+const managedSlides=campaigns.slice(0,8).map(a=>`<a class="ad-card" href="${esc(a.href||'/')}" ${a.external?'target="_blank" rel="noopener noreferrer"':''} aria-label="فتح إعلان ${esc(a.title)}"><span class="ad-media">${a.image_url?`<img class="ad-img" src="${esc(a.image_url)}" alt="" decoding="async">`:''}<span class="ad-badge">عرض</span></span><span class="ad-body"><strong class="ad-title">${esc(a.title)}</strong><span class="ad-desc">${esc(a.description||'')}</span><span class="ad-cta">${esc(adCta(a.href))}<span aria-hidden="true">‹</span></span></span></a>`).join('');
+const adsHost=document.getElementById('homeAds');
+const track=document.getElementById('homePromoTrack');
+if(adsHost&&managedSlides){
+adsHost.innerHTML=`<div class="home-ads-track">${managedSlides}</div>`;adsHost.hidden=false;
+document.querySelector('.home-promo')?.classList.add('home-promo-ads');
+const pw=document.querySelector('.home-promo-window');if(pw)pw.hidden=true;
+const mc=document.querySelector('.home-promo-mascot');if(mc)mc.hidden=true;
+const gl=document.querySelector('.home-promo-glow');if(gl)gl.hidden=true;
+clearInterval(window.__homePromoTimer);
+}else if(track){track.innerHTML=fallbackPromo;startHomePromo()}
 const footer=document.querySelector('.site-footer-links');
 if(footer&&shopsState==='ready'&&shopsEnabled&&!SH.length&&!footer.querySelector('a[href="/shop.html"]'))footer.insertAdjacentHTML('beforeend','<a href="/shop.html">عندك محل؟ لوحة المحل وطلب الانضمام</a>');
 if(footer&&T&&results[5]&&results[5].status==='fulfilled'){

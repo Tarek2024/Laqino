@@ -1,4 +1,3 @@
-import '../square_image.dart';
 import '../ui.dart';
 import '../cart.dart';
 import '../data.dart';
@@ -21,6 +20,7 @@ import 'market.dart';
 import 'pharmacy_live.dart';
 import '../net_image.dart';
 import '../region_badge.dart';
+import '../campaign_card.dart';
 
 /// a19 — Home tab, rebuilt to the approved a19 composition.
 ///
@@ -746,15 +746,12 @@ class _HomeTabState extends State<HomeTab> {
             child: SectionHeader(title: 'عروض'),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 168,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _campaigns.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => _campaignCard(_campaigns[i]),
-            ),
+          // كارت 16:9: الصورة مالية المربع، عنوان، وصف، وزرار واحد.
+          // الكارت كله بيتداس عليه ضغطة واحدة (campaign_card.dart).
+          CampaignCarousel(
+            campaigns: _campaigns,
+            onTap: _openCampaign,
+            imageFor: _campaignImage,
           ),
         ],
         const SizedBox(height: 20),
@@ -771,74 +768,58 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  /// كارت حملة من الإدارة: صورة + عنوان + وصف، والضغط بيفتح الوجهة.
-  Widget _campaignCard(Map c) {
+  /// صورة الإعلان من السيرفر (نفس الـendpoint اللي بيخدمها: /api/home-campaigns/<id>/image).
+  ImageProvider? _campaignImage(Map c) {
     final id = (c['id'] as num?)?.toInt() ?? 0;
-    final href = '${c['href'] ?? ''}';
-    return SizedBox(
-      width: 280,
-      child: Material(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => _openCampaign(href, c['external'] == true),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.line),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (c['image_url'] != null && id > 0)
-                SquareImage(
-                    image: netImage(live.client.campaignImageUrl(id),
-                        cacheWidth: 1080),
-                    height: 92, width: double.infinity, errorBuilder: (_, __, ___) => Container(height: 92, color: AppColors.cream))
-              else
-                Container(height: 92, color: AppColors.cream),
-              Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${c['title'] ?? ''}', style: bodyBold, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  if (outOfRegionBadge(c, compact: true) != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: outOfRegionBadge(c, compact: true)!,
-                    ),
-                  if ('${c['description'] ?? ''}'.isNotEmpty)
-                    Text('${c['description']}', style: caption, maxLines: 2, overflow: TextOverflow.ellipsis),
-                ]),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
+    if (id <= 0 || c['image_url'] == null) return null;
+    return netImage(live.client.campaignImageUrl(id), cacheWidth: 1080);
   }
 
-  /// وجهة الحملة: مسارات main بترجع روابط الويب؛ بنحوّلها لتابات التطبيق،
-  /// والروابط الخارجية/واتساب بتتفتح بره التطبيق.
-  void _openCampaign(String href, bool external) {
-    if (external || href.startsWith('http')) {
-      launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
-      return;
+  /// وجهة الحملة. الروابط اللي بترجع من main هي روابط الويب
+  /// (`/shops.html`, `/?screen=medical.prescription`, `/?section=delivery`…)،
+  /// والتحويل لشاشة التطبيق في campaignTargetOf عشان يتغطى بالتست.
+  ///
+  /// كانت الدالة القديمة بتقرا `section=` بس، فإعلانات `screen=` (زي
+  /// «محتاج دليفري؟» و«ابعت روشتتك») كانت بترجع من غير أي حاجة تحصل.
+  void _openCampaign(Map c) {
+    final href = '${c['href'] ?? ''}'.trim();
+    final external = c['external'] == true;
+    final target = external ? CampaignTarget.external : campaignTargetOf(href);
+    switch (target) {
+      case CampaignTarget.market:
+        widget.onGoToTab(_tabMarket);
+        return;
+      case CampaignTarget.restaurants:
+        widget.onGoToTab(_tabRestaurants);
+        return;
+      case CampaignTarget.health:
+        widget.onGoToTab(_tabHealth);
+        return;
+      case CampaignTarget.account:
+        widget.onGoToTab(4);
+        return;
+      case CampaignTarget.delivery:
+        if (!requireLogin(context, action: tr('اطلب دليفري'))) return;
+        _push(DeliveryPage(
+            regionName: live.regionCenterName,
+            regionSlug: live.regionCenterSlug,
+            regionLat: live.regionCenterLat,
+            regionLng: live.regionCenterLng));
+        return;
+      case CampaignTarget.external:
+        if (href.isEmpty) return;
+        launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
+        return;
+      case CampaignTarget.web:
+      case CampaignTarget.unknown:
+        // مفيش شاشة جوه التطبيق للوجهة دي: بنفتحها على الويب بدل ما الضغط
+        // يضيع من غير أي رد فعل (كان بيحصل كده قبل كده بصمت).
+        final url = href.isEmpty
+            ? 'https://laqino.tech/'
+            : (href.startsWith('/') ? 'https://laqino.tech$href' : href);
+        launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        return;
     }
-    if (href.startsWith('/market')) return widget.onGoToTab(_tabMarket);
-    if (href.startsWith('/shops')) return widget.onGoToTab(_tabRestaurants);
-    if (href.startsWith('/pharmacy') || href.contains('section=medical')) {
-      return widget.onGoToTab(_tabHealth);
-    }
-    if (href.contains('section=delivery')) {
-      Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => DeliveryPage(
-              regionName: live.regionCenterName,
-              regionSlug: live.regionCenterSlug,
-              regionLat: live.regionCenterLat,
-              regionLng: live.regionCenterLng)));
-      return;
-    }
-    if (href.contains('section=services')) return widget.onGoToTab(_tabHealth);
   }
 
   Widget _headerCircle(

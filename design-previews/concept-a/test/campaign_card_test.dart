@@ -1,0 +1,317 @@
+// كارت إعلانات الرئيسية: شكل 16:9 + ضغطة واحدة + تحويل الوجهات.
+//
+// التست ده مش محتاج سيرفر: بيغطي الدالة النقية اللي بتحوّل href لوجهة،
+// والكارت نفسه (ضغطة واحدة من أي مكان)، وصورة golden للشكل الجديد.
+//
+//   flutter test test/campaign_card_test.dart --update-goldens
+//   ADS_DIR=/tmp/ads flutter test test/campaign_card_test.dart
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:concept_a/campaign_card.dart';
+import 'package:concept_a/net_image.dart';
+import 'package:concept_a/theme.dart';
+
+/// نفس التلات إعلانات اللي على السيرفر، بنفس الـhref اللي بيرجّعه
+/// /api/home-campaigns (اتأكدت منه مباشرة 8 ديسمبر 2026).
+final List<Map> liveAds = [
+  {
+    'id': 3,
+    'title': 'جعان؟عندنا الحل!',
+    'description': 'أكلك اللي بتحبه… في مكانه',
+    'image_url': '/api/home-campaigns/3/image',
+    'href': '/shops.html',
+    'external': false,
+  },
+  {
+    'id': 2,
+    'title': 'محتاج دليفري؟',
+    'description': 'ابعت طلبك لاقينو يوصلك بالمندوب المناسب في منطقتك.',
+    'image_url': '/api/home-campaigns/2/image',
+    'href': '/?screen=delivery',
+    'external': false,
+  },
+  {
+    'id': 1,
+    'title': 'ابعت روشتتك',
+    'description':
+        'ابعت صورة الروشتة وخلّي لاقينو يساعدك تعرف أسعار الأدوية وتوافرها في منطقتك.',
+    'image_url': '/api/home-campaigns/1/image',
+    'href': '/?screen=medical.prescription',
+    'external': false,
+  },
+];
+
+/// صور الإعلانات الحقيقية من مجلد خارجي (ADS_DIR). لو مش موجود بنرسم
+/// placeholder بدل ما التست يفشل.
+ImageProvider? adImage(int id) {
+  final dir = Platform.environment['ADS_DIR'] ?? '/tmp/ads';
+  final f = File('$dir/ad$id.jpg');
+  if (!f.existsSync()) return null;
+  return MemoryImage(f.readAsBytesSync());
+}
+
+/// أيقونات Material في صورة الـgolden: من غير تحميل الخط بترسم مربع فاضي.
+Future<void> loadIcons() async {
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '/tmp/flutter';
+  final f =
+      File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  if (!f.existsSync()) return;
+  final bytes = f.readAsBytesSync();
+  final fl = FontLoader('MaterialIcons')
+    ..addFont(Future.value(ByteData.view(bytes.buffer)));
+  await fl.load();
+}
+
+Future<void> loadFonts() async {
+  await loadIcons();
+  final fl = FontLoader('Cairo')
+    ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/Cairo-ExtraBold.ttf'));
+  await fl.load();
+}
+
+Future<void> warmImages(WidgetTester t, Map<int, ImageProvider> imgs) async {
+  if (imgs.isEmpty) return;
+  final ctx = t.element(find.byType(CampaignCarousel));
+  await t.runAsync(() async {
+    for (final p in imgs.values) {
+      await precacheImage(p, ctx);
+    }
+  });
+}
+
+void main() {
+  setUp(() => netImageDiskCache = false);
+
+  group('تحويل وجهة الإعلان', () {
+    test('التلات إعلانات اللي على السيرفر بتروح لوجهات مختلفة وصحيحة', () {
+      expect(campaignTargetOf('/shops.html'), CampaignTarget.restaurants);
+      expect(campaignTargetOf('/?screen=delivery'), CampaignTarget.delivery);
+      expect(campaignTargetOf('/?screen=medical.prescription'),
+          CampaignTarget.health);
+    });
+
+    test('باقي شاشات الإدارة وروابط main', () {
+      expect(campaignTargetOf('/?screen=medical.doctors'), CampaignTarget.health);
+      expect(campaignTargetOf('/?screen=medical.labs'), CampaignTarget.health);
+      expect(campaignTargetOf('/?screen=medical.products'),
+          CampaignTarget.health);
+      expect(campaignTargetOf('/?screen=market.home'), CampaignTarget.market);
+      expect(campaignTargetOf('/?screen=market.add'), CampaignTarget.market);
+      expect(campaignTargetOf('/?screen=account'), CampaignTarget.account);
+      expect(campaignTargetOf('/?section=medical'), CampaignTarget.health);
+      expect(campaignTargetOf('/?section=delivery'), CampaignTarget.delivery);
+      expect(campaignTargetOf('/market.html'), CampaignTarget.market);
+      expect(campaignTargetOf('/market.html#/l/12'), CampaignTarget.market);
+      expect(campaignTargetOf('/pharmacy.html'), CampaignTarget.health);
+      expect(campaignTargetOf('https://wa.me/201000000000'),
+          CampaignTarget.external);
+      expect(campaignTargetOf('https://example.com/x'), CampaignTarget.external);
+      // مفيش شاشة جوه التطبيق: بتتفتح على الويب بدل ضغط من غير نتيجة.
+      expect(campaignTargetOf('/?screen=services'), CampaignTarget.web);
+      expect(campaignTargetOf('/contact'), CampaignTarget.web);
+      expect(campaignTargetOf(''), CampaignTarget.unknown);
+    });
+
+    test('مفيش وجهة بترجع من غير رد فعل: كل href ليه نتيجة غير unknown', () {
+      const hrefs = [
+        '/shops.html',
+        '/market.html',
+        '/pharmacy.html',
+        '/contact',
+        '/?screen=medical.home',
+        '/?screen=medical.prescription',
+        '/?screen=medical.ask',
+        '/?screen=medical.doctors',
+        '/?screen=medical.labs',
+        '/?screen=medical.products',
+        '/?screen=market.home',
+        '/?screen=market.add',
+        '/?screen=services',
+        '/?screen=delivery',
+        '/?screen=account',
+        '/?section=medical',
+        '/?section=services',
+        '/?section=delivery',
+        '/?market-add=1',
+      ];
+      for (final h in hrefs) {
+        expect(campaignTargetOf(h), isNot(CampaignTarget.unknown),
+            reason: 'الرابط $h رجع من غير وجهة');
+      }
+    });
+  });
+
+  testWidgets('الكارت كله بيتداس عليه ضغطة واحدة (صورة/عنوان/زرار)',
+      (t) async {
+    for (final ad in liveAds) {
+      var taps = 0;
+      Map? tapped;
+      await t.pumpWidget(MaterialApp(
+        theme: ThemeData(fontFamily: 'Cairo'),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Center(
+              child: CampaignCard(
+                campaign: ad,
+                width: 330,
+                image: null,
+                onTap: () {
+                  taps++;
+                  tapped = ad;
+                },
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+
+      // 1) الضغط على نص الصورة
+      await t.tapAt(t.getCenter(find.byKey(Key('campaign_image_${ad['id']}'))));
+      await t.pumpAndSettle();
+      expect(taps, 1, reason: 'الضغط على الصورة لازم ينفذ الوجهة مرة واحدة');
+
+      // 2) الضغط على العنوان
+      await t.tap(find.text('${ad['title']}'));
+      await t.pumpAndSettle();
+      expect(taps, 2, reason: 'الضغط على العنوان لازم ينفذ الوجهة كمان');
+
+      // 3) الضغط على الزرار
+      await t.tap(find.byKey(Key('campaign_cta_${ad['id']}')));
+      await t.pumpAndSettle();
+      expect(taps, 3, reason: 'الضغط على الزرار لازم ينفذ الوجهة مرة واحدة');
+      expect(tapped?['href'], ad['href']);
+    }
+  });
+
+  testWidgets('شكل الكارت: 16:9 + صورة مالية المربع + شارة عرض + زرار واحد',
+      (t) async {
+    await loadFonts();
+    t.view.physicalSize = const Size(1170, 1260);
+    t.view.devicePixelRatio = 3;
+    addTearDown(() {
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    final imgs = <int, ImageProvider>{
+      for (final a in liveAds)
+        if (adImage(a['id'] as int) != null) a['id'] as int: adImage(a['id'] as int)!
+    };
+    await t.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Cairo'),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: AppColors.bg,
+          body: RepaintBoundary(
+            key: const Key('shot'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 16),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SectionHeader(title: 'عروض'),
+                ),
+                const SizedBox(height: 10),
+                CampaignCarousel(
+                  campaigns: liveAds,
+                  onTap: (_) {},
+                  imageFor: (c) => imgs[c['id']],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+    await warmImages(t, imgs);
+    await t.pumpAndSettle();
+
+    // الصورة بنسبة 16:9 بالظبط
+    final box = t.getSize(find.byKey(const Key('campaign_image_3')));
+    expect(box.width / box.height, closeTo(16 / 9, 0.01),
+        reason: 'الصورة لازم تكون 16:9، مش 3:1');
+    // الصورة مالية المربع: عرضها = عرض الكارت
+    final card = t.getSize(find.byKey(const Key('campaign_card_3')));
+    expect(box.width, closeTo(card.width, 2));
+    // شارة «عرض» على صورة أول كارت + زرار واحد
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('campaign_image_3')),
+            matching: find.text('عرض')),
+        findsOneWidget);
+    expect(find.byKey(const Key('campaign_cta_3')), findsOneWidget);
+
+    await expectLater(
+        find.byKey(const Key('shot')), matchesGoldenFile('goldens/campaign_card.png'));
+  });
+
+  testWidgets('التلات إعلانات بنفس المقاس مهما كانت نسبة الصورة الأصلية',
+      (t) async {
+    await loadFonts();
+    t.view.physicalSize = const Size(1170, 3240);
+    t.view.devicePixelRatio = 3;
+    addTearDown(() {
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    final imgs = <int, ImageProvider>{
+      for (final a in liveAds)
+        if (adImage(a['id'] as int) != null) a['id'] as int: adImage(a['id'] as int)!
+    };
+    await t.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Cairo'),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: AppColors.bg,
+          body: RepaintBoundary(
+            key: const Key('shot3'),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final a in liveAds)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: CampaignCard(
+                          campaign: a,
+                          width: 358,
+                          image: imgs[a['id']],
+                          onTap: () {},
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    final ctx = t.element(find.byType(CampaignCard).first);
+    await t.runAsync(() async {
+      for (final p in imgs.values) {
+        await precacheImage(p, ctx);
+      }
+    });
+    await t.pumpAndSettle();
+    for (final a in liveAds) {
+      final s = t.getSize(find.byKey(Key('campaign_image_${a['id']}')));
+      expect(s.width / s.height, closeTo(16 / 9, 0.01),
+          reason: 'صورة الإعلان ${a['id']} مش 16:9');
+    }
+    await expectLater(find.byKey(const Key('shot3')),
+        matchesGoldenFile('goldens/campaign_cards_all.png'));
+  });
+}
