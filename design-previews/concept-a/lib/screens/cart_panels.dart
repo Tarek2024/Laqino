@@ -265,6 +265,14 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
                   _action('تم التجهيز للاستلام', AppColors.orange,
                       _busy ? null : () => _act(stopId, 'ready', src: isProduct ? 'product' : 'rx')),
                 ],
+                // رفض محطة المنتجات (cart_products.py:145,154): نفس مسار reject
+                // بتاع المحل/الروشتة. بيرجّع المحطة rejected وبيعدّل إجمالي
+                // الطلب — دورة الطلب نفسها ما بتتلمسش من هنا.
+                if (isProduct && (status == 'new' || status == 'accepted')) ...[
+                  const SizedBox(height: 8),
+                  _action('رفض المحطة', AppColors.red,
+                      _busy ? null : () => _act(stopId, 'reject', src: 'product')),
+                ],
                 if (status == 'ready')
                   Padding(
                     padding: const EdgeInsets.only(top: 10),

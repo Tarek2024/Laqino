@@ -10,6 +10,8 @@ import 'package:laqino_api/laqino_api.dart' as api;
 class _Stops extends api.LaqinoApi {
   _Stops() : super(base: 'https://laqino.test');
   final List<String> calls = [];
+  /// حالة محطة المنتجات على «السيرفر» المزيف: الرفض بيغيّرها لـrejected.
+  String productStatus = 'new';
   @override
   Future<List> cartProviderStops() async {
     calls.add('rx.list');
@@ -36,7 +38,7 @@ class _Stops extends api.LaqinoApi {
       {
         'stop_id': 7,
         'order_id': 91,
-        'status': 'new',
+        'status': productStatus,
         'items': [
           {'name': 'كريم', 'qty': 2}
         ],
@@ -50,8 +52,13 @@ class _Stops extends api.LaqinoApi {
   @override
   Future<Map> cartPharmacyStopAct(int stopId, String act, {String? reason}) async {
     calls.add('product.$act.$stopId');
+    if (act == 'reject') productStatus = 'rejected';
     return {'ok': true};
   }
+
+  // دورة الطلب: أي إلغاء للطلب من الشاشة يتسجل — الرفض مش المفروض يلغي الطلب.
+  @override
+  Future<void> cancelOrder(int orderId) async => calls.add('cancel.$orderId');
 
   @override
   Future<Map> cartProviderStopAct(int stopId, String act, {String? reason}) async {
@@ -90,5 +97,24 @@ void main() {
 
     expect(client.calls, contains('product.accept.7')); // المسار الصح
     expect(client.calls.where((c) => c.startsWith('rx.accept')), isEmpty);
+  });
+
+  testWidgets('رفض محطة المنتجات: بينادي مسار reject والطلب بيكمل', (t) async {
+    await t.pumpWidget(const MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: PharmacyCartStopsSection()))));
+    await t.pumpAndSettle();
+    expect(find.textContaining('طلب 91 • محطة 7'), findsOneWidget);
+
+    await t.tap(find.text('رفض المحطة'));
+    await t.pumpAndSettle();
+
+    // المسار الصح بتاع منتجات الصيدلية، ومش مسار الروشتة
+    expect(client.calls, contains('product.reject.7'));
+    expect(client.calls.where((c) => c.startsWith('rx.reject')), isEmpty);
+    // الطلب ما اتلغاش من الشاشة، ومحطة الروشتة لسه في مكانها
+    expect(client.calls.where((c) => c.startsWith('cancel.')), isEmpty);
+    expect(find.textContaining('روشتة 5'), findsOneWidget);
+    // المحطة المرفوضة بتختفي من التاب (زي المحل)
+    expect(find.textContaining('طلب 91 • محطة 7'), findsNothing);
   });
 }
