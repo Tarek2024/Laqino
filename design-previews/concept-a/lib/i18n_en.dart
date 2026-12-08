@@ -2028,6 +2028,7 @@ const Map<String, String> enStrings = {
   'موقع التسليم محدد على الخريطة (دقة تقريبية 20 م)': 'Drop-off location is set on the map (about 20 m accuracy)',
   'موقع المندوب لسه مش متاح': 'Courier location isn\'t available yet',
   'موقعك برّه المناطق المفعّلة دلوقتي — اختار من المناطق المفعّلة بس.': 'Your location is outside the areas we currently serve. Choose from the active areas.',
+  'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة': 'Your current location is outside the active areas — choose your area from the list.',
   'موقعك قريب من أكتر من منطقة — اختار منطقتك بنفسك من المناطق المفعّلة.': 'Your location is close to more than one area. Choose your area manually from the active areas.',
   'موقعي الحالي (GPS)': 'My current location (GPS)',
   'موقوف': 'Suspended',

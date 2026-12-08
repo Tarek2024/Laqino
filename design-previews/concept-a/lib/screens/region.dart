@@ -45,6 +45,9 @@ class _RegionScreenState extends State<RegionScreen> {
   Region? _gpsRegion; // clear outcome
   bool _gpsAmbiguous = false; // ambiguous: NO candidates, manual only
   bool _gpsUnspecified = false;
+  // «مفيش منطقة عند موقعك»: العميل مايتحبسش قصاد نص مسدود — بنفتح شجرة
+  // المناطق على طول ونكتب سطر صغير فوقها يوضّح السبب.
+  bool _manualFromGps = false;
   bool _gpsDenied = false;
   // فشل قراية الـGPS نفسه (timeout أو خطأ من النظام) — رسالة عن الموقع،
   // مش رسالة اتصال بالسيرفر: السيرفر ما اتكلّمش أصلًا.
@@ -63,6 +66,7 @@ class _RegionScreenState extends State<RegionScreen> {
     _gpsRegion = null;
     _gpsAmbiguous = false;
     _gpsUnspecified = false;
+    _manualFromGps = false;
     _gpsDenied = false;
     _gpsLocationFailed = false;
     _gpsError = null;
@@ -133,7 +137,10 @@ class _RegionScreenState extends State<RegionScreen> {
           default:
             _gpsUnspecified = true;
         }
+        // مفيش منطقة على موقع العميل: نفتح الشجرة في نفس الخطوة بدل نص مسدود.
+        if (_gpsUnspecified) _manualFromGps = true;
       });
+      if (_manualFromGps && mounted) _openManual();
     } catch (_) {
       // النداء نفسه فشل (شبكة/سيرفر): رسالة الاتصال الحقيقية.
       if (!mounted) return;
@@ -235,7 +242,10 @@ class _RegionScreenState extends State<RegionScreen> {
       });
       _loadManual();
     } else {
-      setState(() => _phase = _Phase.prompt);
+      setState(() {
+        _phase = _Phase.prompt;
+        _manualFromGps = false;
+      });
     }
   }
 
@@ -642,6 +652,24 @@ class _RegionScreenState extends State<RegionScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (_manualFromGps) ...[
+          AppCard(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.info_outlined,
+                    color: AppColors.orange, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                      'موقعك الحالي برّه المناطق المفعّلة — اختار منطقتك من القايمة',
+                      style: t(13, color: AppColors.muted)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (widget.changeMode) ...[
           _currentRegionCard(),
           const SizedBox(height: 16),
