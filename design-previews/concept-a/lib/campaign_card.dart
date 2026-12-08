@@ -329,6 +329,10 @@ class CampaignsSection extends StatefulWidget {
   final Duration rotateEvery;
   final double maxCardWidth;
 
+  /// الشاشة اللي فيها الإعلانات ظاهرة دلوقتي؟ الرئيسية بتبعت `false` لما
+  /// المستخدم يروح تبويب تاني، فالمؤقت يقف وميقلبش في الخلفية.
+  final bool visible;
+
   const CampaignsSection({
     super.key,
     required this.campaigns,
@@ -338,21 +342,47 @@ class CampaignsSection extends StatefulWidget {
     this.autoRotate = false,
     this.rotateEvery = const Duration(seconds: 6),
     this.maxCardWidth = 330,
+    this.visible = true,
   });
 
   @override
   State<CampaignsSection> createState() => _CampaignsSectionState();
 }
 
-class _CampaignsSectionState extends State<CampaignsSection> {
+class _CampaignsSectionState extends State<CampaignsSection>
+    with WidgetsBindingObserver {
   final PageController _pages = PageController();
   Timer? _timer;
   int _page = 0;
 
+  /// أول لمسة أو سحبة من المستخدم بتوقف التقليب التلقائي **نهائي** — مش
+  /// بيرجع بعد شوية. التقليب للي مش بيمسك الموبايل، أول ما يمسك بيبقى هو المتحكم.
+  bool _userTookOver = false;
+
+  /// التطبيق في المقدمة؟ (تطبيق تاني مفتوح = المؤقت واقف)
+  bool _appResumed = true;
+
+  bool _precached = false;
+
+  bool get _shouldRotate =>
+      widget.layout == CampaignLayout.single &&
+      widget.autoRotate &&
+      !_userTookOver &&
+      widget.visible &&
+      _appResumed &&
+      widget.campaigns.length > 1;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _syncTimer();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _precacheAll();
   }
 
   @override
@@ -360,18 +390,50 @@ class _CampaignsSectionState extends State<CampaignsSection> {
     super.didUpdateWidget(old);
     if (old.layout != widget.layout ||
         old.autoRotate != widget.autoRotate ||
+        old.visible != widget.visible ||
         old.campaigns.length != widget.campaigns.length) {
       _syncTimer();
     }
+    if (old.campaigns.length != widget.campaigns.length) _precacheAll();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _appResumed) return;
+    _appResumed = resumed;
+    _syncTimer();
+  }
+
+  /// تحميل صور كل الإعلانات أول ما الصفحة تفتح، مش وقت التقليب — عشان
+  /// أول تقليبة متطلعش بكارت فاضي وهو لسه بيحمّل.
+  void _precacheAll() {
+    if (_precached || widget.imageFor == null) return;
+    if (widget.campaigns.isEmpty) return;
+    _precached = true;
+    for (final c in widget.campaigns) {
+      final p = widget.imageFor!(c);
+      if (p == null) continue;
+      precacheImage(p, context).catchError((Object _) {});
+    }
+  }
+
+  /// أول تفاعل: وقف نهائي.
+  void _takeOver() {
+    if (_userTookOver) return;
+    _userTookOver = true;
+    _syncTimer();
   }
 
   void _syncTimer() {
     _timer?.cancel();
     _timer = null;
-    if (widget.layout != CampaignLayout.single || !widget.autoRotate) return;
-    if (widget.campaigns.length < 2) return;
+    if (!_shouldRotate) return;
     _timer = Timer.periodic(widget.rotateEvery, (_) {
       if (!mounted || !_pages.hasClients) return;
+      if (!_shouldRotate) return;
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return; // شاشة تانية فوق الرئيسية
       final next = (_page + 1) % widget.campaigns.length;
       _pages.animateToPage(next,
           duration: const Duration(milliseconds: 450), curve: Curves.easeOut);
@@ -381,6 +443,7 @@ class _CampaignsSectionState extends State<CampaignsSection> {
   @override
   void dispose() {
     _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _pages.dispose();
     super.dispose();
   }
@@ -403,7 +466,10 @@ class _CampaignsSectionState extends State<CampaignsSection> {
         children: [
           SizedBox(
             height: CampaignCarousel.heightFor(cw),
-            child: PageView.builder(
+            child: Listener(
+              // أي لمسة (ضغطة أو بداية سحب) بتوقف التقليب التلقائي للأبد.
+              onPointerDown: (_) => _takeOver(),
+              child: PageView.builder(
               key: const Key('campaign_pager'),
               controller: _pages,
               itemCount: widget.campaigns.length,
@@ -419,6 +485,7 @@ class _CampaignsSectionState extends State<CampaignsSection> {
                   ),
                 );
               },
+              ),
             ),
           ),
           if (widget.campaigns.length > 1)

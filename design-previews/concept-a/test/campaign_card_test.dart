@@ -350,4 +350,136 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('محتاج دليفري؟'), findsOneWidget);
   });
+
+  Widget sectionHost({bool autoRotate = true, bool visible = true, List<String>? taps}) {
+    return MaterialApp(
+      theme: ThemeData(fontFamily: 'Cairo'),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: AppColors.bg,
+          body: CampaignsSection(
+            campaigns: liveAds,
+            layout: CampaignLayout.single,
+            autoRotate: autoRotate,
+            visible: visible,
+            onTap: (c) => taps?.add('${c['href']}'),
+            imageFor: (_) => null,
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('كارت واحد بيتقلب لوحده كل 6 ثواني', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(() {
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    await t.pumpWidget(sectionHost());
+    await t.pumpAndSettle();
+    expect(find.text('جعان؟عندنا الحل!'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+    await t.pumpAndSettle();
+    expect(find.text('محتاج دليفري؟'), findsOneWidget,
+        reason: 'بعد 6 ثواني من غير لمس لازم يقلب لوحده');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('أول لمسة بتوقف التقليب التلقائي نهائي', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(() {
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    final taps = <String>[];
+    await t.pumpWidget(sectionHost(taps: taps));
+    await t.pumpAndSettle();
+    // لمسة واحدة على الكارت (وبتفتح الوجهة زي ما هي)
+    await t.tap(find.byType(CampaignCard));
+    await t.pumpAndSettle();
+    expect(taps, ['/shops.html'], reason: 'اللمسة تفتح الوجهة عادي');
+    // 30 ثانية بعد كده: مفيش تقليب
+    await t.pump(const Duration(seconds: 30));
+    await t.pumpAndSettle();
+    expect(find.text('جعان؟عندنا الحل!'), findsOneWidget,
+        reason: 'بعد ما المستخدم يلمس، التقليب يقف للأبد');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('المؤقت بيقف لما الشاشة مش ظاهرة', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(() {
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    await t.pumpWidget(sectionHost(visible: false));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 20));
+    await t.pumpAndSettle();
+    expect(find.text('جعان؟عندنا الحل!'), findsOneWidget,
+        reason: 'مفيش تقليب والتاب مش ظاهر');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('صورة للشكل النهائي: كارت واحد بس في نص الشاشة', (t) async {
+    await loadFonts();
+    t.view.physicalSize = const Size(1170, 1230);
+    t.view.devicePixelRatio = 3;
+    addTearDown(() {
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    final imgs = <int, ImageProvider>{
+      for (final a in liveAds)
+        if (adImage(a['id'] as int) != null) a['id'] as int: adImage(a['id'] as int)!
+    };
+    await t.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Cairo'),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: AppColors.bg,
+          body: RepaintBoundary(
+            key: const Key('shotSingle'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 16),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SectionHeader(title: 'عروض'),
+                ),
+                const SizedBox(height: 10),
+                CampaignsSection(
+                  campaigns: liveAds,
+                  layout: CampaignLayout.single,
+                  autoRotate: false,
+                  imageFor: (c) => imgs[c['id']],
+                  onTap: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+    final ctx = t.element(find.byType(CampaignsSection));
+    await t.runAsync(() async {
+      for (final p in imgs.values) {
+        await precacheImage(p, ctx);
+      }
+    });
+    await t.pumpAndSettle();
+    expect(find.byType(CampaignCard), findsOneWidget,
+        reason: 'كارت واحد بس ظاهر في وضع التقليب');
+    await expectLater(find.byKey(const Key('shotSingle')),
+        matchesGoldenFile('goldens/campaign_single.png'));
+    await t.pumpWidget(const SizedBox());
+  });
 }

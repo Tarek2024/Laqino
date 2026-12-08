@@ -49,6 +49,9 @@ class HomeTab extends StatefulWidget {
   final void Function(int tab) onGoToTab;
   /// الجرس: يفتح شاشة الإشعارات (مش تبويب حسابي).
   final VoidCallback? onBell;
+  /// التاب ده هو الظاهر دلوقتي؟ بيستخدمه شريط الإعلانات عشان يوقف
+  /// التقليب التلقائي وهو مش على الشاشة.
+  final bool active;
   // a7 — region save returning 401 while changing the region from
   // the header pill routes back to login (via RootShell).
   final VoidCallback? onUnauthorized;
@@ -57,7 +60,8 @@ class HomeTab extends StatefulWidget {
       required this.cart,
       required this.onGoToTab,
       this.onBell,
-      this.onUnauthorized});
+      this.onUnauthorized,
+      this.active = true});
 
   @override
   State<HomeTab> createState() => _HomeTabState();
@@ -753,7 +757,11 @@ class _HomeTabState extends State<HomeTab> {
             campaigns: _campaigns,
             onTap: _openCampaign,
             imageFor: _campaignImage,
-            layout: CampaignLayout.carousel,
+            // قرار المالك (8 ديسمبر 2026): كارت واحد بيتقلب لوحده كل 6 ثواني،
+            // وأول لمسة من المستخدم بتوقف التقليب نهائي.
+            layout: CampaignLayout.single,
+            autoRotate: true,
+            visible: widget.active,
           ),
         ],
         const SizedBox(height: 20),
