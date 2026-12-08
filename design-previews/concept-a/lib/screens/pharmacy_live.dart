@@ -140,16 +140,13 @@ List<PharmacySection> buildPharmacySections(Map? page, List items,
     if (out.isNotEmpty) return out;
   }
 
-  final counts = <String, int>{};
-  for (final x in rows) {
-    final c = _catLabel(x);
-    if (c.isNotEmpty) counts[c] = (counts[c] ?? 0) + 1;
-  }
-  return [
-    for (final e in counts.entries)
-      PharmacySection(
-          id: 0, name: e.key, icon: categoryIcon(e.key), count: e.value),
-  ];
+  // آخر مسار احتياطي: مفيش categories من السيرفر ولا عدّاد — يعني مفيش id
+  // لأي قسم. أقسام بـid صفر كانت بتخلي الضغط يحط _cat = 0، والنداء يروح
+  // بـcategory_id=0 (وده عند السيرفر «من غير فلتر»، products.py:197) والفلتر
+  // المحلي يسيب المنتجات اللي category_id بتاعها صفر بس → «مفيش منتجات في
+  // القسم ده» والصيدلية مليانة منتجات. من غير ids مفيش فلتر: بنرجّع فاضي
+  // والشاشة بتعرض كل منتجات الصيدلية.
+  return const <PharmacySection>[];
 }
 
 /// رسالة الخطأ + زرار «إعادة المحاولة» — نفس نمط المحلات/السوق/الإشعارات.
@@ -197,6 +194,12 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   List _catRows = const []; // رد العدّاد كما هو (فيه الاسم والعدد لكل قسم)
   bool _loading = true;
   String? _error;
+  /// حارس تتابع: كل _load بياخد رقم، والرد اللي رقمه مش الأخير بيتجاهل
+  /// (نفس نمط restaurants.dart:_menuSeq) — رد قسم قديم ما يكسبش على الجديد.
+  int _seq = 0;
+  /// عدّاد الأقسام مش بيتغير مع دوسة القسم، فبيتجاب مرة واحدة (ونجرب تاني
+  /// لو المرة الأولى رجعت فاضية/فشلت).
+  bool _countsLoaded = false;
   /// الكميات بقت في سلة التطبيق نفسها (CartModel.shared) — سطور نوعها
   /// 'pharmacy'، عشان منتج الصيدلية يظهر في نفس شاشة السلة مع المحلات.
   Map<int, int> get _qty => {
@@ -258,16 +261,22 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
   }
 
   Future<void> _load() async {
+    final seq = ++_seq;
     if (mounted) setState(() { _loading = true; _error = null; }); // إعادة المحاولة تبان: مؤشر + الخطأ بيتمسح
+    final wantCounts = !_countsLoaded;
     try {
       // صفحة عادية (50) — العدّاد بييجي من endpoint الأقسام الإحصائي، مش من
       // تحميل كل منتجات الصيدلية في أول زيارة.
       // الطلبين مع بعض (Future.wait) بدل ما واحد يستنى التاني؛
       // فشل العدّاد ما يفشّلش الصفحة (سيرفر قديم: نرجع للعدّ من الصفحة).
       final res = await Future.wait<Object?>([
-        live.client.pharmacyPage(widget.pharmacyId, limit: 50, categoryId: _cat),
-        live.client.pharmacyCategoryCounts(widget.pharmacyId).catchError((_) => const <dynamic>[]),
+        live.client.pharmacyPage(widget.pharmacyId, limit: 50,
+            categoryId: _cat == 0 ? null : _cat),
+        wantCounts
+            ? live.client.pharmacyCategoryCounts(widget.pharmacyId).catchError((_) => const <dynamic>[])
+            : Future<Object?>.value(_catRows),
       ]);
+      if (!mounted || seq != _seq) return; // رد قديم: قسم اتغير بعده — بيتجاهل
       final p = res[0] as Map;
       final ccRows = ((res[1] as List?) ?? const []).whereType<Map>().toList();
       final counts = <int, int>{};
@@ -276,17 +285,17 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
         final n = (r['count'] as num?)?.toInt();
         if (id != null && n != null) counts[id] = n;
       }
-      if (!mounted) return;
       setState(() {
         _ph = p;
         _items = (p['items'] as List?) ?? const [];
         _catCounts = counts;
         _catRows = ccRows;
+        if (wantCounts && ccRows.isNotEmpty) _countsLoaded = true;
         _loading = false;
         _error = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _seq) return;
       setState(() { _loading = false; _error = _errText(e); });
     }
   }
@@ -562,7 +571,10 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     final cats = [for (final s in sections) s.name];
     final items = _items
         .whereType<Map>()
-        .where((x) => (q.isEmpty || entityTitle(x).contains(q)) && (_cat == null || (x['category_id'] as num?)?.toInt() == _cat))
+        .where((x) =>
+            (q.isEmpty || entityTitle(x).contains(q)) &&
+            // _cat == 0 مش قسم: معناه «من غير فلتر» — قسم بـid صفر ما يفضّيش الشاشة أبدًا
+            (_cat == null || _cat == 0 || (x['category_id'] as num?)?.toInt() == _cat))
         .toList();
     return PageScaffold(
       // نفس شريطين المطعم بالظبط: زر الطلب (لحد ما طلب السلة الواحدة يتبني)،
@@ -621,7 +633,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                                   imageUrl: s.imageUrl,
                                   width: w,
                                   selected: _cat == s.id,
-                                  onTap: () { setState(() => _cat = s.id); _load(); }),
+                                  onTap: () { setState(() => _cat = s.id > 0 ? s.id : null); _load(); }),
                           ]);
                         }),
                         const SizedBox(height: 16),
@@ -650,7 +662,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
                                     icon: s.icon,
                                     imageUrl: s.imageUrl,
                                     selected: _cat == s.id,
-                                    onTap: () { setState(() => _cat = s.id); _load(); }),
+                                    onTap: () { setState(() => _cat = s.id > 0 ? s.id : null); _load(); }),
                             ],
                           ),
                         ),

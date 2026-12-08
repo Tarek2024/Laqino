@@ -1,4 +1,5 @@
 import '../square_image.dart';
+import '../rx_cart_flow.dart';
 import 'rx_customer.dart';
 import 'rx_router.dart';
 import '../ui.dart';
@@ -112,6 +113,19 @@ class _PharmacyTabState extends State<PharmacyTab> {
         (a) => a.name == name,
         orElse: () => Pharmacy(name, region, open: open),
       );
+
+  /// «اطلب المتاح» في كارت رد الصيدلية: الرد يدخل السلة والسلة بتتفتح (نفس
+  /// مسار شاشة الرد) — مش طلب دليفري مستقل. لو فيه طلب توصيل قديم اتعمل على
+  /// نفس الرد قبل كده، بنفتح متابعته بدل ما نعمل واحد تاني.
+  Future<void> _orderAvailableFromCart(int rxId, api.RxOffer o) async {
+    final existing = o.deliveryOrderId;
+    if (existing != null) {
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => DeliveryLiveTrackingPage(orderId: existing)));
+      return;
+    }
+    await rxOrderFromCart(context, rxId: rxId, providerId: o.providerId);
+  }
 
   void _openStorefront(Pharmacy ph) {
     Navigator.of(context).push(MaterialPageRoute(
@@ -512,11 +526,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
                 height: 40,
                 child: FilledButton(
                   onPressed: (o != null && o.status == 'available')
-                      ? () => _pharmacyDeliveryTap(context,
-                          sourceId: r.id,
-                          providerId: o.providerId,
-                          pharmacy: o.pharmacy,
-                          existingOrderId: o.deliveryOrderId)
+                      ? () => _orderAvailableFromCart(r.id, o)
                       : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.orange,

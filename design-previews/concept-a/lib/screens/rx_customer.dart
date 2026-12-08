@@ -9,8 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../theme.dart';
 import '../live.dart';
-import '../cart.dart';
-import 'live_screens.dart' show LiveCartPage;
+import '../rx_cart_flow.dart';
 import 'pharmacy.dart' show rxDeliveryTap;
 import '../drafts.dart';
 import '../out_of_region.dart';
@@ -932,9 +931,9 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
   }
 
   /// «اطلب توصيل»: يفتح السلة اللي فيها الرد (ومعاه أي أكل) ويتم الطلب من هناك.
+  /// نفس دالة الفتح المشتركة (rx_cart_flow.dart) اللي كارت رد الصيدلية بيستخدمها.
   Future<void> _openCart() async {
-    await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => AppDirectionality(child: LiveCartPage(cart: CartModel.shared))));
+    await openRxCartPage(context);
     await _checkCart();
     if (mounted) setState(() {});
   }

@@ -43,10 +43,12 @@ void main() {
     expect(buildPharmacySections({}, const [], categoryRows: counts), isEmpty);
   });
 
-  test('سيرفر قديم (بلا عدّاد وبلا categories): بنجمّع من المنتجات', () {
+  test('سيرفر قديم (بلا عدّاد وبلا categories): مفيش أقسام بـid صفر', () {
+    // أقسام من أسماء المنتجات = مفيش id، والضغط عليها كان بيبعت category_id=0
+    // (وده عند السيرفر «من غير فلتر») والفلتر المحلي يسيب صفر منتجات →
+    // «مفيش منتجات في القسم ده» والصيدلية مليانة. فبنرجّع فاضي: مفيش فلتر.
     final items = [_item(1, 9, 'مستحضرات تجميل'), _item(2, 9, 'مستحضرات تجميل')];
     final secs = buildPharmacySections({'items': items}, items);
-    expect(secs.length, 1);
-    expect(secs.first.count, 2);
+    expect(secs, isEmpty);
   });
 }
