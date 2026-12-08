@@ -1887,14 +1887,15 @@ class H(BaseHTTPRequestHandler):
                 rows = [dict(r) for r in c.execute(pre + "SELECT l.id,l.title,l.title_en,l.description,l.price,l.data,l.category_id,l.region_id,l.condition,l.negotiable,l.contact_mode,l.closed_kind,l.created_at,l.anonymous,CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 1 ELSE 0 END featured,CASE WHEN COALESCE(l.anonymous,0)=1 THEN 'مستخدم مجهول' ELSE u.name END seller FROM listings l JOIN users u ON u.id=l.user_id WHERE " + where + " ORDER BY " + ("l.featured_until DESC,l.id DESC" if only_feat else "CASE WHEN l.featured_until>" + str(int(time.time())) + " THEN 0 ELSE 1 END," + SORTS[srt]) + " LIMIT ? OFFSET ?", (*cargs, *args, lim, off)).fetchall()]
                 imgs = market.images_for(c, [r["id"] for r in rows])
                 for r in rows: r["images"] = imgs[r["id"]]
-                _rnc = {}  # وسم «برّا المنطقة»: الإعلان في منطقة غير المنطقة الحاكمة (القايمة نفسها تفضل شجرة المنطقة)
+                _rnc = {}  # وسم «برّا المنطقة»: بنفس نطاق بوابة التفاصيل (_region_gate) — عضوية في region_scope.scope، مش مقارنة بالحرف
+                _scope_ids = set(_rel) if lrid else set()
                 for r in rows:
                     _rgn = int(r["region_id"] or 0) or None
                     if _rgn and _rgn not in _rnc:
                         _q = c.execute("SELECT name_ar FROM regions WHERE id=?", (_rgn,)).fetchone()
                         _rnc[_rgn] = _q[0] if _q else None
                     r["region_name"] = _rnc.get(_rgn) if _rgn else None
-                    r["out_of_region"] = bool(lrid and _rgn != lrid)
+                    r["out_of_region"] = bool(lrid and _rgn and _rgn not in _scope_ids)
                 if str((q.get("with_meta", ["0"])[0] or "0")) == "1":  # الشكل الموسّع الاختياري: القايمة + نطاق الفلترة
                     _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (lrid,)).fetchone() if lrid else None
                     return self.send(200, {"items": rows, "total": total, "scope": lscope, "region_id": lrid, "region_name": (_rn[0] if _rn else None), "needs_region": not lrid}, extra={"X-Total-Count": str(total)})
