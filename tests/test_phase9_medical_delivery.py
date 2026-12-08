@@ -31,6 +31,9 @@ def ui(page, token, steps):
 def sql(q, *a):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+_c = _sq3.connect(os.environ["LAQINO_DB"])
+for _k, _v in (("rx_claim_mode", "0"), ("rx_routing_mode", "direct"), ("rx_distribution_mode", "manual")): _c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (_k, _v))
+_c.commit(); _c.close()  # السيناريو ده بيختبر مسار التوزيع اليدوي؛ الافتراضي الجديد (auto) بيتغطى في test_rx_* — تثبيت صريح مش skip
 P1, P2, CU, CU2, CR = "01011110001", "01011110002", "01011110003", "01011110004", "01011110005"
 tk = {p: user(p) for p in (P1, P2, CU, CU2, CR)}; uid = lambda p: call("GET", "/me", None, tk[p])[1]["id"]
 for p, n, a in ((P1, "صيدلية الأمل", "شارع النيل 5"), (P2, "صيدلية النور", None)):
@@ -116,7 +119,7 @@ rx2 = call("POST", "/medical/prescriptions", {"file_id": call("POST", "/files", 
 call("POST", f"/admin/prescriptions/{rx2}/forward", {"provider_id": uid(P1)}, at); call("POST", f"/provider/prescriptions/{rx2}/respond", {"status": "available", "price": 9}, tk[P1])
 sql("delete from prescription_access where prescription_id=?", rx2)
 ok("access revoked -> 409", dl(0, rx2, uid(P1), st="prescription")[0] == 409)
-sql("update prescriptions set status='closed' where id=?", rx2); sql("insert or ignore into prescription_access values(?,?)", rx2, uid(P1))
+sql("update prescriptions set status='closed' where id=?", rx2); sql("insert or ignore into prescription_access(prescription_id,provider_id) values(?,?)", rx2, uid(P1))
 ok("closed prescription -> 409", dl(0, rx2, uid(P1), st="prescription")[0] == 409)
 ok("prescription access still private (courier cannot read file)", call("GET", f"/files/{fid}", None, tk[CR])[0] in (403, 404))
 # ---------- الواجهات (سكربتات حقيقية في node، ليس متصفحًا)
@@ -130,3 +133,7 @@ ok("UI creates the order; tab then shows it instead of the button", sql("select 
 r = ui("pharmacy", tk[P1], [{"snap": "m", "wait": 900}])
 ok("pharmacy page lists delivery refs with medicine, no customer identity", f"M{inq4}" in r["m"] and "دواء4" in r["m"] and "طلبات توصيل من عملاء" in r["m"] and r["errs"] == [] and CU not in r["m"])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

@@ -24,7 +24,10 @@ def mkregion(parent, level, slug, name):
 # محافظة → مركز → حي، ومحافظة تانية للمقارنة
 G = mkregion(1, "governorate", "z-gov", "محافظة اختبار الحي")
 M = mkregion(G, "markaz", "z-markaz", "مركز اختبار الحي")
-Z = mkregion(M, "zone", "z-zone", "حي اختبار")
+# القرار (6 ديسمبر 2026): zone مبقاش مستوى يتعمل من الـAPI والمركز آخر مستوى؛
+# الصفوف القديمة بتفضل وبتشتغل، فبنزرع صف الحي مباشرة في القاعدة (زي بيانات الإنتاج).
+from testutil import legacy_zone
+Z = legacy_zone(M, "z-zone", "حي اختبار")
 G2 = mkregion(1, "governorate", "z-gov2", "محافظة تانية")
 M2 = mkregion(G2, "markaz", "z-markaz2", "مركز تاني")
 
@@ -58,3 +61,7 @@ ok("مفيش تسريب من صف الدولة: المحافظة التانية 
 ok("ومنطقة تانية (مركز تاني) مش شايفة دكتور المركز", doc_m not in ids("/doctors?region_id=%d" % M2))
 ok("مفيش تكرار في النتايج", len(ids("/labs?region_id=%d" % G)) == len(set(ids("/labs?region_id=%d" % G))) and len(ids("/doctors?region_id=%d" % G)) == len(set(ids("/doctors?region_id=%d" % G))))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

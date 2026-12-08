@@ -92,8 +92,8 @@ input[type=checkbox],input[type=radio]{width:20px;min-height:0;height:20px;margi
 @media (max-width: 767px){
   body:not(.app) main{width:100%;max-width:100%;min-width:0}
   body:not(.app) header{min-width:0;flex-wrap:wrap}
-  body:not(.app) #app>nav,body:not(.app) header+nav{max-width:100%;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
-  body:not(.app) #app>nav button,body:not(.app) header+nav button{flex:0 0 auto;white-space:nowrap}
+  body:not(.app):not(.adm) #app>nav,body:not(.app):not(.adm) header+nav{max-width:100%;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+  body:not(.app):not(.adm) #app>nav button,body:not(.app):not(.adm) header+nav button{flex:0 0 auto;white-space:nowrap}
   body:not(.app) #app main,body:not(.app) main#m{min-width:0}
   body:not(.app) .table-wrap,body:not(.app) .tbl-wrap,body:not(.app) .table-responsive{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 }

@@ -1,5 +1,5 @@
 // Service worker: caches only the static app shell. /api/* is NEVER cached (live data, tokens, private files).
-const V = "laqino-v192", SHELL = ["/community.html", "/community.css", "/js/community.js", "/js/community-admin.js", "/community-admin.css", "/", "/js/index.js", "/register.html", "/js/register.js", "/courier.html", "/js/courier.js", "/pharmacy.html", "/js/pharmacy.js", "/shop.html", "/js/shop.js", "/fmt.js", "/cart-store.js", "/shops.html", "/js/shops.js", "/shop-identity.js", "/admin.html", "/js/admin.js", "/js/admin-b.js", "/assets/logo.jpg", "/assets/mascot.jpg", "/assets/icon-192.png", "/manifest.webmanifest", "/offline.html", "/theme.css", "/app.css", "/panel.css", "/notif.js", "/native.js", "/app-install-prompt.js", "/perm.js", "/location.js", "/market.html", "/js/market.js", "/market-ui.css", "/market-ui.css?v=1", "/market-enhancements.css", "/market-enhancements.css?v=9", "/shell.css", "/shell.js", "/assets/mascot-cut.webp", "/pdelivery.js", "/pdelivery.css", "/pdelivery-admin.js", "/pdelivery-courier.js", "/pdelivery-dash.js", "/pdelivery-admin-dash.js", "/theme.js", "/i18n.js", "/i18n-en.js", "/lq-prefs.js", "/lq-ui.css", "/lq-ltr.css", "/dark-base.css", "/dark-extra.css", "/admin-redesign.css", "/dark/admin.css", "/dark/community.css", "/dark/contact.css", "/dark/courier.css", "/dark/delete-account.css", "/dark/index.css", "/dark/market.css", "/dark/offline.css", "/dark/pharmacy.css", "/dark/privacy.css", "/dark/register.css", "/dark/shop.css", "/dark/shops.css", "/dark/terms.css"];
+const V = "laqino-v201", SHELL = ["/community.html", "/community.css", "/js/community.js", "/js/community-admin.js", "/community-admin.css", "/", "/js/index.js", "/register.html", "/js/register.js", "/courier.html", "/js/courier.js", "/pharmacy.html", "/js/pharmacy.js", "/shop.html", "/js/shop.js", "/fmt.js", "/cart-store.js", "/shops.html", "/js/shops.js", "/shop-identity.js", "/admin.html", "/js/admin.js", "/js/admin-b.js", "/assets/logo.jpg", "/assets/mascot.jpg", "/assets/icon-192.png", "/manifest.webmanifest", "/offline.html", "/theme.css", "/app.css", "/panel.css", "/notif.js", "/native.js", "/app-install-prompt.js", "/perm.js", "/location.js", "/market.html", "/js/market.js", "/market-ui.css", "/market-ui.css?v=1", "/market-enhancements.css", "/market-enhancements.css?v=9", "/shell.css", "/shell.js", "/assets/mascot-cut.webp", "/pdelivery.js", "/pdelivery.css", "/pdelivery-admin.js", "/pdelivery-courier.js", "/pdelivery-dash.js", "/pdelivery-admin-dash.js", "/theme.js", "/i18n.js", "/i18n-en.js", "/lq-prefs.js", "/lq-ui.css", "/lq-ltr.css", "/dark-base.css", "/dark-extra.css", "/admin-redesign.css", "/dark/admin.css", "/dark/community.css", "/dark/contact.css", "/dark/courier.css", "/dark/delete-account.css", "/dark/index.css", "/dark/market.css", "/dark/offline.css", "/dark/pharmacy.css", "/dark/privacy.css", "/dark/register.css", "/dark/shop.css", "/dark/shops.css", "/dark/terms.css"];
 self.addEventListener("install", e => {
   e.waitUntil((async () => {
     // Cache each shell file independently: one missing/failed asset must not block the whole app update.
@@ -37,12 +37,12 @@ const metaGet = async () => { try { const r = await (await caches.open(META_CACH
 const metaSet = async o => { try { await (await caches.open(META_CACHE)).put(META_KEY, new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } })); } catch (_) {} };
 self.addEventListener("push", e => {
   e.waitUntil((async () => {
-    let pending = null, chat = 0, medical = 0, porders = 0, notCourier = false;  // pending null = unknown
+    let pending = null, chat = 0, medical = 0, porders = 0, notCourier = false, rxUrl = null;  // pending null = unknown
     try {
       const sub = await self.registration.pushManager.getSubscription();
       if (sub) {
         const r = await fetch("/api/push/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }), cache: "no-store" });
-        if (r.ok) { const j = await r.json(); pending = j.pending; chat = j.chat || 0; medical = j.medical || 0; porders = j.orders || 0; if (typeof j.courier === "boolean") await metaSet({ courier: j.courier }); }
+        if (r.ok) { const j = await r.json(); pending = j.pending; chat = j.chat || 0; medical = j.medical || 0; porders = j.orders || 0; if (typeof j.rx_url === "string") rxUrl = j.rx_url; if (typeof j.courier === "boolean") await metaSet({ courier: j.courier }); }
       }
     } catch (_) {}
     if (pending === null) { const m = await metaGet(); notCourier = !!m && m.courier === false; }
@@ -51,7 +51,7 @@ self.addEventListener("push", e => {
     const onScreen = path => cs.some(c => c.visibilityState === "visible" && new URL(c.url).pathname === path);
     const courierOnScreen = onScreen("/courier.html");
     if (courierOnScreen) { await clear(); if (medical === 0 && chat === 0 && porders === 0) return; pending = 0; }  // suppress courier alert, but still show medical/chat updates
-    const medicalNote = () => self.registration.showNotification("لاقينو — تحديث طبي", { body: medical > 1 ? "لديك " + medical + " تحديثات بخصوص طلباتك الطبية" : "لديك تحديث بخصوص طلبك الطبي", tag: MEDICAL_TAG, renotify: true, icon: ICON, badge: ICON, dir: "rtl", lang: "ar", data: { url: "/" } });
+    const medicalNote = () => self.registration.showNotification("لاقينو — تحديث طبي", { body: medical > 1 ? "لديك " + medical + " تحديثات بخصوص طلباتك الطبية" : "لديك تحديث بخصوص طلبك الطبي", tag: MEDICAL_TAG, renotify: true, icon: ICON, badge: ICON, dir: "rtl", lang: "ar", data: { url: rxUrl || "/" } });
     const porderNote = n => self.registration.showNotification(n > 1 ? "لاقينو — طلبات منتجات جديدة" : "لاقينو — طلب منتجات جديد", { body: n > 1 ? "لديك " + n + " طلبات منتجات من عملاء بانتظار ردك" : "لديك طلب منتجات من عميل بانتظار ردك", tag: PORDER_TAG, renotify: true, icon: ICON, badge: ICON, dir: "rtl", lang: "ar", data: { url: "/pharmacy.html" } });  // م87: الصيدلية
     const chatNote = n => self.registration.showNotification(n > 1 ? "لاقينو — رسائل جديدة" : "لاقينو — رسالة جديدة", { body: n > 1 ? n + " رسائل جديدة في سوق لاقينو" : "لديك رسالة جديدة في سوق لاقينو", tag: CHAT_TAG, renotify: true, icon: ICON, badge: ICON, dir: "rtl", lang: "ar", data: { url: "/market.html#/chats" } });
     const genericNote = () => self.registration.showNotification("لاقينو", { body: "عندك تحديث جديد — افتح التطبيق", tag: GENERIC_TAG, silent: true, icon: ICON, dir: "rtl", lang: "ar", data: { url: "/" } });
@@ -74,6 +74,9 @@ self.addEventListener("notificationclick", e => {
   const url = (e.notification.data && e.notification.data.url) || "/courier.html", path = new URL(url, location.origin).pathname;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
     const c = cs.find(x => new URL(x.url).pathname === path);
-    return c ? c.focus() : self.clients.openWindow(url);
+    if (!c) return self.clients.openWindow(url);
+    const want = new URL(url, location.origin).href;
+    const nav = (new URL(c.url).href === want) ? Promise.resolve() : (c.navigate ? c.navigate(want).catch(() => {}) : Promise.resolve());  // نفس التاب: نوصل للروشتة بعينها مش الصفحة الرئيسية
+    return nav.then(() => c.focus());
   }));
 });

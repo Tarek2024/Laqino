@@ -85,7 +85,9 @@ try:
             cards = pg.evaluate("[...document.querySelectorAll('.shc')].map(c=>{const i=c.querySelector('.cv img');return {img:!!i,ok:i?(i.complete&&i.naturalWidth>0):false,ph:!!c.querySelector('.cv .imph'),name:c.querySelector('b').textContent}})")
             res[who + "_cards"] = cards
             res[who + "_priority"] = pg.evaluate("(()=>{const cards=[...document.querySelectorAll('.shc')],first=cards.slice(0,2).flatMap(c=>[...c.querySelectorAll('.cv img,.lgw img')]),later=cards.slice(2).flatMap(c=>[...c.querySelectorAll('.cv img,.lgw img')]);return first.length>0&&first.every(i=>i.loading==='eager'&&i.fetchPriority==='high')&&later.every(i=>i.loading==='lazy')})()")
-            pg.click(".shc"); pg.wait_for_selector(".gi img, .gi .imph", timeout=8000); pg.wait_for_timeout(700)
+            # القائمة بترتيب is_open DESC ثم الاسم (قرار المالك 7 ديسمبر 2026: المحل الجديد يبدأ مفتوح)، فبنضغط كارت المحل
+            # اللي عليه الأصناف بالاسم بدل «أول كارت» — الفحص نفسه ما اتغيّرش
+            pg.click(".shc:has-text('مطعم الأمل')"); pg.wait_for_selector(".gi img, .gi .imph", timeout=8000); pg.wait_for_timeout(700)
             res[who + "_items"] = pg.evaluate("[...document.querySelectorAll('#m .gi')].map(c=>({imgs:[...c.querySelectorAll('.zb img')].map(i=>i.complete&&i.naturalWidth>0),ph:!!c.querySelector('.zb .imph')}))")
             ctx.close()
         # الفشل ← أيقونة بدل الصورة المكسورة
@@ -108,3 +110,7 @@ try:
 except ImportError:
     print("SKIP browser checks (playwright not installed)")
 print("ALL OK")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

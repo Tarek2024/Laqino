@@ -190,22 +190,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     _markRead(n);
     final id = n.refId;
     final toPharmacy = n.link == 'pharmacy';
+    // طلبات السلة (refType=cart_order) كانت بتفتح تتبع العميل دايمًا حتى لو الإشعار للمحل أو
+    // المندوب أو الصيدلية، فتطلع «الطلب غير موجود» لغير صاحب الطلب. بنوجّهها بنفس link بتاع
+    // إشعارات التوصيل: المحل للوحته، المندوب للوحته، الصيدلية للوحتها، والعميل للتتبع.
+    final orderish = n.refType == 'order' || n.refType == 'cart_order';
     switch (n.refType) {
       case 'order':
       case 'cart_order':
         // إشعارات الطلب اللي مش للعميل: الصيدلية (طلب توصيل من ردّها) ترجع
         // لتاب توصيلاتها، والمحل للوحته، والمندوب للوحته — تتبع العميل
         // بيطلّع «الطلب غير موجود» لغير صاحب الطلب.
-        if (n.refType == 'order' && toPharmacy) {
+        if (orderish && toPharmacy) {
           nav.push(MaterialPageRoute(
               builder: (_) => const PharmacyDashboardScreen(initialTab: 3)));
           return;
         }
-        if (n.refType == 'order' && n.link == 'shoporders') {
+        if (orderish && n.link == 'shoporders') {
           nav.push(MaterialPageRoute(builder: (_) => const ShopDashboardScreen()));
           return;
         }
-        if (n.refType == 'order' && n.link == 'courier') {
+        if (orderish && n.link == 'courier') {
           nav.push(MaterialPageRoute(
               builder: (_) => const CourierDashboardScreen(initialTab: 1)));
           return;

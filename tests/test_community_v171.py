@@ -58,3 +58,7 @@ DB.execute("INSERT INTO community_requests(member_id,template_id,template_versio
 call("POST", "/community/requests", {"template_id": t["id"], "data": data, "title": "تاني", "budget": 30}, t1)  # any successful write runs sweep()
 ok("stale accepted request frozen", DB.execute("select status from community_requests where title='قديم'").fetchone()[0] == "frozen")
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

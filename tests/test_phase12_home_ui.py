@@ -53,3 +53,7 @@ source = page_text("index")
 ok("products remain accessible from the medical tabs (only when the admin flag is on)", "MT('pr','prod'" in source and "FT.products" in source and "const tabs=`" in source)
 ok("no standalone products homepage card or config key", "prod:()=>card('prod'" not in source and "{key:'prod',name:'المنتجات'" not in source)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

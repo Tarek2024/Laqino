@@ -12,7 +12,12 @@ CURRENT_DOCS = {
     "README.md", "README_UPDATE.md", "STATUS.md",
     "PROJECT_STATE.md", "HANDOFF.md",
 }
-OUT_OF_SCOPE_DOCS = {"android/README_ANDROID.md", "testenv/README.txt"}
+OUT_OF_SCOPE_DOCS = {
+    "android/README_ANDROID.md",
+    "testenv/README.txt",
+    # تطبيق الأدمن (فلاتر) — مش جزء من التطبيق المنشور ولا من جرد التوثيق، زي design-previews
+    "admin-flutter/README.md",
+}
 ARCHIVE_EXACT = {
     "docs/archive/README_HISTORY.md", "docs/archive/PHASE18_HANDOFF.md", "docs/archive/UPDATE-INSTRUCTIONS.txt",
     "docs/ROADMAP.md", "docs/PROJECT_STATUS.md", "docs/CONSOLIDATED_REPORT.md",
@@ -26,6 +31,7 @@ ARCHIVE_PREFIXES = (
 )
 ARCHIVE_DIRS = ("docs/steps/", "docs/phases/", "docs/implementation/", "docs/archive/")
 OPERATIONAL_DOCS = {
+    "admin-app/README.md",  # README تطبيق لوحة الإدارة (wrapper APK): مرجع تشغيلي، مش مستند إصدار
     "CHANGELOG.md", "docs/COURIER_RECEIVING_AUDIT.md", "DEPLOY.md", "PLAN_PHARMACY_DELIVERY.md", "docs/SHOPS_PLAN.md",
     "docs/HOMEPAGE_ASYNC_TESTS.md", "docs/HOMEPAGE_DEBUG_NOTES.md",
     "docs/HOMEPAGE_RELIABILITY.md", "docs/HOMEPAGE_TEST_RUNBOOK.md",

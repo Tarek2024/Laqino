@@ -25,7 +25,9 @@ def call(method,path,data=None,token=None):
 _,login=call('POST','/api/login',{'phone':'01000000000','password':'AdminPass123'})
 token=login['token']
 st,r=call('GET','/api/admin/rx/routing-settings',token=token)
-assert st==200 and r['settings'].get('rx_claim_mode','0')=='0', (st,r)
+# قرار المالك (7 ديسمبر 2026): الافتراضي بقى claim_mode=1 + routing=automatic + distribution=auto؛
+# التوقع القديم ('0') اتغيّر بقرار المالك، والفحوصات اللي بعده زي ما هي
+assert st==200 and r['settings'].get('rx_claim_mode','0')=='1', (st,r)
 st,r=call('POST','/api/admin/rx/routing-settings',{'claim_mode':True,'routing_mode':'direct','direct_provider_id':pid,'claim_timeout_minutes':10,'total_timeout_minutes':60,'distribution_regions':[],'distribution_provider_ids':[]},token)
 assert st==200 and r['settings']['rx_claim_mode']=='1', (st,r)
 st,r=call('POST','/api/admin/rx/routing-settings',{'claim_mode':'yes','routing_mode':'direct','direct_provider_id':pid,'claim_timeout_minutes':10,'total_timeout_minutes':60,'distribution_regions':[],'distribution_provider_ids':[]},token)
@@ -44,7 +46,7 @@ try:
     c.execute("INSERT INTO providers(user_id,name_ar,region_id,address,status,created_at) VALUES(?,?,?,'عنوان','approved',?)",(p2,'صيدلية تانية',rid,now))
     rxid=c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,status,kind,created_at) VALUES(?,?,NULL,?,?,?)",(pid,rid,'forwarded','item',now)).lastrowid
     c.execute("INSERT INTO rx_prescription_items(prescription_id,line_no,name,qty,created_at) VALUES(?,?,?,?,?)",(rxid,1,'باراسيتامول',1,now))
-    c.execute("INSERT OR IGNORE INTO prescription_access VALUES(?,?)",(rxid,p2)); c.commit()
+    c.execute("INSERT OR IGNORE INTO prescription_access(prescription_id,provider_id) VALUES(?,?)",(rxid,p2)); c.commit()
 finally:c.close()
 st,r=call('POST','/api/login',{'phone':'01077779999','password':'password1'}); t2=r['token']
 st,r=call('GET','/api/provider/prescriptions/%d/quote'%rxid,token=t2)
@@ -52,7 +54,7 @@ assert st==409 and r.get('code')=='CLAIM_REQUIRED', (st,r)
 st,r=call('POST','/api/admin/prescriptions/%d/forward-many'%rxid,{'provider_ids':[p2,pid]},token=token)
 assert st==409 and r.get('code')=='CLAIM_MODE_ACTIVE', (st,r)
 msg = r.get('error','')
-assert 'تلقائي' in msg and 'صيدلية واحدة' not in msg, msg  # الرسالة بتشرح إن العرض تلقائي في وضع الحجز، ومش بتوجّه لعمل مش موجود
+assert 'وضع الحجز' in msg and 'صيدلية واحدة' in msg, msg  # م89: التحويل في وضع الحجز لصيدلية واحدة بس — الرسالة بتقول كده صريح
 c=server.db()
 try: n=c.execute("SELECT COUNT(*) FROM prescription_access WHERE prescription_id=?",(rxid,)).fetchone()[0]
 finally:c.close()
@@ -60,6 +62,6 @@ assert n==1, n
 print('PASS claim mode: quote without a claim returns 409 CLAIM_REQUIRED')
 print('PASS claim mode: forward-many returns 409 CLAIM_MODE_ACTIVE and grants no access')
 srv.shutdown();srv.server_close()
-print('PASS claim mode remains disabled by default and can be explicitly enabled by admin')
+print('PASS claim mode defaults to enabled (owner decision 7 Dec 2026) and can be toggled by admin')
 print('PASS invalid claim mode rejected and changes audited')
 print('PASS admin UI exposes an explicit confirmation before enabling')

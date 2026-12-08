@@ -37,12 +37,17 @@ class AppSettings extends ChangeNotifier {
     _dark = p.getBool(_kDark) ?? false;
   }
 
+  /// كتابة التفضيلات على الحساب (بيتظبط من live بعد الدخول). null = مش مسجل
+  /// أو لسه ما دخلش، فالتغيير بيفضل محلي زي الأول.
+  Future<void> Function(String lang, String theme)? onSync;
+
   Future<void> setLang(AppLang l) async {
     if (_lang == l) return;
     _lang = l;
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setString(_kLang, l == AppLang.en ? 'en' : 'ar');
+    _sync();
   }
 
   Future<void> setDark(bool v) async {
@@ -51,6 +56,41 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setBool(_kDark, v);
+    _sync();
+  }
+
+  /// مزامنة الحساب في الخلفية: فشلها ما يرجّعش التغيير ولا بيوقف الواجهة
+  /// (الحفظ المحلي تم خلاص).
+  void _sync() {
+    final s = onSync;
+    if (s == null) return;
+    Future(() => s(langCode, _dark ? 'dark' : 'light')).catchError((_) {});
+  }
+
+  /// تطبيق تفضيلات الحساب عند الدخول (main: GET /api/me/prefs): بتتكتب محليًا
+  /// وبتتطبق فورًا، وما بترجعش تتبعت للسيرفر تاني. null = الحقل مش محفوظ،
+  /// فالمحلي بيفضل زي ما هو.
+  Future<void> applyRemote({String? lang, String? theme}) async {
+    var changed = false;
+    if (lang == 'en' && _lang != AppLang.en) {
+      _lang = AppLang.en;
+      changed = true;
+    } else if (lang == 'ar' && _lang != AppLang.ar) {
+      _lang = AppLang.ar;
+      changed = true;
+    }
+    if (theme != null) {
+      final d = theme == 'dark';
+      if (d != _dark) {
+        _dark = d;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_kLang, _lang == AppLang.en ? 'en' : 'ar');
+    await p.setBool(_kDark, _dark);
   }
 
   /// للاختبارات: نرجع الحالة الافتراضية من غير لمس التخزين.
@@ -70,14 +110,23 @@ String tr(String ar) {
 /// فاصل القوائم: «، » في العربي و", " في الإنجليزي.
 String sep() => AppSettings.instance.isArabic ? '، ' : ', ';
 
+/// نص السيرفر جوّه reasons في /api/courier/status لما آخر نبضة من التطبيق قديمة.
+/// مش نص واجهة (السيرفر هو اللي بيبعته بالعربي) — بنقارن بيه عشان نمسح التحذير
+/// أول ما النبضة ترجع تنجح. أي تعديل لنص السيرفر لازم يتعدل هنا معاه.
+const String staleConnectionReason = 'لا توجد إشارة اتصال حديثة من التطبيق';
+
 /// ضم عناصر قائمة بالفاصل الصح للغة الحالية.
 String joinList(Iterable<Object?> items) => items.join(sep());
 
 /// رسالة خطأ عامة للسيرفر: في الإنجليزي منعرضش نص السيرفر العربي، بنقول رسالة
-/// عامة مترجمة بدل ما العربي يتسرّب لواجهة إنجليزية.
+/// عامة مترجمة بدل ما العربي يتسرّب لواجهة إنجليزية. وفي العربي نفس القاعدة:
+/// نص السيرفر (String) يعدّي زي ما هو، وأي استثناء تقني (SocketException /
+/// ClientException / TimeoutException) بياخد fallback المكلّم. قبل كده كان
+/// بيرجّع '$e' فالسطر الخام كان بيظهر للعميل:
+/// «ClientException with SocketException: Connection refused ... uri=...».
 String apiErrorText(Object e, {String fallback = 'حصل خطأ، جرّب تاني'}) {
   if (e is api.ApiError) return e.message; // متترجم بالكود جوّه ApiError
-  if (AppSettings.instance.isArabic) return e is String ? e : '$e';
+  if (AppSettings.instance.isArabic) return e is String ? e : fallback;
   return tr(fallback);
 }
 
@@ -99,6 +148,8 @@ const Map<String, String> enErrorCodes = {
   'unavailable': 'The service is unavailable right now. Try again shortly.',
   'REGION_INACTIVE':
       'This area is not available yet. Choose another area to continue.',
+  'REGION_FEE_MISSING': 'Delivery is not priced in your area yet.',
+  'REGION_UNRESOLVED': 'We could not work out your area.',
 };
 
 /// أنواع إشعارات البوش (kind) → عنوان إنجليزي. العربي بياخد نص السيرفر.

@@ -107,4 +107,33 @@ void main() {
     expect(find.byKey(const Key('rx_open_90')), findsNothing);
     await end(t);
   });
+
+  // العميل اللي شايف «مفيش روشتات شغالة» وفيه ردود مستنية في تاب «خلصت»:
+  // النص القديم بيفضل زي ما هو، وبيزيد تحته سطر بالعدد وزر بينقله للتاب.
+  testWidgets('فيه ردود في «خلصت»: سطر العدد وزر «شوف الردود» بينقل للتاب', (t) async {
+    await setup(t, [
+      rx(90, stage: 'completed', reply: true),
+      rx(91, stage: 'completed', reply: true),
+      rx(92, stage: 'completed'),
+    ]);
+    await t.pumpWidget(host(PharmacyTab(cart: CartModel())));
+    await settle(t);
+    expect(find.text('مفيش روشتات شغالة دلوقتي — اللي خلصت في تاب «خلصت»'), findsOneWidget);
+    expect(find.text('عندك 2 روشتة فيها ردود في تاب «خلصت»'), findsOneWidget);
+    expect(find.byKey(const Key('rx_goto_finished')), findsOneWidget);
+    await t.tap(find.byKey(const Key('rx_goto_finished')));
+    await settle(t);
+    expect(find.byKey(const Key('rx_open_90')), findsOneWidget,
+        reason: 'الزر بينقل لتاب «خلصت» اللي فيه الردود');
+    await end(t);
+  });
+
+  // مفيش ردود خلصة: مفيش سطر ولا زر زيادة (النص القديم لوحده).
+  testWidgets('مفيش ردود خلصة: مفيش زر «شوف الردود»', (t) async {
+    await setup(t, [rx(90, stage: 'completed')]);
+    await t.pumpWidget(host(PharmacyTab(cart: CartModel())));
+    await settle(t);
+    expect(find.byKey(const Key('rx_goto_finished')), findsNothing);
+    await end(t);
+  });
 }

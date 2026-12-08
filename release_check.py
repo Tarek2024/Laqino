@@ -96,7 +96,10 @@ for root, dirs, files in os.walk(ROOT):
         if (re.search(r"(\.db(?:-wal|-shm)?|\.env|\.pem|\.p12|\.jks|\.keystore|\.key|\.tgz)$", filename, re.I)
                 or re.search(r"^\.env\.", filename, re.I)
                 or (filename == "keystore.properties" and not rel.endswith(".example"))
-                or filename == "google-services.json"
+                # admin-flutter/android/app/google-services.json = إعداد عميل Firebase عام لتطبيق الأدمن
+                # (project_id + mobilesdk_app_id + api_key + package_name فقط، بلا أي private_key أو client_secret).
+                # الملف بيتشحن جوه الـAPK أصلًا، فمش سر. مسموح بالمسار ده تحديدًا فقط — أي google-services.json تاني لسه ممنوع.
+                or (filename == "google-services.json" and rel != "admin-flutter/android/app/google-services.json")
                 or filename.endswith("service-account.json")):
             sensitive.append(rel)
     if Path(root).name == "uploads":

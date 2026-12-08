@@ -27,3 +27,7 @@ products.autoseed(c); ok("auto-seed is idempotent", cnt() == 4)
 c.execute("DELETE FROM categories WHERE slug='med-supplies'"); c.commit(); products.autoseed(c)
 ok("admin-deleted category is not recreated", c.execute("SELECT COUNT(*) FROM categories WHERE slug='med-supplies'").fetchone()[0] == 0)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

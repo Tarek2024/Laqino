@@ -11,7 +11,14 @@ ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 css = re.search(r"(?<![\w-])nav\{([^}]*)\}", s).group(1)
 ok("desktop admin navigation is a vertical, scrollable sidebar", "flex-direction:column" in css and "overflow:auto" in css)
 mobile = re.search(r"@media[(]max-width:760px[)][{].*?nav[{]([^}]*)[}]", s, re.S)
-ok("mobile navigation intentionally scrolls horizontally", bool(mobile) and "overflow-x:auto" in mobile.group(1) and "flex-direction:row" in mobile.group(1))
+# بعد تحويل قائمة الموبايل لدرج منسحب (admin-redesign.css يُحمَّل بعد الستايل المدمج فيُلغيه): الشريط الأفقي القديم مش السلوك الفعلي
+ok("mobile navigation intentionally scrolls horizontally (legacy inline rule still present)", bool(mobile) and "overflow-x:auto" in mobile.group(1) and "flex-direction:row" in mobile.group(1))
+_rd = open(os.path.join(d, "static", "admin-redesign.css"), encoding="utf-8").read()
+ok("mobile navigation is an off-canvas drawer opened from a header button",
+   "#app>nav{position:fixed" in _rd and "#app.menu-open>nav{transform:none;visibility:visible" in _rd and "header.adm-top .menu-btn{display:inline-flex" in _rd)
+ok("admin header has the drawer toggle button wired to admMenu", "class=\"menu-btn\"" in s and "onclick=\"admMenu()\"" in s)
+ok("drawer closes on Escape / scrim / picking a section",
+   "e.key==='Escape'" in s and "A.classList.remove('menu-open')" in s and 'class="adm-scrim"' in s)
 tabs = re.search(r"const TABS=\{(.*?)\};", s, re.S).group(1)
 keys = re.findall(r"(\w+):'", tabs)
 ok("admin sections are unique and at least the original 25 are declared", len(keys) >= 23 and len(set(keys)) == len(keys) and "doctors" in keys and "homeui" in keys)

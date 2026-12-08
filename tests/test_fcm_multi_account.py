@@ -51,7 +51,7 @@ ok("tokens_of بيرجع نفس التوكن للحسابين", fcm.tokens_of(c,
 
 sent = []
 orig = fcm.send_one
-def fake_send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None):
+def fake_send_one(sa, token, kind, ttl, target=None, oid=None, oid_kind=None, timeout=10):
     sent.append((token, kind)); return 200, False
 fcm.service_account = lambda: {"project_id": "p"}
 fcm.send_one = fake_send_one
@@ -74,7 +74,7 @@ ok("الصيدلية لسه بتستقبل", fcm.has_tokens(c, pharm) and not fc
 
 # ---------- توكن ميت يتحذف للحساب صاحبه بس ----------
 fcm.service_account = lambda: {"project_id": "p"}
-fcm.send_one = lambda sa, token, kind, ttl, target=None, oid=None, oid_kind=None: (404, True)
+fcm.send_one = lambda sa, token, kind, ttl, target=None, oid=None, oid_kind=None, timeout=10: (404, True)
 try:
     fcm.send(c, [pharm], 60, kind="chat")
 finally:

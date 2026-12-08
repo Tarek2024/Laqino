@@ -31,7 +31,7 @@ try:
     fid = fcur.lastrowid
     cur = c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,status,created_at,kind) VALUES(?,?,?,?,'pending',?,'rx')", (customer, rid, fid, '', now-120))
     rxid = cur.lastrowid
-    for key, value in [('rx_claim_mode','1'),('rx_routing_mode','auto'),('rx_distribution_regions',json.dumps([rid])),('rx_claim_timeout_minutes','10'),('rx_total_timeout_minutes','60')]:
+    for key, value in [('rx_claim_mode','1'),('rx_routing_mode','auto'),('rx_distribution_mode','manual'),('rx_distribution_regions',json.dumps([rid])),('rx_claim_timeout_minutes','10'),('rx_total_timeout_minutes','60')]:  # وضع التوزيع اليدوي صراحةً: السيناريو ده عن مسار الحجز الواحد (_claim_next) مش عن البث التلقائي (قرار المالك 7 ديسمبر 2026 خلى الافتراضي auto)
         c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
     c.commit()
 finally:

@@ -18,7 +18,7 @@ at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"}
 ok("admin page served", call("GET", "/admin.html", raw=True)[0] == 200 and "إدارة لاقينو" in call("GET", "/admin.html", raw=True)[1])
 ok("settings endpoint admin-only", call("GET", "/admin/settings", None, ct)[0] == 403 and call("GET", "/admin/settings")[0] == 401)
 ok("orders endpoint admin-only", call("GET", "/admin/orders", None, ct)[0] == 403)
-ok("admin reads disabled RX defaults and the 10 seeded Riyad zones", (lambda r: r["settings"].get("rx_claim_mode") == "0" and r["settings"].get("rx_routing_mode") == "direct" and r["settings"].get("rx_claim_timeout_minutes") == "10" and r["settings"].get("rx_total_timeout_minutes") == "60" and len(r["fees"]) == 10)(call("GET", "/admin/settings", None, at)[1]))
+ok("admin reads disabled RX defaults and the 10 seeded Riyad zones", (lambda r: r["settings"].get("rx_claim_mode") == "1" and r["settings"].get("rx_routing_mode") == "automatic" and r["settings"].get("rx_claim_timeout_minutes") == "10" and r["settings"].get("rx_total_timeout_minutes") == "60" and len(r["fees"]) == 10)(call("GET", "/admin/settings", None, at)[1]))
 call("POST", "/admin/settings", {"commission_type": "percent", "commission_value": 10}, at); call("POST", "/admin/region-fees", {"region_id": 3, "fee": 50}, at)
 st = call("GET", "/admin/settings", None, at)[1]
 ok("settings reflect saved values", st["settings"]["commission_type"] == "percent" and st["fees"][0]["fee"] == 50)
@@ -27,3 +27,7 @@ ok("phase 28: no default price => percent commission is 0 until a fare exists", 
 ok("admin sees tricky customer name raw (page escapes it)", call("GET", "/admin/orders", None, at)[1][0]["customer"] == "<b>x</b>")
 ok("admin lists regions incl. inactive", (lambda rs: len(rs) >= 1 and all(x["parent_id"] == 2 for x in rs) and 3 in [x["id"] for x in rs])(call("GET", "/regions?all=1&parent_id=2", None, at)[1]))  # المراكز الحقيقية للمحافظة مبذورة الآن، لا مركز واحد
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

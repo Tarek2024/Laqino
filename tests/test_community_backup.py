@@ -25,3 +25,7 @@ ok("restore ran", r.returncode == 0)
 ok("private file content restored", os.path.isfile(p) and open(p, "rb").read() == b"\x89PNG1234")
 ok("perms preserved (0700 dir / 0600 file)", oct(os.stat(com).st_mode)[-3:] == "700" and oct(os.stat(p).st_mode)[-3:] == "600")
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

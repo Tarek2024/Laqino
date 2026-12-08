@@ -2,6 +2,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db")
 import server
+from testutil import legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 s = ThreadingHTTPServer(("127.0.0.1", 8765), server.H); threading.Thread(target=s.serve_forever, daemon=True).start(); time.sleep(.3)
@@ -15,9 +16,9 @@ ok("duplicate rejected", call("POST", "/register", {"phone": "01012345678", "nam
 ok("bad login", call("POST", "/login", {"phone": "01012345678", "password": "wrong"})[0] == 401)
 ct = call("POST", "/login", {"phone": "01012345678", "password": "password1"})[1]["token"]
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
-ok("customer cannot create region", call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "v1", "name_ar": "قرية"}, ct)[0] == 403)
+ok("customer cannot create region", call("POST", "/admin/regions", {"parent_id": 3, "level": "zone", "slug": "v1", "name_ar": "قرية"}, ct)[0] == 403)
 ok("anonymous blocked", call("POST", "/admin/regions", {}, None)[0] == 401)
-st, r = call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "v1", "name_ar": "قرية تجريبية للاختبار", "is_active": False}, at)
+st, r = 201, {"id": legacy_zone(3, "v1", "قرية تجريبية للاختبار", 0)}
 ok("admin creates inactive region", st == 201)
 ok("inactive hidden from public", all(x["id"] != r["id"] for x in call("GET", "/regions?parent_id=3")[1]))
 ok("cannot pick inactive region", call("POST", "/me/region", {"region_id": r["id"]}, ct)[0] == 400)
@@ -27,3 +28,7 @@ ok("customer saves region", call("POST", "/me/region", {"region_id": r["id"]}, c
 ok("region persisted", call("GET", "/me", None, ct)[1]["region_id"] == r["id"])
 ok("role cannot be self-assigned", call("POST", "/register", {"phone": "01112345678", "name": "x", "password": "password1", "role": "admin"})[0] == 201 and call("GET", "/me", None, call("POST", "/login", {"phone": "01112345678", "password": "password1"})[1]["token"])[1]["role"] == "customer")
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

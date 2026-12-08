@@ -68,9 +68,9 @@ ok("other courier sees the released order", (o2, 0) in ids(c1))
 ok("cannot release a cancelled order (no resurrection)", (call("POST", f"/delivery/orders/{o2}/cancel", {}, cust)[0] == 200) and call("POST", f"/courier/orders/{o2}/release", {}, c2)[0] in (404, 409) and sql("SELECT status FROM delivery_orders WHERE id=?", o2)[0][0] == "cancelled")
 
 # ---- 4) أجرة التوصيل تُورَّث للمناطق التابعة (قرية/حي) — كان العميل يرى «الدليفري غير متاح» رغم وجود مندوب متصل
-sql("INSERT INTO regions(id,parent_id,level,slug,name_ar,is_active) VALUES(50,3,'village','eg-kfs-riyad-v1','قرية تابعة',1)")
+sql("INSERT INTO regions(id,parent_id,level,slug,name_ar,is_active) VALUES(50,3,'zone','eg-kfs-riyad-v1','قرية تابعة',1)")
 sql("INSERT INTO regions(id,parent_id,level,slug,name_ar,is_active) VALUES(51,50,'zone','eg-kfs-riyad-v1-z','حي داخل القرية',1)")
-sql("INSERT INTO regions(id,parent_id,level,slug,name_ar,is_active) VALUES(52,3,'village','eg-kfs-riyad-off','قرية معطلة',0)")
+sql("INSERT INTO regions(id,parent_id,level,slug,name_ar,is_active) VALUES(52,3,'zone','eg-kfs-riyad-off','قرية معطلة',0)")
 sql("INSERT INTO regions(id,parent_id,level,slug,name_ar,is_active) VALUES(60,2,'markaz','eg-kfs-other-mk','مركز بلا أجرة',1)")
 ok("fee endpoint: village inherits the markaz fee", call("GET", "/delivery/fee?region_id=50")[1]["available"] is True)
 ok("fee endpoint: nested zone inherits it too", call("GET", "/delivery/fee?region_id=51")[1]["available"] is True)
@@ -82,3 +82,7 @@ ok("phase 28: no region price requirement; an inactive/garbage region_id is igno
 ok("the online markaz courier sees the village order", (v["id"], 0) in ids(c1))
 ok("and can accept it", call("POST", f"/courier/orders/{v['id']}/accept", {}, c1)[0] == 200)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

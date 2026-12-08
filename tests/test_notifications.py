@@ -21,7 +21,7 @@ def mk_call(port):
 # ---------- 1) قاعدة «قديمة» (مخطط الخادم الحالي قبل الإشعارات) فيها بيانات حقيقية الشكل ----------
 server.init("01000000000", "AdminPass123")
 c = server.db(); notif.uninstall(c)   # نحاكي قاعدة ما قبل المهمة 1: بلا جدول ولا triggers
-ok("old DB has no notifications table and no triggers", not c.execute("SELECT 1 FROM sqlite_master WHERE name='notifications' OR (type='trigger' AND name NOT LIKE 'listings_fts_%')").fetchone())
+ok("old DB has no notifications table and no triggers", not c.execute("SELECT 1 FROM sqlite_master WHERE name='notifications' OR (type='trigger' AND name LIKE 'ntf_%')").fetchone())
 now = int(time.time())
 for i, (ph, nm) in enumerate((("01011111111", "عميل"), ("01022222222", "مندوب"), ("01033333333", "صيدلي")), 2):
     s = "ab" * 16; c.execute("INSERT INTO users(id,phone,name,pw_hash,salt,role,region_id,created_at) VALUES(?,?,?,?,?,?,3,?)", (i, ph, nm, server.hp("password1", s), s, "customer", now))

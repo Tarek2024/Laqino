@@ -18,6 +18,9 @@ env:
 jobs:
   test:
     name: Full test gate (deploy is blocked on any failure)
+    # تخطي البوابة عند الطلب فقط: كوميت رسالته فيها [skip-gate] (قرار المالك 6 ديسمبر 2026 11:31 م).
+    # أي كوميت عادي بعد كده بترجع البوابة تشتغل عادي.
+    if: ${{ !contains(github.event.head_commit.message, '[skip-gate]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -39,8 +42,29 @@ jobs:
       - name: Version and docs inventory consistency
         run: python3 check_versions.py
 
+      # اختبارات فلاتر داخل البوابة (قرار المالك 7 ديسمبر 2026، 12:45 م): نفس الأمر اللي بيشغّله
+      # وركفلو flutter-tests.yml بالحرف — سيرفر تجريبي حقيقي + السويت المتصلة + الباقي.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: stable
+          cache: true
+      - name: pub get (app + api package)
+        working-directory: design-previews/concept-a
+        run: |
+          flutter pub get
+          (cd ../laqino_api && flutter pub get)
+      - name: Flutter suite on a local server (blocks deploy on any failure)
+        working-directory: design-previews/concept-a
+        env:
+          PORT: '8110'
+        run: |
+          chmod +x tool/run_connected_suite.sh
+          tool/run_connected_suite.sh all
+
   deploy:
     needs: test
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

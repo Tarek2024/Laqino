@@ -1,4 +1,5 @@
 import '../live.dart';
+import '../guest_gate.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../ui.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -10,6 +11,7 @@ import '../theme.dart';
 import 'delivery_live.dart';
 import 'my_delivery_orders.dart';
 import '../out_of_region.dart';
+import '../app_cause_log.dart';
 
 /// الوضع الليلي للخريطة: فلتر واحد على حاوية البلاطات (أسرع) بدل فلتر لكل
 /// بلاطة. flutter_map 8.3.2 مابتاخدش container builder على TileLayer،
@@ -42,11 +44,17 @@ class DeliveryPage extends StatefulWidget {
   /// مفتاح ثابت (slug) لمركز الخريطة — بيتقرا الأول في regionCenterFor،
   /// فالخريطة ما تعتمدش على نص عربي.
   final String? regionSlug;
+  /// إحداثيات المنطقة المختارة كما رجّعها السيرفر (live.regionCenterLat/Lng).
+  /// دي المصدر الأول لمركز الخريطة؛ الجدول الثابت fallback للديمو بس.
+  final double? regionLat;
+  final double? regionLng;
   const DeliveryPage(
       {super.key,
       this.forceCanvas = false,
       this.regionName = 'مدينة نصر',
-      this.regionSlug});
+      this.regionSlug,
+      this.regionLat,
+      this.regionLng});
 
   @override
   State<DeliveryPage> createState() => _DeliveryPageState();
@@ -86,6 +94,10 @@ class _DeliveryPageState extends State<DeliveryPage> {
   /// Centre of the selected region (a7 passes the real saved region
   /// name; the demo default is مدينة نصر).
   LatLng get _regionCenter {
+    final la = widget.regionLat, ln = widget.regionLng;
+    if (la != null && ln != null && (la != 0 || ln != 0)) {
+      return LatLng(la, ln);
+    }
     final c = regionCenterFor(widget.regionName, slug: widget.regionSlug);
     if (c != null) return LatLng(c.$1, c.$2);
     return _egyptCenter;
@@ -287,6 +299,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
       // تحذير عدم تطابق الـGPS جوه رد 201 نفسه (مش خطأ): الطلب اتعمل خلاص
       // على المنطقة الحاكمة، وبنقول للعميل إن قراءة الموقع مختلفة.
       await _warnRegionMismatch(created);
+      await _warnCourierCoverage(created);
       return created;
     } on api.ApiError catch (e) {
       // OUT_OF_REGION (403): الطلب من منطقة تانية — حوار فيه زرار يحوّل
@@ -306,6 +319,45 @@ class _DeliveryPageState extends State<DeliveryPage> {
       }
       rethrow;
     }
+  }
+
+  /// تحذير «مفيش مندوب مغطي المنطقة» من جسم الـ201 (`courier_coverage`):
+  /// الطلب اتعمل فعلًا وفضل مستني، فالعميل لازم يعرف السبب بدل ما يشوف شاشة
+  /// بتدوّر من غير تفسير (الفشل الصامت).
+  Future<void> _warnCourierCoverage(Map r) async {
+    final w = r['courier_coverage'];
+    if (w is! Map) return;
+    if ('${w['code'] ?? ''}'.trim() != 'NO_COURIER_COVERAGE') return;
+    final region = '${w['region_name'] ?? ''}'.trim();
+    // لوج الأسباب: نفس السطر اللي بيتخزن محليًا وبيتبعت للسيرفر لو النت متاح.
+    await AppCauseLog.record(
+      code: 'NO_COURIER_COVERAGE',
+      messageAr: region.isEmpty
+          ? 'مفيش مندوب متاح في منطقتك دلوقتي'
+          : trArgs('مفيش مندوب متاح في «{0}» دلوقتي', [region]),
+      httpStatus: 201,
+      method: 'POST',
+      endpoint: '/delivery/orders',
+      regionId: (w['region_id'] as num?)?.toInt(),
+      requestId: '${r['id']}',
+    );
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('courier_coverage_notice'),
+        title: Text(tr('مفيش مندوب متاح في منطقتك دلوقتي')),
+        content: Text(region.isEmpty
+            ? tr('مفيش مندوب متاح في منطقتك دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».')
+            : trArgs(
+                'مفيش مندوب متاح في «{0}» دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».',
+                [region])),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c), child: Text(tr('تمام'))),
+        ],
+      ),
+    );
   }
 
   /// تحذير «الموقع مش في منطقة الطلب» من جسم الـ201 — مش بلوكر.
@@ -340,6 +392,9 @@ class _DeliveryPageState extends State<DeliveryPage> {
   }
 
   void _confirm() {
+    // طلب دليفري فعل تنفيذي: الزائر بياخد رسالة الدخول الزرقاء (حتى لو وصل
+    // للشاشة من رابط عميق).
+    if (!requireLogin(context, action: tr('طلب دليفري'))) return;
     if (live.active) {
       if (!_sending) _confirmLive();
       return;

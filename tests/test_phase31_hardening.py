@@ -28,3 +28,7 @@ for bad in ("[1,2]", '"abc"', "null", "123", "true"):
 code, _ = raw("POST", "/api/login", json.dumps({"phone": "01000000000", "password": "Xk9-vQ2m-Lp7zRt"})); ok("valid login still works", code == 200)
 code, _ = raw("POST", "/api/login", ""); ok("empty body still handled", code in (400, 401))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

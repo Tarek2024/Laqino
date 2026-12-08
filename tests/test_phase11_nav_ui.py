@@ -40,3 +40,7 @@ ok("account tab shows change-password form once", 'id="cpo"' in c["v"] and c["v"
 for i in (1, 2, 4):
     r = page(tk, [{"js": f"go({i})", "snap": "v", "wait": 900}]); ok(f"internal view {i} still renders without errors", not r["errs"] and len(r["v"]) > 50)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

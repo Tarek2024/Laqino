@@ -15,6 +15,7 @@ except Exception:
 _T = tempfile.mkdtemp(prefix="lq22b-"); os.environ["LAQINO_DB"] = _T + "/t.db"; os.environ["LAQINO_UPLOADS"] = _T + "/up"; os.makedirs(_T + "/up")
 sys.path.insert(0, ROOT)
 import server, testutil, sqlite3
+from testutil import legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3)
@@ -28,8 +29,8 @@ def user(ph, nm):
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 # مناطق بإحداثيات: المركز 3 (الرياض) وقريتان
 call("POST", "/admin/regions/3/coords", {"lat": 31.05, "lng": 30.95}, at)
-VA = call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "va", "name_ar": "قرية الأمل", "is_active": True, "lat": 31.06, "lng": 30.96}, at)[1]["id"]
-VB = call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "vb", "name_ar": "قرية النور", "is_active": True, "lat": 31.12, "lng": 31.02}, at)[1]["id"]
+VA = legacy_zone(3, "va", "قرية الأمل", 1, 31.06, 30.96)
+VB = legacy_zone(3, "vb", "قرية النور", 1, 31.12, 31.02)
 call("POST", "/admin/region-fees", {"region_id": VA, "fee": 15}, at); call("POST", "/admin/region-fees", {"region_id": VB, "fee": 15}, at); call("POST", "/admin/region-fees", {"region_id": 3, "fee": 20}, at)
 # لاقينو يعتمد مركز الرياض نطاق خدمة موحدًا: تحديد الموقع داخل قرية تابعة له يرجّع المركز (انظر resolve_region)، لا القرية نفسها.
 GPS_RID, GPS_NAME = 3, "مركز الرياض"
@@ -172,3 +173,7 @@ with sync_playwright() as p:
     ok("no background polling: GPS read count unchanged after 5 s", pg.evaluate("window.__gp") == n == 1 and pg.evaluate("window.__wp") == 0)
     pg.ctx.close(); b.close()
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

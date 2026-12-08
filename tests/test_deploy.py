@@ -27,3 +27,7 @@ c = server.db(); ok("WAL enabled", c.execute("PRAGMA journal_mode").fetchone()[0
 c.execute("INSERT INTO users(phone,name,pw_hash,salt,created_at) VALUES('01011111111','t','x','y',1)"); c.execute("INSERT INTO sessions VALUES('old',(SELECT id FROM users WHERE phone='01011111111'),5)"); c.commit(); c.close()
 server.init(); c = server.db(); ok("expired sessions purged", c.execute("SELECT COUNT(*) FROM sessions WHERE token_hash='old'").fetchone()[0] == 0)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

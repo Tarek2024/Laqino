@@ -68,18 +68,21 @@ class Push {
     void push(Widget screen) =>
         nav.push(MaterialPageRoute(builder: (_) => screen));
     switch (kind) {
+      case 'delivery': // نفس معنى order: طلب توصيل جديد للمندوب (fcm.py TEXTS)
       case 'order':
         if (!showsToCurrentAccount(data)) {
           push(const NotificationsScreen());
           break;
         }
-        // طلب جديد للمندوب → لوحة المندوب على تاب «متاح».
+        // طلب جديد للمندوب → لوحة المندوب على تاب «متاح» على كارت الطلب نفسه.
         // طلبات السلة (oid_kind=cart) أرقامها في مساحة تانية عن طلبات
-        // التوصيل، فمنبرزشش رقم ممكن يطابق طلب تاني — بنفتح اللوحة بس.
+        // التوصيل: بتروح focusCartOrderId عشان ما تطابقش طلب توصيل بنفس الرقم.
         final okind = '${data['oid_kind'] ?? ''}'.toLowerCase();
+        final isCart = okind == 'cart' || okind == 'product';
         push(CourierDashboardScreen(
             initialTab: 0,
-            focusOrderId: (okind == 'cart' || okind == 'product') ? null : oid));
+            focusOrderId: isCart ? null : oid,
+            focusCartOrderId: isCart ? oid : null));
       case 'order_update':
         // إشعار الصيدلية (طلب توصيل من ردّها): url فيه pharmacy والطلب مش
         // طلب العميل — فتح تتبع العميل بيطلّع «الطلب غير موجود». بنفتح
@@ -193,7 +196,8 @@ class Push {
 
   /// نوع «order» = طلب توصيل جديد لمندوب: لحساب المندوب فقط (live.isCourierAccount من /me + /courier/status).
   static bool showsToCurrentAccount(Map<String, dynamic> data) {
-    if ('${data['kind'] ?? ''}' == 'order' && live.active && !live.isCourierAccount) return false;
+    final k = '${data['kind'] ?? ''}';
+    if ((k == 'order' || k == 'delivery') && live.active && !live.isCourierAccount) return false;
     return true;
   }
 

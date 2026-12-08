@@ -18,9 +18,22 @@ void main() {
       expect(e.message, isNot('نص السيرفر'));
       expect(e.message, isNot(contains('400')));
     }
-    // 13 كود ثابت من السيرفر + REGION_INACTIVE (عقد المناطق، 2026-12-05).
-    expect(enErrorCodes.length, 14);
+    // 13 كود ثابت من السيرفر + REGION_INACTIVE وREGION_FEE_MISSING وREGION_UNRESOLVED (عقد المناطق، 2026-12-05).
+    expect(enErrorCodes.length, 16);
+    expect(enErrorCodes['REGION_FEE_MISSING'], isNotNull);
+    expect(enErrorCodes['REGION_UNRESOLVED'], isNotNull);
     expect(enErrorCodes['REGION_INACTIVE'], isNotNull);
+  });
+
+  test('cart checkout region errors show in English, Arabic keeps server text', () {
+    AppSettings.instance.resetForTest(lang: AppLang.en);
+    expect(api.ApiError(400, 'نص السيرفر', 'REGION_FEE_MISSING').message,
+        'Delivery is not priced in your area yet.');
+    expect(api.ApiError(400, 'نص السيرفر', 'REGION_UNRESOLVED').message,
+        'We could not work out your area.');
+    AppSettings.instance.resetForTest(lang: AppLang.ar);
+    expect(api.ApiError(400, 'نص السيرفر', 'REGION_FEE_MISSING').message, 'نص السيرفر');
+    expect(api.ApiError(400, 'نص السيرفر', 'REGION_UNRESOLVED').message, 'نص السيرفر');
   });
 
   test('Arabic keeps the server text, unknown code falls back', () {

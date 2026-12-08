@@ -40,7 +40,9 @@ with sync_playwright() as pw:
     ok("مفيش رسالة «اتحجز» لروشتة موجودة", pg.query_selector("#rxgone") is None)
     ok("تبويب الطلبات هو المفتوح والـ hash اتنضّف لـ #o", pg.evaluate("document.querySelector('section[data-t=o]').classList.contains('on') && location.hash==='#o'"))
     pg.wait_for_timeout(3800)
-    ok("التظليل بيختفي بعد ثواني", pg.evaluate("document.getElementById('rxc7').style.outline===''"))
+    ok("التظليل لسه ظاهر بعد ~4 ثواني (المدة بقت 8 ثواني بقرار المالك 7 ديسمبر 2026)", pg.evaluate("document.getElementById('rxc7').style.outline!==''"))
+    pg.wait_for_timeout(4600)
+    ok("التظليل بيختفي بعد 8 ثواني", pg.evaluate("document.getElementById('rxc7').style.outline===''"))
     pg.evaluate("load()"); pg.wait_for_timeout(500)
     ok("إعادة التحميل ما بتكررش التظليل (مرة واحدة)", pg.evaluate("document.getElementById('rxc7').style.outline===''"))
     pg.context.close()
@@ -61,3 +63,7 @@ with sync_playwright() as pw:
     pg.context.close(); br.close()
 ok("لا أخطاء JS", not errs)
 print("ALL OK")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

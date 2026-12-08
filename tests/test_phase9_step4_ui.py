@@ -3,7 +3,7 @@ import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath
 import os, json, threading, urllib.request, urllib.error, tempfile, time, subprocess
 os.environ["LAQINO_DB"] = tempfile.mktemp(suffix=".db"); os.environ["LAQINO_UPLOADS"] = tempfile.mkdtemp()
 import server
-from testutil import apply_docs
+from testutil import apply_docs, legacy_zone
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 PORT = 8780; BASE = f"http://127.0.0.1:{PORT}"
@@ -21,7 +21,7 @@ def ui(page, token, steps):
     if r.returncode: print(r.stderr[:600])
     return json.loads(r.stdout)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
-vil = call("POST", "/admin/regions", {"parent_id": 3, "level": "village", "slug": "v1", "name_ar": "قرية السلام", "is_active": True}, at)[1]["id"]
+vil = legacy_zone(3, "v1", "قرية السلام")
 call("POST", "/admin/region-fees", {"region_id": 3, "fee": 15}, at); call("POST", "/admin/region-fees", {"region_id": vil, "fee": 25}, at)
 cu, co = user("01022222222", "عميل"), user("01044444444", "مندوب")
 apply_docs(call, co); call("POST", f"/admin/couriers/{call('GET', '/me', None, co)[1]['id']}/review", {"status": "approved"}, at)
@@ -56,3 +56,7 @@ med = ui("index", cu, [{"js": "go(4)", "wait": 900, "snap": "v"}])["v"]
 ok("medical tab links to the pharmacy page", 'href="/pharmacy.html"' in med)
 with urllib.request.urlopen(BASE + "/pharmacy.html") as x: ok("pharmacy page is served", x.status == 200 and "لوحة الصيدلية" in x.read().decode())
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

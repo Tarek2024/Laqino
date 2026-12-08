@@ -20,6 +20,14 @@ import server
 from http.server import ThreadingHTTPServer
 from imgutil import png
 server.init("01000000000","AdminPass123")
+
+# قرار المالك (7 ديسمبر 2026): الافتراضي بقى تلقائي (claim_mode=1 + routing=automatic + distribution=auto) — commit 50dc60a.
+# السيناريو ده بيختبر المسار اليدوي القديم، فبيحدّد شرطه صراحةً؛ الفحوصات نفسها ما اتغيّرتش.
+import sqlite3 as _sq3
+_c = _sq3.connect(os.environ["LAQINO_DB"])
+for _k, _v in (("rx_claim_mode", "0"), ("rx_distribution_mode", "manual")):
+    _c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (_k, _v))
+_c.commit(); _c.close()
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1",8861),server.H).serve_forever,daemon=True).start(); time.sleep(.3)
 B="http://127.0.0.1:8861"
 def call(m,p,d=None,t=None):

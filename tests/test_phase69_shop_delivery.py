@@ -46,7 +46,7 @@ GOOD = {"items": [{"item_id": i1, "qty": 2}, {"item_id": i2, "qty": 1}], "dropof
 ok("default off, zero commission", call("GET", "/admin/shop-delivery", None, at)[1] == {"enabled": False, "commission": 0.0, "late_minutes": 45})
 ok("customers get 403, anonymous 401", call("GET", "/admin/shop-delivery", None, cust)[0] == 403 and call("POST", "/admin/shop-delivery", {"enabled": True}, cust)[0] == 403 and call("GET", "/admin/shop-delivery")[0] == 401)
 sql("UPDATE users SET role='staff' WHERE id=?", sid_)
-ok("staff can read but not write (the shops admin tab opens for staff)", call("GET", "/admin/shop-delivery", None, stf)[1] == {"enabled": False, "commission": 0.0, "late_minutes": 45} and call("POST", "/admin/shop-delivery", {"enabled": True}, stf)[0] == 403)
+ok("staff: settings closed by default (owner decision 6 Dec 2026: staff needs an explicit grant), write stays admin-only", call("GET", "/admin/shop-delivery", None, stf)[0] == 403 and call("POST", "/admin/shop-delivery", {"enabled": True}, stf)[0] == 403)
 for bad in ({"enabled": "yes"}, {"enabled": True, "commission": -1}, {"enabled": True, "commission": "abc"}, {"enabled": True, "commission": 100001}, {"enabled": True, "commission": "nan"}):
     ok(f"invalid settings {bad} rejected", call("POST", "/admin/shop-delivery", bad, at)[0] == 400)
 ok("both directions refused while off", pk(S1)[0] == 403 and ordr(**GOOD)[0] == 403 and sql("SELECT COUNT(*) FROM delivery_orders")[0][0] == 0)
@@ -267,3 +267,7 @@ import shop_delivery, shops
 cn = server.db(); shops.install(cn); shop_delivery.install(cn)
 ok("install is idempotent and keeps exactly one order trigger", cn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='ntf_shop_dl_new'").fetchone()[0] == 1); cn.close()
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

@@ -5,6 +5,7 @@ import 'my_delivery_orders.dart';
 import 'my_listings_live.dart';
 import 'favorites.dart';
 import '../data.dart';
+import '../guest_gate.dart';
 import '../live.dart';
 import '../push.dart';
 import '../theme.dart';
@@ -129,6 +130,19 @@ class _ProfileTabState extends State<ProfileTab> {
     'staff': 'إدارة',
   };
 
+  /// شارة الدور بتتبني من صلاحيات الحساب الفعلية (صيدلية/محل/مندوب) مش من
+  /// عمود users.role لوحده: حساب الصيدلية دوره customer في /me، فكانت الشارة
+  /// بتطلع «عميل» أو «مستخدم» لحساب صيدلية معتمد (D-02). الأدمن/الموظف ليهم
+  /// الأولوية لأنهم بيدخلوا من لوحة الويب.
+  String _roleLabel() {
+    final r = live.userRole;
+    if (r == 'admin' || r == 'staff') return _roleLabels[r]!;
+    if (live.canPharmacy) return 'صيدلية';
+    if (live.canShop) return 'صاحب محل';
+    if (live.isCourierAccount) return 'مندوب';
+    return _roleLabels[r] ?? 'عميل';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -169,13 +183,16 @@ class _ProfileTabState extends State<ProfileTab> {
                       borderRadius: BorderRadius.circular(36),
                       border: Border.all(color: Colors.white, width: 3),
                     ),
+                    // الزائر: أيقونة شخص بدل حرف اسم وهمي (قرار المالك 8 ديسمبر).
                     child: Center(
-                        child: Text(
-                            live.active && (live.userName ?? '').isNotEmpty
-                                ? live.userName!.characters.first
-                                : 'م',
-                            style: t(30,
-                                weight: FontWeight.w900, color: Colors.white))),
+                        child: live.active &&
+                                (live.userName ?? '').isNotEmpty
+                            ? Text(live.userName!.characters.first,
+                                style: t(30,
+                                    weight: FontWeight.w900,
+                                    color: Colors.white))
+                            : const Icon(Icons.person_outline,
+                                size: 34, color: Colors.white)),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -188,49 +205,121 @@ class _ProfileTabState extends State<ProfileTab> {
                               child: Text(
                                   live.active
                                       ? (live.userName ?? 'مستخدم')
-                                      : 'محمد أحمد',
+                                      : tr('زائر'),
+                                  key: const Key('profile_name'),
                                   overflow: TextOverflow.ellipsis,
                                   style: t(20,
                                       weight: FontWeight.w800,
                                       color: Colors.white)),
                             ),
-                            const SizedBox(width: 6),
-                            const Icon(Icons.verified_outlined,
-                                size: 18, color: AppColors.green),
+                            // شارة التوثيق للحساب الحقيقي بس — مفيش شارة على زائر.
+                            if (live.active) ...[
+                              const SizedBox(width: 6),
+                              const Icon(Icons.verified_outlined,
+                                  size: 18, color: AppColors.green),
+                            ],
                           ],
                         ),
                         Text(
                             live.active
-                                ? '${live.userPhone ?? ''} • ${tr(_roleLabels[live.userRole] ?? 'مستخدم')}'
-                                : '01012345678 • ${tr('عميل موثّق')}',
+                                ? '${live.userPhone ?? ''} • ${tr(_roleLabel())}'
+                                : tr('تصفح بدون حساب — سجّل دخولك عشان تطلب وتشتري'),
+                            key: const Key('profile_subtitle'),
                             style: t(12,
                                 weight: FontWeight.w600,
                                 color: Colors.white70)),
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.card.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
+                  // الزائر: زرار دخول مكان «تعديل». مفيش تعديل على حساب مش موجود.
+                  if (live.active)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.card.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text('تعديل',
+                          style: t(12,
+                              weight: FontWeight.w800, color: Colors.white)),
+                    )
+                  else
+                    GestureDetector(
+                      key: const Key('profile_login_chip'),
+                      onTap: () => openLoginScreen(context: context),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: kLoginBlue,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(tr('دخول'),
+                            style: t(12,
+                                weight: FontWeight.w800, color: Colors.white)),
+                      ),
                     ),
-                    child: Text('تعديل',
-                        style: t(12,
-                            weight: FontWeight.w800, color: Colors.white)),
-                  ),
                 ],
               ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  _stat(live.active ? '${live.orderCount ?? 0}' : '24', 'طلب'),
-                ],
-              ),
+              // إحصائيات الحساب للحساب الحقيقي بس — «24 طلب» الوهمي اتشال
+              // للزائر (قرار المالك 8 ديسمبر 2026).
+              if (live.active) ...[
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    _stat('${live.orderCount ?? 0}', 'طلب'),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
+        // دعوة الدخول الزرقاء للزائر: نفس لون رسالة «لازم تسجيل دخول».
+        if (!live.active) ...[
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const Key('profile_guest_login'),
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => openLoginScreen(context: context),
+                child: Ink(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: kLoginBlue,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.login_outlined,
+                        color: Colors.white, size: 22),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(tr('سجّل دخولك أو اعمل حساب'),
+                                style: t(14,
+                                    weight: FontWeight.w900,
+                                    color: Colors.white)),
+                            const SizedBox(height: 2),
+                            Text(tr('عشان تطلب وترفع روشتة وتنشر إعلان'),
+                                style: t(12,
+                                    weight: FontWeight.w600,
+                                    color: Colors.white70)),
+                          ]),
+                    ),
+                    const Icon(Icons.chevron_left,
+                        color: Colors.white, size: 20),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         // «طلباتي» — زي main: طلبات الدليفري بتفضل ظاهرة في «حسابي» دايمًا
         // (الجاري منها يوصّل لشاشة المتابعة الحية في أي وقت).
@@ -358,7 +447,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 : const SizedBox.shrink(),
           ),
         const SizedBox(height: 12),
-        if (!live.active) ...[
+        // كروت الإشعارات الديمو للوضع الديمو بس — الزائر ميشوفش إشعارات وهمية.
+        if (!live.browsing) ...[
         ...notifications.map((n) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
               child: AppCard(
@@ -411,10 +501,9 @@ class _ProfileTabState extends State<ProfileTab> {
         // لوحاتك — في الوضع المتصل تظهر اللوحة فقط لو الحساب مؤهل لها فعلًا
         // (مندوب / صيدلية معتمدة / مالك محل معتمد)، زي النسخة الحقيقية:
         // عميل عادي مش بيشوف أي لوحة ولا ملاحظات تجريبية.
-        if (!live.active ||
-            live.canCourier ||
-            live.canPharmacy ||
-            live.canShop) ...[
+        // لوحاتك للحساب المؤهل بس — الزائر ميشوفش أي لوحة (قرار المالك 8 ديسمبر).
+        if (live.active &&
+            (live.canCourier || live.canPharmacy || live.canShop)) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text('لوحاتك', style: titleMd),
@@ -426,7 +515,7 @@ class _ProfileTabState extends State<ProfileTab> {
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
-                  if (!live.active || live.canCourier) ...[
+                  if (live.canCourier) ...[
                     _setting(
                       Icons.delivery_dining_outlined,
                       'لوحة الدليفري',
@@ -437,7 +526,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                     ),
                   ],
-                  if (!live.active || live.canPharmacy) ...[
+                  if (live.canPharmacy) ...[
                     _divider(),
                     _setting(
                       Icons.local_pharmacy_outlined,
@@ -449,7 +538,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                     ),
                   ],
-                  if (!live.active || live.canShop) ...[
+                  if (live.canShop) ...[
                     _divider(),
                     _setting(
                       Icons.storefront_outlined,
@@ -511,10 +600,14 @@ class _ProfileTabState extends State<ProfileTab> {
                   Icons.badge_outlined,
                   'طلبات الانضمام',
                   'اشتغل مندوب أو سجّل صيدليتك أو محلك',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (_) => const JoinApplicationsPage()),
-                  ),
+                  onTap: () {
+                    // فعل تنفيذي: الزائر بياخد رسالة الدخول الزرقاء.
+                    if (!requireLogin(context, action: tr('طلبات الانضمام'))) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const JoinApplicationsPage()),
+                    );
+                  },
                 ),
                 // asm1 — الدايرة: visible only while the circle flag is
                 // on (live.communityEnabled, the single swap point).
@@ -525,10 +618,14 @@ class _ProfileTabState extends State<ProfileTab> {
                     Icons.groups_outlined,
                     'الدايرة',
                     'جيران منطقتك — طلبات وأخبار المنطقة',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                          builder: (_) => const CircleHomePage()),
-                    ),
+                    onTap: () {
+                      // الدايرة عضوية بأكواد دعوة: مش للزائر.
+                      if (!requireLogin(context, action: tr('الدايرة'))) return;
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const CircleHomePage()),
+                      );
+                    },
                   ),
                 ],
                 _divider(),
@@ -564,10 +661,14 @@ class _ProfileTabState extends State<ProfileTab> {
                               color: AppColors.muted),
                         ],
                       ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                            builder: (_) => const ChatListScreen()),
-                      ),
+                      onTap: () {
+                        // المحادثات حساب حقيقي: الزائر بياخد رسالة الدخول.
+                        if (!requireLogin(context, action: tr('محادثاتي'))) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const ChatListScreen()),
+                        );
+                      },
                     );
                   },
                 ),
@@ -662,28 +763,51 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
         ],
         const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SizedBox(
-            height: 52,
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () async {
-                if (live.active) await live.signOut();
-                widget.onLogout();
-              },
-              icon: const Icon(Icons.logout_outlined, size: 20),
-              label: Text('تسجيل الخروج',
-                  style:
-                      t(15, weight: FontWeight.w800, color: AppColors.red)),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppColors.red),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+        // الزائر مفيش جلسة يخرج منها: بدل «تسجيل الخروج» بيشوف زرار الدخول.
+        if (!live.active)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('profile_guest_login_btn'),
+                onPressed: () => openLoginScreen(context: context),
+                icon: const Icon(Icons.login_outlined, size: 20),
+                label: Text(tr('تسجيل الدخول / إنشاء حساب'),
+                    style:
+                        t(15, weight: FontWeight.w800, color: Colors.white)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: kLoginBlue,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  if (live.active) await live.signOut();
+                  widget.onLogout();
+                },
+                icon: const Icon(Icons.logout_outlined, size: 20),
+                label: Text('تسجيل الخروج',
+                    style:
+                        t(15, weight: FontWeight.w800, color: AppColors.red)),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.red),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
               ),
             ),
           ),
-        ),
         const SizedBox(height: 110),
       ],
     );

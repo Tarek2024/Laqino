@@ -1020,6 +1020,8 @@ const Map<String, String> enStrings = {
   'تعذّر تجهيز رابط واتساب': 'Couldn\'t prepare the WhatsApp link',
   'تعذّر تحديث الرئيسية من السيرفر': 'Couldn\'t refresh home from the server',
   'تعذّر تحديد موقعك': 'Couldn\'t detect your location',
+  'مقدرناش نحدد موقعك بالـGPS': 'We couldn\'t get your location from GPS',
+  'اتأكد إن الـ GPS شغال وإن التطبيق مسموح له بموقعك، أو اختار منطقتك بنفسك.': 'Make sure GPS is on and the app is allowed to use your location, or pick your area yourself.',
   'تعذّر تحميل أنواع المحلات': 'Couldn\'t load shop types',
   'تعذّر تحميل أنواع المركبات': 'Couldn\'t load vehicle types',
   'تعذّر تحميل المناطق': 'Couldn\'t load areas',
@@ -2229,4 +2231,80 @@ const Map<String, String> enStrings = {
   'ابقَ على {0}': 'Stay on {0}',
   'شغالين على {0}': 'Set to {0}',
   'رجّعني لـ{0}': 'Take me back to {0}',
+  'حالة الصيدلية': 'Pharmacy status',
+  'اختار حالتك: الصيدلية بتستقبل طلبات السلة وهي مفتوحة.':
+      'Set your status: an open pharmacy receives cart orders.',
+  'الصيدلية مفتوحة — بتستقبل طلبات السلة.':
+      'Pharmacy is open — receiving cart orders.',
+  'الصيدلية مقفولة — مش بتستقبل طلبات سلة.':
+      'Pharmacy is closed — not receiving cart orders.',
+  'الصيدلية اتفتحت': 'Pharmacy opened',
+  'الصيدلية اتقفلت': 'Pharmacy closed',
+  'تعذّر تحديث حالة الصيدلية، حاول تاني':
+      "Couldn't update the pharmacy status, try again",
+  // دورة طلب السلة عند المندوب (قبول/أجرة/رفض) + سطر ردود صفحة الصحة.
+  'رفض طلب السلة': 'Reject cart order',
+  'الطلب هيتشال من قايمتك ويفضل متاح لباقي المناديب. متأكد؟':
+      'The order will be removed from your list and stays available to other couriers. Are you sure?',
+  'رفضت الطلب': 'Order rejected',
+  'قبلت الطلب — اكتب الأجرة': 'Order accepted — enter the fare',
+  'مثال: 40': 'Example: 40',
+  'عندك {0} روشتة فيها ردود في تاب «خلصت»':
+      'You have {0} prescription(s) with replies in the Finished tab',
+  'شوف الردود ({0})': 'See replies ({0})',
+  // D-05: اعتذار صيدلية حاملة حجز (release-claim)
+  'معاك حجز على الطلب — باقي {0} دقيقة': 'You hold this request — {0} min left',
+  'اعتذار عن الطلب': 'Decline the request',
+  'اعتذار عن الطلب؟': 'Decline this request?',
+  'هيتحوّل فورًا لصيدلية تانية ومش هيرجعلك تاني. لو ردّيت على الطلب بالفعل، عدّل تسعيرتك بدل الاعتذار.':
+      'It moves to the next pharmacy right away and will not come back to you. If you already replied, edit your quote instead of declining.',
+  'اعتذرت عن الطلب — اتحوّل لصيدلية تانية':
+      'You declined the request — it moved to another pharmacy',
+  'اعتذرت عن الطلب — مفيش صيدلية تانية متاحة دلوقتي':
+      'You declined the request — no other pharmacy is available right now',
+  // C1-01: محل مقفول ماياخدش أصناف في السلة
+  'المحل مقفول حاليًا — مش بياخد طلبات دلوقتي. هتقدر تضيف أصناف لما يفتح.':
+      'This shop is closed right now and is not taking orders. You can add items once it opens.',
+  'المحل «{0}» مقفول حاليًا — مش بياخد طلبات دلوقتي.':
+      'The shop "{0}" is closed right now and is not taking orders.',
+  // رقم المؤسسة في طلب الاستلام (صيدلية/محل) للمندوب
+  'المحل —': 'Shop —',
+  'الصيدلية —': 'Pharmacy —',
+  // لوج أسباب الفشل (app_cause_log) + تحذير عدم تغطية المندوب (delivery).
+  'مفيش اتصال بالسيرفر — جرّب تاني': 'No connection to the server — try again',
+  'خطأ {0}': 'Error {0}',
+  'مفيش مندوب متاح في منطقتك دلوقتي':
+      'No courier is available in your area right now',
+  'مفيش مندوب متاح في «{0}» دلوقتي':
+      'No courier is available in «{0}» right now',
+  'مفيش مندوب متاح في منطقتك دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».':
+      'No courier is available in your area right now — the order keeps waiting until someone accepts it or it is cancelled after 5 minutes. You can cancel it yourself from «My Orders».',
+  'مفيش مندوب متاح في «{0}» دلوقتي — الطلب هيفضل مستني لحد ما حد يقبل أو يتلغي بعد ٥ دقايق. تقدر تلغي الطلب بنفسك من «طلباتي».':
+      'No courier is available in «{0}» right now — the order keeps waiting until someone accepts it or it is cancelled after 5 minutes. You can cancel it yourself from «My Orders».',
+  // آثار منتقي المنطقة في لوج الأسباب (REGION_SHEET_OPEN / REGION_TAP).
+  'فتح منتقي المنطقة': 'Opened the region picker',
+  'ضغط على منطقة': 'Tapped a region',
+  'صفوف المناطق اللي وصلت': 'Region rows received',
+  // شيت المنتقي لما السيرفر يرجّع صفر مناطق مفعّلة (إصلاح يوسف 8352db1).
+  'مفيش مناطق مفعّلة دلوقتي': 'No active regions right now',
+  'الإدارة لسه مافتحتش أي منطقة للتسجيل. جرّب تاني بعد شوية أو كلّم الدعم.':
+      'No region is open for sign-up yet. Try again in a while or contact support.',
+  // وضع الزائر (قرار المالك 8 ديسمبر 2026): تصفح من غير حساب، والأفعال بتطلب دخول.
+  'لازم تسجيل دخول': 'Sign in required',
+  'لازم تسجيل دخول — {0}': 'Sign in required — {0}',
+  'دخول': 'Sign in',
+  'زائر': 'Guest',
+  'تصفح بدون حساب — سجّل دخولك عشان تطلب وتشتري':
+      'Browsing without an account — sign in to order and buy',
+  'سجّل دخولك أو اعمل حساب': 'Sign in or create an account',
+  'عشان تطلب وترفع روشتة وتنشر إعلان':
+      'So you can order, upload a prescription and post a listing',
+  'تسجيل الدخول / إنشاء حساب': 'Sign in / Create account',
+  'الإضافة للسلة': 'adding to cart',
+  'طلب دليفري': 'courier request',
+  'لازم تسجيل دخول عشان تبعت الطلب. السلة محفوظة لحد ما تدخل.':
+      'Sign in to place the order. Your cart is saved until you do.',
+  'رفع روشتة': 'uploading a prescription',
+  'التواصل مع البائع': 'contacting the seller',
+  'المفضلة': 'Favorites',
 };

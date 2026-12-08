@@ -44,5 +44,5 @@ try:
     ok("جولة جديدة (بعد انتهاء العرض): إشعار وpush جديدين (%d إشعار، %d push)" % (n_count(), len(pushes)), n_count() == n_before + 1 and len(pushes) == p_before + 1)
 finally:
     fcm.send = orig
-ok("كل push بيحمل رقم الروشتة ونوعها والشاشة", all(p[3] == rid and p[1] == "medical" and p[2] == "/pharmacy.html" for p in pushes))
+ok("كل push بيحمل رقم الروشتة ونوعها والشاشة اللي بتفتحها", all(p[3] == rid and p[1] == "medical" and p[2] == "/pharmacy.html#rx=%d" % rid for p in pushes))  # قرار المالك 7 ديسمبر 2026: الهدف بيحدد الروشتة نفسها
 print("كل اختبارات إعادة العرض نجحت", flush=True)

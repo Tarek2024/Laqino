@@ -97,7 +97,7 @@ try:
     time.sleep(1.2)
 finally:
     fcm.send = orig
-ok("إشعار روشتة جديد للصيدلية بيتبعت FCM فعلًا: %s" % captured, captured.get("kind") == "medical" and captured.get("target") == "/pharmacy.html" and captured.get("oid") == 99 and captured.get("oid_kind") == "prescription")
+ok("إشعار روشتة جديد للصيدلية بيتبعت FCM فعلًا وهدفه يفتح الروشتة نفسها: %s" % captured, captured.get("kind") == "medical" and captured.get("target") == "/pharmacy.html#rx=99" and captured.get("oid") == 99 and captured.get("oid_kind") == "prescription")  # قرار المالك 7 ديسمبر 2026: هدف الإشعار بقى /pharmacy.html#rx=<id>
 m2 = fcm.build_message("t", "medical", 60, "/pharmacy.html", oid=99, oid_kind="prescription")["message"]
 ok("إشعار الروشتة: kind + oid + oid_kind + الشاشة", m2["data"] == {"kind": "medical", "url": "/pharmacy.html", "oid": "99", "oid_kind": "prescription"})
 print("كل اختبارات مسار الصيدلية نجحت", flush=True)

@@ -48,3 +48,7 @@ sqlite3.connect(os.environ["LAQINO_DB"]).execute("INSERT INTO couriers(user_id,r
 r = ui("admin", at, [{"js": "tab='couriers';shell()", "wait": 4000, "snap": "v"}])
 ok("legacy request without documents is flagged", "لا توجد مستندات مرفوعة" in r["v"])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

@@ -25,7 +25,7 @@
     '.lqn-b:active{background:#ffffff40!important}.lqn-b:focus-visible{outline:3px solid #f28c1b;outline-offset:2px}' +
     '.lqn-b svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}' +
     '.lqn-c{position:absolute;top:-2px;inset-inline-end:-2px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;background:#f28c1b;color:#fff;font:700 .72rem/20px inherit;text-align:center;border:2px solid #0f2a5c}' +
-    '.lqn-p{position:fixed;top:calc(62px + env(safe-area-inset-top));inset-inline:10px;margin-inline:auto;width:auto;max-width:380px;max-height:min(70vh,520px);display:flex;flex-direction:column;background:#fff;color:#14203a;border:1px solid #d6deed;border-radius:18px;box-shadow:0 12px 40px #0a1d4455;z-index:70;overflow:hidden;font-size:.95rem;line-height:1.55}' +
+    '.lqn-p{position:fixed;top:calc(62px + env(safe-area-inset-top));inset-inline:10px;margin-inline:auto;width:auto;max-width:380px;max-height:min(70vh,520px);display:flex;flex-direction:column;background:#fff;color:#14203a;border:1px solid #d6deed;border-radius:18px;box-shadow:0 12px 40px #0a1d4455;z-index:90;overflow:hidden;font-size:.95rem;line-height:1.55}' +
     '@media(min-width:600px){.lqn-p{inset-inline-start:auto;inset-inline-end:max(14px,calc((100vw - 1080px)/2));margin-inline:0;width:380px}}' +
     '.lqn-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:#eef2f8;border-bottom:1px solid #d6deed}' +
     '.lqn-h b{font-size:1.02rem;color:#0f2a5c}.lqn-p .lqn-h button{min-height:40px;margin:0!important;padding:0 12px;border:0;border-radius:10px!important;background:transparent!important;color:#0f2a5c!important;font:600 .85rem inherit;cursor:pointer}' +
@@ -63,11 +63,19 @@
     }).join('') : '<div class="lqn-e">لا توجد إشعارات</div>';
     pan.querySelector('.all').hidden = unread <= 0;
   }
+  function place() {
+    if (!pan) return;
+    var h = document.getElementById('ph-end') ? null : (document.querySelector('header.bar') || document.querySelector('header'));
+    var top = 62;
+    if (h && h.getBoundingClientRect) { var r = h.getBoundingClientRect(); if (r.height > 0) top = r.bottom + 8; }
+    pan.style.top = Math.round(top) + 'px';
+  }
   function openPanel() {
     open = true; btn.setAttribute('aria-expanded', 'true');
     pan = document.createElement('div'); pan.className = 'lqn-p'; pan.setAttribute('role', 'dialog'); pan.setAttribute('aria-label', 'الإشعارات');
     pan.innerHTML = '<div class="lqn-h"><b>الإشعارات</b><button type="button" class="all">تعليم الكل كمقروء</button></div><div class="lqn-l" aria-live="polite"><div class="lqn-e">جارٍ التحميل…</div></div>';
     document.body.appendChild(pan);
+    place();   /* تحت الهيدر الفعلي: الشريط بيتغيّر طوله (سطرين على 360)، والـz-index بقى فوقه */
     pan.addEventListener('click', function (e) { e.stopPropagation(); });
     pan.querySelector('.all').addEventListener('click', markAll);
     pan.querySelector('.lqn-l').addEventListener('click', function (e) { var b = e.target.closest('.lqn-i'); if (b) go(items[+b.dataset.i]); });
@@ -76,6 +84,7 @@
   function close() { open = false; btn.setAttribute('aria-expanded', 'false'); if (pan) { pan.remove(); pan = null; } }
   document.addEventListener('click', function () { if (open) close(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && open) { close(); btn.focus(); } });
+  document.addEventListener('resize', function () { if (open) place(); });
 
   function go(n) {
     if (!n) return;
@@ -92,6 +101,14 @@
       return done.then(function () {
         if (typeof window.laqOpenReq === 'function') window.laqOpenReq(n.ref_type, n.ref_id);
         else location.href = '/#req/' + n.ref_type + '/' + (+n.ref_id);
+      });
+    }
+    if (lk === 'pharmacy' && n.ref_type === 'prescription' && +n.ref_id > 0) {   // تحويل/عرض روشتة: افتح تاب الروشتات على الروشتة نفسها ومظللة
+      var rxUrl = '/pharmacy.html#rx=' + (+n.ref_id);
+      return done.then(function () {
+        if (location.pathname === '/pharmacy.html') {
+          if (typeof window.rxFocus === 'function') window.rxFocus(+n.ref_id); else location.hash = 'rx=' + (+n.ref_id);
+        } else location.href = rxUrl;
       });
     }
     done.then(function () { if (L && location.pathname !== L[0]) location.href = L[0]; });

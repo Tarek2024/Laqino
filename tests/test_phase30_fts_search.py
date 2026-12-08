@@ -41,3 +41,7 @@ t0 = time.time(); m = c.execute("SELECT COUNT(*) FROM listings l WHERE l.title L
 ok("same count both ways (%d)" % n, n == m == 1)
 print("FTS %.1fms vs LIKE %.1fms on 30k rows" % (t_fts * 1000, t_like * 1000))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

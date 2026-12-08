@@ -6,7 +6,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
+import 'i18n.dart';
 import 'region_api.dart';
+import 'app_cause_log.dart';
 import 'push.dart';
 
 /// Live connection to a Laqino test server (Ahmed). The URL comes from
@@ -16,6 +18,16 @@ import 'push.dart';
 class Live extends ChangeNotifier {
   api.LaqinoApi client = api.LaqinoApi();
   bool active = false; // true after a successful real login
+
+  /// وضع الزائر (قرار المالك 8 ديسمبر 2026): التطبيق مفتوح من غير حساب.
+  /// بيتصفح محتوى السيرفر الحقيقي لمنطقته (رئيسية/محلات/سوق/صحة)، وأي فعل
+  /// تنفيذي (طلب/روشتة/إعلان/محادثة...) بيطلب تسجيل دخول.
+  bool guest = false;
+
+  /// التصفح متاح للمسجّل وللزائر. كل تحميل محتوى بيتشرط على ده، وأي فعل
+  /// تنفيذي بيشترط [active] لوحده (مش [browsing]).
+  bool get browsing => active || guest;
+
   /// فتح التطبيق والنت مقطوع: التوكن بيفضل والمستخدم جوه حسابه،
   /// والشاشة الرئيسية بتعرض «مفيش نت» بزرار إعادة محاولة.
   bool sessionOffline = false;
@@ -148,6 +160,15 @@ class Live extends ChangeNotifier {
       final r = await resolveGps(pos.latitude, pos.longitude);
       if (r.state == 'clear' && r.region != null) {
         gpsRegionId = r.region!.id;
+        // نفس applyRegion في main (static/location.js): لو مفيش منطقة
+        // محفوظة خالص، الـGPS بيكتبها على الحساب فورًا (POST /api/me/region)
+        // والقوايم بتتفلتر بيها على طول — مش اقتراح للعرض بس. لو فيه منطقة
+        // محفوظة (اختيار يدوي أو من /me)، الاختيار بيفضل للعميل والـGPS
+        // بيقترح بس ومش بيغيّر حاجة لوحده.
+        if (activeRegion == null && _savedRegionId == null) {
+          final err = await saveRegion(r.region!);
+          if (err == null) return; // اتحفظت واتفلترت بيها (saveRegion بيعيد التحميل)
+        }
         _noteGpsRegion(r.region!);
         notifyListeners();
       }
@@ -163,6 +184,9 @@ class Live extends ChangeNotifier {
 
   @visibleForTesting
   void debugNoteGpsRegionForTest(Region r) => _noteGpsRegion(r);
+
+  @visibleForTesting
+  void debugSetSavedRegionId(int? id) => _savedRegionId = id;
   int? _gpsCandidateId;
   DateTime? _gpsCandidateSince;
   /// مقترحات اترفضت («ابقَ على Y») — ما تتكررش لنفس المنطقة في الجلسة.
@@ -216,13 +240,16 @@ class Live extends ChangeNotifier {
   }
 
   Future<void> loadNearbyPharmacies() async {
-    if (!active) return;
+    if (!browsing) return;
+    final gen = ++_nearbyGen;
+    bool stale() => gen != _nearbyGen; // اتحمّلت بعده قايمة أحدث (منطقة أحدث)
     nearbyLoading = true;
     nearbyFailed = false;
     notifyListeners();
     try {
       // ensureGpsRegion بتحل الإحداثيات والمنطقة مع بعض (من غير برومبت).
       await ensureGpsRegion();
+      if (stale()) return;
       final rid = listRegionId;
       if (rid == null) {
         // مفيش منطقة: قايمة فاضية وحالة واضحة، مش كل الصيدليات ومش سبينر.
@@ -234,6 +261,7 @@ class Live extends ChangeNotifier {
               lat: gpsLat, lng: gpsLng, regionId: rid))
           .whereType<Map>()
           .toList();
+      if (stale()) return; // رد المنطقة القديمة وصل متأخر
       // السيرفر ممكن يقول needs_region مع with_meta=1 (المنطقة اتشالت من
       // النص أو مش مفعّلة): بنعرض حالة اختيار المنطقة بقايمة فاضية، مش نتايج
       // نصها صح — نفس سلوك المحلات.
@@ -241,12 +269,14 @@ class Live extends ChangeNotifier {
       pharmaciesNeedRegion = needs;
       nearbyPharmacies = needs ? const [] : rows;
     } catch (_) {
-      nearbyFailed = true;
+      if (!stale()) nearbyFailed = true;
       rethrow;
     } finally {
-      nearbyLoading = false;
-      nearbyLoaded = true;
-      notifyListeners();
+      if (!stale()) {
+        nearbyLoading = false;
+        nearbyLoaded = true;
+        notifyListeners();
+      }
     }
   }
 
@@ -289,6 +319,26 @@ class Live extends ChangeNotifier {
     return slug.isEmpty ? null : slug;
   }
 
+  /// إحداثيات المنطقة المختارة كما رجّعها السيرفر (الحي نفسه أولًا، وبعده
+  /// أقرب سلف عنده إحداثيات). الخريطة بتفتح عليها بدل جدول أسماء ثابت في
+  /// الكود — الجدول مش عارف أسماء الإنتاج فكان بيرجع لمركز مصر.
+  double? get regionCenterLat => _regionCoord()?.$1;
+  double? get regionCenterLng => _regionCoord()?.$2;
+
+  (double, double)? _regionCoord() {
+    final r = currentRegion;
+    if (r == null) return null;
+    if (r.lat != null && r.lng != null && (r.lat != 0 || r.lng != 0)) {
+      return (r.lat!, r.lng!);
+    }
+    for (final a in r.ancestors.reversed) {
+      final la = (a['lat'] as num?)?.toDouble();
+      final ln = (a['lng'] as num?)?.toDouble();
+      if (la != null && ln != null) return (la, ln);
+    }
+    return null;
+  }
+
   static const _kRegionId = 'saved_region_id';
   static const _kRegionPath = 'saved_region_path';
   static const _kRegionAnc = 'saved_region_ancestors';
@@ -302,8 +352,30 @@ class Live extends ChangeNotifier {
 
   /// قايمة المناطق من السيرفر للزائر وللمسجّل — نفس الـendpoint العلني
   /// (`GET /api/regions`). مفيش قايمة ديمو فاضية تخلّي الشاشة تقف.
-  Future<List<Region>> loadRegions({int? parentId}) =>
-      RegionApi(client).regions(parentId: parentId);
+  ///
+  /// نداء المناطق في الإنتاج بيفشل أحيانًا على الشبكة (لوج 7 ديسمبر 2026:
+  /// 12 محاولة فاشلة من 13 — urlopen error / Remote end closed). فبنجرّب
+  /// [attempts] مرات بتراجع بسيط قبل ما نعلن الفشل. الفشل النهائي بيترمي
+  /// (مش بيرجع قايمة فاضية) عشان الشاشة تعرض رسالة + إعادة محاولة، ومفيش
+  /// شاشة تفضل على التحميل للأبد.
+  Future<List<Region>> loadRegions({int? parentId, int attempts = 3}) async {
+    Object? last;
+    for (var i = 0; i < attempts; i++) {
+      try {
+        return await RegionApi(client).regions(parentId: parentId);
+      } on api.ApiError catch (e) {
+        // 401/404 مش مشكلة شبكة — التكرار مش هيفيد.
+        if (e.status != 0) rethrow;
+        last = e;
+      } catch (e) {
+        last = e;
+      }
+      if (i + 1 < attempts) {
+        await Future<void>.delayed(Duration(milliseconds: 300 * (i + 1)));
+      }
+    }
+    throw last!;
+  }
 
   /// مسح المنطقة المختارة محليًا (زائر اختار قبل التسجيل والسيرفر رفض منطقته):
   /// بوابة المنطقة ترجع تظهر بدل قوايم فاضية.
@@ -355,6 +427,7 @@ class Live extends ChangeNotifier {
     regionRevertTo = null;
     _gpsCandidateId = null;
     _gpsCandidateSince = null;
+    _savedRegionId = r.id;
     try {
       final p = await SharedPreferences.getInstance();
       await p.setInt(_kRegionId, r.id);
@@ -375,7 +448,7 @@ class Live extends ChangeNotifier {
   /// بيعيد تحميل القوايم المتفلترة بالمنطقة بعد أي تغيير فيها. الفشل صامت:
   /// كل شاشة بتعرض حالتها وبتعيد المحاولة من عندها.
   Future<void> reloadRegionData() async {
-    if (!active) return;
+    if (!browsing) return;
     for (final job in <Future<void> Function()>[
       loadShops,
       loadNearbyPharmacies,
@@ -395,7 +468,7 @@ class Live extends ChangeNotifier {
     if (id == null) return;
     try {
       Region? found;
-      if (!active) {
+      if (!browsing) {
         found = demoRegionById[id];
       } else {
         found = await _findRegion(id);
@@ -443,6 +516,7 @@ class Live extends ChangeNotifier {
       savedTok = p.getString(_kTok);
     } catch (_) {}
     client = api.LaqinoApi(base: baseUrl);
+    AppCauseLog.attach(client);  // كل نداء فاشل بيتسجل في لوج الأسباب
     // استرجاع الجلسة: 401 = توكن غلط → خروج ومسح. أي فشل تاني (شبكة أو
     // سيرفر واقع) مش سبب نطلّع بيه العميل من حسابه — نسيب التوكن ونعرض
     // حالة «مفيش نت» بزرار إعادة محاولة.
@@ -513,11 +587,35 @@ class Live extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// مزامنة اللغة/الوضع الداكن مع الحساب (main: GET/POST /api/me/prefs):
+  /// بتتقرا عند الدخول وبتتكتب عند أي تغيير، والحفظ المحلي زي ما هو.
+  /// فشل السيرفر ما يوقفش الدخول ولا بيمنع التغيير.
+  Future<void> syncPrefsFromAccount() async {
+    if (!active) return;
+    _wirePrefsSync();
+    try {
+      final p = await client.accountPrefs();
+      await AppSettings.instance
+          .applyRemote(lang: p['lang'] as String?, theme: p['theme'] as String?);
+    } catch (_) {}
+  }
+
+  void _wirePrefsSync() {
+    // الإسناد idempotent: بيمسك العميل الحالي، فالخروج بيلغيه والدخول بيرجّعه.
+    AppSettings.instance.onSync = (lang, theme) async {
+      if (!active) return;
+      await client.saveAccountPrefs(lang: lang, theme: theme);
+    };
+  }
+
   /// خروج حقيقي: التوكن يتشال من الذاكرة ومن الجهاز.
   Future<void> _dropSession() async {
     client.token = null;
     active = false;
+    guest = false;
     sessionOffline = false;
+    // من غير حساب مفيش مزامنة: التغيير بيفضل محلي.
+    AppSettings.instance.onSync = null;
     try {
       (await SharedPreferences.getInstance()).remove(_kTok);
     } catch (_) {}
@@ -539,6 +637,7 @@ class Live extends ChangeNotifier {
     if (!u.startsWith('http')) u = 'https://$u';
     baseUrl = u.replaceFirst(RegExp(r'/+$'), '');
     client = api.LaqinoApi(base: baseUrl);
+    AppCauseLog.attach(client);  // كل نداء فاشل بيتسجل في لوج الأسباب
     active = false;
     try {
       (await SharedPreferences.getInstance()).setString(_kUrl, baseUrl);
@@ -569,7 +668,11 @@ class Live extends ChangeNotifier {
   /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوائم الحية.
   Future<void> _loadAfterAuth() async {
     active = true;
+    guest = false; // الدخول بينهى وضع الزائر
     await refreshAccount();
+    // مزامنة التفضيلات مش شرط للدخول: بتجري في الخلفية بعد ما الحساب يتحمّل،
+    // فالدخول مش بيستنى نداء شبكة زيادة.
+    syncPrefsFromAccount();
     await loadShops();
     try {
       await loadMarket();
@@ -579,6 +682,25 @@ class Live extends ChangeNotifier {
     } catch (_) {}
     try {
       await loadProfile();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// دخول وضع الزائر: نفس المحتوى العلني اللي بعد الدخول (محلات/سوق/صيدليات
+  /// قريبة) من غير توكن. كل تحميل فاشل صامت — كل شاشة بتعرض حالتها وبتعيد
+  /// المحاولة من عندها. الأفعال التنفيذية بتتقفل بـ[requireLogin] في الواجهة.
+  Future<void> enterGuest() async {
+    active = false;
+    guest = true;
+    notifyListeners();
+    try {
+      await loadShops();
+    } catch (_) {}
+    try {
+      await loadMarket();
+    } catch (_) {}
+    try {
+      await loadNearbyPharmacies();
     } catch (_) {}
     notifyListeners();
   }
@@ -732,23 +854,35 @@ class Live extends ChangeNotifier {
   /// أنواع المحلات من GET /shop-types بترتيب main (id, slug, name_ar).
   List<Map> shopTypeList = [];
 
+  /// رقم آخر تحميل لكل قايمة: التحميل الجديد بيبطل اللي قبله، فأي رد قديم
+  /// (منطقة قديمة) يرجع بعد التحويل مايكتبش فوق قوايم المنطقة الجديدة.
+  /// ده كان بيخلي القوايم تفضل «منطقة ورا» بعد تغيير المنطقة (عيب 7 ديسمبر 2026).
+  int _shopsGen = 0;
+  int _nearbyGen = 0;
+  int _marketGen = 0;
+
   Future<void> loadShops({bool forceRegion = false}) async {
+    final gen = ++_shopsGen;
     shopsLoading = true;
     shopsFailed = false;
     notifyListeners();
     try {
-      await _loadShopsImpl(forceRegion);
+      await _loadShopsImpl(forceRegion, gen);
     } catch (_) {
-      shopsFailed = true;
+      if (gen == _shopsGen) shopsFailed = true;
       rethrow;
     } finally {
-      shopsLoading = false;
-      notifyListeners();
+      if (gen == _shopsGen) {
+        shopsLoading = false;
+        notifyListeners();
+      }
     }
   }
 
-  Future<void> _loadShopsImpl([bool forceRegion = false]) async {
+  Future<void> _loadShopsImpl([bool forceRegion = false, int? gen]) async {
+    bool stale() => gen != null && gen != _shopsGen; // اتحمّلت بعده قايمة أحدث
     await ensureGpsRegion(force: forceRegion);
+    if (stale()) return;
     var rid = listRegionId;
     if (rid == null) {
       // مفيش منطقة نفلتر بيها: منعرضش كل المحلات.
@@ -759,10 +893,13 @@ class Live extends ChangeNotifier {
     }
     shopsNeedRegion = false;
     final shops = await client.shops(regionId: rid);
+    if (stale()) return; // رد المنطقة القديمة وصل متأخر: ممنوع يكتب فوق الجديد
     // السيرفر بيرجع needs_region=true (items فاضية) لما المنطقة اللي بعتناها
     // مش بتغطي حاجة: محاولة واحدة بـforce، وبعدها حالة «محتاجين منطقتك».
     if (client.lastShopsNeedsRegion) {
-      // مفيش ريتري بـGPS هنا: ensureGpsRegion مش بتغيّر listRegionId (بتبني اقتراح للعرض بس)،
+      // مفيش ريتري بـGPS هنا: ensureGpsRegion بتكتب منطقة الـGPS على الحساب بس
+      // لما مفيش منطقة محفوظة (زي main)، وغير كده بتبني اقتراح للعرض بس؛
+      // فإعادة القراية مش هتغيّر listRegionId في الحالتين.
       // فإعادة القراية كانت كود ميت. بنعرض حالة «محتاجين منطقتك» على طول.
       restaurants = [];
       shopsNeedRegion = true;
@@ -778,6 +915,7 @@ class Live extends ChangeNotifier {
         slugById[(t['id'] as num).toInt()] = '${t['slug'] ?? ''}';
       }
     } catch (_) {}
+    if (stale()) return;
     var i = 0;
     restaurants = [
       for (final s in shops)
@@ -809,6 +947,8 @@ class Live extends ChangeNotifier {
 
   /// Souq listings (approved only) + the server's souq categories as chips.
   Future<void> loadMarket() async {
+    final gen = ++_marketGen;
+    bool stale() => gen != _marketGen;
     final cats = await client.categories();
     final souq = cats.where((c) => c.section == 'souq' && c.parentId != null).toList();
     final names = {for (final c in souq) c.id: c.name};
@@ -845,6 +985,7 @@ class Live extends ChangeNotifier {
             for (final f in l.imageIds) client.listingImageUrl(l.id, f)
           ]);
     }
+    if (stale()) return; // رد منطقة قديمة: ممنوع يكتب فوق إعلانات المنطقة الجديدة
     marketAds = [for (final l in ls) toAd(l)];
     featuredAds = [for (final l in feat) toAd(l)];
     notifyListeners();
@@ -891,6 +1032,7 @@ class Live extends ChangeNotifier {
     } catch (_) {}
     client.token = null;
     active = false;
+    guest = false;
     userName = null;
     userPhone = null;
     userRole = null;

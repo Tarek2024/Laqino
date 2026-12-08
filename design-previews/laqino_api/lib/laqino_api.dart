@@ -278,10 +278,36 @@ class Prescription {
       [for (final x in (j['responses'] ?? [])) RxOffer.fromJson(x)]);
 }
 
+/// فشل نداء واحد للسيرفر — بيتسجل في لوج الأسباب بتاع التطبيق
+/// (code + endpoint + الحالة). status = 0 معناها مفيش رد خالص (شبكة/مهلة).
+class ApiFailure {
+  final String method;
+  final String path;
+  final int status;
+  final String? code;
+  final String message;
+  const ApiFailure(
+      {required this.method,
+      required this.path,
+      required this.status,
+      this.code,
+      required this.message});
+  Map<String, dynamic> toJson() => {
+        'method': method,
+        'path': path,
+        'status': status,
+        if (code != null) 'code': code,
+        'message': message,
+      };
+}
+
 class LaqinoApi {
   final String base;
   final http.Client _c;
   String? token;
+  /// بيتنده على كل فشل (رد غير 2xx أو انقطاع شبكة) قبل ما الاستثناء يطلع
+  /// للشاشة. التطبيق بيوصّله بلوج الأسباب؛ وممنوع يرمي استثناء.
+  void Function(ApiFailure)? onFailure;
   LaqinoApi({String? base, http.Client? client, this.token})
       : base = (base ?? kApiBase).replaceFirst(RegExp(r'/+$'), ''),
         _c = client ?? http.Client();
@@ -293,15 +319,51 @@ class LaqinoApi {
     if (headers != null) headers.forEach((k, v) => req.headers[k] = v);
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
     if (body != null) req.body = jsonEncode(body);
-    final res = await http.Response.fromStream(await _c.send(req).timeout(const Duration(seconds: 20)));
+    http.StreamedResponse streamed;
+    try {
+      streamed = await _c.send(req).timeout(const Duration(seconds: 20));
+    } catch (e) {
+      _reportFailure(ApiFailure(
+          method: method,
+          path: path,
+          status: 0,
+          code: 'NETWORK_UNREACHABLE',
+          message: 'تعذّر الاتصال بالسيرفر'));
+      rethrow;
+    }
+    // قراءة الجسم كمان ليها timeout: الـtimeout اللي فوق بيغطي وصول الهيدرز
+    // بس، ولو الاتصال وقف وسط الجسم الـFuture بيفضل معلّق للأبد (شاشة تحميل
+    // أبدية، مفيش خطأ، مفيش إعادة محاولة). لوج 7 ديسمبر: Remote end closed.
+    final http.Response res;
+    try {
+      res = await http.Response.fromStream(streamed)
+          .timeout(const Duration(seconds: 20));
+    } catch (e) {
+      _reportFailure(ApiFailure(
+          method: method,
+          path: path,
+          status: 0,
+          code: 'NETWORK_UNREACHABLE',
+          message: 'تعذّر الاتصال بالسيرفر'));
+      throw ApiError(0, 'تعذّر الاتصال بالسيرفر', 'NETWORK_UNREACHABLE');
+    }
     final text = utf8.decode(res.bodyBytes);
     final data = text.isEmpty ? null : jsonDecode(text);
     if (res.statusCode >= 300) {
       final code = data is Map && data['code'] is String ? data['code'] as String : null;
-      throw ApiError(res.statusCode, data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}', code,
-          data is Map ? data : null);
+      final msg = data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}';
+      _reportFailure(ApiFailure(
+          method: method, path: path, status: res.statusCode, code: code, message: msg));
+      throw ApiError(res.statusCode, msg, code, data is Map ? data : null);
     }
     return data;
+  }
+
+  /// اللوج ما يوقفش الطلب: أي استثناء من المستمع بيتاكل.
+  void _reportFailure(ApiFailure f) {
+    try {
+      onFailure?.call(f);
+    } catch (_) {}
   }
 
   /// Escape hatch for test tooling (play courier/shop on a test server). Not for app screens.
@@ -618,6 +680,10 @@ class LaqinoApi {
       (await _call('POST', '/provider/prescriptions/$id/release', {})) as Map;
   Future<Map> providerPrescriptionReserve(int id, {int hours = kRxReserveHours}) async =>
       (await _call('POST', '/provider/prescriptions/$id/reserve', {'hours': hours})) as Map;
+  /// اعتذار صيدلية حاملة حجز (D-05): بيحرر الحجز فورًا وبيحوّل الطلب للصيدلية اللي بعدها
+  /// بنفس مسار انتهاء المهلة (rx.py: release_claim). بيرجع {ok, next_provider}.
+  Future<Map> providerPrescriptionReleaseClaim(int id) async =>
+      (await _call('POST', '/provider/prescriptions/$id/release-claim', {})) as Map;
   Future<Map> prescriptionReservation(int id) async =>
       (await _call('GET', '/medical/prescriptions/$id/reservations')) as Map;
 
@@ -764,6 +830,38 @@ class LaqinoApi {
   /// بيتبعت بس — والقيمة null بتمسح (نفس نمط هوية المحل في shops.py).
   Future<Map> providerIdentityInfo() async =>
       (await _call('GET', '/provider/identity')) as Map;
+
+  /// تفضيلات الحساب (main: GET/POST /api/me/prefs): اللغة والوضع الداكن.
+  /// GET بيرجّع {lang, theme} وأي حقل null = مش محفوظ للحساب ده.
+  Future<Map> accountPrefs() async => (await _call('GET', '/me/prefs')) as Map;
+  Future<Map> saveAccountPrefs({String? lang, String? theme}) async =>
+      (await _call('POST', '/me/prefs', {
+        if (lang != null) 'lang': lang,
+        if (theme != null) 'theme': theme,
+      })) as Map;
+
+  /// فتح/قفل الصيدلية من لوحتها (main: POST /api/provider/open — نفس نمط
+  /// صاحب المحل في shops.py). بيرجّع الحالة بعد الحفظ.
+  Future<bool> providerSetOpen(bool open) async {
+    final r = await _call('POST', '/provider/open', {'is_open': open}) as Map;
+    return r['is_open'] == true;
+  }
+
+  /// حالة فتح/قفل الصيدلية. مفيش مسار في السيرفر بيرجّعها للصيدلية نفسها،
+  /// فبنقراها من قايمة الصيدليات العامة (/medical/pharmacies بترجّع is_open)
+  /// وبنطابق صيدليتنا بالـid. null = مش ظاهرة في القايمة (منطقة تانية مثلًا).
+  Future<bool?> providerOpenState({required int providerId, int? regionId}) async {
+    // المنطقة هي المعيار: بلا region_id مفيش قراءة (مش بنجيب «كل المناطق»).
+    if (regionId == null) return null;
+    try {
+      final rows = await nearbyPharmacies(regionId: regionId);
+      for (final r in rows) {
+        if (r is! Map) continue;
+        if ((r['id'] as num?)?.toInt() == providerId) return r['is_open'] == true;
+      }
+    } catch (_) {}
+    return null;
+  }
   Future<Map> providerIdentity(
       {int? logoFileId, int? coverFileId, bool clearLogo = false, bool clearCover = false}) async {
     final body = <String, dynamic>{
@@ -990,6 +1088,9 @@ class LaqinoApi {
       _call('GET', '/cart/courier/mine').then((r) => (r as List).cast<Map>());
   Future<Map> cartCourierAccept(int id) =>
       _call('POST', '/cart/courier/$id/accept', {}).then((r) => r as Map);
+  /// رفض طلب سلة: يسجّل rejected للمندوب بس — الطلب يفضل «بندوّر على مندوب» لباقي المناديب (نفس منطق رفض التوصيل).
+  Future<Map> cartCourierReject(int id) =>
+      _call('POST', '/cart/courier/$id/reject', {}).then((r) => r as Map);
   Future<Map> cartCourierFare(int id, double fee) =>
       _call('POST', '/cart/courier/$id/fare', {'fee': fee}).then((r) => r as Map);
   Future<Map> cartCourierRelease(int id) =>

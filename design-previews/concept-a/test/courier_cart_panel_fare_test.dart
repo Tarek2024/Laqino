@@ -136,4 +136,31 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 3));
   });
+
+  testWidgets('التطبيق في الخلفية: اللوحة مابتـpollش، ولما يرجع بتكمل', (t) async {
+    final f = await setup(t);
+    f.mine = [f.order()];
+    await t.pumpWidget(host());
+    await settle(t);
+    for (final st in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      t.binding.handleAppLifecycleStateChanged(st);
+    }
+    await t.pump();
+    final n = f.mineCalls;
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(seconds: 10));
+    }
+    expect(f.mineCalls, n, reason: 'بتـpoll وهي في الخلفية');
+    for (final st in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      t.binding.handleAppLifecycleStateChanged(st);
+    }
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(seconds: 5));
+    }
+    expect(f.mineCalls, greaterThan(n), reason: 'ما كملتش بعد الرجوع');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 3));
+  });
 }

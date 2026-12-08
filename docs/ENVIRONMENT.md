@@ -15,6 +15,7 @@
 | `LAQINO_CONTACT_NAME` / `LAQINO_SUPPORT_EMAIL` | `Laqino` / `Laqino100@gmail.com` | صفحات الخصوصية والشروط | إنتاج |
 | `LAQINO_REG_PER_HOUR` / `LAQINO_REG_PER_DAY` | `5` / `200` | حدود التسجيل لكل IP وعامة | إنتاج |
 | `LAQINO_RX_CLAIM_SWEEP_SECONDS` | `15` (أدنى 5) | مهلة كنس مطالبات الروشتات | إنتاج |
+| `LAQINO_SEARCH_EXPIRY_SWEEP_SECONDS` | `60` (أدنى 5) | كنس دوري بيلغي طلبات الدليفري اللي عدّت نافذة البحث ولسه searching | إنتاج |
 | `LAQINO_AUTO_BACKUP` | `1` | نسخة تلقائية عند الإقلاع؛ `0` تعطّلها | كل |
 | `LAQINO_VAPID_SUBJECT` | `mailto:admin@example.com` (قيمة وهمية افتراضية؛ **يجب ضبطه في الإنتاج على عنوان mailto: الرسمي**، يُكتب في `.env` فقط وليس في الكود) | موضوع Web Push. `release_check.py` و`server-deploy.sh` يطبعان تنبيهًا (لا يوقفان) لو غير مضبوط | إنتاج |
 | `LAQINO_PUSH_ALLOW_ANY` / `LAQINO_FCM_ALLOW_ANY` / `LAQINO_FCM_BASE` / `LAQINO_TEST_PRESENCE` | غير مضبوطة | **للاختبارات فقط**، لا تُضبط في الإنتاج | اختبار |

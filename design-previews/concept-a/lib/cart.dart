@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import './ui.dart';
 import 'data.dart';
 import 'theme.dart';
@@ -94,6 +98,116 @@ class CartModel extends ChangeNotifier {
       _pharmacyKeys.remove(providerId);
 
   void resetPharmacyRequestKeys() => _pharmacyKeys.clear();
+
+  // ---- حفظ السلة محليًا (F-01) -------------------------------------------
+  // نفس سلوك الويب في static/cart-store.js: السلة بتعيش مع غلق التطبيق،
+  // ومجموعة بلا تعديل 12 ساعة بتتشال، والسطور اللي مش من السيرفر (itemId = 0،
+  // أصناف الديمو) ما بتتحفظش أصلًا عشان ما ترجعش بعد الدخول.
+  static const String _kPersist = 'flutter_cart_v1';
+  static const int _persistTtlMs = 12 * 60 * 60 * 1000;
+  /// بيتفعّل بس لما التطبيق يستدعي load() (main.dart). في التستات اللي
+  /// بتستخدم CartModel من غير تحميل مفيش أي كتابة على SharedPreferences.
+  bool _persistEnabled = false;
+
+  Map<String, dynamic> _lineToJson(CartLine l) => {
+        'name': l.name,
+        'desc': l.desc,
+        'price': l.price,
+        'qty': l.qty,
+        'photo': l.photo,
+        'shop': l.shop,
+        'shop_id': l.shopId,
+        'item_id': l.itemId,
+        'option_ids': l.optionIds,
+        'kind': l.kind,
+        'offer_id': l.offerId,
+        'provider_id': l.providerId,
+        'provider_name': l.providerName,
+      };
+
+  /// استرجاع السلة المحفوظة قبل أول فريم. أي خطأ (ملف تالف/إعدادات مش
+  /// متاحة) معناه سلة فاضية — مش تطبيق واقع.
+  Future<void> load() async {
+    _persistEnabled = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(_kPersist);
+      if (raw == null || raw.isEmpty) return;
+      final data = jsonDecode(raw);
+      if (data is! Map || data['v'] != 1) {
+        await p.remove(_kPersist);
+        return;
+      }
+      final at = (data['at'] as num?)?.toInt() ?? 0;
+      final age = DateTime.now().millisecondsSinceEpoch - at;
+      if (age < 0 || age > _persistTtlMs) {
+        await p.remove(_kPersist);
+        return;
+      }
+      final restored = <String, CartLine>{};
+      for (final x in ((data['lines'] as List?) ?? const []).whereType<Map>()) {
+        final itemId = (x['item_id'] as num?)?.toInt() ?? 0;
+        final qty = (x['qty'] as num?)?.toInt() ?? 0;
+        final price = (x['price'] as num?)?.toInt() ?? 0;
+        if (itemId <= 0 || qty < 1 || qty > 50 || price <= 0) continue;
+        final kind = '${x['kind'] ?? 'shop'}';
+        final line = CartLine(
+          '${x['name'] ?? ''}',
+          '${x['desc'] ?? ''}',
+          price,
+          qty: qty,
+          photo: x['photo'] is String ? x['photo'] as String : null,
+          shop: '${x['shop'] ?? ''}',
+          shopId: (x['shop_id'] as num?)?.toInt() ?? 0,
+          itemId: itemId,
+          optionIds: [
+            for (final o in ((x['option_ids'] as List?) ?? const []))
+              if (o is num) o.toInt()
+          ],
+          kind: kind,
+          offerId: (x['offer_id'] as num?)?.toInt() ?? 0,
+          providerId: (x['provider_id'] as num?)?.toInt() ?? 0,
+          providerName: '${x['provider_name'] ?? ''}',
+        );
+        final key = kind == 'pharmacy'
+            ? _phK(line.providerId, line.offerId)
+            : _k(line.shopId, line.name, line.optionIds);
+        restored[key] = line;
+      }
+      if (restored.isEmpty) return;
+      _lines
+        ..clear()
+        ..addAll(restored);
+      notifyListeners();
+    } catch (_) {/* سلة قديمة/تالفة: نبدأ من جديد */}
+  }
+
+  /// كتابة السلة الحالية. بتتنادى من notifyListeners فمفيش مسار تعديل بيفوتها.
+  void _persist() {
+    if (!_persistEnabled) return;
+    final lines = [
+      for (final l in _lines.values)
+        if (l.itemId > 0) _lineToJson(l)
+    ];
+    final body = jsonEncode({
+      'v': 1,
+      'at': DateTime.now().millisecondsSinceEpoch,
+      'lines': lines,
+    });
+    SharedPreferences.getInstance().then((p) {
+      if (lines.isEmpty) {
+        p.remove(_kPersist);
+      } else {
+        p.setString(_kPersist, body);
+      }
+    }).catchError((_) {});
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    _persist();
+  }
 
   /// True once the customer has accepted the captain's suggested fee.
   /// The order cannot be confirmed before this.

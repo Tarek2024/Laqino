@@ -223,7 +223,9 @@ def handle(h, c, u, method, path, q):
                 if st not in ("approved", "rejected"): return err(400, "حالة غير صالحة")
                 if st == "rejected" and not reason: return err(400, "اكتب سبب الرفض")
                 n = c.execute("UPDATE exchange_deals SET status=?,reject_reason=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status='pending'", (st, reason or None, u["id"], now, now, int(m[1]))).rowcount
-                if not n: return err(409, "الإعلان غير موجود أو سبقت مراجعته")
+                if not n:
+                    if not c.execute("SELECT 1 FROM exchange_deals WHERE id=?", (int(m[1]),)).fetchone(): return err(404, "الإعلان غير موجود")
+                    return err(409, "الإعلان سبقت مراجعته")
                 c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "exchange." + st, m[1], json.dumps(d, ensure_ascii=False), now)); c.commit(); h.send(200, {"ok": True}); return True
             m = re.fullmatch(r"/api/admin/exchange/(\d+)/en", path)
             if m:  # الحقول الإنجليزية للإعلان: أدمن فقط، بلا تغيير status (النص الإنجليزي ثانوي)، مع audit
@@ -245,7 +247,9 @@ def handle(h, c, u, method, path, q):
                 reason = str(d.get("reason") or "").strip()[:300]
                 if not reason: return err(400, "اكتب سبب الإيقاف")
                 n = c.execute("UPDATE exchange_deals SET status='rejected',reject_reason=?,reserved_by=NULL,reserved_at=NULL,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status IN ('approved','reserved')", (reason, u["id"], now, now, int(m[1]))).rowcount
-                if not n: return err(409, "الإعلان غير منشور")
+                if not n:
+                    if not c.execute("SELECT 1 FROM exchange_deals WHERE id=?", (int(m[1]),)).fetchone(): return err(404, "الإعلان غير موجود")
+                    return err(409, "الإعلان مش منشور")
                 c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "exchange.takedown", m[1], json.dumps(d, ensure_ascii=False), now)); c.commit(); h.send(200, {"ok": True}); return True
             m = re.fullmatch(r"/api/admin/exchange/reports/(\d+)/resolve", path)
             if m:

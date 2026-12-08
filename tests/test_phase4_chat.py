@@ -102,8 +102,17 @@ with sync_playwright() as playwright:
     page.locator("a.back").click()
     page.wait_for_url("**/market.html#/chats", timeout=10000)
     page.get_by_text("محادثة واجهة المستخدم", exact=False).wait_for(state="visible", timeout=10000)
-    ok("conversation appears in the user's chat list after the first real message",
-       page.get_by_text("محادثة واجهة المستخدم", exact=False).count() >= 1)
+    # الوصول لـ#/chats بيترسم مرتين ورا بعض (رندر أولي، وبعده فورًا رندر بيمسح #app ويعيد بناءه)،
+    # فأخذ عيّنة count() مرة واحدة كان بيقع في الفراغ بينهم ويفشل عشوائيًا (~40% من التشغيلات:
+    # 2 من 5 على main و2 من 5 على فرع الإصلاحات). بنعيد المحاولة لحد 10 ثواني بدل عيّنة واحدة.
+    # التأكيد نفسه ما اتخففش: لازم المحادثة تظهر في القايمة فعلًا، وإلا التست بيفشل.
+    appear = 0
+    for _ in range(100):
+        appear = page.get_by_text("محادثة واجهة المستخدم", exact=False).count()
+        if appear:
+            break
+        page.wait_for_timeout(100)
+    ok("conversation appears in the user's chat list after the first real message", appear >= 1)
     page.goto(BASE + f"/market.html#/l/{Lbrowser}", wait_until="domcontentloaded")
     page.get_by_role("button", name="راسل البائع").wait_for(state="visible", timeout=10000)
     page.get_by_role("button", name="راسل البائع").click()
@@ -223,10 +232,12 @@ ok("second message within the gap is throttled (no extra hook or push)", second_
 chat.PUSH_GAP = 0; call("POST", f"/chats/{Tq}/messages", {"text": "ثالث"}, tk[B1])
 ok("push hook runs again once the gap allows", len(HOOK_CALLS) == 1)
 st = call("POST", "/push/state", {"endpoint": EP("seller")})[1]
-ok("push state returns counts/flags only (chat unread, medical unread, product orders, pending, courier)", set(st) == {"pending", "chat", "medical", "orders", "courier"} and st["pending"] == 0 and st["medical"] >= 0 and st["orders"] == 0 and st["courier"] is False and st["chat"] >= 3)
+import re as _re
+ok("push state returns counts/flags only (chat unread, medical unread, product orders, pending, courier, rx_url)", set(st) == {"pending", "chat", "medical", "orders", "courier", "rx_url"} and st["pending"] == 0 and st["medical"] >= 0 and st["orders"] == 0 and st["courier"] is False and st["chat"] >= 3)  # قرار المالك 7 ديسمبر 2026: rx_url اتضاف عشان الإشعار يفتح الروشتة
+ok("push state rx_url إما null أو لينك روشتة بالصيغة الصح — ومفيش أي بيانات حساسة في الرد", (st["rx_url"] is None or (isinstance(st["rx_url"], str) and _re.fullmatch(r"/pharmacy\.html#rx=\d+", st["rx_url"]))) and all(isinstance(v, (int, float, bool, str, type(None))) for v in st.values()))
 call("GET", f"/chats/{Tq}", None, tk[SELLER])
 ok("reading the thread lowers the unread count by its 3 messages", call("POST", "/push/state", {"endpoint": EP("seller")})[1]["chat"] == st["chat"] - 3)
-ok("unknown endpoint -> zeros (no information leak)", call("POST", "/push/state", {"endpoint": EP("nobody")})[1] == {"pending": 0, "chat": 0, "medical": 0, "orders": 0, "courier": False})
+ok("unknown endpoint -> zeros (no information leak)", call("POST", "/push/state", {"endpoint": EP("nobody")})[1] == {"pending": 0, "chat": 0, "medical": 0, "orders": 0, "courier": False, "rx_url": None})
 call("POST", "/push/unsubscribe", {"endpoint": EP("seller")}, tk[SELLER]); HITS.clear(); chat.PUSH_GAP = 0
 call("POST", f"/chats/{Tq}/messages", {"text": "بعد الإيقاف"}, tk[B1]); time.sleep(1.0)
 ok("after unsubscribe no push is sent; the message still succeeds", HITS == [])
@@ -248,3 +259,7 @@ ok("index.html: creation form has contact-mode chooser and sends contact_mode", 
 ok("index.html: card shows chat button unless phone-only, phone button unless chat-only", "onclick=\"cm(${l.id})\"" in I and "l.contact_mode=='phone'?''" in I and "l.contact_mode=='chat'?''" in I and "window.cm=run" in I)
 ok("public list payload carries contact_mode (no phone)", all("contact_mode" in x and "phone" not in x for x in call("GET", "/listings")[1]))
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

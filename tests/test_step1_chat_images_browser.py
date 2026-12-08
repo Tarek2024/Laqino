@@ -9,6 +9,7 @@ try:
 except Exception:
     print("SKIP browser part (playwright/Pillow not installed)"); sys.exit(0)
 import server
+from ui_nav import nav_ready, nav_goto
 from http.server import ThreadingHTTPServer
 server.init("01000000000", "AdminPass123")
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3); BASE = "http://127.0.0.1:%d" % srv.server_address[1]
@@ -60,8 +61,8 @@ with sync_playwright() as pw:
     call("POST", f"/chats/{tid}/report", {"reason": "اختبار بلاغ"}, tb)
     pa = br.new_context(viewport={"width": 390, "height": 844}, service_workers="block").new_page()
     pa.on("pageerror", lambda e: errs.append(str(e)))
-    pa.goto(BASE + "/admin.html"); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); pa.wait_for_selector("nav", timeout=8000)
-    (lambda p,s:(p.locator(s).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}"),p.click(s)))(pa, "nav >> text=بلاغات المحادثات"); pa.wait_for_selector("text=عرض المحادثة", timeout=8000); pa.click("text=عرض المحادثة")
+    pa.goto(BASE + "/admin.html"); pa.fill("input >> nth=0", "01000000000"); pa.fill("input[type=password]", "AdminPass123"); pa.click("button >> text=دخول"); nav_ready(pa, 8000)
+    nav_goto(pa, 'nav button[data-k="chats"]'); pa.wait_for_selector("text=عرض المحادثة", timeout=8000); pa.click("text=عرض المحادثة")
     pa.wait_for_selector("button:has-text('عرض الصورة')", timeout=8000)
     ok("admin sees a 'show image' button for the image message, not the image itself", pa.locator("button", has_text="عرض الصورة").count() == 1 and pa.locator("img[alt='صورة']").count() == 0)
     pa.click("button:has-text('عرض الصورة')"); pa.wait_for_selector("img[alt='صورة']", timeout=8000)
@@ -73,3 +74,7 @@ ok("the only failed requests are the third user being refused the thread (404)",
 errs = [e for e in errs if "status of 404" not in e]
 ok("no JS errors in any of the pages", not errs)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

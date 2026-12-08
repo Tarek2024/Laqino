@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_ready  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 """رجوع المتصفح/الهاتف داخل الصفحات الداخلية (محلات، لوحة المحل، لوحة الإدارة): كل شاشة داخلية تدفع مدخل سجل فيعود الرجوع للشاشة السابقة."""
 import os, sys, tempfile, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,7 +37,7 @@ with sync_playwright() as p:
     ok("shop panel: still on the panel page", pg.url.split("#")[0].endswith("/shop.html"))
     # admin.html: تبويبات الإدارة
     pg = page(); pg.goto(BASE + "/admin.html"); pg.wait_for_timeout(800)
-    pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.evaluate("doLogin()"); pg.wait_for_selector("nav button[data-k]", timeout=8000)
+    pg.fill("#p", "01000000000"); pg.fill("#w", "AdminPass123"); pg.evaluate("doLogin()"); nav_ready(pg, 8000)
     pg.evaluate("gotoTab('couriers')"); pg.evaluate("gotoTab('topups')"); pg.wait_for_timeout(300)
     ok("admin: tab changes", pg.evaluate("tab") == "topups")
     pg.go_back(); pg.wait_for_timeout(400); ok("admin: back goes to previous tab", pg.evaluate("tab") == "couriers")
@@ -44,3 +45,7 @@ with sync_playwright() as p:
     ok("admin: still on the admin page", pg.url.split("#")[0].endswith("/admin.html"))
     b.close()
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

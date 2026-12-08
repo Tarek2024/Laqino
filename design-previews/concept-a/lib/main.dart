@@ -8,6 +8,7 @@ import 'crash.dart';
 import 'app_error_report.dart';
 import 'i18n.dart';
 import 'data.dart';
+import 'guest_gate.dart';
 import 'live.dart';
 import 'screens/add_listing.dart';
 import 'screens/cart_page.dart';
@@ -54,6 +55,8 @@ void main() {
     await AppSettings.instance.load();
     installApiErrorLocalizer();
     await live.init();
+    // السلة المحفوظة محليًا بترجع قبل أول فريم (F-01) — نفس سلوك الويب في cart-store.js.
+    await CartModel.shared.load();
     runApp(const LaqinoConceptA());
   }, (error, stack) => CrashLog.record(error, stack, where: 'zone'));
 }
@@ -109,9 +112,14 @@ class RootShell extends StatefulWidget {
 
 class _RootShellState extends State<RootShell> {
   bool _loggedIn = false;
+  // وضع الزائر (قرار المالك 8 ديسمبر 2026): التطبيق بيفتح من غير حساب،
+  // التصفح شغال بمحتوى السيرفر الحقيقي، وأي فعل تنفيذي بيطلب تسجيل دخول.
+  bool _guest = false;
+  bool get _inApp => _loggedIn || _guest;
   // اختيار المنطقة إجباري: البوابة مشتقة من الحالة (مفيش منطقة = شاشة الاختيار)،
   // مش علم بيتظبط مرة واحدة وقت الدخول، فأي مسار يوصل لمنطقة فاضية بيقع عليها.
-  bool get _regionGate => _loggedIn && !live.hasRegion;
+  // الزائر كمان بيختار منطقته قبل التصفح (قرار المالك 8 ديسمبر 2026).
+  bool get _regionGate => _inApp && !live.hasRegion;
   bool _hadRegion = live.hasRegion;
 
   void _onLive() {
@@ -153,6 +161,15 @@ class _RootShellState extends State<RootShell> {
     AppSettings.instance.addListener(_onSettings);
     live.addListener(_onLive);
     unauthorizedTick.addListener(_onUnauthorized);
+    // شاشة الدخول اللي بتتفتح من رسالة «لازم تسجيل دخول» بتبلّغ هنا بعد
+    // نجاح الدخول: التطبيق يدخل على التابات على طول.
+    onGuestLoginSucceeded = () {
+      if (!mounted) return;
+      setState(() {
+        _loggedIn = true;
+        _guest = false;
+      });
+    };
     // Preview deep links (dev only): ?tab=2&page=cart
     final qp = Uri.base.queryParameters;
     // جلسة اتسترجعت في live.init (توكن محفوظ + /me نجح) → ندخل على طول من غير شاشة الدخول
@@ -181,7 +198,9 @@ class _RootShellState extends State<RootShell> {
                 builder: (_) => DeliveryPage(
                     forceCanvas: qp['map'] == 'canvas',
                     regionName: live.regionCenterName,
-                    regionSlug: live.regionCenterSlug)));
+                    regionSlug: live.regionCenterSlug,
+                    regionLat: live.regionCenterLat,
+                    regionLng: live.regionCenterLng)));
           case 'drugsearch':
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) =>
@@ -246,6 +265,8 @@ class _RootShellState extends State<RootShell> {
           // screen (?page=add-listing). Demo mode only — in live
           // mode the market button keeps the old SnackBar.
           case 'add-listing':
+            // إعلان = فعل تنفيذي: الزائر بياخد رسالة الدخول.
+            if (!live.active) break;
             Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const AddListingScreen()));
           // a15 deep links (dev only): the in-app buyer↔seller chat
@@ -280,7 +301,17 @@ class _RootShellState extends State<RootShell> {
   /// العميل لشاشة الدخول بدل ما يفضل على التابات من غير جلسة.
   void _onUnauthorized() {
     if (!mounted) return;
-    setState(() => _loggedIn = false);
+    setState(() {
+      _loggedIn = false;
+      _guest = false;
+    });
+  }
+
+  /// «تصفح كضيف»: دخول وضع الزائر — محتوى حقيقي من السيرفر، وأي فعل بيطلب
+  /// تسجيل دخول برسالة زرقاء.
+  void _enterGuest() {
+    live.enterGuest();
+    setState(() => _guest = true);
   }
 
   @override
@@ -288,12 +319,15 @@ class _RootShellState extends State<RootShell> {
     AppSettings.instance.removeListener(_onSettings);
     live.removeListener(_onLive);
     unauthorizedTick.removeListener(_onUnauthorized);
+    onGuestLoginSucceeded = null;
     _cart.dispose();
     super.dispose();
   }
 
   /// الجرس بيفتح شاشة الإشعارات من أي شاشة، وبيرجع يحدّث عدّاد غير المقروء.
   Future<void> _openNotifications() async {
+    // الإشعارات بيانات حساب: الزائر بياخد رسالة الدخول الزرقاء.
+    if (!requireLogin(context, action: tr('الإشعارات'))) return;
     await Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const NotificationsScreen()));
     live.refreshNotifCount();
@@ -301,15 +335,21 @@ class _RootShellState extends State<RootShell> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_loggedIn) {
-      return LoginScreen(onLogin: () {
-        _cart.dropDemoLines(); // demo lines (itemId 0) must not reach live checkout
-        setState(() {
-          _loggedIn = true;
-          // a7 — location-first: no region = the region screen before
-          // the tabs (see _regionGate), no skip.
-        });
-      });
+    if (!_inApp) {
+      return LoginScreen(
+        onLogin: () {
+          _cart.dropDemoLines(); // demo lines (itemId 0) must not reach live checkout
+          setState(() {
+            _loggedIn = true;
+            _guest = false;
+            // a7 — location-first: no region = the region screen before
+            // the tabs (see _regionGate), no skip.
+          });
+        },
+        // «تصفح كضيف»: بدل ما كان بيدخل من غير جلسة على بيانات ديمو،
+        // بقى بيدخل وضع الزائر بمحتوى السيرفر الحقيقي.
+        onGuest: _enterGuest,
+      );
     }
 
     // a7 — region gate (first-time mode, full-screen instead of the
@@ -320,6 +360,7 @@ class _RootShellState extends State<RootShell> {
         onUnauthorized: () => setState(() {
           live.signOut();
           _loggedIn = false;
+          _guest = false;
         }),
       );
     }

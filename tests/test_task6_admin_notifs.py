@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_present  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 # المهمة 6: إشعارات الإدارة/الموظفين (انضمام مندوب/صيدلية، شحن، إعلان) — سيرفر حقيقي على قاعدة مؤقتة + متصفح على admin.html الحقيقي.
 import os, sys, json, time, sqlite3, tempfile, threading, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); TMP = tempfile.mkdtemp(prefix="laqino-t6-")
@@ -75,12 +76,16 @@ with sync_playwright() as p:
         ok(T + "no horizontal scroll", pg.evaluate("document.documentElement.scrollWidth<=innerWidth"))
         if os.environ.get("LAQINO_SHOTS"): os.makedirs(os.environ["LAQINO_SHOTS"], exist_ok=True); pg.screenshot(path=os.path.join(os.environ["LAQINO_SHOTS"], "admin-%s.png" % name))
         pg.locator(".lqn-i", has_text="طلب شحن").first.click()
-        pg.wait_for_selector("nav button.on:has-text('الشحن')"); ok(T + "clicking top-up notification opens the Top-ups section", True)
+        nav_present(pg, "nav button.on:has-text('الشحن')"); ok(T + "clicking top-up notification opens the Top-ups section", True)
         ok(T + "notification marked read", db("SELECT read_at IS NOT NULL FROM notifications WHERE user_id=? AND kind='admin.topup'", (1,))[0][0] == 1)
         pg.click(".lqn-b"); pg.wait_for_selector(".lqn-i"); pg.locator(".lqn-i", has_text="إعلان جديد").first.click()
-        pg.wait_for_selector("nav button.on:has-text('الإعلانات')"); ok(T + "clicking listing notification opens Listings section", True)
+        nav_present(pg, "nav button.on:has-text('الإعلانات')"); ok(T + "clicking listing notification opens Listings section", True)
         ok(T + "no JS errors", not errs); ctx.close()
     # بلا توكن إدارة: لا جرس
     ctx = b.new_context(service_workers="block"); pg = ctx.new_page(); pg.route("**/fonts.*/**", lambda r: r.abort()); pg.goto(BASE + "/admin.html"); pg.wait_for_timeout(600)
     ok("admin login screen: no bell", not pg.locator(".lqn-b").is_visible()); ctx.close(); b.close()
 print("ALL PASS")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

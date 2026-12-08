@@ -47,7 +47,7 @@ sql("UPDATE regions SET is_active=1 WHERE id=?", inactive)
 
 # ---- 3) التقديم الناجح = pending + إشعار للإدارة، ولا يغيّر دور المستخدم
 s, r = apply(lat=30.5, lng=31.2); sid1 = r["id"]
-ok("apply creates pending", s == 201 and r["status"] == "pending" and mine()[0]["status"] == "pending" and mine()[0]["is_open"] is False)
+ok("apply creates pending", s == 201 and r["status"] == "pending" and mine()[0]["status"] == "pending" and mine()[0]["is_open"] is True)  # C1-01 (قرار المالك): المحل الجديد بيتولد مفتوح
 ok("apply keeps lat/lng", (mine()[0]["lat"], mine()[0]["lng"]) == (30.5, 31.2))
 ok("role unchanged", call("GET", "/me", None, o1)[1]["role"] == "customer")
 adm_n = call("GET", "/notifications", None, at)[1]["items"]

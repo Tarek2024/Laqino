@@ -13,7 +13,11 @@ import '../phone_input.dart';
 /// No role picker on login — roles live on the signup tab.
 class LoginScreen extends StatefulWidget {
   final VoidCallback onLogin;
-  const LoginScreen({super.key, required this.onLogin});
+
+  /// «تصفح كضيف»: وضع الزائر — محتوى السيرفر الحقيقي من غير حساب، وأي فعل
+  /// تنفيذي بيطلب تسجيل دخول. لما تكون null (شاشة الدخول الأولى) بندخل عادي.
+  final VoidCallback? onGuest;
+  const LoginScreen({super.key, required this.onLogin, this.onGuest});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -333,7 +337,8 @@ class _LoginScreenState extends State<LoginScreen> {
               // Guest entry.
               Center(
                 child: TextButton(
-                  onPressed: widget.onLogin,
+                  key: const Key('login_browse_as_guest'),
+                  onPressed: widget.onGuest ?? widget.onLogin,
                   child: Text('تصفح كضيف',
                       style: t(14,
                           weight: FontWeight.w800, color: AppColors.heading)),

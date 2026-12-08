@@ -32,6 +32,9 @@ call("POST", "/admin/shop-delivery", {"enabled": True, "commission": 0}, at)
 call("POST", "/admin/shops-settings", {"enabled": True}, at)
 S = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم الأمل", "address": "شارع النصر", "phone": "01012345678", "region_id": 3}, own)[1]["id"]
 S2 = call("POST", "/shops/apply", {"type_id": 2, "name_ar": "سوبر الخير", "address": "شارع السلام", "phone": "01012345679", "region_id": 3}, own2)[1]["id"]
+# قرار المالك (7 ديسمبر 2026، commit b98f3ce): المحل الجديد يبدأ مفتوح. السيناريو ده بيفحص شارة «مغلق حاليًا»،
+# فبيقفل المحل صراحةً بدل ما يعتمد على الافتراضي القديم — الفحوصات نفسها ما اتغيّرتش
+sql("UPDATE shops SET is_open=0 WHERE id=?", S2)
 SP = call("POST", "/shops/apply", {"type_id": 3, "name_ar": "حلويات الورد", "address": "شارع الورد", "phone": "01012345670", "region_id": 3}, own)[1]["id"]
 for i in (S, S2): call("POST", "/admin/shops/%d/review" % i, {"status": "approved"}, at)
 call("POST", "/owner/shops/%d/open" % S, {}, own)
@@ -246,3 +249,7 @@ try:
 except ImportError:
     print("SKIP browser checks (playwright/PIL not installed)")
 print("ALL OK")
+
+# خروج صريح بعد الطباعة: نفس إصلاح test_phase27 (2bb115a) — خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء
+# المفسّر، فبيطلع "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

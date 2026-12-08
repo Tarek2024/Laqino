@@ -8,8 +8,10 @@ import 'package:geolocator/geolocator.dart';
 import 'package:flutter/services.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
+import '../i18n.dart';
 import '../live.dart';
 import '../page.dart';
+import 'courier_request_widgets.dart';
 import '../theme.dart';
 import 'cart_panels.dart';
 import 'join.dart' show CourierApplyPage;
@@ -31,8 +33,12 @@ class CourierDashboardScreen extends StatefulWidget {
 
   /// طلب نبرزه في تاب «متاح» (إشعار طلب جديد للمندوب).
   final int? focusOrderId;
+
+  /// نفس الحاجة لطلب السلة: أرقام طلبات السلة في مساحة تانية عن طلبات
+  /// التوصيل، فليها حقلها الخاص — الإشعار يفتح على كارت الطلب نفسه.
+  final int? focusCartOrderId;
   const CourierDashboardScreen(
-      {super.key, this.initialTab = 0, this.focusOrderId});
+      {super.key, this.initialTab = 0, this.focusOrderId, this.focusCartOrderId});
 
   @override
   State<CourierDashboardScreen> createState() =>
@@ -62,7 +68,12 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   bool _focusLit = false;
   // الطلب اللي لسه اتحوّل لـ«طلبي الحالي» (قبول/تعيين): بننقّل التاب له
   // ونبرزه، عشان المندوب مايحسّش إن الطلب اختفى من «متاح».
+  /// إبراز كارت التوصيل في «طلبي الحالي» (مساحة أرقام التوصيل).
   int? _highlightId;
+
+  /// إبراز كارت السلة في «طلبي الحالي» (مساحة أرقام السلة — منفصلة تمامًا:
+  /// طلب توصيل #7 وطلب سلة #7 ممكن يكونوا موجودين مع بعض).
+  int? _highlightCartId;
   bool _highlightLit = false;
   bool _liveLoaded = false;
   Timer? _pollTimer; // تحديث دوري خفيف للوحة (يقف في الخلفية)
@@ -136,6 +147,26 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     _locTimer = Timer.periodic(const Duration(seconds: 15), (_) => _postLocation());
   }
 
+  /// نبضة، وبعد نجاحها نشيل سبب «لا توجد إشارة اتصال حديثة من التطبيق» من
+  /// آخر /courier/status: النبضة نجحت = السيرفر شايفنا دلوقتي، فالتحذير بقى
+  /// قديم. قبل كده كان بيفضل معروض بعد رجوع الشبكة لحد التحديث الدوري.
+  void _beat() {
+    live.client.courierHeartbeat().then<void>((_) {
+      if (mounted) _clearStaleConnectionReason();
+    }, onError: (_) {});
+  }
+
+  /// شيل سبب «إشارة الاتصال الحديثة» من الحالة المعروضة لو الاستقبال شغّال.
+  /// الأسباب التانية (رصيد/منطقة/استقبال متوقف) ما تتلمسش.
+  void _clearStaleConnectionReason() {
+    final st = _status;
+    final reasons = st?['reasons'];
+    if (!_online || st == null || reasons is! List || reasons.isEmpty) return;
+    final kept = reasons.where((r) => '$r' != staleConnectionReason).toList();
+    if (kept.length == reasons.length) return;
+    setState(() => _status = {...st, 'reasons': kept});
+  }
+
   /// Live loader: real endpoints when the account is an approved courier;
   /// honest fallback to the demo preview otherwise.
   Future<void> _load() async {
@@ -190,11 +221,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           _online = st['receiving'] == true;
           _balance = ((_wallet?['balance'] ?? 0) as num).round();
           _liveCurrentId = _pickActiveOrderId();
-          live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
+          _beat();
           // main بيبعت heartbeat متجدد طول ما الصفحة مفتوحة (courier.js: resume +
           // refresh دوري). من غيره السيرفر بيشوف المندوب offline بعد شوية.
           _hbTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
-            if (mounted) live.client.courierHeartbeat().catchError((_) => <String, dynamic>{});
+            if (mounted) _beat();
           });
         }
         if (!mounted) return;
@@ -282,7 +313,14 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     } on api.ApiError catch (e) {
       // 409 = العملية دي بتتنفذ على السيرفر بالفعل: استنى، ومفتاح جديد ممنوع.
       if (mounted) {
-        showAppSnack(context, e.status == 409 ? idempotencyBusyMessage() : e.message);
+        // 409 فيه نوعين: «بيتنفذ على السيرفر» (استنى ومتعيدش)، أو الطلب خلاص مش متاح
+        // (مندوب تاني سبقك): الرسالة الحقيقية + تحديث القوايم فورًا.
+        // مفيش مطابقة نص عربي: التمييز بكود السيرفر لو بعته (IDEMPOTENCY_BUSY)،
+        // وأي 409 تاني (مفيش كود مميّز في السيرفر) = الطلب خلاص مش متاح،
+        // فبنعرض رسالته الحقيقية ونحدّث القوايم.
+        final busy = e.status == 409 && e.code == 'IDEMPOTENCY_BUSY';
+        showAppSnack(context, busy ? idempotencyBusyMessage() : e.message);
+        if (!busy && e.status == 409) _refreshLive();
       }
     } catch (_) {
       if (mounted) showAppSnack(context, 'تعذّر الاتصال بالسيرفر');
@@ -387,6 +425,22 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     }
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     if (mounted) setState(() => _highlightLit = false);
+  }
+
+  /// نفس الانتقال لكن لطلب سلة: بنبرز كارت السلة لوحده (_highlightCartId)
+  /// من غير ما نلمس _highlightId بتاع التوصيل، وبعد ما الإبراز يخلص بنفضّيه
+  /// عشان الكارت ما يفضلش ملوّن على طول.
+  Future<void> _jumpToCurrentCart(int id) async {
+    if (!mounted) return;
+    setState(() {
+      _tab = 1;
+      _highlightCartId = id;
+      _badgeCurrent = false;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    if (mounted && _highlightCartId == id) {
+      setState(() => _highlightCartId = null);
+    }
   }
 
   Future<void> _refreshLive() async {
@@ -1312,7 +1366,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
         children: [
           if (offlineNote != null) ...[offlineNote, const SizedBox(height: 10)],
           // طلبات السلة (قرار المالك 10:45): توصيلة واحدة بمحطات متعددة.
-          const CourierCartPanel(),
+          CourierCartPanel(
+            onAccepted: _jumpToCurrentCart,
+            focusOrderId: widget.focusCartOrderId),
           _emptyCard(
             'مفيش طلبات متاحة دلوقتي',
             'لما ييجي طلب جديد هيظهر هنا.',
@@ -1326,7 +1382,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (offlineNote != null) ...[offlineNote, const SizedBox(height: 10)],
-        const CourierCartPanel(),
+        CourierCartPanel(
+            onAccepted: _jumpToCurrentCart,
+            focusOrderId: widget.focusCartOrderId),
         _finishedSection(),
         const SectionHeader(title: 'طلبات متاحة'),
         const SizedBox(height: 12),
@@ -1571,7 +1629,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CourierCartPanel(mine: true, onChanged: _refreshLive),
+          CourierCartPanel(mine: true, onChanged: _refreshLive, focusOrderId: _highlightCartId),
           _emptyCard(
             'مفيش طلب حالي',
             _lastDeliveredId == null
@@ -1631,7 +1689,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // طلبات السلة (قرار المالك 10:45): رحلة بمحطات متعددة وأجرة واحدة.
-        CourierCartPanel(mine: true, onChanged: _refreshLive),
+        CourierCartPanel(mine: true, onChanged: _refreshLive, focusOrderId: _highlightCartId),
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1664,8 +1722,15 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   Text(trArgs('سعر الأوردر: {0} ج', [(pdPrice as num).round()]), key: const Key('courier_pd_price'), style: body),
                 if (pdNote != null && '$pdNote'.trim().isNotEmpty)
                   Text(trArgs('التفاصيل: {0}', [pdNote]), key: const Key('courier_pd_note'), style: caption),
+                // قرار المالك (7 ديسمبر 2026): رقم الصيدلية/المحل للمندوب عشان يرن عليه —
+                // الرقم ده أصلاً هو customer_phone في طلب الاستلام (المؤسسة هي صاحب الطلب)،
+                // فبقى لينك اتصال بدل نص جاف.
                 if (custPhone != null)
-                  Text(trArgs(isShop ? 'المحل — {0}' : 'الصيدلية — {0}', ['$custPhone']), style: caption),
+                  Row(children: [
+                    Text(tr(isShop ? 'المحل —' : 'الصيدلية —'), style: caption),
+                    courierPhoneLink('$custPhone',
+                        key: Key('courier_pickup_place_phone_$id')),
+                  ]),
                 const SizedBox(height: 8),
                 Text('لا أجرة داخل التطبيق لهذا الطلب', key: const Key('courier_no_fare'), style: caption),
               ] else ...[
@@ -1879,10 +1944,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           ),
           const SizedBox(height: 12),
           TextField(
+            key: Key('courier_code_$id'),
             controller: _codeController,
             keyboardType: TextInputType.number,
             inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
+              const DigitsOnlyFormatter(),
               LengthLimitingTextInputFormatter(6),
             ],
             onChanged: (_) => setState(() => _codeError = null),
@@ -1912,7 +1978,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                   ? () => _runLive(() async {
                         try {
                           await live.client.courierHandover(
-                              id, _codeController.text.trim());
+                              id, normalizeDigits(_codeController.text.trim()));
                         } on api.ApiError catch (e) {
                           if (mounted) {
                             setState(() => _codeError = e.message);
@@ -2079,10 +2145,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           ),
           const SizedBox(height: 12),
           TextField(
+            key: const Key('courier_code_demo'),
             controller: _codeController,
             keyboardType: TextInputType.number,
             inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
+              const DigitsOnlyFormatter(),
               LengthLimitingTextInputFormatter(6),
             ],
             onChanged: (_) => setState(() => _codeError = null),

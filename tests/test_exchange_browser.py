@@ -1,4 +1,5 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+from ui_nav import nav_ready, nav_goto  # مساعد تنقل لوحة الإدارة: درج الموبايل والمجموعات
 # إضافة سوق الصيدليات في Chromium حقيقي (مقاس موبايل): الصيدلية أ تنشر إعلانًا بصورة، الإدارة تعتمده، الصيدلية ب تحجزه، أ ترى هاتف ب وتؤكد البيع.
 # يُتخطى بأمان إن لم يتوفر playwright/Chromium.
 import os, sys, json, threading, urllib.request, urllib.error, tempfile, time, base64, datetime, atexit
@@ -12,9 +13,8 @@ from imgutil import png
 from http.server import ThreadingHTTPServer
 
 def _nv(pg, sel):
-    # mobile nav is an accordion: open the button's group before clicking
-    pg.locator(sel).first.evaluate("b=>{const g=b.closest('.nav-group');if(g)g.classList.add('open')}")
-    pg.click(sel)
+    # mobile nav is a drawer + accordion: open the drawer and the button's group before clicking
+    nav_goto(pg, sel)
 
 
 server.init("01000000000", "AdminPass123")
@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     b = page_for(PB, "/pharmacy.html#x"); b.wait_for_selector("#exw .card")
     ok("B does NOT see the pending deal", "أوجمنتين" not in b.inner_text("#exw"))
     # ---- الإدارة تعتمد من التبويب
-    ad = page_for(at, "/admin.html", admin=True); ad.wait_for_selector("nav button"); _nv(ad, "nav button:has-text('سوق الصيدليات')"); ad.wait_for_selector("#v >> text=أوجمنتين")
+    ad = page_for(at, "/admin.html", admin=True); nav_ready(ad); _nv(ad, "nav button:has-text('سوق الصيدليات')"); ad.wait_for_selector("#v >> text=أوجمنتين")
     until(ad, "document.querySelector('#v img[data-xi]') && document.querySelector('#v img[data-xi]').naturalWidth>0"); ok("admin tab lists the deal with its image", True)
     ad.click("#v button:has-text('نشر')"); ad.wait_for_selector("#v >> text=لا توجد إعلانات قيد المراجعة"); ok("admin approved from the tab", True)
     # ---- ب تحجز
@@ -97,3 +97,7 @@ ok("no unexpected HTTP 4xx/5xx", not bad)
 if errs: print(errs)
 if bad: print(bad)
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

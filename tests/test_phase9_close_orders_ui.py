@@ -70,3 +70,7 @@ o2 = awaiting(); call("POST", f"/delivery/orders/{o2}/dispute", {"reason": "ال
 r = ui("courier", cr, [{"snap": "m", "wait": 800}])
 ok("courier page shows disputed order in history with its label, no action buttons", "متنازع عليه" in r["m"] and f"adv({o2}" not in r["m"] and r["errs"] == [])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)

@@ -21,7 +21,7 @@ try:
         rxid=c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,status,created_at,kind) VALUES(?,?,?,'','forwarded',?,'rx')",(customer,rid,f,created)).lastrowid
         c.execute("INSERT INTO rx_claims(prescription_id,provider_id,claimed_at,expires_at,status) VALUES(?,?,?,?, 'active')",(rxid,provider,now-700,now-1))
         c.execute("INSERT INTO rx_claim_attempts VALUES(?,?,?,'claimed')",(rxid,provider,now-700))
-        c.execute("INSERT INTO prescription_access VALUES(?,?)",(rxid,provider))
+        c.execute("INSERT INTO prescription_access(prescription_id,provider_id) VALUES(?,?)",(rxid,provider))
         if n == 'withreply': c.execute("INSERT INTO prescription_responses(prescription_id,provider_id,status,price,updated_at) VALUES(?,?,'unavailable',NULL,?)",(rxid,provider,now-3000))
         ids.append((n,rxid))
     c.commit()

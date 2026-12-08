@@ -1,6 +1,7 @@
 import '../ui.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
+import '../guest_gate.dart';
 import '../live.dart';
 import '../page.dart';
 import '../theme.dart';
@@ -20,6 +21,8 @@ import '../region_badge.dart';
 /// real thread (POST /api/listings/<id>/chat); demo mode uses the
 /// local store.
 Future<void> _contactSeller(BuildContext context, MarketAd ad) async {
+  // محادثة البائع فعل تنفيذي: الزائر بياخد رسالة الدخول الزرقاء.
+  if (!requireLogin(context, action: tr('التواصل مع البائع'))) return;
   final thread = await chatStore.openForListing(context, ad);
   if (thread == null || !context.mounted) return;
   Navigator.of(context).push(MaterialPageRoute(
@@ -79,13 +82,13 @@ class _MarketTabState extends State<MarketTab> {
   void initState() {
     super.initState();
     favoriteIds.addListener(_favTick);
-    if (live.active) {
+    if (live.browsing) {
       loadFavoriteIds();
     }
     Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _loading = false);
     });
-    if (live.active) _loadMarketTab();
+    if (live.browsing) _loadMarketTab();
   }
 
   bool _marketFailed = false;
@@ -103,7 +106,7 @@ class _MarketTabState extends State<MarketTab> {
 
   Future<void> _refresh() async {
     setState(() => _loading = true);
-    if (live.active) {
+    if (live.browsing) {
       try {
         await live.loadMarket();
       } catch (_) {}
@@ -370,7 +373,7 @@ class _MarketTabState extends State<MarketTab> {
   Widget _shopsList() {
     // Live mode: the shops tab shows the server's real shops
     // (loaded by live.loadShops), not the demo directory below.
-    final shops = live.active
+    final shops = live.browsing
         ? restaurants
             .map((r) => Shop(r.name, r.type, r.region, r.address,
                 r.itemCount, r.icon, r.from, r.to,
@@ -397,7 +400,7 @@ class _MarketTabState extends State<MarketTab> {
         final shop = shops[i];
         return AppCard(
           onTap: () {
-            if (live.active && i < restaurants.length) {
+            if (live.browsing && i < restaurants.length) {
               Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => RestaurantPage(
                       cart: widget.cart ?? CartModel(),
@@ -502,7 +505,7 @@ class _MarketTabState extends State<MarketTab> {
                                 color: Colors.white70)),
                         // السوق: region_id اختياري — لو السيرفر رد needs_region
                         // يبقى اللي معروض كل الإعلانات مش إعلانات منطقتك.
-                        if (live.active && live.marketNeedsRegion)
+                        if (live.browsing && live.marketNeedsRegion)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
@@ -516,6 +519,7 @@ class _MarketTabState extends State<MarketTab> {
                       ],
                     ),
                   ),
+                  // مفضلتي وإعلاناتي: بيانات حساب — للحساب الحقيقي بس.
                   if (live.active)
                     IconButton(
                       key: const Key('market_favorites'),
@@ -537,6 +541,8 @@ class _MarketTabState extends State<MarketTab> {
                     // to the real API (POST /listings + /listings/images);
                     // on publish we refresh so the pending listing shows.
                     onPressed: () async {
+                      // إعلان = فعل تنفيذي: الزائر بياخد رسالة الدخول.
+                      if (!requireLogin(context, action: tr('إضافة إعلان'))) return;
                       final published =
                           await Navigator.of(context).push<bool>(
                               MaterialPageRoute(
@@ -545,7 +551,7 @@ class _MarketTabState extends State<MarketTab> {
                       // Published → demo: the new ad is already at
                       // the top of marketAds; live: reload listings.
                       if (published == true && mounted) {
-                        if (live.active) {
+                        if (live.browsing) {
                           _refresh();
                         } else {
                           setState(() {});
@@ -645,7 +651,7 @@ class _MarketTabState extends State<MarketTab> {
         // admin-highlighted listings on a gold horizontal row, like
         // the web market's .feat-row. Demo mode has no featured ads.
         // (Chip styling to be aligned with Mohamed's design chip.)
-        if (_tab == 0 && live.active && live.featuredAds.isNotEmpty) ...[
+        if (_tab == 0 && live.browsing && live.featuredAds.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: Row(
@@ -671,7 +677,7 @@ class _MarketTabState extends State<MarketTab> {
         Expanded(
           child: _tab == 1
               ? _shopsList()
-              : (_loading && live.active)
+              : (_loading && live.browsing)
               ? GridView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
                   gridDelegate:
@@ -693,7 +699,7 @@ class _MarketTabState extends State<MarketTab> {
                     ],
                   ),
                 )
-              : (list.isEmpty && live.active && _marketFailed)
+              : (list.isEmpty && live.browsing && _marketFailed)
               ? ListView(
                   key: const Key('market_error'),
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
@@ -824,7 +830,7 @@ class _MarketTabState extends State<MarketTab> {
                                           color: Colors.transparent,
                                           child: InkWell(
                                             onTap: () async {
-                                              if (live.active && ad.listingId != null) {
+                                              if (live.browsing && ad.listingId != null) {
                                                 final now = await toggleFavorite(context, ad.listingId!);
                                                 if (mounted) {
                                                   setState(() {});
@@ -863,7 +869,7 @@ class _MarketTabState extends State<MarketTab> {
                                           ),
                                         ),
                                       ),
-                                      if (live.active && ad.listingId != null)
+                                      if (live.browsing && ad.listingId != null)
                                         Positioned(
                                           top: 8,
                                           left: 44,
@@ -1273,7 +1279,7 @@ class _ProductPageState extends State<ProductPage> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    if (live.active && ad.listingId != null) ...[
+                    if (live.browsing && ad.listingId != null) ...[
                       Material(
                         color: Colors.transparent,
                         child: InkWell(
@@ -1299,14 +1305,14 @@ class _ProductPageState extends State<ProductPage> {
                       child: InkWell(
                         key: const Key('detail_fav'),
                         onTap: () async {
-                          if (live.active && ad.listingId != null) {
+                          if (live.browsing && ad.listingId != null) {
                             final now = await toggleFavorite(context, ad.listingId!);
                             if (context.mounted) showAppSnack(context, now ? trArgs('تمت إضافة "{0}" للمفضلة', [ad.title]) : trArgs('تمت إزالة "{0}" من المفضلة', [ad.title]), icon: Icons.favorite_outlined);
                             return;
                           }
                           showAppSnack(context, trArgs('تمت إضافة "{0}" للمفضلة', [ad.title]), icon: Icons.favorite_outlined);
                         },
-                        onLongPress: (live.active && ad.listingId != null) ? () => _reportListing(context, ad) : null,
+                        onLongPress: (live.browsing && ad.listingId != null) ? () => _reportListing(context, ad) : null,
                         borderRadius: BorderRadius.circular(12),
                         child: Ink(
                           width: 52,

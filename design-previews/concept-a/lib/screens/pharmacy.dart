@@ -353,9 +353,29 @@ class _PharmacyTabState extends State<PharmacyTab> {
   /// انتهى البحث من غير أي رد من الصيدليات: مش «قيد المراجعة» ولا «بنستنى
   /// الرد» — مفيش حد هيرد، فالروشتة بتتقفل وتنزل تاب «خلصت».
   bool _rxSearchEnded(api.Prescription r) => r.stage == 'search_ended';
+
+  /// روشتة مستنية قرار العميل (D-07/C1-09): السيرفر بيقفل البحث بـ stage=completed
+  /// لما يوصل رد كامل معتمد — لكن العميل لسه ما اختارش عرض ولا طلب توصيل. دي روشتة
+  /// جارية مش خلصة: لو حطّيناها تحت «خلصت» بتختفي من التاب الافتراضي والعميل
+  /// مش بيلاقي الرد اللي مستني قراره.
+  bool _rxAwaitingChoice(api.Prescription r) =>
+      r.stage == 'completed' &&
+      r.status != 'closed' &&
+      r.offers.any((o) => o.deliveryOrderId == null);
+
   bool _rxFinished(api.Prescription r) =>
-      r.stage == 'completed' || r.stage == 'closed' || _rxSearchEnded(r);
+      r.status == 'closed' ||
+      _rxSearchEnded(r) ||
+      (r.stage == 'completed' && !_rxAwaitingChoice(r));
   bool _rxHasReply(api.Prescription r) => r.offers.isNotEmpty && !_rxFinished(r);
+
+  /// روشتات منتهية بس فيها رد متسعّر — عشان الرسالة الفاضية ما تقولش «مفيش»
+  /// وفيه رد موجود فعلًا؛ بتوجّه العميل لتاب «خلصت» بنقرة.
+  int _rxFinishedWithReply(List<api.Prescription> all) => all
+      .where((r) =>
+          _rxFinished(r) &&
+          r.offers.any((o) => o.price != null || o.status == 'available'))
+      .length;
   /// بنستنى الرد بس لما مفيش رد فعلًا ولا الطلب خلص: الحالة من السيرفر
   /// (stage) + الردود اللي وصلت، مش من نص مكتوب في الواجهة.
   bool _rxAwaiting(api.Prescription r) =>
@@ -586,11 +606,40 @@ class _PharmacyTabState extends State<PharmacyTab> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: AppCard(
-              child: Text(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // النص الأصلي بيفضل زي ما هو (تستات موجودة بتقراه بالحرف)،
+              // وسطر تاني + زر «شوف الردود» بيزيدوا بس لما فيه روشتات خلصة
+              // فيها ردود — عشان «مفيش روشتات شغالة» ما يبقاش آخر كلام
+              // والعميل مش عارف إن فيه رد مستني في تاب «خلصت».
+              Text(
                   _rxFilter == 0
                       ? 'مفيش روشتات شغالة دلوقتي — اللي خلصت في تاب «خلصت»'
                       : 'مفيش روشتات في الفلتر ده',
-                  style: caption)),
+                  style: caption),
+              if (_rxFilter == 0 && _rxFinishedWithReply(all) > 0) ...[
+                const SizedBox(height: 4),
+                Text(
+                    trArgs('عندك {0} روشتة فيها ردود في تاب «خلصت»',
+                        [_rxFinishedWithReply(all)]),
+                    style: caption),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    key: const Key('rx_goto_finished'),
+                    onPressed: () => setState(() {
+                      _rxFilter = 1;
+                      _rxAll = false;
+                    }),
+                    child: Text(trArgs('شوف الردود ({0})',
+                        [_rxFinishedWithReply(all)])),
+                  ),
+                ),
+              ],
+            ],
+          )),
         )
       else ...[
         openCard(list.first),
@@ -689,7 +738,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         ),
         const SizedBox(height: 20),
         // Doctors section (demo data: hidden in live mode; no booking in v1).
-        if (!live.active) ...[
+        if (!live.browsing) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(
@@ -763,7 +812,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         const SizedBox(height: 20),
         // Labs (a6, display only, demo data — hidden in live mode
         // like the doctors section, with the same تجريبي badge).
-        if (!live.active) ...[
+        if (!live.browsing) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -829,7 +878,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         // "nearby" list: name + region + open/closed + «صيدلية
         // معتمدة» only, NO distance, NO stars; tap opens the
         // storefront. Demo data: hidden in live mode).
-        if (!live.active) ...[
+        if (!live.browsing) ...[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(title: 'صيدليات في منطقتك'),
@@ -886,7 +935,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
         const SizedBox(height: 20),
         // Products catalog (a6, demo data until the server exposes
         // products — hidden in live mode like the doctors section).
-        if (!live.active) ...[
+        if (!live.browsing) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -956,12 +1005,12 @@ class _PharmacyTabState extends State<PharmacyTab> {
         const SizedBox(height: 20),
         // Rx offers (kept from the previous design: pharmacies reply
         // to the uploaded prescription with named prices).
-        if (!live.active) Padding(
+        if (!live.browsing) Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SectionHeader(title: 'عروض الصيدليات على روشتتك'),
         ),
-        if (!live.active) const SizedBox(height: 12),
-        if (!live.active)
+        if (!live.browsing) const SizedBox(height: 12),
+        if (!live.browsing)
           ...pharmacyOffers.map((p) => Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 5),

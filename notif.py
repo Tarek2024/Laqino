@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS notifications(
   read_at INTEGER);
 CREATE INDEX IF NOT EXISTS ix_notif_user ON notifications(user_id,id);
 CREATE INDEX IF NOT EXISTS ix_notif_unread ON notifications(user_id,read_at);
+-- م89: جدول التوجيه الإداري المباشر. يُعرَّف هنا (نفس DDL بتاع rx.py) لأن trigger «rx_access» بيستثني
+-- الروشتات المثبتة، وnotif.install بيشتغل قبل rx.install في init — فمن غير التعريف ده الـtrigger بيفشل وقت التنفيذ.
+CREATE TABLE IF NOT EXISTS rx_direct(prescription_id INTEGER PRIMARY KEY, provider_id INTEGER NOT NULL, set_by INTEGER, set_at INTEGER NOT NULL);
 """
 
 def _ins(user, kind, title, body="NULL", link="NULL", ref_type="NULL", ref_id="NULL", frm="", where=""):
@@ -69,6 +72,11 @@ def _triggers():
         _ins("NEW.courier_id", "order.fare", "وافق العميل على الأجرة — ابدأ التوصيل", body="'طلب رقم ' || NEW.id", link="courier", ref_type="courier_order", ref_id="NEW.id"))
     T["order_unassigned"] = ("AFTER UPDATE OF courier_id ON delivery_orders", "WHEN OLD.courier_id IS NOT NULL AND (NEW.courier_id IS NULL OR NEW.courier_id != OLD.courier_id) AND NEW.status NOT IN ('completed','cancelled','disputed')",
         _ins("OLD.courier_id", "order.released", "لم يعد الطلب مسندًا إليك", body="'طلب رقم ' || OLD.id", link="courier", ref_type="courier_order", ref_id="OLD.id"))
+    # --- م88: تعيين/تحويل الطلب من الأدمن: إشعار للمندوب الجديد، وإشعار للعميل عند التحويل بين مندوبين ---
+    T["order_assigned_new"] = ("AFTER UPDATE OF courier_id ON delivery_orders", "WHEN NEW.courier_id IS NOT NULL AND (OLD.courier_id IS NULL OR OLD.courier_id != NEW.courier_id) AND NEW.status NOT IN ('completed','cancelled','disputed')",
+        _ins("NEW.courier_id", "order.courier", "اتسند إليك طلب توصيل", body="'طلب رقم ' || NEW.id", link="courier", ref_type="courier_order", ref_id="NEW.id"))
+    T["order_reassigned"] = ("AFTER UPDATE OF courier_id ON delivery_orders", "WHEN OLD.courier_id IS NOT NULL AND NEW.courier_id IS NOT NULL AND NEW.courier_id != OLD.courier_id AND NEW.status NOT IN ('completed','cancelled','disputed')",
+        _ins("NEW.customer_id", "order.status", "تم تغيير مندوب طلبك وطلبك مستمر بشكل طبيعي", body="'طلب رقم ' || NEW.id", link="orders", ref_type="order", ref_id="NEW.id"))
     # --- رد صيدلية على استفسار دواء / روشتة (للعميل) ---
     # phase-59: ردود الروشتات خرجت من هنا عمدًا. الـtrigger العام كان يُشعر العميل بـ«صيدلية تطلب تأكيدًا منك» لحظة وصول أي رد جزئي
     # (حتى والبحث شغال والرد مخفي)، فيسرّب الرد المؤجَّل. إشعار «وصلك رد على روشتتك» يُرسَل من rx.py بشروطه (الكامل فورًا، والجزئي عند نهاية البحث).
@@ -85,6 +93,7 @@ def _triggers():
     T["rx_access"] = ("AFTER INSERT ON prescription_access", "",
         _ins("NEW.provider_id", "provider.prescription", "روشتة جديدة وُجّهت إلى صيدلية", link="pharmacy", ref_type="prescription", ref_id="NEW.prescription_id",
              where="WHERE NOT EXISTS (SELECT 1 FROM rx_offers o WHERE o.prescription_id=NEW.prescription_id AND o.provider_id=NEW.provider_id) "
+                   "AND NOT EXISTS (SELECT 1 FROM rx_direct d WHERE d.prescription_id=NEW.prescription_id) "
                    "AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id=NEW.provider_id AND n.ref_type='prescription' AND n.ref_id=NEW.prescription_id AND n.kind IN ('provider.prescription','rx.offer'))"))
     # --- مراجعة طلب شحن رصيد المندوب ---
     T["topup_review"] = ("AFTER UPDATE OF status ON topup_requests", "WHEN OLD.status IS NOT NEW.status AND NEW.status IN ('approved','rejected')",
@@ -138,12 +147,17 @@ def inquiry_created(c, inquiry_id, region_ids):
     return len(ids)
 
 @_safe
-def prescription_pending(c, rx_id):
-    """روشتة جديدة لم تُوجَّه لأي صيدلية (لا توجيه تلقائي) -> الإدارة والموظفون لتوجيهها. لا شيء إن كانت وُجّهت فعلًا."""
+def prescription_pending(c, rx_id, always=False):
+    """روشتة جديدة -> الإدارة والموظفون. لا شيء إن كانت وُجّهت فعلًا، إلا لو always=True (قرار المالك 7 ديسمبر 2026:
+    الأدمن بيوصله إشعار بكل روشتة جديدة حتى اللي بتتوزّع تلقائيًا فورًا). نفس النوع ونفس النص في الحالتين،
+    وإشعار واحد لكل روشتة لكل مستخدم — حارس NOT EXISTS يمنع التكرار لو اتندت أكتر من مرة."""
     r = c.execute("SELECT status FROM prescriptions WHERE id=?", (rx_id,)).fetchone()
-    if not r or r["status"] != "pending": return 0
-    n = c.execute("INSERT OR IGNORE INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) "
-                  "SELECT id,'admin.rx_new','روشتة جديدة بانتظار التوجيه','روشتة #'||?,'admin:rx','prescription',?,CAST(strftime('%s','now') AS INTEGER) FROM users WHERE role IN('admin','staff')", (rx_id, rx_id)).rowcount
+    if not r: return 0
+    if r["status"] != "pending" and not always: return 0
+    n = c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at) "
+                  "SELECT id,'admin.rx_new','روشتة جديدة بانتظار التوجيه','روشتة #'||?,'admin:rx','prescription',?,CAST(strftime('%s','now') AS INTEGER) FROM users "
+                  "WHERE role IN('admin','staff') AND NOT EXISTS (SELECT 1 FROM notifications nx WHERE nx.user_id=users.id AND nx.kind='admin.rx_new' AND nx.ref_id=?)",
+                  (rx_id, rx_id, rx_id)).rowcount
     c.commit(); return n
 
 PREFIX = "ntf_"

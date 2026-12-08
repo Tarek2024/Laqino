@@ -40,3 +40,7 @@ chips = re.search(r'<div class="chips">(.*?)</div>', r["v"], re.S)
 ok("market chips: only the non-empty category + 'الكل'", not r["errs"] and chips and "أثاث" in chips.group(1) and "ألعاب" not in chips.group(1) and "قديم" not in chips.group(1))
 ok("publish form still offers every active category (can post into an empty one), never the inactive one", r["v"].count('<option value="') >= 2 and "ألعاب" in r["v"] and "قديم" not in r["v"])
 print("ALL PASSED")
+
+# خروج صريح بعد الطباعة: خيوط السيرفر الـdaemon بتكتب على stderr وقت إنهاء المفسّر،
+# وده كان بيولّد "Fatal Python error: _enter_buffered_busy" وexit 134 بعد نجاح كل التأكيدات.
+import os as _os, sys as _sys; _sys.stdout.flush(); _sys.stderr.flush(); _os._exit(0)
