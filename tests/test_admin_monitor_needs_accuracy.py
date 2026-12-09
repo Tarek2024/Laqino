@@ -99,6 +99,14 @@ it = rx_row(feed(), r3)
 ok('3. روشتة البحث فيها خلص بلا رد → مش «لسه ما اتوزعتش» ولا «محتاجة تدخل»',
    it is not None and not it.get('needs'), it and (it.get('needs'), it.get('search_state')))
 
+# ---------- 3b) روشتة واقفة من غير أي بحث: صفر إرسال وصفر عروض وصفر محاولات ----------
+r3b = new_rx(created_ago=3600, status='pending')
+c.commit()
+it = rx_row(feed(), r3b)
+ok('3b. روشتة pending قديمة من غير أي محاولة → «لسه ما اتوزعتش» ومحتاجة تدخل',
+   it is not None and it.get('needs') and it.get('needs_key') == 'not_distributed',
+   it and (it.get('needs'), it.get('needs_key'), it.get('search_state')))
+
 # ---------- 4) بتتبحث فعلاً من غير رد: محتاجة تدخل، والسبب مكتوب صح ----------
 r4 = new_rx(created_ago=1500, status='forwarded')
 c.execute("INSERT INTO prescription_access(prescription_id,provider_id,sent_at) VALUES(?,?,?)", (r4, pid1, now - 1400))

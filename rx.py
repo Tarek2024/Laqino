@@ -1273,8 +1273,13 @@ def rx_attention(c, rx_id, now=None, pins=None):
     if replies: return {**out, "key": "has_reply"}  # فيه رد فعلًا — مفيش تدخل مطلوب، القرار للعميل/الأدمن على الرد نفسه
     if c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND status='active' AND expires_at>?", (rx_id, now)).fetchone():
         return {**out, "key": "reserved"}  # صيدلية حاجزة الطلب — مش سكوت
-    if ss in ("complete", "partial_accepted", "ended_partial", "ended_none"):
-        return {**out, "key": "search_ended"}  # البحث خلص (ولو بلا رد) — حالة منتهية مش «محتاجة تدخل»
+    # «البحث عمره ما بدأ» ≠ «البحث خلص ومفيش». روشتة من غير أي عرض ولا محاولة ولا إرسال لصيدلية
+    # كانت بتتقرأ ended_none (المهلة عدّت ومفيش حجز/عرض) فتخرج من «محتاج تدخل» وهي أخطر حالة: واقفة ومحدش شافها.
+    never_started = (not c.execute("SELECT 1 FROM rx_offers WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone()
+                     and not c.execute("SELECT 1 FROM rx_claim_attempts WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone()
+                     and not c.execute("SELECT 1 FROM prescription_access WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone())
+    if ss in ("complete", "partial_accepted", "ended_partial", "ended_none") and not (never_started and st == "pending"):
+        return {**out, "key": "search_ended"}  # البحث خلص فعلًا (ولو بلا رد) — حالة منتهية مش «محتاجة تدخل»
     if st == "pending":
         if distribution_mode(c) == "auto" and not _distribution_eligible(c, p["region_id"]):
             return {**out, "needs": "مفيش صيدلية مؤهلة للتوزيع في منطقة الروشتة", "key": "no_eligible"}
