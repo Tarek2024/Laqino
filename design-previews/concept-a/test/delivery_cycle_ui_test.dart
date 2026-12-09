@@ -118,6 +118,8 @@ void main() {
   final skip = url == null;
   late api.LaqinoApi cust, cour, shop, shopCust;
   late int shopSid, shopOrderId, shopItemId, pharmacyId, inquiryId;
+  // منطقة حقيقية من شجرة المناطق — مفيش افتراض لأرقام ثابتة زي 3
+  late int regId;
   late api.LaqinoApi pharmacy;
   int oid = 0;
 
@@ -133,19 +135,39 @@ void main() {
     final stamp = DateTime.now().millisecondsSinceEpoch % 10000000;
     final cPhone = '0111${stamp.toString().padLeft(7, '0')}';
     final kPhone = '0112${stamp.toString().padLeft(7, '0')}';
+    // عقد 8 ديسمبر 2026: منطقة الحساب هي الحاكم — التسجيل بيسيب region_id NULL، فإرسال الطلب بيرجع 403 REGION_REQUIRED.
+    // فبنختار محافظة حقيقية من الشجرة: GET /regions بيرجع صف الدولة، واللي تحته المحافظات.
+    final admin = api.LaqinoApi(base: url);
+    await admin.login('01000000001', 'adminpass1');
+    final rootId = ((await _raw(url!, 'GET', '/regions') as List).first as Map)['id'] as int;
+    final govs = (await _raw(url!, 'GET', '/regions?parent_id=$rootId') as List).cast<Map>();
+    // الحساب بياخد مركز (markaz) مش صف الدولة ولا المحافظة: دي نفس الدلالة اللي التست والفيكستشرز بتفترضها.
+    final marks = govs.isEmpty
+        ? <Map>[]
+        : (await _raw(url!, 'GET', '/regions?parent_id=${govs.first['id']}') as List).cast<Map>();
+    if (marks.isNotEmpty) {
+      regId = marks.first['id'] as int;
+    } else if (govs.isNotEmpty) {
+      regId = govs.first['id'] as int;
+    } else {
+      regId = ((await _raw(url!, 'POST', '/admin/regions', token: admin.token, body: {
+        'parent_id': rootId,
+        'level': 'markaz',
+        'slug': 'ui-markaz-$stamp',
+        'name_ar': 'مركز الواجهة',
+        'is_active': 1
+      })) as Map)['id'] as int;
+    }
     cust = api.LaqinoApi(base: url);
     await cust.register(cPhone, 'عميل التجربة', 'password1');
     await cust.login(cPhone, 'password1');
-    // عقد 8 ديسمبر 2026: منطقة الحساب هي الحاكم — التسجيل بيسيب region_id NULL، فإرسال الطلب بيرجع 403 REGION_REQUIRED.
-    await _raw(url!, 'POST', '/me/region', token: cust.token, body: {'region_id': 3});
+    await _raw(url!, 'POST', '/me/region', token: cust.token, body: {'region_id': regId});
     cour = api.LaqinoApi(base: url);
     await cour.register(kPhone, 'مندوب التجربة', 'password1');
     await cour.login(kPhone, 'password1');
     final f1 = await cour.uploadFileBase64(_png);
     final f2 = await cour.uploadFileBase64(_png);
-    await cour.courierApply(regionId: 3, idFrontFileId: f1, idBackFileId: f2);
-    final admin = api.LaqinoApi(base: url);
-    await admin.login('01000000001', 'adminpass1');
+    await cour.courierApply(regionId: regId, idFrontFileId: f1, idBackFileId: f2);
     // سلة الروشتات مفتوحة لكل الملف (نفس زرار الإدارة في لوحة التحكم): مسار
     // السلة بيرجع 404 من /api/cart/rx-reply لو المفتاح مقفول (cart_rx.py:32
     // افتراضيًا 0) والسلة ما بتتفتحش — فالتست لازم يشغّل المفتاح قبل ما يختبر.
@@ -162,11 +184,11 @@ void main() {
     await _raw(url, 'POST', '/admin/shops-settings', token: admin.token, body: {'enabled': true});
     // السلة بتحتاج أجرة توصيل مظبوطة للمنطقة، وإلا /cart/checkout بيرجع
     // «الدليفري غير متاح في منطقة المحلات».
-    await _raw(url, 'POST', '/admin/region-fees', token: admin.token, body: {'region_id': 3, 'fee': 25});
+    await _raw(url, 'POST', '/admin/region-fees', token: admin.token, body: {'region_id': regId, 'fee': 25});
     await _raw(url, 'POST', '/admin/shop-delivery', token: admin.token, body: {'enabled': true});
     // مفتاح «اطلب مندوب» العام في main مطفي افتراضيًا — نفتحه للإدارة فقط في بيئة الاختبار
     await _raw(url, 'POST', '/admin/provider-delivery', token: admin.token, body: {'enabled': true, 'commission': 0});
-    final shopApply = await shop.shopApply(typeId: 1, nameAr: 'مطعم الواجهة', address: 'شارع النصر', phone: '01012345678', regionId: 3);
+    final shopApply = await shop.shopApply(typeId: 1, nameAr: 'مطعم الواجهة', address: 'شارع النصر', phone: '01012345678', regionId: regId);
     shopSid = shopApply['id'] as int;
     await _raw(url, 'POST', '/admin/shops/$shopSid/review', token: admin.token, body: {'status': 'approved'});
     await shop.ownerShopSetOpen(shopSid, true);
@@ -177,6 +199,8 @@ void main() {
     shopCust = api.LaqinoApi(base: url);
     await shopCust.register(scPhone, 'عميل المحل', 'password1');
     await shopCust.login(scPhone, 'password1');
+    // نفس عقد المنطقة: الحساب الجديد region_id NULL، وطلب المحل محتاج منطقة (CI فشل هنا: 403 REGION_REQUIRED).
+    await _raw(url!, 'POST', '/me/region', token: shopCust.token, body: {'region_id': regId});
     final shopOrder = await _raw(url, 'POST', '/shops/$shopSid/order', token: shopCust.token, body: {'items': [{'item_id': itemId, 'qty': 1}], 'dropoff_text': 'شارع سعد 5'}) as Map;
     shopOrderId = shopOrder['id'] as int;
 
@@ -187,14 +211,14 @@ void main() {
     await pharmacy.login(phPhone, 'password1');
     final phMe = await pharmacy.me();
     pharmacyId = phMe['id'] as int;
-    await pharmacy.providerApply(nameAr: 'صيدلية الواجهة', regionId: 3, address: 'شارع النصر 10');
+    await pharmacy.providerApply(nameAr: 'صيدلية الواجهة', regionId: regId, address: 'شارع النصر 10');
     await _raw(url, 'POST', '/admin/providers/$pharmacyId/review', token: admin.token, body: {'status': 'approved'});
-    final inq = await _raw(url, 'POST', '/medical/inquiries', token: cust.token, body: {'medicine_name': 'بانادول 500', 'region_id': 3, 'note': 'محتاجه بكرة الصبح'}) as Map;
+    final inq = await _raw(url, 'POST', '/medical/inquiries', token: cust.token, body: {'medicine_name': 'بانادول 500', 'region_id': regId, 'note': 'محتاجه بكرة الصبح'}) as Map;
     inquiryId = inq['id'] as int;
 
     // order A -> awaiting_confirmation
     final r = await cust.createDeliveryOrder(
-      regionId: 3,
+      regionId: regId,
       pickupText: 'شارع الجمهورية 5',
       dropoffText: 'شارع سعد زغلول 12',
       details: 'شنطة فيها أدوية',
@@ -291,7 +315,7 @@ void main() {
     print('STEP 6: new searching order for the list + searc');
     final stamp = DateTime.now().millisecondsSinceEpoch % 1000000;
     final r2 = (await t.runAsync(() => cust.createDeliveryOrder(
-      regionId: 3,
+      regionId: regId,
       pickupText: 'شارع الجمهورية 5',
       dropoffText: 'شارع سعد زغلول 12',
       details: 'طلب تاني للبحث',
@@ -374,7 +398,7 @@ void main() {
     final stamp2 = DateTime.now().millisecondsSinceEpoch % 10000000;
     late int oidB;
     await t.runAsync(() async {
-      final rB = await cust.createDeliveryOrder(regionId: 3, pickupText: 'صيدلية النور', dropoffText: 'شارع الهرم 8', details: 'روشتة', requestKey: 'uiB$stamp2');
+      final rB = await cust.createDeliveryOrder(regionId: regId, pickupText: 'صيدلية النور', dropoffText: 'شارع الهرم 8', details: 'روشتة', requestKey: 'uiB$stamp2');
       oidB = rB['id'] as int;
     });
 
@@ -476,10 +500,10 @@ void main() {
     // في الزون الحقيقي، وبعدها بنكمّل الدورة على الشاشات الحقيقية.
     final checkoutRes = await t.runAsync(() async {
       await cust.clearCart();
-      await cust.addToCart(shopSid, shopItemId, qty: 1, regionId: 3);
+      await cust.addToCart(shopSid, shopItemId, qty: 1, regionId: regId);
       return cust.checkout('شارع سعد 5 — الدور التاني',
           'cycle-${DateTime.now().microsecondsSinceEpoch}',
-          regionId: 3);
+          regionId: regId);
     });
     final cycleOid = (checkoutRes! as Map)['id'] as int;
     final shopOrders = await t.runAsync(() async =>
@@ -568,7 +592,7 @@ void main() {
       final fid = await cust.uploadFileBase64(_png);
       final rx = await _raw(url!, 'POST', '/medical/prescriptions',
           token: cust.token,
-          body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة توصيل مباشر'}) as Map;
+          body: {'file_ids': [fid], 'region_id': regId, 'note': 'روشتة توصيل مباشر'}) as Map;
       rxId = rx['id'] as int;
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
@@ -630,7 +654,7 @@ void main() {
       final fid = await cust.uploadFileBase64(_png);
       final rx = await _raw(url!, 'POST', '/medical/prescriptions',
           token: cust.token,
-          body: {'file_ids': [fid], 'region_id': 3, 'note': 'روشتة اختبار'}) as Map;
+          body: {'file_ids': [fid], 'region_id': regId, 'note': 'روشتة اختبار'}) as Map;
       rxId = rx['id'] as int;
       final adm = api.LaqinoApi(base: url!);
       await adm.login('01000000001', 'adminpass1');
@@ -659,7 +683,7 @@ void main() {
     // الدورة المالية من السلة: الرد اللي اتضاف من الواجهة فوق هو صنف الطلب.
     final checkoutRes = await t.runAsync(() async => cust.checkout(
         'شارع الهرم 40 — الدور التالت', 'rx-cycle-${DateTime.now().microsecondsSinceEpoch}',
-        regionId: 3));
+        regionId: regId));
     final oid = (checkoutRes! as Map)['id'] as int;
     final stops = await t.runAsync(() => pharmacy.cartProviderStops());
     final stop = (stops! as List).cast<Map>().firstWhere((x) => x['order_id'] == oid);
@@ -801,14 +825,14 @@ void main() {
       await pb.register(pPhone, 'صيدلية ب', 'password1');
       await pb.login(pPhone, 'password1');
       phB = (await pb.me())['id'] as int;
-      await pb.providerApply(nameAr: 'صيدلية ب', regionId: 3, address: 'شارع الجيش 3');
+      await pb.providerApply(nameAr: 'صيدلية ب', regionId: regId, address: 'شارع الجيش 3');
       await _raw(url, 'POST', '/admin/providers/$phB/review', token: adm.token, body: {'status': 'approved'});
       final sb = api.LaqinoApi(base: url);
       shopBClient = sb;
       final sPhone = '0117${((DateTime.now().millisecondsSinceEpoch + 7) % 10000000).toString().padLeft(7, '0')}';
       await sb.register(sPhone, 'محل ب', 'password1');
       await sb.login(sPhone, 'password1');
-      final ap = await sb.shopApply(typeId: 1, nameAr: 'محل ب', address: 'شارع الجيش 4', phone: '01098765432', regionId: 3);
+      final ap = await sb.shopApply(typeId: 1, nameAr: 'محل ب', address: 'شارع الجيش 4', phone: '01098765432', regionId: regId);
       shopB = ap['id'] as int;
       await _raw(url, 'POST', '/admin/shops/$shopB/review', token: adm.token, body: {'status': 'approved'});
       // المفتاح العام مفتوح، والقفل على الجهتين B فقط
@@ -823,7 +847,7 @@ void main() {
       await pc.register(cPhone, 'صيدلية تصوير', 'password1');
       await pc.login(cPhone, 'password1');
       phC = (await pc.me())['id'] as int;
-      await pc.providerApply(nameAr: 'صيدلية تصوير', regionId: 3, address: 'شارع التصوير 1');
+      await pc.providerApply(nameAr: 'صيدلية تصوير', regionId: regId, address: 'شارع التصوير 1');
       await _raw(url, 'POST', '/admin/providers/$phC/review', token: adm.token, body: {'status': 'approved'});
       await _raw(url, 'POST', '/admin/provider-delivery/$phC/toggle', token: adm.token, body: {'enabled': true});
       phCClient = pc;
@@ -913,7 +937,7 @@ void main() {
       myShop = api.LaqinoApi(base: url);
       await myShop.register('0116$st2', 'محل لوحة المندوب', 'password1');
       await myShop.login('0116$st2', 'password1');
-      mySid = (await myShop.shopApply(typeId: 1, nameAr: 'محل لوحة المندوب', address: 'شارع التحرير 7', phone: '01011113333', regionId: 3))['id'] as int;
+      mySid = (await myShop.shopApply(typeId: 1, nameAr: 'محل لوحة المندوب', address: 'شارع التحرير 7', phone: '01011113333', regionId: regId))['id'] as int;
       await _raw(url, 'POST', '/admin/shops/$mySid/review', token: adm.token, body: {'status': 'approved'});
       await myShop.ownerShopSetOpen(mySid, true);
       await _raw(url, 'POST', '/admin/shop-delivery/$mySid/toggle', token: adm.token, body: {'enabled': true});
@@ -923,7 +947,7 @@ void main() {
       final sPhone = '0118${((DateTime.now().millisecondsSinceEpoch + 3) % 10000000).toString().padLeft(7, '0')}';
       await sb.register(sPhone, 'محل ج', 'password1');
       await sb.login(sPhone, 'password1');
-      shopB2 = (await sb.shopApply(typeId: 1, nameAr: 'محل ج', address: 'شارع الهرم 9', phone: '01011112222', regionId: 3))['id'] as int;
+      shopB2 = (await sb.shopApply(typeId: 1, nameAr: 'محل ج', address: 'شارع الهرم 9', phone: '01011112222', regionId: regId))['id'] as int;
       await _raw(url, 'POST', '/admin/shops/$shopB2/review', token: adm.token, body: {'status': 'approved'});
       await _raw(url, 'POST', '/admin/shop-delivery/$shopB2/toggle', token: adm.token, body: {'enabled': false});
       await cour.courierSetOnline(true);
