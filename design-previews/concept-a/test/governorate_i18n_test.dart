@@ -26,7 +26,6 @@ void main() {
       'قنا': 'Qena',
       'شمال سيناء': 'North Sinai',
       'بورسعيد': 'Port Said',
-      'قنا': 'Qena',
       'الشرقية': 'Sharqia',
       'سوهاج': 'Sohag',
       'جنوب سيناء': 'South Sinai',
