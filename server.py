@@ -3428,7 +3428,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if path == "/api/admin/notifications":  # جرس اللوحة: طلبات وروشتات جديدة (قراءة مباشرة، بدون جدول جديد)
                 self.need(u, "admin", "staff")
-                if method == "GET": return self.send(200, admin_notifications.feed(c, u, (q.get("limit", ["30"])[0])))
+                if method == "GET": return self.send(200, admin_notifications.feed(c, u, (q.get("limit", ["30"])[0]), (q.get("offset", ["0"])[0])))
                 if method == "POST":
                     admin_notifications.mark_read(c, u["id"]); c.commit(); return self.send(200, {"ok": True, "unread": 0})
                 return False

@@ -19,10 +19,11 @@ class PrescriptionsScreen extends StatefulWidget {
 }
 
 class PrescriptionsScreenState extends State<PrescriptionsScreen> {
-  /// فلتر «محتاج تدخل»: الروشتة لسه مفتوحة وعدّت المهلة من غير رد.
-  /// نفس مهلة السيرفر (STUCK_RX_MIN = 20 دقيقة في admin_notifications).
+  /// فلتر «محتاج تدخل» — نفس قاعدة مركز العمليات بالظبط: الحكم من السيرفر
+  /// (rx.rx_attention: ردود/حجز/حالة البحث/اعتماد إداري)، مش من عمر الروشتة ولا من status لوحده.
+  /// قبل كده كانت هنا قاعدة تانية (مفتوحة + 20 دقيقة) فكانت نفس الروشتة تطلع «محتاجة تدخل»
+  /// في التاب و«مش محتاجة» في المركز — قدام الأدمن في نفس التطبيق.
   static const String needsFilter = 'needs';
-  static const int needsAfterMinutes = 20;
 
   static const Map<String, String> _statusLabels = {
     'pending': 'بانتظار التوزيع',
@@ -37,25 +38,25 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
   String? _error;
   int? _workingId;
 
+  /// أرقام الروشتات اللي السيرفر قال إنها محتاجة تدخل (من نفس فيد مركز العمليات).
+  Set<int> _needsIds = <int>{};
+  bool _needsReady = false;
+  String? _needsError;
+
   @override
   void initState() {
     super.initState();
     reload();
   }
 
-  /// روشتة محتاجة تدخل = لسه مفتوحة وعدّت 20 دقيقة من غير رد صيدلية.
-  static bool needsAction(RxItem item, {DateTime? now}) {
-    if (item.status == 'closed') return false;
-    if (item.createdAt <= 0) return true;
-    final n = now ?? DateTime.now();
-    final at = DateTime.fromMillisecondsSinceEpoch(item.createdAt * 1000);
-    return n.difference(at).inMinutes >= needsAfterMinutes;
-  }
+  /// روشتة محتاجة تدخل = السيرفر قال كده في فيد مركز العمليات (نفس القاعدة، نفس الرقم).
+  /// القاعدة القديمة (مفتوحة + 20 دقيقة من غير رد) كانت بتتجاهل الردود والحجز وحالة البحث.
+  bool needsAction(RxItem item) => _needsReady && _needsIds.contains(item.id);
 
-  /// المفتوح كله (بانتظار التوزيع + عند الصيدليات) اللي عدّى المهلة، الأقدم الأول.
+  /// المفتوح كله (بانتظار التوزيع + عند الصيدليات) اللي السيرفر علّمه «محتاج تدخل»، الأقدم الأول.
   List<RxItem> get _needs {
     final all = <RxItem>[...?_cache['pending'], ...?_cache['forwarded']];
-    return all.where((i) => needsAction(i)).toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return all.where((i) => _needsIds.contains(i.id)).toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   }
 
   List<RxItem> get _visible => _filter == needsFilter ? _needs : (_cache[_filter] ?? const <RxItem>[]);
@@ -80,6 +81,23 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
       await _ensure('pending');
       await _ensure('forwarded');
       if (_filter == 'closed') await _ensure('closed');
+      // قاعدة «محتاج تدخل» من نفس فيد مركز العمليات — مفيش قاعدة تانية هنا.
+      try {
+        final f = await widget.api.notifications(limit: 100);
+        _needsIds = f.items.where((i) => i.isRx && i.needs != null).map((i) => i.id).toSet();
+        _needsReady = true;
+        _needsError = null;
+      } on ApiException catch (e) {
+        if (e.isAuthError) {
+          widget.onSessionExpired();
+          return;
+        }
+        _needsReady = false;
+        _needsError = e.message;
+      } catch (_) {
+        _needsReady = false;
+        _needsError = 'تعذّر تحميل حالة التدخل';
+      }
       if (!mounted) return;
       setState(() => _busy = false);
     } on ApiException catch (e) {
@@ -256,7 +274,7 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
   @override
   Widget build(BuildContext context) {
     final chips = <MapEntry<String, String>>[
-      MapEntry(needsFilter, 'محتاج تدخل (${_needs.length})'),
+      MapEntry(needsFilter, _needsReady ? 'محتاج تدخل (${_needs.length})' : 'محتاج تدخل (؟)'),
       ..._statusLabels.entries,
     ];
     return RefreshIndicator(
@@ -290,6 +308,9 @@ class PrescriptionsScreenState extends State<PrescriptionsScreen> {
     final items = _visible;
     if (_busy && items.isEmpty) {
       return const Center(child: CircularProgressIndicator());
+    }
+    if (_filter == needsFilter && !_needsReady) {
+      return ErrorState(message: _needsError ?? 'تعذّر تحميل حالة التدخل', onRetry: reload);
     }
     if (_error != null && items.isEmpty) {
       return ErrorState(message: _error!, onRetry: reload);

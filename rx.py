@@ -1161,6 +1161,19 @@ def customer_aggregate(c, rx_id, now=None, pins=None):
 MONITOR_PAGE = 50
 
 
+def reply_shape(c, rx_id, provider_id, resp_status=None, price=None, review=None, at=None):
+    """شكل رد الصيدلية: كامل / جزئي / رفض، وكام صنف متاح من إجمالي بنود الرد — قراءة فقط. None لو مفيش رد.
+    «كامل» = الرد status=available، «جزئي» = needs_confirmation، «رفض» = unavailable (نفس تصنيف MS في اللوحة)."""
+    if not resp_status: return None
+    rows = c.execute("SELECT COALESCE(s.item_status,CASE WHEN i.available=1 THEN 'available' ELSE 'unavailable' END) st FROM rx_quote_items i LEFT JOIN rx_quote_item_status s USING(prescription_id,provider_id,line_no) WHERE i.prescription_id=? AND i.provider_id=?", (int(rx_id), int(provider_id))).fetchall()
+    total = len(rows)
+    avail = sum(1 for r in rows if r[0] == "available")
+    undecided = sum(1 for r in rows if r[0] == "needs_confirmation")
+    shape = "refused" if resp_status == "unavailable" else ("full" if resp_status == "available" else "partial")
+    return {"status": resp_status, "shape": shape, "available": avail, "total": total, "undecided": undecided,
+            "price": price, "review": review, "at": at}
+
+
 def monitor_row(c, rx_id, now=None, pins=None):
     """شاشة المتابعة (قراءة فقط): كل صيدلية ارتبطت بالروشتة وحالتها، وحالة البحث والنواقص. دوال قراءة فقط بلا أي كتابة ولا تجديد حجوزات."""
     now = int(now or time.time())
@@ -1179,8 +1192,14 @@ def monitor_row(c, rx_id, now=None, pins=None):
     for r in c.execute("SELECT provider_id,status,claimed_at,expires_at FROM rx_claims WHERE prescription_id=? ORDER BY id", (rx_id,)): claims[r[0]] = r  # آخر حجز للصيدلية
     resp = {r["provider_id"]: r for r in c.execute("SELECT provider_id,status,price,review,updated_at FROM prescription_responses WHERE prescription_id=?", (rx_id,))}
     for pid in set(offers) | set(attempts) | set(claims) | set(resp): slot(pid)
+    regions = {}
+    if ph:
+        _q = ",".join("?" * len(ph))
+        for r in c.execute("SELECT p.user_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p LEFT JOIN regions g ON g.id=p.region_id WHERE p.user_id IN (%s)" % _q, tuple(ph)):
+            regions[int(r[0])] = r[1]
     for pid, e in ph.items():
         nm = c.execute("SELECT name_ar FROM providers WHERE user_id=?", (pid,)).fetchone(); e["pharmacy"] = nm[0] if nm else "#%d" % pid
+        e["region"] = regions.get(int(pid)) or ""
         cl = claims.get(pid)
         if cl: e["claimed_at"] = cl["claimed_at"]
         if pid in resp:
@@ -1193,6 +1212,8 @@ def monitor_row(c, rx_id, now=None, pins=None):
         elif offers.get(pid) == "withdrawn": e["state"] = "withdrawn"
         elif offers.get(pid) == "taken": e["state"] = "taken"
         elif offers.get(pid) == "expired": e["state"] = "offer_expired"
+        # شكل الرد (كامل/جزئي/رفض + كام صنف متاح من الإجمالي) — عشان سطر الصيدلية يقول كل حاجة في مكان واحد
+        e["reply"] = reply_shape(c, rx_id, pid, e.get("status"), e.get("price"), e.get("review"), e.get("replied_at"))
     _pin = rx_pin(c, rx_id, pins)
     if _pin is not None and _pin in ph and ph[_pin]["state"] == "received": ph[_pin]["state"] = "direct"
     d["pharmacies"] = sorted(ph.values(), key=lambda x: (x["pharmacy"] or "", x["provider_id"]))
@@ -1227,6 +1248,54 @@ def monitor_list(c, status="all", before=None, now=None):
     total = c.execute("SELECT COUNT(*) FROM prescriptions WHERE archived_at IS NULL" + (" AND status=?" if status != "all" else ""), (status,) if status != "all" else ()).fetchone()[0]
     pins = pins_map(c, ids)
     return {"items": [monitor_row(c, i, now, pins) for i in ids], "has_more": more, "next_before": ids[-1] if more else None, "total": total, "page_size": MONITOR_PAGE}
+
+
+def rx_attention(c, rx_id, now=None, pins=None):
+    """قراءة فقط: هل الروشتة محتاجة تدخل فعلًا، وليه؟ القرار من حالة البحث الحقيقية (ردود/حجز/عروض/مهلة)،
+    مش من prescriptions.status لوحده — محرك الحجز بيرجّع status='pending' لما مفيش رد معتمد، فكانت روشتات
+    صيدليات ردت عليها (أو البحث فيها خلص) بتتعلَّم «لسه ما اتوزعتش» وتفضل في قايمة «محتاج تدخل» للأبد."""
+    now = int(now or time.time())
+    p = c.execute("SELECT id,status,created_at,region_id,archived_at FROM prescriptions WHERE id=?", (int(rx_id),)).fetchone()
+    out = {"needs": None, "key": None, "search_state": None}
+    if not p or p["archived_at"]: return out
+    st = p["status"]
+    if st in ("closed", "archived"): return out
+    mins = max(0, int((now - int(p["created_at"] or 0)) / 60))
+    pin = rx_pin(c, rx_id, pins)
+    if pin is not None and not c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (pin,)).fetchone():
+        return {**out, "needs": "الصيدلية المستهدفة (توجيه مباشر) مش معتمدة — محتاجة تدخل", "key": "pin_unapproved"}
+    rr = c.execute("SELECT COUNT(*) n,SUM(CASE WHEN review='pending' THEN 1 ELSE 0 END) pend,MAX(updated_at) last FROM prescription_responses WHERE prescription_id=?", (rx_id,)).fetchone()
+    replies = int(rr["n"] or 0); pending_review = int(rr["pend"] or 0)
+    if pending_review:
+        return {**out, "needs": "رد صيدلية بانتظار اعتماد الإدارة من %d دقيقة" % _mins_between(now, rr["last"]), "key": "review_pending"}
+    ss = search_state(c, rx_id, now, pins) if st in ("pending", "forwarded") else None
+    out["search_state"] = ss
+    if replies: return {**out, "key": "has_reply"}  # فيه رد فعلًا — مفيش تدخل مطلوب، القرار للعميل/الأدمن على الرد نفسه
+    if c.execute("SELECT 1 FROM rx_claims WHERE prescription_id=? AND status='active' AND expires_at>?", (rx_id, now)).fetchone():
+        return {**out, "key": "reserved"}  # صيدلية حاجزة الطلب — مش سكوت
+    # «البحث عمره ما بدأ» ≠ «البحث خلص ومفيش». روشتة من غير أي عرض ولا محاولة ولا إرسال لصيدلية
+    # كانت بتتقرأ ended_none (المهلة عدّت ومفيش حجز/عرض) فتخرج من «محتاج تدخل» وهي أخطر حالة: واقفة ومحدش شافها.
+    never_started = (not c.execute("SELECT 1 FROM rx_offers WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone()
+                     and not c.execute("SELECT 1 FROM rx_claim_attempts WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone()
+                     and not c.execute("SELECT 1 FROM prescription_access WHERE prescription_id=? LIMIT 1", (rx_id,)).fetchone())
+    if ss in ("complete", "partial_accepted", "ended_partial", "ended_none") and not (never_started and st == "pending"):
+        return {**out, "key": "search_ended"}  # البحث خلص فعلًا (ولو بلا رد) — حالة منتهية مش «محتاجة تدخل»
+    if st == "pending":
+        if distribution_mode(c) == "auto" and not _distribution_eligible(c, p["region_id"]):
+            return {**out, "needs": "مفيش صيدلية مؤهلة للتوزيع في منطقة الروشتة", "key": "no_eligible"}
+        if mins >= 15: return {**out, "needs": "لسه ما اتوزعتش من %d دقيقة" % mins, "key": "not_distributed"}
+        return out
+    if st == "forwarded":
+        if ss == "searching" and mins >= 20:
+            return {**out, "needs": "من غير رد صيدلية من %d دقيقة" % mins, "key": "no_reply"}
+        if ss == "not_enabled" and mins >= 20:
+            return {**out, "needs": "مستنية تحويل إداري من %d دقيقة" % mins, "key": "manual_wait"}
+    return out
+
+
+def _mins_between(now, at):
+    try: return max(0, int((int(now) - int(at or 0)) / 60))
+    except (TypeError, ValueError): return 0
 
 
 def handle(h, c, u, method, path, q):

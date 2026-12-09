@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -54,6 +55,12 @@ abstract class AdminApi {
 
   Future<void> cartShopDelivery(int id, {String? reason});
 
+  /// إكمال يدوي لطلب توصيل (awaiting_confirmation/disputed) — `POST /api/admin/orders/<id>/complete`.
+  Future<void> completeOrder(int id, String reason);
+
+  /// حسم اعتراض العميل — `POST /api/admin/orders/<id>/dispute-resolve` بـ`outcome` (customer/courier) و`reason`.
+  Future<void> resolveDispute(int id, String outcome, String reason);
+
   /// مناديب طلب توصيل مع سبب المنع لو مش متاح للطلب ده.
   Future<List<OrderCourier>> orderCouriers(int id);
 
@@ -74,7 +81,7 @@ abstract class AdminApi {
   /// إغلاق/رفض الروشتة بسبب مكتوب.
   Future<void> rejectPrescription(int rxId, String reason);
 
-  Future<Feed> notifications({int limit = 30});
+  Future<Feed> notifications({int limit = 30, int offset = 0});
 
   Future<void> markNotificationsRead();
 
@@ -109,14 +116,20 @@ class HttpAdminApi implements AdminApi {
       Uri.parse('$baseUrl$path').replace(queryParameters: query);
 
   Never _fail(http.Response r) {
-    var message = 'تعذّر الاتصال بالسيرفر';
+    var message = '';
     try {
       final body = jsonDecode(utf8.decode(r.bodyBytes));
       if (body is Map && body['error'] is String && (body['error'] as String).isNotEmpty) {
         message = body['error'] as String;
       }
     } catch (_) {
-      // رد مش JSON (صفحة خطأ من بروكسي مثلًا) — الرسالة الافتراضية كفاية.
+      // رد مش JSON (صفحة خطأ من بروكسي مثلًا) — بنكمّل للرسالة اللي تحت.
+    }
+    if (message.isEmpty) {
+      // «السيرفر بيرجع خطأ» غير «الرد مش مفهوم»: كل واحدة ليها رسالة، وما ينفعش الاتنين يبقوا «مفيش نت».
+      message = r.statusCode >= 500
+          ? 'السيرفر بيرجع خطأ (${r.statusCode})، جرّب بعد شوية'
+          : 'الطلب اترفض (${r.statusCode})';
     }
     throw ApiException(r.statusCode, message);
   }
@@ -127,6 +140,12 @@ class HttpAdminApi implements AdminApi {
       r = await run().timeout(const Duration(seconds: 25));
     } on ApiException {
       rethrow;
+    } on TimeoutException {
+      // السيرفر بطيء — مش «مفيش نت»
+      throw ApiException(0, 'السيرفر اتأخر في الرد، جرّب تاني');
+    } on http.ClientException {
+      // اتصال اتقطع في النص (بروكسي قطع الرد) — مش نفس «مفيش نت»
+      throw ApiException(0, 'الاتصال بالسيرفر اتقطع قبل ما الرد يوصل كامل، جرّب تاني');
     } catch (_) {
       throw ApiException(0, 'مفيش اتصال بالسيرفر، اتأكد من النت وحاول تاني');
     }
@@ -239,6 +258,13 @@ class HttpAdminApi implements AdminApi {
   Future<void> cancelOrder(int id, String reason) => _post('/api/admin/orders/$id/cancel', {'reason': reason});
 
   @override
+  Future<void> completeOrder(int id, String reason) => _post('/api/admin/orders/$id/complete', {'reason': reason});
+
+  @override
+  Future<void> resolveDispute(int id, String outcome, String reason) =>
+      _post('/api/admin/orders/$id/dispute-resolve', {'outcome': outcome, 'reason': reason});
+
+  @override
   Future<void> cartShopDelivery(int id, {String? reason}) => _post(
         '/api/admin/cart/orders/$id/shop-delivery',
         {if (reason != null && reason.isNotEmpty) 'reason': reason},
@@ -266,8 +292,8 @@ class HttpAdminApi implements AdminApi {
   }
 
   @override
-  Future<Feed> notifications({int limit = 30}) async {
-    final body = await _get('/api/admin/notifications', {'limit': '$limit'});
+  Future<Feed> notifications({int limit = 30, int offset = 0}) async {
+    final body = await _get('/api/admin/notifications', {'limit': '$limit', 'offset': '$offset'});
     if (body is! Map) throw ApiException(500, 'رد غير متوقع من السيرفر');
     return Feed.fromJson(Map<String, dynamic>.from(body));
   }

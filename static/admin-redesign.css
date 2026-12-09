@@ -106,3 +106,45 @@ header.adm-top>b:not(#pendCount){min-width:0;overflow:hidden;text-overflow:ellip
 .rgp:not(:empty){margin-top:8px;padding:8px;border:1px dashed #cbd5e1;border-radius:12px}.rgk{margin-bottom:10px}.rgk ul{margin:4px 0;padding-inline-start:20px}
 .adm-en-note{display:inline-block;margin-inline-start:10px;padding:2px 8px;border-radius:8px;background:#eef3fc;color:#33507a;font-size:.78rem;font-weight:600}
 html[data-theme=dark] .adm-en-note{background:#1d2b45;color:#cfe0ff}
+
+
+/* ===== سطر كل صيدلية داخل «المتابعة» (طلب طارق 8 ديسمبر 2026) =====
+   اسم الصيدلية + حالتها + وقتها في سطر، وتحته سطر تفاصيل كامل العرض:
+   المنطقة، حالتها في البحث (معروض عليها/حاجزة/اعتذرت/اتسحبت)، وشكل ردها (كامل/جزئي/رفض) بالأرقام. */
+.mon-ph{margin-top:8px;border-top:1px dashed #e3e8f2;padding-top:4px}
+.ph-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:5px 0;cursor:pointer}
+.ph-row b{font-size:.9rem;color:#16213a}
+.ph-row .ph-st{border-radius:20px;padding:2px 9px;font-size:.78rem;font-weight:800;background:#eef3fc;color:#33415c;white-space:nowrap}
+.ph-row .ph-st.ok{background:#e4f6ea;color:#176b38}
+.ph-row .ph-st.bad{background:#fce8e6;color:#9c2520}
+.ph-row small{color:#7a8699;font-size:.75rem;white-space:nowrap}
+.ph-row .ph-det{flex:1 1 100%;white-space:normal;color:#41506b;font-size:.78rem;line-height:1.5}
+@media(max-width:480px){.ph-row{gap:5px 6px}.ph-row .ph-det{font-size:.76rem}}
+
+
+/* ===== مركز العمليات: فلاتر فوق الليستة + سطر تفاصيل بيتوسّع في نفس الشاشة (قرار المالك 8 ديسمبر 2026) =====
+   الليستة واحدة فيها روشتات/طلبات دليفري/طلبات مندوب، والفلاتر: الكل/روشتات/طلبات دليفري/طلبات مندوب/ردود جزئية/محتاج تدخل.
+   كل صف بيتوسّع جوه الشاشة نفسها (مش بنسيبها) ويعرض اللي المالك طلبه: الصيدليات وردودها، المطعم والمندوب والأجرة. */
+.mon-f{flex-wrap:wrap;gap:6px}
+.mon-f button{display:inline-flex;align-items:center;gap:6px}
+.mon-cnt{background:rgba(0,0,0,.14);border-radius:20px;padding:0 7px;font-size:.75rem;font-weight:800;min-width:20px;text-align:center}
+.mon-f button.s .mon-cnt{background:#e7edf7;color:#33415c}
+.mon-x{flex:0 0 auto;color:#8b96a8;font-size:.85rem;padding-inline-start:4px}
+.mon-h,.mon-b{cursor:pointer}
+.mon-row.opened{box-shadow:inset 0 0 0 2px #d9e4f6}
+.mon-det{display:none;margin-top:8px;border-top:1px dashed #e3e8f2;padding-top:8px}
+.mon-det.open{display:block}
+.det-g{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.det-g span{background:#f1f5fb;border-radius:8px;padding:3px 9px;font-size:.78rem;color:#41506b}
+.det-l{font-size:.82rem;color:#41506b;padding:3px 0;line-height:1.65}
+.det-l>span{color:#7a8699}
+.det-t{width:100%;border-collapse:collapse;font-size:.78rem;margin:8px 0;table-layout:fixed}
+.det-t th{text-align:right;background:#f4f7fc;font-weight:800;color:#33415c}
+.det-t th,.det-t td{padding:6px 6px;border-bottom:1px solid #e6ecf5;vertical-align:top;word-break:break-word}
+.det-t td.ok{color:#176b38;font-weight:800}
+.det-t td.bad{color:#9c2520;font-weight:800}
+html[data-theme=dark] .det-g span{background:#1d2b45;color:#cfe0ff}
+html[data-theme=dark] .det-t th{background:#1b2740;color:#cfe0ff}
+html[data-theme=dark] .det-t th,html[data-theme=dark] .det-t td{border-bottom-color:#26344f}
+html[data-theme=dark] .mon-det{border-top-color:#26344f}
+@media(max-width:480px){.det-t{font-size:.74rem}.det-t th,.det-t td{padding:4px 4px}.det-l{font-size:.79rem}.mon-cnt{font-size:.72rem;padding:0 6px}}

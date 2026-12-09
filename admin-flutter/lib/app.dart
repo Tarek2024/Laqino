@@ -74,6 +74,10 @@ class _AuthGateState extends State<AuthGate> {
   bool _busy = true;
   String? _notice;
 
+  /// فشل غير 401 وقت فتح الجلسة: الجلسة المحفوظة تفضل زي ما هي، والشاشة تعرض إعادة محاولة
+  /// بدل ما الأدمن يتطرد عشان النت اتقطع لحظة.
+  String? _retry;
+
   @override
   void initState() {
     super.initState();
@@ -81,6 +85,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _restore() async {
+    if (mounted) setState(() { _busy = true; _retry = null; });
     final saved = await widget.store.read();
     if (saved == null) {
       if (!mounted) return;
@@ -118,21 +123,33 @@ class _AuthGateState extends State<AuthGate> {
         _notice = null;
       });
     } on ApiException catch (e) {
-      await widget.store.clear();
       if (!mounted) return;
+      if (e.isAuthError) {
+        // 401 بس هي اللي بتلغي الجلسة
+        await widget.store.clear();
+        if (!mounted) return;
+        setState(() {
+          _api = widget.apiFactory(null);
+          _busy = false;
+          _notice = 'انتهت الجلسة، سجّل الدخول من جديد.';
+        });
+        return;
+      }
+      // 500/502/رد مش مفهوم: الجلسة سليمة، ما نمسحهاش
       setState(() {
-        _api = widget.apiFactory(null);
+        _api = api;
         _busy = false;
-        _notice = e.isAuthError ? 'انتهت الجلسة، سجّل الدخول من جديد.' : null;
+        _notice = null;
+        _retry = e.message;
       });
     } catch (_) {
-      // مفيش نت فمنقدرش نتأكد من الدور: شاشة دخول الأدمن، مش أي واجهة تانية.
-      await widget.store.clear();
+      // مفيش نت: الجلسة المحفوظة تفضل، والشاشة توري إعادة محاولة بدل شاشة دخول
       if (!mounted) return;
       setState(() {
-        _api = widget.apiFactory(null);
+        _api = api;
         _busy = false;
-        _notice = 'مفيش اتصال بالسيرفر، سجّل الدخول من جديد.';
+        _notice = null;
+        _retry = 'مفيش اتصال بالسيرفر، اتأكد من النت';
       });
     }
   }
@@ -143,6 +160,7 @@ class _AuthGateState extends State<AuthGate> {
     setState(() {
       _session = session;
       _notice = null;
+      _retry = null;
     });
   }
 
@@ -171,6 +189,32 @@ class _AuthGateState extends State<AuthGate> {
     final api = _api;
     if (_busy || api == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    final retry = _retry;
+    if (retry != null) {
+      return Scaffold(
+        key: const ValueKey('admin-retry'),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off, size: 42, color: Color(0xFFB3261E)),
+                const SizedBox(height: 10),
+                const Text('مقدرناش نتأكد من الجلسة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Text(retry, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+                const SizedBox(height: 8),
+                const Text('جلسة الأدمن لسه محفوظة — مش محتاج تسجّل دخول تاني.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black45)),
+                const SizedBox(height: 14),
+                FilledButton(onPressed: _restore, child: const Text('إعادة المحاولة')),
+              ],
+            ),
+          ),
+        ),
+      );
     }
     final session = _session;
     if (session == null) {

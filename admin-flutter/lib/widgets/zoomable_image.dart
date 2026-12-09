@@ -61,10 +61,14 @@ class _ZoomableImageState extends State<ZoomableImage> {
         maxScale: widget.maxScale,
         panEnabled: true,
         scaleEnabled: true,
+        // الصورة بتاخد مساحة العرض كلها وبتتوسّط جواها (contain): قبل كده كانت بتترسم
+        // بحجمها الطبيعي في النص، فالصورة الصغيرة كانت بتبان صغيرة وسط كانفس أسود فاضي.
         child: Center(
           child: Image.memory(
             widget.bytes,
             fit: BoxFit.contain,
+            width: double.infinity,
+            height: double.infinity,
             filterQuality: FilterQuality.high,
             gaplessPlayback: true,
           ),

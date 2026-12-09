@@ -65,7 +65,8 @@ with sync_playwright() as p:
     rows = call("GET", "/admin/doctors", None, at)[1]; nd = [x for x in rows if x["name_ar"] == "د. منى عبد الله"][0]
     ok("doctor saved unpublished with a photo, thumbnail visible in list", nd["is_published"] == 0 and nd["photo_file_id"] and pg.locator("img.th").count() == 1)
     pg.click(f'button[onclick="go(\'/admin/doctors/{nd["id"]}/publish\',{{published:true}})"]'); pg.wait_for_timeout(500)
-    pub = call("GET", f"/doctors/{nd['id']}?region_id=3")[1]  # عقد 8 ديسمبر: قراءة طبيب محتاجة منطقة (زائر بلا منطقة = 403 REGION_REQUIRED); ok("published; photo_url present", pub["photo_url"] is not None)
+    pub = call("GET", f"/doctors/{nd['id']}?region_id=3")[1]  # عقد 8 ديسمبر: قراءة طبيب محتاجة منطقة (زائر بلا منطقة = 403 REGION_REQUIRED)
+    ok("published; photo_url present", pub["photo_url"] is not None)
     with urllib.request.urlopen(BASE + pub["photo_url"]) as r: d1 = Image.open(io.BytesIO(r.read())); size1 = d1.size
     ok("browser downscaled the 2400px photo to <=900px before upload", max(size1) == 900 and size1 == (900, 675))
     # تعديل: تغيير الصورة فقط

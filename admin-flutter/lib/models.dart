@@ -185,6 +185,37 @@ class Pharmacy {
 }
 
 /// صف في جرس اللوحة — من `GET /api/admin/notifications`.
+class OpsPharmacy {
+  const OpsPharmacy({required this.pharmacy, required this.state, this.region = '', this.pool = '',
+    this.at = 0, this.sentAt = 0, this.reservedUntil = 0, this.shape = '', this.available = 0, this.total = 0,
+    this.price, this.review = ''});
+  final String pharmacy, state, region, pool, shape, review;
+
+  /// آخر حدث على الصيدلية، وقت ما اتبعتتلها الروشتة، ولحد إمتى هي حاجزة الروشتة.
+  final int at, sentAt, reservedUntil;
+  final int available, total;
+  final num? price;
+  static OpsPharmacy fromJson(Map<String, dynamic> j) {
+    final r = (j['reply'] is Map) ? Map<String, dynamic>.from(j['reply'] as Map) : const <String, dynamic>{};
+    return OpsPharmacy(pharmacy: _asString(j['pharmacy']), state: _asString(j['state']),
+      region: _asString(j['region']), pool: _asString(j['pool']), at: _asInt(j['at']) ?? 0,
+      sentAt: _asInt(j['sent_at']) ?? 0, reservedUntil: _asInt(j['reserved_until']) ?? 0,
+      shape: _asString(r['shape']), available: _asInt(r['available']) ?? 0, total: _asInt(r['total']) ?? 0,
+      price: _asNum(r['price']), review: _asString(r['review']));
+  }
+}
+
+class OpsStop {
+  const OpsStop({required this.shop, required this.state, this.total, this.minutes = 0});
+  final String shop, state;
+  final num? total;
+
+  /// عمر المحطة بالدقايق من آخر حدث عليها (استلام/جاهز/قبول/إنشاء).
+  final int minutes;
+  static OpsStop fromJson(Map<String, dynamic> j) => OpsStop(shop: _asString(j['shop']),
+    state: _asString(j['state']), total: _asNum(j['total']), minutes: _asInt(j['minutes']) ?? 0);
+}
+
 class FeedItem {
   const FeedItem({
     required this.kind,
@@ -192,12 +223,56 @@ class FeedItem {
     this.title = '',
     this.status = '',
     this.customer = '',
+    this.phone = '',
     this.party = '',
     this.region = '',
     this.amount,
+    this.fee = 0,
+    this.commission = 0,
     this.needs,
     this.minutes,
     this.at = 0,
+    this.partial = false,
+    this.rxKind = 'rx',
+    this.pre = false,
+    this.noFeeInApp = false,
+    this.searchState = '',
+    this.origin = '',
+    this.originLabel = '',
+    this.originName = '',
+    this.pickup = '',
+    this.dropoff = '',
+    this.details = '',
+    this.courier = '',
+    this.accepted = false,
+    this.acceptedAt = 0,
+    this.fare,
+    this.fareStatus = '',
+    this.offerFee,
+    this.pdPrice,
+    this.pdNote = '',
+    this.flag = '',
+    this.sent = 0,
+    this.replied = 0,
+    this.partialCount = 0,
+    this.refused = 0,
+    this.silent = 0,
+    this.seenNoReply = 0,
+    this.expired = 0,
+    this.pharmacies = const <OpsPharmacy>[],
+    this.stops = const <OpsStop>[],
+    this.version = 0,
+    this.courierId = 0,
+    this.farePending = false,
+    this.reassigns = 0,
+    this.stopsDeclined = false,
+    this.rejectedReplies = 0,
+    this.disputeReason = '',
+    this.partyPhone = '',
+    this.note = '',
+    this.parentRx = 0,
+    this.searches = const <int>[],
+    this.imageIds = const <int>[],
   });
 
   final String kind;
@@ -205,40 +280,207 @@ class FeedItem {
   final String title;
   final String status;
   final String customer;
+
+  /// تليفون العميل من الفيد — الأدمن بيتصل من غير ما يفتح شاشة تانية.
+  final String phone;
   final String party;
   final String region;
   final num? amount;
+
+  /// الأجرة الخام (`fee`) — بتفرّق «لسه ما اتحددتش» عن «بلا أجرة داخل التطبيق».
+  final num fee;
+
+  /// عمولة الطلب (طلب السلة) — المندوب اللي رصيده أقل منها ما ينفعش يتعيّن.
+  final num commission;
   final String? needs;
   final int? minutes;
   final int at;
+  final bool partial;
+
+  /// prescriptions.kind: 'rx' روشتة أو 'item' بحث نواقص.
+  final String rxKind;
+
+  /// طلب منتجات لسه مستني قبول الصيدلية (مفيش طلب دليفري ولا مندوب لسه).
+  final bool pre;
+
+  /// طلب مندوب من مؤسسة بلا أجرة داخل التطبيق (fee=0 معتمدة).
+  final bool noFeeInApp;
+  final String searchState, origin, originLabel, originName, pickup, dropoff, details, courier, fareStatus, pdNote, flag;
+  final bool accepted;
+  final int acceptedAt;
+  final num? fare, offerFee, pdPrice;
+  final int sent, replied, partialCount, refused, silent, seenNoReply, expired;
+  final List<OpsPharmacy> pharmacies;
+  final List<OpsStop> stops;
+
+  /// رقم نسخة الطلب من الفيد نفسه (`version`) — بيمنع تعارض أدمنين في التعيين/التبديل.
+  final int version;
+
+  /// مندوب الطلب الحالي (0 لو مفيش) — بنستثنيه من شيت التبديل.
+  final int courierId;
+
+  /// فيه قاومة أجرة معلقة على الطلب — السيرفر بيرفض التعيين/التبديل لحد ما تتقفل.
+  final bool farePending;
+
+  /// كام مرة رجع الطلب لحلقة البحث (audit_log order.reassign) — الأدمن كان بيشوف الدقايق بس.
+  final int reassigns;
+
+  /// طلب سلة كل محطاته اعتذرت: مستحيل يتنفّذ، والصف لازم يقولها صريح.
+  final bool stopsDeclined;
+
+  /// ردود الصيدلية اللي رفضتها الإدارة (rx_counts.rejected).
+  final int rejectedReplies;
+
+  /// سبب اعتراض العميل — جاي في الفيد نفسه بدل ما الأدمن يفتح تاب الطلبات يدور عليه.
+  final String disputeReason;
+
+  /// تليفون الجهة (صيدلية طلب المنتجات) — عشان الأدمن يتصل بدل ما الصف يبقى بلا وسيلة تواصل.
+  final String partyPhone;
+
+  /// ملاحظة العميل على الروشتة (prescriptions.note) — كانت في شاشة تانية والأدمن يلف يدور عليها.
+  final String note;
+
+  /// الروشتة الأصلية لو الصف ده «بحث نواقص» (rx_search_links.parent_prescription_id).
+  final int parentRx;
+
+  /// أبحاث النواقص اللي اتعملت على الروشتة دي.
+  final List<int> searches;
+
+  /// صور الروشتة — الأدمن يشوفها في المركز من غير ما يفتح شاشة تانية.
+  final List<int> imageIds;
 
   bool get isRx => kind == 'rx';
+  bool get isCart => kind == 'cart';
+  bool get isCourierRequest => kind == 'courier';
+  bool get isDelivery => kind == 'delivery';
 
-  static FeedItem fromJson(Map<String, dynamic> j) => FeedItem(
-        kind: _asString(j['kind']),
-        id: _asInt(j['id']) ?? 0,
-        title: _asString(j['title']),
-        status: _asString(j['status']),
-        customer: _asString(j['customer']),
-        party: _asString(j['party']),
-        region: _asString(j['region']),
-        amount: _asNum(j['amount']),
-        needs: (j['needs'] == null || '${j['needs']}'.isEmpty) ? null : '${j['needs']}',
-        minutes: _asInt(j['minutes']),
-        at: _asInt(j['at']) ?? 0,
-      );
+  /// طلب العميل من محل: توصيل لعميل وطلب مندوب في نفس الوقت، فبيدخل الفلترين.
+  bool get shopOrder => origin == 'shop_order';
+
+  /// طلب منتجات مستني قبول الصيدلية — مفيش مندوب ولا طلب دليفري لسه، فمفيش أزرار تدخل.
+  bool get isProduct => kind == 'product';
+
+  /// الإجراءات المسموحة من السيرفر فعلًا — نفس قواعد assign/reassign/cancel/complete.
+  /// التعيين/التبديل بيتقفلوا لو فيه قاومة أجرة معلقة (السيرفر بيرفض 409).
+  bool get canAssignCourier => !isRx && !isCart && !isProduct && status == 'searching' && !farePending;
+  bool get canTransferCourier => !isRx && !isCart && !isProduct && (status == 'assigned' || status == 'heading_pickup') && !farePending;
+  bool get canReassignCourier => canTransferCourier;
+  bool get canCancel => (isRx || isProduct)
+      ? false
+      : isCart
+          ? kCartOpen.contains(status)
+          : (status != 'completed' && status != 'cancelled');
+  bool get canCartAssign => isCart && status == 'searching';
+  bool get canCartComplete => isCart && kCartCompleteFrom.contains(status);
+  bool get canShopDelivery => isCart && status == 'searching';
+  bool get canCompleteManual => !isRx && !isCart && !isProduct && status == 'awaiting_confirmation';
+  bool get canResolveDispute => !isRx && !isCart && status == 'disputed';
+
+  /// حالات طلب السلة اللي السيرفر بيقبل فيها الإلغاء (cart.py: CART_ADMIN_OPEN).
+  static const Set<String> kCartOpen = {'searching', 'assigned', 'collecting', 'heading_customer', 'arrived'};
+
+  /// حالات «تم التسليم يدوي» لطلب السلة (cart.py: CART_ADMIN_COMPLETE_FROM).
+  static const Set<String> kCartCompleteFrom = {'collecting', 'heading_customer', 'arrived'};
+
+  static FeedItem fromJson(Map<String, dynamic> j) {
+    final k = (j['rx_counts'] is Map) ? Map<String, dynamic>.from(j['rx_counts'] as Map) : const <String, dynamic>{};
+    return FeedItem(
+      kind: _asString(j['kind']),
+      id: _asInt(j['id']) ?? 0,
+      title: _asString(j['title']),
+      status: _asString(j['status']),
+      customer: _asString(j['customer']),
+      phone: _asString(j['phone']),
+      party: _asString(j['party']),
+      region: _asString(j['region']),
+      amount: _asNum(j['amount']),
+      fee: _asNum(j['fee']) ?? 0,
+      commission: _asNum(j['commission']) ?? 0,
+      needs: (j['needs'] == null || '${j['needs']}'.isEmpty) ? null : '${j['needs']}',
+      minutes: _asInt(j['minutes']),
+      at: _asInt(j['at']) ?? 0,
+      partial: j['partial'] == true,
+      rxKind: _asString(j['rx_kind']).isEmpty ? 'rx' : _asString(j['rx_kind']),
+      pre: j['pre'] == true,
+      noFeeInApp: j['no_fee_in_app'] == true,
+      searchState: _asString(j['search_state']),
+      origin: _asString(j['origin']),
+      originLabel: _asString(j['origin_label']),
+      originName: _asString(j['origin_name']),
+      pickup: _asString(j['pickup']),
+      dropoff: _asString(j['dropoff']),
+      details: _asString(j['details']),
+      courier: _asString(j['courier']),
+      accepted: j['accepted'] == true,
+      acceptedAt: _asInt(j['accepted_at']) ?? 0,
+      fare: _asNum(j['fare']),
+      fareStatus: _asString(j['fare_status']),
+      offerFee: _asNum(j['offer_fee']),
+      pdPrice: _asNum(j['pd_price']),
+      pdNote: _asString(j['pd_note']),
+      flag: _asString(j['flag']),
+      sent: _asInt(k['sent']) ?? 0,
+      replied: _asInt(k['replied']) ?? 0,
+      partialCount: _asInt(k['partial']) ?? 0,
+      refused: _asInt(k['refused']) ?? 0,
+      silent: _asInt(k['silent']) ?? 0,
+      seenNoReply: _asInt(k['seen']) ?? 0,
+      expired: _asInt(k['expired']) ?? 0,
+      pharmacies: (j['pharmacies'] is List)
+          ? (j['pharmacies'] as List).whereType<Map>().map((e) => OpsPharmacy.fromJson(Map<String, dynamic>.from(e))).toList()
+          : const <OpsPharmacy>[],
+      version: _asInt(j['version']) ?? 0,
+      courierId: _asInt(j['courier_id']) ?? 0,
+      farePending: j['fare_pending'] == true,
+      reassigns: _asInt(j['reassigns']) ?? 0,
+      disputeReason: _asString(j['dispute_reason']),
+      partyPhone: _asString(j['party_phone']),
+      note: _asString(j['note']),
+      parentRx: _asInt(j['parent_rx']) ?? 0,
+      searches: (j['searches'] is List) ? (j['searches'] as List).whereType<num>().map((e) => e.toInt()).toList() : const <int>[],
+      imageIds: (j['files'] is List)
+          ? (j['files'] as List).whereType<Map>().map((e) => _asInt(e['id']) ?? 0).where((x) => x > 0).toList()
+          : const <int>[],
+      stopsDeclined: j['stops_declined'] == true,
+      rejectedReplies: _asInt(k['rejected']) ?? 0,
+      stops: (j['stops'] is List)
+          ? (j['stops'] as List).whereType<Map>().map((e) => OpsStop.fromJson(Map<String, dynamic>.from(e))).toList()
+          : const <OpsStop>[],
+    );
+  }
 }
 
 class Feed {
-  const Feed({this.unread = 0, this.needs = 0, this.items = const <FeedItem>[]});
+  const Feed({
+    this.unread = 0,
+    this.needs = 0,
+    this.items = const <FeedItem>[],
+    this.counts = const <String, int>{},
+    this.total = 0,
+    this.truncated = false,
+  });
 
   final int unread;
   final int needs;
   final List<FeedItem> items;
 
+  /// عدّادات الفلاتر من السيرفر (`counts`): all/rx/delivery/cart/courier/partial/needs.
+  final Map<String, int> counts;
+
+  /// إجمالي الأحداث على السيرفر (مش طول الصفحة) — عشان يبان إن فيه أكتر من اللي معروض.
+  final int total;
+
+  /// السيرفر قرأ أحدث 200 صف لكل قسم ووقف — الأرقام على اللي وصله، واللي أقدم منه مش محسوب.
+  final bool truncated;
+
   static Feed fromJson(Map<String, dynamic> j) => Feed(
         unread: _asInt(j['unread']) ?? 0,
         needs: _asInt(j['needs']) ?? 0,
+        total: _asInt(j['total']) ?? 0,
+        truncated: j['truncated'] == true,
+        counts: (j['counts'] is Map)
+            ? (j['counts'] as Map).map((k, v) => MapEntry('$k', _asInt(v) ?? 0))
+            : const <String, int>{},
         items: (j['items'] is List)
             ? (j['items'] as List)
                 .whereType<Map>()
@@ -334,6 +576,7 @@ class Courier {
     this.phone = '',
     this.region = '',
     this.coversOrder = false,
+    this.coversKnown = false,
     this.available,
   });
 
@@ -342,6 +585,9 @@ class Courier {
   final String phone;
   final String region;
   final bool coversOrder;
+
+  /// السيرفر رجّع `covers_order` فعلًا (مش null) — من غيرها منحجبش مندوب على الفاضي.
+  final bool coversKnown;
   final num? available;
 
   static Courier fromJson(Map<String, dynamic> j) => Courier(
@@ -350,6 +596,7 @@ class Courier {
         phone: _asString(j['phone']),
         region: _asString(j['region_name']),
         coversOrder: j['covers_order'] == true,
+        coversKnown: j['covers_order'] != null,
         available: _asNum(j['available']),
       );
 }

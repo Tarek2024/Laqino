@@ -44,7 +44,7 @@ class NotificationsScreenState extends State<NotificationsScreen> {
       _error = null;
     });
     try {
-      final feed = await widget.api.notifications();
+      final feed = await widget.api.notifications(limit: 100);
       if (!mounted) return;
       setState(() {
         _feed = feed;
