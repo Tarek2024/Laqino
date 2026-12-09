@@ -151,4 +151,51 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
+
+  // عيب 8 ديسمبر 2026: اللوجو/الغلاف ما كانوش بيظهروا في لوحة الصيدلية، لأن
+  // netImage بيرجع CachedNetworkImageProvider من غير هيدر توكن و
+  // /api/provider/identity/images/<fid> بيرجّع 401 من غيره. الإصلاح:
+  // Live.authImage = NetworkImage بهيدر Authorization Bearer.
+  testWidgets('اللوجو والغلاف بيتطلبوا بالتوكن — مسار المزوّد بيرجّع 401 من غيره',
+      (t) async {
+    final f = await setup(t);
+    f.token = 'tok-identity';
+    await t.pumpWidget(host(const PharmacyDashboardScreen()));
+    await settle(t);
+
+    final avatar = t.widget<Image>(find.descendant(
+        of: find.byKey(const Key('pharmacy_logo_avatar')),
+        matching: find.byType(Image)));
+    final provider = avatar.image as NetworkImage;
+    expect(provider.url, contains('/api/provider/identity/images/40'),
+        reason: 'مسار معاينة المزوّد (بيخدم قبل الاعتماد)');
+    expect(provider.headers?['Authorization'], 'Bearer tok-identity',
+        reason: 'من غير الهيدر السيرفر بيرجّع 401 واللوجو ما بيظهرش في الهيدر');
+
+    await t.tap(find.byKey(const Key('pharmacy_identity_btn')));
+    await settle(t);
+
+    final preview = t.widget<Image>(find.descendant(
+        of: find.byKey(const Key('pharmacy_logo_preview')),
+        matching: find.byType(Image)));
+    final previewProvider = preview.image as NetworkImage;
+    expect(previewProvider.url, contains('/api/provider/identity/images/40'));
+    expect(previewProvider.headers?['Authorization'], 'Bearer tok-identity',
+        reason: 'نفس التوكن في شيت «صورة الصيدلية»');
+
+    // الصورة الجديدة بعد الرفع كمان بتتطلب بالتوكن.
+    pickIdentityImage =
+        () async => XFile.fromData(Uint8List.fromList([9, 9, 9]), name: 'new.png');
+    await t.tap(find.byKey(const Key('pharmacy_logo_change')));
+    await settle(t);
+    final after = t.widget<Image>(find.descendant(
+        of: find.byKey(const Key('pharmacy_logo_preview')),
+        matching: find.byType(Image)));
+    final afterProvider = after.image as NetworkImage;
+    expect(afterProvider.url, contains('/api/provider/identity/images/701'));
+    expect(afterProvider.headers?['Authorization'], 'Bearer tok-identity');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
 }

@@ -98,11 +98,14 @@
     inflight = getPos().then(function (p) {
       lsSet(DENY, null); lastReason = '';
       return resolve(p.lat, p.lng).then(function (j) {
-        var state = j && (j.state === 'clear' || j.state === 'ambiguous' || j.state === 'unspecified') ? j.state : (j && j.region ? 'clear' : 'unspecified');
+        // uncovered حالة حقيقية من /api/location/resolve (موقعك في محافظة مش مغطاة). كانت بتتحول
+        // لـunspecified فالتطبيق يقول «مش قادرين نربطه بمنطقة» بدل «موقعك في القاهرة ولسه مش مغطى».
+        var state = j && (j.state === 'clear' || j.state === 'ambiguous' || j.state === 'unspecified' || j.state === 'uncovered') ? j.state : (j && j.region ? 'clear' : 'unspecified');
+        var govName = j && j.governorate ? (j.governorate.name_ar || j.governorate.name || '') : '';
         var reg = state === 'clear' && j && j.region ? j.region : null, old = read();
         window._regionSuggestion = { state: state, region: reg || null };
         var loc = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6), acc: Math.round(p.acc || 0), ts: Date.now(), state: state,
-                    rid: reg ? reg.id : (j ? 0 : (old && old.rid) || 0), rn: reg ? reg.name_ar : (j ? '' : (old && old.rn) || '') };
+                    rid: reg ? reg.id : (j ? 0 : (old && old.rid) || 0), rn: reg ? reg.name_ar : (j ? '' : (old && old.rn) || ''), gov: govName };
         write(loc);
         return applyRegion(reg, !!opts.explicit).catch(function () { return 'none'; }).then(function (act) {
           paintSheet(); paintPin();
@@ -138,7 +141,7 @@
     if (!t) return;
     var l = read(), msg;
     if (l) {
-      msg = l.state === 'ambiguous' ? 'موقعك قريب من أكثر من منطقة محتملة. اختار المركز/المنطقة يدويًا من القوائم.' : l.state === 'unspecified' ? 'اتحدد موقعك لكن لم يمكن ربطه بمنطقة معتمدة. اختار المركز/المنطقة يدويًا من القوائم.' : (l.rn ? 'موقعك الحالي: ' + l.rn : 'اتحدد موقعك، بس مفيش منطقة مسجّلة قريبة منه — اختار منطقتك من القوائم.') + ' · آخر تحديث ' + ago(l.ts);
+      msg = l.state === 'ambiguous' ? 'موقعك قريب من أكثر من منطقة محتملة. اختار المركز/المنطقة يدويًا من القوائم.' : l.state === 'uncovered' ? ('موقعك في ' + (l.gov || 'محافظة') + ' ولسه مش مغطى عندنا — اختار أقرب منطقة متاحة من القوائم.') : l.state === 'unspecified' ? 'اتحدد موقعك لكن لم يمكن ربطه بمنطقة معتمدة. اختار المركز/المنطقة يدويًا من القوائم.' : (l.rn ? 'موقعك الحالي: ' + l.rn : 'اتحدد موقعك، بس مفيش منطقة مسجّلة قريبة منه — اختار منطقتك من القوائم.') + ' · آخر تحديث ' + ago(l.ts);
     } else if (lastReason) msg = REASON[lastReason] || REASON.unavailable;
     else if (lsGet(DENY)) msg = REASON.denied;
     else msg = 'ممكن نحدد منطقتك تلقائيًا بالـGPS. الموقع بيتحفظ على جهازك بس ومابنتتبّعكش.';

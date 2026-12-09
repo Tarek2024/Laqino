@@ -49,6 +49,10 @@ ui(own, [{"confirm": True, "js": "dlx(%d)" % po, "wait": 900}])
 ok("cancel from the card cancels the pickup request", sql("SELECT status FROM delivery_orders WHERE id=?", po)[0][0] == "cancelled")
 
 # 3) طلب عميل يظهر للمحل، مع تعقيم النصوص، ويمكن رفضه
+# قرار 8 ديسمبر 2026: الطلب من محل في منطقة تانية مرفوض — العميل في منطقة المحل.
+import sqlite3 as _sq, os as _os
+_c = _sq.connect(_os.environ["LAQINO_DB"]); _r = _c.execute("SELECT region_id FROM shops WHERE id=?", (S,)).fetchone()[0]
+_c.execute("UPDATE users SET region_id=? WHERE phone IN ('01070000002','01070000003')", (_r,)); _c.commit(); _c.close()
 oid = call("POST", "/shops/%d/order" % S, {"items": [{"item_id": it, "qty": 2}], "dropoff_text": "عمارة 5", "note": "<script>x</script>"}, cust)[1]["id"]
 r = ui(own, [{"wait": 700, **SNAP}]); v = r["m"]
 ok("customer order listed with items and total, escaped, reject button", ("طلب #%d" % oid) in v and "2× كشري &lt;b&gt;كبير&lt;/b&gt;" in v and "<b>كبير</b>" not in v and "الإجمالي: 71 ج" in v and "&lt;script&gt;x&lt;/script&gt;" in v and "<script>x" not in v and "ordrej(%d)" % oid in v)

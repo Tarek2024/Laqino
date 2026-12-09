@@ -22,6 +22,12 @@ s, g = call("POST", "/admin/regions", {"parent_id": 1, "level": "governorate", "
 s, m = call("POST", "/admin/regions", {"parent_id": GOV, "level": "markaz", "slug": "eg-cai-nasr", "name_ar": "مدينة نصر", "is_active": 1}, at); NASR = m["id"]
 s, m = call("POST", "/admin/regions", {"parent_id": GOV, "level": "markaz", "slug": "eg-cai-maadi", "name_ar": "المعادي", "is_active": 1}, at); MAADI = m["id"]
 pc, pk, cc, ck = user("01011111111"), user("01022222222"), user("01033333333"), user("01044444444")
+# قرار 8 ديسمبر 2026: نطاق المسجّل من منطقة حسابه — كل حساب في الفيكستشر له منطقة.
+import sqlite3 as _sq, os as _os
+_c = _sq.connect(_os.environ["LAQINO_DB"])
+_c.execute("UPDATE users SET region_id=? WHERE phone='01033333333'", (NASR,))
+_c.execute("UPDATE users SET region_id=3 WHERE phone='01044444444'")
+_c.commit(); _c.close()
 pcid, pkid = call("GET", "/me", None, pc)[1]["id"], call("GET", "/me", None, pk)[1]["id"]
 for t, i, rg in ((pc, pcid, 3), (pk, pkid, 3)):
     call("POST", "/providers/apply", {"name_ar": "صيدلية %d" % i, "region_id": rg, "address": "x"}, t); call("POST", f"/admin/providers/{i}/review", {"status": "approved"}, at)

@@ -19,6 +19,12 @@ def sql(q, *a):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"}); t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]; return t, call("GET", "/me", None, t)[1]["id"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/admin/settings", {"commission_type": "fixed", "commission_value": 4}, at)
 
@@ -86,18 +92,31 @@ for tp in call("GET", "/admin/topups", None, at)[1]:
     if tp.get("status") != "approved": call("POST", f"/admin/topups/{tp['id']}/review", {"status": "approved"}, at)
 call("POST", "/courier/online", {"online": True}, tC)
 for _o in (o1, o2, o3, o4, soid): call("POST", f"/delivery/orders/{_o}/cancel", None, cust2)
+# تحديث العقد (8 ديسمبر 2026): مفيش تحويل صامت لمنطقة الموقع — منطقة الحساب هي الحاكمة،
+# ولو GPS في منطقة تانية عن منطقة الطلب، الطلب يترفض بكود DELIVERY_GPS_OUT_OF_REGION.
 s, r = call("POST", "/delivery/orders", {"dropoff_lat": lat, "dropoff_lng": lng, "pickup_text": "مخبز", "dropoff_text": "بيت"}, cust2)
-ok("طلب بموقع GPS بس (بدون اختيار منطقة) → اتحددت منطقة الموقع", s == 201 and sql("SELECT region_id FROM delivery_orders WHERE id=?", r["id"])[0][0] == M2)
+ok("طلب بـGPS في منطقة تانية عن منطقة العميل → 400 DELIVERY_GPS_OUT_OF_REGION (%s %s)" % (s, (r or {}).get("code")),
+   s == 400 and (r or {}).get("code") == "DELIVERY_GPS_OUT_OF_REGION")
+ok("ومفيش طلب اتسجل من المحاولة دي", sql("SELECT COUNT(*) FROM delivery_orders WHERE customer_id=? AND region_id=?", cust2, M2)[0][0] == 0)
+ok("حساب العميل اتنقل لمنطقة الموقع", call("POST", "/me/region", {"region_id": M2}, cust2)[0] == 200)
+s, r = call("POST", "/delivery/orders", {"dropoff_lat": lat, "dropoff_lng": lng, "pickup_text": "مخبز", "dropoff_text": "بيت"}, cust2)
+ok("بعد ما حسابه بقى في نفس منطقة الموقع → 201 والطلب على منطقة الموقع", s == 201 and sql("SELECT region_id FROM delivery_orders WHERE id=?", r["id"])[0][0] == M2)
 ok("الطلب ده بيوصل لمندوب منطقة الموقع", any(o["id"] == r["id"] for o in call("GET", "/courier/available", None, tC)[1]))
 ok("ومش بيوصل لمندوب منطقة تانية (الرياض)", not any(o["id"] == r["id"] for o in call("GET", "/courier/available", None, tA)[1]))
+call("POST", "/me/region", {"region_id": 3}, cust2)  # رجوع لمنطقة الاختبار الأصلية لباقي الأقسام
 
 # ---- 9) طلب محل: إرسال متوازي — مندوب يقبل قبل ما المحل يقبل
 tS2, uS2 = user("01033330005")
+# قرار 8 ديسمبر 2026: الطلب من محل في منطقة تانية مرفوض — العميل يبقى في منطقة المحل للجزء ده.
+sql("UPDATE users SET region_id=? WHERE phone=?", M2, "01033330003")
 sid2 = call("POST", "/shops/apply", {"type_id": 1, "name_ar": "مطعم التوازي", "address": "شارع 2", "phone": "01011113333", "region_id": M2}, tS2)[1]["id"]
 call("POST", f"/admin/shops/{sid2}/review", {"status": "approved"}, at); call("POST", f"/owner/shops/{sid2}/open", {}, tS2)
 it2 = call("POST", f"/owner/shops/{sid2}/items", {"name_ar": "بيتزا", "price": 80}, tS2)[1]["id"]
 call("POST", "/courier/online", {"online": True}, tC)
-s, so2 = call("POST", f"/shops/{sid2}/order", {"items": [{"item_id": it2, "qty": 1}], "dropoff_text": "بيت العميل 2"}, cust2); o9 = so2["id"]
+s, so2 = call("POST", f"/shops/{sid2}/order", {"items": [{"item_id": it2, "qty": 1}], "dropoff_text": "بيت العميل 2"}, cust2)
+assert "id" in (so2 or {}), ("shop order rejected", s, so2)
+o9 = so2["id"]
+sql("UPDATE users SET region_id=3 WHERE phone=?", "01033330003")  # رجوع لمنطقة 3 لباقي التست
 ok("طلب المحل بيظهر لمندوب المنطقة فورًا قبل قبول المحل", any(o["id"] == o9 for o in call("GET", "/courier/available", None, tC)[1]))
 acc = call("POST", f"/courier/orders/{o9}/accept", None, tC)
 ok("المندوب يقدر يقبل قبل ما المحل يقبل", acc[0] == 200)

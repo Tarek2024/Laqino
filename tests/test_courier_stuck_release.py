@@ -25,6 +25,12 @@ def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-3:], "password": "password1"})
     t = call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
     return t, call("GET", "/me", None, t)[1]["id"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 def row(oid): return sql("SELECT status,courier_id,fare_status,updated_at,search_started_at FROM delivery_orders WHERE id=?", oid)[0]
 def backdate(oid, secs): sql("UPDATE delivery_orders SET updated_at=updated_at-?,search_started_at=search_started_at-? WHERE id=?", secs, secs, oid)
 def sweep(): call("GET", "/admin/orders", None, at)   # أي طلب API بينادي sweep(c)

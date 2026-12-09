@@ -54,6 +54,6 @@ def call(m, p, d=None, t=None, raw=False):
     except urllib.error.HTTPError as e: b = e.read(); return (e.code, b) if raw else (e.code, json.loads(b))
 s, r = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"}); ok("existing admin account still logs in", s == 200 and "token" in r); at = r["token"]
 ok("old uploaded image still readable through /api/files by its owner", call("GET", "/files/1", None, at, True)[1] == open(os.path.join(server.UP, "old0"), "rb").read())
-ok("old published doctor and lab unchanged in public lists", [d["name_ar"] for d in call("GET", "/doctors")[1]] == ["د. أحمد"] and [d["name_ar"] for d in call("GET", "/labs")[1]] == ["معمل الندى"])
+ok("old published doctor and lab unchanged in public lists", [d["name_ar"] for d in call("GET", "/doctors?region_id=3")[1]] == ["د. أحمد"] and [d["name_ar"] for d in call("GET", "/labs?region_id=3")[1]] == ["معمل الندى"])
 ok("old prescription image cannot be hijacked as a doctor photo (409)", call("POST", "/admin/doctors/5", {"photo_file_id": 1}, at)[0] == 409)
 ok("old non-photo files are not deleted by photo replacement", (lambda f: call("POST", "/admin/doctors/5", {"photo_file_id": f}, at)[0] == 200 and call("POST", "/admin/doctors/5", {"photo_file_id": None}, at)[0] == 200)(call("POST", "/files", {"data": __import__("base64").b64encode(png_bytes()).decode()}, at)[1]["id"]) and os.path.exists(os.path.join(server.UP, "old0")) and len(os.listdir(server.UP)) == 3)

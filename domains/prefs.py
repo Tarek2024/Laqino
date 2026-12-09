@@ -59,6 +59,12 @@ def wants_en(headers):
     except Exception: return False
 
 
+def wants_ar(headers):
+    """الطلب طالب عربي صريح (X-Lang: ar) — بيتحكم في ترتيب الاسم المعروض بس."""
+    try: return (headers.get("X-Lang") or "").strip().lower() == "ar"
+    except Exception: return False
+
+
 def tr(msg, lang):
     """يترجم رسالة عربية للعميل لو lang == 'en' وهي في القاموس؛ غير كده ترجع كما هي."""
     if lang != "en" or not isinstance(msg, str): return msg

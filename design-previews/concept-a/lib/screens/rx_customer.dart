@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../theme.dart';
 import '../live.dart';
+import '../cart.dart';
 import '../rx_cart_flow.dart';
 import 'pharmacy.dart' show rxDeliveryTap;
 import '../drafts.dart';
@@ -385,6 +386,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
     while (true) {
       try {
         await live.client.cartRxReply(rxId, providerId);
+        await syncRxCartMirror(); // بادج السلة يعدّ الروشتة من غير ما السلة تتفتح
         if (mounted) showAppSnack(context, 'الرد اتضاف للسلة', icon: Icons.check_circle_outline);
         break;
       } on api.ApiError catch (e) {
@@ -883,6 +885,8 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
     if (!live.active) return;
     try {
       final c = await live.client.cart();
+      // نفس المرآة اللي عدّاد السلة بيقراها (CartModel.shared).
+      CartModel.shared.setRxReplies(c.rxReplies);
       final has = c.rxReplies.any((r) =>
           (r['prescription_id'] as num?)?.toInt() == widget.rxId &&
           (r['provider_id'] as num?)?.toInt() == _pid);
@@ -1057,7 +1061,12 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
                       child: Text('اطلب توصيل'))),
               TextButton(
                   key: Key('rx_quote_remove_cart'),
-                  onPressed: _busy ? null : () => _run(() => live.client.cartRxReplyRemove(widget.rxId, pid), 'اتشال من السلة'),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() async {
+                            await live.client.cartRxReplyRemove(widget.rxId, pid);
+                            await syncRxCartMirror();
+                          }, 'اتشال من السلة'),
                   child: const Text('احذفه من السلة')),
             ],
           ],

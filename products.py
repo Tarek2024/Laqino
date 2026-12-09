@@ -6,7 +6,7 @@
 #   إدارة:    GET /api/admin/products?status=  |  POST /api/admin/products/<id>/review
 # لا تُرجع أي رقم هاتف أبدًا. إضافة فقط: جدول جديد + تصنيفات فرعية للقسم الطبي؛ لا تعديل على جداول قائمة.
 import re, json, time, os
-import market, gsearch, notif
+import market, gsearch, notif, region_scope
 
 _H = {}  # دوال server المحقونة (bind) — الوحدة لا تستورد server
 
@@ -186,9 +186,8 @@ def _pub(r):
     return {k: r[k] for k in ("id", "title", "title_en", "brand", "description", "price", "old_price", "category", "category_id", "pharmacy_id", "pharmacy", "address", "region_name", "confirmed_at")}
 
 
-def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
-    """عروض منشورة (معتمدة + متوفرة + حديثة + صيدلية معتمدة + تصنيف ظاهر) مرتبة بالأحدث تأكيدًا."""
-    if not enabled(c): return [], 0  # المنتجات مخفية من العملاء (الإدارة تتحكم)
+def _public_where(c, qtext, rid, cid, pharmacy_id=0):
+    """شرط WHERE المشترك للعروض العامة (بوابة المنطقة + التصنيف + البحث) + وسائطه."""
     w = ["o.status='approved'", "o.available=1", "o.confirmed_at>?", "p.status='approved'", "o.category_id IN " + market.VISIBLE_CATEGORIES]
     a = [_fresh_cut(c)]
     if rid:
@@ -196,14 +195,46 @@ def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
     if pharmacy_id: w.append("o.provider_id=?"); a.append(pharmacy_id)
     if cid:
         sub = market.subtree_ids(c, cid); w.append("o.category_id IN (%s)" % ",".join("?" * len(sub))); a += sub
-    rows = c.execute("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.category_id,COALESCE(NULLIF(k.name_en,''),k.name_ar) category,k.name_ar category_ar,k.name_en category_en,o.confirmed_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name "
-                     "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id "
-                     "WHERE " + " AND ".join(w) + " ORDER BY o.confirmed_at DESC,o.id DESC LIMIT ?", (*a, SCAN)).fetchall()
-    toks = gsearch.norm(qtext).split()
-    hit = [_pub(r) for r in rows if not toks or gsearch._match(toks, r["title"], r["title_en"], r["brand"], r["description"], r["category"])]  # title_en داخل البحث
-    page = hit[offset:offset + limit]; imgs = images_for(c, [r["id"] for r in page])
+    toks = gsearch.split_query(qtext)[0] or gsearch.norm(qtext).split()  # نفس تطبيع البحث الشامل (عربي + لقب/نوع من الطرفين بس)
+    m, ma = gsearch.sql_match(c, toks, "o.title", "o.title_en", "o.brand", "o.description", "k.name_ar", "k.name_en")
+    w.append(m); a += ma
+    return " AND ".join(w), a
+
+
+_PUB_FROM = ("FROM product_offers o JOIN providers p ON p.user_id=o.provider_id "
+             "JOIN categories k ON k.id=o.category_id JOIN regions g ON g.id=p.region_id ")
+
+_PUB_SELECT = ("SELECT o.id,o.title,o.title_en,o.brand,o.description,o.price,o.old_price,o.category_id,"
+               "COALESCE(NULLIF(k.name_en,''),k.name_ar) category,k.name_ar category_ar,k.name_en category_en,"
+               "o.confirmed_at,p.user_id pharmacy_id,COALESCE(NULLIF(p.name_en,''),p.name_ar) pharmacy,p.address,"
+               "COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name ")
+
+
+def count_public_products(c, rid, cid=0, pharmacy_id=0):
+    """عدد العروض العامة المطابقة بـCOUNT(*) — بلا جلب صفوف ولا تقطيع في بايثون."""
+    if not enabled(c): return 0
+    where, a = _public_where(c, "", rid, cid, pharmacy_id)
+    return int(c.execute("SELECT COUNT(*) " + _PUB_FROM + "WHERE " + where, a).fetchone()[0])
+
+
+def public_products(c, qtext, rid, cid, limit, offset=0, pharmacy_id=0):
+    """عروض منشورة (معتمدة + متوفرة + حديثة + صيدلية معتمدة + تصنيف ظاهر) مرتبة بالأحدث تأكيدًا.
+
+    سقف صلب على الاستعلام: الصفحة بتيجي بـLIMIT (offset+limit+1) مش كل الصفوف، والعدد الكلي
+    من COUNT(*) — عشان المسارات اللي بتنادي بدالة البحث الفاضي (عدّاد التصنيفات، منتجات صيدلية،
+    القايمة العامة) ما تستهلكش ذاكرة ووقت على كل طلب."""
+    if not enabled(c): return [], 0  # المنتجات مخفية من العملاء (الإدارة تتحكم)
+    where, a = _public_where(c, qtext, rid, cid, pharmacy_id)
+    total = int(c.execute("SELECT COUNT(*) " + _PUB_FROM + "WHERE " + where, a).fetchone()[0])
+    lim = max(int(limit or 0), 0); off = max(int(offset or 0), 0)
+    if lim <= 0: return [], total
+    # +1 عشان نعرف إن فيه صفحة زيادة من غير ما نعدّ في بايثون
+    rows = c.execute(_PUB_SELECT + _PUB_FROM + "WHERE " + where + " ORDER BY o.confirmed_at DESC,o.id DESC LIMIT ? OFFSET ?",
+                     (*a, lim + 1, off)).fetchall()
+    page = [_pub(r) for r in rows[:lim]]
+    imgs = images_for(c, [r["id"] for r in page])
     for r in page: r["images"] = imgs[r["id"]]
-    return page, len(hit)
+    return page, total
 
 
 from core.helpers import clamp_int as _int  # restructure D2
@@ -254,24 +285,23 @@ def pharmacy_public_image(c, file_id):
     return bool(c.execute("SELECT 1 FROM providers WHERE status='approved' AND (logo_file_id=? OR cover_file_id=?)", (file_id, file_id)).fetchone())
 
 
-def pharmacy_region_block(c, u, provider_region_id):
-    """بوابة منطقة صفحة الصيدلية. ترجع dict رد 403 جاهز لو المستخدم المسجّل برّا نطاق
+def pharmacy_region_block(c, u, provider_region_id, req_rid=None):
+    """بوابة منطقة صفحة الصيدلية. ترجع dict رد 403 جاهز لو الطالب برّه نطاق
     الصيدلية، أو None لو مسموح.
 
-    - الضيف (u فاضي) والإدارة/الموظفين بلا فحص — نفس سلوك صفحة الصيدلية من الأول.
-    - مستخدم بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
-    - نطاق المستخدم من region_scope.scope (منطقته + أسلافها + فروعها)، زي بوابة المحتوى.
+    - الإدارة/الموظفين بلا فحص.
+    - المسجّل: نطاقه من حسابه (region_scope.scope: منطقته + أسلافها + فروعها)؛ وبلا منطقة = مسموح.
+    - الزائر: نطاقه اللي بعته مع الطلب (region_id أو هيدر X-Region-Id)، ولو مفيش = 403 يختار منطقته
+      (نفس بوابة _region_gate في server.py — التعريف واحد في region_scope.gate).
     الاستخدام واحد في صفحة الصيدلية وعدّاد الأقسام — عشان ما يبقاش فيه تعريفين.
     """
-    if not u or u["role"] in ("admin", "staff"): return None
-    try: urid = int(u["region_id"] or 0)
-    except (TypeError, ValueError): urid = 0
-    if not urid: return None
-    pr = int(provider_region_id or 0)
-    import region_scope as _rs
-    if pr in set(_rs.scope(c, urid)): return None
-    _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (pr,)).fetchone()
-    return {"error": "الصيدلية دي مش في منطقتك", "code": "OUT_OF_REGION", "region_id": pr, "region_name": (_rn[0] if _rn else None)}
+    return region_scope.gate(c, u, provider_region_id, req_rid, out_msg="الصيدلية دي مش في منطقتك")
+
+def offer_counts_in_category(c, cid):
+    """(كل العروض، غير المحذوفة) في التصنيف — حارس حذف الأقسام.
+    العروض المحذوفة منطقيًا بتتحسب كمان لأن صفها لسه موجود وبيشاور على التصنيف (FK)، فحذف التصنيف بيكسرها."""
+    r = c.execute("SELECT COUNT(*), COALESCE(SUM(CASE WHEN status!='deleted' THEN 1 ELSE 0 END),0) FROM product_offers WHERE category_id=?", (cid,)).fetchone()
+    return (r[0] or 0), (r[1] or 0)
 
 
 def handle(h, c, u, method, path, q):
@@ -283,9 +313,9 @@ def handle(h, c, u, method, path, q):
         autoseed(c)
         rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62)
         if not rid and u and u["region_id"]: rid = u["region_id"]  # a7 groundwork: استنتاج منطقة العميل من حسابه عند غياب الفلتر
-        cats = c.execute("SELECT k.id,k.name_ar,k.name_en FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
+        cats = c.execute("SELECT k.id,k.name_ar,k.name_en,k.icon,k.image_file_id FROM categories k WHERE k.section='medical' AND k.parent_id IS NOT NULL AND k.is_active=1 AND k.id IN " + market.VISIBLE_CATEGORIES + " ORDER BY k.sort,k.id").fetchall()
         # بلا منطقة معروفة: التصنيفات تظهر بعدد صفر (بلا أي أعداد من مناطق تانية)، والواجهة تطلب اختيار المنطقة
-        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "count": public_products(c, "", rid, k["id"], 1)[1] if rid else 0} for k in cats],
+        h.send(200, [{"id": k["id"], "name_ar": k["name_ar"], "name_en": k["name_en"], "name": k["name_en"] or k["name_ar"], "icon": k["icon"], "image_file_id": k["image_file_id"], "image_url": ("/api/medical/categories/%d/image/%d" % (k["id"], k["image_file_id"])) if k["image_file_id"] else None, "count": count_public_products(c, rid, k["id"]) if rid else 0} for k in cats],
                extra={"X-Laqino-Scope": "region" if rid else "none", "X-Laqino-Region": str(rid or "none")}); return True
     if method == "GET" and path == "/api/medical/pharmacies":  # «صيدليات قريبة منك»: المعتمدة + distance_km عند تمرير lat/lng (عام، بلا هاتف)
         la, ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
@@ -293,14 +323,13 @@ def handle(h, c, u, method, path, q):
         _rs = (q.get("region_id") or [""])[0]
         if _rs not in (None, ""):
             if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: return err(400, "قيمة الفلتر غير صالحة")
-            rid = int(_rs)
-        else: rid = 0
+        # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id المُتحقَّق منه، أو منطقته كزائر — مش بارام حر.
+        rid = region_scope.list_region(c, u, q, getattr(h, "headers", None)) or 0
         if not rid and la is not None and callable(_H.get("resolve_region")):
             try:
                 _r, _d, _st = _H["resolve_region"](c, la, ln)
-                if _r: rid = int(_r["id"])
+                if _r: rid = region_scope.usable(c, int(_r["id"])) or 0
             except Exception: rid = 0
-        if not rid and u and u["region_id"]: rid = int(u["region_id"])  # منطقة الحساب عند غياب الفلتر والإحداثيات
         if not rid:  # بلا منطقة معروفة: ما نرجّعش كل الدولة — العميل يختار منطقته
             if str((q.get("with_meta", ["0"])[0] or "0")) == "1":
                 h.send(200, {"items": [], "scope": "none", "region_id": None, "region_name": None, "needs_region": True}); return True
@@ -353,7 +382,7 @@ def handle(h, c, u, method, path, q):
         _pv = c.execute("SELECT region_id FROM providers WHERE user_id=? AND status='approved'", (pid,)).fetchone()
         if not _pv: return err(404, "غير موجود")
         if not enabled(c): h.send(200, {"items": [], "total": 0}); return True
-        _blk = pharmacy_region_block(c, u, _pv["region_id"])  # نفس بوابة صفحة الصيدلية — العدّاد بيكشف وجود أقسام
+        _blk = pharmacy_region_block(c, u, _pv["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))  # نفس بوابة صفحة الصيدلية — العدّاد بيكشف وجود أقسام
         if _blk: h.send(403, _blk); return True
         rows = c.execute(
             "SELECT o.category_id id,COALESCE(NULLIF(k.name_en,''),k.name_ar) name,k.name_ar name_ar,k.name_en name_en,COUNT(*) n "
@@ -366,12 +395,16 @@ def handle(h, c, u, method, path, q):
     if method == "GET" and m:  # صفحة عامة للصيدلية: بيانات الصيدلية المعتمدة + عروضها المنشورة. لا هاتف.
         p = c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.address,p.logo_file_id,p.cover_file_id,p.region_id,COALESCE(NULLIF(g.name_en,''),g.name_ar) region_name FROM providers p JOIN regions g ON g.id=p.region_id WHERE p.user_id=? AND p.status='approved'", (int(m[1]),)).fetchone()
         if not p: return err(404, "غير موجود")
-        _blk = pharmacy_region_block(c, u, p["region_id"])
+        _blk = pharmacy_region_block(c, u, p["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))
         if _blk: h.send(403, _blk); return True
         lim, off = _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6)
         _cid = _int(q.get("category_id", [0])[0], 0, 0, 10 ** 9)  # قسم واحد: الشاشة بتعيد الجلب بيه
         items, total = public_products(c, "", 0, _cid, lim, off, p["id"])
-        h.send(200, {**dict(p), "items": items, "total": total}); return True
+        # أقسام الصيدلية (عقد فلاتر): الأقسام اللي عندها منتجات ظاهرة عندها — معتمدة ومتاحة — مرتبة بـsort
+        cats = c.execute("SELECT k.id,k.name_ar,k.name_en,k.icon,k.image_file_id FROM categories k WHERE k.id IN (SELECT DISTINCT o.category_id FROM product_offers o WHERE o.provider_id=? AND o.status='approved' AND o.available=1) ORDER BY k.sort,k.id", (p["id"],)).fetchall()
+        pcats = [{"id": k["id"], "name": k["name_en"] or k["name_ar"], "name_ar": k["name_ar"], "name_en": k["name_en"], "icon": k["icon"], "image_file_id": k["image_file_id"],
+                  "image_url": ("/api/medical/categories/%d/image/%d" % (k["id"], k["image_file_id"])) if k["image_file_id"] else None} for k in cats]
+        h.send(200, {**dict(p), "items": items, "total": total, "categories": pcats}); return True
     m = re.fullmatch(r"/api/medical/products/(\d+)/images/(\d+)", path)
     if method == "GET" and m:  # عام للعرض المنشور؛ غير المنشور لصاحبه والإدارة فقط (404 لغيرهم)
         if not enabled(c) and not (u and u["role"] in ("admin", "staff")): return err(404, "غير موجود")

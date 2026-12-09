@@ -304,7 +304,23 @@ class ApiFailure {
       };
 }
 
+/// رد السيرفر مع هيدرز الرد (محتاجة للدليل: X-Total-Count/X-Has-More).
+class _Res {
+  final dynamic data;
+  final Map<String, String> headers;
+  const _Res(this.data, this.headers);
+}
+
 class LaqinoApi {
+  /// لغة الواجهة الحالية ('ar' أو 'en')، بتتبعت هيدر X-Lang مع كل طلب.
+  /// مصدرها الوحيد AppSettings في التطبيق (i18n.dart).
+  static String? lang;
+
+  /// المنطقة الحالية (اختيار الزائر أو منطقة الحساب) — بتتبعت هيدر X-Region-Id مع
+  /// كل طلب. السيرفر بيستخدمها للزائر عشان يحدد نطاق المحلات/السوق/الصيدليات/الأطباء/
+  /// المعامل؛ ولو مفيش منطقة بيرد 403 REGION_REQUIRED بدل ما يفتح محتوى كل مصر.
+  /// مصدرها الوحيد LiveModel في التطبيق (live.dart:_syncRegionHeader).
+  static int? regionId;
   final String base;
   final http.Client _c;
   String? token;
@@ -315,12 +331,34 @@ class LaqinoApi {
       : base = (base ?? kApiBase).replaceFirst(RegExp(r'/+$'), ''),
         _c = client ?? http.Client();
 
+  /// آخر رد من دليل الأطباء/المعامل: إجمالي العناصر، وفيه صفحة زيادة؟
+  /// من هيدرز X-Total-Count و X-Has-More بتاعة السيرفر. الفيكات في التستات
+  /// ما بتملاهاش، فالقيمة الافتراضية «مفيش صفحة زيادة» — وده المطلوب هناك.
+  int? lastDirectoryTotal;
+  bool lastDirectoryHasMore = false;
+
+  void _readDirectoryHeaders(Map<String, String> h) {
+    final t = h['x-total-count'];
+    lastDirectoryTotal = t == null ? null : int.tryParse(t);
+    final m = h['x-has-more'];
+    lastDirectoryHasMore = m == '1' || m == 'true';
+  }
+
   Future<dynamic> _call(String method, String path,
+          [Map? body, Map<String, String>? headers]) async =>
+      (await _callRes(method, path, body, headers)).data;
+
+  Future<_Res> _callRes(String method, String path,
       [Map? body, Map<String, String>? headers]) async {
     final req = http.Request(method, Uri.parse('$base/api$path'));
     req.headers['Content-Type'] = 'application/json';
     if (headers != null) headers.forEach((k, v) => req.headers[k] = v);
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
+    // لغة الواجهة مع كل طلب: السيرفر بيختار اسم التخصص/المنطقة على حسبها
+    // (اختيار الاسم بس، مفيش تغيير في الداتا ولا في شكل الرد).
+    if (lang != null) req.headers['X-Lang'] = lang!;
+    // منطقة الطالب: بوابة النطاق على السيرفر (الزائر ما يشوفش غير منطقته)
+    if (regionId != null) req.headers['X-Region-Id'] = '$regionId';
     if (body != null) req.body = jsonEncode(body);
     http.StreamedResponse streamed;
     try {
@@ -359,7 +397,7 @@ class LaqinoApi {
           method: method, path: path, status: res.statusCode, code: code, message: msg));
       throw ApiError(res.statusCode, msg, code, data is Map ? data : null);
     }
-    return data;
+    return _Res(data, res.headers);
   }
 
   /// اللوج ما يوقفش الطلب: أي استثناء من المستمع بيتاكل.
@@ -395,8 +433,32 @@ class LaqinoApi {
   Future<void> resetPasswordCode(String phone, String code, String newPassword) => _call('POST', '/password/reset', {'phone': phone, 'code': code, 'new_password': newPassword});
   Future<Map> me() => _call('GET', '/me').then((r) => r as Map);
   // ---- directory (server.py): public GET lists, contact needs login
-  Future<List> doctors({String q = '', int? regionId}) async => (await _call('GET', '/doctors?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
-  Future<List> labs({String q = '', int? regionId}) async => (await _call('GET', '/labs?q=${Uri.encodeQueryComponent(q)}${regionId != null ? '&region_id=$regionId' : ''}')) as List;
+  String _directoryPath(String kind, String q, int? regionId, int? limit, int offset) =>
+      '/$kind?q=${Uri.encodeQueryComponent(q)}'
+      '${regionId != null ? '&region_id=$regionId' : ''}'
+      '${limit != null ? '&limit=$limit' : ''}'
+      '${offset > 0 ? '&offset=$offset' : ''}';
+
+  Future<List> doctors({String q = '', int? regionId}) async {
+    final r = await _callRes('GET', _directoryPath('doctors', q, regionId, null, 0));
+    _readDirectoryHeaders(r.headers);
+    return r.data as List;
+  }
+
+  Future<List> labs({String q = '', int? regionId}) async {
+    final r = await _callRes('GET', _directoryPath('labs', q, regionId, null, 0));
+    _readDirectoryHeaders(r.headers);
+    return r.data as List;
+  }
+
+  /// الصفحة اللي بعدها من دليل (doctors|labs) لزرار «شوف المزيد»: offset صريح،
+  /// وبيحدّث lastDirectoryHasMore/lastDirectoryTotal من هيدرز الرد.
+  Future<List> directoryPage(String kind,
+      {String q = '', int? regionId, int offset = 0, int limit = 100}) async {
+    final r = await _callRes('GET', _directoryPath(kind, q, regionId, limit, offset));
+    _readDirectoryHeaders(r.headers);
+    return r.data as List;
+  }
   /// kind: doctors | labs | services -> {phone, whatsapp, name_ar}
   Future<Map> directoryContact(String kind, int id) async => (await _call('GET', '/$kind/$id/contact')) as Map;
   /// تفاصيل طبيب/معمل/خدمة منشورة (main: GET /api/<kind>/<id>).

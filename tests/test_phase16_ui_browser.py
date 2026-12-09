@@ -65,15 +65,16 @@ with sync_playwright() as p:
     rows = call("GET", "/admin/doctors", None, at)[1]; nd = [x for x in rows if x["name_ar"] == "د. منى عبد الله"][0]
     ok("doctor saved unpublished with a photo, thumbnail visible in list", nd["is_published"] == 0 and nd["photo_file_id"] and pg.locator("img.th").count() == 1)
     pg.click(f'button[onclick="go(\'/admin/doctors/{nd["id"]}/publish\',{{published:true}})"]'); pg.wait_for_timeout(500)
-    pub = call("GET", f"/doctors/{nd['id']}")[1]; ok("published; photo_url present", pub["photo_url"] is not None)
+    pub = call("GET", f"/doctors/{nd['id']}?region_id=3")[1]  # عقد 8 ديسمبر: قراءة طبيب محتاجة منطقة (زائر بلا منطقة = 403 REGION_REQUIRED); ok("published; photo_url present", pub["photo_url"] is not None)
     with urllib.request.urlopen(BASE + pub["photo_url"]) as r: d1 = Image.open(io.BytesIO(r.read())); size1 = d1.size
     ok("browser downscaled the 2400px photo to <=900px before upload", max(size1) == 900 and size1 == (900, 675))
     # تعديل: تغيير الصورة فقط
     pg.click(f'button[onclick="ed({nd["id"]})"]'); pg.wait_for_selector("#dpv img")
     ok("edit form loads the current photo and keeps the data", pg.input_value("#dn") == "د. منى عبد الله" and pg.locator("#dpv img").count() == 1)
     pg.set_input_files("#dpf", big2); until(pg, "document.querySelector('#dpm').textContent.includes('معاينة')"); pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
-    pub2 = call("GET", f"/doctors/{nd['id']}")[1]; d2 = call("GET", f"/admin/doctors", None, at)[1]
+    pub2 = call("GET", f"/doctors/{nd['id']}?region_id=3")[1]  # عقد 8 ديسمبر: قراءة طبيب محتاجة منطقة; d2 = call("GET", f"/admin/doctors", None, at)[1]
     with urllib.request.urlopen(BASE + pub2["photo_url"]) as r: size2 = Image.open(io.BytesIO(r.read())).size
+    d2 = call("GET", "/admin/doctors", None, at)[1]  # رجّعنا السطر اللي اتقطع
     ok("photo replaced (new URL, portrait 675x900) and published state kept", pub2["photo_url"] != pub["photo_url"] and size2 == (675, 900) and [x for x in d2 if x["id"] == nd["id"]][0]["is_published"] == 1 and pub2["clinic_name"] == "عيادة الأمل")
     # المعامل
     _nv(pg, 'nav button:has-text("المعامل")'); pg.wait_for_selector("#lbn"); pg.set_input_files("#lpf", logo); pg.wait_for_selector("#lpv img")
@@ -84,7 +85,7 @@ with sync_playwright() as p:
     pg.reload(); nav_ready(pg); _nv(pg, 'nav button:has-text("المعامل")'); pg.wait_for_selector("img.th"); pg.click(f'button[onclick="el({nl["id"]})"]'); pg.wait_for_selector("#lpv img")
     pg.click("#lpx"); ok("remove button clears preview and explains", pg.locator("#lpv .phe").count() == 1 and "ستُزال" in pg.inner_text("#lpm"))
     pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
-    ok("lab photo removed on save; data kept", call("GET", f"/labs/{nl['id']}")[1]["photo_url"] is None and call("GET", f"/labs/{nl['id']}")[1]["tests"] == "سكر، دهون، وظائف كبد")
+    ok("lab photo removed on save; data kept", call("GET", f"/labs/{nl['id']}?region_id=3")[1]["photo_url"] is None and call("GET", f"/labs/{nl['id']}?region_id=3")[1]["tests"] == "سكر، دهون، وظائف كبد")
     # أعد صورة للمعمل ليظهر في بطاقات المستخدم
     pg.wait_for_selector('button[onclick^="el("]'); pg.wait_for_timeout(500)  # let the post-save re-render settle
     pg.click(f'button[onclick="el({nl["id"]})"]'); pg.wait_for_selector("text=تعديل معمل #"); pg.set_input_files("#lpf", logo)
@@ -93,7 +94,8 @@ with sync_playwright() as p:
     pg.click('#v button:has-text("حفظ التعديل")'); until(pg, "document.querySelector('#err').className=='good'")
     errs and print("JSERR", errs); ok("no JS errors in the admin panel", not errs)
     # ---------------- المستخدم (بدون تسجيل دخول) ----------------
-    u = ctx.new_page(); u.on("pageerror", lambda e: errs.append("USER " + str(e) + " | " + str(getattr(e, "stack", ""))[:300])); u.goto(BASE + "/"); u.wait_for_timeout(600)
+    u = ctx.new_page(); u.add_init_script("try{localStorage.setItem('rg','3')}catch(e){}")  # عقد 8 ديسمبر: الزائر لازم يختار منطقة قبل البحث
+    u.on("pageerror", lambda e: errs.append("USER " + str(e) + " | " + str(getattr(e, "stack", ""))[:300])); u.goto(BASE + "/"); u.wait_for_timeout(600)
     u.evaluate("mt='dr';go(4)"); u.wait_for_selector("#dq"); u.fill("#dq", "د"); u.wait_for_timeout(450); u.evaluate("dsr()")  # 450ms: let the 300ms oninput debounce fire first, or its late re-render wipes the details card; u.wait_for_selector("#dres .pc")
     cards = u.locator("#dres .pc"); ok("doctor cards rendered (new photo card + old no-photo card)", cards.count() == 2)
     until(u, "[...document.querySelectorAll('#dres img.pic')].every(i=>i.complete&&i.naturalWidth>0)")

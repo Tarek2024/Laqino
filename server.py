@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import base64, sqlite3, json, os, secrets, hashlib, hmac, sys, time, mimetypes, re, threading, ipaddress
 import notif, account, client_extras, errorlog, staffperms, admin_notifications, idempotency, region_scope, region_cleanup
 from core import name_en  # الأسماء الإنجليزية (name_en): ترحيل إضافي + fallback للعربية
+from core import region_rules  # قواعد المنطقة الواحدة: مناطق التجربة + محافظة النقطة + أقرب مركز
+from core import name_en as _names  # نفس الموديول باسم تاني: بعض الدوال فيها متغير محلي اسمه name_en
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 from urllib.request import urlopen
@@ -17,7 +19,7 @@ from core.rebuild import rebuild_table
 from core import guarded_sqlite  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
 ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
-    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, toint,
+    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, norm_search, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password, image_dimensions,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
@@ -63,6 +65,15 @@ def _community_handle(h, c, u, method, path, q):
 
 import domains.regions
 import domains.prefs as prefs
+
+def _dsel(en=False):
+    """SELECT الأطباء مع تخصص/منطقة بلغة الطلب (ترتيب الأعمدة بس، مش تعديل داتا)."""
+    sp = name_en.name_sql("s", en)
+    rg = name_en.name_sql("rg", en)
+    return ("SELECT d.*," + sp + " specialty," + rg + " region_name FROM doctors d"
+            " JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id")
+
+
 DB = os.environ.get("LAQINO_DB", "laqino.db")
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 
@@ -219,8 +230,69 @@ def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
     except (IndexError, KeyError, TypeError): return False
+def file_refs(c, fid):
+    """كل الأعمدة اللي لسه بتشاور على الملف ده — مكتشفة من الـschema نفسها (أي عمود
+    اسمه file_id أو بينتهي بـ_file_id في أي جدول)، فأي جدول جديد بيتحسب تلقائيًا."""
+    refs = []
+    # fail-closed: لو الفحص ما اكتملش (قاعدة مقفولة/جدول مش مقروء) بنرجع None (مش معروف)،
+    # مش قايمة فاضية — لأن القايمة الفاضية معناها «مفيش مراجع» وده بيسمح بمسح ملف ممكن يكون مستخدم.
+    try: tabs = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    except Exception: return None
+    for t in tabs:
+        try: cols = [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)]
+        except Exception: return None
+        for col in cols:
+            if col == "file_id" or col.endswith("_file_id"):
+                try:
+                    if c.execute("SELECT 1 FROM %s WHERE %s=? LIMIT 1" % (t, col), (fid,)).fetchone(): refs.append("%s.%s" % (t, col))
+                except Exception: return None
+    return refs
+
+
+def drop_file(c, fid):
+    """حذف ملف إداري (صف + قرص) — بس لو مفيش أي مرجع تاني ليه.
+    لو الملف لسه مستخدم في مكان تاني (قسم تاني، لوجو محل/صيدلية، منتج، دكتور، معمل...)
+    بننفض عمود القسم بس وبنسيب الملف على القرص — زي drop_photo — عشان مايبقاش فيه
+    logo_file_id بيشاور على ملف ممسوح (404 للأبد). عيب المراجع 8 ديسمبر 2026."""
+    row = c.execute("SELECT path FROM files WHERE id=?", (fid,)).fetchone()
+    if not row: return
+    # ما بنلمسش أي عمود هنا: اللي بيحذف القسم/يغيّر صورته بيفكّ مرجعه هو الأول، وأي
+    # مرجع فاضل (قسم تاني، لوجو، منتج...) معناه الملف لسه مستخدم — بنسيبه ونخرج.
+    refs = file_refs(c, fid)
+    if refs is None:  # الفحص ما اكتملش = fail-closed: ما نمسحش الملف ولا الصف
+        return
+    if refs:
+        return
+    try: os.remove(os.path.join(UP, row["path"]))
+    except OSError: pass
+    c.execute("DELETE FROM files WHERE id=?", (fid,)); c.commit()
 def audit(c, actor, action, target=None, detail=None):
     c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (actor, action, target, json.dumps(detail, ensure_ascii=False), int(time.time())))
+_FILE_TAB_REFS = (  # (استعلام: الملف مستخدم في الجدول ده؟, تبويب لوحة الإدارة اللي يحكم قراءته) — منح staffperms هو الحاكم
+    ("SELECT 1 FROM prescriptions WHERE file_id=?", "rx"),
+    ("SELECT 1 FROM rx_images WHERE file_id=?", "rx"),
+    ("SELECT 1 FROM courier_documents WHERE file_id=?", "couriers"),
+    ("SELECT 1 FROM couriers WHERE avatar_file_id=?", "couriers"),
+    ("SELECT 1 FROM chat_messages WHERE file_id=?", "chats"),
+    ("SELECT 1 FROM listing_images WHERE file_id=?", "listings"),
+    ("SELECT 1 FROM product_images WHERE file_id=?", "products"),
+    ("SELECT 1 FROM shop_item_images WHERE file_id=?", "shops"),
+    ("SELECT 1 FROM market_files WHERE file_id=?", "exchange"),
+    ("SELECT 1 FROM exchange_images WHERE file_id=?", "exchange"),
+    ("SELECT 1 FROM home_campaigns WHERE image_file_id=?", "homecampaigns"),
+    ("SELECT 1 FROM push_broadcasts WHERE image_file_id=?", "broadcast"),
+    ("SELECT 1 FROM shops WHERE logo_file_id=? OR cover_file_id=?", "shops"),
+    ("SELECT 1 FROM providers WHERE logo_file_id=? OR cover_file_id=?", "providers"),
+    ("SELECT 1 FROM doctors WHERE photo_file_id=?", "doctors"),
+    ("SELECT 1 FROM labs WHERE photo_file_id=?", "labs"),
+)
+def staff_file_visible(c, uid, fid):
+    """الموظف يشوف ملف بس بالصلاحية اللي المالك فتحهاله: الملف بيتبع التبويب اللي بيستخدمه (روشتات/مندوبين/...) والقراءة تتبع منح staffperms لنفس التبويب.
+    ملف مش تابع لأي تبويب معروف (رفع لسه ما اتربطش بحاجة) = مفيش صلاحية بتغطيه، فالموظف ميشوفهوش — صاحبه والأدمن بس."""
+    p = staffperms.effective(c, uid)
+    for sql, k in _FILE_TAB_REFS:
+        if c.execute(sql, (fid,) * sql.count("?")).fetchone() and p[k]["read"]: return True
+    return False
 def charge_commission(c, oid):
     """Idempotent: UNIQUE(kind,ref_type,ref_id) + INSERT OR IGNORE guarantee a single commission per order."""
     r = c.execute("SELECT courier_id,commission FROM delivery_orders WHERE id=?", (oid,)).fetchone()
@@ -266,35 +338,17 @@ REGION_LEVELS = ('country', 'governorate', 'markaz')  # قرار المالك 6 
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
 RESOLVE_RADIUS_KM = (("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
+def resolve_info(c, lat, lng):
+    """نتيجة التحديد كاملة: {region, distance_km, state, governorate}.
+
+    القواعد نفسها في core/region_rules.py (مناطق التجربة خارج المسار، والمركز لازم يكون
+    في محافظة النقطة). """
+    return region_rules.resolve(c, lat, lng, RESOLVE_RADIUS_KM)
+
 def resolve_region(c, lat, lng):
     """يرجع (المنطقة، المسافة، الحالة). لا يختار تلقائيًا عند تعادل مرشحين قريبين؛ حينها يطلب اختيارًا يدويًا."""
-    rows = c.execute("SELECT id,parent_id,level,name_ar,name_en,lat,lng FROM regions WHERE is_active=1 AND lat IS NOT NULL AND lng IS NOT NULL AND level IN ('zone','markaz')").fetchall()
-    for lv, rad in RESOLVE_RADIUS_KM:
-        matches = []
-        for r in rows:
-            if r["level"] != lv: continue
-            d = haversine_km(lat, lng, r["lat"], r["lng"])
-            if d <= rad: matches.append((r, d))
-        if not matches: continue
-        matches.sort(key=lambda x: x[1])
-        nearest, distance = matches[0]
-        # لاقينو يعتمد مركز الرياض كنطاق خدمة موحد: أي نقطة تُطابق قرية/منطقة فرعية
-        # تابعة له تُرجع المركز بدل اسم القرية. بيانات الفروع تظل محفوظة للطلبات القديمة.
-        if lv == "zone":  # صف منطقة قديم: التحديد بالـGPS بيرجع المركز الأب دايمًا (قرار المالك 6 ديسمبر 2026)
-            rid, seen = nearest["id"], set()
-            while rid and rid not in seen:
-                seen.add(rid)
-                anc = c.execute("SELECT * FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone()
-                if not anc: break
-                if anc["level"] == "markaz":
-                    dist = haversine_km(lat, lng, anc["lat"], anc["lng"]) if anc["lat"] is not None and anc["lng"] is not None else distance
-                    return anc, round(dist, 2), "clear"
-                rid = anc["parent_id"]
-        # إن كان أقرب مرشحين من المستوى نفسه متقاربين جدًا في المسافة، لا نخمن المنطقة.
-        if len(matches) > 1 and matches[0][1] <= 2.0 and matches[1][1] <= 2.0 and (matches[1][1] - matches[0][1]) <= 0.75:
-            return None, round(matches[0][1], 2), 'ambiguous'
-        return nearest, round(distance, 2), 'clear'
-    return None, None, 'unspecified'
+    r = resolve_info(c, lat, lng)
+    return r["region"], r["distance_km"], r["state"]
 
 def region_path(c, rid):
     """مسار المنطقة من الجذر (بلا الدولة) — أسماء عربية (الشكل القديم)."""
@@ -392,6 +446,8 @@ def init(admin_phone=None, admin_pw=None):
                 "ALTER TABLE categories ADD COLUMN description TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE categories ADD COLUMN display_mode TEXT NOT NULL DEFAULT 'auto'",
+                # صورة القسم (قرار المالك 8 ديسمبر 2026): عمود إضافي فقط nullable، والأيقونة النصية تفضل احتياطيًا.
+                "ALTER TABLE categories ADD COLUMN image_file_id INTEGER REFERENCES files(id)",
                 # الموقع الموحد (المرحلة 22): إحداثيات اختيارية للمناطق (تحدّدها الإدارة) وموقع تسليم اختياري على طلب التوصيل
                 'ALTER TABLE regions ADD COLUMN lat REAL', 'ALTER TABLE regions ADD COLUMN lng REAL',
                 'ALTER TABLE delivery_orders ADD COLUMN dropoff_lat REAL', 'ALTER TABLE delivery_orders ADD COLUMN dropoff_lng REAL',
@@ -731,6 +787,47 @@ def default_delivery_region(c):
     """المنطقة الداخلية لطلب التوصيل (المرحلة 28): مركز الرياض إن وُجد وكان مفعّلًا، وإلا أول مركز مفعّل، وإلا None."""
     r = c.execute("SELECT id FROM regions WHERE slug='eg-kfs-riyad' AND is_active=1").fetchone() or c.execute("SELECT id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY id LIMIT 1").fetchone()
     return r[0] if r else None
+
+def delivery_region_guard(c, u, requested=None):
+    """قرار المالك 8 ديسمبر 2026: طلب التوصيل ما يوصلش لمنطقة مش منطقة العميل.
+    منطقة الحساب هي الحاكمة: مفيش تحويل صامت لمنطقة تانية، ومفيش منطقة افتراضية.
+    - مفيش منطقة على الحساب (زائر/حساب جديد) → 400 يطلب منه يختار منطقته الأول.
+    - منطقة الحساب مقفولة أو مش موجودة → 400، مفيش تحويل صامت (كان بيروح لمركز الرياض).
+    - region_id في الطلب لازم يساوي منطقة الحساب، وإلا 400.
+    ترجع منطقة الطلب (id) أو ترمي E(400) بكود مفهوم للعميل. مفيش فيها أي منطق أجرة أو توزيع."""
+    areg = u["region_id"] if u is not None else None
+    try: areg = int(areg) if areg is not None else None
+    except (TypeError, ValueError): areg = None
+    if areg is None: raise E(400, "مفيش منطقة محددة لحسابك — اختار منطقتك الأول وبعدها اطلب", "DELIVERY_NO_REGION")
+    row = c.execute("SELECT is_active FROM regions WHERE id=?", (areg,)).fetchone()
+    if not row or not row[0]: raise E(400, "منطقتك مقفولة أو مش موجودة دلوقتي — اختار منطقتك من حسابك الأول", "DELIVERY_REGION_CLOSED")
+    if requested not in (None, ""):
+        try: req = int(requested)
+        except (TypeError, ValueError): raise E(400, "الطلب لازم يكون في منطقتك — المنطقة المختارة مش منطقة حسابك", "DELIVERY_REGION_NOT_YOURS")
+        if req != areg:  # مختلف = برّه منطقة العميل. التابع (منطقة فرعية جوه منطقته) مقبول لأنه جوه منطقته.
+            if not c.execute("SELECT is_active FROM regions WHERE id=?", (req,)).fetchone():
+                raise E(400, "الطلب لازم يكون في منطقتك — المنطقة المختارة مش منطقة حسابك", "DELIVERY_REGION_NOT_YOURS")
+            if req not in {int(x[0]) for x in c.execute("WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM regions g JOIN t ON g.parent_id=t.id) SELECT id FROM t", (areg,))}:
+                raise E(400, "الطلب لازم يكون في منطقتك — المنطقة المختارة مش منطقة حسابك", "DELIVERY_REGION_NOT_YOURS")
+            _rq = c.execute("SELECT is_active FROM regions WHERE id=?", (req,)).fetchone()
+            if _rq and not _rq[0]:  # فرع مقفول جوه منطقة العميل: رفض صريح، مش تسجيل صامت على منطقة مقفولة
+                raise E(400, "المنطقة المختارة مقفولة دلوقتي — اختار منطقة تانية في منطقتك", "DELIVERY_REGION_CLOSED")
+        # بنرجّع المنطقة المطلوبة نفسها (القرية/الحي) مش منطقة الحساب: تسجيل الطلب على المدينة
+        # كان بيخلي مندوب قرية تانية يشوف طلب القرية (عيب 8 ديسمبر في دمج بوابة الدليفري).
+        return req
+    return areg
+
+def fare_reset_sql(c, oid):
+    """قرار المالك 8 ديسمبر 2026: عند التبديل أو الإرجاع للبحث —
+    - أجرة اقترحها المندوب والعميل وافق عليها (offer_fee فاضي) → تتصفّر: fare_status='none' وfee=0 وcommission=0،
+      والمندوب الجديد يقترح من جديد.
+    - أجرة العميل نفسه (offer_fee متسجل على الطلب) → تفضل زي ما هي وfare_status='approved'.
+    بترجع الجزء اللي يتحط في UPDATE."""
+    o = c.execute("SELECT fee,offer_fee,fare_status,commission FROM delivery_orders WHERE id=?", (oid,)).fetchone()
+    if o and o["offer_fee"] is not None and float(o["fee"] or 0) == float(o["offer_fee"]):
+        return "fare_status='approved'"
+    return "fare_status='none',fee=0,commission=0"
+
 def region_fee(c, rid):
     """أجرة التوصيل الافتراضية لمنطقة (مع حدّيها min/max): المنطقة نفسها ثم أقرب منطقة أعلى منها لها أجرة (قرية/حي ← مركز ← محافظة).
     كانت المطابقة تامة فقط، فالعميل الذي يختار قرية تابعة لمركز مسعَّر يرى «الدليفري غير متاح» رغم أن المندوب (تغطيته تشمل التابعات) متصل.
@@ -849,22 +946,17 @@ def push_targets(c, oid, require_device=True, split=False):
     return out_dev if require_device else out
 COVER_REV = "(WITH RECURSIVE r(id) AS (SELECT ? UNION SELECT g.parent_id FROM regions g JOIN r ON g.id=r.id WHERE g.parent_id IS NOT NULL) SELECT id FROM r)"  # courier region must be the order region or one of its ancestors
 
-def _region_gate(c, u, row_region_id):
+def _region_gate(c, u, row_region_id, req_rid=None):
     """بوابة منطقة صفحات التفاصيل. ترجع dict رد جاهز لو المحتوى برّه نطاق الطالب، أو None لو مسموح.
 
     - الأدمن/الموظف معفيين، ومالك المحتوى بيمرّ من مساره (public/own) قبل البوابة.
-    - طالب بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
+    - المسجّل بلا منطقة معروفة = مسموح (مفيش أساس نحاسبه عليه).
+    - الزائر: نطاقه اللي بعته مع الطلب (req_rid من region_scope.request_region: region_id أو هيدر X-Region-Id)؛
+      ولو مفيش = 403 REGION_REQUIRED برسالة يختار منطقته، مش فتح محتوى أي منطقة بالتعداد.
     - الرد 403 بكود ثابت OUT_OF_REGION ورسالة مفهومة، مش 404 خام.
+    التعريف الواحد في region_scope.gate — نفس البوابة بتخدم المحلات والصيدليات كمان.
     """
-    if not u or u["role"] in ("admin", "staff"): return None
-    try: urid = int(u["region_id"] or 0)
-    except (TypeError, ValueError): urid = 0
-    try: rrid = int(row_region_id or 0)
-    except (TypeError, ValueError): rrid = 0
-    if not urid or not rrid: return None
-    if rrid in set(region_scope.scope(c, urid)): return None
-    rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (rrid,)).fetchone()
-    return {"error": "المحتوى ده مش في منطقتك", "code": "OUT_OF_REGION", "region_id": rrid, "region_name": (rn[0] if rn else None)}
+    return region_scope.gate(c, u, row_region_id, req_rid)
 
 
 def _tag_or(c, items, rowids, orid, cache=None):
@@ -1323,7 +1415,7 @@ class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
     def send(self, code, obj, ctype="application/json", raw=None, extra=None):
-        if raw is None and isinstance(obj, (dict, list)): obj = name_en.localize(obj)  # الاسم المترجَم: name = name_en وإلا name_ar (name_en يظهر فقط إن حمله الصف)
+        if raw is None and isinstance(obj, (dict, list)): obj = name_en.localize(obj, ar_first=prefs.wants_ar(self.headers))  # الاسم المترجَم: name = name_en وإلا name_ar (name_en يظهر فقط إن حمله الصف)؛ وX-Lang: ar بيقدّم العربي
         if raw is None and isinstance(obj, dict) and code >= 400 and "code" not in obj and any(isinstance(obj.get(k), str) for k in ("error", "message", "msg")):
             obj = {**obj, "code": err_code(code)}  # كل رد خطأ بيحمل كودًا ثابتًا (رسالة عربية كما هي)
         if raw is None and isinstance(obj, dict) and prefs.wants_en(self.headers):  # X-Lang: en -> رسائل النجاح/الخطأ بالإنجليزي
@@ -1596,7 +1688,10 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and path == "/api/logout":
                 self.need(u); c.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256((self.headers.get("Authorization") or "").removeprefix("Bearer ").encode()).hexdigest(),)); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/me":
-                self.need(u); return self.send(200, {k: u[k] for k in ("id", "name", "phone", "role", "region_id")})
+                self.need(u); rid = u["region_id"]
+                # صف المنطقة ممكن يكون اتمسح (البيانات القديمة مش كلها متولّدة ومعاها قيد): مفيش قيمة ميتة في الرد
+                if rid is not None and not c.execute("SELECT 1 FROM regions WHERE id=?", (rid,)).fetchone(): rid = None
+                return self.send(200, {"id": u["id"], "name": u["name"], "phone": u["phone"], "role": u["role"], "region_id": rid})
             if path == "/api/me/prefs" and method in ("GET", "POST"):  # تفضيل اللغة/الوضع الداكن للحساب
                 self.need(u)
                 if method == "GET": return self.send(200, prefs.get(c, u["id"]))
@@ -1623,13 +1718,25 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/me/region":
                 self.need(u); rid = self.body().get("region_id")
-                if not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone():
+                # رقم صحيح موجب بس: النص "3" والـfloat 3.0 كانوا بيقبلوا (SQLite بيحوّلهم)، والقوايم كانت بتوقع 500
+                if isinstance(rid, bool) or not isinstance(rid, int) or rid <= 0:
+                    return self.send(400, {"error": "رقم المنطقة لازم يكون رقم صحيح موجب", "code": "REGION_INVALID"})
+                r = c.execute("SELECT level,name_ar,name_en,slug FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone()
+                if not r:
                     return self.send(400, {"error": "المنطقة غير مفعّلة", "code": "REGION_INACTIVE"})  # كود ثابت للتطبيق
+                if r["level"] == "country":  # صف الدولة = نطاق كل مصر في region_scope، فمينفعش يتحفظ على حساب
+                    return self.send(400, {"error": "صف الدولة مش اختيار — اختار محافظة أو مركز", "code": "REGION_LEVEL"})
+                # قرار المالك 8 ديسمبر 2026: مناطق التجربة تخرج من كل المسارات، مش من التحديد بالـGPS بس.
+                if region_rules.is_test_region(r) or region_rules.is_test_chain(region_rules.load_tree(c), rid):
+                    return self.send(400, {"error": "دي منطقة تجربة — مش متاحة للحسابات", "code": "REGION_TEST"})
                 c.execute("UPDATE users SET region_id=? WHERE id=?", (rid, u["id"])); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/location/resolve":  # بلا تسجيل دخول (التطبيق يطلب الموقع عند الفتح)؛ لا يُخزَّن شيء ولا يُسجَّل في audit_log
                 d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"), required=True)
-                r, dist, state = resolve_region(c, la, ln)
-                return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"]), "path_objects": region_path_objects(c, r["id"]), "path_en": [x["name_en"] for x in region_path_objects(c, r["id"])]} if r else None), "distance_km": dist, "state": state})
+                info = resolve_info(c, la, ln)
+                r, dist, state = info["region"], info["distance_km"], info["state"]
+                # governorate: المحافظة الحقيقية للنقطة من حدود مصر (core/egy_governorates.py) —
+                # بترجع مع حالة 'uncovered' عشان التطبيق يقول «المنطقة دي لسه مش مغطاة» باسمها.
+                return self.send(200, {"region": ({"id": r["id"], "name_ar": r["name_ar"], "name_en": r["name_en"], "level": r["level"], "path": region_path(c, r["id"]), "path_objects": region_path_objects(c, r["id"]), "path_en": [x["name_en"] for x in region_path_objects(c, r["id"])]} if r else None), "distance_km": dist, "state": state, "governorate": info.get("governorate")})
             if method == "POST" and re.fullmatch(r"/api/admin/regions/\d+/coords", path):
                 self.need(u, "admin"); rid = int(path.split("/")[4]); d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"))  # null/null = مسح الإحداثيات
                 mutate(c, "UPDATE regions SET lat=?,lng=? WHERE id=?", (la, ln, rid), "regions", rid)
@@ -1666,8 +1773,8 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "region.active", str(rid), {"is_active": a}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/categories":
                 sec = q.get("section", [None])[0]; allv = q.get("all", ["0"])[0] == "1" and u and u["role"] in ("admin", "staff")
-                sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
-                rows = [dict(r) for r in c.execute(sql, (sec,))]
+                sql = "SELECT id,parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active,image_file_id FROM categories WHERE (?1 IS NULL OR section=?1)" + ("" if allv else " AND is_active=1 AND id IN " + market.VISIBLE_CATEGORIES) + " ORDER BY sort,id"
+                rows = [{**dict(r), "image_url": ("/api/medical/categories/%d/image/%d" % (r["id"], r["image_file_id"])) if r["image_file_id"] else None} for r in c.execute(sql, (sec,))]
                 if q.get("browse", ["0"])[0] == "1" and not allv:  # browsing view: hide categories with no approved listing (in the user's region if given); posting still sees every active category
                     rid = toint(q.get("region_id", [0])[0])
                     _cscope = region_scope_governorate(c, rid) if rid else []  # كان COVER (نزول فقط): تصنيف إعلاناته على المركز كان بيختفي عن ساكن الحي
@@ -1678,6 +1785,15 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 adm = int(bool(u and u["role"] in ("admin", "staff")))  # admins also see the fields of hidden categories
                 return self.send(200, [dict(r) for r in c.execute("SELECT f.* FROM category_fields f JOIN categories k ON k.id=f.category_id WHERE f.category_id=? AND (k.is_active=1 OR ?) ORDER BY f.sort,f.id", (int(m[1]), adm))])
+            m = re.fullmatch(r"/api/medical/categories/(\d+)/image/(\d+)", path)
+            if method == "GET" and m:  # صورة القسم (عقد فلاتر): الملف لازم يكون صورة القسم نفسه، وعامة للقسم المفعّل الظاهر فقط زي صور المنتجات
+                r = c.execute("SELECT k.id,k.is_active,f.path,f.mime FROM categories k JOIN files f ON f.id=k.image_file_id WHERE k.id=? AND k.image_file_id=?", (int(m[1]), int(m[2]))).fetchone()
+                if not r: raise E(404, "غير موجود")
+                public = bool(r["is_active"]) and market.is_visible_category(c, r["id"])
+                if not public and not (u and u["role"] in ("admin", "staff")): raise E(404, "غير موجود")
+                try: raw = open(os.path.join(UP, r["path"]), "rb").read()
+                except OSError: raise E(404, "غير موجود")
+                return self.send(200, None, r["mime"], raw, {"Cache-Control": "public, max-age=3600" if public else "private, no-store"})
             if method == "POST" and path == "/api/admin/categories":
                 self.need(u, "admin"); d = self.body()
                 if d.get("parent_id") is not None:
@@ -1687,6 +1803,9 @@ class H(BaseHTTPRequestHandler):
                 try: cur = c.execute("INSERT INTO categories(parent_id,section,slug,name_ar,name_en,description,icon,display_mode,sort,is_active) VALUES(?,?,?,?,?,?,?,?,?,?)", (d.get("parent_id"), d.get("section"), d.get("slug"), d.get("name_ar"), name_en, str(d.get("description") or "")[:500], str(d.get("icon") or "")[:40], d.get("display_mode") if d.get("display_mode") in ("auto","categories","content","both") else "auto", int(d.get("sort") or 0), int(bool(d.get("is_active")))))
                 except sqlite3.Error: raise E(400, "بيانات التصنيف غير صالحة")
                 audit(c, u["id"], "category.create", str(cur.lastrowid), d); c.commit(); return self.send(201, {"id": cur.lastrowid})
+            if method == "GET" and path == "/api/admin/categories/counts":  # عدّ المنتجات والإعلانات لكل قسم — شاشة الأقسام بتستخدمه قبل الحذف
+                self.need(u, "admin")
+                return self.send(200, {str(r["id"]): {"products": r["products"], "products_all": r["products_all"], "listings": r["listings"]} for r in c.execute("SELECT k.id,(SELECT COUNT(*) FROM product_offers o WHERE o.category_id=k.id AND o.status!='deleted') products,(SELECT COUNT(*) FROM product_offers o WHERE o.category_id=k.id) products_all,(SELECT COUNT(*) FROM listings l WHERE l.category_id=k.id) listings FROM categories k")})
             if method == "POST" and path == "/api/admin/categories/reorder":  # {"ids":[...]} — كلها أبناء أب واحد؛ الترتيب = ترتيب القائمة
                 self.need(u, "admin"); ids = self.body().get("ids")
                 if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids): raise E(400, "قائمة الترتيب غير صالحة")
@@ -1701,18 +1820,29 @@ class H(BaseHTTPRequestHandler):
                 if not cat: raise E(404, "التصنيف غير موجود")
                 if cat["parent_id"] is None: raise E(409, "لا يمكن حذف جذر القسم")
                 if c.execute("SELECT 1 FROM categories WHERE parent_id=?", (cid,)).fetchone(): raise E(409, "التصنيف فيه تصنيفات فرعية؛ احذفها أو انقلها أولًا")
+                offers_all, offers_live = products.offer_counts_in_category(c, cid)  # قرار المالك 8/12: قسم فيه منتجات ما ينحذفش، والرسالة تقول العدد — مفيش حذف منتجات تلقائي
+                if offers_all: raise E(409, "القسم فيه %d منتج (%d منها غير محذوف)؛ ما ينحذفش نهائيًا. انقل المنتجات لقسم تاني أو عطّل القسم بدل الحذف" % (offers_all, offers_live))
                 live, total = market.listing_counts(c, cid)
                 if total: raise E(409, "عليه %d إعلان (%d منها غير محذوف)؛ لا يُحذف نهائيًا، عطّله بدلًا من ذلك" % (total, live))
-                c.execute("DELETE FROM categories WHERE id=?", (cid,)); audit(c, u["id"], "category.delete", str(cid)); c.commit(); return self.send(200, {"ok": True})
+                img = c.execute("SELECT image_file_id FROM categories WHERE id=?", (cid,)).fetchone()["image_file_id"]
+                c.execute("DELETE FROM categories WHERE id=?", (cid,)); audit(c, u["id"], "category.delete", str(cid)); c.commit()
+                if img: drop_file(c, img)  # صورة القسم بتتشال مع القسم (ملف إداري مش مستخدم في حاجة تانية)
+                return self.send(200, {"ok": True})
             m = re.fullmatch(r"/api/admin/categories/(\d+)", path)
             if method == "POST" and m:
-                self.need(u, "admin"); d = self.body(); cid = int(m[1]); ch = {k: d[k] for k in ("name_ar", "name_en", "description", "icon", "display_mode", "sort", "is_active") if k in d}
+                self.need(u, "admin"); d = self.body(); cid = int(m[1]); ch = {k: d[k] for k in ("name_ar", "name_en", "description", "icon", "display_mode", "sort", "is_active", "image_file_id") if k in d}
                 cat = c.execute("SELECT id,parent_id,section FROM categories WHERE id=?", (cid,)).fetchone()
                 if not cat: raise E(404, "التصنيف غير موجود")
                 if not ch and "parent_id" not in d: raise E(400, "لا توجد تعديلات")
                 if "name_en" in ch: ch["name_en"] = _en_name(ch["name_en"])
                 if "description" in ch: ch["description"] = str(ch["description"] or "")[:500]
                 if "icon" in ch: ch["icon"] = str(ch["icon"] or "")[:40]
+                if "image_file_id" in ch and ch["image_file_id"] is not None:  # صورة القسم: ملف رفعه نفس الأدمن، JPG أو PNG، وnull بيشيلها
+                    fid = ch["image_file_id"]
+                    if isinstance(fid, bool) or not isinstance(fid, int): raise E(400, "الصورة غير صالحة")
+                    f = c.execute("SELECT id,owner_id,mime FROM files WHERE id=?", (fid,)).fetchone()
+                    if not f or f["owner_id"] != u["id"]: raise E(404, "الصورة غير موجودة")
+                    if f["mime"] not in ("image/jpeg", "image/png"): raise E(400, "الصيغة المدعومة: JPG أو PNG")
                 if "display_mode" in ch and ch["display_mode"] not in ("auto", "categories", "content", "both"): raise E(400, "طريقة العرض غير صالحة")
                 if "name_ar" in ch:
                     ch["name_ar"] = str(ch["name_ar"] or "").strip()
@@ -1733,9 +1863,12 @@ class H(BaseHTTPRequestHandler):
                         if live and d.get("confirm") is not True: raise E(409, "في التصنيف %d إعلان؛ أعد الطلب مع confirm=true لتأكيد النقل" % live)
                         ch["parent_id"] = npar
                 if not ch: raise E(400, "لا توجد تعديلات")
+                old_img = c.execute("SELECT image_file_id FROM categories WHERE id=?", (cid,)).fetchone()["image_file_id"]
                 c.execute("UPDATE categories SET " + ",".join(k + "=?" for k in ch) + " WHERE id=?", (*ch.values(), cid))
                 live, _ = market.listing_counts(c, cid)
-                audit(c, u["id"], "category.update", m[1], ch); c.commit(); return self.send(200, {"ok": True, "affected_listings": live})
+                audit(c, u["id"], "category.update", m[1], ch); c.commit()
+                if "image_file_id" in ch and old_img and old_img != ch["image_file_id"]: drop_file(c, old_img)  # الصورة القديمة بتتشال بعد ما التعديل اتسجل (بس لو الصورة نفسها هي اللي اتغيرت)
+                return self.send(200, {"ok": True, "affected_listings": live})
             m = re.fullmatch(r"/api/admin/categories/(\d+)/fields", path)
             if method == "POST" and m:
                 self.need(u, "admin"); d = self.body()
@@ -1838,15 +1971,15 @@ class H(BaseHTTPRequestHandler):
                 if q.get("region_id"):
                     _rs = (q["region_id"] or [""])[0]
                     if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: raise E(400, "قيمة الفلتر غير صالحة")
-                    lrid = int(_rs)
-                else:
+                # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id المُتحقَّق منه، أو منطقته كزائر.
+                lrid = region_scope.list_region(c, u, q, self.headers)
+                if not lrid:
                     _la, _ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
                     if _la is not None:
                         try:
                             _r, _d, _st = resolve_region(c, _la, _ln)
-                            if _r: lrid = int(_r["id"])
+                            if _r: lrid = region_scope.usable(c, int(_r["id"]))
                         except Exception: lrid = None
-                    if not lrid and u and u["region_id"]: lrid = int(u["region_id"])
                 if lrid:  # العلاقة: المنطقة + أسلافها + فروعها (نفس منطق الصيدليات والمحلات)
                     _rel = products.related_regions(c, lrid)
                     sql_w.append("l.region_id IN (%s)" % ",".join("?" * len(_rel))); args += _rel; lscope = "region"
@@ -1909,7 +2042,7 @@ class H(BaseHTTPRequestHandler):
                 own = bool(u and u["id"] == r["user_id"] and r["status"] != "deleted"); adm = bool(u and u["role"] in ("admin", "staff"))
                 if not (public or own or adm): raise E(404, "غير موجود")
                 if public and not (own or adm):
-                    _g = _region_gate(c, u, r["region_id"])
+                    _g = _region_gate(c, u, r["region_id"], region_scope.request_region(c, q, self.headers))
                     if _g: return self.send(403, _g)
                 try: data = json.loads(r["data"] or "{}")
                 except ValueError: data = {}
@@ -2120,25 +2253,16 @@ class H(BaseHTTPRequestHandler):
                 n = c.execute("DELETE FROM region_fees WHERE region_id=?", (rid,)).rowcount
                 audit(c, u["id"], "fee.delete", str(rid), d); c.commit(); return self.send(200, {"ok": True, "deleted": n})
             if method == "POST" and path == "/api/delivery/orders":
-                self.need(u); d = self.body(); rid = d.get("region_id")
-                act = lambda x: bool(x) and bool(c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (x,)).fetchone())
-                gla, gln = geo_pair(d.get("dropoff_lat"), d.get("dropoff_lng"))  # GPS للتحقق والمساعدة، لا يستبدل اختيار العميل المؤكد بصمت
-                gps_region = None
+                self.need(u); d = self.body()
+                # قرار المالك 8 ديسمبر 2026 (استثناء صريح من «متلمسش لوجيك الدليفري»): الطلب ما يوصلش لمنطقة مش منطقة العميل.
+                # منطقة الحساب هي الحاكمة: مفيش تحويل صامت لمنطقة تانية، ومفيش منطقة افتراضية، وأي اختلاف بيترفض برسالة مفهومة.
+                rid = delivery_region_guard(c, u, d.get("region_id"))
+                gla, gln = geo_pair(d.get("dropoff_lat"), d.get("dropoff_lng"))  # GPS للتحقق: لازم يكون جوه منطقة الطلب
                 if gla is not None:
                     gps_region, _gd, _gs = resolve_region(c, gla, gln)
-                selected_region_valid = act(rid)
-                confirmed_mismatch = bool(d.get("confirm_region_mismatch"))
-                # تحذير مش مانع (قرار المالك): الطلب يمشي بمنطقة العميل المختارة، والفرق مع GPS يرجع في الرد والتطبيق يعرضه/يحلّه.
-                region_warning = None
-                if gps_region and selected_region_valid and int(rid) != int(gps_region["id"]) and not confirmed_mismatch:
-                    selected_name = c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (rid,)).fetchone()[0]
-                    region_warning = {"code": "REGION_MISMATCH", "selected_region_id": int(rid), "selected_region_name": selected_name, "gps_region_id": int(gps_region["id"]), "gps_region_name": (c.execute("SELECT COALESCE(NULLIF(name_en,''),name_ar) FROM regions WHERE id=?", (gps_region["id"],)).fetchone() or [gps_region["name_ar"]])[0]}
-                # عند التأكيد نلتزم بالمنطقة التي اختارها العميل. إذا لم يختر منطقة صالحة، يمكن استخدام GPS كاقتراح تلقائي.
-                if not selected_region_valid and gps_region:
-                    rid = gps_region["id"]
-                if not act(rid): rid = u["region_id"] if act(u["region_id"]) else None  # منطقة الحساب احتياطي عند غياب اختيار صالح
-                if not rid: rid = default_delivery_region(c)  # احتياطي أخير لعملاء قدامى بلا أي منطقة فقط (سلوك الإنتاج)
-                if not rid: raise E(400, "الدليفري غير متاح حاليًا — الإدارة لم تفعّل أي منطقة بعد")
+                    # GPS في منطقة تانية عن منطقة الطلب = رفض. GPS مش متحدد (unspecified/ambiguous) مش دليل اختلاف، فبيمشي.
+                    if gps_region and int(gps_region["id"]) not in set(region_scope.scope(c, rid)):
+                        raise E(400, "موقعك الجغرافي في منطقة تانية غير منطقة الطلب — الطلب لازم يكون في منطقتك", "DELIVERY_GPS_OUT_OF_REGION")
                 vt = str(d.get("vehicle_type") or "motorcycle").strip()
                 if not active_vehicle_type(c, vt): raise E(400, "نوع المركبة غير صالح أو غير مفعّل")
                 # تحذير مش مانع (نفس مبدأ region_mismatch): مفيش مندوب معتمد بيغطي المنطقة، فالطلب هيفضل مستني.
@@ -2173,7 +2297,7 @@ class H(BaseHTTPRequestHandler):
                         return self.send(200, {"id": dup["id"], "status": dup["status"], "delivery_code": dup["delivery_code"], "duplicate": True})
                 cur = c.execute("INSERT INTO delivery_orders(customer_id,region_id,pickup_text,dropoff_text,details,fee,commission,created_at,updated_at,search_started_at,delivery_code,request_key,dropoff_lat,dropoff_lng,fare_status,vehicle_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'none',?)", (u["id"], rid, pk, dr, det, of if of is not None else 0, round(comm, 2), now, now, now, code, rk, dla, dln, vt))
                 c.execute("UPDATE delivery_orders SET comm_type=?,comm_value=?,offer_fee=? WHERE id=?", (cm.get("commission_type", "fixed"), float(cm.get("commission_value", 0)), of, cur.lastrowid))
-                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code, **({"region_mismatch": region_warning} if region_warning else {}), **({"courier_coverage": coverage_warning} if coverage_warning else {})})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
+                ev(cur.lastrowid, None, "searching"); c.commit(); push_new_order(cur.lastrowid); return self.send(201, {"id": cur.lastrowid, "status": "searching", "delivery_code": code, **({"courier_coverage": coverage_warning} if coverage_warning else {})})  # لا سعر للعميل: الأجرة يقترحها المندوب بعد القبول
             if method == "GET" and path == "/api/delivery/orders":
                 self.need(u); win = int(cfg(c, "search_timeout", 300)); rows = [dict(r, search_window=win) for r in c.execute("SELECT o.id,o.pickup_text,o.dropoff_text,CASE WHEN o.fare_status IN('proposed','approved') THEN o.fee END fee,o.offer_fee,o.fare_status,o.status,o.created_at,CASE WHEN o.search_started_at>0 THEN o.search_started_at ELSE o.created_at END search_started_at,CASE WHEN o.status IN " + ACTIVE + " THEN o.delivery_code END delivery_code,CASE WHEN o.fare_status IN('proposed','approved') THEN o.courier_id END courier_id,CASE WHEN o.fare_status IN('proposed','approved') OR (o.origin_type IN (?,?) AND o.status IN " + ACTIVE + ") THEN cu.name END courier_name,CASE WHEN o.status IN " + ACTIVE + " AND (o.fare_status='approved' OR o.origin_type IN (?,?)) THEN cu.phone END courier_phone,EXISTS(SELECT 1 FROM ratings r WHERE r.order_id=o.id) rated,COALESCE(sl.shop_status,po.status) shop_status,COALESCE(sl.shop_accepted_at,po.accepted_at) shop_accepted_at,COALESCE(sl.shop_ready_at,po.ready_at) shop_ready_at,COALESCE(sl.items_json,po.items_json) items_json,COALESCE(sl.items_total,po.items_total) items_total,COALESCE(sl.note,po.note) shop_note,COALESCE(sh.name_ar,pp.name_ar) shop_name,CASE WHEN po.id IS NOT NULL THEN 'pharmacy' END place_kind FROM delivery_orders o LEFT JOIN users cu ON cu.id=o.courier_id LEFT JOIN shop_delivery_links sl ON sl.order_id=o.id AND sl.kind='shop_order' LEFT JOIN shops sh ON sh.id=sl.shop_id LEFT JOIN product_orders po ON po.order_id=o.id LEFT JOIN providers pp ON pp.user_id=po.provider_id WHERE o.customer_id=? ORDER BY o.id DESC", (shop_delivery.ORDER, product_orders.ORIGIN, shop_delivery.ORDER, product_orders.ORIGIN, u["id"]))]
                 for r in rows:  # م85: مراحل المحل لأوردرات المحلات فقط؛ باقي الأنواع لا تظهر لها هذه الحقول أصلًا
@@ -2211,7 +2335,7 @@ class H(BaseHTTPRequestHandler):
                         if o["courier_id"]: order_update_push(o["courier_id"], oid)  # المندوب يعرف إن العميل وافق على السعر الأصلي ويشوف الأجرة النهائية
                         return self.send(200, {"fare_status": "approved", "fee": o["fee"]})
                     cid_ = o["courier_id"]
-                    if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? WHERE id=? AND customer_id=? AND status='assigned' AND fare_status='proposed'", (now, now, oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+                    if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL," + fare_reset_sql(c, oid) + ",updated_at=?,search_started_at=? WHERE id=? AND customer_id=? AND status='assigned' AND fare_status='proposed'", (now, now, oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
                     c.execute("UPDATE order_offers SET status='rejected',responded_at=? WHERE order_id=? AND courier_id=?", (now, oid, cid_))  # يستبعده من كل مسارات العرض والتنبيه
                     c.execute("DELETE FROM order_offers WHERE order_id=? AND courier_id!=? AND status IN('lost','offered','expired')", (oid, cid_))  # باقي المناديب يرون الطلب من جديد
                     ev(oid, "assigned", "searching"); audit(c, u["id"], "order.fare_rejected", str(oid), {"fee": o["fee"], "courier_id": cid_}); c.commit(); push_new_order(oid); return self.send(200, {"status": "searching"})
@@ -2440,19 +2564,17 @@ class H(BaseHTTPRequestHandler):
                 today = home_campaign_today().isoformat()
                 # فلترة المنطقة: region_id صريح، وإلا من الإحداثيات (GPS)، وإلا منطقة الحساب؛
                 # بلا منطقة معروفة = الإعلانات العامة بس (region_id NULL)، ما نعرضش إعلانات مناطق تانية.
-                brid = None
                 if q.get("region_id"):
                     _rs = (q.get("region_id") or [""])[0]
                     if not str(_rs).strip().isdigit() or len(str(_rs).strip()) > 9: raise E(400, "قيمة الفلتر غير صالحة")
-                    brid = int(_rs)
-                else:
+                brid = region_scope.list_region(c, u, q, self.headers)  # منطقة الحساب، أو الهيدر المُتحقَّق منه، أو منطقة الزائر
+                if not brid:
                     _la, _ln = geo_pair(q.get("lat", [None])[0], q.get("lng", [None])[0])
                     if _la is not None:
                         try:
                             _rr, _dd, _ss = resolve_region(c, _la, _ln)
-                            if _rr: brid = int(_rr["id"])
+                            if _rr: brid = region_scope.usable(c, int(_rr["id"]))
                         except Exception: brid = None
-                    if not brid and u and u["region_id"]: brid = int(u["region_id"])
                 _brel = products.related_regions(c, brid) if brid else []
                 _bw = "is_active=1 AND (start_date IS NULL OR start_date='' OR start_date<=?) AND (end_date IS NULL OR end_date='' OR end_date>=?)"
                 if _brel:
@@ -2827,7 +2949,9 @@ class H(BaseHTTPRequestHandler):
                     d.update(phone=r["phone"], whatsapp=r["whatsapp"], photo_file_id=r["photo_file_id"])
                     if "is_published" in r.keys(): d["is_published"] = r["is_published"]
                 return d
-            DSEL = "SELECT d.*,COALESCE(NULLIF(s.name_en,''),s.name_ar) specialty,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM doctors d JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id"
+            # ترتيب اسم التخصص والمنطقة حسب لغة الطلب: طلب عربي → العربي الأول،
+            # طلب إنجليزي → الإنجليزي الأول. الداتا نفسها ما بتتغيّرش، الاختيار بس.
+            DSEL = _dsel(prefs.wants_en(self.headers))
             PUBW = " d.is_published=1 AND s.is_active=1 AND rg.is_active=1"
             def doc_clean(d, cur=None):
                 g = lambda k: str(d.get(k, cur[k] if cur is not None and k in cur.keys() and cur[k] is not None else "") if k in d or cur is not None else "").strip()
@@ -2895,21 +3019,34 @@ class H(BaseHTTPRequestHandler):
                 except sqlite3.IntegrityError: raise E(409, "التخصص موجود")
                 audit(c, u["id"], "specialty.update", m[1], {"name": nm, "is_active": act}); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/doctors":
-                qq = norm_ar(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); rid = toint(q.get("region_id", [0])[0])
+                qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); _rp = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
+                # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id، أو منطقته كزائر — مش بارام حر.
+                _drid = region_scope.list_region(c, u, q, self.headers) or 0
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
-                _drid = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
-                if _drid:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
-                    scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
-                    sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if not _drid:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
+                    return self.send(200, [], extra={"X-Needs-Region": "1", "X-Total-Count": "0", "X-Has-More": "0"})
+                scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
+                sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
+                _dtotal = len(out)  # سقف على الرد: الافتراضي 100 والأقصى 200، و?offset= للصفحة التالية؛ X-Total-Count/X-Has-More بيقولوا إن فيه أكتر
+                _dlim = min(max(toint(q.get("limit", [100])[0], 100), 1), 200); _doff = max(toint(q.get("offset", [0])[0], 0), 0)
+                out = out[_doff:_doff + _dlim]
                 _rn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_drid,)).fetchone() if _drid else None
-                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None),
-                                 extra={"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")} if _drid else None)
+                _dx = {"X-Total-Count": str(_dtotal), "X-Has-More": "1" if _doff + len(out) < _dtotal else "0"}
+                if _drid: _dx.update({"X-Region-Id": str(_drid), "X-Region-Name": quote(_rn[0] or "")})
+                # _tag_or بتكتب region_name من العمود العربي؛ لطلب إنجليزي بنمرّر كاش
+                # بأسماء المناطق بلغة الطلب، فمافيش تغيير في _tag_or نفسها ولا في الشكل.
+                _rc = {}
+                if prefs.wants_en(self.headers):
+                    for _rr in {r["region_id"] for _, _, r in out}:
+                        _q1 = c.execute("SELECT " + _names.name_sql("", True) + " FROM regions WHERE id=?", (_rr,)).fetchone()
+                        if _q1: _rc[_rr] = _q1[0]
+                return self.send(200, _tag_or(c, [doc_row(r, False) for _, _, r in out], [r["region_id"] for _, _, r in out], _drid or None, _rc or None), extra=_dx)
             m = re.fullmatch(r"/api/doctors/(\d+)/photo", path)
             if method == "GET" and m:  # public, but only for published doctors; unpublished photos stay admin-only (via /api/files)
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
@@ -2919,10 +3056,14 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 r = c.execute(DSEL + " WHERE d.id=? AND" + PUBW, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "الطبيب غير موجود")
-                _g = _region_gate(c, u, r["region_id"])
+                # بوابة المنطقة قبل التفريع: لازم تمسك /contact كمان، مش القراءة العامة بس.
+                # (كانت جوه `if not m[2]` فمسار /contact كان بيفتح بيانات تواصل طبيب في منطقة تانية.)
+                if m[2]: self.need(u)  # 401 الأول: أرقام التواصل للمسجّلين، وقبل أي فحص منطقة
+                _g = _region_gate(c, u, r["region_id"], region_scope.request_region(c, q, self.headers))
                 if _g: return self.send(403, _g)
-                if not m[2]: return self.send(200, doc_row(r, False))
-                self.need(u); contact_guard(c, u, "doctor.contact", m[1])
+                if not m[2]:  # القراءة العامة: نفس البوابة اللي فوق اتطبقت خلاص
+                    return self.send(200, doc_row(r, False))
+                contact_guard(c, u, "doctor.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "name_en": r["name_en"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
             if method == "GET" and path == "/api/admin/doctors":
                 self.need(u, "admin", "staff"); return self.send(200, [doc_row(r) for r in c.execute(DSEL + " ORDER BY d.id DESC LIMIT 200")])
@@ -2972,21 +3113,28 @@ class H(BaseHTTPRequestHandler):
                 if not v["address"]: raise E(409, "أدخل عنوان المعمل قبل النشر")
                 if not (v["phone"] or v["whatsapp"]): raise E(409, "أدخل رقم هاتف أو واتساب قبل النشر")
             if method == "GET" and path == "/api/labs":
-                toks = norm_ar(q.get("q", [""])[0]).split(); rid = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
+                toks = norm_search(q.get("q", [""])[0]).split(); _rp = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
+                # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id، أو منطقته كزائر — مش بارام حر.
+                _lrid0 = region_scope.list_region(c, u, q, self.headers) or 0
                 sql = LSEL + " WHERE" + LPUB; args = []
-                _lrid0 = rid or (int(u["region_id"]) if u and u["region_id"] else 0) or 0
-                if _lrid0:  # الفلترة بس لما الطالب عنده منطقة معروفة؛ بلا منطقة = القايمة الكاملة زي الأصل
-                    scope = region_scope_governorate(c, _lrid0)
-                    sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if not _lrid0:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
+                    return self.send(200, [], extra={"X-Needs-Region": "1"})
+                scope = region_scope_governorate(c, _lrid0)
+                sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث
                     if all(t in hay for t in toks): out.append((0 if toks and r["name_norm"].startswith(toks[0]) else 1, r["name_norm"], r))
                 out.sort(key=lambda x: x[:2])
+                _ltotal = len(out)  # زي /api/doctors: سقف 50 للصفحة + offset + X-Has-More عشان «شوف المزيد» يشتغل للمعامل
+                _loff = max(toint(q.get("offset", [0])[0], 0), 0)
+                _lpage = out[_loff:_loff + lim]
                 _lrid = _lrid0
                 _lrn = c.execute("SELECT name_ar FROM regions WHERE id=?", (_lrid,)).fetchone() if _lrid else None
-                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in out[:lim]], [r["region_id"] for _, _, r in out[:lim]], _lrid or None),
-                                 extra={"X-Region-Id": str(_lrid), "X-Region-Name": quote(_lrn[0] or "")} if _lrid else None)
+                _lx = {"X-Total-Count": str(_ltotal), "X-Has-More": "1" if _loff + len(_lpage) < _ltotal else "0"}
+                if _lrid: _lx.update({"X-Region-Id": str(_lrid), "X-Region-Name": quote(_lrn[0] or "")})
+                return self.send(200, _tag_or(c, [lab_row(r) for _, _, r in _lpage], [r["region_id"] for _, _, r in _lpage], _lrid or None),
+                                 extra=_lx)
             m = re.fullmatch(r"/api/labs/(\d+)/photo", path)
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
@@ -2996,10 +3144,13 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and m:
                 r = c.execute(LSEL + " WHERE l.id=? AND" + LPUB, (int(m[1]),)).fetchone()
                 if not r: raise E(404, "المعمل غير موجود")
-                _g = _region_gate(c, u, r["region_id"])
+                # بوابة المنطقة قبل التفريع: نفس إصلاح الأطباء — /contact كان بيفلت من البوابة.
+                if m[2]: self.need(u)  # 401 الأول (زي الأطباء)
+                _g = _region_gate(c, u, r["region_id"], region_scope.request_region(c, q, self.headers))
                 if _g: return self.send(403, _g)
-                if not m[2]: return self.send(200, lab_row(r))
-                self.need(u); contact_guard(c, u, "lab.contact", m[1])
+                if not m[2]:
+                    return self.send(200, lab_row(r))
+                contact_guard(c, u, "lab.contact", m[1])
                 return self.send(200, {"name_ar": r["name_ar"], "phone": r["phone"], "whatsapp": r["whatsapp"]})
             if method == "GET" and path == "/api/admin/labs":
                 self.need(u, "admin", "staff"); return self.send(200, [lab_row(r, True) for r in c.execute(LSEL + " ORDER BY l.id DESC LIMIT 200")])
@@ -3104,7 +3255,7 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin"); oid = int(m[1]); o = c.execute("SELECT status,customer_id,courier_id FROM delivery_orders WHERE id=?", (oid,)).fetchone()
                 if not o: raise E(404, "غير موجود")
                 why = re.sub(r"\s+", " ", str((self.body() or {}).get("reason") or "")).strip()[:200]  # سبب اختياري من الأدمن — بيوصل للعميل والمندوب
-                frm, to, ccl = (("searching", "assigned", "heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation", "disputed"), "cancelled", "") if m[2] == "cancel" else (("assigned", "heading_pickup"), "searching", ",courier_id=NULL,fare_status='none'")
+                frm, to, ccl = (("searching", "assigned", "heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation", "disputed"), "cancelled", "") if m[2] == "cancel" else (("assigned", "heading_pickup"), "searching", ",courier_id=NULL," + fare_reset_sql(c, oid))
                 now = int(time.time()); ccl += ",search_started_at=%d" % now if m[2] == "reassign" else ""  # إعادة التعيين = بحث جديد كامل (نافذة بحث جديدة)
                 if not c.execute("UPDATE delivery_orders SET status=?,updated_at=?" + ccl + " WHERE id=? AND status IN (%s)" % ",".join("?" * len(frm)), (to, now, oid, *frm)).rowcount: raise E(409, "لا يمكن تنفيذ ذلك في الحالة الحالية")
                 if m[2] == "reassign": c.execute("DELETE FROM order_offers WHERE order_id=?", (oid,))  # وإلا لا يرى الطلب كل مندوب سبق أن عُرض عليه (صفوف lost/accepted القديمة)
@@ -3542,8 +3693,12 @@ class H(BaseHTTPRequestHandler):
                 f = c.execute("SELECT * FROM files WHERE id=?", (int(m[1]),)).fetchone()
                 shop_pub = bool(f) and method == "GET" and not m[2] and shops.public_image(c, f["id"])  # م5: صور أصناف المحلات المعتمدة للعرض العام (قراءة فقط)
                 pharm_pub = bool(f) and method == "GET" and not m[2] and products.pharmacy_public_image(c, f["id"])  # صورة صيدلية معتمدة: لوجو/غلاف للعرض العام
-                allowed = f and (shop_pub or pharm_pub or f["owner_id"] == u["id"] or u["role"] in ("admin", "staff") or c.execute("SELECT 1 FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id JOIN providers v ON v.user_id=a.provider_id WHERE a.provider_id=? AND v.status='approved' AND (p.file_id=? OR ? IN (SELECT file_id FROM rx_images WHERE prescription_id=p.id))", (u["id"], f["id"], f["id"])).fetchone())
-                if not allowed: raise E(404, "غير موجود")
+                # الموظف مبيعديشش غير على ملفات التبويبات المفتوحة له في staffperms (قرار المالك 9 ديسمبر: الصلاحيات هي الحاكم، ومفيش منع إضافي من عندنا)
+                staff_ok = bool(f) and u["role"] == "staff" and method == "GET" and not m[2] and staff_file_visible(c, u["id"], f["id"])
+                allowed = f and (shop_pub or pharm_pub or f["owner_id"] == u["id"] or u["role"] == "admin" or staff_ok or c.execute("SELECT 1 FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id JOIN providers v ON v.user_id=a.provider_id WHERE a.provider_id=? AND v.status='approved' AND (p.file_id=? OR ? IN (SELECT file_id FROM rx_images WHERE prescription_id=p.id))", (u["id"], f["id"], f["id"])).fetchone())
+                if not allowed:
+                    audit(c, u["id"], "file.read_denied", str(int(m[1])), {"role": u["role"], "method": method}); c.commit()
+                    raise E(404, "غير موجود")
                 if method == "GET" and not m[2]:
                     if f["owner_id"] != u["id"] and not shop_pub and not pharm_pub: rx.mark_seen_by_file(c, u["id"], f["id"]); audit(c, u["id"], "file.read", str(f["id"]), {"role": u["role"]}); c.commit()
                     return self.send(200, None, f["mime"], open(os.path.join(UP, f["path"]), "rb").read())
@@ -3574,13 +3729,19 @@ class H(BaseHTTPRequestHandler):
                 c.execute("INSERT INTO provider_stock VALUES(?,?,?,?,?,?) ON CONFLICT(provider_id,name_norm) DO UPDATE SET available=excluded.available,price=excluded.price,confirmed_at=excluded.confirmed_at,medicine_name=excluded.medicine_name", (pv["user_id"], nm.lower(), nm, av, pr, int(time.time())))
                 c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/medical/search":
-                nm = q.get("q", [""])[0].strip().lower(); rid = q.get("region_id", [0])[0]
+                nm = q.get("q", [""])[0].strip().lower()
                 if len(nm) < 2: raise E(400, "اكتب اسم الدواء")
-                hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("stock_fresh_hours", 24)); a = related(toint(rid or 0)) or [0]
+                # نطاق البحث من منطقة الطالب (منطقة الحساب للمسجّل، هيدر/كويري للزائر) مش من region_id الحر —
+                # قبل كده كان أي حد يبعت region_id=13 أو 1 (صف الدولة) ويشوف أدوية وصيدليات منطقة تانية.
+                _rid = region_scope.list_region(c, u, q, self.headers)
+                if not _rid: raise E(403, "اختار منطقتك الأول عشان تشوف الأدوية المتاحة", "REGION_REQUIRED")
+                hrs = float(({r["key"]: r["value"] for r in c.execute("SELECT * FROM settings")}).get("stock_fresh_hours", 24)); a = related(int(_rid)) or [0]
                 return self.send(200, [dict(r) for r in c.execute("SELECT s.medicine_name,s.price,s.confirmed_at,p.name_ar pharmacy,p.address FROM provider_stock s JOIN providers p ON p.user_id=s.provider_id WHERE s.name_norm LIKE ? AND s.available=1 AND p.status='approved' AND p.region_id IN (%s) AND s.confirmed_at>? ORDER BY s.confirmed_at DESC,s.medicine_name COLLATE NOCASE" % ",".join("?" * len(a)), ("%" + nm + "%", *a, int(time.time() - hrs * 3600)))])
             if method == "POST" and path == "/api/medical/inquiries":
                 self.need(u); expire_inquiries(c); d = self.body(); nm = str(d.get("medicine_name", "")).strip()
-                _rid = d.get("region_id") if d.get("region_id") not in (None, "") else u["region_id"]  # نفس قاعدة الروشتة: منطقة الطلب، والحساب كاحتياطي للويب
+                # منطقة الاستعلام = منطقة الحساب (أو هيدر المنطقة المُتحقَّق منه)، مش region_id اللي جاي في الجسم
+                _rid = region_scope.usable(c, u["region_id"]) or region_scope.header_region(c, self.headers)
+                if not _rid: raise E(403, "اختار منطقتك الأول عشان تعمل استعلام دواء", "REGION_REQUIRED")
                 if len(nm) < 2 or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (_rid,)).fetchone(): raise E(400, "اسم الدواء ومنطقة مفعّلة مطلوبان")
                 check_limit(c, "inquiries", u["id"], "لديك استعلامات مفتوحة كثيرة، ألغِ بعضها أو انتظر الردود")
                 cur = c.execute("INSERT INTO medicine_inquiries(customer_id,region_id,medicine_name,note,created_at) VALUES(?,?,?,?,?)", (u["id"], _rid, nm[:120], str(d.get("note", ""))[:300], int(time.time()))); c.commit(); notif.inquiry_created(c, cur.lastrowid, related(_rid)); return self.send(201, {"id": cur.lastrowid, "status": "waiting"})

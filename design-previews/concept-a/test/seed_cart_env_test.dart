@@ -31,20 +31,31 @@ void main() {
     final url = Platform.environment['API_URL']!;
     final adm = api.LaqinoApi(base: url);
     await adm.login('01000000001', 'adminpass1');
+    // عقد 8 ديسمبر 2026: الحساب الجديد region_id NULL، فأي سلة/طلب بيرجع 403 REGION_REQUIRED.
+    // بنجيب مركز حقيقي من شجرة المناطق بدل ما نفترض رقم ثابت.
+    final rootId = ((await _raw(url, 'GET', '/regions') as List).first as Map)['id'] as int;
+    final govs = (await _raw(url, 'GET', '/regions?parent_id=$rootId') as List).cast<Map>();
+    final marks = govs.isEmpty
+        ? <Map>[]
+        : (await _raw(url, 'GET', '/regions?parent_id=${govs.first['id']}') as List).cast<Map>();
+    final regId = marks.isNotEmpty
+        ? marks.first['id'] as int
+        : (govs.isNotEmpty ? govs.first['id'] as int : rootId);
     await _raw(url, 'POST', '/admin/shops-settings', token: adm.token, body: {'enabled': true});
-    await _raw(url, 'POST', '/admin/region-fees', token: adm.token, body: {'region_id': 3, 'fee': 30});
+    await _raw(url, 'POST', '/admin/region-fees', token: adm.token, body: {'region_id': regId, 'fee': 30});
     final st = (DateTime.now().millisecondsSinceEpoch % 10000000).toString().padLeft(7, '0');
     final custPhone = '0111$st';
     final cust = api.LaqinoApi(base: url);
     await cust.register(custPhone, 'عميل السلة', 'password1');
     await cust.login(custPhone, 'password1');
+    await _raw(url, 'POST', '/me/region', token: cust.token, body: {'region_id': regId});
     final kPhone = '0112$st';
     final cour = api.LaqinoApi(base: url);
     await cour.register(kPhone, 'مندوب السلة', 'password1');
     await cour.login(kPhone, 'password1');
     final f1 = await cour.uploadFileBase64(_png);
     final f2 = await cour.uploadFileBase64(_png);
-    await cour.courierApply(regionId: 3, idFrontFileId: f1, idBackFileId: f2);
+    await cour.courierApply(regionId: regId, idFrontFileId: f1, idBackFileId: f2);
     final cList = (await _raw(url, 'GET', '/admin/couriers', token: adm.token) as List).cast<Map>();
     final me = cList.firstWhere((x) => x['phone'] == kPhone);
     await _raw(url, 'POST', '/admin/couriers/${me['user_id']}/review', token: adm.token, body: {'status': 'approved'});
@@ -60,7 +71,7 @@ void main() {
       final s = api.LaqinoApi(base: url);
       await s.register(sPhone, 'صاحب محل $i', 'password1');
       await s.login(sPhone, 'password1');
-      final ap = await s.shopApply(typeId: 1, nameAr: 'مطعم سلة $i', address: 'شارع النصر $i', phone: sPhone, regionId: 3);
+      final ap = await s.shopApply(typeId: 1, nameAr: 'مطعم سلة $i', address: 'شارع النصر $i', phone: sPhone, regionId: regId);
       final sid = ap['id'] as int;
       await _raw(url, 'POST', '/admin/shops/$sid/review', token: adm.token, body: {'status': 'approved'});
       await s.ownerShopSetOpen(sid, true);

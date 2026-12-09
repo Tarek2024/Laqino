@@ -17,7 +17,7 @@ class CartBar extends StatelessWidget {
       builder: (_, __) {
         // العدد والإجمالي شاملين محطات الروشتات، عشان الشريط يظهر لو السلة
         // فيها رد صيدلية بس.
-        final count = cart.count + cart.rxCount;
+        final count = cart.totalCount;
         if (count == 0) return const SizedBox.shrink();
         return Material(
           color: Colors.transparent,

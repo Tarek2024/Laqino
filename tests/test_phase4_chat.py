@@ -1,4 +1,7 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+import importlib.util as _iu
+if _iu.find_spec("playwright") is None:  # قرار main 9 ديسمبر: تغطية ناقصة مسجلة في tests/coverage-gaps.md — SKIP واضح مش فشل
+    print("SKIP browser checks (playwright not installed)"); raise SystemExit(0)
 # المرحلة 4: محادثة سوق لاقينو (chat.py) + اختيار البائع لطريقة التواصل. قاعدة مؤقتة. اختبار API + فحص نصي للواجهة.
 from pagesrc import page_text
 import os, json, threading, urllib.request, urllib.error, tempfile, time, sqlite3, concurrent.futures
@@ -18,6 +21,12 @@ def call(m, p, d=None, t=None):
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+# قرار 8 ديسمبر 2026: القوايم والاستعلامات بتاخد منطقة الحساب (مش بارام حر)، فكل حساب في الفيكستشر لازم منطقة.
+# الحماية نفسها بتفضل متثبتة في تستات الحارس؛ ده بس بيخلي الفيكستشر على العقد الجديد.
+import sqlite3 as _sq, os as _os
+def _fixture_region(rid=3):
+    c = _sq.connect(_os.environ["LAQINO_DB"]); c.execute("UPDATE users SET region_id=? WHERE region_id IS NULL", (rid,)); c.commit(); c.close()
+
 def sql(q, a=()):
     c = sqlite3.connect(DB); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
@@ -39,8 +48,12 @@ cols = {r[1] for r in sql("PRAGMA table_info(listings)")}
 ok("listings.contact_mode column + chat tables exist", "contact_mode" in cols and {"chat_threads", "chat_messages", "chat_reports"} <= {r[0] for r in sql("select name from sqlite_master where type='table'")})
 c0 = server.boot_db(); chat.install(c0); chat.install(c0); c0.close(); ok("chat.install is idempotent", True)
 Ld = listing("افتراضي"); Lc = listing("محادثة فقط", "chat"); Lp = listing("رقم فقط", "phone"); Lb = listing("الاثنان", "both"); Lpend = listing("معلّق", "chat", approve=False)
-ok("default contact_mode is 'both' (keeps current behaviour)", call("GET", f"/listings/{Ld}")[1]["contact_mode"] == "both")
-ok("listing created with contact_mode=chat", call("GET", f"/listings/{Lc}")[1]["contact_mode"] == "chat")
+# قرار 8 ديسمبر 2026: صفحة تفاصيل الإعلان للزائر بقت محتاجة منطقة (REGION_REQUIRED)، فبنقراها
+# كمسجّل في نفس منطقة الإعلان — نفس اللي بيتأكد منه التست: القيمة الافتراضية contact_mode = both.
+_fixture_region()
+_d4 = call("GET", f"/listings/{Ld}", None, tk[B1])
+ok("default contact_mode is 'both' (keeps current behaviour)", (_d4[1] or {}).get("contact_mode") == "both")  # 9 ديسمبر: الفحص مشروط اتشال — كان بيسقط التحقق لو المفتاح ناقص
+ok("listing created with contact_mode=chat", call("GET", f"/listings/{Lc}", None, tk[B1])[1]["contact_mode"] == "chat")
 ok("invalid contact_mode on create -> 400", call("POST", "/listings", {"category_id": cat, "region_id": 3, "title": "خطأ", "contact_mode": "x"}, tk[SELLER])[0] == 400)
 
 # ---------- اختيار البائع / رقم البائع
@@ -52,7 +65,7 @@ ok("only owner can set mode (others 404, anon 401)", call("POST", f"/listings/{L
 ok("invalid mode -> 400", call("POST", f"/listings/{Lb}/contact-mode", {"mode": "sms"}, tk[SELLER])[0] == 400 and call("POST", f"/listings/{Lb}/contact-mode", {}, tk[SELLER])[0] == 400)
 ok("owner switches both -> chat hides number", call("POST", f"/listings/{Lb}/contact-mode", {"mode": "chat"}, tk[SELLER])[0] == 200 and call("GET", f"/listings/{Lb}/contact", None, tk[B1])[0] == 403)
 call("POST", f"/listings/{Lb}/contact-mode", {"mode": "both"}, tk[SELLER])
-ok("public listing payloads never contain a phone", SELLER not in json.dumps(call("GET", "/listings")[1]) and SELLER not in json.dumps(call("GET", f"/listings/{Lc}")[1]))
+ok("public listing payloads never contain a phone", SELLER not in json.dumps(call("GET", "/listings")[1]) and SELLER not in json.dumps(call("GET", f"/listings/{Lc}", None, tk[B1])[1]))
 
 # ---------- فتح محادثة
 ok("open chat requires login", call("POST", f"/listings/{Lc}/chat")[0] == 401)
@@ -188,7 +201,8 @@ ok("daily new-thread cap (30) -> 429", call("POST", f"/listings/{Ld}/chat", None
 # ---------- الواجهة (نصي)
 M = page_text("market")
 ok("market.html: chat + phone actions, contact-mode chooser, chats routes", all(k in M for k in ("/chat", "/contact", "contact-mode", "#/chats", "#/chat/")))
-ok("market.html: messages inserted with textContent (no innerHTML)", ".innerHTML" not in M and "innerHTML =" not in M)
+MJ = open(os.path.join("static", "js", "market.js"), encoding="utf-8").read()  # 9 ديسمبر: الفحص على ملف المحادثة نفسه، لأن market.html بقى يضمّن region-gate.js كمان
+ok("market.js: messages inserted with textContent (no innerHTML)", ".innerHTML" not in MJ and "innerHTML =" not in MJ)
 
 
 # ---------- إيقاظ الأجهزة (Web Push) للمحادثة + مسارات الاشتراك العامة

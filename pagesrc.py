@@ -12,5 +12,5 @@ def page_text(name):
     if not name.endswith(".html"): name += ".html"
     with open(os.path.join(ROOT, "static", name), encoding="utf-8", newline="") as f: html = f.read()
     def inline(m):
-        with open(os.path.join(ROOT, "static", "js", m.group(1)), encoding="utf-8", newline="") as f: return "<script>" + f.read() + "</script>"
+        with open(os.path.join(ROOT, "static", "js", m.group(1)), encoding="utf-8", newline="") as f: return "<script>" + re.sub(r"</script", r"<\\/script", f.read(), flags=re.I) + "</script>"
     return re.sub(r'<script src="/js/([A-Za-z0-9._-]+)"></script>', inline, html)

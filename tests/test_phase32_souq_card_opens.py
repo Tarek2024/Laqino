@@ -1,4 +1,7 @@
 import os as _o, sys as _s; _R = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__))); _s.path.insert(0, _R); _o.chdir(_R)  # tests/: root on sys.path, cwd=root
+import importlib.util as _iu
+if _iu.find_spec("playwright") is None:  # قرار main 9 ديسمبر: تغطية ناقصة مسجلة في tests/coverage-gaps.md — SKIP واضح مش فشل
+    print("SKIP browser checks (playwright not installed)"); raise SystemExit(0)
 # phase-32: Souq tab cards open the detail page (with the image gallery)
 import os, sys, json, threading, time, tempfile, shutil, sqlite3, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -37,7 +40,13 @@ for n in range(3):
 res = []
 def ok(n, c):
     print(("PASS " if c else "FAIL ") + n); res.append(bool(c))
-ok("API: listing 1 carries 3 images", len(call("GET", "/listings/%d" % lids[0])[1]["images"]) == 3)
+# قرار 8 ديسمبر 2026: تفاصيل الإعلان للزائر محتاجة منطقة — بنبعت هيدر المنطقة.
+import urllib.request as _u
+def _gcall(p):
+    r = _u.Request(BASE + "/api" + p, headers={"X-Region-Id": "3"})
+    try: x = _u.urlopen(r); return x.status, json.loads(x.read())
+    except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
+ok("API: listing 1 carries 3 images", len(_gcall("/listings/%d" % lids[0])[1]["images"]) == 3)
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, service_workers="block")

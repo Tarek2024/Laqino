@@ -13,6 +13,7 @@ def call(m, p, d=None, t=None, raw=False):
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 call("POST", "/register", {"phone": "01012345678", "name": "<b>x</b>", "password": "password1"})
 ct = call("POST", "/login", {"phone": "01012345678", "password": "password1"})[1]["token"]
+_c=__import__("sqlite3").connect(os.environ["LAQINO_DB"]); _c.execute("UPDATE users SET region_id=3 WHERE phone=?",("01012345678",)); _c.commit(); _c.close()  # عقد 8 ديسمبر: منطقة الحساب
 seed_zones()  # مناطق الرياض بقت بيانات اختبار (اتشالت من server.py)
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 ok("admin page served", call("GET", "/admin.html", raw=True)[0] == 200 and "إدارة لاقينو" in call("GET", "/admin.html", raw=True)[1])

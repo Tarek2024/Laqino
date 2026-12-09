@@ -14,6 +14,12 @@ def call(m, p, d=None, t=None):
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 def user(ph):
     call("POST", "/register", {"phone": ph, "name": "u" + ph[-2:], "password": "password1"}); return call("POST", "/login", {"phone": ph, "password": "password1"})[1]["token"]
+_base_user = user  # قرار المالك 8 ديسمبر 2026: الطلب/السلة لازم يكونوا في منطقة العميل — كل حساب اختبار بياخد منطقة مركز الرياض زي التطبيق عند التسجيل
+def user(*a, **kw):
+    _r = _base_user(*a, **kw)
+    call("POST", "/me/region", {"region_id": 3}, _r[0] if isinstance(_r, tuple) else _r)
+    return _r
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 uid = lambda t: call("GET", "/me", None, t)[1]["id"]
 cr, cust = user("01011111111"), user("01012345678")
@@ -30,7 +36,11 @@ fare_ok(other)
 for to in ("heading_pickup", "picked_up", "heading_customer", "arrived", "awaiting_confirmation"): call("POST", f"/courier/orders/{other}/status", {"to": to}, cr)
 call("POST", f"/delivery/orders/{other}/confirm", None, cust); call("POST", f"/delivery/orders/{other}/confirm", None, cust)
 ok("commission charged exactly once", sqlite3.connect(os.environ["LAQINO_DB"]).execute("select count(*),sum(amount) from wallet_entries where kind='commission'").fetchone() == (1, -5.0))
-for p in ("/listings?limit=abc", "/listings?offset=x", "/medical/search?q=ab&region_id=abc"): ok("400 not 500: " + p, call("GET", p)[0] == 400)
+for p in ("/listings?limit=abc", "/listings?offset=x"): ok("400 not 500: " + p, call("GET", p)[0] == 400)
+# قرار 9 ديسمبر 2026 (معتمد): فحص منطقة الطلب بقى قبل فحص صحة البارامتر، فالزائر بلا منطقة بياخد
+# 403 REGION_REQUIRED على region غير رقمي بدل 400 «قيمة رقمية غير صحيحة». الاتنين رفض للطلب.
+_st, _bd = call("GET", "/medical/search?q=ab&region_id=abc")
+ok("403 REGION_REQUIRED (المنطقة قبل صحة البارامتر): /medical/search?q=ab&region_id=abc", _st == 403 and isinstance(_bd, dict) and _bd.get("code") == "REGION_REQUIRED")
 ok("valid limit still works", call("GET", "/listings?limit=5&offset=0")[0] == 200 and call("GET", "/medical/search?q=ab&region_id=3")[0] == 200)
 png = __import__("imgutil").png(); fid = call("POST", "/files", {"data": png}, cust)[1]["id"]
 audits = lambda: sqlite3.connect(os.environ["LAQINO_DB"]).execute("select count(*) from audit_log where action='file.read'").fetchone()[0]
