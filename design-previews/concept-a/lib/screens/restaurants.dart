@@ -854,7 +854,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     final pf = _prof;
     final r = pf == null
         ? r0
-        : Restaurant((entityName(pf).isEmpty ? r0.name : entityName(pf)), '${pf['type_name'] ?? r0.type}', '${pf['region_name'] ?? r0.region}',
+        : Restaurant((entityName(pf).isEmpty ? r0.name : entityName(pf)), (pickName(pf, 'type_name').isEmpty ? r0.type : pickName(pf, 'type_name')), (pickName(pf, 'region_name').isEmpty ? r0.region : pickName(pf, 'region_name')),
             '${pf['address'] ?? r0.address}', r0.itemCount, r0.icon, r0.from, r0.to,
             open: pf['is_open'] == true, coverImage: r0.coverImage, id: r0.id,
             // شارة «من <المنطقة>» بتفضل موجودة على صفحة المحل

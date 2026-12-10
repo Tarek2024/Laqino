@@ -194,7 +194,7 @@ def handle(h, c, u, method, path, q):
         if (method, what) not in (("GET", "menu"), ("POST", "order")): return False
         if what == "menu":
             if not shops.enabled(c): return ok({"enabled": False, "shop": None, "items": []})
-            s = c.execute("SELECT s.id,s.name_ar,s.name_en,s.region_id,s.is_open,t.name_ar type_name FROM shops s JOIN shop_types t ON t.id=s.type_id WHERE s.id=? AND s.status='approved'", (sid,)).fetchone()
+            s = c.execute("SELECT s.id,s.name_ar,s.name_en,s.region_id,s.is_open,t.name_ar type_name,t.name_ar type_name_ar,t.name_en type_name_en FROM shops s JOIN shop_types t ON t.id=s.type_id WHERE s.id=? AND s.status='approved'", (sid,)).fetchone()
             if not s or not shops.region_ok(c, s["region_id"]): return err(404, "المحل غير موجود")
             # نفس بوابة /profile بالظبط: الزائر لازم يبعت منطقته (region_id أو هيدر X-Region-Id) — رقم المحل ما يبقاش يفتح منيو أي منطقة.
             _g = region_scope.gate(c, u, s["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))
@@ -256,7 +256,7 @@ def handle(h, c, u, method, path, q):
                 item["orders_count"] = len(popularity.get(item["id"], set()))
             return ok({"enabled": True, "order_enabled": settings(c)[0],
                        # اسم المحل بنفس شكل قائمة المحلات والسلة: name_ar كما هو، name_en الخام (NULL لو مفيش)، وname المترجَم مع fallback
-                       "shop": {"id": s["id"], "name_ar": s["name_ar"], "name_en": s["name_en"], "name": (s["name_en"] or s["name_ar"]), "type_name": s["type_name"], "region_id": s["region_id"], "is_open": bool(s["is_open"])},
+                       "shop": {"id": s["id"], "name_ar": s["name_ar"], "name_en": s["name_en"], "name": (s["name_en"] or s["name_ar"]), "type_name": s["type_name"], "type_name_ar": s["type_name_ar"], "type_name_en": s["type_name_en"], "region_id": s["region_id"], "is_open": bool(s["is_open"])},
                        "categories": cats, "items": its, "total_items": total_items, "limit": limit,
                        "offset": offset, "has_more": offset + len(its) < total_items})
         if not u: return err(401, "سجّل الدخول أولًا")
