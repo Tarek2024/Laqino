@@ -31,7 +31,10 @@ void main() {
       width: 150,
       child: const PharmacyChip(name: longName, addr: 'الهرم — الجيزة', open: true),
     )));
-    await t.pump();
+    // pumpAndSettle مش pump واحدة: أول pump بيبني MaterialApp وانتقال المسار
+    // لسه شغال، فالتست كان بينتهي والحركة شغالة ويرمي «An animation is still
+    // running after the widget tree was disposed» (فشل هارنس مش تأكيد).
+    await t.pumpAndSettle();
 
     expect(t.takeException(), isNull, reason: 'مفيش overflow في الكارت');
     final text = t.widget<Text>(find.text(longName));
@@ -47,5 +50,9 @@ void main() {
     expect(nameRect.bottom, lessThanOrEqualTo(card.bottom - 4),
         reason: 'الاسم كله جوّه الكارت');
     expect(nameRect.height, greaterThan(20), reason: 'سطرين مش سطر مضغوط');
+
+    // نسيب الشجرة تتفك والحركة تخلص قبل نهاية التست.
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpAndSettle();
   });
 }
