@@ -158,7 +158,9 @@
     try { var l = document.querySelector('link[data-lq-ltr]'); if (l) l.remove(); } catch (e) { }
     setDir();
     try { restore(root); } catch (e) { }
-    try { if (window.LQPrefs) window.LQPrefs.push({ lang: 'ar' }); } catch (e) { }
+    // مبنبعتش {lang:'ar'} للحساب هنا: فشل تحميل عابر للقاموس كان بيلغي تفضيل
+    // إنجليزي محفوظ بشكل دائم. بنغيّر الواجهة بس، واللغة بتتبعت لما المستخدم
+    // يغيّرها بنفسه.
     try { window.dispatchEvent(new CustomEvent('lq-lang', { detail: 'ar' })); } catch (e) { }
   }
 

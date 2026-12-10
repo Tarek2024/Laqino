@@ -70,6 +70,9 @@ class MenuItem {
 /// time, no per-shop fee — the server does not return those.
 class Restaurant {
   final String name;
+  /// اسما المحل بلغتين من السيرفر. `name` هو النص المخزَّن، والعرض بياخد
+  /// displayName اللي بيختار اللغة الحالية.
+  final String? nameAr, nameEn;
   final String type;
   final String region;
   final String address;
@@ -90,7 +93,14 @@ class Restaurant {
   const Restaurant(this.name, this.type, this.region, this.address,
       this.itemCount, this.icon, this.from, this.to,
       {this.open = true, this.coverImage, this.id = 0, this.typeId = 0, this.typeSlug = '',
-      this.outOfRegion = false, this.outOfRegionName});
+      this.outOfRegion = false, this.outOfRegionName, this.nameAr, this.nameEn});
+
+  /// الاسم بلغة الواجهة الحالية (وقت الرسم، فتبديل اللغة بيعيد بناء الشاشة
+  /// من نفس البيانات)، وإلا النص المخزَّن.
+  String get displayName {
+    final n = pickName({'name_ar': nameAr, 'name_en': nameEn}, 'name');
+    return n.isEmpty ? name : n;
+  }
 }
 
 /// a15 — how the buyer reaches the seller for one listing.

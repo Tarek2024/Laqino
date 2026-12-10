@@ -1016,6 +1016,8 @@ class Live extends ChangeNotifier {
           return Restaurant(s.name, s.typeName, s.regionName, s.address,
               s.itemCount, Icons.restaurant_outlined, c.$1, c.$2,
               id: s.id,
+              nameAr: s.nameAr,
+              nameEn: s.nameEn,
               typeId: s.typeId,
               typeSlug: slugById[s.typeId] ?? '',
               open: s.isOpen,

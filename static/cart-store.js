@@ -6,13 +6,25 @@
   if (window.LaqCart) return;
   // السلة لكل حساب لوحده: المفتاح laq_cart_v1:<user_id> (أو :guest قبل الدخول).
   // قبل كده كان مفتاح واحد عام، فحساب B على نفس المتصفح كان يشوف سلة A ويبعتها.
-  var K0 = 'laq_cart_v1', OWN = 'laq_cart_uid', TTL = 12 * 3600 * 1000, QMAX = 50, PMAX = 20, lastJson = null;
+  var K0 = 'laq_cart_v1', OWN = 'laq_cart_uid', TTL = 12 * 3600 * 1000, QMAX = 50, PMAX = 50, lastJson = null;  // PMAX 50 زي سقف كمية الصيدلية في فلاتر (كان 20)
   function owner() { try { return localStorage.getItem(OWN) || 'guest'; } catch (e) { return 'guest'; } }
   function K() { return K0 + ':' + owner(); }
   // ترجمة نص الواجهة لما اللغة إنجليزي (i18n.js بيوفّر window.LQ.tr).
   function T(x) { try { return window.LQ && window.LQ.tr ? window.LQ.tr(x) : x; } catch (e) { return x; } }
-  // النسخة القديمة (مفتاح واحد بلا حساب) بتتشال: مش عارفين صاحبها، فما ينفعش تتبنّى.
-  try { localStorage.removeItem(K0); } catch (e) {}
+  // النسخة القديمة (مفتاح واحد بلا حساب) بتتنقل لمفتاح الضيف مرة واحدة بدل
+  // ما تتمسح — نفس قرار الموبايل: سلة قديمة بتتبنّى لأول حساب يدخل الجهاز.
+  // ولو فيه سلة ضيف محفوظة أصلًا القديمة ما تدوسش عليها (مفيش overwrite)،
+  // والـK0 بيتشال بعد النقل عشان كل جلسة ضيف ما تعيدش التبنّي.
+  try {
+    var _old = localStorage.getItem(K0);
+    if (_old) {
+      if (!localStorage.getItem(OWN)) {
+        localStorage.setItem(OWN, 'guest');
+        if (!localStorage.getItem(K0 + ':guest')) localStorage.setItem(K0 + ':guest', _old);
+      }
+      localStorage.removeItem(K0);
+    }
+  } catch (e) {}
   var num = function (x) { x = +x; return isFinite(x) ? x : 0; };
   function read() {
     var s = { v: 1, shops: {}, pharm: null }, raw = null;
@@ -115,6 +127,9 @@
   css.textContent = '#pcbar{position:fixed;inset-inline:10px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:560px;margin-inline:auto;padding:10px 12px;border-radius:16px;background:#0f2a5c;color:#fff;box-shadow:0 6px 20px #0f2a5c55;font-size:.9rem}body.app #pcbar{bottom:calc(74px + env(safe-area-inset-bottom))}#pcbar[hidden]{display:none}#pcbar span{color:#ffd9a8;font-weight:700}#pcbar button{flex:none;min-height:40px;padding:6px 16px;border:0;border-radius:12px;background:#f28c1b;color:#fff;font-weight:700;cursor:pointer}body.pcb:not(.app){padding-bottom:calc(84px + env(safe-area-inset-bottom))}body:not(.app) #lqcs.sheet{position:fixed;inset:0;z-index:1001;background:rgba(8,20,38,.62);display:flex;align-items:flex-end;justify-content:center}body:not(.app) #lqcs .pan{background:#fff;color:#17243a;border-radius:18px 18px 0 0;width:min(100%,560px);max-height:85vh;overflow:auto;padding:16px}#lqcs[hidden]{display:none}#lqcs .lqr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #edf0f5}#lqcs .lqr small{display:block;color:#667}#lqcs .lqb{display:flex;gap:6px}#lqcs .lqb button{width:auto;white-space:nowrap;min-width:64px;min-height:36px;padding:4px 12px;border-radius:10px;border:0;background:#f28c1b;color:#fff;font-weight:700}#lqcs .lqb button.lqg{background:#eef2f9;color:#0f2a5c}#lqcs button.lqx{width:100%;margin-top:10px;min-height:40px;border-radius:12px;border:0;background:#eef2f9;color:#0f2a5c}';
   document.head.appendChild(css);
   if (typeof addEventListener === 'function') addEventListener('storage', function (e) { if (e.key === K() || e.key === OWN || e.key === null) { lastJson = null; bar(); } });
+  // تغيير اللغة بيعيد رسم الشريط والشيت فورًا، وإلا يفضلوا بلغة قديمة لحد أول
+  // تعديل على السلة.
+  if (typeof addEventListener === 'function') addEventListener('lq-lang', function () { lastJson = null; bar(); var e = document.getElementById('lqcs'); if (e && !e.hidden) sheet(); });
   if (typeof addEventListener === 'function') addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
   // ربط السلة بالحساب: فيه صفحات (shops/shop/pharmacy) مبتحمّلش شل index.js،
   // فلو فيه توكن والمالك لسه 'guest' بنسأل /api/me مرة ونحط معرّف الحساب.

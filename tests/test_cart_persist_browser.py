@@ -93,8 +93,9 @@ with sync_playwright() as p:
     pg.wait_for_selector("nav", timeout=15000); ok("bar now shows only the pharmacy basket", until("(document.getElementById('pcbar')||{innerText:''}).innerText.includes('صيدلية النور')") and "٣ منتج" in pg.inner_text("#pcbar"))
     pg.click("#pcbar button"); pg.wait_for_selector("#pcs .pan", timeout=5000); shot(pg, "8_pharmacy_sheet_from_bar")
     pg.fill("#pca", "شارع الجامعة"); pg.click("#pcgo"); until("document.getElementById('pcbar')===null||document.getElementById('pcbar').hidden", 15)
-    ok("pharmacy order sent (existing path) and the store is empty", sql("SELECT COUNT(*) FROM product_orders")[0][0] == 1 and pg.evaluate("localStorage.getItem('laq_cart_v1')===null||Object.keys(JSON.parse(localStorage.getItem('laq_cart_v1')).shops).length===0&&!JSON.parse(localStorage.getItem('laq_cart_v1')).pharm"))
-    ok("a corrupted store is ignored (no crash)", (pg.evaluate("localStorage.setItem('laq_cart_v1','{bad')"), pg.reload(), until("document.querySelector('nav')!==null"))[2])
+    # المفتاح بقى لكل حساب — بنقرا المفتاح اللي التطبيق بيقراه فعلًا
+    ok("pharmacy order sent (existing path) and the store is empty", sql("SELECT COUNT(*) FROM product_orders")[0][0] == 1 and pg.evaluate("(()=>{const k='laq_cart_v1:'+(localStorage.getItem('laq_cart_uid')||'guest');const raw=localStorage.getItem(k);if(raw===null)return true;const s=JSON.parse(raw);return Object.keys(s.shops).length===0&&!s.pharm})()"))
+    ok("a corrupted store is ignored (no crash)", (pg.evaluate("localStorage.setItem('laq_cart_v1:'+(localStorage.getItem('laq_cart_uid')||'guest'),'{bad')"), pg.reload(), until("document.querySelector('nav')!==null"))[2])
     ok("no uncaught page errors", not errs)
     br.close()
 print("ALL CART PERSIST BROWSER TESTS PASSED")

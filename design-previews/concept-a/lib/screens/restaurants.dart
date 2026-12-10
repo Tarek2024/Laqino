@@ -861,6 +861,9 @@ class _RestaurantPageState extends State<RestaurantPage> {
             outOfRegion: pf['out_of_region'] == true ||
                 pf['out_of_region'] == 1 ||
                 r0.outOfRegion,
+            // اسما المحل بلغتين عشان الشاشة تتعرب بعد تبديل اللغة.
+            nameAr: pf['name_ar'] as String?,
+            nameEn: pf['name_en'] as String?,
             // الاسم بلغة الواجهة (كان بيقرا region_name الخام، فالكارت كان
             // بيبقى بلغتين بعد تغيير اللغة).
             outOfRegionName: pickName(pf, 'region_name').isEmpty
@@ -902,7 +905,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
             ],
             // اسم المحل ممكن يبقى طويل («الإيمان للمخبوزات الفلاحي والاكل
             // البيتي»): سطرين بخط أصغر، والنقط على آخر سطر بس.
-            title: Text(r.name,
+            title: Text(r.displayName,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: t(16, weight: FontWeight.w800, color: Colors.white)),
@@ -1003,7 +1006,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(r.name, style: t(22, weight: FontWeight.w900)),
+                  Text(r.displayName, style: t(22, weight: FontWeight.w900)),
                   if (r.outOfRegion && (r.outOfRegionName ?? '').isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),

@@ -376,7 +376,8 @@ function lqSessionClear(){
   try{localStorage.removeItem('t')}catch(e){}
   try{if(window.LaqCart){LaqCart.setOwner('guest');LaqCart.clearAll();}}catch(e){}
   try{PC={ph:0,pn:'',it:{}};PRK='';if(typeof pcClose==='function')pcClose();if(typeof pcBar==='function')pcBar();}catch(e){}
-  try{localStorage.removeItem('pcaddr')}catch(e){}
+  // عنوان التوصيل بقى pcaddr:<owner> كمان، فبنشيل كل مفاتيح pcaddr مش القديم بس.
+  try{for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(k&&k.indexOf('pcaddr')===0)localStorage.removeItem(k)}}catch(e){}
   try{if(window.LaqLoc&&LaqLoc.clear)LaqLoc.clear();}catch(e){}
 }
 window.out=()=>{if(T)api('/logout',{}).catch(()=>{});lqSessionClear();go(0)};
@@ -539,7 +540,7 @@ window.pcq=(id,d)=>{const l=PC.it[+id];if(!l)return;l.q+=d;if(l.q<1)delete PC.it
 window.pcClear=()=>{PC={ph:0,pn:'',it:{}};PRK='';pcClose();pcBar();if(tab==4)go(4)};
 /* سلة موحّدة (cart-store.js): الصيدلية جزء منها، والشريط العايم #pcbar بيظهر في كل الصفحات لما فيه أصناف */
 function pcBar(){if(window.LaqCart)LaqCart.setPharm(PC)}
-window.addEventListener&&addEventListener('storage',e=>{if(e.key==='laq_cart_v1'&&window.LaqCart){PC=LaqCart.getPharm()||{ph:0,pn:'',it:{}};PRK='';pcSheet()}});
+window.addEventListener&&addEventListener('storage',e=>{if((String(e.key||'').indexOf('laq_cart_v1')===0||e.key==='laq_cart_uid'||e.key===null)&&window.LaqCart){PC=LaqCart.getPharm()||{ph:0,pn:'',it:{}};PRK='';pcSheet()}});
 if(location.hash==='#cart=ph')setTimeout(()=>{if(PC.ph){pcOpen();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}},600);
 setInterval(pcBar,500);
 window.pcOpen=()=>{let sh=document.getElementById('pcs');if(!sh){sh=document.createElement('div');sh.id='pcs';sh.className='sheet';sh.onclick=e=>{if(e.target===sh)pcClose()};document.body.appendChild(sh)}sh.hidden=false;document.body.classList.add('lock');pcSheet()};

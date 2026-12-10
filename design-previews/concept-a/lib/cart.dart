@@ -247,7 +247,6 @@ class CartModel extends ChangeNotifier {
     ];
     final sig = jsonEncode({'owner': _owner, 'lines': lines});
     if (sig == _lastSaved) return; // نفس المحتوى: مفيش داعي لكتابة
-    _lastSaved = sig;
     final body = jsonEncode({
       'v': 1,
       'at': DateTime.now().millisecondsSinceEpoch,
@@ -263,6 +262,8 @@ class CartModel extends ChangeNotifier {
         } else {
           await p.setString(_kPersist, body);
         }
+        // بعد نجاح الكتابة بس: كتابة فاشلة بنفس المحتوى لازم تتعاد تاني.
+        _lastSaved = sig;
       } catch (_) {
         // فشل الحفظ: الذاكرة لسه صح، والمحاولة الجاية بتكتب من جديد.
       }
@@ -396,8 +397,9 @@ class CartModel extends ChangeNotifier {
   /// - null (خروج): السلة بتتمسح.
   /// - 'guest': وضع الضيف. ضيف بعد حساب A ما يشوفش سلة A، وضيف بعد ضيف بيكمّل.
   /// - حساب: لو المالك السابق 'guest' بتتبنّى (سلة الضيف تكمّل معاه)،
-  ///   ولو حساب تاني بتتمسح. سلة مجهولة (نسخة قديمة مفيهاش مفتاح مالك)
-  ///   بتتمسح كمان — ما ينفعش نتبنّى سلة مش عارفين صاحبها.
+  ///   ولو حساب تاني بتتمسح.
+  /// سلة من نسخة قديمة مفيهاش مفتاح مالك ما بتوصلش هنا كسلة مجهولة: load()
+  /// بيحطها 'guest' فبتتبنّى لأول حساب يدخل (قرار 10 ديسمبر 2026).
   void setOwner(String? owner) {
     if (owner == null) {
       _owner = null;

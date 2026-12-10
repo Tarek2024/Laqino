@@ -484,13 +484,12 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        // العنوان بياخد كل المساحة الباقية بعد الأكشن. قبل كده كان Flexible
-        // + Spacer (الاتنين flex 1) فالعنوان الإنجليزي كان بياخد نص العرض
-        // ويتقطع «Latest market listin…» على شاشة 430. سطرين كحد أقصى عشان
-        // ما يتقصّش في الإنجليزي، والعربي القصير بيفضل سطر واحد.
+        // العنوان بياخد المساحة الباقية بعد الأكشن، سطر واحد. قبل كده كان
+        // Flexible + Spacer (الاتنين flex 1) فالعنوان الإنجليزي كان بياخد نص
+        // العرض ويتقطع «Latest market listin…» على شاشة 430.
         Expanded(
             child: Text(title,
-                style: titleMd, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                style: titleMd, maxLines: 1, overflow: TextOverflow.ellipsis)),
         if (action != null) const SizedBox(width: 8),
         if (action != null)
           Material(
@@ -504,13 +503,15 @@ class SectionHeader extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // سطر واحد من غير Flexible: الـRow مقاسه أصغر ما يمكن،
-                    // وFlexible جواه كان بياخد نص العرض من العنوان.
-                    Text(action!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t(13,
-                            weight: FontWeight.w700, color: actionColor)),
+                    // الأكشن نفسه بلا قيد: في شاشة ضيقة بنص طويل العنوان
+                    // بيتصغّر لصفر والأكشن يعمل overflow. Flexible + ellipsis
+                    // بيقفل الحالتين.
+                    Flexible(
+                        child: Text(action!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t(13,
+                                weight: FontWeight.w700, color: actionColor))),
                     ForwardChevron(
                         outlined: true, size: 18, color: actionColor),
                   ],
