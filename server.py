@@ -269,29 +269,35 @@ def drop_file(c, fid):
 def audit(c, actor, action, target=None, detail=None):
     c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (actor, action, target, json.dumps(detail, ensure_ascii=False), int(time.time())))
 _FILE_TAB_REFS = (  # (استعلام: الملف مستخدم في الجدول ده؟, تبويب لوحة الإدارة اللي يحكم قراءته) — منح staffperms هو الحاكم
+    # الترتيب = الأولوية، والأول اللي يطابق هو **مالك** الملف الوحيد. مفيش fallback على تبويب تاني:
+    # ملف روشتة اتحط كمان في محادثة يفضل ملك تبويب الروشتات، فموظف مقفول عليه الروشتات ما يقراهوش من باب المحادثات
+    # (تسريب صلاحيات اتقفل 10 ديسمبر 2026). الأكثر حساسية الأول، و«مرفق محادثة» آخر واحد لأنه إشارة للملف مش مالكه.
     ("SELECT 1 FROM prescriptions WHERE file_id=?", "rx"),
     ("SELECT 1 FROM rx_images WHERE file_id=?", "rx"),
     ("SELECT 1 FROM courier_documents WHERE file_id=?", "couriers"),
     ("SELECT 1 FROM couriers WHERE avatar_file_id=?", "couriers"),
-    ("SELECT 1 FROM chat_messages WHERE file_id=?", "chats"),
     ("SELECT 1 FROM listing_images WHERE file_id=?", "listings"),
     ("SELECT 1 FROM product_images WHERE file_id=?", "products"),
     ("SELECT 1 FROM shop_item_images WHERE file_id=?", "shops"),
-    ("SELECT 1 FROM market_files WHERE file_id=?", "exchange"),
-    ("SELECT 1 FROM exchange_images WHERE file_id=?", "exchange"),
-    ("SELECT 1 FROM home_campaigns WHERE image_file_id=?", "homecampaigns"),
-    ("SELECT 1 FROM push_broadcasts WHERE image_file_id=?", "broadcast"),
     ("SELECT 1 FROM shops WHERE logo_file_id=? OR cover_file_id=?", "shops"),
     ("SELECT 1 FROM providers WHERE logo_file_id=? OR cover_file_id=?", "providers"),
     ("SELECT 1 FROM doctors WHERE photo_file_id=?", "doctors"),
     ("SELECT 1 FROM labs WHERE photo_file_id=?", "labs"),
+    ("SELECT 1 FROM home_campaigns WHERE image_file_id=?", "homecampaigns"),
+    ("SELECT 1 FROM push_broadcasts WHERE image_file_id=?", "broadcast"),
+    ("SELECT 1 FROM exchange_images WHERE file_id=?", "exchange"),
+    ("SELECT 1 FROM market_files WHERE file_id=?", "exchange"),
+    ("SELECT 1 FROM chat_messages WHERE file_id=?", "chats"),
 )
 def staff_file_visible(c, uid, fid):
-    """الموظف يشوف ملف بس بالصلاحية اللي المالك فتحهاله: الملف بيتبع التبويب اللي بيستخدمه (روشتات/مندوبين/...) والقراءة تتبع منح staffperms لنفس التبويب.
+    """الموظف يشوف ملف بس لو التبويب اللي **بيملك** الملف مفتوح له قراءة في staffperms.
+    المالك = أول جدول في _FILE_TAB_REFS بيشاور على الملف (الترتيب أولوية، الأكثر حساسية الأول)، ومفيش أي fallback
+    على تبويب تاني: الملف اللي بيخص الروشتات ما بيتقراش بمنح المحادثات ولا غيره (إصلاح تسريب صلاحيات 10 ديسمبر 2026).
     ملف مش تابع لأي تبويب معروف (رفع لسه ما اتربطش بحاجة) = مفيش صلاحية بتغطيه، فالموظف ميشوفهوش — صاحبه والأدمن بس."""
     p = staffperms.effective(c, uid)
     for sql, k in _FILE_TAB_REFS:
-        if c.execute(sql, (fid,) * sql.count("?")).fetchone() and p[k]["read"]: return True
+        if c.execute(sql, (fid,) * sql.count("?")).fetchone():
+            return bool(p[k]["read"])
     return False
 def charge_commission(c, oid):
     """Idempotent: UNIQUE(kind,ref_type,ref_id) + INSERT OR IGNORE guarantee a single commission per order."""
@@ -3730,6 +3736,9 @@ class H(BaseHTTPRequestHandler):
                 allowed = f and (shop_pub or pharm_pub or f["owner_id"] == u["id"] or u["role"] == "admin" or staff_ok or c.execute("SELECT 1 FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id JOIN providers v ON v.user_id=a.provider_id WHERE a.provider_id=? AND v.status='approved' AND (p.file_id=? OR ? IN (SELECT file_id FROM rx_images WHERE prescription_id=p.id))", (u["id"], f["id"], f["id"])).fetchone())
                 if not allowed:
                     audit(c, u["id"], "file.read_denied", str(int(m[1])), {"role": u["role"], "method": method}); c.commit()
+                    # الموظف: رفض صريح 403 (مش 404 متخفي) من غير أي بيانات عن الملف — رقمه أو نوعه أو مساره.
+                    # غير الموظف يفضل 404 زي ما هو عشان ما نكشفش وجود ملف مش بتاعه (قرار المالك 10 ديسمبر 2026).
+                    if f and u["role"] == "staff": raise E(403, "ليس لديك صلاحية")
                     raise E(404, "غير موجود")
                 if method == "GET" and not m[2]:
                     if f["owner_id"] != u["id"] and not shop_pub and not pharm_pub: rx.mark_seen_by_file(c, u["id"], f["id"]); audit(c, u["id"], "file.read", str(f["id"]), {"role": u["role"]}); c.commit()
