@@ -55,6 +55,8 @@ class AppSettings extends ChangeNotifier {
     final l = p.getString(_kLang);
     // الترتيب (تصحيح 10 ديسمبر 2026): تفضيل محفوظ، وإلا لغة الجهاز، وإلا عربي.
     _setLang(l == 'en' ? AppLang.en : (l == 'ar' ? AppLang.ar : deviceLang()));
+    // العلم المحفوظ من جلسة سابقة: تغيير محلي ما وصلش للسيرفر، فبيتعاد رفعه.
+    _pendingSync = p.getBool(_kPendingSync) ?? false;
     _dark = p.getBool(_kDark) ?? false;
   }
 
@@ -87,15 +89,28 @@ class AppSettings extends ChangeNotifier {
   bool _pendingSync = false;
   bool get hasPendingSync => _pendingSync;
 
+  /// مفتاح العلم على القرص: لو التطبيق اتقفل قبل ما الرفع ينجح، العلم لازم
+  /// يفضل موجود بعد الفتح، وإلا التغيير المحلي بيتوه بصمت.
+  static const _kPendingSync = 'prefs_pending_sync';
+
+  void _setPending(bool v) {
+    if (_pendingSync == v) return;
+    _pendingSync = v;
+    // الحفظ على القرص best-effort: لو فشل، الذاكرة لسه صح في الجلسة دي.
+    SharedPreferences.getInstance()
+        .then((p) => v ? p.setBool(_kPendingSync, true) : p.remove(_kPendingSync))
+        .catchError((_) {});
+  }
+
   void _sync() {
     final s = onSync;
-    if (s == null) { _pendingSync = true; return; }   // مش مسجل دخول: يفضل محلي لحد ما يدخل
-    _pendingSync = true;
+    if (s == null) { _setPending(true); return; }   // مش مسجل دخول: يفضل محلي لحد ما يدخل
+    _setPending(true);
     Future(() => s(langCode, _dark ? 'dark' : 'light')).then((_) {
-      _pendingSync = false;
+      _setPending(false);
     }).catchError((_) {
       // فشل الرفع: التغيير يفضل محلي وبيتعاد بعدين — مش بيرجع للغة السيرفر القديمة.
-      _pendingSync = true;
+      _setPending(true);
     });
   }
 
