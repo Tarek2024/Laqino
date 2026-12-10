@@ -535,8 +535,8 @@ const pgrid=a=>`<div class="pgrid">${a.map(pcard).join('')}</div>`;
 /* م87: الطلب المباشر من الصيدلية — سلة صيدلية واحدة في كل مرة (في الذاكرة فقط) ثم ورقة إرسال؛ الصيدلية تقبل فيتحوّل الطلب لدليفري */
 let PC=(window.LaqCart&&LaqCart.getPharm())||{ph:0,pn:'',it:{}},PRK='';
 const pcN=()=>Object.values(PC.it).reduce((a,x)=>a+x.q,0),pcT=()=>Math.round(Object.values(PC.it).reduce((a,x)=>a+x.p*x.q,0)*100)/100;
-window.padd=id=>{const p=PI[+id];if(!p)return;if(!T){msg='سجّل الدخول الأول عشان تضيف منتجات للسلة.';go(3);return}if(!p.ph)return;if(PC.ph&&PC.ph!==p.ph&&pcN()&&!confirm('سلتك فيها منتجات من «'+PC.pn+'». تفضّيها وتبدأ طلب جديد من «'+p.pn+'»؟'))return;if(PC.ph!==p.ph)PC={ph:p.ph,pn:p.pn,it:{}};const l=PC.it[+id]||(PC.it[+id]={t:p.t,p:p.p,q:0});l.q=Math.min(20,l.q+1);PRK='';pcBar();if(tab==4)go(4)};
-window.pcq=(id,d)=>{const l=PC.it[+id];if(!l)return;l.q+=d;if(l.q<1)delete PC.it[+id];if(l.q>20)l.q=20;PRK='';if(!pcN())PC={ph:0,pn:'',it:{}};pcSheet();pcBar();if(tab==4)go(4)};
+window.padd=id=>{const p=PI[+id];if(!p)return;if(!T){msg='سجّل الدخول الأول عشان تضيف منتجات للسلة.';go(3);return}if(!p.ph)return;if(PC.ph&&PC.ph!==p.ph&&pcN()&&!confirm('سلتك فيها منتجات من «'+PC.pn+'». تفضّيها وتبدأ طلب جديد من «'+p.pn+'»؟'))return;if(PC.ph!==p.ph)PC={ph:p.ph,pn:p.pn,it:{}};const l=PC.it[+id]||(PC.it[+id]={t:p.t,p:p.p,q:0});l.q=Math.min(50,l.q+1);PRK='';pcBar();if(tab==4)go(4)};
+window.pcq=(id,d)=>{const l=PC.it[+id];if(!l)return;l.q+=d;if(l.q<1)delete PC.it[+id];if(l.q>50)l.q=50;PRK='';if(!pcN())PC={ph:0,pn:'',it:{}};pcSheet();pcBar();if(tab==4)go(4)};
 window.pcClear=()=>{PC={ph:0,pn:'',it:{}};PRK='';pcClose();pcBar();if(tab==4)go(4)};
 /* سلة موحّدة (cart-store.js): الصيدلية جزء منها، والشريط العايم #pcbar بيظهر في كل الصفحات لما فيه أصناف */
 function pcBar(){if(window.LaqCart)LaqCart.setPharm(PC)}

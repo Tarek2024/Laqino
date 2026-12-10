@@ -517,23 +517,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _stepBtn(Icons.add_outlined, () {
-                            cart.setPharmacyQty(
-                                providerId: providerId,
-                                providerName: l.providerName,
-                                offerId: l.offerId,
-                                name: l.name, nameAr: l.nameAr, nameEn: l.nameEn,
-                                price: l.price,
-                                photo: l.photo,
-                                qty: l.qty + 1);
-                          }),
-                          Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 6),
-                            child: Text('${l.qty}',
-                                key: Key('cart_ph_qty_${l.offerId}'),
-                                style: t(14, weight: FontWeight.w800)),
-                          ),
+                          // نفس الترتيب الموحد: − qty +.
                           _stepBtn(Icons.remove_outlined, () {
                             cart.setPharmacyQty(
                                 providerId: providerId,
@@ -543,6 +527,23 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 price: l.price,
                                 photo: l.photo,
                                 qty: l.qty - 1);
+                          }),
+                          Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text('${l.qty}',
+                                key: Key('cart_ph_qty_${l.offerId}'),
+                                style: t(14, weight: FontWeight.w800)),
+                          ),
+                          _stepBtn(Icons.add_outlined, () {
+                            cart.setPharmacyQty(
+                                providerId: providerId,
+                                providerName: l.providerName,
+                                offerId: l.offerId,
+                                name: l.name, nameAr: l.nameAr, nameEn: l.nameEn,
+                                price: l.price,
+                                photo: l.photo,
+                                qty: l.qty + 1);
                           }),
                           IconButton(
                             key: Key('cart_ph_del_${l.offerId}'),
@@ -632,16 +633,18 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _stepBtn(Icons.add_outlined,
-                              () => cart.setQtyLine(l, l.qty + 1)),
+                          // ترتيب موحد في كل التطبيق: − qty + (والـRow في
+                          // RTL بيعكسهم تلقائيًا).
+                          _stepBtn(Icons.remove_outlined,
+                              () => cart.setQtyLine(l, l.qty - 1)),
                           Padding(
                             padding:
                                 const EdgeInsets.symmetric(horizontal: 6),
                             child: Text('${l.qty}',
                                 style: t(14, weight: FontWeight.w800)),
                           ),
-                          _stepBtn(Icons.remove_outlined,
-                              () => cart.setQtyLine(l, l.qty - 1)),
+                          _stepBtn(Icons.add_outlined,
+                              () => cart.setQtyLine(l, l.qty + 1)),
                         ],
                       ),
                     ),
