@@ -4028,7 +4028,9 @@ class H(BaseHTTPRequestHandler):
                 self.need(u, "admin")
                 d = self.body()
                 if d.get("confirm_count") is None: raise E(400, "لازم تأكيد عدد الصفوف اللي هتتفضّى")
-                _del, _now = errorlog.purge(c, d.get("confirm_count"), status=(d.get("status") or None), source=(d.get("source") or None))
+                _del, _now = errorlog.purge(c, d.get("confirm_count"), status=(d.get("status") or None), source=(d.get("source") or None),
+                                            q=(d.get("q") or None), since=(d.get("since") or None), until=(d.get("until") or None),
+                                            code=(d.get("code") or None), region_id=(d.get("region_id") or None))
                 if _del is None: raise E(409, "العدد اتغير — السجل فيه %d صف دلوقتي، راجع العدد وجرّب تاني" % _now)
                 audit(c, u["id"], "errorlog.purge", None, {"deleted": _del, "status": d.get("status"), "source": d.get("source")}); c.commit()
                 return self.send(200, {"deleted": _del, "counts": errorlog.counts(c)})
