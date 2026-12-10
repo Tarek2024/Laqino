@@ -164,12 +164,12 @@ class CartModel extends ChangeNotifier {
       // الملكية: setOwner هو الكاتب الوحيد. هنا بنقرر بس نستعيد ولا نمسح،
       // وما بنكتبش فوق قرار setOwner اللي اتاخد قبل التحميل.
       final saved = data['owner'];
-      final savedOwner = saved is String && saved.isNotEmpty ? saved : null;
-      if (savedOwner == null) {
-        // نسخة قديمة مفيهاش مفتاح مالك: مجهولة، بتتمسح.
-        await p.remove(_kPersist);
-        return;
-      }
+      // سلة من نسخة قديمة مفيهاش مفتاح مالك بتتعامل كسلة ضيف (قرار 10
+      // ديسمبر 2026): بتتبنّى لأول حساب يدخل الجهاز بنفس قاعدة سلة الضيف،
+      // مش بتتمسح — وإلا أي مستخدم عنده سلة من النسخة اللي في السوق كان
+      // هيلاقيها اختفت أول ما يفتح التحديث.
+      final savedOwner =
+          (saved is String && saved.isNotEmpty) ? saved : 'guest';
       if (_owner == null) {
         // الجلسة لسه ما عرّفتش مالكها (فشل شبكة عند الإقلاع): نحترم المالك
         // المحفوظ، وأول setOwner بعد كده هو اللي يقرر يكمّل أو يمسح.
