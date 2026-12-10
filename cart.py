@@ -84,6 +84,31 @@ def reply_minutes(c): return _int_setting(c, "cart_stop_reply_minutes", 30, 1, 1
 def counter_minutes(c): return _int_setting(c, "cart_counter_minutes", 10, 1, 60)  # قرار المالك: مهلة القاومة 10 دقائق
 
 
+def _items_with_arabic(c, sid, items):
+    """بيكمّل name_ar لسطور السلة القديمة اللي اتخزنت قبل 10 ديسمبر 2026.
+
+    الطلبات الجديدة بقى فيها name_ar وقت الإضافة. القديمة مفيهاش، فبنجيبه من صنف المحل
+    بالمعرّف. قراءة فقط: مفيش أي كتابة على items_json، والسعر والكمية ما بيتلمسوش.
+    """
+    need = [i for i in items if isinstance(i, dict) and not i.get("name_ar") and i.get("id")]
+    if not need:
+        return items
+    ids = sorted({int(i["id"]) for i in need})
+    found = {
+        r["id"]: r["name_ar"]
+        for r in c.execute(
+            "SELECT id,name_ar FROM shop_items WHERE shop_id=? AND id IN (%s)" % ",".join("?" * len(ids)),
+            (sid, *ids),
+        )
+    }
+    for i in need:
+        nm = found.get(int(i["id"]))
+        if nm:
+            i["name_ar"] = nm
+    return items
+
+
+
 def _expire_counters(c, now):
     """مهلة القاومة: pending ينتهي بعد counter_minutes (افتراضي 10). Lazy مثل expire_inquiries — لا مجدول."""
     c.execute("UPDATE fare_counters SET status='expired' WHERE kind='cart' AND status='pending' AND expires_at<=?", (now,))
@@ -265,21 +290,6 @@ def _route_km(stops, drop_lat, drop_lng):
     if not pts or any(a is None or b is None for a, b in pts): return None
     return round(sum(shops.haversine_km(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) for i in range(len(pts) - 1)), 1)
 
-
-def _items_with_arabic(c, sid, items):
-    """بيكمّل name_ar لسطور السلة القديمة اللي اتخزنت قبل 10 ديسمبر 2026.
-
-    السطور الجديدة بقى فيها name_ar وقت الإضافة. القديمة مفيهاش، فبنجيبه من صنف المحل
-    بالمعرّف. قراءة فقط: مفيش أي كتابة على items_json، والسعر والكمية ما بيتلمسوش.
-    """
-    need = [i for i in items if isinstance(i, dict) and not i.get("name_ar") and i.get("id")]
-    if not need: return items
-    ids = sorted({int(i["id"]) for i in need})
-    found = {r["id"]: r["name_ar"] for r in c.execute("SELECT id,name_ar FROM shop_items WHERE shop_id=? AND id IN (%s)" % ",".join("?" * len(ids)), (sid, *ids))}
-    for i in need:
-        nm = found.get(int(i["id"]))
-        if nm: i["name_ar"] = nm
-    return items
 
 
 def _order_view(c, o, for_role, uid=None):
