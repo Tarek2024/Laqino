@@ -41,6 +41,10 @@ void main() {
     AppSettings.instance.onSync = null;
     f = FakePrefsApi();
     live.client = f;
+    // الجلسة الحقيقية دايمًا معاها توكن: live بيحط client.token قبل active =
+    // true في استرجاع الجلسة وبعد الدخول. والرمي جوه onSync مقصود عشان
+    // التغيير ما يتبلّعش لو مفيش جلسة (i18n بيسيبه معلّم للرفع بعدين).
+    f.token = 'test-token';
     live.active = true;
   });
 
