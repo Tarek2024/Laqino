@@ -769,7 +769,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     }
     final added = await chooseAndAddMenuItem(context, m, widget.cart, widget.restaurant);
     if (!added || !mounted) return;
-    showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.name]), icon: Icons.shopping_cart_outlined);
+    showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.displayName]), icon: Icons.shopping_cart_outlined);
   }
 
   /// Orange "+" circle overlapping the photo's bottom edge (or the
@@ -1185,7 +1185,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(m.name, style: titleSm),
+                              Text(m.displayName, style: titleSm),
                               Text(m.description,
                                   style: caption,
                                   maxLines: 1,

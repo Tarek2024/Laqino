@@ -39,6 +39,15 @@ typedef ApiCartStop = api.CartStop;
 
 class MenuItem {
   final String name;
+  /// اسم الصنف بلغتين من السيرفر (name_ar/name_en). الاسم اللي بيتعرض وقت
+  /// الرسم بييجي من displayName، و`name` بيفضل زي ما هو لأنه مستخدم كمفتاح
+  /// في السلة (qtyOf/addItem) — تغييره كان هيغيّر سلوك السلة.
+  String get displayName {
+    final ar = (nameAr ?? '').trim();
+    final en = (nameEn ?? '').trim();
+    if (AppSettings.instance.isArabic) return ar.isNotEmpty ? ar : name;
+    return en.isNotEmpty ? en : name;
+  }
   final String description;
   final int price;
   final List<String> images;
