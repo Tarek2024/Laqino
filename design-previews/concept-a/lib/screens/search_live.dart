@@ -203,7 +203,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
           ),
         ..._section('أدوية', 'medicines', (m) => trArgs('{0} • {1} ج • {2}', [m['medicine_name'], m['price'], m['pharmacy']])),
         ..._section('صيدليات', 'pharmacies', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
-        ..._section('أطباء', 'doctors', (m) => '${entityName(m)} • ${m['specialty'] ?? ''} • ${m['clinic_name'] ?? ''}',
+        ..._section('أطباء', 'doctors', (m) => '${entityName(m)} • ${pickName(m, 'specialty')} • ${m['clinic_name'] ?? ''}',
             onTap: (m) => _openDirectory('doctors', m)),
         ..._section('معامل تحاليل', 'labs', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}',
             onTap: (m) => _openDirectory('labs', m)),

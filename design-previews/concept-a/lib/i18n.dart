@@ -301,3 +301,17 @@ String fmtNum(num v) {
       RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
   return parts.length > 1 ? '$intPart.${parts[1]}' : intPart;
 }
+
+/// اختيار اسم من خريطة جاية من السيرفر وقت الرسم (قرار لاقينو 10 ديسمبر 2026):
+/// يفضّل `base_ar` / `base_en` حسب لغة الواجهة، ويرجع الحقل القديم `base`
+/// لو الحقلين مش موجودين — فالردود القديمة تفضل شغالة زي ما هي.
+String pickName(Map m, String base) {
+  final ar = (m['${base}_ar'] ?? '').toString().trim();
+  final en = (m['${base}_en'] ?? '').toString().trim();
+  final en2 = !AppSettings.instance.isArabic;
+  if (en2 && en.isNotEmpty) return en;
+  if (!en2 && ar.isNotEmpty) return ar;
+  final old = (m[base] ?? '').toString().trim();
+  if (old.isNotEmpty) return old;
+  return ar.isNotEmpty ? ar : en;
+}

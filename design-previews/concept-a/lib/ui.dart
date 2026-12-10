@@ -15,7 +15,7 @@ export 'package:flutter/material.dart' hide Text;
 
 // الترجمة متاحة لأي شاشة بتستورد ui.dart
 export 'i18n.dart'
-    show tr, trArgs, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, entityTitle, notifKindText, installApiErrorLocalizer;
+    show tr, trArgs, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, entityTitle, notifKindText, installApiErrorLocalizer, pickName;
 
 /// أرقام عربية-هندية (٠-٩) وفارسية (۰-۹) → أرقام ASCII.
 /// قرار المالك (7 ديسمبر 2026): كود التسليم لازم يقبل ٦٩٩٥٢٢ و699522 زي بعض.

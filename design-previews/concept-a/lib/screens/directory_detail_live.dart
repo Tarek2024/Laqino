@@ -150,7 +150,7 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
     return PageScaffold(
       child: Column(children: [
         PageHeader(title: widget.name, subtitle: switch (widget.kind) {
-          'doctors' => '${d['specialty'] ?? ''}',
+          'doctors' => pickName(d, 'specialty'),
           'labs' => 'معمل تحاليل',
           _ => 'مقدّم خدمة',
         }),

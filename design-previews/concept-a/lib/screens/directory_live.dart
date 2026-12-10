@@ -197,7 +197,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     if (widget.kind == DirectoryKind.doctors) {
       final s = <String>{
         for (final m in _items.whereType<Map>())
-          if (m['specialty'] != null) '${m['specialty']}'
+          if (pickName(m, 'specialty').isNotEmpty) pickName(m, 'specialty')
       };
       return s.length > 1 ? ['الكل', ...s] : [];
     }
@@ -213,7 +213,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   List<Map> get _shown => [
         for (final m in _items.whereType<Map>())
           if (_chip == 'الكل' ||
-              (_chip == 'زيارة منزلية' ? _home(m) : '${m['specialty']}' == _chip))
+              (_chip == 'زيارة منزلية' ? _home(m) : pickName(m, 'specialty') == _chip))
             m
       ];
 
@@ -258,7 +258,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     final line1 = isLab
         ? '${m['tests'] ?? ''}'
         : [
-            if (m['specialty'] != null) '${m['specialty']}',
+            if (pickName(m, 'specialty').isNotEmpty) pickName(m, 'specialty'),
             if ((m['clinic_name'] ?? '').toString().isNotEmpty)
               '${m['clinic_name']}',
           ].join(' — ');
