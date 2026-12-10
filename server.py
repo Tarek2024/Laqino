@@ -1391,6 +1391,20 @@ def _errlog_flush(handler):
         except Exception as _e: print("ERRLOG", _e, file=sys.stderr)  # best effort: ما يكسرش الرد
 
 
+def _client_kind(handler, att=None):
+    """محاولة الدخول جاية من التطبيق ولا من الويب (10 ديسمبر 2026): هيدر صريح لو التطبيق بعته،
+    وإلا User-Agent (عملاء Dart/Flutter بيبعتوا Dart/…). الإصدار من X-App-Version أو من جسم الطلب."""
+    hd = getattr(handler, "headers", None) or {}
+    c = str(hd.get("X-Client") or "").strip().lower()
+    if c in ("app", "android", "ios", "flutter", "dart"): kind = "app"
+    elif c in ("web", "browser"): kind = "web"
+    else:
+        ua = str(hd.get("User-Agent") or "")
+        kind = "app" if "Dart" in ua else ("web" if "Mozilla" in ua else "other")
+    ver = str(hd.get("X-App-Version") or "").strip() or ((att or {}).get("app_version") or None)
+    return kind, ver
+
+
 def _errlog_response(handler, code, obj):
     """سجل الأخطاء: كل رد 4xx على مسار API يتسجل بكوده ومساره — نقطة واحدة تغطي كل الرفض
     (سواء جه من E أو من وحدة بترجع (status, obj)). 5xx بيتسجل في معالج الاستثناء مع الـstack.
@@ -1402,11 +1416,19 @@ def _errlog_response(handler, code, obj):
         path = str(handler.path).split("?")[0]
         code_ = str(body.get("code") or err_code(code))
         ent = catalog_entry(code_) or (int(code), None, "error")
+        # محاولة دخول فاشلة أو مقفولة: السجل بياخد معرّف الحساب مقنّع + مصدر المحاولة (10 ديسمبر 2026)
+        att = getattr(handler, "_login_attempt", None)
+        if att is not None: handler._login_attempt = None  # ما يتسرّبش لطلب تالي على نفس الاتصال
+        acct = errorlog.acct_mask(att.get("phone")) if att else None
+        acct_h = errorlog.acct_hash(att.get("phone")) if att else None
+        client, appv = _client_kind(handler, att) if att else (None, None)
+        lock = json.dumps({"lock_reason": att.get("reason") or "unknown"}, ensure_ascii=False) if (att and att.get("locked")) else None
         _errlog_defer(handler, dict(path=path, endpoint=path, kind="http", code=code_, http_status=int(code),
                                     method=getattr(handler, "command", None), message=(ent[1] or body.get("error") or body.get("message")),
                                     severity=ent[2], user_id=getattr(handler, "_uid", None), role=getattr(handler, "_role", None),
                                     region_id=getattr(handler, "_region", None),
-                                    request_id=(handler.headers.get("Idempotency-Key") if getattr(handler, "headers", None) else None)))
+                                    request_id=(handler.headers.get("Idempotency-Key") if getattr(handler, "headers", None) else None),
+                                    acct=acct, acct_hash=acct_h, client=client, app_version=appv, payload=lock))
     except Exception as _e:  # best effort: الرد ما يتأثرش، بس العطل يبان في اللوج مش يتخفي
         print("ERRLOG", _e, file=sys.stderr)
 
@@ -1581,6 +1603,7 @@ class H(BaseHTTPRequestHandler):
             cc = "no-cache" if f.endswith((".js", ".html", ".css", ".webmanifest")) else "public, max-age=3600"
             return self.send(200, None, MIME.get(os.path.splitext(f)[1]) or mimetypes.guess_type(f)[0] or "application/octet-stream", open(f, "rb").read(), {"Cache-Control": cc})
         c = db(); self._errlog_pending = []  # صفوف سجل الأخطاء بتتكتب بعد c.close() (تجنّب انتظار قفل الكتابة)
+        self._login_attempt = None  # معرّف محاولة الدخول الفاشلة (للسجل بس) — بيتصفّر مع كل طلب
         try:
             u = self.user(c); _u0 = u
             self._uid = (u["id"] if u else None); self._role = (u["role"] if u else None); self._region = (u["region_id"] if u else None)  # سجل الأخطاء: مين ضرب الفشل
@@ -1657,10 +1680,19 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and path == "/api/login":
                 d = self.body(); key = "login|%s|%s" % (self.lip(), d.get("phone", "")); gkey = "loginp|" + str(d.get("phone", ""))[:32]  # per-IP+phone limit stops one client; the looser per-phone limit stops distributed guessing without letting one stranger lock a victim out
                 rip_ = self.real_ip(); ikey = ("loginip|" + rip_) if rip_ is not None else None  # per-IP cap across ALL phones (password spraying); skipped for direct loopback (dev/tests)
-                if throttled(c, key) or throttled(c, gkey, 25) or (ikey and throttled(c, ikey, 40)): raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
+                # نفس شروط القفل بالحرف، بس كل شرط بيتحسب لوحده عشان السجل يعرف سبب القفل
+                # (throttled قراءة بس، فالنتيجة والترتيب ما اتغيروش — 10 ديسمبر 2026)
+                lock_ip_phone = throttled(c, key); lock_phone = throttled(c, gkey, 25); lock_ip = bool(ikey and throttled(c, ikey, 40))
+                if lock_ip_phone or lock_phone or lock_ip:
+                    self._login_attempt = dict(phone=d.get("phone", ""), locked=True,
+                                               reason="ip+phone" if lock_ip_phone else ("phone" if lock_phone else "ip"),
+                                               app_version=d.get("app_version"))  # للسجل بس: مفيش تغيير في رد القفل
+                    raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
                 r = c.execute("SELECT * FROM users WHERE phone=?", (str(d.get("phone", "")),)).fetchone()
                 ok = r and hmac.compare_digest(hp(str(d.get("password", "")), r["salt"]), r["pw_hash"])
-                if not ok: note_fail(c, key); note_fail(c, gkey); (ikey and note_fail(c, ikey)); raise E(401, "بيانات الدخول غير صحيحة")
+                if not ok:
+                    self._login_attempt = dict(phone=d.get("phone", ""), locked=False, reason="", app_version=d.get("app_version"))  # للسجل بس
+                    note_fail(c, key); note_fail(c, gkey); (ikey and note_fail(c, ikey)); raise E(401, "بيانات الدخول غير صحيحة")
                 throttle_reset(c, key); throttle_reset(c, gkey)
                 if r["status"] != "active": raise E(403, "حسابك موقوف، تواصل مع الدعم", "account_suspended")  # بعد التحقق من كلمة المرور: مفيش كشف لحالة الحساب لغريب
                 tok = secrets.token_urlsafe(32)
