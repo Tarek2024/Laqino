@@ -4017,6 +4017,21 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "enmissing.import_summary", None, {"rows": len(rows), "updated": res["updated"], "skipped": res["skipped"]})
                 c.commit()
                 return self.send(200, {"updated": res["updated"], "skipped": res["skipped"], "errors": res["errors"][:200]})
+            if method == "GET" and path == "/api/admin/errors/export":  # تصدير CSV بنفس فلاتر الشاشة (صلاحية errlog تحكم الوصول)
+                self.need(u, "admin", "staff")
+                rows, _t = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
+                                            since=(q.get("since", [None])[0]), until=(q.get("until", [None])[0]), limit=200, offset=0,
+                                            code=(q.get("code", [None])[0]), region_id=(q.get("region_id", [None])[0]))
+                return self.send(200, None, ctype="text/csv", raw=errorlog.to_csv(rows),
+                                 extra={"Content-Disposition": 'attachment; filename="error-log-%s.csv"' % time.strftime("%Y-%m-%d"), "Cache-Control": "no-store"})
+            if method == "POST" and path == "/api/admin/errors/purge":  # تفضية يدوية بتأكيد العدد — أدمن فقط، ومفيش مسح تلقائي
+                self.need(u, "admin")
+                d = self.body()
+                if d.get("confirm_count") is None: raise E(400, "لازم تأكيد عدد الصفوف اللي هتتفضّى")
+                _del, _now = errorlog.purge(c, d.get("confirm_count"), status=(d.get("status") or None), source=(d.get("source") or None))
+                if _del is None: raise E(409, "العدد اتغير — السجل فيه %d صف دلوقتي، راجع العدد وجرّب تاني" % _now)
+                audit(c, u["id"], "errorlog.purge", None, {"deleted": _del, "status": d.get("status"), "source": d.get("source")}); c.commit()
+                return self.send(200, {"deleted": _del, "counts": errorlog.counts(c)})
             if method == "GET" and path == "/api/admin/errors":  # قراءة فقط للأدمن/الستاف
                 self.need(u, "admin", "staff")
                 rows, total = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
