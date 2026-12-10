@@ -119,6 +119,9 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   String _lastQ = '';
 
   String _chip = 'الكل';
+  /// فلتر التخصص بالـid مش بالنص: النص بيتغير مع اللغة، فلو خزّناه كان
+  /// الفلتر بيفضل على قيمة بلغة قديمة والقايمة تبقى فاضية بعد تغيير اللغة.
+  int? _chipSpecialtyId;
   String get _subtitle => const {
         DirectoryKind.doctors: 'أطباء معتمدون في منطقتك',
         DirectoryKind.labs: 'تحاليل وزيارات منزلية في منطقتك',
@@ -195,11 +198,13 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   /// or (labs) the home-visit flag. Services get no chips.
   List<String> get _chips {
     if (widget.kind == DirectoryKind.doctors) {
-      final s = <String>{
-        for (final m in _items.whereType<Map>())
-          if (pickName(m, 'specialty').isNotEmpty) pickName(m, 'specialty')
-      };
-      return s.length > 1 ? ['الكل', ...s] : [];
+      final byId = <int, String>{};
+      for (final m in _items.whereType<Map>()) {
+        final id = (m['specialty_id'] as num?)?.toInt();
+        final label = pickName(m, 'specialty');
+        if (id != null && label.isNotEmpty) byId.putIfAbsent(id, () => label);
+      }
+      return byId.length > 1 ? ['الكل', ...byId.values] : [];
     }
     if (widget.kind == DirectoryKind.labs &&
         _items.whereType<Map>().any((m) => _home(m))) {
@@ -213,7 +218,10 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   List<Map> get _shown => [
         for (final m in _items.whereType<Map>())
           if (_chip == 'الكل' ||
-              (_chip == 'زيارة منزلية' ? _home(m) : pickName(m, 'specialty') == _chip))
+              (_chip == 'زيارة منزلية'
+                  ? _home(m)
+                  : _chipSpecialtyId != null &&
+                      (m['specialty_id'] as num?)?.toInt() == _chipSpecialtyId))
             m
       ];
 
@@ -242,7 +250,15 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
                 side: BorderSide(
                     color: _chip == c ? AppColors.orange : AppColors.line),
                 shape: const StadiumBorder(),
-                onSelected: (_) => setState(() => _chip = c),
+                onSelected: (_) => setState(() {
+                  _chip = c;
+                  _chipSpecialtyId = c == 'الكل'
+                      ? null
+                      : _items.whereType<Map>().firstWhere(
+                          (m) => pickName(m, 'specialty') == c,
+                          orElse: () => const {},
+                        )['specialty_id'] as int?;
+                }),
               ),
             ),
         ],
