@@ -1066,9 +1066,7 @@ def handle(h, c, u, method, path, q):
                     # أول أجرة (draft) مرفوضة للرصيد: الطلب ما يفضلش مسند له بلا أجرة — يتحرر ويرجع للبحث وما يتعرضش عليه تاني
                     ref = _H["region_fee"](c, o["region_id"])
                     c.execute("UPDATE cart_orders SET status='searching',courier_id=NULL,fare_status='none',fee=?,updated_at=?,search_started_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='draft'", (ref["fee"] if ref else o["fee"], now, now, oid, u["id"]))
-                    # مفيش صف rejected هنا (قرار 10 ديسمبر 2026): الفشل سببه الرصيد مش رفض المندوب، ولو اتسجل rejected
-                    # الطلب يتقفل عليه للأبد حتى بعد ما يشحن. قايمة المرشحين (_courier_targets) أصلًا بتستبعد اللي رصيده
-                    # أقل من العمولة، فأول ما يشحن يرجع مؤهل تلقائيًا.
+                    c.execute("INSERT INTO cart_offers(cart_order_id,courier_id,status,at) VALUES(?,?,'rejected',?) ON CONFLICT(cart_order_id,courier_id) DO UPDATE SET status='rejected',at=excluded.at", (oid, u["id"], now))
                     _ev(c, oid, u["id"], "fare_refused_balance", {"fee": fee, "commission": comm}); audit("cart.fare_refused_balance", str(oid), {"fee": fee, "commission": comm})
                     _note(c, o["customer_id"], "cart.fare_released", "المندوب اعتذر — نجهز لك مندوبًا آخر", None, "orders", oid)
                     targets = _courier_targets(c, oid); c.commit(); _push_new(oid); _push([o["customer_id"]], "cart_update", "/", oid=oid)
