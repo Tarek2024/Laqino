@@ -11,6 +11,16 @@ except Exception:
     print("SKIP (playwright not installed)"); sys.exit(0)
 assert os.path.realpath(server.DB).startswith(os.path.realpath(_TMP)), "ISOLATION BROKEN"
 server.init("01000000000", "AdminPass123")
+
+# توكن حقيقي مش نص وهمي: من 10 ديسمبر 2026 التطبيق بيمسح التوكن اللي السيرفر بيرفضه (401)،
+# فالتوكن الوهمي كان بيتشال قبل ما native.js يطلب الإذن والنافذة ما كانتش بتظهر — وده كان
+# بيخلّي الفحص يفشل على السلوك الصح. بنسجّل مستخدم حقيقي وندخل بيه، زي المستخدم الفعلي.
+def _real_token():
+    def _post(path, data):
+        r = urllib.request.Request(BASE + "/api" + path, json.dumps(data).encode(), {"Content-Type": "application/json"}, method="POST")
+        return json.loads(urllib.request.urlopen(r, timeout=10).read())
+    _post("/register", {"phone": "01099990001", "name": "مستخدم إذن", "password": "password1"})
+    return _post("/login", {"phone": "01099990001", "password": "password1"})["token"]
 srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); time.sleep(.3); BASE = "http://127.0.0.1:%d" % srv.server_address[1]
 ok = lambda n, c: print(("PASS " if c else "FAIL ") + n) or (c or exit(1))
 MOCK = """
@@ -35,7 +45,7 @@ def run(native):
         pg.route("**/*", route)
         pg.goto(BASE + "/"); pg.wait_for_timeout(700)
         pre = list(posts); pre_calls = pg.evaluate("window.__calls")
-        pg.evaluate("localStorage.setItem('t','SESSIONTOKEN')")   # الإذن لا يُطلب قبل الدخول (native.js: tok() شرط)؛ المزامنة كل 15ث
+        pg.evaluate("localStorage.setItem('t', %s)" % json.dumps(TOKEN))   # الإذن لا يُطلب قبل الدخول (native.js: tok() شرط)؛ المزامنة كل 15ث
         if native:   # phase-34: نافذة الشرح (perm.js) تسبق إذن النظام؛ نضغط «تمام، تابع» كما يفعل المستخدم
             pg.click("#laq-perm-y", timeout=20000); pg.wait_for_timeout(700)
         pg.wait_for_timeout(16500)
@@ -44,11 +54,12 @@ def run(native):
         pg.evaluate("fetch('/api/logout',{method:'POST',body:'{}'}).catch(()=>{})"); pg.wait_for_timeout(500)
         out = list(posts); b.close()
     return calls, pre, after, out, errs
+TOKEN = _real_token()
 calls, pre, after, out, errs = run(True)
 ok("native: asks permission, creates laqino_alerts channel, registers, listens for tap/receive", {"ask", "register", "channel:laqino_alerts", "on:registration", "on:pushNotificationActionPerformed", "on:pushNotificationReceived"} <= set(calls))
 ok("native: no register POST before login (no token)", pre == [])
-ok("native: after login the device token is POSTed once with the session bearer", after == [("register", "Bearer SESSIONTOKEN", {"token": "FCMTOKEN_" + "x" * 40, "platform": "android"})])
-ok("native: logout unregisters the device token before the session is dropped", out[-1][0] == "unregister" and out[-1][1] == "Bearer SESSIONTOKEN" and out[-1][2]["token"].startswith("FCMTOKEN_"))
+ok("native: after login the device token is POSTed once with the session bearer", after == [("register", "Bearer " + TOKEN, {"token": "FCMTOKEN_" + "x" * 40, "platform": "android"})])
+ok("native: logout unregisters the device token before the session is dropped", out[-1][0] == "unregister" and out[-1][1] == "Bearer " + TOKEN and out[-1][2]["token"].startswith("FCMTOKEN_"))
 ok("native: no page errors", not errs)
 calls, pre, after, out, errs = run(False)
 ok("plain browser/PWA: native.js is inert (no plugin calls, no POST, no errors)", calls == [] and out == [] and not errs)

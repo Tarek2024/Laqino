@@ -63,6 +63,19 @@ def q(sql, *a):
         c.close()
 
 
+def wait_endpoint(path, n=1, timeout=4.0):
+    """بيستنى وصول صف الخطأ بتاع المسار ده تحديدًا.
+
+    العدّاد الكلي مش مقياس هنا: السجل بيكون فيه صفوف من فحوص سابقة، فانتظار «العدد >= n»
+    بيرجع فورًا قبل ما الصف الجديد يتكتب، والفحص يفشل أو ينجح حسب التوقيت.
+    """
+    end = time.time() + timeout
+    while time.time() < end:
+        if q("SELECT COUNT(*) FROM error_log WHERE endpoint=?", path)[0][0] >= n: return
+        time.sleep(0.05)
+    time.sleep(0.2)
+
+
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/register", {"phone": "01055500001", "name": "موظف", "password": "password1"})
 st_tok = call("POST", "/login", {"phone": "01055500001", "password": "password1"})[1]["token"]
@@ -103,15 +116,20 @@ ok("purge stays admin-only even with the errlog write grant", st == 403, st)
 # ٥) التفصية بعدد غلط = مرفوضة، ومفيش صف واحد اتحذف
 time.sleep(0.3)
 rows = q("SELECT COUNT(*) FROM error_log")[0][0]  # العدد الحالي بعد صفوف الـ403 اللي اتسجلت فوق
+# بنقارن المعرّفات مش العدّاد: طلب التفصية المرفوض نفسه بيتسجل صف خطأ في نفس السجل،
+# فالعدد ممكن يزيد صف من غير أي حذف — وكان ده بيفشّل الفحص على عدّاء مشغول (توقيت كتابة الصف).
+# مقارنة المعرّفات أقوى: بتثبت إن ولا صف قديم اختفى، مهما اتسجل صفوف جديدة.
+before_ids = {r[0] for r in q("SELECT id FROM error_log")}
 st, body, _h = call("POST", "/admin/errors/purge", {"confirm_count": rows + 7}, at)
 ok("purge with a mismatched count is refused", st in (400, 409), (st, body))
-ok("nothing was deleted after the refused purge", q("SELECT COUNT(*) FROM error_log")[0][0] == rows, q("SELECT COUNT(*) FROM error_log")[0][0])
+missing_ids = before_ids - {r[0] for r in q("SELECT id FROM error_log")}
+ok("nothing was deleted after the refused purge", not missing_ids, sorted(missing_ids))
 st, body, _h = call("POST", "/admin/errors/purge", {}, at)
 ok("purge without any count is refused", st == 400, (st, body))
 
 # ٦) مفيش مسح تلقائي: نضرب طلب غلط جديد ونتأكد إنه لسه موجود
 call("GET", "/nope-again", None, at)
-wait_rows(1)
+wait_endpoint("/api/nope-again")
 ok("a new failure is still recorded (no automatic purge)", q("SELECT COUNT(*) FROM error_log WHERE endpoint='/api/nope-again'")[0][0] == 1)
 
 # ٧) التفصية بالعدد الصح = تحذف بالظبط اللي الشاشة عرضته
@@ -123,10 +141,10 @@ ok("the purge is written to the audit log", q("SELECT COUNT(*) FROM audit_log WH
 
 # ٨) والفلتر: تفصية حالة معينة ما تمسش الحالات التانية
 call("GET", "/nope-x", None, at)
-wait_rows(1)
+wait_endpoint("/api/nope-x")
 q("UPDATE error_log SET status='seen'")
 call("GET", "/nope-y", None, at)
-wait_rows(2)
+wait_endpoint("/api/nope-y")
 seen = q("SELECT COUNT(*) FROM error_log WHERE status='seen'")[0][0]
 st, body, _h = call("POST", "/admin/errors/purge", {"confirm_count": seen, "status": "seen"}, at)
 ok("a filtered purge only removes that status", st == 200 and body.get("deleted") == seen and q("SELECT COUNT(*) FROM error_log")[0][0] == 1, (st, body, q("SELECT COUNT(*) FROM error_log")[0][0]))
