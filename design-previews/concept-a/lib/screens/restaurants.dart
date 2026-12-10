@@ -638,9 +638,6 @@ class _RestaurantPageState extends State<RestaurantPage> {
         _menuFailed = false;
         _shopMissing = false;
       });
-      // ترحيل السلة المحفوظة القديمة (مفتاح بالاسم بلغة وقت الإضافة) لمفتاح
-      // الاسم الثابت — مرة واحدة لكل محل لما منيوه يتحمّل.
-      widget.cart.migrateShopNames(widget.restaurant.id, _liveMenu);
     } catch (e) {
       if (!mounted || seq != _menuSeq) return;
       // 404 = المحل نفسه مش موجود، وده بيتمييز بنوع الاستثناء وحالته مش بنص
@@ -781,7 +778,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     return ListenableBuilder(
       listenable: widget.cart,
       builder: (_, __) {
-        final qty = widget.cart.qtyOf(m.name, shopId: widget.restaurant.id);
+        final qty = widget.cart.qtyOf(m.name, shopId: widget.restaurant.id, itemId: m.id);
         if (qty == 0) {
           return Material(
             color: Colors.transparent,
@@ -832,7 +829,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               IconButton(
                 icon: const Icon(Icons.remove_outlined, size: 16),
                 color: AppColors.orange,
-                onPressed: () => widget.cart.decItem(m.name, shopId: widget.restaurant.id),
+                onPressed: () => widget.cart.decItem(m.name, shopId: widget.restaurant.id, itemId: m.id),
                 constraints:
                     const BoxConstraints(minWidth: 28, minHeight: 34),
                 padding: EdgeInsets.zero,

@@ -55,7 +55,7 @@ class CartLine {
       this.providerName = '',
       required this.shop});
 
-  String get key => CartModel._k(shopId, name, optionIds);
+  String get key => CartModel._k(shopId, name, optionIds, itemId);
 }
 
 class CartModel extends ChangeNotifier {
@@ -171,7 +171,7 @@ class CartModel extends ChangeNotifier {
         );
         final key = kind == 'pharmacy'
             ? _phK(line.providerId, line.offerId)
-            : _k(line.shopId, line.name, line.optionIds);
+            : _k(line.shopId, line.name, line.optionIds, line.itemId);
         restored[key] = line;
       }
       if (restored.isEmpty) return;
@@ -295,60 +295,29 @@ class CartModel extends ChangeNotifier {
   bool get canConfirm => feeAccepted && _lines.isNotEmpty;
 
   /// Lines are keyed by shop + item (two shops may sell an item with the same name).
-  static String _k(int shopId, String name, [List<int> opts = const []]) {
+  /// المفتاح بالـid مش بالاسم (بند هالة ٢): الاسم بيتغير مع اللغة، فالـid هو
+  /// الهوية الثابتة. أصناف الديمو اللي مالهاش id (0) بتفضل بالاسم.
+  static String _k(int shopId, String name, [List<int> opts = const [], int itemId = 0]) {
     final o = [...opts]..sort();
-    return o.isEmpty ? '$shopId|$name' : '$shopId|$name|${o.join(',')}';
-  }
-
-  /// ترحيل سلة قديمة اتخزنت باسم الصنف بلغة وقت الإضافة (عربي أو إنجليزي)
-  /// لمفتاح الاسم الثابت اللي بنستخدمه دلوقتي (العربي الخام).
-  /// بتتنادى لما منيو المحل يتحمّل: بنقارن اسم السطر باسم الصنف بالعربي
-  /// وبالإنجليزي؛ لو طابق أي واحد، بننقل السطر بنفس الكائن (نفس الاختيارات
-  /// والكمية) للمفتاح الثابت ونمسح القديم. لو المفتاح الثابت موجود أصلًا
-  /// بنجمع الكميات بدل ما نعمل سطرين. السطر اللي مش بيتطابق (صنف اتشال من
-  /// المحل) بنسيبه زي ما هو — مفيش تفضية سلة.
-  void migrateShopNames(int shopId, List<MenuItem> items) {
-    if (_lines.isEmpty || items.isEmpty) return;
-    var changed = false;
-    for (final it in items) {
-      final stable = (it.nameAr ?? '').trim().isEmpty ? it.name : it.nameAr!.trim();
-      final olds = <String>{
-        if (it.name.trim().isNotEmpty && it.name.trim() != stable) it.name.trim(),
-        if ((it.nameEn ?? '').trim().isNotEmpty && it.nameEn!.trim() != stable) it.nameEn!.trim(),
-      };
-      for (final old in olds) {
-        final prefix = '$shopId|$old';
-        final keys = _lines.keys
-            .where((k) => k == prefix || k.startsWith('$prefix|'))
-            .toList();
-        for (final k in keys) {
-          final line = _lines[k];
-          if (line == null || line.kind != 'shop' || line.shopId != shopId) continue;
-          final newKey = '$shopId|$stable${k.length > prefix.length ? k.substring(prefix.length) : ''}';
-          if (newKey == k) continue;
-          _lines.remove(k);
-          final existing = _lines[newKey];
-          if (existing != null) {
-            existing.qty += line.qty;
-          } else {
-            _lines[newKey] = line;
-          }
-          changed = true;
-        }
-      }
-    }
-    if (changed) _persist();
+    final who = itemId > 0 ? '#$itemId' : name;
+    return o.isEmpty ? '$shopId|$who' : '$shopId|$who|${o.join(',')}';
   }
 
   /// كمية الصنف في السلة (مجموع كل اختياراته).
-  int qtyOf(String name, {int shopId = 0}) => _lines.values
-      .where((l) => l.kind == 'shop' && l.shopId == shopId && l.name == name)
+  int qtyOf(String name, {int shopId = 0, int itemId = 0}) => _lines.values
+      .where((l) =>
+          l.kind == 'shop' &&
+          l.shopId == shopId &&
+          (itemId > 0 ? l.itemId == itemId : l.name == name))
       .fold(0, (s, l) => s + l.qty);
 
   /// ينقص واحد من آخر سطر اتضاف للصنف ده (لما الصنف له اختيارات متعددة).
-  void decItem(String name, {int shopId = 0}) {
+  void decItem(String name, {int shopId = 0, int itemId = 0}) {
     final ls = _lines.values
-        .where((l) => l.kind == 'shop' && l.shopId == shopId && l.name == name)
+        .where((l) =>
+            l.kind == 'shop' &&
+            l.shopId == shopId &&
+            (itemId > 0 ? l.itemId == itemId : l.name == name))
         .toList();
     if (ls.isEmpty) return;
     setQtyLine(ls.last, ls.last.qty - 1);
@@ -370,7 +339,7 @@ class CartModel extends ChangeNotifier {
 
   void add(MenuItem item,
       {String shop = 'بيتزا كينج', int shopId = 0, List<int> optionIds = const [], int extra = 0, String optionsLabel = ''}) {
-    final k = _k(shopId, item.name, optionIds);
+    final k = _k(shopId, item.name, optionIds, item.id);
     final line = _lines[k];
     if (line == null) {
       _lines[k] = CartLine(item.name, optionsLabel.isEmpty ? item.description : optionsLabel, item.price + extra,
@@ -384,11 +353,12 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setQty(String name, int qty, {int shopId = 0}) {
+  void setQty(String name, int qty, {int shopId = 0, int itemId = 0}) {
+    final k = _k(shopId, name, const [], itemId);
     if (qty <= 0) {
-      _lines.remove(_k(shopId, name));
+      _lines.remove(k);
     } else {
-      _lines[_k(shopId, name)]!.qty = qty;
+      _lines[k]?.qty = qty;
     }
     notifyListeners();
   }
