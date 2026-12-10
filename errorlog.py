@@ -29,7 +29,8 @@ CREATE INDEX IF NOT EXISTS ix_error_log_recent ON error_log(last_seen DESC);
 """
 # أعمدة العقد الجديدة (تتضاف على قواعد موجودة بـALTER، بلا أي مساس بالصفوف القديمة)
 _NEW_COLS = (("code", "TEXT"), ("http_status", "INTEGER"), ("method", "TEXT"), ("endpoint", "TEXT"),
-             ("role", "TEXT"), ("request_id", "TEXT"), ("severity", "TEXT"), ("payload", "TEXT"))
+             ("role", "TEXT"), ("request_id", "TEXT"), ("severity", "TEXT"), ("payload", "TEXT"),
+             ("acct", "TEXT"), ("acct_hash", "TEXT"), ("client", "TEXT"))  # معرّف الحساب المقنّع في محاولات الدخول (10 ديسمبر 2026)
 
 # أنماط حساسة: توكنات Bearer/JWT، مفاتيح طويلة، أرقام موبايل، إيميلات
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}\b")
@@ -64,7 +65,19 @@ def _int(v, default=None):
     except (TypeError, ValueError): return default
 
 
-def fingerprint(source, code, method, endpoint, kind, message, stack):
+def acct_mask(phone):
+    """معرّف مقنّع للحساب اللي اتحاول عليه: آخر ٤ أرقام بس. الرقم الكامل ما يتخزّنش في السجل (10 ديسمبر 2026)."""
+    d = re.sub(r"\D", "", str(phone or ""))
+    return ("****" + d[-4:]) if len(d) >= 4 else "****"
+
+
+def acct_hash(phone):
+    """بصمة ثابتة للرقم: نفس الحساب = نفس القيمة في كل الصفوف، ومن غير ما نخزّن الرقم نفسه."""
+    d = re.sub(r"\D", "", str(phone or ""))
+    return hashlib.sha256(("laqino-acct|" + d).encode("utf-8")).hexdigest()[:12] if d else None
+
+
+def fingerprint(source, code, method, endpoint, kind, message, stack, extra=None):
     """بصمة مستقرة: المصدر + الكود + المسار + الطريقة. الكود هو المفتاح (زي عقد الكتالوج)،
     والنص بيدخل بس للأخطاء غير المصنّفة (كود فاضي) عشان مختلف الأعطال ما تتلخبطش في صف واحد."""
     if code:
@@ -74,11 +87,13 @@ def fingerprint(source, code, method, endpoint, kind, message, stack):
         tail = head[-1] if head else ""
         base = "%s|%s|%s|%s|%s|%s" % (source or "", kind or "", (method or "").upper(), endpoint or "", (message or "")[:120], tail[:160])
     base = re.sub(r"\d+", "#", base)  # أرقام الطلبات/المعرّفات ما تفرّقش نفس العطل
+    if extra: base += "|" + str(extra)  # حساب مختلف = صف مختلف (بيتضاف بعد شيل الأرقام عشان البصمة تفضل مميّزة)
     return hashlib.sha1(base.encode("utf-8", "replace")).hexdigest()
 
 
 def record(c, source, path=None, kind=None, message=None, stack=None, app_version=None, region_id=None, user_id=None,
-           code=None, http_status=None, method=None, endpoint=None, role=None, request_id=None, severity=None, payload=None, now=None):
+           code=None, http_status=None, method=None, endpoint=None, role=None, request_id=None, severity=None, payload=None,
+           acct=None, acct_hash=None, client=None, now=None):
     """يسجّل فشلًا (أو يزوّد عدّاد فشل معروف). best effort: لا يفشل العملية الأصلية أبدًا. يرجع id أو None."""
     try:
         if source not in SOURCES: source = "server"
@@ -90,17 +105,19 @@ def record(c, source, path=None, kind=None, message=None, stack=None, app_versio
         app_version = sanitize(app_version, "app_version"); role = sanitize(role, "role")
         request_id = sanitize(request_id, "request_id"); severity = sanitize(severity, "severity")
         payload = sanitize(payload, "payload"); method = (sanitize(method, "method") or "").upper() or None
-        fp = fingerprint(source, code, method, endpoint, kind, message, stack)
+        acct = sanitize(acct, "acct"); acct_hash = sanitize(acct_hash, "acct_hash"); client = sanitize(client, "client")
+        fp = fingerprint(source, code, method, endpoint, kind, message, stack, extra=acct_hash)
         row = c.execute("SELECT id FROM error_log WHERE fingerprint=?", (fp,)).fetchone()
         if row:
             c.execute("UPDATE error_log SET count=count+1,last_seen=?,region_id=COALESCE(?,region_id),user_id=COALESCE(?,user_id),"
-                      "role=COALESCE(?,role),request_id=COALESCE(?,request_id),message=COALESCE(message,?) WHERE id=?",
-                      (now, _int(region_id), _int(user_id), role, request_id, message, row["id"]))
+                      "role=COALESCE(?,role),request_id=COALESCE(?,request_id),message=COALESCE(message,?),"
+                      "acct=COALESCE(?,acct),acct_hash=COALESCE(?,acct_hash),client=COALESCE(?,client),app_version=COALESCE(?,app_version) WHERE id=?",
+                      (now, _int(region_id), _int(user_id), role, request_id, message, acct, acct_hash, client, app_version, row["id"]))
             return row["id"]
         cur = c.execute("INSERT INTO error_log(fingerprint,source,path,kind,message,stack,app_version,region_id,user_id,count,first_seen,last_seen,status,"
-                        "code,http_status,method,endpoint,role,request_id,severity,payload) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,'new',?,?,?,?,?,?,?,?)",
+                        "code,http_status,method,endpoint,role,request_id,severity,payload,acct,acct_hash,client) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,'new',?,?,?,?,?,?,?,?,?,?,?)",
                         (fp, source, path, kind, message, stack, app_version, _int(region_id), _int(user_id), now, now,
-                         code, _int(http_status), method, endpoint, role, request_id, severity, payload))
+                         code, _int(http_status), method, endpoint, role, request_id, severity, payload, acct, acct_hash, client))
         return cur.lastrowid
     except sqlite3.Error:
         return None
@@ -121,7 +138,7 @@ def listing(c, source=None, status=None, q=None, since=None, until=None, limit=5
     try: offset = max(0, int(offset))
     except (TypeError, ValueError): offset = 0
     rows = [dict(r) for r in c.execute("SELECT id,fingerprint,source,path,kind,message,stack,app_version,region_id,user_id,count,first_seen,last_seen,status,"
-                                       "code,http_status,method,endpoint,role,request_id,severity,payload FROM error_log WHERE " + " AND ".join(w) +
+                                       "code,http_status,method,endpoint,role,request_id,severity,payload,acct,acct_hash,client FROM error_log WHERE " + " AND ".join(w) +
                                        " ORDER BY last_seen DESC, id DESC LIMIT ? OFFSET ?", (*a, limit, offset))]
     total = c.execute("SELECT COUNT(*) FROM error_log WHERE " + " AND ".join(w), tuple(a)).fetchone()[0]
     return rows, total
