@@ -172,7 +172,14 @@ class CartModel extends ChangeNotifier {
         final key = kind == 'pharmacy'
             ? _phK(line.providerId, line.offerId)
             : _k(line.shopId, line.name, line.optionIds, line.itemId);
-        restored[key] = line;
+        // سلة قديمة ممكن يكون فيها سطرين لنفس الصنف بأسماء مختلفة (قبل ما
+        // المفتاح يبقى بالـid). بنجمع الكميات بدل ما نستبدل، وإلا كمية سطر بتضيع.
+        final prev = restored[key];
+        if (prev == null) {
+          restored[key] = line;
+        } else {
+          prev.qty += line.qty;
+        }
       }
       if (restored.isEmpty) return;
       _lines
