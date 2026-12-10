@@ -137,7 +137,7 @@
         if (nw.length) { items = nw.concat(items).slice(0, 100); if (!open) toast(nw[nw.length - 1] && nw.reduce(function (a, b) { return +b.id > +a.id ? b : a; })); }
         if (open) return loadList().then(paintList);
       });
-    }).catch(function (e) { if (e === 'سجّل الدخول أولًا' || e === 401) { T = ''; root.hidden = true; } }).then(function () { busy = false; });
+    }).catch(function (e) { if (e === 'سجّل الدخول أولًا' || e === 401) { T = ''; try { (ADM ? sessionStorage : localStorage).removeItem(ADM ? 'at' : 't'); } catch (_e) {} root.hidden = true; } }).then(function () { busy = false; });
   }
   function start() {
     T = tok(); if (!T) { root.hidden = true; return; }
