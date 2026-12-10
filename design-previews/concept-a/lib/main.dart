@@ -53,6 +53,9 @@ void main() {
     await Push.createChannels();
     // اللغة والوضع بيتحمّلوا قبل أول فريم: مفيش وميض ولا قلب اتجاه بعد الفتح.
     await AppSettings.instance.load();
+    // تغيير لغة محلي ما وصلش للسيرفر في جلسة سابقة (العلم محفوظ على القرص):
+    // بيتعاد رفعه عند فتح التطبيق، قبل ما أي تفضيل من السيرفر يقلبه.
+    unawaited(AppSettings.instance.retryPendingSync());
     installApiErrorLocalizer();
     await live.init();
     // السلة المحفوظة محليًا بترجع قبل أول فريم (F-01) — نفس سلوك الويب في cart-store.js.
