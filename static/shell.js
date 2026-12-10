@@ -1,3 +1,4 @@
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
 /* لاقينو — App Shell (المرحلة 21). ملف واحد مستقل بلا مكتبات، لتطبيق العميل (index.html) فقط.
    يلفّ الدالة العامة go() دون تغيير منطقها:
    • الهيدر: عنوان الصفحة + زر رجوع في الصفحات الفرعية (الجرس من notif.js يبقى كما هو).
@@ -155,7 +156,7 @@
   function pollBadges() {
     var tk = ''; safe(function () { tk = localStorage.getItem('t') || ''; });
     if (!tk || document.hidden || navigator.onLine === false) { if (!tk) { window.__laqUnread = { chat: 0, me: 0 }; paintBadges(); } return; }
-    fetch('/api/notifications?limit=50', { headers: { Authorization: 'Bearer ' + tk } })
+    fetch('/api/notifications?limit=50', { headers: { Authorization: 'Bearer ' + tk }, signal: __apiSig(__API_MS) })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         if (!j) return;

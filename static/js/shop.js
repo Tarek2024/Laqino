@@ -3,7 +3,8 @@
 const T=localStorage.getItem('t'),R=+localStorage.getItem('rg')||0,m=document.getElementById('m'),$=i=>document.getElementById(i);
 let DLB=0,DLK='',TYP='',TXF={dlp:'',dlm:'',dln:''},msg='',isErr=0,TAB=({m:1,i:1,o:1})[location.hash.slice(1)]?location.hash.slice(1):'m',SEL=+localStorage.getItem('shsel')||0,SAVED=null,BUSY=0;const EIMG={},OPEN={};
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const api=async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw j.error;return j};
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
+const api=async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b===undefined?undefined:JSON.stringify(b),signal:__apiSig(__API_MS)}).catch(e=>{throw(e&&e.name==='AbortError')?new Error('الطلب اتأخر عن الرد، جرّب تاني'):e});const j=await r.json();if(!r.ok)throw j.error;return j};
 const KEEP=['in','ip','id','an','aa','ap','at','dla'];const snap=()=>{SAVED={};KEEP.forEach(k=>{const e=$(k);if(e)SAVED[k]=e.value})};const restore=()=>{if(!SAVED)return;KEEP.forEach(k=>{const e=$(k);if(e&&SAVED[k]!=null)e.value=SAVED[k]});SAVED=null};
 const run=f=>async(...a)=>{if(BUSY)return;BUSY=1;msg='';isErr=0;snap();try{await f(...a);SAVED=null}catch(e){msg=e&&e.message?e.message:e;isErr=1}BUSY=0;await load();restore()};
 const ST={pending:'قيد المراجعة',approved:'معتمد',rejected:'مرفوض',suspended:'موقوف'};

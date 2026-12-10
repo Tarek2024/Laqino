@@ -3,7 +3,8 @@
   const $=id=>document.getElementById(id), form=$('registerForm'), status=$('status'), verify=$('verify'), submit=$('submit');
   let verification=null, timer=null, busy=false, polling=false;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const api=async(path,data)=>{let r;try{r=await fetch('/api'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'});}catch(_){throw 'تعذّر الاتصال، حاول مرة أخرى.'}let j;try{j=await r.json()}catch(_){throw 'حصل خطأ غير متوقع.'}if(!r.ok)throw j.error||'تعذّر تنفيذ الطلب.';return j};
+  var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
+  const api=async(path,data)=>{let r;try{r=await fetch('/api'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',signal:__apiSig(__API_MS)});}catch(e){throw(e&&e.name==='AbortError')?'الطلب اتأخر عن الرد، جرّب تاني':'تعذّر الاتصال، حاول مرة أخرى.'}let j;try{j=await r.json()}catch(_){throw 'حصل خطأ غير متوقع.'}if(!r.ok)throw j.error||'تعذّر تنفيذ الطلب.';return j};
   const message=(text,kind='error')=>{status.className='status show '+kind;status.textContent=text};
   const lock=v=>{busy=v;submit.disabled=v;submit.textContent=v?'جارٍ التنفيذ…':'إنشاء الحساب'};
   const values=()=>({name:$('name').value.trim(),phone:$('phone').value.trim(),password:$('password').value});
