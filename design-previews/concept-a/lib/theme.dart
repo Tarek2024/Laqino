@@ -484,12 +484,14 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        // Flexible + ellipsis: النص الإنجليزي أطول من العربي، وRow ثابت
-        // كان بيتجاوز عرض الشاشة (RenderFlex overflowed 228px).
-        Flexible(
+        // العنوان بياخد كل المساحة الباقية بعد الأكشن. قبل كده كان Flexible
+        // + Spacer (الاتنين flex 1) فالعنوان الإنجليزي كان بياخد نص العرض
+        // ويتقطع «Latest market listin…» على شاشة 430. سطرين كحد أقصى عشان
+        // ما يتقصّش في الإنجليزي، والعربي القصير بيفضل سطر واحد.
+        Expanded(
             child: Text(title,
-                style: titleMd, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        const Spacer(),
+                style: titleMd, maxLines: 2, overflow: TextOverflow.ellipsis)),
+        if (action != null) const SizedBox(width: 8),
         if (action != null)
           Material(
             color: Colors.transparent,
@@ -502,12 +504,13 @@ class SectionHeader extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Flexible(
-                        child: Text(action!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: t(13,
-                                weight: FontWeight.w700, color: actionColor))),
+                    // سطر واحد من غير Flexible: الـRow مقاسه أصغر ما يمكن،
+                    // وFlexible جواه كان بياخد نص العرض من العنوان.
+                    Text(action!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t(13,
+                            weight: FontWeight.w700, color: actionColor)),
                     ForwardChevron(
                         outlined: true, size: 18, color: actionColor),
                   ],
