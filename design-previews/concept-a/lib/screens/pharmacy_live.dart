@@ -230,11 +230,17 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     if (q > _qtyOf(id) && !requireLogin(context, action: tr('الإضافة للسلة'))) {
       return;
     }
+    // الاسمين بيتخزنوا على السطر عشان اسم المنتج ما يتجمّدش بلغة لحظة الإضافة:
+    // منتج الصيدلية بييجي من السيرفر بحقول title (عربي) وtitle_en.
+    final arName = '${x['title'] ?? ''}'.trim();
+    final enName = '${x['title_en'] ?? ''}'.trim();
     CartModel.shared.setPharmacyQty(
       providerId: widget.pharmacyId,
       providerName: _providerName,
       offerId: id,
       name: entityTitle(x),
+      nameAr: arName.isEmpty ? null : arName,
+      nameEn: enName.isEmpty ? null : enName,
       price: ((x['price'] as num?) ?? 0).round(),
       photo: _photoOf(x),
       qty: q,
