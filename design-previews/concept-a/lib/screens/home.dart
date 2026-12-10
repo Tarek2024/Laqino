@@ -689,7 +689,10 @@ class _HomeTabState extends State<HomeTab> {
             children: [
               const LaqinoLogoMark(size: 44),
               const SizedBox(width: 10),
-              Column(
+              // Expanded: التحية واسم المستخدم في الإنجليزي أطول، وبدون
+              // كده الـRow كان بيتجاوز عرض الشاشة.
+              Expanded(
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -701,6 +704,7 @@ class _HomeTabState extends State<HomeTab> {
                   Text('اطلب اللي نفسك فيه من مكان واحد',
                       style: t(13, color: AppColors.muted)),
                 ],
+                ),
               ),
             ],
           ),

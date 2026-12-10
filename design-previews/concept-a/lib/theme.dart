@@ -484,7 +484,11 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text(title, style: titleMd),
+        // Flexible + ellipsis: النص الإنجليزي أطول من العربي، وRow ثابت
+        // كان بيتجاوز عرض الشاشة (RenderFlex overflowed 228px).
+        Flexible(
+            child: Text(title,
+                style: titleMd, maxLines: 1, overflow: TextOverflow.ellipsis)),
         const Spacer(),
         if (action != null)
           Material(
@@ -496,10 +500,14 @@ class SectionHeader extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(action!,
-                        style: t(13,
-                            weight: FontWeight.w700, color: actionColor)),
+                    Flexible(
+                        child: Text(action!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t(13,
+                                weight: FontWeight.w700, color: actionColor))),
                     ForwardChevron(
                         outlined: true, size: 18, color: actionColor),
                   ],
