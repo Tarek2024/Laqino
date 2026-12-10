@@ -731,6 +731,8 @@ class Live extends ChangeNotifier {
   Future<void> enterGuest() async {
     active = false;
     guest = true;
+    // ضيف بعد حساب: سلة الحساب ما تفضلش مكشوفة للضيف.
+    CartModel.shared.setOwner('guest');
     notifyListeners();
     try {
       await loadShops();

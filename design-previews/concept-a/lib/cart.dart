@@ -330,29 +330,38 @@ class CartModel extends ChangeNotifier {
     return o.isEmpty ? '$shopId|$who' : '$shopId|$who|${o.join(',')}';
   }
 
-  /// تفريغ السلة (خروج أو دخول حساب مختلف).
+  /// تفريغ السلة (خروج أو دخول حساب مختلف). ملكية السلة بتتحدد في setOwner.
   void clear() {
-    if (_lines.isEmpty) {
-      _owner = null;
-      return;
-    }
+    if (_lines.isEmpty) return;
     _lines.clear();
     feeAccepted = false;
     notifyListeners();
   }
 
-  /// ربط السلة بالحساب الحالي. معرّف مختلف = سلة حد تاني: بتتمسح.
-  /// الخروج (null) بيمسح السلة كمان. أول دخول بعد الشراء كضيف (المالك null)
-  /// بيتبنّى السلة بدل ما يمسحها — دي سلة نفس المستخدم.
+  /// ربط السلة بالحساب الحالي. القاعدة:
+  /// - null (خروج): السلة بتتمسح.
+  /// - 'guest': وضع الضيف. ضيف بعد حساب A ما يشوفش سلة A، وضيف بعد ضيف بيكمّل.
+  /// - حساب: لو المالك السابق 'guest' بتتبنّى (سلة الضيف تكمّل معاه)،
+  ///   ولو حساب تاني بتتمسح. سلة مجهولة (نسخة قديمة مفيهاش مفتاح مالك)
+  ///   بتتمسح كمان — ما ينفعش نتبنّى سلة مش عارفين صاحبها.
   void setOwner(String? owner) {
     if (owner == null) {
       _owner = null;
       clear();
       return;
     }
-    if (_owner != null && _owner != owner) {
-      clear();
+    final prev = _owner;
+    final bool keep;
+    if (prev == null) {
+      keep = false; // مجهولة/قديمة
+    } else if (prev == owner) {
+      keep = true;
+    } else if (prev == 'guest') {
+      keep = owner != 'guest';
+    } else {
+      keep = false;
     }
+    if (!keep) clear();
     _owner = owner;
     _persist();
   }
@@ -483,7 +492,9 @@ class CartModel extends ChangeNotifier {
       required int price,
       String? photo,
       String desc = '',
-      int qty = 1}) {
+      int qty = 1,
+      String? nameAr,
+      String? nameEn}) {
     final k = _phK(providerId, offerId);
     if (qty <= 0) {
       _lines.remove(k);
@@ -504,7 +515,9 @@ class CartModel extends ChangeNotifier {
                 ? providerName.trim()
                 : trArgs('صيدلية {0}', [providerName.trim()]),
             shopId: providerId,
-            itemId: offerId);
+            itemId: offerId,
+            nameAr: nameAr,
+            nameEn: nameEn);
       } else {
         line.qty = qty;
       }

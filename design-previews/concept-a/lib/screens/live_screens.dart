@@ -522,7 +522,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.displayName,
+                                name: l.name, nameAr: l.nameAr, nameEn: l.nameEn,
                                 price: l.price,
                                 photo: l.photo,
                                 qty: l.qty + 1);
@@ -539,7 +539,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.displayName,
+                                name: l.name, nameAr: l.nameAr, nameEn: l.nameEn,
                                 price: l.price,
                                 photo: l.photo,
                                 qty: l.qty - 1);
@@ -552,7 +552,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.displayName,
+                                name: l.name, nameAr: l.nameAr, nameEn: l.nameEn,
                                 price: l.price,
                                 photo: l.photo,
                                 qty: 0),
