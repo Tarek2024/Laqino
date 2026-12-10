@@ -503,15 +503,15 @@ class SectionHeader extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // الأكشن نفسه بلا قيد: في شاشة ضيقة بنص طويل العنوان
-                    // بيتصغّر لصفر والأكشن يعمل overflow. Flexible + ellipsis
-                    // بيقفل الحالتين.
-                    Flexible(
-                        child: Text(action!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: t(13,
-                                weight: FontWeight.w700, color: actionColor))),
+                    // Text عادي بسطر واحد، من غير Flexible: الأكشن جوه
+                    // Row(mainAxisSize.min) ابن غير flex للـRow الخارجي فبياخد
+                    // عرض غير محدود، وFlexible جواه كان هيبقى عرضه صفر
+                    // فيختفي نص الأكشن ويفضل الـchevron لوحده.
+                    Text(action!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t(13,
+                            weight: FontWeight.w700, color: actionColor)),
                     ForwardChevron(
                         outlined: true, size: 18, color: actionColor),
                   ],
