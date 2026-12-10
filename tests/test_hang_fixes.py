@@ -198,6 +198,70 @@ dead = sqlite3.connect(DB); dead.close()
 ok("فشل الفحص بيرجع None (fail-closed) مش قايمة فاضية", server.file_refs(dead, fid_free) is None, server.file_refs(dead, fid_free))
 conn.close()
 
+# ---------- ٦) خطط التنفيذ على الاستعلامات الحقيقية (مش استعلام مصنوع) ----------
+# الفحص الأول كان بيثبت إن SQLite بيستخدم فهرس على جدول مصنوع. ده مش مسار الإنتاج: المهم إن
+# الاستعلام المكتوب في الكود نفسه هو اللي بيستخدم الفهرس. هنا بنتأكد إن نص الاستعلام لسه موجود
+# في الملف اللي بيشغّله (فالاختبار مايقدّمش نفسه لو الاستعلام اتغيّر)، وبعدها نعمل EXPLAIN عليه
+# على قاعدة فيها بيانات.
+conn2 = sqlite3.connect(DB); conn2.row_factory = sqlite3.Row
+conn2.execute("INSERT INTO users(phone,name,pw_hash,salt,role,region_id,created_at,status) VALUES('01000008888','q','x','y','admin',3,0,'active')")
+q_uid = conn2.execute("SELECT id FROM users WHERE phone='01000008888'").fetchone()[0]
+conn2.execute("INSERT INTO carts(customer_id,updated_at) VALUES(?,0)", (q_uid,))
+q_cart = conn2.execute("SELECT id FROM carts WHERE customer_id=?", (q_uid,)).fetchone()[0]
+conn2.executemany("INSERT INTO cart_items(cart_id,kind,source_id,item_id,qty,created_at) VALUES(?,?,?,?,1,0)",
+                  [(q_cart, 'shop', 1, i) for i in range(500)])
+conn2.executemany("INSERT INTO notifications(user_id,kind,title,ref_type,ref_id,created_at) VALUES(?,?,?,?,?,0)",
+                  [(q_uid, 'admin.rx_direct_stuck', 't', 'prescription', i) for i in range(500)])
+conn2.commit()
+
+REAL = [
+    ("cart.py", "SELECT * FROM cart_items WHERE cart_id=? AND kind='shop' ORDER BY id", "ix_cart_items_cart", (q_cart,)),
+    # ملاحظة: carts.customer_id عنده UNIQUE أصلاً، فالمخطط بيستخدم sqlite_autoindex_carts_1
+    # بدل ix_carts_customer (الفهرس المضاف مكرر — تكلفة كتابة بلا فايدة، مسجّل في تقرير المراجعة).
+    ("cart.py", "SELECT * FROM carts WHERE customer_id=?", "index", (q_uid,)),
+    ("domains/account.py", "SELECT id,path FROM files WHERE owner_id=?", "ix_files_owner", (q_uid,)),
+    ("domains/fcm.py", "SELECT id FROM users WHERE role='admin'", "ix_users_role", ()),
+    ("rx.py", "SELECT 1 FROM notifications WHERE kind='admin.rx_direct_stuck' AND ref_type='prescription' AND ref_id=? AND body LIKE ?",
+     "ix_notif_kind_ref", (1, "%x%")),
+]
+for src_file, sql_text, index_name, params in REAL:
+    src = pathlib.Path(src_file).read_text(encoding="utf-8")
+    ok("الاستعلام لسه في الكود زي ما هو: %s" % index_name, sql_text in src, src_file)
+    plan = " | ".join(r[3] for r in conn2.execute("EXPLAIN QUERY PLAN " + sql_text, params))
+    ok("الاستعلام الحقيقي بيستخدم فهرس (%s)" % index_name, index_name in plan, plan)
+
+plan = " | ".join(r[3] for r in conn2.execute("EXPLAIN QUERY PLAN SELECT * FROM delivery_orders WHERE origin_type=? ORDER BY id DESC LIMIT 10", ("provider_pickup",)))
+ok("استعلام الدليفري بفلتر origin_type بيستخدم ix_delivery_origin", "ix_delivery_origin" in plan, plan)
+ok("ونص الاستعلام في provider_delivery.py", "WHERE o.origin_type=?" in pathlib.Path("provider_delivery.py").read_text(encoding="utf-8"))
+conn2.close()
+
+# ---------- ٧) سلوك المهلة نفسه في الكود اللي المتصفح بيحمّله ----------
+# مش فحص نص: بناخد تعريف __apiSig بالحرف من static/js/index.js ونشغّله في node، ونتأكد إن
+# الإشارة اللي بترجع بتلغي النداء بعد المهلة فعلًا (ده اللي بيوقّف السبينر في المتصفح).
+import json as _json, shutil, subprocess as _sp
+js_src = pathlib.Path("static/js/index.js").read_text(encoding="utf-8")
+line = next((l for l in js_src.splitlines() if l.startswith("var __API_MS=")), "")
+ok("تعريف __apiSig موجود في الملف اللي المتصفح بيحمّله", "__apiSig=function(ms)" in line, line[:60])
+node = shutil.which("node")
+if node and line:
+    script = line + """
+const sig = __apiSig(40);
+if (!sig) { console.log(JSON.stringify({no_signal: true})); process.exit(0); }
+const before = sig.aborted;
+setTimeout(() => console.log(JSON.stringify({before: before, after: sig.aborted})), 150);
+"""
+    r = _sp.run([node, "-e", script], capture_output=True, text=True, timeout=30)
+    ok("node شغّل تعريف المهلة من غير أخطاء", r.returncode == 0, (r.returncode, r.stderr[-200:]))
+    if r.returncode == 0:
+        res = _json.loads(r.stdout.strip().splitlines()[-1])
+        if res.get("no_signal"):
+            print("SKIP البيئة دي مالهاش AbortController — سلوك المهلة ما اتفحصش", flush=True)
+        else:
+            ok("الإشارة مش ملغية قبل المهلة", res["before"] is False, res)
+            ok("والإشارة بتتلغي بعد المهلة (النداء بيتقطع فعلًا)", res["after"] is True, res)
+else:
+    print("SKIP node مش موجود — سلوك المهلة ما اتفحصش", flush=True)
+
 # ---------- ١) مهلة نداءات الواجهة ----------
 HELPERS = {
     "static/js/index.js": 2, "static/js/admin.js": 1, "static/js/courier.js": 1, "static/js/pharmacy.js": 1,
