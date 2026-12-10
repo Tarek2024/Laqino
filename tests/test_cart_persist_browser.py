@@ -79,7 +79,8 @@ with sync_playwright() as p:
     pg.evaluate("document.getElementById('lqcs').remove();document.body.classList.remove('lock')")
     for path, sel in (("/shops.html", None), ("/shop.html", None), ("/pharmacy.html", None)):
         pg.goto(BASE + path); ok("floating bar present on " + path, until("(document.getElementById('pcbar')||{hidden:true}).hidden===false") and "٢ أماكن" in pg.inner_text("#pcbar")); shot(pg, "6_bar_" + path.strip("/").split(".")[0])
-    ok("one shared state: a single localStorage key holds shop + pharmacy", pg.evaluate("(()=>{const s=JSON.parse(localStorage.getItem('laq_cart_v1'));return Object.keys(s.shops).length===1&&!!s.pharm&&Object.keys(s.pharm.it).length===2})()"))
+    # المفتاح بقى لكل حساب (laq_cart_v1:<user_id>) — بند نادية: سلة حساب B ما تشوفش سلة A
+    ok("one shared state: a single localStorage key holds shop + pharmacy", pg.evaluate("(()=>{const k='laq_cart_v1:'+(localStorage.getItem('laq_cart_uid')||'guest');const s=JSON.parse(localStorage.getItem(k));return Object.keys(s.shops).length===1&&!!s.pharm&&Object.keys(s.pharm.it).length===2})()"))
     pg.goto(BASE + "/shops.html#s%d" % sid); pg.wait_for_selector("#it%d" % i1, timeout=15000); until("document.getElementById('ct')&&document.getElementById('ct').textContent.includes('160')")
     ok("back in the shop after navigation + reload: lines, options and total are intact", "160" in pg.inner_text("#ct") and "2× برجر" in pg.inner_text("#cart-lines") and "الحجم: كبير، إضافات: جبنة" in pg.inner_text("#cart-lines") and pg.inner_text("#q%d" % i1) == "2")
     shot(pg, "7_shop_cart_restored")
@@ -88,12 +89,13 @@ with sync_playwright() as p:
     pg.fill("#da", "عمارة 5 شقة 3"); pg.click("#ob"); pg.wait_for_url("**/#orders", timeout=15000)
     od = sql("SELECT order_id,items_total FROM shop_delivery_links ORDER BY order_id DESC LIMIT 1")
     ok("order sent through the existing /shops/<id>/order path with server prices (120)", bool(od) and float(od[0][1]) == 120.0)
-    ok("shop group cleared from the store after the order; pharmacy group kept", pg.evaluate("(()=>{const s=JSON.parse(localStorage.getItem('laq_cart_v1'));return Object.keys(s.shops).length===0&&!!s.pharm})()"))
+    ok("shop group cleared from the store after the order; pharmacy group kept", pg.evaluate("(()=>{const k='laq_cart_v1:'+(localStorage.getItem('laq_cart_uid')||'guest');const s=JSON.parse(localStorage.getItem(k));return Object.keys(s.shops).length===0&&!!s.pharm})()"))
     pg.wait_for_selector("nav", timeout=15000); ok("bar now shows only the pharmacy basket", until("(document.getElementById('pcbar')||{innerText:''}).innerText.includes('صيدلية النور')") and "٣ منتج" in pg.inner_text("#pcbar"))
     pg.click("#pcbar button"); pg.wait_for_selector("#pcs .pan", timeout=5000); shot(pg, "8_pharmacy_sheet_from_bar")
     pg.fill("#pca", "شارع الجامعة"); pg.click("#pcgo"); until("document.getElementById('pcbar')===null||document.getElementById('pcbar').hidden", 15)
-    ok("pharmacy order sent (existing path) and the store is empty", sql("SELECT COUNT(*) FROM product_orders")[0][0] == 1 and pg.evaluate("localStorage.getItem('laq_cart_v1')===null||Object.keys(JSON.parse(localStorage.getItem('laq_cart_v1')).shops).length===0&&!JSON.parse(localStorage.getItem('laq_cart_v1')).pharm"))
-    ok("a corrupted store is ignored (no crash)", (pg.evaluate("localStorage.setItem('laq_cart_v1','{bad')"), pg.reload(), until("document.querySelector('nav')!==null"))[2])
+    # المفتاح بقى لكل حساب — بنقرا المفتاح اللي التطبيق بيقراه فعلًا
+    ok("pharmacy order sent (existing path) and the store is empty", sql("SELECT COUNT(*) FROM product_orders")[0][0] == 1 and pg.evaluate("(()=>{const k='laq_cart_v1:'+(localStorage.getItem('laq_cart_uid')||'guest');const raw=localStorage.getItem(k);if(raw===null)return true;const s=JSON.parse(raw);return Object.keys(s.shops).length===0&&!s.pharm})()"))
+    ok("a corrupted store is ignored (no crash)", (pg.evaluate("localStorage.setItem('laq_cart_v1:'+(localStorage.getItem('laq_cart_uid')||'guest'),'{bad')"), pg.reload(), until("document.querySelector('nav')!==null"))[2])
     ok("no uncaught page errors", not errs)
     br.close()
 print("ALL CART PERSIST BROWSER TESTS PASSED")

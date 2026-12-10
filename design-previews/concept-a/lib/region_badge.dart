@@ -38,7 +38,7 @@ class RegionBadge extends StatelessWidget {
 Widget? outOfRegionBadge(Map row, {bool compact = false}) {
   final flag = row['out_of_region'];
   if (flag != true && flag != 1) return null;
-  final name = '${row['region_name'] ?? ''}'.trim();
+  final name = pickName(row, 'region_name');
   if (name.isEmpty) return null;
   return RegionBadge(name: name, compact: compact);
 }

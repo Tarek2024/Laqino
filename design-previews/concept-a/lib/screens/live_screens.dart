@@ -330,7 +330,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
     try {
       for (final l in cart.shopLines) {
         if (l.shopId == 0 || l.itemId == 0) {
-          throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.name]));
+          throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.displayName]));
         }
       }
       // قرار المالك (10:45 ص): كل الطلبات بتمر على السلة — محل واحد أو أكتر =
@@ -487,7 +487,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                   child: Row(children: [
                     FoodPhoto(
                         asset: l.photo,
-                        seed: l.name,
+                        seed: l.displayName,
                         icon: l.icon,
                         height: 64,
                         width: 64,
@@ -498,7 +498,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(l.name,
+                            Text(l.displayName,
                                 style: t(14, weight: FontWeight.w800)),
                             const SizedBox(height: 4),
                             Text(trArgs('{0} ج', [l.price]),
@@ -517,15 +517,16 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _stepBtn(Icons.add_outlined, () {
+                          // نفس الترتيب الموحد: − qty +.
+                          _stepBtn(Icons.remove_outlined, () {
                             cart.setPharmacyQty(
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.name,
+                                name: l.name, nameAr: l.nameAr, nameEn: l.nameEn,
                                 price: l.price,
                                 photo: l.photo,
-                                qty: l.qty + 1);
+                                qty: l.qty - 1);
                           }),
                           Padding(
                             padding:
@@ -534,15 +535,15 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 key: Key('cart_ph_qty_${l.offerId}'),
                                 style: t(14, weight: FontWeight.w800)),
                           ),
-                          _stepBtn(Icons.remove_outlined, () {
+                          _stepBtn(Icons.add_outlined, () {
                             cart.setPharmacyQty(
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.name,
+                                name: l.name, nameAr: l.nameAr, nameEn: l.nameEn,
                                 price: l.price,
                                 photo: l.photo,
-                                qty: l.qty - 1);
+                                qty: l.qty + 1);
                           }),
                           IconButton(
                             key: Key('cart_ph_del_${l.offerId}'),
@@ -552,7 +553,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.name,
+                                name: l.name, nameAr: l.nameAr, nameEn: l.nameEn,
                                 price: l.price,
                                 photo: l.photo,
                                 qty: 0),
@@ -585,14 +586,22 @@ class _LiveCartPageState extends State<LiveCartPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(shop, style: t(15, weight: FontWeight.w800, color: AppColors.heading)),
+            // اسم المحل بلغة الواجهة الحالية من خريطة الأسماء (بالـid)، وإلا
+            // الاسم المخزّن على السطر زي ما هو.
+            Text(
+                () {
+                  final id = lines.isEmpty ? 0 : lines.first.shopId;
+                  final n = id > 0 ? pickName(live.shopName(id), 'name') : '';
+                  return n.isEmpty ? shop : n;
+                }(),
+                style: t(15, weight: FontWeight.w800, color: AppColors.heading)),
             const SizedBox(height: 10),
             ...lines.map((l) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(children: [
                     FoodPhoto(
                         asset: l.photo,
-                        seed: l.name,
+                        seed: l.displayName,
                         icon: l.icon,
                         height: 64,
                         width: 64,
@@ -603,7 +612,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(l.name,
+                          Text(l.displayName,
                               style: t(14, weight: FontWeight.w800)),
                           Text(l.desc, style: caption),
                           const SizedBox(height: 4),
@@ -624,16 +633,18 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _stepBtn(Icons.add_outlined,
-                              () => cart.setQtyLine(l, l.qty + 1)),
+                          // ترتيب موحد في كل التطبيق: − qty + (والـRow في
+                          // RTL بيعكسهم تلقائيًا).
+                          _stepBtn(Icons.remove_outlined,
+                              () => cart.setQtyLine(l, l.qty - 1)),
                           Padding(
                             padding:
                                 const EdgeInsets.symmetric(horizontal: 6),
                             child: Text('${l.qty}',
                                 style: t(14, weight: FontWeight.w800)),
                           ),
-                          _stepBtn(Icons.remove_outlined,
-                              () => cart.setQtyLine(l, l.qty - 1)),
+                          _stepBtn(Icons.add_outlined,
+                              () => cart.setQtyLine(l, l.qty + 1)),
                         ],
                       ),
                     ),

@@ -36,11 +36,37 @@ class AppSettings extends ChangeNotifier {
   Locale get locale => Locale(isArabic ? 'ar' : 'en');
   String get langCode => isArabic ? 'ar' : 'en';
 
+  /// لغة الجهاز: النظام إنجليزي = إنجليزي، وأي لغة تانية = عربي (العربي هو الأصل).
+  static AppLang deviceLang() {
+    try {
+      final code = WidgetsBinding.instance.platformDispatcher.locale.languageCode.toLowerCase();
+      return code == 'en' ? AppLang.en : AppLang.ar;
+    } catch (_) {
+      return AppLang.ar;
+    }
+  }
+
+  /// مصدر واحد للغة، بيتحدد مرة عند الإقلاع:
+  /// تفضيل الحساب المحفوظ على الجهاز → لغة الجهاز → عربي.
+  /// بعد كده [LaqinoApi.lang] عمره ما يبقى null، فكل طلب بيطلع بهيدر X-Lang،
+  /// حتى لو اللغة هي الافتراضية (10 ديسمبر 2026).
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     final l = p.getString(_kLang);
-    if (l == 'en') _setLang(AppLang.en);
-    if (l == 'ar') _setLang(AppLang.ar);
+    // الترتيب (تصحيح 10 ديسمبر 2026): تفضيل محفوظ، وإلا لغة الجهاز، وإلا عربي.
+    _setLang(l == 'en' ? AppLang.en : (l == 'ar' ? AppLang.ar : deviceLang()));
+    // الأعلام المحفوظة من جلسة سابقة: كل قيمة ليها علم لوحدها، عشان فشل رفع
+    // اللغة ما يتشالش بنجاح رفع الوضع (والعكس).
+    _pendingLang = p.getBool(_kPendingLang) ?? false;
+    _pendingTheme = p.getBool(_kPendingTheme) ?? false;
+    // توافق مع النسخة اللي كان فيها علم واحد: معناه الاتنين لسه ما اترفعوش.
+    if (p.getBool(_kPendingSyncOld) ?? false) {
+      _pendingLang = true;
+      _pendingTheme = true;
+      try {
+        await p.remove(_kPendingSyncOld);
+      } catch (_) {}
+    }
     _dark = p.getBool(_kDark) ?? false;
   }
 
@@ -54,7 +80,7 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setString(_kLang, l == AppLang.en ? 'en' : 'ar');
-    _sync();
+    _sync(lang: true);
   }
 
   Future<void> setDark(bool v) async {
@@ -63,30 +89,98 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setBool(_kDark, v);
-    _sync();
+    _sync(theme: true);
   }
 
   /// مزامنة الحساب في الخلفية: فشلها ما يرجّعش التغيير ولا بيوقف الواجهة
   /// (الحفظ المحلي تم خلاص).
-  void _sync() {
+  /// تعديل محلي لسه ما وصلش للسيرفر: بيفضل محلي، وبيرجع يتجرّب لوحده بعدين،
+  /// وما بيسمحش لتفضيل الحساب القديم إنه يقلب لغة الواجهة عند الدخول الجاي.
+  /// علم لكل قيمة لوحده: تغيير اللغة وتغيير الوضع بيتزامنوا مع الحساب
+  /// في نفس الطلب، لكن نجاح واحد ما بيمسحش فشل التاني.
+  bool _pendingLang = false;
+  bool _pendingTheme = false;
+  bool get hasPendingSync => _pendingLang || _pendingTheme;
+
+  /// مفاتيح الأعلام على القرص: لو التطبيق اتقفل قبل ما الرفع ينجح، العلم لازم
+  /// يفضل موجود بعد الفتح، وإلا التغيير المحلي بيتوه بصمت.
+  static const _kPendingLang = 'prefs_pending_lang';
+  static const _kPendingTheme = 'prefs_pending_theme';
+  /// المفتاح القديم (علم واحد للاتنين) — بيتقرا مرة عند التحميل وبيتشال.
+  static const _kPendingSyncOld = 'prefs_pending_sync';
+
+  /// حفظ الأعلام على القرص best-effort: لو فشل، الذاكرة لسه صح في الجلسة دي.
+  Future<void> _savePending() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (_pendingLang) {
+        await p.setBool(_kPendingLang, true);
+      } else {
+        await p.remove(_kPendingLang);
+      }
+      if (_pendingTheme) {
+        await p.setBool(_kPendingTheme, true);
+      } else {
+        await p.remove(_kPendingTheme);
+      }
+    } catch (_) {
+      // القرص مش متاح: القيم في الذاكرة كفاية للجلسة الحالية.
+    }
+  }
+
+  /// [lang]/[theme] = القيم اللي اتغيّرت فعلًا، فبتتعلم هي بس إنها محتاجة رفع.
+  void _sync({bool lang = false, bool theme = false}) {
     final s = onSync;
+    // مش مسجل دخول (أو لسه ما دخلش): التغيير يفضل محلي لحد ما يدخل.
+    if (lang) _pendingLang = true;
+    if (theme) _pendingTheme = true;
+    _savePending();
     if (s == null) return;
-    Future(() => s(langCode, _dark ? 'dark' : 'light')).catchError((_) {});
+    // بنقارن بالقيمة اللي اتبعتت فعلًا: لو المستخدم غيّر تاني في النص،
+    // التغيير الجديد بيفضل معلّم إنه محتاج رفع.
+    final sentLang = langCode;
+    final sentTheme = _dark ? 'dark' : 'light';
+    Future(() => s(sentLang, sentTheme)).then((_) {
+      // الرفع نجح للقيمتين اللي اتبعتوا: بيتشال علم اللي قيمته الحالية هي
+      // نفس اللي اترفعت. اللي اتغيّر في النص بيفضل معلّم.
+      if (langCode == sentLang) _pendingLang = false;
+      if ((_dark ? 'dark' : 'light') == sentTheme) _pendingTheme = false;
+      _savePending();
+    }).catchError((_) {
+      // فشل الرفع: القيم اللي كانت مطلوبة تفضل معلّمة ومحلية.
+      if (lang) _pendingLang = true;
+      if (theme) _pendingTheme = true;
+      _savePending();
+    });
+  }
+
+  /// إعادة محاولة رفع التغيير المحلي اللي فشل (بتتنادى عند الدخول وعند فتح
+  /// التطبيق). لازم تتنادى بعد ما [onSync] يتوصّل، وإلا بترجع من غير رفع.
+  Future<void> retryPendingSync() async {
+    if (!hasPendingSync) return;
+    if (onSync == null) return;
+    _sync(lang: _pendingLang, theme: _pendingTheme);
   }
 
   /// تطبيق تفضيلات الحساب عند الدخول (main: GET /api/me/prefs): بتتكتب محليًا
   /// وبتتطبق فورًا، وما بترجعش تتبعت للسيرفر تاني. null = الحقل مش محفوظ،
   /// فالمحلي بيفضل زي ما هو.
   Future<void> applyRemote({String? lang, String? theme}) async {
+    // تعديل محلي لسه ما اترفعش = هو الأحدث، فبنحاول نرفعه. القيمة اللي ليها
+    // تعديل معلّق بتفضل زي ما هي، والقيمة التانية بتتطبّق من السيرفر (قبل كده
+    // كان أي تعديل معلّق بيمنع تطبيق التفضيلين كلهم).
+    if (hasPendingSync) { await retryPendingSync(); }
     var changed = false;
-    if (lang == 'en' && _lang != AppLang.en) {
-      _setLang(AppLang.en);
-      changed = true;
-    } else if (lang == 'ar' && _lang != AppLang.ar) {
-      _setLang(AppLang.ar);
-      changed = true;
+    if (!_pendingLang) {
+      if (lang == 'en' && _lang != AppLang.en) {
+        _setLang(AppLang.en);
+        changed = true;
+      } else if (lang == 'ar' && _lang != AppLang.ar) {
+        _setLang(AppLang.ar);
+        changed = true;
+      }
     }
-    if (theme != null) {
+    if (!_pendingTheme && theme != null) {
       final d = theme == 'dark';
       if (d != _dark) {
         _dark = d;
@@ -104,6 +198,8 @@ class AppSettings extends ChangeNotifier {
   void resetForTest({AppLang lang = AppLang.ar, bool dark = false}) {
     _setLang(lang);
     _dark = dark;
+    _pendingLang = false;
+    _pendingTheme = false;
   }
 }
 
@@ -263,4 +359,18 @@ String fmtNum(num v) {
   final intPart = parts[0].replaceAllMapped(
       RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
   return parts.length > 1 ? '$intPart.${parts[1]}' : intPart;
+}
+
+/// اختيار اسم من خريطة جاية من السيرفر وقت الرسم (قرار لاقينو 10 ديسمبر 2026):
+/// يفضّل `base_ar` / `base_en` حسب لغة الواجهة، ويرجع الحقل القديم `base`
+/// لو الحقلين مش موجودين — فالردود القديمة تفضل شغالة زي ما هي.
+String pickName(Map m, String base) {
+  final ar = (m['${base}_ar'] ?? '').toString().trim();
+  final en = (m['${base}_en'] ?? '').toString().trim();
+  final en2 = !AppSettings.instance.isArabic;
+  if (en2 && en.isNotEmpty) return en;
+  if (!en2 && ar.isNotEmpty) return ar;
+  final old = (m[base] ?? '').toString().trim();
+  if (old.isNotEmpty) return old;
+  return ar.isNotEmpty ? ar : en;
 }

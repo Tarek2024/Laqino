@@ -79,7 +79,7 @@ class PharmacySection {
 String _catLabel(Map c) {
   final ar = '${c['name_ar'] ?? c['category_ar'] ?? ''}'.trim();
   final en = '${c['name_en'] ?? c['category_en'] ?? ''}'.trim();
-  final fb = '${c['name'] ?? c['category'] ?? ''}'.trim();
+  final fb = pickName(c, 'name').isEmpty ? '${c['category'] ?? ''}'.trim() : pickName(c, 'name');
   if (AppSettings.instance.isArabic) return ar.isNotEmpty ? ar : (fb.isNotEmpty ? fb : en);
   return en.isNotEmpty ? en : (fb.isNotEmpty ? fb : ar);
 }
@@ -105,7 +105,7 @@ List<PharmacySection> buildPharmacySections(Map? page, List items,
     final out = <PharmacySection>[];
     for (final c in raw.whereType<Map>()) {
       final id = (c['id'] as num?)?.toInt() ?? 0;
-      final name = '${c['name'] ?? c['name_ar'] ?? ''}'.trim();
+      final name = pickName(c, 'name');
       if (name.isEmpty) continue;
       final n = countOf(id, name);
       if (n == 0) continue; // القسم الفاضي مش بيظهر
@@ -230,11 +230,17 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
     if (q > _qtyOf(id) && !requireLogin(context, action: tr('الإضافة للسلة'))) {
       return;
     }
+    // الاسمين بيتخزنوا على السطر عشان اسم المنتج ما يتجمّدش بلغة لحظة الإضافة:
+    // منتج الصيدلية بييجي من السيرفر بحقول title (عربي) وtitle_en.
+    final arName = '${x['title'] ?? ''}'.trim();
+    final enName = '${x['title_en'] ?? ''}'.trim();
     CartModel.shared.setPharmacyQty(
       providerId: widget.pharmacyId,
       providerName: _providerName,
       offerId: id,
       name: entityTitle(x),
+      nameAr: arName.isEmpty ? null : arName,
+      nameEn: enName.isEmpty ? null : enName,
       price: ((x['price'] as num?) ?? 0).round(),
       photo: _photoOf(x),
       qty: q,

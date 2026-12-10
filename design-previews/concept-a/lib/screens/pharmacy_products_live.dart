@@ -205,7 +205,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                   initialValue: cat,
                   decoration: InputDecoration(labelText: tr('التصنيف (إجباري)')),
                   hint: const Text('اختار التصنيف'),
-                  items: [for (final c in cats.whereType<Map>()) DropdownMenuItem(value: (c['id'] as num).toInt(), child: Text('${c['name']}'))],
+                  items: [for (final c in cats.whereType<Map>()) DropdownMenuItem(value: (c['id'] as num).toInt(), child: Text(pickName(c, 'name')))],
                   onChanged: (v) => setSheet(() => cat = v),
                 ),
                 TextField(key: const Key('pp_price'), controller: price, keyboardType: TextInputType.number, style: t(14, weight: FontWeight.w700), decoration: InputDecoration(labelText: tr('السعر'))),
@@ -447,7 +447,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
                   Text(_st['${o['status']}'] ?? '${o['status']}', style: caption),
               ]),
               for (final it in ((o['items'] as List?) ?? const []).whereType<Map>())
-                Text('${it['qty']}× ${it['name']}', style: caption),
+                Text('${it['qty']}× ${pickName(it, 'name')}', style: caption),
               if ('${o['note'] ?? ''}'.isNotEmpty) Text(trArgs('ملاحظة: {0}', [o['note']]), style: caption),
               if (o['courier_name'] != null) Text(trArgs('المندوب: {0}', [o['courier_name']]), style: caption),
               const SizedBox(height: 6),

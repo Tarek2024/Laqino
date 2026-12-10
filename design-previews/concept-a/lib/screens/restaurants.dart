@@ -769,7 +769,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     }
     final added = await chooseAndAddMenuItem(context, m, widget.cart, widget.restaurant);
     if (!added || !mounted) return;
-    showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.name]), icon: Icons.shopping_cart_outlined);
+    showAppSnack(context, trArgs('تمت إضافة {0} للسلة', [m.displayName]), icon: Icons.shopping_cart_outlined);
   }
 
   /// Orange "+" circle overlapping the photo's bottom edge (or the
@@ -778,7 +778,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     return ListenableBuilder(
       listenable: widget.cart,
       builder: (_, __) {
-        final qty = widget.cart.qtyOf(m.name, shopId: widget.restaurant.id);
+        final qty = widget.cart.qtyOf(m.name, shopId: widget.restaurant.id, itemId: m.id);
         if (qty == 0) {
           return Material(
             color: Colors.transparent,
@@ -829,7 +829,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               IconButton(
                 icon: const Icon(Icons.remove_outlined, size: 16),
                 color: AppColors.orange,
-                onPressed: () => widget.cart.decItem(m.name, shopId: widget.restaurant.id),
+                onPressed: () => widget.cart.decItem(m.name, shopId: widget.restaurant.id, itemId: m.id),
                 constraints:
                     const BoxConstraints(minWidth: 28, minHeight: 34),
                 padding: EdgeInsets.zero,
@@ -854,14 +854,21 @@ class _RestaurantPageState extends State<RestaurantPage> {
     final pf = _prof;
     final r = pf == null
         ? r0
-        : Restaurant((entityName(pf).isEmpty ? r0.name : entityName(pf)), '${pf['type_name'] ?? r0.type}', '${pf['region_name'] ?? r0.region}',
+        : Restaurant((entityName(pf).isEmpty ? r0.name : entityName(pf)), (pickName(pf, 'type_name').isEmpty ? r0.type : pickName(pf, 'type_name')), (pickName(pf, 'region_name').isEmpty ? r0.region : pickName(pf, 'region_name')),
             '${pf['address'] ?? r0.address}', r0.itemCount, r0.icon, r0.from, r0.to,
             open: pf['is_open'] == true, coverImage: r0.coverImage, id: r0.id,
             // شارة «من <المنطقة>» بتفضل موجودة على صفحة المحل
             outOfRegion: pf['out_of_region'] == true ||
                 pf['out_of_region'] == 1 ||
                 r0.outOfRegion,
-            outOfRegionName: '${pf['region_name'] ?? r0.outOfRegionName ?? ''}');
+            // اسما المحل بلغتين عشان الشاشة تتعرب بعد تبديل اللغة.
+            nameAr: pf['name_ar'] as String?,
+            nameEn: pf['name_en'] as String?,
+            // الاسم بلغة الواجهة (كان بيقرا region_name الخام، فالكارت كان
+            // بيبقى بلغتين بعد تغيير اللغة).
+            outOfRegionName: pickName(pf, 'region_name').isEmpty
+                ? (r0.outOfRegionName ?? '')
+                : pickName(pf, 'region_name'));
     return PageScaffold(
       floatingBottom: Column(
         mainAxisSize: MainAxisSize.min,
@@ -898,7 +905,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
             ],
             // اسم المحل ممكن يبقى طويل («الإيمان للمخبوزات الفلاحي والاكل
             // البيتي»): سطرين بخط أصغر، والنقط على آخر سطر بس.
-            title: Text(r.name,
+            title: Text(r.displayName,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: t(16, weight: FontWeight.w800, color: Colors.white)),
@@ -999,7 +1006,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(r.name, style: t(22, weight: FontWeight.w900)),
+                  Text(r.displayName, style: t(22, weight: FontWeight.w900)),
                   if (r.outOfRegion && (r.outOfRegionName ?? '').isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
@@ -1185,7 +1192,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(m.name, style: titleSm),
+                              Text(m.displayName, style: titleSm),
                               Text(m.description,
                                   style: caption,
                                   maxLines: 1,

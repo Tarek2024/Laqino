@@ -7,6 +7,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
 import 'i18n.dart';
+import 'cart.dart';
 import 'gps.dart';
 import 'region_api.dart';
 import 'app_cause_log.dart';
@@ -639,13 +640,18 @@ class Live extends ChangeNotifier {
   void _wirePrefsSync() {
     // الإسناد idempotent: بيمسك العميل الحالي، فالخروج بيلغيه والدخول بيرجّعه.
     AppSettings.instance.onSync = (lang, theme) async {
-      if (!active) return;
+      // مفيش جلسة = مفيش رفع. لازم نرمي مش نرجع بسلام، وإلا i18n بيعتبره
+      // نجاح ويشيل علم «محتاج رفع» والتغيير يتبلع.
+      if (!active || client.token == null) throw StateError('no_session');
       await client.saveAccountPrefs(lang: lang, theme: theme);
     };
   }
 
   /// خروج حقيقي: التوكن يتشال من الذاكرة ومن الجهاز.
   Future<void> _dropSession() async {
+    // الخروج بيمسح السلة: سلة حساب مش بتفضل على الجهاز بعد خروجه.
+    CartModel.shared.setOwner(null);
+    accountId = null;
     client.token = null;
     active = false;
     guest = false;
@@ -728,6 +734,8 @@ class Live extends ChangeNotifier {
   Future<void> enterGuest() async {
     active = false;
     guest = true;
+    // ضيف بعد حساب: سلة الحساب ما تفضلش مكشوفة للضيف.
+    CartModel.shared.setOwner('guest');
     notifyListeners();
     try {
       await loadShops();
@@ -748,6 +756,13 @@ class Live extends ChangeNotifier {
     if (!active) return;
     try {
       final me = await client.me();
+      // السلة بتتعلق بالحساب: لو الجهاز كان عليه سلة حساب تاني بتتمسح
+      // (بند عمرو المانع: حساب B يلاقي سلة A ويبعتها باسمه).
+      final _meId = me['id'];
+      if (_meId is num) {
+        accountId = _meId.toInt();
+        CartModel.shared.setOwner('u$accountId');
+      }
       userName = me['name'] as String?;
       userPhone = me['phone'] as String?;
       userRole = me['role'] as String?;
@@ -989,6 +1004,11 @@ class Live extends ChangeNotifier {
     } catch (_) {}
     if (stale()) return;
     var i = 0;
+    for (final s in shops) {
+      if (s.id > 0) {
+        shopNamesById[s.id] = {'name_ar': s.nameAr, 'name_en': s.nameEn};
+      }
+    }
     restaurants = [
       for (final s in shops)
         () {
@@ -996,6 +1016,8 @@ class Live extends ChangeNotifier {
           return Restaurant(s.name, s.typeName, s.regionName, s.address,
               s.itemCount, Icons.restaurant_outlined, c.$1, c.$2,
               id: s.id,
+              nameAr: s.nameAr,
+              nameEn: s.nameEn,
               typeId: s.typeId,
               typeSlug: slugById[s.typeId] ?? '',
               open: s.isOpen,
@@ -1009,6 +1031,14 @@ class Live extends ChangeNotifier {
     shopsLoadedFor = rid;
     notifyListeners();
   }
+
+  /// معرّف الحساب الحالي (من /me). null = ضيف أو جلسة لسه ما اتأكدتش.
+  int? accountId;
+
+  /// أسماء المحلات بلغتين بالـid: سلة التطبيق بتخزّن اسم المحل نص واحد،
+  /// فبنعرضه وقت الرسم من هنا عشان ما يتجمّدش بلغة لحظة الإضافة.
+  final Map<int, Map<String, String?>> shopNamesById = {};
+  Map<String, String?> shopName(int id) => shopNamesById[id] ?? const {};
 
   static const _adColors = [
     (Color(0xFF0C1A30), Color(0xFF1D3A6E)),
@@ -1104,9 +1134,9 @@ class Live extends ChangeNotifier {
     try {
       await client.logout();
     } catch (_) {}
-    client.token = null;
-    active = false;
-    guest = false;
+    // نفس مسار _dropSession: توكن + سلة + مزامنة التفضيلات. قبل كده كان
+    // الخروج العادي بيسيب سلة الحساب على القرص وفي الذاكرة.
+    await _dropSession();
     userName = null;
     userPhone = null;
     userRole = null;
@@ -1152,7 +1182,10 @@ class Live extends ChangeNotifier {
       categories: page.categories,
       items: [
         for (final m in page.items)
-          MenuItem(m.name, m.description, m.price.round(),
+          // الاسم اللي بيتخزن في MenuItem.name لازم يكون ثابت مهما كانت لغة
+          // الواجهة، لأنه مفتاح السلة (shopId|name). بنخزّن العربي الخام دايمًا،
+          // والعرض بياخد displayName اللي بيختار اللغة وقت الرسم.
+          MenuItem((m.nameAr ?? '').trim().isEmpty ? m.name : m.nameAr!, m.description, m.price.round(),
               Icons.restaurant_outlined, const Color(0xFFFF6B00),
               const Color(0xFFC2410C),
               id: m.id,
@@ -1169,11 +1202,14 @@ class Live extends ChangeNotifier {
     final items = await client.menu(shopId);
     return [
       for (final m in items)
-        MenuItem(m.name, m.description, m.price.round(),
+        // نفس القاعدة هنا: الاسم الثابت للسلة + الاسمين للعرض.
+        MenuItem((m.nameAr ?? '').trim().isEmpty ? m.name : m.nameAr!, m.description, m.price.round(),
             Icons.restaurant_outlined, const Color(0xFFFF6B00),
             const Color(0xFFC2410C),
             id: m.id,
             groups: m.groups,
+            nameEn: m.nameEn,
+            nameAr: m.nameAr,
             images: [for (final f in m.imageIds) client.shopImageUrl(shopId, f)])
     ];
   }

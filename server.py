@@ -70,11 +70,19 @@ def _dsel(en=False):
     """SELECT الأطباء مع تخصص/منطقة بلغة الطلب (ترتيب الأعمدة بس، مش تعديل داتا)."""
     sp = name_en.name_sql("s", en)
     rg = name_en.name_sql("rg", en)
-    return ("SELECT d.*," + sp + " specialty," + rg + " region_name FROM doctors d"
+    # اللغتين مع بعض (قرار لاقينو 10 ديسمبر 2026): specialty/region_name بيفضلوا
+    # زي ما هما على حسب لغة الطلب للتوافق، ومعاهم specialty_ar/en وregion_name_ar/en
+    # عشان التطبيق يختار وقت العرض من غير طلب جديد.
+    return ("SELECT d.*," + sp + " specialty," + rg + " region_name,"
+            " s.name_ar specialty_ar, s.name_en specialty_en,"
+            " rg.name_ar region_name_ar, rg.name_en region_name_en FROM doctors d"
             " JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id")
 
 
 DB = os.environ.get("LAQINO_DB", "laqino.db")
+DATA_DIR = os.path.dirname(DB) or "."  # مجلد البيانات (volume على Railway: /data)
+BOOT_AT = time.time()  # لحظة إقلاع العملية: أي تغيير فيه معناها إعادة تشغيل
+BOOT_ID = secrets.token_hex(6)  # هوية الإقلاع: تتغير مع كل تشغيل جديد للعملية
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 
 HOME_CAMPAIGN_SCREENS = {
@@ -207,6 +215,22 @@ def opt_en(v, hi=120):
     return t[:hi] if t else None
 
 
+def _boot_mark():
+    """يسجّل كل إقلاع في ملف داخل مجلد البيانات (يبقى بعد إعادة التشغيل) ويرجع عدد مرات التشغيل."""
+    try:
+        p = os.path.join(DATA_DIR, "boot_count")
+        try:
+            n = int(open(p, encoding="utf-8").read().strip() or "0")
+        except (OSError, ValueError):
+            n = 0
+        n += 1
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(str(n))
+        return n
+    except OSError:
+        return None
+
+
 def db():
     c = sqlite3.connect(DB, timeout=10, factory=guarded_sqlite.GuardedConnection); c.row_factory = sqlite3.Row; c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA busy_timeout=10000")
     guarded_sqlite.install(c)  # قفل DDL على main: أي CREATE/DROP/ALTER برة rebuild_table بيرمي SchemaLocked
@@ -269,29 +293,35 @@ def drop_file(c, fid):
 def audit(c, actor, action, target=None, detail=None):
     c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (actor, action, target, json.dumps(detail, ensure_ascii=False), int(time.time())))
 _FILE_TAB_REFS = (  # (استعلام: الملف مستخدم في الجدول ده؟, تبويب لوحة الإدارة اللي يحكم قراءته) — منح staffperms هو الحاكم
+    # الترتيب = الأولوية، والأول اللي يطابق هو **مالك** الملف الوحيد. مفيش fallback على تبويب تاني:
+    # ملف روشتة اتحط كمان في محادثة يفضل ملك تبويب الروشتات، فموظف مقفول عليه الروشتات ما يقراهوش من باب المحادثات
+    # (تسريب صلاحيات اتقفل 10 ديسمبر 2026). الأكثر حساسية الأول، و«مرفق محادثة» آخر واحد لأنه إشارة للملف مش مالكه.
     ("SELECT 1 FROM prescriptions WHERE file_id=?", "rx"),
     ("SELECT 1 FROM rx_images WHERE file_id=?", "rx"),
     ("SELECT 1 FROM courier_documents WHERE file_id=?", "couriers"),
     ("SELECT 1 FROM couriers WHERE avatar_file_id=?", "couriers"),
-    ("SELECT 1 FROM chat_messages WHERE file_id=?", "chats"),
     ("SELECT 1 FROM listing_images WHERE file_id=?", "listings"),
     ("SELECT 1 FROM product_images WHERE file_id=?", "products"),
     ("SELECT 1 FROM shop_item_images WHERE file_id=?", "shops"),
-    ("SELECT 1 FROM market_files WHERE file_id=?", "exchange"),
-    ("SELECT 1 FROM exchange_images WHERE file_id=?", "exchange"),
-    ("SELECT 1 FROM home_campaigns WHERE image_file_id=?", "homecampaigns"),
-    ("SELECT 1 FROM push_broadcasts WHERE image_file_id=?", "broadcast"),
     ("SELECT 1 FROM shops WHERE logo_file_id=? OR cover_file_id=?", "shops"),
     ("SELECT 1 FROM providers WHERE logo_file_id=? OR cover_file_id=?", "providers"),
     ("SELECT 1 FROM doctors WHERE photo_file_id=?", "doctors"),
     ("SELECT 1 FROM labs WHERE photo_file_id=?", "labs"),
+    ("SELECT 1 FROM home_campaigns WHERE image_file_id=?", "homecampaigns"),
+    ("SELECT 1 FROM push_broadcasts WHERE image_file_id=?", "broadcast"),
+    ("SELECT 1 FROM exchange_images WHERE file_id=?", "exchange"),
+    ("SELECT 1 FROM market_files WHERE file_id=?", "exchange"),
+    ("SELECT 1 FROM chat_messages WHERE file_id=?", "chats"),
 )
 def staff_file_visible(c, uid, fid):
-    """الموظف يشوف ملف بس بالصلاحية اللي المالك فتحهاله: الملف بيتبع التبويب اللي بيستخدمه (روشتات/مندوبين/...) والقراءة تتبع منح staffperms لنفس التبويب.
+    """الموظف يشوف ملف بس لو التبويب اللي **بيملك** الملف مفتوح له قراءة في staffperms.
+    المالك = أول جدول في _FILE_TAB_REFS بيشاور على الملف (الترتيب أولوية، الأكثر حساسية الأول)، ومفيش أي fallback
+    على تبويب تاني: الملف اللي بيخص الروشتات ما بيتقراش بمنح المحادثات ولا غيره (إصلاح تسريب صلاحيات 10 ديسمبر 2026).
     ملف مش تابع لأي تبويب معروف (رفع لسه ما اتربطش بحاجة) = مفيش صلاحية بتغطيه، فالموظف ميشوفهوش — صاحبه والأدمن بس."""
     p = staffperms.effective(c, uid)
     for sql, k in _FILE_TAB_REFS:
-        if c.execute(sql, (fid,) * sql.count("?")).fetchone() and p[k]["read"]: return True
+        if c.execute(sql, (fid,) * sql.count("?")).fetchone():
+            return bool(p[k]["read"])
     return False
 def charge_commission(c, oid):
     """Idempotent: UNIQUE(kind,ref_type,ref_id) + INSERT OR IGNORE guarantee a single commission per order."""
@@ -1391,6 +1421,20 @@ def _errlog_flush(handler):
         except Exception as _e: print("ERRLOG", _e, file=sys.stderr)  # best effort: ما يكسرش الرد
 
 
+def _client_kind(handler, att=None):
+    """محاولة الدخول جاية من التطبيق ولا من الويب (10 ديسمبر 2026): هيدر صريح لو التطبيق بعته،
+    وإلا User-Agent (عملاء Dart/Flutter بيبعتوا Dart/…). الإصدار من X-App-Version أو من جسم الطلب."""
+    hd = getattr(handler, "headers", None) or {}
+    c = str(hd.get("X-Client") or "").strip().lower()
+    if c in ("app", "android", "ios", "flutter", "dart"): kind = "app"
+    elif c in ("web", "browser"): kind = "web"
+    else:
+        ua = str(hd.get("User-Agent") or "")
+        kind = "app" if "Dart" in ua else ("web" if "Mozilla" in ua else "other")
+    ver = str(hd.get("X-App-Version") or "").strip() or ((att or {}).get("app_version") or None)
+    return kind, ver
+
+
 def _errlog_response(handler, code, obj):
     """سجل الأخطاء: كل رد 4xx على مسار API يتسجل بكوده ومساره — نقطة واحدة تغطي كل الرفض
     (سواء جه من E أو من وحدة بترجع (status, obj)). 5xx بيتسجل في معالج الاستثناء مع الـstack.
@@ -1402,11 +1446,19 @@ def _errlog_response(handler, code, obj):
         path = str(handler.path).split("?")[0]
         code_ = str(body.get("code") or err_code(code))
         ent = catalog_entry(code_) or (int(code), None, "error")
+        # محاولة دخول فاشلة أو مقفولة: السجل بياخد معرّف الحساب مقنّع + مصدر المحاولة (10 ديسمبر 2026)
+        att = getattr(handler, "_login_attempt", None)
+        if att is not None: handler._login_attempt = None  # ما يتسرّبش لطلب تالي على نفس الاتصال
+        acct = errorlog.acct_mask(att.get("phone")) if att else None
+        acct_h = errorlog.acct_hash(att.get("phone")) if att else None
+        client, appv = _client_kind(handler, att) if att else (None, None)
+        lock = json.dumps({"lock_reason": att.get("reason") or "unknown"}, ensure_ascii=False) if (att and att.get("locked")) else None
         _errlog_defer(handler, dict(path=path, endpoint=path, kind="http", code=code_, http_status=int(code),
                                     method=getattr(handler, "command", None), message=(ent[1] or body.get("error") or body.get("message")),
                                     severity=ent[2], user_id=getattr(handler, "_uid", None), role=getattr(handler, "_role", None),
                                     region_id=getattr(handler, "_region", None),
-                                    request_id=(handler.headers.get("Idempotency-Key") if getattr(handler, "headers", None) else None)))
+                                    request_id=(handler.headers.get("Idempotency-Key") if getattr(handler, "headers", None) else None),
+                                    acct=acct, acct_hash=acct_h, client=client, app_version=appv, payload=lock))
     except Exception as _e:  # best effort: الرد ما يتأثرش، بس العطل يبان في اللوج مش يتخفي
         print("ERRLOG", _e, file=sys.stderr)
 
@@ -1570,6 +1622,30 @@ class H(BaseHTTPRequestHandler):
                 try: c = db(); c.execute("SELECT 1").fetchone(); c.close()
                 except sqlite3.Error: return self.send(503, {"ok": False})
                 return self.send(200, {"ok": True})
+            if path == "/health":
+                # صحّة العملية: uptime وهوية الإقلاع وعدّاد التشغيل — تكشف إعادة تشغيل العملية من غيره
+                db_ok = True
+                try:
+                    c = db()
+                    c.execute("SELECT 1").fetchone()
+                    c.close()
+                except sqlite3.Error:
+                    db_ok = False
+                try:
+                    boot_count = int(open(os.path.join(DATA_DIR, "boot_count"), encoding="utf-8").read().strip())
+                except (OSError, ValueError):
+                    boot_count = None
+                return self.send(
+                    200 if db_ok else 503,
+                    {
+                        "ok": db_ok,
+                        "boot_id": BOOT_ID,
+                        "boot_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BOOT_AT)),
+                        "uptime_s": int(time.time() - BOOT_AT),
+                        "pid": os.getpid(),
+                        "boot_count": boot_count,
+                    },
+                )
             if path in LEGAL_PAGES:  # صفحات قانونية عامة (Google Play): تُقدَّم بدون تسجيل دخول مع استبدال اسم/إيميل التواصل من الإعدادات
                 try: html = open(os.path.join(ROOT, LEGAL_PAGES[path]), encoding="utf-8").read()
                 except OSError: return self.send(404, {"error": "غير موجود"})
@@ -1581,6 +1657,7 @@ class H(BaseHTTPRequestHandler):
             cc = "no-cache" if f.endswith((".js", ".html", ".css", ".webmanifest")) else "public, max-age=3600"
             return self.send(200, None, MIME.get(os.path.splitext(f)[1]) or mimetypes.guess_type(f)[0] or "application/octet-stream", open(f, "rb").read(), {"Cache-Control": cc})
         c = db(); self._errlog_pending = []  # صفوف سجل الأخطاء بتتكتب بعد c.close() (تجنّب انتظار قفل الكتابة)
+        self._login_attempt = None  # معرّف محاولة الدخول الفاشلة (للسجل بس) — بيتصفّر مع كل طلب
         try:
             u = self.user(c); _u0 = u
             self._uid = (u["id"] if u else None); self._role = (u["role"] if u else None); self._region = (u["region_id"] if u else None)  # سجل الأخطاء: مين ضرب الفشل
@@ -1657,10 +1734,19 @@ class H(BaseHTTPRequestHandler):
             if method == "POST" and path == "/api/login":
                 d = self.body(); key = "login|%s|%s" % (self.lip(), d.get("phone", "")); gkey = "loginp|" + str(d.get("phone", ""))[:32]  # per-IP+phone limit stops one client; the looser per-phone limit stops distributed guessing without letting one stranger lock a victim out
                 rip_ = self.real_ip(); ikey = ("loginip|" + rip_) if rip_ is not None else None  # per-IP cap across ALL phones (password spraying); skipped for direct loopback (dev/tests)
-                if throttled(c, key) or throttled(c, gkey, 25) or (ikey and throttled(c, ikey, 40)): raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
+                # نفس شروط القفل بالحرف، بس كل شرط بيتحسب لوحده عشان السجل يعرف سبب القفل
+                # (throttled قراءة بس، فالنتيجة والترتيب ما اتغيروش — 10 ديسمبر 2026)
+                lock_ip_phone = throttled(c, key); lock_phone = throttled(c, gkey, 25); lock_ip = bool(ikey and throttled(c, ikey, 40))
+                if lock_ip_phone or lock_phone or lock_ip:
+                    self._login_attempt = dict(phone=d.get("phone", ""), locked=True,
+                                               reason="ip+phone" if lock_ip_phone else ("phone" if lock_phone else "ip"),
+                                               app_version=d.get("app_version"))  # للسجل بس: مفيش تغيير في رد القفل
+                    raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
                 r = c.execute("SELECT * FROM users WHERE phone=?", (str(d.get("phone", "")),)).fetchone()
                 ok = r and hmac.compare_digest(hp(str(d.get("password", "")), r["salt"]), r["pw_hash"])
-                if not ok: note_fail(c, key); note_fail(c, gkey); (ikey and note_fail(c, ikey)); raise E(401, "بيانات الدخول غير صحيحة")
+                if not ok:
+                    self._login_attempt = dict(phone=d.get("phone", ""), locked=False, reason="", app_version=d.get("app_version"))  # للسجل بس
+                    note_fail(c, key); note_fail(c, gkey); (ikey and note_fail(c, ikey)); raise E(401, "بيانات الدخول غير صحيحة")
                 throttle_reset(c, key); throttle_reset(c, gkey)
                 if r["status"] != "active": raise E(403, "حسابك موقوف، تواصل مع الدعم", "account_suspended")  # بعد التحقق من كلمة المرور: مفيش كشف لحالة الحساب لغريب
                 tok = secrets.token_urlsafe(32)
@@ -2943,7 +3029,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, [dict(r) for r in c.execute("SELECT f.courier_id,cu.name,f.status,f.offered_at,f.responded_at,f.rounds FROM order_offers f JOIN users cu ON cu.id=f.courier_id WHERE f.order_id=? ORDER BY f.offered_at", (int(m[1]),))])
             # ---------- doctors & specialties ----------
             def doc_row(r, full=True):
-                d = {k: r[k] for k in ("id", "name_ar", "name_en", "specialty_id", "specialty", "region_id", "region_name", "clinic_name", "clinic_name_en", "address", "address_en", "schedule", "bio") if k in r.keys()}
+                d = {k: r[k] for k in ("id", "name_ar", "name_en", "specialty_id", "specialty", "specialty_ar", "specialty_en", "region_id", "region_name", "region_name_ar", "region_name_en", "clinic_name", "clinic_name_en", "address", "address_en", "schedule", "bio") if k in r.keys()}
                 d["photo_url"] = "/api/doctors/%d/photo?v=%d" % (r["id"], r["photo_file_id"]) if r["photo_file_id"] else None  # public, published-only endpoint; ?v= busts the cache when the photo changes
                 if full:  # numbers only in the admin view; the public gets them from /api/doctors/<id>/contact (login + hourly cap)
                     d.update(phone=r["phone"], whatsapp=r["whatsapp"], photo_file_id=r["photo_file_id"])
@@ -3021,13 +3107,16 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/doctors":
                 qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); _rp = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
                 # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id، أو منطقته كزائر — مش بارام حر.
+                # «كل المناطق» للأدمن/الموظف بس — نفس قاعدة المحلات (shops.py:all_regions)، وأي حد تاني البارام بيُتجاهل.
+                _allr = (q.get("all_regions", [""])[0] or "").strip() == "1" and bool(u) and u["role"] in ("admin", "staff")
                 _drid = region_scope.list_region(c, u, q, self.headers) or 0
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
-                if not _drid:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
-                    return self.send(200, [], extra={"X-Needs-Region": "1", "X-Total-Count": "0", "X-Has-More": "0"})
-                scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
-                sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if not _allr:
+                    if not _drid:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
+                        return self.send(200, [], extra={"X-Needs-Region": "1", "X-Total-Count": "0", "X-Has-More": "0"})
+                    scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
+                    sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
@@ -3115,12 +3204,15 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/labs":
                 toks = norm_search(q.get("q", [""])[0]).split(); _rp = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id، أو منطقته كزائر — مش بارام حر.
+                # «كل المناطق» للأدمن/الموظف بس — نفس قاعدة المحلات والأطباء.
+                _allr = (q.get("all_regions", [""])[0] or "").strip() == "1" and bool(u) and u["role"] in ("admin", "staff")
                 _lrid0 = region_scope.list_region(c, u, q, self.headers) or 0
                 sql = LSEL + " WHERE" + LPUB; args = []
-                if not _lrid0:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
-                    return self.send(200, [], extra={"X-Needs-Region": "1"})
-                scope = region_scope_governorate(c, _lrid0)
-                sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if not _allr:
+                    if not _lrid0:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
+                        return self.send(200, [], extra={"X-Needs-Region": "1"})
+                    scope = region_scope_governorate(c, _lrid0)
+                    sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث
@@ -3574,7 +3666,7 @@ class H(BaseHTTPRequestHandler):
                     _dp = str(settings.get('rx_direct_provider_id') or '').strip()
                     settings['rx_direct_provider_id'] = int(_dp) if _dp.isdigit() and int(_dp) > 0 else None
                     regions = [dict(r) for r in c.execute("SELECT id,name_ar,parent_id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY name_ar")]
-                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,p.is_open,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
+                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.region_id,p.distribution_enabled,p.is_open,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name,rg.name_ar region_name_ar,rg.name_en region_name_en FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
                     try: selected_regions = json.loads(settings.get('rx_distribution_regions','[]'))
                     except Exception: selected_regions = []
                     blocked = [dict(r) for r in c.execute("SELECT target region_id,detail,at FROM audit_log WHERE action='rx.distribution_region_blocked' AND at>? ORDER BY at DESC LIMIT 20", (int(time.time()) - 7 * 86400,))]
@@ -3698,6 +3790,9 @@ class H(BaseHTTPRequestHandler):
                 allowed = f and (shop_pub or pharm_pub or f["owner_id"] == u["id"] or u["role"] == "admin" or staff_ok or c.execute("SELECT 1 FROM prescription_access a JOIN prescriptions p ON p.id=a.prescription_id JOIN providers v ON v.user_id=a.provider_id WHERE a.provider_id=? AND v.status='approved' AND (p.file_id=? OR ? IN (SELECT file_id FROM rx_images WHERE prescription_id=p.id))", (u["id"], f["id"], f["id"])).fetchone())
                 if not allowed:
                     audit(c, u["id"], "file.read_denied", str(int(m[1])), {"role": u["role"], "method": method}); c.commit()
+                    # الموظف: رفض صريح 403 (مش 404 متخفي) من غير أي بيانات عن الملف — رقمه أو نوعه أو مساره.
+                    # غير الموظف يفضل 404 زي ما هو عشان ما نكشفش وجود ملف مش بتاعه (قرار المالك 10 ديسمبر 2026).
+                    if f and u["role"] == "staff": raise E(403, "ليس لديك صلاحية")
                     raise E(404, "غير موجود")
                 if method == "GET" and not m[2]:
                     if f["owner_id"] != u["id"] and not shop_pub and not pharm_pub: rx.mark_seen_by_file(c, u["id"], f["id"]); audit(c, u["id"], "file.read", str(f["id"]), {"role": u["role"]}); c.commit()
@@ -3985,6 +4080,23 @@ class H(BaseHTTPRequestHandler):
                 audit(c, u["id"], "enmissing.import_summary", None, {"rows": len(rows), "updated": res["updated"], "skipped": res["skipped"]})
                 c.commit()
                 return self.send(200, {"updated": res["updated"], "skipped": res["skipped"], "errors": res["errors"][:200]})
+            if method == "GET" and path == "/api/admin/errors/export":  # تصدير CSV بنفس فلاتر الشاشة (صلاحية errlog تحكم الوصول)
+                self.need(u, "admin", "staff")
+                rows, _t = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
+                                            since=(q.get("since", [None])[0]), until=(q.get("until", [None])[0]), limit=200, offset=0,
+                                            code=(q.get("code", [None])[0]), region_id=(q.get("region_id", [None])[0]))
+                return self.send(200, None, ctype="text/csv", raw=errorlog.to_csv(rows),
+                                 extra={"Content-Disposition": 'attachment; filename="error-log-%s.csv"' % time.strftime("%Y-%m-%d"), "Cache-Control": "no-store"})
+            if method == "POST" and path == "/api/admin/errors/purge":  # تفضية يدوية بتأكيد العدد — أدمن فقط، ومفيش مسح تلقائي
+                self.need(u, "admin")
+                d = self.body()
+                if d.get("confirm_count") is None: raise E(400, "لازم تأكيد عدد الصفوف اللي هتتفضّى")
+                _del, _now = errorlog.purge(c, d.get("confirm_count"), status=(d.get("status") or None), source=(d.get("source") or None),
+                                            q=(d.get("q") or None), since=(d.get("since") or None), until=(d.get("until") or None),
+                                            code=(d.get("code") or None), region_id=(d.get("region_id") or None))
+                if _del is None: raise E(409, "العدد اتغير — السجل فيه %d صف دلوقتي، راجع العدد وجرّب تاني" % _now)
+                audit(c, u["id"], "errorlog.purge", None, {"deleted": _del, "status": d.get("status"), "source": d.get("source")}); c.commit()
+                return self.send(200, {"deleted": _del, "counts": errorlog.counts(c)})
             if method == "GET" and path == "/api/admin/errors":  # قراءة فقط للأدمن/الستاف
                 self.need(u, "admin", "staff")
                 rows, total = errorlog.listing(c, source=(q.get("source", [None])[0]), status=(q.get("status", [None])[0]), q=(q.get("q", [None])[0]),
@@ -4099,6 +4211,12 @@ def rx_claim_worker(stop_event=None, interval=None, db_factory=None):
         if stop_event.wait(interval): break
 
 if __name__ == "__main__":
+    _boot_n = _boot_mark()
+    print(
+        "BOOT_MARKER id=%s at=%s pid=%d boot_count=%s"
+        % (BOOT_ID, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BOOT_AT)), os.getpid(), _boot_n),
+        flush=True,
+    )
     init(os.environ.get("LAQINO_ADMIN_PHONE"), os.environ.get("LAQINO_ADMIN_PASSWORD"))
     try: print("push resume: %d searching order(s) re-armed" % len(push_resume()))
     except Exception as e: print("push resume failed:", e, file=sys.stderr)

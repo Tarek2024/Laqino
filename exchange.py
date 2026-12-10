@@ -266,7 +266,10 @@ def handle(h, c, u, method, path, q):
     if method == "GET" and m: return send_img(int(m[1]), int(m[2]), lambda r: r["provider_id"] == me or r["status"] in ("approved", "reserved"))
     if method == "GET" and path == "/api/provider/exchange":
         qt = (q.get("q", [""])[0] or "").strip()[:80]
-        _rid = _int(q.get("region_id", [0])[0], 0, 0, 2 ** 62) or int(pv["region_id"] or 0)
+        # نطاق الطالب بنفس قاعدة كل القوايم (region_scope.list_region): منطقة حساب الصيدلية المحفوظة أولًا؛
+        # بارام region_id الحر ما بقاش يفتح لوحة منطقة تانية — كان أي صيدلية تشوف إعلانات أي محافظة بتمرير الرقم.
+        import region_scope
+        _rid = region_scope.list_region(c, u, q, h.headers) or int(pv["region_id"] or 0)
         if not _rid:  # بلا منطقة معروفة: مفيش لوحة كل الدولة
             h.send(200, {"items": [], "total": 0, "needs_region": True, "region_id": None}); return True
         items, total = board(c, me, qt, _rid, _int(q.get("limit", [20])[0], 20, 1, MAX_LIMIT), _int(q.get("offset", [0])[0], 0, 0, 10 ** 6))

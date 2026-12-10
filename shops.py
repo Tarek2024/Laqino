@@ -178,13 +178,22 @@ def _int(v):
     except ValueError: return None
 
 
+def _names_bi(r):
+    """الاسمين للعرض وقت التغيير: type/region بالعربي والإنجليزي لو الأعمدة موجودة.
+    بترجع {} لو الصف مش جاي من SHOP_SEL، فما بتكسرش أي مستدعي قديم."""
+    k = r.keys()
+    return {c: r[c] for c in ("type_name_ar", "type_name_en", "region_name_ar", "region_name_en") if c in k}
+
+
 def _shop_row(r):
-    return {**i18n.fields(r), "id": r["id"], "type_id": r["type_id"], "type_name": r["type_name"], "address": r["address"], "phone": r["phone"],
+    return {**i18n.fields(r), **_names_bi(r), "id": r["id"], "type_id": r["type_id"], "type_name": r["type_name"], "address": r["address"], "phone": r["phone"],
             "region_id": r["region_id"], "region_name": r["region_name"], "lat": r["lat"], "lng": r["lng"], "status": r["status"],
             "review_reason": r["review_reason"], "is_open": bool(r["is_open"]), "created_at": r["created_at"]}
 
 
-SHOP_SEL = ("SELECT s.*,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id ")
+# type_name/region_name بيفضلوا إنجليزي أولًا للتوافق مع أي عميل قديم، ومعاهم type_name_ar/en وregion_name_ar/en
+# عشان التطبيق يختار وقت العرض ويغيّر اللغة من غير طلب سيرفر (10 ديسمبر 2026).
+SHOP_SEL = ("SELECT s.*,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_ar type_name_ar,t.name_en type_name_en,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name,rg.name_ar region_name_ar,rg.name_en region_name_en FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id ")
 
 
 def need_shop_owner(c, u, shop_id):
@@ -312,13 +321,13 @@ def handle(h, c, u, method, path, q):
     # ---- phase-83: هوية المحل للعرض العام (اسم/نوع/حالة/لوجو/غلاف)؛ المحل غير المعتمد أو خارج المناطق المفعّلة = 404
     mp = re.fullmatch(r"/api/shops/(\d{1,9})/profile", path)
     if mp and method == "GET":
-        r = c.execute("SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,t.icon type_icon,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id WHERE s.id=? AND s.status='approved'", (int(mp[1]),)).fetchone() if enabled(c) else None
+        r = c.execute("SELECT s.id,s.name_ar,s.name_en,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_ar type_name_ar,t.name_en type_name_en,t.icon type_icon,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name,rg.name_ar region_name_ar,rg.name_en region_name_en FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions rg ON rg.id=s.region_id WHERE s.id=? AND s.status='approved'", (int(mp[1]),)).fetchone() if enabled(c) else None
         if not r or not region_ok(c, r["region_id"]): return err(404, "المحل غير موجود")
         # بوابة المنطقة زي المسجّل بالظبط: الزائر بيمرّ بمنطقته اللي بعتها مع الطلب (region_id أو هيدر X-Region-Id)،
         # ولو مفيش = مرفوض برسالة يختار منطقته — عشان رقم المحل ما يبقاش يفتح محلات أي منطقة بالتعداد.
         _g = region_scope.gate(c, u, r["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))
         if _g: return (h.send(403, _g), True)[1]
-        return ok({"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_icon": r["type_icon"], "region_name": r["region_name"], "address": r["address"],
+        return ok({"id": r["id"], **i18n.fields(r), **_names_bi(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_icon": r["type_icon"], "region_name": r["region_name"], "address": r["address"],
                    "is_open": bool(r["is_open"]), "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"]})
 
     # ---- م5: تصفح المحلات المعتمدة (عام، قراءة فقط). المفتوحة أولًا، حد 60، بحث بالاسم، فلتر منطقة/نوع.
@@ -361,11 +370,12 @@ def handle(h, c, u, method, path, q):
             import domains.gsearch as _gs
             _m, _ma = _gs.sql_match(c, _qtoks, "s.name_norm", "s.name_ar", "s.name_en")
             w.append(_m); a += _ma
-        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.name_norm,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,"
+        rows = c.execute(pre + "SELECT s.id,s.name_ar,s.name_en,s.name_norm,s.type_id,s.region_id,s.address,s.is_open,s.logo_file_id,s.cover_file_id,s.lat,s.lng,COALESCE(NULLIF(t.name_en,''),t.name_ar) type_name,t.name_ar type_name_ar,t.name_en type_name_en,COALESCE(NULLIF(r.name_en,''),r.name_ar) region_name,r.name_ar region_name_ar,r.name_en region_name_en,"
                          "(SELECT COUNT(*) FROM shop_items x WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1) n,"
                          "(SELECT i.file_id FROM shop_item_images i JOIN shop_items x ON x.id=i.item_id WHERE x.shop_id=s.id AND x.status='active' AND x.is_available=1 ORDER BY x.sort,x.id,i.rowid LIMIT 1) cover "
                          "FROM shops s JOIN shop_types t ON t.id=s.type_id JOIN regions r ON r.id=s.region_id WHERE " + " AND ".join(w) + " ORDER BY s.is_open DESC,s.name_ar LIMIT 60", a).fetchall()
-        items = [{"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_name_en": r["type_name_en"], "region_id": r["region_id"], "region_name": r["region_name"],
+        items = [{"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_name_ar": r["type_name_ar"], "type_name_en": r["type_name_en"],
+                  "region_id": r["region_id"], "region_name": r["region_name"], "region_name_ar": r["region_name_ar"], "region_name_en": r["region_name_en"],
                   "out_of_region": bool(_orid and int(r["region_id"]) != _orid),
                   "address": r["address"], "is_open": bool(r["is_open"]), "item_count": r["n"], "logo_file_id": r["logo_file_id"],
                   "cover_file_id": r["cover_file_id"] or r["cover"], "has_own_cover": bool(r["cover_file_id"])} for r in rows][:60]

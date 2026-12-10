@@ -2,7 +2,6 @@
 // مقصوص بـ«...». (شكوى المالك: الاسم كان بيتقص في قسم الصحة.)
 //   flutter test test/pharmacy_name_ui_test.dart
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:concept_a/screens/med_sections.dart';
 
@@ -17,10 +16,9 @@ Widget host(Widget w) => MaterialApp(
 
 void main() {
   testWidgets('اسم الصيدلية الطويل بيتعرض على سطرين من غير قص', (t) async {
-    final fl = FontLoader('Cairo')
-      ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
-    await fl.load();
+    // مفيش FontLoader هنا: تحميل خط من الأصول بيسيب حركة شغالة بعد ما الشجرة
+    // تتفك («An animation is still running…»)، والتأكيدات (maxLines، overflow،
+    // مسافة فوق وتحت) مش محتاجة مقاسات خط القاهرة.
     t.view.physicalSize = const Size(430, 800);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
@@ -31,7 +29,10 @@ void main() {
       width: 150,
       child: const PharmacyChip(name: longName, addr: 'الهرم — الجيزة', open: true),
     )));
-    await t.pump();
+    // pumpAndSettle مش pump واحدة: أول pump بيبني MaterialApp وانتقال المسار
+    // لسه شغال، فالتست كان بينتهي والحركة شغالة ويرمي «An animation is still
+    // running after the widget tree was disposed» (فشل هارنس مش تأكيد).
+    await t.pumpAndSettle();
 
     expect(t.takeException(), isNull, reason: 'مفيش overflow في الكارت');
     final text = t.widget<Text>(find.text(longName));
@@ -47,5 +48,9 @@ void main() {
     expect(nameRect.bottom, lessThanOrEqualTo(card.bottom - 4),
         reason: 'الاسم كله جوّه الكارت');
     expect(nameRect.height, greaterThan(20), reason: 'سطرين مش سطر مضغوط');
+
+    // نسيب الشجرة تتفك والحركة تخلص قبل نهاية التست.
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pumpAndSettle();
   });
 }

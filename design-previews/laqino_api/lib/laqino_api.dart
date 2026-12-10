@@ -46,9 +46,27 @@ String _nm(Map j) {
   return '';
 }
 
+/// الاسم المعروض وقت الرسم حسب لغة الواجهة الحالية ([LaqinoApi.lang]).
+///
+/// القاعدة (10 ديسمبر 2026): العربي هو الأصل، فأي اسم ناقص ترجمته يفضل عربي — مش إنجليزي.
+/// في وضع الإنجليزي بنعرض الإنجليزي لو موجود، وإلا العربي. ولو الاتنين فاضيين بنرجع [fallback]
+/// (اللي السيرفر بعته في name) عشان الردود القديمة تفضل شغالة زي ما هي.
+String _pickName(String? ar, String? en, [String fallback = '']) {
+  final a = (ar ?? '').trim(), e = (en ?? '').trim();
+  if (LaqinoApi.lang == 'en') return e.isNotEmpty ? e : (a.isNotEmpty ? a : fallback);
+  return a.isNotEmpty ? a : (e.isNotEmpty ? e : fallback);
+}
+
+/// يحوّل قيمة JSON لنص نضيف أو null (الفاضي = مفيش ترجمة).
+String? _txt(Object? v) {
+  if (v is! String) return null;
+  final t = v.trim();
+  return t.isEmpty ? null : t;
+}
+
 class Shop {
   final int id;
-  final String name, typeName, regionName, address;
+  final String address;
   final bool isOpen;
   final int itemCount;
   final int? logoFileId, coverFileId;
@@ -56,11 +74,29 @@ class Shop {
   /// المحل جاي من محافظة تانية (out_of_region) واسمها — للشارة في الواجهة.
   final bool outOfRegion;
   final String? outOfRegionName;
-  Shop(this.id, this.name, this.typeName, this.regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId, {this.typeId = 0, this.outOfRegion = false, this.outOfRegionName});
+
+  /// الاسم/النوع/المنطقة بلغتيهم زي ما السيرفر بعتهم (10 ديسمبر 2026).
+  final String? nameAr, nameEn, typeNameAr, typeNameEn, regionNameAr, regionNameEn;
+  final String _name, _typeName, _regionName;   // اللي السيرفر بعته في name (للتوافق مع الردود القديمة)
+
+  Shop(this.id, String name, String typeName, String regionName, this.address, this.isOpen, this.itemCount, this.logoFileId, this.coverFileId,
+      {this.typeId = 0, this.outOfRegion = false, this.outOfRegionName,
+      this.nameAr, this.nameEn, this.typeNameAr, this.typeNameEn, this.regionNameAr, this.regionNameEn})
+      : _name = name, _typeName = typeName, _regionName = regionName;
+
+  /// الاسم المعروض: بيتحسب وقت الرسم من اللغتين، فتغيير اللغة يعيد رسم الشاشة من نفس البيانات
+  /// من غير أي طلب سيرفر. الناقص ترجمته يفضل عربي.
+  String get name => _pickName(nameAr, nameEn, _name);
+  String get typeName => _pickName(typeNameAr, typeNameEn, _typeName);
+  String get regionName => _pickName(regionNameAr, regionNameEn, _regionName);
+
   factory Shop.fromJson(Map j) => Shop(j['id'], _nm(j), j['type_name'] ?? '', j['region_name'] ?? '', j['address'] ?? '',
       j['is_open'] == true, j['item_count'] ?? 0, j['logo_file_id'], j['cover_file_id'], typeId: (j['type_id'] as num?)?.toInt() ?? 0,
       outOfRegion: j['out_of_region'] == true || j['out_of_region'] == 1,
-      outOfRegionName: j['region_name'] == null ? null : '${j['region_name']}');
+      outOfRegionName: j['region_name'] == null ? null : '${j['region_name']}',
+      nameAr: _txt(j['name_ar']), nameEn: _txt(j['name_en']),
+      typeNameAr: _txt(j['type_name_ar']), typeNameEn: _txt(j['type_name_en']),
+      regionNameAr: _txt(j['region_name_ar']), regionNameEn: _txt(j['region_name_en']));
 }
 
 /// مجموعة اختيارات صنف (main: shop_item_options): kind = variant (إلزامي: مقاس...) أو addon (إضافات).
@@ -92,7 +128,8 @@ class MenuCategory {
       '${j['name_ar'] ?? ''}',
       j['name_en'] as String?,
       (j['sort'] as num?)?.toInt() ?? 0);
-  String get name => nameAr.isNotEmpty ? nameAr : (nameEn ?? '');
+  /// الاسم المعروض وقت الرسم من اللغتين (الناقص ترجمته يفضل عربي).
+  String get name => _pickName(nameAr, nameEn);
 }
 
 /// رد المنيو كامل: الأقسام + الأصناف + الإجمالي.
@@ -110,7 +147,10 @@ class MenuPage {
 
 class MenuItem {
   final int id;
-  final String name, description;
+  final String description;
+  final String _name;
+  /// الاسم المعروض وقت الرسم من اللغتين (الإنجليزي في وضع الإنجليزي لو موجود، والناقص ترجمته يفضل عربي).
+  String get name => _pickName(nameAr, nameEn, _name);
   final double price;
   final List<int> imageIds;
   final List<OptGroup> groups;
@@ -120,11 +160,11 @@ class MenuItem {
   final String? nameEn;
   /// الاسم العربي الخام زي ما السيرفر بعته (للبحث العربي).
   final String? nameAr;
-  MenuItem(this.id, this.name, this.description, this.price, this.imageIds,
+  MenuItem(this.id, String name, this.description, this.price, this.imageIds,
       {this.groups = const [],
       this.categoryId = 0,
       this.nameEn,
-      this.nameAr});
+      this.nameAr}) : _name = name;
   factory MenuItem.fromJson(Map j) => MenuItem(j['id'], _nm(j), j['description'] ?? '', (j['price'] as num).toDouble(),
       [for (final x in (j['image_ids'] ?? [])) x as int],
       groups: [for (final g in (j['options'] ?? [])) OptGroup.fromJson(g as Map)],

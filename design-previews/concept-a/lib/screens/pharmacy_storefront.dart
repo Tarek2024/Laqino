@@ -65,10 +65,12 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
   @override
   Widget build(BuildContext context) {
     final ph = widget.pharmacy;
+    // كل جزء بيتترجم لوحده: الترجمة كانت بمفتاح واحد كامل، واسم المنطقة
+    // الجاي من السيرفر بيكسر المفتاح فيظهر عربي في وضع الإنجليزي.
     final subtitleParts = [
       if (ph.region.isNotEmpty) ph.region,
-      'صيدلية معتمدة',
-      ph.open ? 'مفتوح الآن' : 'مغلق',
+      tr('صيدلية معتمدة'),
+      tr(ph.open ? 'مفتوح الآن' : 'مغلق'),
     ];
     final products = _visible;
     return PageScaffold(

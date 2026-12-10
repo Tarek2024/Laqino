@@ -49,7 +49,8 @@ _ADMIN_ONLY = re.compile(  # عمليات هوية أو فلوس: لا تُفت�
     r"|couriers/\d+/wallet-adjust"                               # تعديل رصيد يدوي
     r"|(?:cart/)?orders/\d+/reverse-commission"                  # عكس عمولة (خصم/رد فلوس)
     r"|cart/orders/\d+/(?:complete|assign)"                      # إغلاق «تم التسليم يدوي» (بيخصم عمولة) وتعيين مندوب يدوي (بيحرّك أجرة/عمولة): أدمن فقط (مراجعة 7 ديسمبر)
-    r"|orders/\d+/dispute-resolve)$"                              # حسم اعتراض العميل: بيقرر مصير العمولة (قرار المالك 6 ديسمبر 2026)
+    r"|orders/\d+/dispute-resolve"                                # حسم اعتراض العميل: بيقرر مصير العمولة (قرار المالك 6 ديسمبر 2026)
+    r"|errors/purge)$"                                            # تفضية سجل الأخطاء = حذف بيانات: أدمن فقط حتى لو الموظف عنده منح errlog (10 ديسمبر 2026)
 )
 
 def _err(E, code, msg): return E(code, msg)

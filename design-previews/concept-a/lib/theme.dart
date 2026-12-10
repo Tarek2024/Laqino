@@ -484,8 +484,13 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text(title, style: titleMd),
-        const Spacer(),
+        // العنوان بياخد المساحة الباقية بعد الأكشن، سطر واحد. قبل كده كان
+        // Flexible + Spacer (الاتنين flex 1) فالعنوان الإنجليزي كان بياخد نص
+        // العرض ويتقطع «Latest market listin…» على شاشة 430.
+        Expanded(
+            child: Text(title,
+                style: titleMd, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        if (action != null) const SizedBox(width: 8),
         if (action != null)
           Material(
             color: Colors.transparent,
@@ -496,8 +501,15 @@ class SectionHeader extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Text عادي بسطر واحد، من غير Flexible: الأكشن جوه
+                    // Row(mainAxisSize.min) ابن غير flex للـRow الخارجي فبياخد
+                    // عرض غير محدود، وFlexible جواه كان هيبقى عرضه صفر
+                    // فيختفي نص الأكشن ويفضل الـchevron لوحده.
                     Text(action!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: t(13,
                             weight: FontWeight.w700, color: actionColor)),
                     ForwardChevron(
