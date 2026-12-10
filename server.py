@@ -3612,7 +3612,7 @@ class H(BaseHTTPRequestHandler):
                     _dp = str(settings.get('rx_direct_provider_id') or '').strip()
                     settings['rx_direct_provider_id'] = int(_dp) if _dp.isdigit() and int(_dp) > 0 else None
                     regions = [dict(r) for r in c.execute("SELECT id,name_ar,parent_id FROM regions WHERE level='markaz' AND is_active=1 ORDER BY name_ar")]
-                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.region_id,p.distribution_enabled,p.is_open,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
+                    pharmacies = [dict(r) for r in c.execute("SELECT p.user_id id,p.name_ar,p.name_en,p.region_id,p.distribution_enabled,p.is_open,COALESCE(NULLIF(rg.name_en,''),rg.name_ar) region_name,rg.name_ar region_name_ar,rg.name_en region_name_en FROM providers p JOIN regions rg ON rg.id=p.region_id WHERE p.status='approved' ORDER BY p.name_ar")]
                     try: selected_regions = json.loads(settings.get('rx_distribution_regions','[]'))
                     except Exception: selected_regions = []
                     blocked = [dict(r) for r in c.execute("SELECT target region_id,detail,at FROM audit_log WHERE action='rx.distribution_region_blocked' AND at>? ORDER BY at DESC LIMIT 20", (int(time.time()) - 7 * 86400,))]
