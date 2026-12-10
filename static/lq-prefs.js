@@ -9,7 +9,20 @@
   function call(method, body, tk) {
     tk = tk || token(); if (!tk) return Promise.resolve(null);
     return fetch('/api/me/prefs', { method: method, headers: Object.assign({ Authorization: 'Bearer ' + tk }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined })
-      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+      .then(function (r) {
+        /* 401 = توكن ميت. لو سيبنا ه في التخزين، كل تحميل صفحة بيضرب 401 تاني
+           ويرجّع في سجل الأخطاء (عاصفة 401 — 10 ديسمبر 2026). بنشيله مرة واحدة.
+           بنشيل التوكن اللي اتبعت فعلاً بس: لو في التاب ده توكن إدارة سليم في
+           sessionStorage['at'] والتوكن الميت في localStorage['t']، مش صح نقفل الإدارة. */
+        if (r.status === 401) {
+          try {
+            if (tk === localStorage.getItem('t')) localStorage.removeItem('t');
+            if (tk === sessionStorage.getItem('at')) sessionStorage.removeItem('at');
+          } catch (_e) {}
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      }).catch(function () { return null; });
   }
   function adopt(p) {
     if (!p) return false;
