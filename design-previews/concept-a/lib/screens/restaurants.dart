@@ -638,6 +638,9 @@ class _RestaurantPageState extends State<RestaurantPage> {
         _menuFailed = false;
         _shopMissing = false;
       });
+      // ترحيل السلة المحفوظة القديمة (مفتاح بالاسم بلغة وقت الإضافة) لمفتاح
+      // الاسم الثابت — مرة واحدة لكل محل لما منيوه يتحمّل.
+      widget.cart.migrateShopNames(widget.restaurant.id, _liveMenu);
     } catch (e) {
       if (!mounted || seq != _menuSeq) return;
       // 404 = المحل نفسه مش موجود، وده بيتمييز بنوع الاستثناء وحالته مش بنص

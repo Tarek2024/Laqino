@@ -300,6 +300,46 @@ class CartModel extends ChangeNotifier {
     return o.isEmpty ? '$shopId|$name' : '$shopId|$name|${o.join(',')}';
   }
 
+  /// ترحيل سلة قديمة اتخزنت باسم الصنف بلغة وقت الإضافة (عربي أو إنجليزي)
+  /// لمفتاح الاسم الثابت اللي بنستخدمه دلوقتي (العربي الخام).
+  /// بتتنادى لما منيو المحل يتحمّل: بنقارن اسم السطر باسم الصنف بالعربي
+  /// وبالإنجليزي؛ لو طابق أي واحد، بننقل السطر بنفس الكائن (نفس الاختيارات
+  /// والكمية) للمفتاح الثابت ونمسح القديم. لو المفتاح الثابت موجود أصلًا
+  /// بنجمع الكميات بدل ما نعمل سطرين. السطر اللي مش بيتطابق (صنف اتشال من
+  /// المحل) بنسيبه زي ما هو — مفيش تفضية سلة.
+  void migrateShopNames(int shopId, List<MenuItem> items) {
+    if (_lines.isEmpty || items.isEmpty) return;
+    var changed = false;
+    for (final it in items) {
+      final stable = (it.nameAr ?? '').trim().isEmpty ? it.name : it.nameAr!.trim();
+      final olds = <String>{
+        if (it.name.trim().isNotEmpty && it.name.trim() != stable) it.name.trim(),
+        if ((it.nameEn ?? '').trim().isNotEmpty && it.nameEn!.trim() != stable) it.nameEn!.trim(),
+      };
+      for (final old in olds) {
+        final prefix = '$shopId|$old';
+        final keys = _lines.keys
+            .where((k) => k == prefix || k.startsWith('$prefix|'))
+            .toList();
+        for (final k in keys) {
+          final line = _lines[k];
+          if (line == null || line.kind != 'shop' || line.shopId != shopId) continue;
+          final newKey = '$shopId|$stable${k.length > prefix.length ? k.substring(prefix.length) : ''}';
+          if (newKey == k) continue;
+          _lines.remove(k);
+          final existing = _lines[newKey];
+          if (existing != null) {
+            existing.qty += line.qty;
+          } else {
+            _lines[newKey] = line;
+          }
+          changed = true;
+        }
+      }
+    }
+    if (changed) _persist();
+  }
+
   /// كمية الصنف في السلة (مجموع كل اختياراته).
   int qtyOf(String name, {int shopId = 0}) => _lines.values
       .where((l) => l.kind == 'shop' && l.shopId == shopId && l.name == name)
