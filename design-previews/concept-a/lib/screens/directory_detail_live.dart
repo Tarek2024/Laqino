@@ -18,7 +18,12 @@ class DirectoryDetailPage extends StatefulWidget {
   final String kind; // doctors | labs | services
   final int id;
   final String name;
-  const DirectoryDetailPage({super.key, required this.kind, required this.id, required this.name});
+  /// صف الكيان كما رجع من السيرفر. لو موجود، العنوان بيتحسب وقت الرسم
+  /// (entityName بيختار اللغة)، فما بيفضلش بلغة لحظة الملاحة. `name` بيفضل
+  /// زي ما هو كاحتياطي لأي نداء قديم.
+  final Map<String, dynamic>? row;
+  const DirectoryDetailPage(
+      {super.key, required this.kind, required this.id, required this.name, this.row});
   @override
   State<DirectoryDetailPage> createState() => _DirectoryDetailPageState();
 }
@@ -149,7 +154,11 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
     final d = _d ?? const {};
     return PageScaffold(
       child: Column(children: [
-        PageHeader(title: widget.name, subtitle: switch (widget.kind) {
+        PageHeader(
+            title: widget.row == null || entityName(widget.row!).isEmpty
+                ? widget.name
+                : entityName(widget.row!),
+            subtitle: switch (widget.kind) {
           'doctors' => pickName(d, 'specialty'),
           'labs' => 'معمل تحاليل',
           _ => 'مقدّم خدمة',

@@ -128,7 +128,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
     final id = (m['id'] as num?)?.toInt() ?? 0;
     if (id <= 0) return;
     Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => DirectoryDetailPage(kind: kind, id: id, name: entityName(m))));
+        builder: (_) => DirectoryDetailPage(kind: kind, id: id, name: entityName(m), row: m)));
   }
 
   /// الضغط على صنف محل/مطعم في نتايج البحث بيفتح المحل نفسه.
@@ -203,7 +203,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
           ),
         ..._section('أدوية', 'medicines', (m) => trArgs('{0} • {1} ج • {2}', [m['medicine_name'], m['price'], m['pharmacy']])),
         ..._section('صيدليات', 'pharmacies', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}'),
-        ..._section('أطباء', 'doctors', (m) => '${entityName(m)} • ${pickName(m, 'specialty')} • ${m['clinic_name'] ?? ''}',
+        ..._section('أطباء', 'doctors', (m) => '${entityName(m)} • ${pickName(m, 'specialty')} • ${pickName(m, 'clinic_name')}',
             onTap: (m) => _openDirectory('doctors', m)),
         ..._section('معامل تحاليل', 'labs', (m) => '${entityName(m)} • ${m['region_name'] ?? ''} • ${m['address'] ?? ''}',
             onTap: (m) => _openDirectory('labs', m)),

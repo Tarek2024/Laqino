@@ -145,7 +145,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
           Restaurant(
             (entityName(s).isEmpty ? 'محل' : entityName(s)),
             pickName(s, 'type_name'),
-            '${s['region_name'] ?? ''}',
+            pickName(s, 'region_name'),
             '${s['address'] ?? ''}',
             (s['items_total'] as num?)?.toInt() ?? 0,
             Icons.storefront_outlined,

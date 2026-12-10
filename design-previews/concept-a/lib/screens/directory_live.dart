@@ -259,12 +259,11 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
         ? '${m['tests'] ?? ''}'
         : [
             if (pickName(m, 'specialty').isNotEmpty) pickName(m, 'specialty'),
-            if ((m['clinic_name'] ?? '').toString().isNotEmpty)
-              '${m['clinic_name']}',
+            if (pickName(m, 'clinic_name').isNotEmpty) pickName(m, 'clinic_name'),
           ].join(' — ');
     final line2 = [
-      if ((m['address'] ?? '').toString().isNotEmpty) '${m['address']}',
-      if (m['region_name'] != null) '${m['region_name']}',
+      if (pickName(m, 'address').isNotEmpty) pickName(m, 'address'),
+      if (pickName(m, 'region_name').isNotEmpty) pickName(m, 'region_name'),
     ].join(sep());
     final pu = '${m['photo_url'] ?? ''}';
     return SizedBox(
@@ -289,7 +288,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
           badge: outOfRegionBadge(m, compact: true),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => DirectoryDetailPage(
-                  kind: _path, id: m['id'] as int, name: name))),
+                  kind: _path, id: m['id'] as int, name: name, row: m))),
         ),
     );
   }

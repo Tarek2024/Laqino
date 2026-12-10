@@ -882,7 +882,7 @@ class _DirStripState extends State<_DirStrip> {
               final m = _items[i] as Map;
               final name = entityName(m);
               final sub = isDoc
-                  ? [if (pickName(m, 'specialty').isNotEmpty) pickName(m, 'specialty'), if ((m['clinic_name'] ?? '').toString().isNotEmpty) '${m['clinic_name']}'].join(' — ')
+                  ? [if (pickName(m, 'specialty').isNotEmpty) pickName(m, 'specialty'), if (pickName(m, 'clinic_name').isNotEmpty) pickName(m, 'clinic_name')].join(' — ')
                   : [if ((m['address'] ?? '').toString().isNotEmpty) '${m['address']}', if (m['region_name'] != null) '${m['region_name']}'].join(sep());
               final pu = '${m['photo_url'] ?? ''}';
               return PharmacyChip(
@@ -899,7 +899,7 @@ class _DirStripState extends State<_DirStrip> {
                     ? (pickName(m, 'specialty').isEmpty ? 'دكاترة' : pickName(m, 'specialty'))
                     : 'معامل',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => DirectoryDetailPage(kind: widget.pathKey, id: (m['id'] as num).toInt(), name: name))),
+                    builder: (_) => DirectoryDetailPage(kind: widget.pathKey, id: (m['id'] as num).toInt(), name: name, row: m))),
               );
             },
           ),
