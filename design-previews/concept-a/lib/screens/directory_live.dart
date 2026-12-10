@@ -304,7 +304,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
           badge: outOfRegionBadge(m, compact: true),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => DirectoryDetailPage(
-                  kind: _path, id: m['id'] as int, name: name, row: m))),
+                  kind: _path, id: m['id'] as int, name: name, row: Map<String, dynamic>.from(m as Map)))),
         ),
     );
   }

@@ -128,7 +128,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
     final id = (m['id'] as num?)?.toInt() ?? 0;
     if (id <= 0) return;
     Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => DirectoryDetailPage(kind: kind, id: id, name: entityName(m), row: m)));
+        builder: (_) => DirectoryDetailPage(kind: kind, id: id, name: entityName(m), row: Map<String, dynamic>.from(m as Map))));
   }
 
   /// الضغط على صنف محل/مطعم في نتايج البحث بيفتح المحل نفسه.

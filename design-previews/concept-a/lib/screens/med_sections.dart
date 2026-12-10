@@ -899,7 +899,7 @@ class _DirStripState extends State<_DirStrip> {
                     ? (pickName(m, 'specialty').isEmpty ? 'دكاترة' : pickName(m, 'specialty'))
                     : 'معامل',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => DirectoryDetailPage(kind: widget.pathKey, id: (m['id'] as num).toInt(), name: name, row: m))),
+                    builder: (_) => DirectoryDetailPage(kind: widget.pathKey, id: (m['id'] as num).toInt(), name: name, row: Map<String, dynamic>.from(m as Map)))),
               );
             },
           ),

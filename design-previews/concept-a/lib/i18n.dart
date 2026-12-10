@@ -99,7 +99,7 @@ class AppSettings extends ChangeNotifier {
     // الحفظ على القرص best-effort: لو فشل، الذاكرة لسه صح في الجلسة دي.
     SharedPreferences.getInstance()
         .then((p) => v ? p.setBool(_kPendingSync, true) : p.remove(_kPendingSync))
-        .catchError((_) {});
+        .catchError((_) => false);  // فشل الحفظ على القرص: الذاكرة لسه صح، والقيمة false للـFuture<bool>
   }
 
   void _sync() {
