@@ -77,6 +77,9 @@ void main() {
 
   tearDown(() async {
     RestaurantPage.debugMenuLoader = null;
+    // الاختبارات اللي بتفتح الشاشات الحية بتظبط live.active، وبنرجّعه هنا عشان
+    // ما يسيحش على اللي بعده (جولدنز العربي اتولّدت وactive مقفول).
+    live.active = false;
     await AppSettings.instance.setLang(AppLang.ar);
   });
 
@@ -148,6 +151,7 @@ void main() {
     const r = Restaurant('مطعم النخيل', 'مطاعم', 'الدقي', 'شارع التحرير 12', 12,
         Icons.restaurant_outlined, Colors.orange, Colors.red,
         id: 7);
+    live.active = true; // من غيره _loadMenu ما بيتناداش والشاشة تفضل حالة فاضية
     await pumpShot(t, RestaurantPage(cart: cart, restaurant: r),
         'en_restaurant_menu');
   });
