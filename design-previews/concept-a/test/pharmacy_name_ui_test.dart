@@ -2,7 +2,6 @@
 // مقصوص بـ«...». (شكوى المالك: الاسم كان بيتقص في قسم الصحة.)
 //   flutter test test/pharmacy_name_ui_test.dart
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:concept_a/screens/med_sections.dart';
 
@@ -17,10 +16,9 @@ Widget host(Widget w) => MaterialApp(
 
 void main() {
   testWidgets('اسم الصيدلية الطويل بيتعرض على سطرين من غير قص', (t) async {
-    final fl = FontLoader('Cairo')
-      ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf'));
-    await fl.load();
+    // مفيش FontLoader هنا: تحميل خط من الأصول بيسيب حركة شغالة بعد ما الشجرة
+    // تتفك («An animation is still running…»)، والتأكيدات (maxLines، overflow،
+    // مسافة فوق وتحت) مش محتاجة مقاسات خط القاهرة.
     t.view.physicalSize = const Size(430, 800);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
