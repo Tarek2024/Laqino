@@ -330,7 +330,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
     try {
       for (final l in cart.shopLines) {
         if (l.shopId == 0 || l.itemId == 0) {
-          throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.name]));
+          throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.displayName]));
         }
       }
       // قرار المالك (10:45 ص): كل الطلبات بتمر على السلة — محل واحد أو أكتر =
@@ -487,7 +487,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                   child: Row(children: [
                     FoodPhoto(
                         asset: l.photo,
-                        seed: l.name,
+                        seed: l.displayName,
                         icon: l.icon,
                         height: 64,
                         width: 64,
@@ -498,7 +498,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(l.name,
+                            Text(l.displayName,
                                 style: t(14, weight: FontWeight.w800)),
                             const SizedBox(height: 4),
                             Text(trArgs('{0} ج', [l.price]),
@@ -522,7 +522,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.name,
+                                name: l.displayName,
                                 price: l.price,
                                 photo: l.photo,
                                 qty: l.qty + 1);
@@ -539,7 +539,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.name,
+                                name: l.displayName,
                                 price: l.price,
                                 photo: l.photo,
                                 qty: l.qty - 1);
@@ -552,7 +552,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                                 providerId: providerId,
                                 providerName: l.providerName,
                                 offerId: l.offerId,
-                                name: l.name,
+                                name: l.displayName,
                                 price: l.price,
                                 photo: l.photo,
                                 qty: 0),
@@ -592,7 +592,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                   child: Row(children: [
                     FoodPhoto(
                         asset: l.photo,
-                        seed: l.name,
+                        seed: l.displayName,
                         icon: l.icon,
                         height: 64,
                         width: 64,
@@ -603,7 +603,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(l.name,
+                          Text(l.displayName,
                               style: t(14, weight: FontWeight.w800)),
                           Text(l.desc, style: caption),
                           const SizedBox(height: 4),

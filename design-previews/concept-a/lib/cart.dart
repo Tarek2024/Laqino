@@ -20,6 +20,10 @@ extension OrderStatusColor on OrderStatus {
 
 class CartLine {
   final String name;
+  /// اسما الصنف بلغتين (من السيرفر). `name` بيفضل زي ما هو لأنه الاسم
+  /// المخزَّن، والعرض بياخد displayName اللي بيختار اللغة الحالية.
+  final String? nameAr;
+  final String? nameEn;
   final String desc;
   final int price;
   final IconData icon;
@@ -53,9 +57,15 @@ class CartLine {
       this.offerId = 0,
       this.providerId = 0,
       this.providerName = '',
+      this.nameAr,
+      this.nameEn,
       required this.shop});
 
   String get key => CartModel._k(shopId, name, optionIds, itemId);
+
+  /// اسم السطر بلغة الواجهة الحالية، ولو الترجمة ناقصة يرجع الاسم المخزَّن.
+  String get displayName => pickName(
+      {'name': name, 'name_ar': nameAr, 'name_en': nameEn}, 'name');
 }
 
 class CartModel extends ChangeNotifier {
@@ -104,6 +114,9 @@ class CartModel extends ChangeNotifier {
   // ومجموعة بلا تعديل 12 ساعة بتتشال، والسطور اللي مش من السيرفر (itemId = 0،
   // أصناف الديمو) ما بتتحفظش أصلًا عشان ما ترجعش بعد الدخول.
   static const String _kPersist = 'flutter_cart_v1';
+  /// معرّف الحساب اللي السلة بتاعته. السلة محفوظة على الجهاز، فلازم نعرف
+  /// مين صاحبها وإلا حساب تاني يلاقيها ويبعت طلب باسمه (بند عمرو المانع).
+  String? _owner;
   static const int _persistTtlMs = 12 * 60 * 60 * 1000;
   /// بيتفعّل بس لما التطبيق يستدعي load() (main.dart). في التستات اللي
   /// بتستخدم CartModel من غير تحميل مفيش أي كتابة على SharedPreferences.
@@ -123,6 +136,8 @@ class CartModel extends ChangeNotifier {
         'offer_id': l.offerId,
         'provider_id': l.providerId,
         'provider_name': l.providerName,
+        'name_ar': l.nameAr,
+        'name_en': l.nameEn,
       };
 
   /// استرجاع السلة المحفوظة قبل أول فريم. أي خطأ (ملف تالف/إعدادات مش
@@ -144,6 +159,7 @@ class CartModel extends ChangeNotifier {
         await p.remove(_kPersist);
         return;
       }
+      _owner = data['owner'] is String ? data['owner'] as String : null;
       final restored = <String, CartLine>{};
       for (final x in ((data['lines'] as List?) ?? const []).whereType<Map>()) {
         final itemId = (x['item_id'] as num?)?.toInt() ?? 0;
@@ -168,6 +184,8 @@ class CartModel extends ChangeNotifier {
           offerId: (x['offer_id'] as num?)?.toInt() ?? 0,
           providerId: (x['provider_id'] as num?)?.toInt() ?? 0,
           providerName: '${x['provider_name'] ?? ''}',
+          nameAr: x['name_ar'] is String ? x['name_ar'] as String : null,
+          nameEn: x['name_en'] is String ? x['name_en'] as String : null,
         );
         final key = kind == 'pharmacy'
             ? _phK(line.providerId, line.offerId)
@@ -178,7 +196,8 @@ class CartModel extends ChangeNotifier {
         if (prev == null) {
           restored[key] = line;
         } else {
-          prev.qty += line.qty;
+          // السقف 50 زي باقي المسارات: الدمج ما يعدّيش الحد اللي السيرفر بيرفضه.
+          prev.qty = (prev.qty + line.qty).clamp(1, 50);
         }
       }
       if (restored.isEmpty) return;
@@ -199,6 +218,7 @@ class CartModel extends ChangeNotifier {
     final body = jsonEncode({
       'v': 1,
       'at': DateTime.now().millisecondsSinceEpoch,
+      'owner': _owner,
       'lines': lines,
     });
     SharedPreferences.getInstance().then((p) {
@@ -310,6 +330,33 @@ class CartModel extends ChangeNotifier {
     return o.isEmpty ? '$shopId|$who' : '$shopId|$who|${o.join(',')}';
   }
 
+  /// تفريغ السلة (خروج أو دخول حساب مختلف).
+  void clear() {
+    if (_lines.isEmpty) {
+      _owner = null;
+      return;
+    }
+    _lines.clear();
+    feeAccepted = false;
+    notifyListeners();
+  }
+
+  /// ربط السلة بالحساب الحالي. معرّف مختلف = سلة حد تاني: بتتمسح.
+  /// الخروج (null) بيمسح السلة كمان. أول دخول بعد الشراء كضيف (المالك null)
+  /// بيتبنّى السلة بدل ما يمسحها — دي سلة نفس المستخدم.
+  void setOwner(String? owner) {
+    if (owner == null) {
+      _owner = null;
+      clear();
+      return;
+    }
+    if (_owner != null && _owner != owner) {
+      clear();
+    }
+    _owner = owner;
+    _persist();
+  }
+
   /// كمية الصنف في السلة (مجموع كل اختياراته).
   int qtyOf(String name, {int shopId = 0, int itemId = 0}) => _lines.values
       .where((l) =>
@@ -353,7 +400,8 @@ class CartModel extends ChangeNotifier {
           optionIds: optionIds,
           icon: item.icon, from: item.from, to: item.to,
           photo: item.images.isEmpty ? null : item.images.first,
-          shop: shop, shopId: shopId, itemId: item.id);
+          shop: shop, shopId: shopId, itemId: item.id,
+          nameAr: item.nameAr, nameEn: item.nameEn);
     } else {
       line.qty++;
     }

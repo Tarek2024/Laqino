@@ -7,6 +7,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data.dart';
 import 'i18n.dart';
+import 'cart.dart';
 import 'gps.dart';
 import 'region_api.dart';
 import 'app_cause_log.dart';
@@ -646,6 +647,8 @@ class Live extends ChangeNotifier {
 
   /// خروج حقيقي: التوكن يتشال من الذاكرة ومن الجهاز.
   Future<void> _dropSession() async {
+    // الخروج بيمسح السلة: سلة حساب مش بتفضل على الجهاز بعد خروجه.
+    CartModel.shared.setOwner(null);
     client.token = null;
     active = false;
     guest = false;
@@ -748,6 +751,10 @@ class Live extends ChangeNotifier {
     if (!active) return;
     try {
       final me = await client.me();
+      // السلة بتتعلق بالحساب: لو الجهاز كان عليه سلة حساب تاني بتتمسح
+      // (بند عمرو المانع: حساب B يلاقي سلة A ويبعتها باسمه).
+      final _meId = me['id'];
+      if (_meId is num) CartModel.shared.setOwner('u${_meId.toInt()}');
       userName = me['name'] as String?;
       userPhone = me['phone'] as String?;
       userRole = me['role'] as String?;
