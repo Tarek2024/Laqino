@@ -26,7 +26,9 @@ window.st=run(async()=>{await api('/provider/stock',{medicine_name:$('sn').value
 const PF=14,PS={pending:'قيد المراجعة',approved:'منشور',rejected:'مرفوض'};
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no('تعذّرت قراءة الملف');r.readAsDataURL(f)});
 window.pa=run(async()=>{const fs=[...($('pf').files||[])];if(fs.length>3)throw 'الحد الأقصى 3 صور';const ids=[];for(const f of fs){if(f.size>4e6)throw 'الصورة كبيرة (الحد 4 ميجابايت)';ids.push((await api('/listings/images',{data:await b64(f)})).id)}if(!$('pk').value)throw 'لا توجد تصنيفات منتجات متاحة — اطلب من الإدارة تفعيل تصنيفات القسم الطبي';await api('/provider/products',{title:$('pt').value,title_en:$('pte').value,brand:$('pb').value,category_id:+$('pk').value,price:$('pp').value,old_price:$('po').value,description:$('pd').value,image_file_ids:ids});OPEN.dpa=0;msg='تم إرسال المنتج للمراجعة.'});
-async function pimgs(){for(const el of document.querySelectorAll('img[data-pi]')){try{const r=await fetch('/api/medical/products/'+el.dataset.pi.split('/')[0]+'/images/'+el.dataset.pi.split('/')[1],{headers:{Authorization:'Bearer '+T}});if(r.ok)el.src=URL.createObjectURL(await r.blob())}catch(e){}}}
+/* مرفق مش متاح: لو الصورة المحمية ما رجعتش، بنحط مكانها نص واضح بدل أيقونة مكسورة (10 ديسمبر 2026) */
+const imgMissing=el=>{try{if(!el||!el.isConnected)return;el.outerHTML='<span class="img-missing" role="img" aria-label="مرفق غير متاح" style="display:inline-block;padding:6px 10px;border-radius:8px;background:#f1f5f9;color:#64748b;font-size:12px">مرفق غير متاح</span>'}catch(_){try{el.dataset.imgError='1'}catch(__){}}};
+async function pimgs(){for(const el of document.querySelectorAll('img[data-pi]')){try{const r=await fetch('/api/medical/products/'+el.dataset.pi.split('/')[0]+'/images/'+el.dataset.pi.split('/')[1],{headers:{Authorization:'Bearer '+T}});if(r.ok)el.src=URL.createObjectURL(await r.blob());else imgMissing(el)}catch(e){imgMissing(el)}}}
 window.pu=run(async id=>{const v=prompt('السعر الحالي (أو اتركه كما هو لتأكيده فقط):');if(v===null)return;await api('/provider/products/'+id+'/confirm',v.trim()?{price:v.trim()}:{});msg='تم تأكيد العرض.'});
 window.pv=run(async(id,a)=>{await api('/provider/products/'+id+'/confirm',{available:!!a})});
 window.px=run(async id=>{if(confirm('حذف هذا العرض؟'))await api('/provider/products/'+id+'/delete',{})});
@@ -34,7 +36,7 @@ window.ap=run(async()=>{if(!R)throw 'اختر منطقتك من الصفحة ا�
 async function img(id,el){try{const r=await fetch('/api/files/'+id,{headers:{Authorization:'Bearer '+T}});el.src=URL.createObjectURL(await r.blob())}catch(e){}}
 
 const XS={pending:'قيد المراجعة',approved:'منشور',rejected:'مرفوض/موقوف',reserved:'محجوز',sold:'تم البيع'};
-async function eximgs(){for(const el of document.querySelectorAll('img[data-xi]')){const [d,f]=el.dataset.xi.split('/');try{const r=await fetch('/api/provider/exchange/'+(+d)+'/images/'+(+f),{headers:{Authorization:'Bearer '+T}});if(r.ok)el.src=URL.createObjectURL(await r.blob())}catch(e){}}}
+async function eximgs(){for(const el of document.querySelectorAll('img[data-xi]')){const [d,f]=el.dataset.xi.split('/');try{const r=await fetch('/api/provider/exchange/'+(+d)+'/images/'+(+f),{headers:{Authorization:'Bearer '+T}});if(r.ok)el.src=URL.createObjectURL(await r.blob());else imgMissing(el)}catch(e){imgMissing(el)}}}
 const xph=(c,t)=>c?`<p><small>${t}: <b>${esc(c.pharmacy)}</b> — هاتف <a href="tel:${esc(c.phone)}" dir="ltr">${esc(c.phone)}</a></small></p>`:'';
 const xim=x=>(x.images||[]).map(i=>`<img alt="" data-xi="${+x.id}/${+i}" style="height:90px;border-radius:10px;margin:0 0 6px 6px">`).join('');
 const xrun=f=>async(...a)=>{msg='';isErr=0;snap();try{await f(...a);SAVED=null}catch(e){msg=e;isErr=1}await load();restore()};
