@@ -157,23 +157,34 @@ for fid, label in ((fid_used, "ملف مستخدم"), (fid_free, "ملف مش م
 ok("ملف مستخدم: بيترصد مرجعه", "listing_images.file_id" in (server.file_refs(conn, fid_used) or []), server.file_refs(conn, fid_used))
 ok("ملف مش مستخدم: مفيش مراجع (قايمة فاضية مش None)", server.file_refs(conn, fid_free) == [], server.file_refs(conn, fid_free))
 
-# عدد الاستعلامات: ٣ بدل استعلام لكل جدول (كان ~٢٤٠)
-counted = {"n": 0}
+# عدد نداءات الاستعلام من بايثون (ده اللي بيكلّف: كل نداء round-trip مستقل).
+# القديم: نداء لكل جدول (~١٢٢). الجديد: نداء واحد للبصمة + واحد للأعمدة أول مرة، وبعدها واحد بس.
+class _Counting:
+    def __init__(self, conn): self._c, self.n = conn, 0
+    def execute(self, *a, **k): self.n += 1; return self._c.execute(*a, **k)
+    def __getattr__(self, name): return getattr(self._c, name)
+
 server._FILE_REFS_CACHE = None            # بارد فعليًا: أول استخدام في العملية
-conn.set_trace_callback(lambda stmt: counted.__setitem__("n", counted["n"] + 1))
-server.file_refs(conn, fid_used)
-cold = counted["n"]
-counted["n"] = 0
-server.file_refs(conn, fid_free)          # ساخن: نفس نسخة المخطط
-warm = counted["n"]
-counted["n"] = 0
-server.file_refs(conn, fid_used)
-warm2 = counted["n"]
-conn.set_trace_callback(None)
-ok("الاستدعاء الساخن بيستخدم استعلامين بس", warm <= 2, warm)
-ok("والاستدعاء اللي بعده كمان استعلامين (الكاش ثابت)", warm2 <= 2, warm2)
-ok("مفيش استعلام لكل جدول في الاستدعاء العادي (القاعدة ١٢٢ جدول)", max(warm, warm2) < 10, (warm, warm2))
-ok("الاستكشاف البارد مرة واحدة لكل نسخة مخطط (مش لكل طلب)", cold <= 130, cold)
+cc = _Counting(conn)
+server.file_refs(cc, fid_used)
+cold = cc.n
+cc.n = 0
+server.file_refs(cc, fid_free)
+warm = cc.n
+cc.n = 0
+old_file_refs(cc, fid_used)
+old_n = cc.n
+ok("أول فحص: ٣ نداءات بس (بصمة + أعمدة + استعلام المراجع) مش نداء لكل جدول", cold == 3, cold)
+ok("الفحص بعده: نداءين بس (بصمة المخطط + استعلام المراجع)", warm == 2, warm)
+ok("النسخة القديمة كانت بتعمل نداء لكل جدول", old_n > 100, old_n)
+
+# الاتصال الحقيقي اللي الطلبات بتستخدمه: مقفول بـDDL lock (core/guarded_sqlite.py).
+# الفحص القديم كان بيعتمد على PRAGMA schema_version، والقفل بيرفضه — فالاختبار ده بيمنع رجوع العيب.
+gconn = server.db()
+ok("فحص المراجع شغال على اتصال الطلبات المقفول (server.db)", server.file_refs(gconn, fid_used) == old_file_refs(conn, fid_used), server.file_refs(gconn, fid_used))
+ok("ومرجع الملف المستخدم لسه بيترصد على الاتصال المقفول", "listing_images.file_id" in (server.file_refs(gconn, fid_used) or []))
+ok("وملف مش مستخدم قايمة فاضية على الاتصال المقفول", server.file_refs(gconn, fid_free) == [])
+gconn.close()
 
 # الكاش مايخفيش مرجع جديد: جدول جديد فيه عمود *_file_id لازم يترصد فورًا
 conn.execute("CREATE TABLE zz_refs_probe(thing_file_id INTEGER)")

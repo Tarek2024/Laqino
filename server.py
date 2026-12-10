@@ -231,26 +231,35 @@ def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
     except (IndexError, KeyError, TypeError): return False
-_FILE_REFS_CACHE = None  # (نسخة المخطط, [(جدول, عمود), ...]) — شوف _file_ref_columns
+_FILE_REFS_CACHE = None  # (بصمة المخطط, [(جدول, عمود), ...]) — شوف _file_ref_columns
+
+
+def _schema_signature(c):
+    """بصمة المخطط: كل جداول/فهارس/triggers/views ونص تعريفها. أي جدول أو عمود جديد بيغيّر نص
+    تعريف الجدول، فالبصمة بتتغيّر — والكاش مايخفيش مرجع جديد (ده الفرق بين توفير وقت وبين مسح ملف لسه مستخدم).
+
+    ليه مش PRAGMA schema_version: القفل في core/guarded_sqlite.py بيرفضه على أي اتصال عادي
+    (اتصال الطلبات)، والاعتماد عليه كان بيخلي فحص المراجع يفشل في الطلبات الحقيقية (عيب ١٠ ديسمبر ٢٠٢٦).
+    قراءة sqlite_master مسموحة على الاتصال المقفول، واستعلام واحد رخيص.
+    """
+    rows = c.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('table','index','trigger','view')").fetchall()
+    return hashlib.md5(repr(sorted((r[0] or "", r[1] or "") for r in rows)).encode("utf-8")).hexdigest()
 
 
 def _file_ref_columns(c):
     """أعمدة الملفات في المخطط: أي عمود اسمه file_id أو بينتهي بـ_file_id في أي جدول.
 
-    الكاش مفتاحه PRAGMA schema_version — أي تغيير في المخطط (جدول جديد أو عمود جديد) بيغيّره،
-    فالكاش مايخفيش مرجع جديد (ده الفرق بين توفير وقت وبين مسح ملف لسه مستخدم).
+    استعلام واحد (sqlite_master مع pragma_table_info كدالة جدولية) بدل استعلام لكل جدول،
+    والنتيجة متكاشة على بصمة المخطط. شغال على اتصال الطلبات المقفول وعلى اتصال الإقلاع.
     """
     global _FILE_REFS_CACHE
-    ver = c.execute("PRAGMA schema_version").fetchone()[0]
-    if _FILE_REFS_CACHE is not None and _FILE_REFS_CACHE[0] == ver:
+    sig = _schema_signature(c)
+    if _FILE_REFS_CACHE is not None and _FILE_REFS_CACHE[0] == sig:
         return _FILE_REFS_CACHE[1]
-    pairs = []
-    for t in [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]:
-        for r in c.execute('PRAGMA table_info("%s")' % str(t).replace('"', '""')):
-            col = r[1]
-            if col == "file_id" or col.endswith("_file_id"):
-                pairs.append((t, col))
-    _FILE_REFS_CACHE = (ver, pairs)
+    rows = c.execute("""SELECT m.name, p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p
+                          WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%'""").fetchall()
+    pairs = [(r[0], r[1]) for r in rows if r[1] == "file_id" or str(r[1]).endswith("_file_id")]
+    _FILE_REFS_CACHE = (sig, pairs)
     return pairs
 
 
