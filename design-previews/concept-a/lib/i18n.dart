@@ -36,11 +36,24 @@ class AppSettings extends ChangeNotifier {
   Locale get locale => Locale(isArabic ? 'ar' : 'en');
   String get langCode => isArabic ? 'ar' : 'en';
 
+  /// لغة الجهاز: النظام إنجليزي = إنجليزي، وأي لغة تانية = عربي (العربي هو الأصل).
+  static AppLang deviceLang() {
+    try {
+      final code = WidgetsBinding.instance.platformDispatcher.locale.languageCode.toLowerCase();
+      return code == 'en' ? AppLang.en : AppLang.ar;
+    } catch (_) {
+      return AppLang.ar;
+    }
+  }
+
+  /// مصدر واحد للغة، بيتحدد مرة عند الإقلاع:
+  /// تفضيل الحساب المحفوظ على الجهاز → لغة الجهاز → عربي.
+  /// بعد كده [LaqinoApi.lang] عمره ما يبقى null، فكل طلب بيطلع بهيدر X-Lang،
+  /// حتى لو اللغة هي الافتراضية (10 ديسمبر 2026).
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     final l = p.getString(_kLang);
-    if (l == 'en') _setLang(AppLang.en);
-    if (l == 'ar') _setLang(AppLang.ar);
+    _setLang(l == 'en' ? AppLang.en : (l == 'ar' ? AppLang.ar : deviceLang()));
     _dark = p.getBool(_kDark) ?? false;
   }
 
@@ -68,16 +81,36 @@ class AppSettings extends ChangeNotifier {
 
   /// مزامنة الحساب في الخلفية: فشلها ما يرجّعش التغيير ولا بيوقف الواجهة
   /// (الحفظ المحلي تم خلاص).
+  /// تعديل محلي لسه ما وصلش للسيرفر: بيفضل محلي، وبيرجع يتجرّب لوحده بعدين،
+  /// وما بيسمحش لتفضيل الحساب القديم إنه يقلب لغة الواجهة عند الدخول الجاي.
+  bool _pendingSync = false;
+  bool get hasPendingSync => _pendingSync;
+
   void _sync() {
     final s = onSync;
-    if (s == null) return;
-    Future(() => s(langCode, _dark ? 'dark' : 'light')).catchError((_) {});
+    if (s == null) { _pendingSync = true; return; }   // مش مسجل دخول: يفضل محلي لحد ما يدخل
+    _pendingSync = true;
+    Future(() => s(langCode, _dark ? 'dark' : 'light')).then((_) {
+      _pendingSync = false;
+    }).catchError((_) {
+      // فشل الرفع: التغيير يفضل محلي وبيتعاد بعدين — مش بيرجع للغة السيرفر القديمة.
+      _pendingSync = true;
+    });
+  }
+
+  /// إعادة محاولة رفع التغيير المحلي اللي فشل (بتتنادى عند الدخول وعند فتح التطبيق).
+  Future<void> retryPendingSync() async {
+    if (!_pendingSync) return;
+    _sync();
   }
 
   /// تطبيق تفضيلات الحساب عند الدخول (main: GET /api/me/prefs): بتتكتب محليًا
   /// وبتتطبق فورًا، وما بترجعش تتبعت للسيرفر تاني. null = الحقل مش محفوظ،
   /// فالمحلي بيفضل زي ما هو.
   Future<void> applyRemote({String? lang, String? theme}) async {
+    // تعديل محلي لسه ما اترفعش = هو الأحدث، فتفضيل الحساب ما يقلبش اللغة دي.
+    // بنحاول نرفع المحلي بدل ما نطبّق القديم.
+    if (_pendingSync) { await retryPendingSync(); return; }
     var changed = false;
     if (lang == 'en' && _lang != AppLang.en) {
       _setLang(AppLang.en);
@@ -104,6 +137,7 @@ class AppSettings extends ChangeNotifier {
   void resetForTest({AppLang lang = AppLang.ar, bool dark = false}) {
     _setLang(lang);
     _dark = dark;
+    _pendingSync = false;
   }
 }
 
