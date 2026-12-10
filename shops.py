@@ -178,8 +178,15 @@ def _int(v):
     except ValueError: return None
 
 
+def _names_bi(r):
+    """الاسمين للعرض وقت التغيير: type/region بالعربي والإنجليزي لو الأعمدة موجودة.
+    بترجع {} لو الصف مش جاي من SHOP_SEL، فما بتكسرش أي مستدعي قديم."""
+    k = r.keys()
+    return {c: r[c] for c in ("type_name_ar", "type_name_en", "region_name_ar", "region_name_en") if c in k}
+
+
 def _shop_row(r):
-    return {**i18n.fields(r), "id": r["id"], "type_id": r["type_id"], "type_name": r["type_name"], "address": r["address"], "phone": r["phone"],
+    return {**i18n.fields(r), **_names_bi(r), "id": r["id"], "type_id": r["type_id"], "type_name": r["type_name"], "address": r["address"], "phone": r["phone"],
             "region_id": r["region_id"], "region_name": r["region_name"], "lat": r["lat"], "lng": r["lng"], "status": r["status"],
             "review_reason": r["review_reason"], "is_open": bool(r["is_open"]), "created_at": r["created_at"]}
 
@@ -320,7 +327,7 @@ def handle(h, c, u, method, path, q):
         # ولو مفيش = مرفوض برسالة يختار منطقته — عشان رقم المحل ما يبقاش يفتح محلات أي منطقة بالتعداد.
         _g = region_scope.gate(c, u, r["region_id"], region_scope.request_region(c, q, getattr(h, "headers", None)))
         if _g: return (h.send(403, _g), True)[1]
-        return ok({"id": r["id"], **i18n.fields(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_icon": r["type_icon"], "region_name": r["region_name"], "address": r["address"],
+        return ok({"id": r["id"], **i18n.fields(r), **_names_bi(r), "type_id": r["type_id"], "type_name": r["type_name"], "type_icon": r["type_icon"], "region_name": r["region_name"], "address": r["address"],
                    "is_open": bool(r["is_open"]), "logo_file_id": r["logo_file_id"], "cover_file_id": r["cover_file_id"]})
 
     # ---- م5: تصفح المحلات المعتمدة (عام، قراءة فقط). المفتوحة أولًا، حد 60، بحث بالاسم، فلتر منطقة/نوع.

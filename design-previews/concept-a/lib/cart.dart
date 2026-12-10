@@ -19,13 +19,15 @@ extension OrderStatusColor on OrderStatus {
 }
 
 class CartLine {
-  final String name;
+  /// الاسم/السعر مش final: تعديل سطر موجود (كمية/أسماء من السيرفر بلغة تانية)
+  /// بيحدّثهم في مكانهم بدل ما السطر يفضل بلغة لحظة الإضافة.
+  String name;
   /// اسما الصنف بلغتين (من السيرفر). `name` بيفضل زي ما هو لأنه الاسم
   /// المخزَّن، والعرض بياخد displayName اللي بيختار اللغة الحالية.
-  final String? nameAr;
-  final String? nameEn;
+  String? nameAr;
+  String? nameEn;
   final String desc;
-  final int price;
+  int price;
   final IconData icon;
   final Color from;
   final Color to;
@@ -159,7 +161,24 @@ class CartModel extends ChangeNotifier {
         await p.remove(_kPersist);
         return;
       }
-      _owner = data['owner'] is String ? data['owner'] as String : null;
+      // الملكية: setOwner هو الكاتب الوحيد. هنا بنقرر بس نستعيد ولا نمسح،
+      // وما بنكتبش فوق قرار setOwner اللي اتاخد قبل التحميل.
+      final saved = data['owner'];
+      final savedOwner = saved is String && saved.isNotEmpty ? saved : null;
+      if (savedOwner == null) {
+        // نسخة قديمة مفيهاش مفتاح مالك: مجهولة، بتتمسح.
+        await p.remove(_kPersist);
+        return;
+      }
+      if (_owner == null) {
+        // الجلسة لسه ما عرّفتش مالكها (فشل شبكة عند الإقلاع): نحترم المالك
+        // المحفوظ، وأول setOwner بعد كده هو اللي يقرر يكمّل أو يمسح.
+        _owner = savedOwner;
+      } else if (_owner != savedOwner && savedOwner != 'guest') {
+        // سلة حساب تاني: تمسح. سلة الضيف بتتبنّى للحساب اللي دخل.
+        await p.remove(_kPersist);
+        return;
+      }
       final restored = <String, CartLine>{};
       for (final x in ((data['lines'] as List?) ?? const []).whereType<Map>()) {
         final itemId = (x['item_id'] as num?)?.toInt() ?? 0;
@@ -212,6 +231,13 @@ class CartModel extends ChangeNotifier {
     } catch (_) {/* سلة قديمة/تالفة: نبدأ من جديد */}
   }
 
+  /// آخر محتوى اتكتب (من غير الطابع الزمني): تغيير عرضي زي ردود الصيدلية
+  /// مش بيعيد كتابة السلة ولا بيطوّل عمرها.
+  String? _lastSaved;
+  /// طابور الكتابة: كل كتابة بتستنى اللي قبلها، فآخر كتابة هي اللي تكسب
+  /// (من غير ترتيب، رد متأخر كان بيكتب نسخة قديمة فوق الجديدة).
+  Future<void> _writeQueue = Future<void>.value();
+
   /// كتابة السلة الحالية. بتتنادى من notifyListeners فمفيش مسار تعديل بيفوتها.
   void _persist() {
     if (!_persistEnabled) return;
@@ -219,19 +245,28 @@ class CartModel extends ChangeNotifier {
       for (final l in _lines.values)
         if (l.itemId > 0) _lineToJson(l)
     ];
+    final sig = jsonEncode({'owner': _owner, 'lines': lines});
+    if (sig == _lastSaved) return; // نفس المحتوى: مفيش داعي لكتابة
+    _lastSaved = sig;
     final body = jsonEncode({
       'v': 1,
       'at': DateTime.now().millisecondsSinceEpoch,
       'owner': _owner,
       'lines': lines,
     });
-    SharedPreferences.getInstance().then((p) {
-      if (lines.isEmpty) {
-        p.remove(_kPersist);
-      } else {
-        p.setString(_kPersist, body);
+    final empty = lines.isEmpty;
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        final p = await SharedPreferences.getInstance();
+        if (empty) {
+          await p.remove(_kPersist);
+        } else {
+          await p.setString(_kPersist, body);
+        }
+      } catch (_) {
+        // فشل الحفظ: الذاكرة لسه صح، والمحاولة الجاية بتكتب من جديد.
       }
-    }).catchError((_) {});
+    });
   }
 
   @override
@@ -342,13 +377,18 @@ class CartModel extends ChangeNotifier {
         _rxReplies.isEmpty &&
         _shopStatus.isEmpty &&
         _replyMinutes.isEmpty &&
-        !feeAccepted;
+        !feeAccepted &&
+        _pharmacyKeys.isEmpty;
     if (empty) return;
     _rxReplies = const [];
     _lines.clear();
     _shopStatus.clear();
     _replyMinutes.clear();
     feeAccepted = false;
+    // مفاتيح إرسال الصيدلية (idempotency) بتتمسح مع الحالة: مفتاح قديم رجع
+    // مع حساب تاني = نفس المفتاح بجسم مختلف، والسيرفر بيرد 422 والشاشة ماسكة
+    // 409 بس، فالعميل يتقفل عليه الطلب من الصيدلية دي.
+    _pharmacyKeys.clear();
     notifyListeners();
   }
 
@@ -534,6 +574,11 @@ class CartModel extends ChangeNotifier {
             nameEn: nameEn);
       } else {
         line.qty = qty;
+        // سطر موجود بيتحدّث اسمه كمان، وإلا سطر قديم يفضل عربي في الإنجليزي.
+        line.name = name;
+        line.nameAr = nameAr;
+        line.nameEn = nameEn;
+        line.price = price;
       }
     }
     notifyListeners();

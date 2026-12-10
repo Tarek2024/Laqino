@@ -10,3 +10,7 @@ html[dir=ltr] body.app header.bar .wm b{white-space:normal;overflow:visible;font
 html[dir=ltr] body.app header.bar .wm small{display:none}
 html[dir=ltr] body.app header.bar .rg{order:10;flex:1 0 100%;max-width:none;margin-inline-start:0;min-height:36px!important;justify-content:flex-start;overflow:visible;white-space:nowrap}
 }
+/* أسماء جاية من السيرفر (ممكن تفضل عربي في واجهة إنجليزي): اتجاه النص من
+   محتواه نفسه، والمحاذاة شمال جوه حاوية LTR. ممنوع textDirection على الويدجت. */
+html[dir=ltr] [data-lq-name],html[dir=ltr] .lq-name{unicode-bidi:plaintext;text-align:left}
+html[dir=ltr] .sb b,html[dir=ltr] .ht h2,html[dir=ltr] .gb b,html[dir=ltr] #pcbar div,html[dir=ltr] #lqcs .lqr span{unicode-bidi:plaintext;text-align:left}

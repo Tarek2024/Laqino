@@ -60,6 +60,14 @@ void main() {
     // لازم بعد live.init لأن onSync بيتوصّل جوه استرجاع الجلسة — قبل كده
     // المحاولة بترجع من غير رفع.
     unawaited(AppSettings.instance.retryPendingSync());
+    // مالك السلة بيتحدد قبل التحميل: الحساب لو الجلسة رجعت بحساب، والضيف لو
+    // مفيش جلسة خالص. جلسة موجودة والشبكة واقعة (active بس بلا accountId) =
+    // نسيب القرار للملف المحفوظ، فسلة المستخدم ما تتمسحش عند فتح من غير نت.
+    if (live.accountId != null) {
+      CartModel.shared.setOwner('u${live.accountId}');
+    } else if (!live.active) {
+      CartModel.shared.setOwner('guest');
+    }
     // السلة المحفوظة محليًا بترجع قبل أول فريم (F-01) — نفس سلوك الويب في cart-store.js.
     await CartModel.shared.load();
     runApp(const LaqinoConceptA());

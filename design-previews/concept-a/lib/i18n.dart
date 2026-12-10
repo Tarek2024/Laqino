@@ -80,7 +80,7 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setString(_kLang, l == AppLang.en ? 'en' : 'ar');
-    _sync();
+    _sync(lang: true);
   }
 
   Future<void> setDark(bool v) async {
@@ -89,7 +89,7 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setBool(_kDark, v);
-    _sync();
+    _sync(theme: true);
   }
 
   /// مزامنة الحساب في الخلفية: فشلها ما يرجّعش التغيير ولا بيوقف الواجهة
@@ -128,11 +128,12 @@ class AppSettings extends ChangeNotifier {
     }
   }
 
-  void _sync() {
+  /// [lang]/[theme] = القيم اللي اتغيّرت فعلًا، فبتتعلم هي بس إنها محتاجة رفع.
+  void _sync({bool lang = false, bool theme = false}) {
     final s = onSync;
     // مش مسجل دخول (أو لسه ما دخلش): التغيير يفضل محلي لحد ما يدخل.
-    _pendingLang = true;
-    _pendingTheme = true;
+    if (lang) _pendingLang = true;
+    if (theme) _pendingTheme = true;
     _savePending();
     if (s == null) return;
     // بنقارن بالقيمة اللي اتبعتت فعلًا: لو المستخدم غيّر تاني في النص،
@@ -140,13 +141,15 @@ class AppSettings extends ChangeNotifier {
     final sentLang = langCode;
     final sentTheme = _dark ? 'dark' : 'light';
     Future(() => s(sentLang, sentTheme)).then((_) {
+      // الرفع نجح للقيمتين اللي اتبعتوا: بيتشال علم اللي قيمته الحالية هي
+      // نفس اللي اترفعت. اللي اتغيّر في النص بيفضل معلّم.
       if (langCode == sentLang) _pendingLang = false;
       if ((_dark ? 'dark' : 'light') == sentTheme) _pendingTheme = false;
       _savePending();
     }).catchError((_) {
-      // فشل الرفع: التغيير يفضل محلي وبيتعاد بعدين — مش بيرجع للغة السيرفر القديمة.
-      _pendingLang = true;
-      _pendingTheme = true;
+      // فشل الرفع: القيم اللي كانت مطلوبة تفضل معلّمة ومحلية.
+      if (lang) _pendingLang = true;
+      if (theme) _pendingTheme = true;
       _savePending();
     });
   }
@@ -156,25 +159,28 @@ class AppSettings extends ChangeNotifier {
   Future<void> retryPendingSync() async {
     if (!hasPendingSync) return;
     if (onSync == null) return;
-    _sync();
+    _sync(lang: _pendingLang, theme: _pendingTheme);
   }
 
   /// تطبيق تفضيلات الحساب عند الدخول (main: GET /api/me/prefs): بتتكتب محليًا
   /// وبتتطبق فورًا، وما بترجعش تتبعت للسيرفر تاني. null = الحقل مش محفوظ،
   /// فالمحلي بيفضل زي ما هو.
   Future<void> applyRemote({String? lang, String? theme}) async {
-    // تعديل محلي لسه ما اترفعش = هو الأحدث، فتفضيل الحساب ما يقلبش اللغة دي.
-    // بنحاول نرفع المحلي بدل ما نطبّق القديم.
-    if (hasPendingSync) { await retryPendingSync(); return; }
+    // تعديل محلي لسه ما اترفعش = هو الأحدث، فبنحاول نرفعه. القيمة اللي ليها
+    // تعديل معلّق بتفضل زي ما هي، والقيمة التانية بتتطبّق من السيرفر (قبل كده
+    // كان أي تعديل معلّق بيمنع تطبيق التفضيلين كلهم).
+    if (hasPendingSync) { await retryPendingSync(); }
     var changed = false;
-    if (lang == 'en' && _lang != AppLang.en) {
-      _setLang(AppLang.en);
-      changed = true;
-    } else if (lang == 'ar' && _lang != AppLang.ar) {
-      _setLang(AppLang.ar);
-      changed = true;
+    if (!_pendingLang) {
+      if (lang == 'en' && _lang != AppLang.en) {
+        _setLang(AppLang.en);
+        changed = true;
+      } else if (lang == 'ar' && _lang != AppLang.ar) {
+        _setLang(AppLang.ar);
+        changed = true;
+      }
     }
-    if (theme != null) {
+    if (!_pendingTheme && theme != null) {
       final d = theme == 'dark';
       if (d != _dark) {
         _dark = d;

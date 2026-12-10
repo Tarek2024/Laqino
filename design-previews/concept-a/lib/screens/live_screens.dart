@@ -585,7 +585,15 @@ class _LiveCartPageState extends State<LiveCartPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(shop, style: t(15, weight: FontWeight.w800, color: AppColors.heading)),
+            // اسم المحل بلغة الواجهة الحالية من خريطة الأسماء (بالـid)، وإلا
+            // الاسم المخزّن على السطر زي ما هو.
+            Text(
+                () {
+                  final id = lines.isEmpty ? 0 : lines.first.shopId;
+                  final n = id > 0 ? pickName(live.shopName(id), 'name') : '';
+                  return n.isEmpty ? shop : n;
+                }(),
+                style: t(15, weight: FontWeight.w800, color: AppColors.heading)),
             const SizedBox(height: 10),
             ...lines.map((l) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),

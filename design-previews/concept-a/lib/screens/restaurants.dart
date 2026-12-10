@@ -861,7 +861,11 @@ class _RestaurantPageState extends State<RestaurantPage> {
             outOfRegion: pf['out_of_region'] == true ||
                 pf['out_of_region'] == 1 ||
                 r0.outOfRegion,
-            outOfRegionName: '${pf['region_name'] ?? r0.outOfRegionName ?? ''}');
+            // الاسم بلغة الواجهة (كان بيقرا region_name الخام، فالكارت كان
+            // بيبقى بلغتين بعد تغيير اللغة).
+            outOfRegionName: pickName(pf, 'region_name').isEmpty
+                ? (r0.outOfRegionName ?? '')
+                : pickName(pf, 'region_name'));
     return PageScaffold(
       floatingBottom: Column(
         mainAxisSize: MainAxisSize.min,

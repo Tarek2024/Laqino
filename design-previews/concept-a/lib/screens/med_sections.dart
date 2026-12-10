@@ -922,13 +922,16 @@ class WordBoundText extends StatelessWidget {
         textDirection: direction, textScaler: scaler, maxLines: 2)..layout(maxWidth: cs.maxWidth);
       return !painter.didExceedMaxLines;
     }
-    var display = text;
+    // القياس على النص اللي بيترسم بعد الترجمة: قبل كده كنا بنقيس العربي
+    // ونرسم الإنجليزي، فالقص في الإنجليزي كان غلط والمقطع بيرجع عربي.
+    final shown = tr(text);
+    var display = shown;
     if (!fits(display)) {
-      final words = text.trim().split(RegExp(r'\s+'));
+      final words = shown.trim().split(RegExp(r'\s+'));
       while (words.isNotEmpty && !fits(words.join(' ') + '…')) { words.removeLast(); }
       display = words.isEmpty ? '…' : words.join(' ') + '…';
     }
-    return Semantics(label: text, child: ExcludeSemantics(child: Text(display,
+    return Semantics(label: shown, child: ExcludeSemantics(child: Text(display,
       style: style, maxLines: 2, textAlign: TextAlign.center, softWrap: true)));
   });
 }

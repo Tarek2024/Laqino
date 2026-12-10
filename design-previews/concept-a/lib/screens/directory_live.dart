@@ -118,10 +118,11 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   /// نص الخانة الحالي (اللي ممكن يكون اتغيّر من غير بحث).
   String _lastQ = '';
 
-  /// قيم الشرائح الداخلية ثابتة (مش نص معروض): المقارنة في _shown بتعتمد
-  /// عليها، فلو اتخزنت بلغة الواجهة الفلتر بيتوه بعد تغيير اللغة. العرض
-  /// بس هو اللي بيترجم في _chipRow.
-  String _chip = 'الكل';
+  /// مفتاح الشريحة المختارة ثابت ('all' / 'home' / 'sp:<id>') مش نص معروض:
+  /// لو خزّنّا الاسم المترجَم، تغيير اللغة بيسيب الاختيار على قيمة مش موجودة
+  /// في الشرائح فمافيش شريحة مختارة والقايمة تفضل مفلترة (بند نور).
+  /// نفس نمط restaurants.dart: مفتاح + نص.
+  String _chip = 'all';
   /// فلتر التخصص بالـid مش بالنص: النص بيتغير مع اللغة، فلو خزّناه كان
   /// الفلتر بيفضل على قيمة بلغة قديمة والقايمة تبقى فاضية بعد تغيير اللغة.
   int? _chipSpecialtyId;
@@ -199,7 +200,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
 
   /// Filter chips come from the server data only: doctor specialties,
   /// or (labs) the home-visit flag. Services get no chips.
-  List<String> get _chips {
+  List<({String key, String label})> get _chips {
     if (widget.kind == DirectoryKind.doctors) {
       final byId = <int, String>{};
       for (final m in _items.whereType<Map>()) {
@@ -207,11 +208,16 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
         final label = pickName(m, 'specialty');
         if (id != null && label.isNotEmpty) byId.putIfAbsent(id, () => label);
       }
-      return byId.length > 1 ? ['الكل', ...byId.values] : [];
+      return byId.length > 1
+          ? [
+              (key: 'all', label: 'الكل'),
+              for (final e in byId.entries) (key: 'sp:${e.key}', label: e.value),
+            ]
+          : [];
     }
     if (widget.kind == DirectoryKind.labs &&
         _items.whereType<Map>().any((m) => _home(m))) {
-      return ['الكل', 'زيارة منزلية'];
+      return [(key: 'all', label: 'الكل'), (key: 'home', label: 'زيارة منزلية')];
     }
     return [];
   }
@@ -220,8 +226,8 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
 
   List<Map> get _shown => [
         for (final m in _items.whereType<Map>())
-          if (_chip == 'الكل' ||
-              (_chip == 'زيارة منزلية'
+          if (_chip == 'all' ||
+              (_chip == 'home'
                   ? _home(m)
                   : _chipSpecialtyId != null &&
                       (m['specialty_id'] as num?)?.toInt() == _chipSpecialtyId))
@@ -241,26 +247,25 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: ChoiceChip(
-                key: Key('dir_chip_$c'),
-                label: Text(tr(c),
+                // المفتاح ثابت مع اللغة، فربط الاختيار ما بيتغيّرش بعد التبديل.
+                key: Key('dir_chip_${c.key}'),
+                label: Text(tr(c.label),
                     style: t(13,
                         weight: FontWeight.w800,
-                        color: _chip == c ? Colors.white : AppColors.navy)),
-                selected: _chip == c,
+                        // كحلي على برتقالي (6.1:1) للمختار، ولون العنوان للباقي
+                        // (كان كحلي على كحلي في الوضع الداكن ~1.1:1).
+                        color: _chip == c.key ? AppColors.navy : AppColors.heading)),
+                selected: _chip == c.key,
                 showCheckmark: false,
                 selectedColor: AppColors.orange,
                 backgroundColor: AppColors.card,
                 side: BorderSide(
-                    color: _chip == c ? AppColors.orange : AppColors.line),
+                    color: _chip == c.key ? AppColors.orange : AppColors.line),
                 shape: const StadiumBorder(),
                 onSelected: (_) => setState(() {
-                  _chip = c;
-                  _chipSpecialtyId = c == 'الكل'
-                      ? null
-                      : _items.whereType<Map>().firstWhere(
-                          (m) => pickName(m, 'specialty') == c,
-                          orElse: () => const {},
-                        )['specialty_id'] as int?;
+                  _chip = c.key;
+                  _chipSpecialtyId =
+                      c.key.startsWith('sp:') ? int.tryParse(c.key.substring(3)) : null;
                 }),
               ),
             ),

@@ -145,7 +145,21 @@
   }
   function loadDict(cb) {
     if (window.LQ_EN) return cb();
-    var s = document.createElement('script'); s.src = '/i18n-en.js?v=1'; s.onload = cb; s.onerror = cb; document.head.appendChild(s);
+    var s = document.createElement('script'); s.src = '/i18n-en.js?v=1';
+    s.onload = function () { if (window.LQ_EN) cb(); else fallbackAr(); };
+    s.onerror = fallbackAr;
+    document.head.appendChild(s);
+  }
+  /* القاموس مش موجود أو فشل تحميله: منكملش إنجليزي — كنا بنحط dir=ltr وlq_lang=en
+     والنصوص عربي، فالصفحة تطلع عربي من الشمال. نرجع عربي كامل واتجاه rtl. */
+  function fallbackAr() {
+    try { localStorage.setItem(KEY, 'ar'); } catch (e) { }
+    lang = 'ar';
+    try { var l = document.querySelector('link[data-lq-ltr]'); if (l) l.remove(); } catch (e) { }
+    setDir();
+    try { restore(root); } catch (e) { }
+    try { if (window.LQPrefs) window.LQPrefs.push({ lang: 'ar' }); } catch (e) { }
+    try { window.dispatchEvent(new CustomEvent('lq-lang', { detail: 'ar' })); } catch (e) { }
   }
 
   function applyAll() {
