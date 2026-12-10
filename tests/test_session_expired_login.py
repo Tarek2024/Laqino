@@ -33,6 +33,14 @@ ok("جلسة منتهية: فيه سطر واضح للمستخدم", "انتهت
 ok("جلسة منتهية: التوكن القديم اتشال من الذاكرة", "T_EMPTY=YES" in r.get("diag", ""))
 ok("جلسة منتهية: مفيش أخطاء سكريبت", not r["errs"])
 
+# ١-ب) نفس الحالة على مسار «شوف المزيد» (apiX) — لازم يمسك 401 بنفس الطريقة.
+# نرجّع نفس التوكن الملغي في الذاكرة لأن التحميل الأول بيصفّيه قبل الخطوة دي
+_set_tok = "T=" + json.dumps(tok) + ";"
+r2 = page(tok, [{"js": _set_tok + "apiX('/me').then(function(){document.getElementById('dx').innerHTML='NO_THROW'},"
+                      "function(e){document.getElementById('dx').innerHTML='CODE='+(e&&e.code)+'|T='+(T?'SET':'EMPTY')})",
+                "snap": "dx", "wait": 900}])
+ok("apiX: 401 بيرفع خطأ الجلسة المنتهية ويمسح التوكن", "CODE=SESSION_EXPIRED|T=EMPTY" in r2.get("dx", ""))
+
 # ٢) نفس الجلسة المنتهية على كل تاب — ما ينفعش أي تاب يطلع فاضي.
 for t in (0, 1, 2, 3, 4):
     r = page(tok, [{"js": "ME={id:1}"}, {"js": "go(%d)" % t, "snap": "v", "wait": 1500}])
