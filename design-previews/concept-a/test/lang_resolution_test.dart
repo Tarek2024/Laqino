@@ -1,5 +1,6 @@
 // مصدر واحد للغة في التطبيق (10 ديسمبر 2026):
-//   تفضيل الحساب المحفوظ على الجهاز → لغة الجهاز (locale) → عربي.
+//   تفضيل الحساب المحفوظ على الجهاز → عربي. التطبيق ما بيتبعش لغة الجهاز
+//   (قرار لاقينو 10 ديسمبر 2026)، فجهاز إنجليزي من غير تفضيل بيفتح عربي.
 // بيتحدد مرة عند الإقلاع، وبعد كده LaqinoApi.lang عمره ما يبقى null،
 // فكل طلب بيطلع بهيدر X-Lang حتى لو اللغة هي الافتراضية.
 // flutter test test/lang_resolution_test.dart
@@ -36,13 +37,23 @@ void main() {
     expect(api.LaqinoApi.lang, 'ar');
   });
 
-  testWidgets('مفيش تفضيل + جهاز إنجليزي = إنجليزي', (tester) async {
+  // قرار لاقينو 10 ديسمبر 2026: لا يتبع لغة الجهاز. الجهاز الإنجليزي من غير
+  // تفضيل محفوظ لازم يفتح عربي، والهيدر يطلع 'ar' برضه.
+  testWidgets('مفيش تفضيل + جهاز إنجليزي = عربي (مش بيتبع الجهاز)', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('en', 'US');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     SharedPreferences.setMockInitialValues({});
     await AppSettings.instance.load();
-    expect(AppSettings.instance.lang, AppLang.en);
-    expect(api.LaqinoApi.lang, 'en', reason: 'الهيدر لازم يتبعت حتى لو اللغة هي الافتراضية');
+    expect(AppSettings.instance.lang, AppLang.ar, reason: 'لغة الجهاز ما تتنداش في مسار الإقلاع');
+    expect(api.LaqinoApi.lang, 'ar', reason: 'الهيدر لازم يتبعت حتى لو اللغة هي الافتراضية');
+  });
+
+  testWidgets('جهاز إنجليزي + تفضيل عربي محفوظ = عربي', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('en', 'US');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    SharedPreferences.setMockInitialValues({'app_lang': 'ar'});
+    await AppSettings.instance.load();
+    expect(AppSettings.instance.lang, AppLang.ar);
   });
 
   testWidgets('مفيش تفضيل + جهاز عربي = عربي', (tester) async {

@@ -70,7 +70,12 @@ def _dsel(en=False):
     """SELECT الأطباء مع تخصص/منطقة بلغة الطلب (ترتيب الأعمدة بس، مش تعديل داتا)."""
     sp = name_en.name_sql("s", en)
     rg = name_en.name_sql("rg", en)
-    return ("SELECT d.*," + sp + " specialty," + rg + " region_name FROM doctors d"
+    # اللغتين مع بعض (قرار لاقينو 10 ديسمبر 2026): specialty/region_name بيفضلوا
+    # زي ما هما على حسب لغة الطلب للتوافق، ومعاهم specialty_ar/en وregion_name_ar/en
+    # عشان التطبيق يختار وقت العرض من غير طلب جديد.
+    return ("SELECT d.*," + sp + " specialty," + rg + " region_name,"
+            " s.name_ar specialty_ar, s.name_en specialty_en,"
+            " rg.name_ar region_name_ar, rg.name_en region_name_en FROM doctors d"
             " JOIN specialties s ON s.id=d.specialty_id JOIN regions rg ON rg.id=d.region_id")
 
 
@@ -3024,7 +3029,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, [dict(r) for r in c.execute("SELECT f.courier_id,cu.name,f.status,f.offered_at,f.responded_at,f.rounds FROM order_offers f JOIN users cu ON cu.id=f.courier_id WHERE f.order_id=? ORDER BY f.offered_at", (int(m[1]),))])
             # ---------- doctors & specialties ----------
             def doc_row(r, full=True):
-                d = {k: r[k] for k in ("id", "name_ar", "name_en", "specialty_id", "specialty", "region_id", "region_name", "clinic_name", "clinic_name_en", "address", "address_en", "schedule", "bio") if k in r.keys()}
+                d = {k: r[k] for k in ("id", "name_ar", "name_en", "specialty_id", "specialty", "specialty_ar", "specialty_en", "region_id", "region_name", "region_name_ar", "region_name_en", "clinic_name", "clinic_name_en", "address", "address_en", "schedule", "bio") if k in r.keys()}
                 d["photo_url"] = "/api/doctors/%d/photo?v=%d" % (r["id"], r["photo_file_id"]) if r["photo_file_id"] else None  # public, published-only endpoint; ?v= busts the cache when the photo changes
                 if full:  # numbers only in the admin view; the public gets them from /api/doctors/<id>/contact (login + hourly cap)
                     d.update(phone=r["phone"], whatsapp=r["whatsapp"], photo_file_id=r["photo_file_id"])

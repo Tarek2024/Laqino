@@ -53,7 +53,10 @@ class AppSettings extends ChangeNotifier {
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     final l = p.getString(_kLang);
-    _setLang(l == 'en' ? AppLang.en : (l == 'ar' ? AppLang.ar : deviceLang()));
+    // قرار لاقينو 10 ديسمبر 2026: التطبيق ما يتبعش لغة الجهاز. الترتيب بقى
+    // تفضيل محفوظ، وإلا عربي. deviceLang() لسه موجودة لو حد بيستخدمها، بس
+    // مش في مسار الإقلاع ده.
+    _setLang(l == 'en' ? AppLang.en : AppLang.ar);
     _dark = p.getBool(_kDark) ?? false;
   }
 
