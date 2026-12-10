@@ -55,8 +55,18 @@ class AppSettings extends ChangeNotifier {
     final l = p.getString(_kLang);
     // الترتيب (تصحيح 10 ديسمبر 2026): تفضيل محفوظ، وإلا لغة الجهاز، وإلا عربي.
     _setLang(l == 'en' ? AppLang.en : (l == 'ar' ? AppLang.ar : deviceLang()));
-    // العلم المحفوظ من جلسة سابقة: تغيير محلي ما وصلش للسيرفر، فبيتعاد رفعه.
-    _pendingSync = p.getBool(_kPendingSync) ?? false;
+    // الأعلام المحفوظة من جلسة سابقة: كل قيمة ليها علم لوحدها، عشان فشل رفع
+    // اللغة ما يتشالش بنجاح رفع الوضع (والعكس).
+    _pendingLang = p.getBool(_kPendingLang) ?? false;
+    _pendingTheme = p.getBool(_kPendingTheme) ?? false;
+    // توافق مع النسخة اللي كان فيها علم واحد: معناه الاتنين لسه ما اترفعوش.
+    if (p.getBool(_kPendingSyncOld) ?? false) {
+      _pendingLang = true;
+      _pendingTheme = true;
+      try {
+        await p.remove(_kPendingSyncOld);
+      } catch (_) {}
+    }
     _dark = p.getBool(_kDark) ?? false;
   }
 
@@ -86,37 +96,66 @@ class AppSettings extends ChangeNotifier {
   /// (الحفظ المحلي تم خلاص).
   /// تعديل محلي لسه ما وصلش للسيرفر: بيفضل محلي، وبيرجع يتجرّب لوحده بعدين،
   /// وما بيسمحش لتفضيل الحساب القديم إنه يقلب لغة الواجهة عند الدخول الجاي.
-  bool _pendingSync = false;
-  bool get hasPendingSync => _pendingSync;
+  /// علم لكل قيمة لوحده: تغيير اللغة وتغيير الوضع بيتزامنوا مع الحساب
+  /// في نفس الطلب، لكن نجاح واحد ما بيمسحش فشل التاني.
+  bool _pendingLang = false;
+  bool _pendingTheme = false;
+  bool get hasPendingSync => _pendingLang || _pendingTheme;
 
-  /// مفتاح العلم على القرص: لو التطبيق اتقفل قبل ما الرفع ينجح، العلم لازم
+  /// مفاتيح الأعلام على القرص: لو التطبيق اتقفل قبل ما الرفع ينجح، العلم لازم
   /// يفضل موجود بعد الفتح، وإلا التغيير المحلي بيتوه بصمت.
-  static const _kPendingSync = 'prefs_pending_sync';
+  static const _kPendingLang = 'prefs_pending_lang';
+  static const _kPendingTheme = 'prefs_pending_theme';
+  /// المفتاح القديم (علم واحد للاتنين) — بيتقرا مرة عند التحميل وبيتشال.
+  static const _kPendingSyncOld = 'prefs_pending_sync';
 
-  void _setPending(bool v) {
-    if (_pendingSync == v) return;
-    _pendingSync = v;
-    // الحفظ على القرص best-effort: لو فشل، الذاكرة لسه صح في الجلسة دي.
-    SharedPreferences.getInstance()
-        .then((p) => v ? p.setBool(_kPendingSync, true) : p.remove(_kPendingSync))
-        .catchError((_) => false);  // فشل الحفظ على القرص: الذاكرة لسه صح، والقيمة false للـFuture<bool>
+  /// حفظ الأعلام على القرص best-effort: لو فشل، الذاكرة لسه صح في الجلسة دي.
+  Future<void> _savePending() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (_pendingLang) {
+        await p.setBool(_kPendingLang, true);
+      } else {
+        await p.remove(_kPendingLang);
+      }
+      if (_pendingTheme) {
+        await p.setBool(_kPendingTheme, true);
+      } else {
+        await p.remove(_kPendingTheme);
+      }
+    } catch (_) {
+      // القرص مش متاح: القيم في الذاكرة كفاية للجلسة الحالية.
+    }
   }
 
   void _sync() {
     final s = onSync;
-    if (s == null) { _setPending(true); return; }   // مش مسجل دخول: يفضل محلي لحد ما يدخل
-    _setPending(true);
-    Future(() => s(langCode, _dark ? 'dark' : 'light')).then((_) {
-      _setPending(false);
+    // مش مسجل دخول (أو لسه ما دخلش): التغيير يفضل محلي لحد ما يدخل.
+    _pendingLang = true;
+    _pendingTheme = true;
+    _savePending();
+    if (s == null) return;
+    // بنقارن بالقيمة اللي اتبعتت فعلًا: لو المستخدم غيّر تاني في النص،
+    // التغيير الجديد بيفضل معلّم إنه محتاج رفع.
+    final sentLang = langCode;
+    final sentTheme = _dark ? 'dark' : 'light';
+    Future(() => s(sentLang, sentTheme)).then((_) {
+      if (langCode == sentLang) _pendingLang = false;
+      if ((_dark ? 'dark' : 'light') == sentTheme) _pendingTheme = false;
+      _savePending();
     }).catchError((_) {
       // فشل الرفع: التغيير يفضل محلي وبيتعاد بعدين — مش بيرجع للغة السيرفر القديمة.
-      _setPending(true);
+      _pendingLang = true;
+      _pendingTheme = true;
+      _savePending();
     });
   }
 
-  /// إعادة محاولة رفع التغيير المحلي اللي فشل (بتتنادى عند الدخول وعند فتح التطبيق).
+  /// إعادة محاولة رفع التغيير المحلي اللي فشل (بتتنادى عند الدخول وعند فتح
+  /// التطبيق). لازم تتنادى بعد ما [onSync] يتوصّل، وإلا بترجع من غير رفع.
   Future<void> retryPendingSync() async {
-    if (!_pendingSync) return;
+    if (!hasPendingSync) return;
+    if (onSync == null) return;
     _sync();
   }
 
@@ -126,7 +165,7 @@ class AppSettings extends ChangeNotifier {
   Future<void> applyRemote({String? lang, String? theme}) async {
     // تعديل محلي لسه ما اترفعش = هو الأحدث، فتفضيل الحساب ما يقلبش اللغة دي.
     // بنحاول نرفع المحلي بدل ما نطبّق القديم.
-    if (_pendingSync) { await retryPendingSync(); return; }
+    if (hasPendingSync) { await retryPendingSync(); return; }
     var changed = false;
     if (lang == 'en' && _lang != AppLang.en) {
       _setLang(AppLang.en);
@@ -153,7 +192,8 @@ class AppSettings extends ChangeNotifier {
   void resetForTest({AppLang lang = AppLang.ar, bool dark = false}) {
     _setLang(lang);
     _dark = dark;
-    _pendingSync = false;
+    _pendingLang = false;
+    _pendingTheme = false;
   }
 }
 

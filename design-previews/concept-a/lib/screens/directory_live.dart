@@ -35,10 +35,10 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
         DirectoryKind.doctors: 'doctors',
         DirectoryKind.labs: 'labs',
       }[widget.kind]!;
-  String get _title => const {
+  String get _title => tr(const {
         DirectoryKind.doctors: 'الدكاترة',
         DirectoryKind.labs: 'المعامل',
-      }[widget.kind]!;
+      }[widget.kind]!);
 
   /// أول تحميل خلص؟ قبل كده الشاشة بتعرض تحميل مش «مفيش نتايج».
   bool _loaded = false;
@@ -118,14 +118,17 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
   /// نص الخانة الحالي (اللي ممكن يكون اتغيّر من غير بحث).
   String _lastQ = '';
 
+  /// قيم الشرائح الداخلية ثابتة (مش نص معروض): المقارنة في _shown بتعتمد
+  /// عليها، فلو اتخزنت بلغة الواجهة الفلتر بيتوه بعد تغيير اللغة. العرض
+  /// بس هو اللي بيترجم في _chipRow.
   String _chip = 'الكل';
   /// فلتر التخصص بالـid مش بالنص: النص بيتغير مع اللغة، فلو خزّناه كان
   /// الفلتر بيفضل على قيمة بلغة قديمة والقايمة تبقى فاضية بعد تغيير اللغة.
   int? _chipSpecialtyId;
-  String get _subtitle => const {
+  String get _subtitle => tr(const {
         DirectoryKind.doctors: 'أطباء معتمدون في منطقتك',
         DirectoryKind.labs: 'تحاليل وزيارات منزلية في منطقتك',
-      }[widget.kind]!;
+      }[widget.kind]!);
 
   /// الصفحة اللي بعدها (زرار «شوف المزيد»): بنضيف تحت القايمة الحالية من غير
   /// ما نعيد تحميل اللي فوق، ولو فشلت بنعرض سطر خطأ + «جرّب تاني» مكان الزرار.
@@ -239,7 +242,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: ChoiceChip(
                 key: Key('dir_chip_$c'),
-                label: Text(c,
+                label: Text(tr(c),
                     style: t(13,
                         weight: FontWeight.w800,
                         color: _chip == c ? Colors.white : AppColors.navy)),

@@ -163,9 +163,13 @@ class CartModel extends ChangeNotifier {
       final restored = <String, CartLine>{};
       for (final x in ((data['lines'] as List?) ?? const []).whereType<Map>()) {
         final itemId = (x['item_id'] as num?)?.toInt() ?? 0;
-        final qty = (x['qty'] as num?)?.toInt() ?? 0;
-        final price = (x['price'] as num?)?.toInt() ?? 0;
-        if (itemId <= 0 || qty < 1 || qty > 50 || price <= 0) continue;
+        final rawQty = (x['qty'] as num?)?.toInt() ?? 0;
+        final rawPrice = (x['price'] as num?)?.toInt() ?? 0;
+        // سطر مكسور بيتصلّح مش بيترمي: صنف بكمية غلط أو سعر 0 كان بيختفي
+        // بصمت من سلة محفوظة. الكمية بتتحصر في 1..50 والسالب بيبقى 0.
+        if (itemId <= 0) continue;
+        final qty = rawQty < 1 ? 1 : (rawQty > 50 ? 50 : rawQty);
+        final price = rawPrice < 0 ? 0 : rawPrice;
         final kind = '${x['kind'] ?? 'shop'}';
         final line = CartLine(
           '${x['name'] ?? ''}',
@@ -330,10 +334,20 @@ class CartModel extends ChangeNotifier {
     return o.isEmpty ? '$shopId|$who' : '$shopId|$who|${o.join(',')}';
   }
 
-  /// تفريغ السلة (خروج أو دخول حساب مختلف). ملكية السلة بتتحدد في setOwner.
+  /// تفريغ السلة بالكامل: السطور + رسم التوصيل + ردود الصيدلية وحالة المحل
+  /// ومهل الرد. لازم كلهم مع بعض — تفريغ السطور لوحده بينقل حالة محل أو ردود
+  /// صيدلية من حساب لحساب. ملكية السلة بتتحدد في setOwner.
   void clear() {
-    if (_lines.isEmpty) return;
+    final empty = _lines.isEmpty &&
+        _rxReplies.isEmpty &&
+        _shopStatus.isEmpty &&
+        _replyMinutes.isEmpty &&
+        !feeAccepted;
+    if (empty) return;
+    _rxReplies = const [];
     _lines.clear();
+    _shopStatus.clear();
+    _replyMinutes.clear();
     feeAccepted = false;
     notifyListeners();
   }
@@ -537,15 +551,6 @@ class CartModel extends ChangeNotifier {
   void clearShopLines() {
     _lines.removeWhere((_, l) => l.kind == 'shop');
     _rxReplies = const [];
-    _shopStatus.clear();
-    _replyMinutes.clear();
-    feeAccepted = false;
-    notifyListeners();
-  }
-
-  void clear() {
-    _rxReplies = const [];
-    _lines.clear();
     _shopStatus.clear();
     _replyMinutes.clear();
     feeAccepted = false;

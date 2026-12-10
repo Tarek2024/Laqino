@@ -53,11 +53,13 @@ void main() {
     await Push.createChannels();
     // اللغة والوضع بيتحمّلوا قبل أول فريم: مفيش وميض ولا قلب اتجاه بعد الفتح.
     await AppSettings.instance.load();
-    // تغيير لغة محلي ما وصلش للسيرفر في جلسة سابقة (العلم محفوظ على القرص):
-    // بيتعاد رفعه عند فتح التطبيق، قبل ما أي تفضيل من السيرفر يقلبه.
-    unawaited(AppSettings.instance.retryPendingSync());
     installApiErrorLocalizer();
     await live.init();
+    // تغيير لغة/وضع محلي ما وصلش للسيرفر في جلسة سابقة (الأعلام محفوظة على
+    // القرص): بيتعاد رفعه عند فتح التطبيق، قبل ما أي تفضيل من السيرفر يقلبه.
+    // لازم بعد live.init لأن onSync بيتوصّل جوه استرجاع الجلسة — قبل كده
+    // المحاولة بترجع من غير رفع.
+    unawaited(AppSettings.instance.retryPendingSync());
     // السلة المحفوظة محليًا بترجع قبل أول فريم (F-01) — نفس سلوك الويب في cart-store.js.
     await CartModel.shared.load();
     runApp(const LaqinoConceptA());

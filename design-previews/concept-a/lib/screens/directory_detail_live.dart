@@ -143,6 +143,17 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
   }
 
 
+  /// الاسم بلغة الواجهة الحالية من صف السيرفر، وwidget.name احتياطي لما
+  /// الصف مش موجود أو ناقص. الهيدر والجسم بيقروا من هنا عشان ما يختلفوش.
+  String get _name {
+    final r = widget.row;
+    if (r != null) {
+      final n = entityName(r);
+      if (n.isNotEmpty) return n;
+    }
+    return widget.name;
+  }
+
   /// مواعيد العمل: schedule للدكاترة، hours للمعامل (السيرفر بيرجّعهم منفصلين).
   String _hours(Map d) {
     final sc = '${d['schedule'] ?? ''}'.trim();
@@ -155,13 +166,11 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
     return PageScaffold(
       child: Column(children: [
         PageHeader(
-            title: widget.row == null || entityName(widget.row!).isEmpty
-                ? widget.name
-                : entityName(widget.row!),
+            title: _name,
             subtitle: switch (widget.kind) {
           'doctors' => pickName(d, 'specialty'),
-          'labs' => 'معمل تحاليل',
-          _ => 'مقدّم خدمة',
+          'labs' => tr('معمل تحاليل'),
+          _ => tr('مقدّم خدمة'),
         }),
         Expanded(
           child: _loading
@@ -174,13 +183,13 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(widget.name, style: titleMd),
+                            Text(_name, style: titleMd),
                             if (outOfRegionBadge(d) != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: outOfRegionBadge(d)!,
                               ),
-                            if ('${d['clinic_name'] ?? ''}'.isNotEmpty) Text('${d['clinic_name']}', style: caption),
+                            if (pickName(d, 'clinic_name').isNotEmpty) Text(pickName(d, 'clinic_name'), style: caption),
                             if (_ratings != null && (_ratings!['count'] as num? ?? 0) > 0)
                               Row(children: [
                                 const Icon(Icons.star, size: 16, color: AppColors.amber),
@@ -192,14 +201,17 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
                       const SizedBox(height: 14),
                       AppCard(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          if ('${d['address'] ?? ''}'.isNotEmpty) Text(trArgs('العنوان: {0}', [d['address']]), style: body),
-                          if ('${d['region_name'] ?? ''}'.isNotEmpty) Text(trArgs('المنطقة: {0}', [d['region_name']]), style: caption),
+                          if (pickName(d, 'address').isNotEmpty)
+                            Text(trArgs('العنوان: {0}', [pickName(d, 'address')]), style: body),
+                          if (pickName(d, 'region_name').isNotEmpty)
+                            Text(trArgs('المنطقة: {0}', [pickName(d, 'region_name')]), style: caption),
                           // الدكاترة بيرجّعوا schedule والمعامل hours — الاتنين
                           // مواعيد العمل، وكانت مواعيد المعامل مش بتظهر خالص.
                           if (_hours(d).isNotEmpty) Text(trArgs('المواعيد: {0}', [_hours(d)]), style: caption),
-                          if ('${d['tests'] ?? ''}'.isNotEmpty) Text(trArgs('التحاليل: {0}', [d['tests']]), style: caption),
+                          if (pickName(d, 'tests').isNotEmpty)
+                            Text(trArgs('التحاليل: {0}', [pickName(d, 'tests')]), style: caption),
                           if ('${d['home_visit'] ?? ''}' == '1' || d['home_visit'] == true)
-                            Text('زيارة منزلية متاحة', style: caption),
+                            Text(tr('زيارة منزلية متاحة'), style: caption),
                           if ('${d['bio'] ?? ''}'.isNotEmpty) ...[
                             const SizedBox(height: 6),
                             Text('${d['bio']}', style: body),
@@ -214,15 +226,15 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
                           onPressed: _busy ? null : _contact,
                           style: FilledButton.styleFrom(backgroundColor: AppColors.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
                           icon: const Icon(Icons.call_outlined, size: 18),
-                          label: Text(_busy ? '...' : 'اتصل / واتساب', style: t(14, weight: FontWeight.w800, color: Colors.white)),
+                          label: Text(_busy ? '...' : tr('اتصل / واتساب'), style: t(14, weight: FontWeight.w800, color: Colors.white)),
                         ),
                       ),
                       if (_ratings != null) ...[
                         const SizedBox(height: 18),
-                        const SectionHeader(title: 'التقييمات'),
+                        SectionHeader(title: tr('التقييمات')),
                         const SizedBox(height: 8),
                         if (((_ratings!['items'] as List?) ?? const []).isEmpty)
-                          AppCard(child: Text('مفيش تقييمات لسه', style: caption))
+                          AppCard(child: Text(tr('مفيش تقييمات لسه'), style: caption))
                         else
                           for (final r in ((_ratings!['items'] as List?) ?? const []).whereType<Map>()) ...[
                             AppCard(
