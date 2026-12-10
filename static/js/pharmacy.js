@@ -33,7 +33,7 @@ window.pu=run(async id=>{const v=prompt('السعر الحالي (أو اترك�
 window.pv=run(async(id,a)=>{await api('/provider/products/'+id+'/confirm',{available:!!a})});
 window.px=run(async id=>{if(confirm('حذف هذا العرض؟'))await api('/provider/products/'+id+'/delete',{})});
 window.ap=run(async()=>{if(!R)throw 'اختر منطقتك من الصفحة الرئيسية أولًا';await api('/providers/apply',{name_ar:$('an').value,name_en:$('ane').value,address:$('aa').value,address_en:$('aae').value,region_id:R});msg='تم إرسال طلبك للإدارة.'});
-async function img(id,el){try{const r=await fetch('/api/files/'+id,{headers:{Authorization:'Bearer '+T}});el.src=URL.createObjectURL(await r.blob())}catch(e){}}
+async function img(id,el){try{const r=await fetch('/api/files/'+id,{headers:{Authorization:'Bearer '+T}});if(r.ok)el.src=URL.createObjectURL(await r.blob());else imgMissing(el)}catch(e){imgMissing(el)}}
 
 const XS={pending:'قيد المراجعة',approved:'منشور',rejected:'مرفوض/موقوف',reserved:'محجوز',sold:'تم البيع'};
 async function eximgs(){for(const el of document.querySelectorAll('img[data-xi]')){const [d,f]=el.dataset.xi.split('/');try{const r=await fetch('/api/provider/exchange/'+(+d)+'/images/'+(+f),{headers:{Authorization:'Bearer '+T}});if(r.ok)el.src=URL.createObjectURL(await r.blob());else imgMissing(el)}catch(e){imgMissing(el)}}}

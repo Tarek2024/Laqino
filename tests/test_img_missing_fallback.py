@@ -46,14 +46,37 @@ def call(m, p, d=None, t=None):
         return e.code, json.loads(e.read())
 
 
-PNG = base64.b64encode(bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6360000002000100ffff03000006000557bfabd40000000049454e44ae426082")).decode()
+def _png(w=8, h=8):
+    """صورة PNG حقيقية 8×8: الصورة المصغّرة (1×1) بيرفضها السيرفر لأنه بيمسح الميتاداتا وبيعتبارها تالفة."""
+    import struct, zlib
+    raw = b''.join(b'\x00' + bytes([200, 10, 10]) * w for _ in range(h))
+    def ch(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw)) + ch(b'IEND', b'')
+PNG = base64.b64encode(_png()).decode()
 at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
 call("POST", "/register", {"phone": "01095550000", "name": "صيدلية", "password": "password1"})
 pt = call("POST", "/login", {"phone": "01095550000", "password": "password1"})[1]["token"]
-pid = call("POST", "/medical/pharmacies/apply", {"name_ar": "صيدلية الاختبار", "address": "شارع 1", "region_id": 3, "phone": "01012345678"}, pt)[1].get("id")
-if pid: call("POST", "/admin/medical/pharmacies/%d/review" % pid, {"status": "approved"}, at)
-fid = call("POST", "/files", {"data": PNG}, pt)[1].get("id")
-st, prod = call("POST", "/provider/products", {"title": "منتج بصورة", "category": "تجميل", "price": 50, "images": [fid] if fid else []}, pt)
+# تقديم الصيدلية: المسار الحقيقي /api/providers/apply (بيرجع 201 من غير id)،
+# والاعتماد بيتم على رقم المستخدم مش رقم الصيدلية — المسار القديم في التست كان غلط وردّ 404.
+import sqlite3
+_r = sqlite3.connect(os.environ["LAQINO_DB"]).execute("SELECT id FROM regions WHERE is_active=1 ORDER BY id LIMIT 1").fetchone()
+RID = _r[0] if _r else 1
+apid = call("GET", "/me", None, pt)[1].get("id")
+ast = call("POST", "/providers/apply", {"name_ar": "صيدلية الاختبار", "address": "شارع 1", "region_id": RID}, pt)[0]
+if ast not in (201, 409): print("APPLY_FAILED", ast)
+if apid: call("POST", "/admin/providers/%d/review" % apid, {"status": "approved"}, at)
+# رفع الصورة: مسار الصور هو /listings/images (نفس اللي شاشة الصيدلية بتستعمله)
+fid = call("POST", "/listings/images", {"data": PNG}, pt)[1].get("id")
+# تصنيف طبي: بيئة التست بتبدأ بلا تصنيفات طبية (بيتم تفعيلها من الإدارة)، فبنعمل واحد مباشرة
+# بنفس طريقة tests/test_admin_category_images.py — المطلوب هنا صورة منتج، مش اختبار التصنيفات.
+_dbc = sqlite3.connect(os.environ["LAQINO_DB"])
+_dbc.execute("INSERT OR IGNORE INTO categories(section,slug,name_ar,is_active) VALUES('medical','medical','الطبي',1)")
+_root = _dbc.execute("SELECT id FROM categories WHERE slug='medical'").fetchone()[0]
+_dbc.execute("INSERT OR IGNORE INTO categories(parent_id,section,slug,name_ar,sort,is_active) VALUES(?,?,'img-skin','عناية بالبشرة',5,1)", (_root, 'medical'))
+cat_id = _dbc.execute("SELECT id FROM categories WHERE slug='img-skin'").fetchone()[0]
+_dbc.commit(); _dbc.close()
+st, prod = call("POST", "/provider/products", {"title": "منتج بصورة", "category_id": cat_id, "price": 50, "image_file_ids": [fid] if fid else []}, pt)
+if st != 200: print("PRODUCT_FAILED", st, str(prod)[:120], flush=True)
 
 FAILIMG = {"status": 500, "content_type": "application/json", "body": json.dumps({"error": "تعذّر", "code": "server_error"})}
 with sync_playwright() as pw:
@@ -66,11 +89,25 @@ with sync_playwright() as pw:
     pg.route("**/api/medical/products/*/images/*", lambda r: r.fulfill(**FAILIMG))
     pg.goto(BASE + "/admin.html", wait_until="domcontentloaded")
     pg.wait_for_timeout(2500)
-    pg.evaluate("() => { try { go('products') } catch(e) { } }")
+    pg.evaluate("() => gotoTab('products')")
     pg.wait_for_timeout(2500)
     body = pg.inner_text("body")
     ok("a product image that fails to load shows «مرفق غير متاح»", "مرفق غير متاح" in body, body[:300])
     ok("no script errors while the image failed", not errs, errs[:2])
+    # نفس الفحص على شاشة الصيدلية نفسها (pharmacy.js) — الكود اتعدّل في الملفين
+    ctx2 = br.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    ctx2.add_init_script("try{localStorage.setItem('t', %(t)s);localStorage.setItem('rg', '%(r)s')}catch(e){}" % {"t": json.dumps(pt), "r": RID})
+    pg2 = ctx2.new_page()
+    errs2 = []
+    pg2.on("pageerror", lambda e: errs2.append(str(e)))
+    pg2.route("**/api/medical/products/*/images/*", lambda r: r.fulfill(**FAILIMG))
+    pg2.goto(BASE + "/pharmacy.html", wait_until="domcontentloaded")
+    pg2.wait_for_timeout(3000)
+    pg2.evaluate("() => ptab('p')")   # تبويب «المنتجات» في لوحة الصيدلية
+    pg2.wait_for_timeout(3000)
+    body2 = pg2.inner_text("body")
+    ok("شاشة الصيدلية كذلك بتعرض «مرفق غير متاح»", "مرفق غير متاح" in body2, body2[:300])
+    ok("no script errors on the pharmacy screen", not errs2, errs2[:2])
     br.close()
 
 print()
