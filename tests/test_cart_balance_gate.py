@@ -100,7 +100,10 @@ s, r = call("POST", f"/cart/courier/{oid}/fare", {"fee": 100}, t6)  # عمولة
 ok("first fare refused for balance: 402 + released", s == 402 and "تم تحرير الطلب" in r.get("error", ""))
 row = sql("SELECT status,courier_id,fare_status FROM cart_orders WHERE id=?", oid)[0]
 ok("order back to searching with no courier and no fare", row[0] == "searching" and row[1] is None and row[2] == "none")
-ok("refused courier is not offered it again", sql("SELECT status FROM cart_offers WHERE cart_order_id=? AND courier_id=?", oid, u6)[0][0] == "rejected")
+# 10 ديسمبر 2026: الفشل سببه الرصيد مش رفض المندوب — مفيش صف rejected (كان بيقفل الطلب عليه للأبد)،
+# وهو لسه مش متقفل عليه: أول ما يشحن يرجع مؤهل. التفاصيل في tests/test_cart_balance_release.py.
+ok("balance refusal writes no rejected row (not a courier refusal)", sql("SELECT COUNT(*) FROM cart_offers WHERE cart_order_id=? AND courier_id=? AND status='rejected'", oid, u6)[0][0] == 0)
+ok("and the courier can see it again (not locked out)", oid in [o["id"] for o in avail(t6)])
 ok("the released order is visible again to a funded courier", oid in [o["id"] for o in avail(t8)])
 close_all()
 
