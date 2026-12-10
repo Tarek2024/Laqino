@@ -3059,13 +3059,16 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/doctors":
                 qq = norm_search(q.get("q", [""])[0]); toks = qq.split(); sid = toint(q.get("specialty_id", [0])[0]); _rp = toint(q.get("region_id", [0])[0])  # تطبيع البحث المشترك: الألقاب/الأنواع بتتشال قبل التقطيع
                 # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id، أو منطقته كزائر — مش بارام حر.
+                # «كل المناطق» للأدمن/الموظف بس — نفس قاعدة المحلات (shops.py:all_regions)، وأي حد تاني البارام بيُتجاهل.
+                _allr = (q.get("all_regions", [""])[0] or "").strip() == "1" and bool(u) and u["role"] in ("admin", "staff")
                 _drid = region_scope.list_region(c, u, q, self.headers) or 0
                 sql = DSEL + " WHERE" + PUBW; args = []
                 if sid: sql += " AND d.specialty_id=?"; args.append(sid)
-                if not _drid:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
-                    return self.send(200, [], extra={"X-Needs-Region": "1", "X-Total-Count": "0", "X-Has-More": "0"})
-                scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
-                sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if not _allr:
+                    if not _drid:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
+                        return self.send(200, [], extra={"X-Needs-Region": "1", "X-Total-Count": "0", "X-Has-More": "0"})
+                    scope = region_scope_governorate(c, _drid)  # نفس اتساع الصيدليات (أسلاف + فروع) بسقف المحافظة
+                    sql += " AND d.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 rows = c.execute(sql, args).fetchall(); out = []
                 for r in rows:
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["specialty"]), norm_ar(r["clinic_name"]), norm_ar(r["clinic_name_en"] if "clinic_name_en" in r.keys() else "")))  # الإنجليزي داخل البحث
@@ -3153,12 +3156,15 @@ class H(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/labs":
                 toks = norm_search(q.get("q", [""])[0]).split(); _rp = toint(q.get("region_id", [0])[0]); lim = min(max(toint(q.get("limit", [50])[0], 50), 1), 50)
                 # نطاق الطالب: منطقة حسابه المحفوظة، أو هيدر X-Region-Id، أو منطقته كزائر — مش بارام حر.
+                # «كل المناطق» للأدمن/الموظف بس — نفس قاعدة المحلات والأطباء.
+                _allr = (q.get("all_regions", [""])[0] or "").strip() == "1" and bool(u) and u["role"] in ("admin", "staff")
                 _lrid0 = region_scope.list_region(c, u, q, self.headers) or 0
                 sql = LSEL + " WHERE" + LPUB; args = []
-                if not _lrid0:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
-                    return self.send(200, [], extra={"X-Needs-Region": "1"})
-                scope = region_scope_governorate(c, _lrid0)
-                sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
+                if not _allr:
+                    if not _lrid0:  # بلا منطقة معروفة: فاضي + إشارة «اختار منطقتك»، مش القايمة الوطنية
+                        return self.send(200, [], extra={"X-Needs-Region": "1"})
+                    scope = region_scope_governorate(c, _lrid0)
+                    sql += " AND l.region_id IN (%s)" % ",".join("?" * len(scope)); args += scope
                 out = []
                 for r in c.execute(sql, args).fetchall():
                     hay = " ".join((r["name_norm"], norm_ar(r["name_en"] if "name_en" in r.keys() else ""), norm_ar(r["tests"])))  # الإنجليزي داخل البحث
