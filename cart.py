@@ -239,12 +239,12 @@ def _price_lines(c, sid, raw, strict):
                 if not groups.get(r["group_name"]): problem = "اختر الحجم أو النوع المطلوب للصنف «%s»" % (it["name_en"] or it["name_ar"])
         if problem:
             if strict: return None, problem
-            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]) if it else None, "name_en": (it["name_en"] if it else None), "qty": x["qty"], "option_ids": x["option_ids"], "unavailable": True, "problem": problem}); continue
+            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]) if it else None, "name_en": (it["name_en"] if it else None), "name_ar": (it["name_ar"] if it else None), "qty": x["qty"], "option_ids": x["option_ids"], "unavailable": True, "problem": problem}); continue
         unit = round(float(it["price"]) + sum(float(o["price_delta"]) for o in selected), 2)
         if not 0 < unit <= 1000000:
             if strict: return None, "سعر الصنف بعد الاختيارات غير صالح"
-            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "name_en": it["name_en"], "qty": x["qty"], "unavailable": True, "problem": "سعر غير صالح"}); continue
-        line = {"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "name_en": it["name_en"], "price": unit, "qty": x["qty"]}  # name_en خام (NULL لو مفيش إنجليزي) عشان شاشة السلة الإنجليزية
+            lines.append({"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "name_en": it["name_en"], "name_ar": it["name_ar"], "qty": x["qty"], "unavailable": True, "problem": "سعر غير صالح"}); continue
+        line = {"id": x["item_id"], "name": (it["name_en"] or it["name_ar"]), "name_en": it["name_en"], "name_ar": it["name_ar"], "price": unit, "qty": x["qty"]}  # name_ar خام (10 ديسمبر 2026): المحل/المندوب/الصيدلية لازم يشوفوا الاسم العربي مهما كانت لغة العميل. name نفسه ما اتغيرش عشان شاشة العميل تفضل زي ما هي
         if selected: line["base_price"] = it["price"]; line["options"] = [{"id": o["id"], "group_name": o["group_name"], "kind": o["group_kind"], "name": o["option_name"], "price_delta": o["price_delta"]} for o in selected]
         lines.append(line); total += unit * x["qty"]
     return (lines, round(total, 2)) if strict else (lines, round(total, 2))
@@ -266,9 +266,25 @@ def _route_km(stops, drop_lat, drop_lng):
     return round(sum(shops.haversine_km(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) for i in range(len(pts) - 1)), 1)
 
 
+def _items_with_arabic(c, sid, items):
+    """بيكمّل name_ar لسطور السلة القديمة اللي اتخزنت قبل 10 ديسمبر 2026.
+
+    السطور الجديدة بقى فيها name_ar وقت الإضافة. القديمة مفيهاش، فبنجيبه من صنف المحل
+    بالمعرّف. قراءة فقط: مفيش أي كتابة على items_json، والسعر والكمية ما بيتلمسوش.
+    """
+    need = [i for i in items if isinstance(i, dict) and not i.get("name_ar") and i.get("id")]
+    if not need: return items
+    ids = sorted({int(i["id"]) for i in need})
+    found = {r["id"]: r["name_ar"] for r in c.execute("SELECT id,name_ar FROM shop_items WHERE shop_id=? AND id IN (%s)" % ",".join("?" * len(ids)), (sid, *ids))}
+    for i in need:
+        nm = found.get(int(i["id"]))
+        if nm: i["name_ar"] = nm
+    return items
+
+
 def _order_view(c, o, for_role, uid=None):
     stops = [dict(s) for s in c.execute("SELECT s.id,s.seq,s.shop_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,sh.name_ar shop_name,sh.name_en shop_name_en,sh.address shop_address,sh.phone shop_phone,sh.lat shop_lat,sh.lng shop_lng FROM cart_stops s JOIN shops sh ON sh.id=s.shop_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],))]
-    for s in stops: s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "shop"
+    for s in stops: s["items"] = _items_with_arabic(c, s["shop_id"], json.loads(s.pop("items_json"))); s["stop_type"] = "shop"
     for s in c.execute("SELECT s.id,s.seq,s.provider_id,s.prescription_id,s.parent_prescription_id,s.items_json,s.items_total,s.note,s.stop_status,s.reject_reason,s.accepted_at,s.ready_at,s.picked_at,p.name_ar shop_name,p.name_en shop_name_en,p.address shop_address,pu.phone shop_phone,p.lat shop_lat,p.lng shop_lng FROM cart_rx_stops s JOIN providers p ON p.user_id=s.provider_id LEFT JOIN users pu ON pu.id=s.provider_id WHERE s.cart_order_id=? ORDER BY s.seq", (o["id"],)):
         s = dict(s); s["items"] = json.loads(s.pop("items_json")); s["stop_type"] = "pharmacy"; s["pharmacy_name"] = s["shop_name"]; s["pharmacy_name_en"] = s["shop_name_en"]; stops.append(s)
     # محطة منتجات صيدلية (cart_products.py): نفس حقول محطة الصيدلية بلا prescription_id، ونوعها pharmacy_product عشان التطبيق يوجّه استلامها للمسار الصح
@@ -904,7 +920,7 @@ def handle(h, c, u, method, path, q):
             # استلم بضاعة المحل فعلًا. لو أخفيناها لأن الطلب اتلغى، المحل بيخسر سجل بضاعة خرجت.
             # القرار: المحطات المستلمة تفضل ظاهرة على الطلب الملغي، والواجهة بتعلّمها «ملغي».
             rows = c.execute("SELECT s.*,o.status order_status,o.fare_status,o.created_at order_created FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.shop_id=? AND (o.status!='cancelled' OR s.stop_status='picked') ORDER BY s.id DESC LIMIT 50", (sid,)).fetchall()
-            return ok([{"stop_id": r["id"], "order_id": r["cart_order_id"], "status": r["stop_status"], "order_status": r["order_status"], "items": json.loads(r["items_json"]), "items_total": r["items_total"], "note": r["note"], "created_at": r["created_at"], "multi": c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_product_stops WHERE cart_order_id=?)", (r["cart_order_id"], r["cart_order_id"], r["cart_order_id"])).fetchone()[0] > 1} for r in rows])
+            return ok([{"stop_id": r["id"], "order_id": r["cart_order_id"], "status": r["stop_status"], "order_status": r["order_status"], "items": _items_with_arabic(c, sid, json.loads(r["items_json"])), "items_total": r["items_total"], "note": r["note"], "created_at": r["created_at"], "multi": c.execute("SELECT (SELECT COUNT(*) FROM cart_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_rx_stops WHERE cart_order_id=?)+(SELECT COUNT(*) FROM cart_product_stops WHERE cart_order_id=?)", (r["cart_order_id"], r["cart_order_id"], r["cart_order_id"])).fetchone()[0] > 1} for r in rows])
         if method != "POST": return False
         stid, act = int(m[2]), m[3]
         row = c.execute("SELECT s.*,o.customer_id,o.status order_status FROM cart_stops s JOIN cart_orders o ON o.id=s.cart_order_id WHERE s.id=? AND s.shop_id=?", (stid, sid)).fetchone()
