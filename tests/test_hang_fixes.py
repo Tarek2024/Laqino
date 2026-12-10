@@ -121,6 +121,72 @@ st, hd, body = raw_get("/healthz", port=CPORT)
 ok("بعد ما الخيط يفضى الطلبات بترجع تخدم", st == 200, st)
 cap.shutdown(); cap.server_close()
 
+# ---------- ٧) فحص مراجع الملف: استعلام واحد بدل استعلام لكل جدول ----------
+def old_file_refs(c, fid):
+    """النسخة القديمة زي ما كانت بالحرف — مرجع للمقارنة (fail-closed برضه)."""
+    refs = []
+    try: tabs = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    except Exception: return None
+    for t in tabs:
+        try: cols = [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)]
+        except Exception: return None
+        for col in cols:
+            if col == "file_id" or col.endswith("_file_id"):
+                try:
+                    if c.execute("SELECT 1 FROM %s WHERE %s=? LIMIT 1" % (t, col), (fid,)).fetchone(): refs.append("%s.%s" % (t, col))
+                except Exception: return None
+    return refs
+
+conn = sqlite3.connect(DB); conn.row_factory = sqlite3.Row
+conn.execute("INSERT INTO users(phone,name,pw_hash,salt,role,region_id,created_at,status) VALUES('01000007777','refs','x','y','customer',3,0,'active')")
+uid = conn.execute("SELECT id FROM users WHERE phone='01000007777'").fetchone()[0]
+conn.execute("INSERT INTO files(owner_id,path,mime,size,created_at) VALUES(?,?,?,?,0)", (uid, "a.jpg", "image/jpeg", 10))
+fid_used = conn.execute("SELECT id FROM files WHERE path='a.jpg'").fetchone()[0]
+conn.execute("INSERT INTO files(owner_id,path,mime,size,created_at) VALUES(?,?,?,?,0)", (uid, "b.jpg", "image/jpeg", 10))
+fid_free = conn.execute("SELECT id FROM files WHERE path='b.jpg'").fetchone()[0]
+conn.execute("INSERT INTO listings(user_id,title,description,price,status,category_id,region_id,created_at) VALUES(?,?,?,?,?,?,?,0)",
+             (uid, "إعلان", "وصف", 10, "approved", 1, 3))
+lid = conn.execute("SELECT id FROM listings WHERE title='إعلان'").fetchone()[0]
+conn.execute("INSERT INTO listing_images(listing_id,file_id,position,created_at) VALUES(?,?,0,0)", (lid, fid_used))
+conn.commit()
+
+# نفس النتيجة بالحرف زي النسخة القديمة
+for fid, label in ((fid_used, "ملف مستخدم"), (fid_free, "ملف مش مستخدم"), (999999, "ملف مش موجود")):
+    got, want = server.file_refs(conn, fid), old_file_refs(conn, fid)
+    ok("مراجع الملف (%s): نفس نتيجة النسخة القديمة" % label, got == want, (got, want))
+ok("ملف مستخدم: بيترصد مرجعه", "listing_images.file_id" in (server.file_refs(conn, fid_used) or []), server.file_refs(conn, fid_used))
+ok("ملف مش مستخدم: مفيش مراجع (قايمة فاضية مش None)", server.file_refs(conn, fid_free) == [], server.file_refs(conn, fid_free))
+
+# عدد الاستعلامات: ٣ بدل استعلام لكل جدول (كان ~٢٤٠)
+counted = {"n": 0}
+server._FILE_REFS_CACHE = None            # بارد فعليًا: أول استخدام في العملية
+conn.set_trace_callback(lambda stmt: counted.__setitem__("n", counted["n"] + 1))
+server.file_refs(conn, fid_used)
+cold = counted["n"]
+counted["n"] = 0
+server.file_refs(conn, fid_free)          # ساخن: نفس نسخة المخطط
+warm = counted["n"]
+counted["n"] = 0
+server.file_refs(conn, fid_used)
+warm2 = counted["n"]
+conn.set_trace_callback(None)
+ok("الاستدعاء الساخن بيستخدم استعلامين بس", warm <= 2, warm)
+ok("والاستدعاء اللي بعده كمان استعلامين (الكاش ثابت)", warm2 <= 2, warm2)
+ok("مفيش استعلام لكل جدول في الاستدعاء العادي (القاعدة ١٢٢ جدول)", max(warm, warm2) < 10, (warm, warm2))
+ok("الاستكشاف البارد مرة واحدة لكل نسخة مخطط (مش لكل طلب)", cold <= 130, cold)
+
+# الكاش مايخفيش مرجع جديد: جدول جديد فيه عمود *_file_id لازم يترصد فورًا
+conn.execute("CREATE TABLE zz_refs_probe(thing_file_id INTEGER)")
+conn.execute("INSERT INTO zz_refs_probe(thing_file_id) VALUES(?)", (fid_free,))
+conn.commit()
+ok("جدول جديد بعمود مرجع: بيترصد بعد تغيير المخطط", "zz_refs_probe.thing_file_id" in (server.file_refs(conn, fid_free) or []), server.file_refs(conn, fid_free))
+conn.execute("DROP TABLE zz_refs_probe"); conn.commit()
+
+# fail-closed: قاعدة مش متاحة = None (مش قايمة فاضية)
+dead = sqlite3.connect(DB); dead.close()
+ok("فشل الفحص بيرجع None (fail-closed) مش قايمة فاضية", server.file_refs(dead, fid_free) is None, server.file_refs(dead, fid_free))
+conn.close()
+
 # ---------- ١) مهلة نداءات الواجهة ----------
 HELPERS = {
     "static/js/index.js": 2, "static/js/admin.js": 1, "static/js/courier.js": 1, "static/js/pharmacy.js": 1,

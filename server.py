@@ -231,23 +231,52 @@ def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
     except (IndexError, KeyError, TypeError): return False
+_FILE_REFS_CACHE = None  # (نسخة المخطط, [(جدول, عمود), ...]) — شوف _file_ref_columns
+
+
+def _file_ref_columns(c):
+    """أعمدة الملفات في المخطط: أي عمود اسمه file_id أو بينتهي بـ_file_id في أي جدول.
+
+    الكاش مفتاحه PRAGMA schema_version — أي تغيير في المخطط (جدول جديد أو عمود جديد) بيغيّره،
+    فالكاش مايخفيش مرجع جديد (ده الفرق بين توفير وقت وبين مسح ملف لسه مستخدم).
+    """
+    global _FILE_REFS_CACHE
+    ver = c.execute("PRAGMA schema_version").fetchone()[0]
+    if _FILE_REFS_CACHE is not None and _FILE_REFS_CACHE[0] == ver:
+        return _FILE_REFS_CACHE[1]
+    pairs = []
+    for t in [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]:
+        for r in c.execute('PRAGMA table_info("%s")' % str(t).replace('"', '""')):
+            col = r[1]
+            if col == "file_id" or col.endswith("_file_id"):
+                pairs.append((t, col))
+    _FILE_REFS_CACHE = (ver, pairs)
+    return pairs
+
+
 def file_refs(c, fid):
     """كل الأعمدة اللي لسه بتشاور على الملف ده — مكتشفة من الـschema نفسها (أي عمود
-    اسمه file_id أو بينتهي بـ_file_id في أي جدول)، فأي جدول جديد بيتحسب تلقائيًا."""
-    refs = []
+    اسمه file_id أو بينتهي بـ_file_id في أي جدول)، فأي جدول جديد بيتحسب تلقائيًا.
+
+    استعلام واحد (UNION ALL على كل الأعمدة المكتشفة) بدل استعلام لكل جدول في القاعدة:
+    قبل كده كان بيعمل ~٢٤٠ استعلام لكل حذف ملف، وكله في خيط الطلب (قايمة نقاط التعليق ١٠ ديسمبر ٢٠٢٦).
+    """
     # fail-closed: لو الفحص ما اكتملش (قاعدة مقفولة/جدول مش مقروء) بنرجع None (مش معروف)،
     # مش قايمة فاضية — لأن القايمة الفاضية معناها «مفيش مراجع» وده بيسمح بمسح ملف ممكن يكون مستخدم.
-    try: tabs = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
-    except Exception: return None
-    for t in tabs:
-        try: cols = [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)]
-        except Exception: return None
-        for col in cols:
-            if col == "file_id" or col.endswith("_file_id"):
-                try:
-                    if c.execute("SELECT 1 FROM %s WHERE %s=? LIMIT 1" % (t, col), (fid,)).fetchone(): refs.append("%s.%s" % (t, col))
-                except Exception: return None
-    return refs
+    try:
+        pairs = _file_ref_columns(c)
+        if not pairs:
+            return []
+        lit = lambda v: "'" + str(v).replace("'", "''") + "'"
+        # كل فرع في subquery عشان LIMIT مسموح في subquery بس (مش قبل UNION ALL)
+        q = " UNION ALL ".join(
+            'SELECT %s AS ref FROM (SELECT 1 FROM "%s" WHERE "%s"=? LIMIT 1)'
+            % (lit("%s.%s" % (t, col)), str(t).replace('"', '""'), str(col).replace('"', '""'))
+            for t, col in pairs
+        )
+        return [r[0] for r in c.execute(q, (fid,) * len(pairs))]
+    except Exception:
+        return None
 
 
 def drop_file(c, fid):
