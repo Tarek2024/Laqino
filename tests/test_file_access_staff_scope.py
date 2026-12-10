@@ -53,6 +53,7 @@ fRx=mkfile(ids['cA'],'qa-rx.png')          # صورة روشتة العميل A 
 fRx2=mkfile(ids['cA'],'qa-rx2.png')        # صورة تانية لنفس الروشتة (rx_images)
 fDoc=mkfile(ids['k1'],'qa-doc.png')        # بطاقة مندوب k1 (courier_documents)
 fChat=mkfile(ids['cA'],'qa-chat.png')      # صورة في محادثة (تبويب «بلاغات المحادثات» مفتوح افتراضيًا)
+fRxChat=mkfile(ids['cA'],'qa-rxchat.png')  # صورة روشتة اتحطت كمان في محادثة: مالكها تبويب الروشتات مش المحادثات
 fList=mkfile(ids['cB'],'qa-list.png')      # صورة إعلان (تبويب «الإعلانات» مفتوح افتراضيًا)
 rx1=c.execute("INSERT INTO prescriptions(customer_id,region_id,file_id,note,status,created_at,kind) VALUES(?,?,?,?, 'pending', ?, 'rx')",(ids['cA'],r1,fRx,'ملاحظة',now)).lastrowid
 c.execute("INSERT INTO rx_images(prescription_id,file_id,pos) VALUES(?,?,2)",(rx1,fRx2))
@@ -63,6 +64,8 @@ lid=c.execute("INSERT INTO listings(user_id,category_id,region_id,title,descript
 th=c.execute("INSERT INTO chat_threads(listing_id,buyer_id,seller_id,created_at,last_message_at) VALUES(?,?,?,?,?)",(lid,ids['cA'],ids['cB'],now,now)).lastrowid
 c.execute("INSERT INTO chat_messages(thread_id,sender_id,body,file_id,created_at) VALUES(?,?,?,?,?)",(th,ids['cA'],'صورة',fChat,now))
 c.execute("INSERT INTO listing_images(listing_id,file_id,position,created_at) VALUES(?,?,0,?)",(lid,fList,now))
+c.execute("INSERT INTO rx_images(prescription_id,file_id,pos) VALUES(?,?,3)",(rx1,fRxChat))
+c.execute("INSERT INTO chat_messages(thread_id,sender_id,body,file_id,created_at) VALUES(?,?,?,?,?)",(th,ids['cA'],'صورة الروشتة',fRxChat,now))
 c.commit()
 print('setup: rx=%s files a=%s b=%s rx=%s rx2=%s doc=%s chat=%s list=%s'%(rx1,fA,fB,fRx,fRx2,fDoc,fChat,fList),flush=True)
 
@@ -72,13 +75,14 @@ def rd(fid,t): return call('GET','/files/%d'%fid,None,t)[0]
 
 print('--- 1) staff بمنح الروشتات مقفول (rx read=0) ---',flush=True)
 ok('lock rx read for s_rx0',perms(ids['s_rx0'],'rx',False)==200)
-s=rd(fRx,T['s_rx0']); ok('staff rx read=0: صورة روشتة 404',s==404,s)
-s=rd(fRx2,T['s_rx0']); ok('staff rx read=0: صورة تانية في rx_images 404',s==404,s)
+s=rd(fRx,T['s_rx0']); ok('staff rx read=0: صورة روشتة 403',s==403,s)
+s=rd(fRx2,T['s_rx0']); ok('staff rx read=0: صورة تانية في rx_images 403',s==403,s)
 s=call('GET','/admin/prescriptions',None,T['s_rx0'])[0]; ok('نفس الحساب: /admin/prescriptions 403',s==403,s)
-s=rd(fDoc,T['s_rx0']); ok('staff بلا منح مناديب: بطاقة مندوب 404',s==404,s)
-s=rd(fB,T['s_rx0']); ok('staff: رفع لسه ما اتربطش بأي تبويب => 404',s==404,s)
+s=rd(fDoc,T['s_rx0']); ok('staff بلا منح مناديب: بطاقة مندوب 403',s==403,s)
+s=rd(fB,T['s_rx0']); ok('staff: رفع لسه ما اتربطش بأي تبويب => 403',s==403,s)
 s=rd(fChat,T['s_rx0']); ok('staff: صورة محادثة 200 (تبويب المحادثات مفتوح للمالك، مفيش منع إضافي)',s==200,s)
 s=rd(fList,T['s_rx0']); ok('staff: صورة إعلان 200 (تبويب الإعلانات مفتوح للمالك)',s==200,s)
+s=rd(fRxChat,T['s_rx0']); ok('تسريب مقفول: صورة روشتة مرفقة كمان في محادثة 403 لموظف الروشتات مقفولة عنده',s==403,s)
 
 print('--- 2) staff بمنح الروشتات مفتوح (rx read=1) ---',flush=True)
 ok('grant rx read for s_rx1',perms(ids['s_rx1'],'rx',True)==200)
@@ -86,16 +90,17 @@ s=rd(fRx,T['s_rx1']); ok('staff rx read=1: صورة الروشتة 200',s==200,s
 s=rd(fRx2,T['s_rx1']); ok('staff rx read=1: صورة rx_images 200',s==200,s)
 s=call('GET','/admin/prescriptions',None,T['s_rx1'])[0]; ok('staff rx read=1: /admin/prescriptions 200',s==200,s)
 ok('روشتة من منطقة تانية: الموظف بيشوفها (مفيش فلتر منطقة)',r1!=r2 and rd(fRx,T['s_rx1'])==200)
+s=rd(fRxChat,T['s_rx1']); ok('نفس الملف المرفق في محادثة: 200 لموظف عنده منح الروشتات',s==200,s)
 
 print('--- 3) بطاقات المناديب: مقفولة افتراضيًا وتفتح بالمنح ---',flush=True)
-s=rd(fDoc,T['s_c0']); ok('staff بلا couriers read: بطاقة مندوب 404',s==404,s)
+s=rd(fDoc,T['s_c0']); ok('staff بلا couriers read: بطاقة مندوب 403',s==403,s)
 ok('grant couriers read for s_c0',perms(ids['s_c0'],'couriers',True)==200)
 s=rd(fDoc,T['s_c0']); ok('staff مع couriers read: بطاقة مندوب 200',s==200,s)
 s=rd(fRx,T['s_c0']); ok('نفس الموظف: روشتة 200 (rx مفتوح افتراضيًا)',s==200,s)
 ok('grant couriers read for s_c1',perms(ids['s_c1'],'couriers',True)==200)
 ok('lock rx read for s_c1',perms(ids['s_c1'],'rx',False)==200)
 s=rd(fDoc,T['s_c1']); ok('s_c1: بطاقة مندوب 200',s==200,s)
-s=rd(fRx,T['s_c1']); ok('s_c1: روشتة 404 (rx مقفول له)',s==404,s)
+s=rd(fRx,T['s_c1']); ok('s_c1: روشتة 403 (rx مقفول له)',s==403,s)
 
 print('--- 4) الأدمن يقرا كل حاجة ---',flush=True)
 for nm,fid in (('روشتة',fRx),('صورة rx_images',fRx2),('بطاقة مندوب',fDoc),('ملف عميل',fB),('صورة محادثة',fChat)):
