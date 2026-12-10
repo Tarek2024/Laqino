@@ -21,12 +21,12 @@ window.gq='';window.sq='';window.ms='';
 const I3=k=>`<svg class="i3" viewBox="0 0 48 48" aria-hidden="true"><use href="#i3-${k}"/></svg>`;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rgHdr=()=>{try{const g=localStorage.getItem('rg');return g?{'X-Region-Id':g}:{}}catch(e){return {}}};
-const api=async(p,b,signal)=>{let r;try{r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b),...(signal?{signal}:{})})}catch(e){if(e&&e.name==='AbortError')throw new Error('request_aborted_timeout');throw 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'}const j=await r.json();if(!r.ok){const m=j&&j.error!=null?j.error:'تعذّر التحميل';if(j&&j.code){const e=new Error(String(m));e.code=j.code;e.status=r.status;e.data=j;e.toString=()=>String(m);throw e}throw m}return j};
+const api=async(p,b,signal)=>{let r;try{r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b),...(signal?{signal}:{})})}catch(e){if(e&&e.name==='AbortError')throw new Error('request_aborted_timeout');throw 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'}const j=await r.json();if(!r.ok){/* جلسة منتهية: التوكن مرفوض من السيرفر → نمسحه ونعلّم الصفحة تعرض فورم الدخول بدل شاشة فاضية */if(r.status===401&&T){T='';ME=null;AP=null;SH=[];try{localStorage.removeItem('t')}catch(e){};window.__laqSessionExpired=1;const se=new Error('session_expired');se.code='SESSION_EXPIRED';se.status=401;throw se}const m=j&&j.error!=null?j.error:'تعذّر التحميل';if(j&&j.code){const e=new Error(String(m));e.code=j.code;e.status=r.status;e.data=j;e.toString=()=>String(m);throw e}throw m}return j};
 /* بوابة المنطقة (region-gate.js): تفاصيل المعمل/الطبيب/الصيدلية وبيانات التواصل — لو رجعت REGION_REQUIRED أو OUT_OF_REGION
    بتفتح اختيار المنطقة وبتعيد نفس الطلب تلقائيًا بعد ما المستخدم يختار، من غير ريفريش. */
 const apiGate=window.LaqRegionGate?LaqRegionGate.guard(api):api;
 /* زي api بس بترجّع الهيدرز كمان (X-Total-Count / X-Has-More / X-Needs-Region) — لترقيم «شوف المزيد» */
-const apiX=async p=>{let r;try{r=await fetch('/api'+p,{headers:{Accept:'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})}})}catch(e){if(e&&e.name==='AbortError')throw new Error('request_aborted_timeout');throw 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'}const j=await r.json();if(!r.ok){const m=j&&j.error!=null?j.error:'تعذّر التحميل';if(j&&j.code){const e=new Error(String(m));e.code=j.code;e.status=r.status;e.data=j;e.toString=()=>String(m);throw e}throw m}return {data:j,total:+r.headers.get('X-Total-Count')||0,more:r.headers.get('X-Has-More')==='1',needsRegion:r.headers.get('X-Needs-Region')==='1'}};
+const apiX=async p=>{let r;try{r=await fetch('/api'+p,{headers:{Accept:'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})}})}catch(e){if(e&&e.name==='AbortError')throw new Error('request_aborted_timeout');throw 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'}const j=await r.json();if(!r.ok){/* نفس معالجة الجلسة المنتهية في مسار «شوف المزيد» */if(r.status===401&&T){T='';ME=null;AP=null;SH=[];try{localStorage.removeItem('t')}catch(e){};window.__laqSessionExpired=1;const se=new Error('session_expired');se.code='SESSION_EXPIRED';se.status=401;throw se}const m=j&&j.error!=null?j.error:'تعذّر التحميل';if(j&&j.code){const e=new Error(String(m));e.code=j.code;e.status=r.status;e.data=j;e.toString=()=>String(m);throw e}throw m}return {data:j,total:+r.headers.get('X-Total-Count')||0,more:r.headers.get('X-Has-More')==='1',needsRegion:r.headers.get('X-Needs-Region')==='1'}};
 addEventListener('laqino:region',()=>{R=+localStorage.getItem('rg')||0;if(ME)ME.region_id=R;try{chip()}catch(e){}});
 const IC={pin:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.2A7 7 0 005 9.8C5 14.8 12 21 12 21z"/><circle cx="12" cy="10" r="2.5"/></svg>',
 search:'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
@@ -147,7 +147,7 @@ if(!same){V.innerHTML='<div class="sk t"></div><div class="sk"></div><div class=
 const fast=(p,ms)=>Promise.race([p,new Promise((_,reject)=>setTimeout(()=>reject(new Error('laqino-timeout')),ms))]);
 try{
   if(T&&!ME&&t!==0){const me=await fast(api('/me'),1800);if(seq!==window.__laqGoSeq)return;ME=me;try{await fast(adoptAccountRegion(me),1500)}catch(e){}}
-}catch(e){if(seq!==window.__laqGoSeq)return;if(e&&e.message!=='laqino-timeout'){T='';localStorage.removeItem('t')}}
+}catch(e){if(seq!==window.__laqGoSeq)return;if(e&&e.message!=='laqino-timeout'){if(window.__laqSessionExpired){window.__laqSessionExpired=0;msg='انتهت الجلسة، سجّل الدخول من جديد'}T='';localStorage.removeItem('t')}}
 if(seq!==window.__laqGoSeq)return;
 /* منطقة محفوظة مش نطاق صالح (صف الدولة أو منطقة مش موجودة): تتشال والفلتر يرجع «مفيش منطقة» مع بوابة الاختيار */
 if(R&&!window._rgChecked){window._rgChecked=1;try{await fast(sanitizeStoredRegion(),1500)}catch(e){}}
@@ -162,9 +162,13 @@ else if(t!==0){
   AP=nextAP;SH=nextSH;
 }
 if(seq!==window.__laqGoSeq)return;
+/* لو التوكن اتلغى في أي طلب فوق (زي /my/applications) نعرض سطر واضح قبل الرسم */
+if(window.__laqSessionExpired){window.__laqSessionExpired=0;msg='انتهت الجلسة، سجّل الدخول من جديد'}
 let html;
 try{html=await [home,souq,deliv,mine,med,gsr,home,ntfp][t]()}
 catch(e){
+/* جلسة منتهية جوّه التاب نفسه: نعيد الرسم كزائر ونحط شريط دخول بدل ما الصفحة تفضل فاضية */
+if(window.__laqSessionExpired){window.__laqSessionExpired=0;msg='انتهت الجلسة، سجّل الدخول من جديد';await go(t);try{if(V&&tab===t)V.insertAdjacentHTML('afterbegin','<div class="card" role="alert" id="session-ended"><b>انتهت الجلسة</b><br><small>سجّل الدخول من جديد عشان تكمل.</small> <button class="s" onclick="go(3)">تسجيل الدخول</button></div>')}catch(_e){}return}
 if(t!==0)throw e;
 window.__laqinoHomeLog('home-initial-render',e,{fallback:'minimal-home-shell'});
 html=`<section class="home-hero" aria-label="بحث لاقينو"><div class="sbar gs lg" role="search"><span aria-hidden="true">⌕</span><input id="gq" type="search" placeholder="دواء، دكتور، أو إعلان" aria-label="بحث عام" onkeydown="if(event.key==='Enter'){window.gq=this.value.trim();go(5)}"><button class="s" onclick="window.gq=(document.getElementById('gq').value||'').trim();go(5)">بحث</button></div><div class="home-promo home-promo-welcome"><strong>لاقينو… سيبها علينا</strong><span>ابحث عن اللي محتاجه</span></div></section><div class="home"><div class="tiles"><button class="sc med" onclick="go(4)">الخدمات الطبية</button><button class="sc souq" onclick="go(1)">سوق لاقينو</button><button class="sc dlv" onclick="go(2)">التوصيل</button></div><p role="status">ظهرت النسخة الأساسية من الرئيسية. بعض العناصر الإضافية لم تُحمّل.</p></div>`;
