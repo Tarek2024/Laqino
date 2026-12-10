@@ -75,6 +75,9 @@ def _dsel(en=False):
 
 
 DB = os.environ.get("LAQINO_DB", "laqino.db")
+DATA_DIR = os.path.dirname(DB) or "."  # مجلد البيانات (volume على Railway: /data)
+BOOT_AT = time.time()  # لحظة إقلاع العملية: أي تغيير فيه معناها إعادة تشغيل
+BOOT_ID = secrets.token_hex(6)  # هوية الإقلاع: تتغير مع كل تشغيل جديد للعملية
 UP = os.environ.get("LAQINO_UPLOADS", "uploads")
 
 HOME_CAMPAIGN_SCREENS = {
@@ -205,6 +208,22 @@ def opt_en(v, hi=120):
     if v in (None, ""): return None
     t = str(v).strip()
     return t[:hi] if t else None
+
+
+def _boot_mark():
+    """يسجّل كل إقلاع في ملف داخل مجلد البيانات (يبقى بعد إعادة التشغيل) ويرجع عدد مرات التشغيل."""
+    try:
+        p = os.path.join(DATA_DIR, "boot_count")
+        try:
+            n = int(open(p, encoding="utf-8").read().strip() or "0")
+        except (OSError, ValueError):
+            n = 0
+        n += 1
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(str(n))
+        return n
+    except OSError:
+        return None
 
 
 def db():
@@ -1598,6 +1617,30 @@ class H(BaseHTTPRequestHandler):
                 try: c = db(); c.execute("SELECT 1").fetchone(); c.close()
                 except sqlite3.Error: return self.send(503, {"ok": False})
                 return self.send(200, {"ok": True})
+            if path == "/health":
+                # صحّة العملية: uptime وهوية الإقلاع وعدّاد التشغيل — تكشف إعادة تشغيل العملية من غيره
+                db_ok = True
+                try:
+                    c = db()
+                    c.execute("SELECT 1").fetchone()
+                    c.close()
+                except sqlite3.Error:
+                    db_ok = False
+                try:
+                    boot_count = int(open(os.path.join(DATA_DIR, "boot_count"), encoding="utf-8").read().strip())
+                except (OSError, ValueError):
+                    boot_count = None
+                return self.send(
+                    200 if db_ok else 503,
+                    {
+                        "ok": db_ok,
+                        "boot_id": BOOT_ID,
+                        "boot_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BOOT_AT)),
+                        "uptime_s": int(time.time() - BOOT_AT),
+                        "pid": os.getpid(),
+                        "boot_count": boot_count,
+                    },
+                )
             if path in LEGAL_PAGES:  # صفحات قانونية عامة (Google Play): تُقدَّم بدون تسجيل دخول مع استبدال اسم/إيميل التواصل من الإعدادات
                 try: html = open(os.path.join(ROOT, LEGAL_PAGES[path]), encoding="utf-8").read()
                 except OSError: return self.send(404, {"error": "غير موجود"})
@@ -2558,7 +2601,10 @@ class H(BaseHTTPRequestHandler):
                         # first fare (draft) refused for balance: the order must not sit assigned to him with no fare. Release it back to searching and don't re-offer it to him.
                         now_ = int(time.time())
                         if not c.execute("UPDATE delivery_orders SET status='searching',courier_id=NULL,fare_status='none',updated_at=?,search_started_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status='draft'", (now_, now_, oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
-                        c.execute("DELETE FROM order_offers WHERE order_id=?", (oid,)); c.execute("INSERT INTO order_offers(order_id,courier_id,status,offered_at,responded_at) VALUES(?,?,'rejected',?,?)", (oid, u["id"], now_, now_))
+                        # مفيش صف rejected هنا (قرار 10 ديسمبر 2026): الفشل سببه الرصيد مش رفض المندوب، فلو اتسجل rejected
+                        # الطلب يتقفل عليه للأبد حتى بعد ما يشحن. قايمة المرشحين نفسها بتستبعد اللي رصيده أقل من العمولة
+                        # (push_targets بيتحقق من wallet_free)، فأول ما يشحن يرجع مؤهل تلقائيًا من غير أي خطوة إضافية.
+                        c.execute("DELETE FROM order_offers WHERE order_id=?", (oid,))
                         audit(c, u["id"], "order.fare_refused_balance", str(oid), {"fee": fee, "commission": comm}); ev(oid, "assigned", "searching"); c.commit(); push_new_order(oid)
                         return self.send(402, {"error": "رصيدك غير كافٍ لعمولة هذه الأجرة (العمولة %s ج). تم تحرير الطلب وعاد للبحث عن مندوب آخر" % comm, "released": True, "commission": comm})
                     if not c.execute("UPDATE delivery_orders SET fee=?,commission=?,fare_status='proposed',updated_at=? WHERE id=? AND courier_id=? AND status='assigned' AND fare_status IN('draft','proposed')", (fee, comm, int(time.time()), oid, u["id"])).rowcount: raise E(409, "تغيّرت حالة الطلب، حدّث الصفحة")
@@ -4157,6 +4203,12 @@ def rx_claim_worker(stop_event=None, interval=None, db_factory=None):
         if stop_event.wait(interval): break
 
 if __name__ == "__main__":
+    _boot_n = _boot_mark()
+    print(
+        "BOOT_MARKER id=%s at=%s pid=%d boot_count=%s"
+        % (BOOT_ID, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BOOT_AT)), os.getpid(), _boot_n),
+        flush=True,
+    )
     init(os.environ.get("LAQINO_ADMIN_PHONE"), os.environ.get("LAQINO_ADMIN_PASSWORD"))
     try: print("push resume: %d searching order(s) re-armed" % len(push_resume()))
     except Exception as e: print("push resume failed:", e, file=sys.stderr)
