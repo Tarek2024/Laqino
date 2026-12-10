@@ -1152,7 +1152,10 @@ class Live extends ChangeNotifier {
       categories: page.categories,
       items: [
         for (final m in page.items)
-          MenuItem(m.name, m.description, m.price.round(),
+          // الاسم اللي بيتخزن في MenuItem.name لازم يكون ثابت مهما كانت لغة
+          // الواجهة، لأنه مفتاح السلة (shopId|name). بنخزّن العربي الخام دايمًا،
+          // والعرض بياخد displayName اللي بيختار اللغة وقت الرسم.
+          MenuItem((m.nameAr ?? '').trim().isEmpty ? m.name : m.nameAr!, m.description, m.price.round(),
               Icons.restaurant_outlined, const Color(0xFFFF6B00),
               const Color(0xFFC2410C),
               id: m.id,
@@ -1169,11 +1172,14 @@ class Live extends ChangeNotifier {
     final items = await client.menu(shopId);
     return [
       for (final m in items)
-        MenuItem(m.name, m.description, m.price.round(),
+        // نفس القاعدة هنا: الاسم الثابت للسلة + الاسمين للعرض.
+        MenuItem((m.nameAr ?? '').trim().isEmpty ? m.name : m.nameAr!, m.description, m.price.round(),
             Icons.restaurant_outlined, const Color(0xFFFF6B00),
             const Color(0xFFC2410C),
             id: m.id,
             groups: m.groups,
+            nameEn: m.nameEn,
+            nameAr: m.nameAr,
             images: [for (final f in m.imageIds) client.shopImageUrl(shopId, f)])
     ];
   }
