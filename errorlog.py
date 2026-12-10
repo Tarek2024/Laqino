@@ -123,8 +123,8 @@ def record(c, source, path=None, kind=None, message=None, stack=None, app_versio
         return None
 
 
-def listing(c, source=None, status=None, q=None, since=None, until=None, limit=50, offset=0, code=None, region_id=None):
-    """قراءة فقط للأدمن: فلاتر المصدر/الحالة/الكود/المنطقة/الفترة/نص البحث، الأحدث آخر ظهورًا أولًا."""
+def _where(source=None, status=None, q=None, since=None, until=None, code=None, region_id=None):
+    """شرط الفلترة الواحد للقراءة والتفصية — عشان التفصية تحذف بالظبط اللي الشاشة عدّته."""
     w, a = ["1=1"], []
     if source in SOURCES: w.append("source=?"); a.append(source)
     if status in STATUSES: w.append("status=?"); a.append(status)
@@ -133,6 +133,12 @@ def listing(c, source=None, status=None, q=None, since=None, until=None, limit=5
     if q: w.append("(message LIKE ? OR path LIKE ? OR kind LIKE ? OR code LIKE ?)"); t = "%" + str(q)[:100] + "%"; a += [t, t, t, t]
     if _int(since): w.append("last_seen>=?"); a.append(_int(since))
     if _int(until): w.append("last_seen<=?"); a.append(_int(until))
+    return w, a
+
+
+def listing(c, source=None, status=None, q=None, since=None, until=None, limit=50, offset=0, code=None, region_id=None):
+    """قراءة فقط للأدمن: فلاتر المصدر/الحالة/الكود/المنطقة/الفترة/نص البحث، الأحدث آخر ظهورًا أولًا."""
+    w, a = _where(source, status, q, since, until, code, region_id)
     try: limit = max(1, min(int(limit), 200))
     except (TypeError, ValueError): limit = 50
     try: offset = max(0, int(offset))
@@ -151,3 +157,45 @@ def counts(c):
         out[r["status"]] = int(r["n"])
     out["new_hits"] = int(c.execute("SELECT COALESCE(SUM(count),0) FROM error_log WHERE status='new'").fetchone()[0] or 0)
     return out
+
+_CSV_COLS = ("id", "first_seen", "last_seen", "count", "status", "source", "code", "http_status", "method", "endpoint",
+             "message", "acct", "acct_hash", "client", "app_version", "user_id", "role", "region_id", "severity", "request_id", "payload")
+
+
+def _cell(v):
+    if v is None: return ""
+    return str(v).replace("\r", " ").replace("\n", " ")
+
+
+def to_csv(rows):
+    """تصدير الصفوف CSV (UTF-8 + BOM عشان إكسل يفتح العربي صح) — قراءة فقط، بنفس فلاتر الشاشة."""
+    import csv, io
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(_CSV_COLS)
+    for r in rows:
+        out = []
+        for k in _CSV_COLS:
+            v = r.get(k)
+            if k in ("first_seen", "last_seen") and v:
+                try: v = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(v)))
+                except (TypeError, ValueError, OSError): pass
+            out.append(_cell(v))
+        w.writerow(out)
+    return ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+
+def purge(c, confirm_count, status=None, source=None, q=None, since=None, until=None, code=None, region_id=None):
+    """تفضية سجل الأخطاء بتأكيد صريح: العدد اللي الشاشة عرضته لازم يطابق الموجود فعلاً.
+
+    مفيش مسح تلقائي في أي مكان — الدالة دي بتتنادى من زرار الأدمن بس.
+    ترجع (عدد المحذوف, 0) لو نجحت، أو (None, العدد الحالي) لو العدد اتغير.
+    """
+    w, a = _where(source, status, q, since, until, code, region_id)
+    where = " AND ".join(w)
+    n = int(c.execute("SELECT COUNT(*) FROM error_log WHERE " + where, tuple(a)).fetchone()[0])
+    try: cc = int(confirm_count)
+    except (TypeError, ValueError): return None, n
+    if cc != n: return None, n
+    c.execute("DELETE FROM error_log WHERE " + where, tuple(a))
+    return n, 0
