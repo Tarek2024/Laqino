@@ -58,6 +58,7 @@ def refs_in(sql):
     for m in TABLE_REF.findall(sql):
         n = m.lower()
         if n in KW or n in ctes or len(n) == 1: continue  # حرف واحد = alias (r/s/t/a)، مش اسم جدول
+        if n.startswith("pragma_"): continue  # 11 ديسمبر 2026: pragma_table_info دالة جدولية مدمجة في SQLite (تقرا أعمدة الجدول اللي بتتمرر لها)، مش جدول في السكيما — server.py بيستخدمها في استعلام واحد بدل استعلام لكل جدول
         out.add(n)
     return out
 
