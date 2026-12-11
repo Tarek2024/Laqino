@@ -534,7 +534,13 @@ def handle(h, c, u, method, path, q):
                     old = _num(d["old_price"], "السعر القديم", False) if "old_price" in d else cur["old_price"]
                     if old is not None and old <= price: raise ValueError("السعر القديم يجب أن يكون أكبر من السعر الحالي")
                 except ValueError as e: return err(400, str(e))
-                av = int(bool(d["available"])) if "available" in d else cur["available"]
+                # 11 ديسمبر 2026 (بند ٢٣): bool("false") = True، فكان العميل اللي بيبعت "false" نصًا
+                # بيسيب المنتج متاح. بقى النص بيتفهم زي ما هو متوقع: false/0/no/off/"" = غير متاح.
+                def _av(v):
+                    if isinstance(v, str):
+                        return 0 if v.strip().lower() in ("", "0", "false", "no", "off", "none") else 1
+                    return int(bool(v))
+                av = _av(d["available"]) if "available" in d else cur["available"]
                 c.execute("UPDATE product_offers SET price=?,old_price=?,available=?,confirmed_at=?,updated_at=? WHERE id=?", (price, old, av, now, now, cur["id"]))
                 c.commit(); h.send(200, {"ok": True}); return True
             try: f = _clean(c, d, cur); new_imgs = _check_images(c, pid, d.get("image_file_ids") if "image_file_ids" in d else None, cur["id"])
