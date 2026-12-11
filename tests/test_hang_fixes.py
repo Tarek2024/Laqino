@@ -83,10 +83,13 @@ plan_scan = " | ".join(r[3] for r in mem.execute("EXPLAIN QUERY PLAN SELECT * FR
 ok("وبيمسح الجدول لما مفيش فهرس (سبب المشكلة الأصلية)", "SCAN" in plan_scan.upper(), plan_scan)
 
 # ---------- ٣) تنزيل الـAPK ----------
+# قرار ١١ ديسمبر 2026 (مراجعة كريم): /download يفضل بروكسي زي الأصل — مفيش تحويل 302 للمتصفح.
+# بلا ملف محلي، السيرفر بيسحب الملف من مكان الإصدار ويسلّمه؛ ولو السحب فشل بيرجّع خطأ واضح 503.
 st, hd, body = raw_get("/download")
-ok("بلا ملف محلي: تحويل 302", st == 302, st)
-ok("التحويل لمكان الإصدار على GitHub", "releases/download/android-latest/laqino.apk" in hd.get("location", ""), hd.get("location"))
-ok("مفيش سحب جوه الطلب (رد فوري بلا جسم)", body == b"", body[:60])
+ok("بلا ملف محلي: مفيش تحويل 302 لمكان الاستضافة", st != 302 and not hd.get("location"), (st, hd.get("location")))
+ok("الرد إما الملف نفسه (200) أو خطأ واضح (503)", st in (200, 503), st)
+if st == 503:
+    ok("رسالة الخطأ عربية وواضحة للزائر", "تعذّر تحميل التطبيق" in body.decode("utf-8", "ignore"), body[:80])
 
 apk = tempfile.mktemp(suffix=".apk")
 with open(apk, "wb") as fh: fh.write(b"PK\x03\x04" + b"x" * 5000)

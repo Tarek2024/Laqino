@@ -1665,8 +1665,38 @@ class H(BaseHTTPRequestHandler):
                     except (BrokenPipeError, ConnectionResetError, OSError) as exc:
                         print("APK download client disconnected:", repr(exc), file=sys.stderr)
                     return
-                # مفيش ملف محلي: تحويل 302 (المتصفح بيكمّل التنزيل بنفسه — السيرفر مش بيسحب ولا بيحتجز خيط)
-                return self.send(302, None, raw=b"", extra={"Location": asset_url, "Cache-Control": "no-store"})
+                # مفيش ملف محلي: البروكسي بيسحب الملف من مكان الإصدار ويسلّمه للزائر مباشرة.
+                # قرار ١١ ديسمبر 2026: التحويل 302 لمكان الاستضافة اتشال — /download يفضل بروكسي
+                # زي ما كان، والزائر مش بيشوف GitHub. لو السحب فشل، خطأ واضح 503 مش تحويل.
+                try:
+                    upstream = urlopen(asset_url, timeout=60)
+                except (HTTPError, URLError, TimeoutError, OSError) as exc:
+                    print("APK download proxy failed:", repr(exc), file=sys.stderr)
+                    return self.send(503, {"error": "تعذّر تحميل التطبيق حاليًا، حاول مرة أخرى لاحقًا"})
+                with upstream:
+                    if getattr(upstream, "status", 200) != 200:
+                        return self.send(503, {"error": "ملف التطبيق غير متاح حاليًا، حاول مرة أخرى لاحقًا"})
+                    length = upstream.headers.get("Content-Length")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/vnd.android.package-archive")
+                    if length and length.isdigit():
+                        self.send_header("Content-Length", length)
+                    self.send_header("Content-Disposition", 'attachment; filename="laqino.apk"')
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("X-Frame-Options", "DENY")
+                    self.send_header("Referrer-Policy", "same-origin")
+                    self.send_header("Content-Security-Policy", CSP)
+                    self.end_headers()
+                    try:
+                        while True:
+                            chunk = upstream.read(64 * 1024)
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                    except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+                        print("APK download client disconnected:", repr(exc), file=sys.stderr)
+                    return
             if path == "/healthz":
                 try: c = db(); c.execute("SELECT 1").fetchone(); c.close()
                 except sqlite3.Error: return self.send(503, {"ok": False})
