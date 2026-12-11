@@ -314,6 +314,12 @@ def handle(h, c, u, method, path, q):
             c.commit(); _rm(drop); h.send(200, {"ok": True, "status": "pending"}); return True  # أي تعديل يعيد المراجعة (السعر/الصلاحية/الصور حساسة)
         if act == "reserve":
             if mine: return err(400, "لا يمكنك حجز إعلانك")
+            # إصلاح 11 ديسمبر 2026: كان أي صيدلية معتمدة تحجز إعلان أي محافظة بالـid وتاخد رقم البائع،
+            # والإعلان يتقفل 48 ساعة على السوق كله. نفس قاعدة اللوحة (exchange.py:177): مطابقة المنطقة بالحرف.
+            _sr = c.execute("SELECT region_id FROM providers WHERE user_id=?", (cur["provider_id"],)).fetchone()
+            _mr = c.execute("SELECT region_id FROM providers WHERE user_id=?", (me,)).fetchone()
+            if not _sr or not _mr or int(_sr[0] or 0) != int(_mr[0] or 0):
+                return err(403, "الإعلان ده في محافظة تانية — سوق الصيدليات بيتعامل داخل المحافظة")
             if c.execute("SELECT COUNT(*) FROM exchange_deals WHERE reserved_by=? AND status='reserved'", (me,)).fetchone()[0] >= MAX_OPEN_RESERVATIONS: return err(429, "وصلت للحد الأقصى من الحجوزات المفتوحة (%d)" % MAX_OPEN_RESERVATIONS)
             n = c.execute("UPDATE exchange_deals SET status='reserved',reserved_by=?,reserved_at=?,updated_at=? WHERE id=? AND status='approved' AND expiry_date>=? AND provider_id!=? AND EXISTS(SELECT 1 FROM providers WHERE user_id=provider_id AND status='approved')", (me, now, now, cur["id"], _visible_cut(), me)).rowcount
             if not n: return err(409, "الإعلان غير متاح للحجز (حجزه غيرك أو انتهى)")
