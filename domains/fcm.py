@@ -149,8 +149,11 @@ def build_message(token, kind, ttl, target=None, oid=None, oid_kind=None):
     if oid is not None and str(oid).isdigit():
         data["oid"] = str(oid)
         # نوع الـoid: 'cart' (سلة متعددة المحلات) أو 'delivery' (طلب توصيل عادي) أو 'prescription' (روشتة طبية)
-        # عشان التطبيق يفتح شاشة التتبع/الروشتة الصح لنفس الطلب من أي مدخل.
-        if oid_kind in ("cart", "delivery", "prescription"):
+        # أو 'inquiry' (استفسار دواء — رد صيدلية على استفسار العميل) عشان التطبيق يفتح شاشة التتبع/الروشتة/
+        # الاستفسار الصح لنفس الطلب من أي مدخل. 'inquiry' كان ناقص من القايمة (11 ديسمبر 2026، مراجعة عمرو):
+        # server.py كان بيبعته والتطبيق بيشترطه (push.dart: medicalInquiryId) والقايمة دي كانت بترميه،
+        # فالبوش كان بيفتح شاشة الإشعارات بدل الاستفسار.
+        if oid_kind in ("cart", "delivery", "prescription", "inquiry"):
             data["oid_kind"] = oid_kind
     # الـtag/collapse_key = النوع + رقم الطلب، عشان إشعار طلب ما يستبدلش إشعار طلب تاني في الشريط/الأوفلاين.
     _tag = kind + (str(oid) if (oid is not None and str(oid).isdigit()) else "")

@@ -17,8 +17,8 @@ import server
 from http.server import ThreadingHTTPServer
 assert os.path.realpath(server.DB).startswith(os.path.realpath(TMP)), "ISOLATION BROKEN"
 
-def ok(n, cond):
-    print(("PASS " if cond else "FAIL ") + n)
+def ok(n, cond, extra=None):
+    print(("PASS " if cond else "FAIL ") + n + ("" if cond or extra is None else "  <%s>" % (extra,)))
     if not cond: raise SystemExit(1)
 
 server.init("01000000000", "AdminPass123")
@@ -70,6 +70,16 @@ try:
        and calls[0][1]["target"] == "/"
        and calls[0][1].get("oid") == iid and calls[0][1].get("oid_kind") == "inquiry")
     ok("(أ) البوش ما بيروحش للصيدلية نفسها", all(u != pid for u, _ in calls))
+
+    # 11 ديسمبر 2026 (مراجعة عمرو): الفحص اللي فوق بيقف عند حدود _push_to_users، فمش شايف إن
+    # build_message كان بيرمي oid_kind='inquiry' قبل ما يتبعت لـFCM. الفحص ده على الـpayload نفسه.
+    import domains.fcm as _fcm
+    _msg = _fcm.build_message("tok", "medical", 3600, "/", iid, "inquiry")["message"]["data"]
+    ok("(أ) الـpayload الفعلي فيه oid و oid_kind=inquiry (التطبيق بيوجّه بيه)",
+       _msg.get("oid") == str(iid) and _msg.get("oid_kind") == "inquiry", _msg)
+    for _k in ("cart", "delivery", "prescription"):
+        _m2 = _fcm.build_message("tok", "medical", 3600, "/", iid, _k)["message"]["data"]
+        ok("(أ) oid_kind=%s لسه بيتبعت زي ما هو" % _k, _m2.get("oid_kind") == _k, _m2)
 
     # ---------- 2) الرد المتكرر بنفس الحالة والسعر: مفيش بوش تاني ----------
     ok("identical re-respond accepted", call("POST", "/provider/inquiries/%d/respond" % iid, {"status": "available", "price": 25}, pharm)[0] == 200)
