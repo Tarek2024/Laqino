@@ -125,11 +125,5 @@ if [ "$ok" != 1 ]; then
   exit 1
 fi
 
-# إطلاق «دايرة لاقينو» بعد نجاح تشغيل النسخة وفحص الصحة، مع الاحتفاظ بإمكانية
-# الرجوع إلى النسخة الاحتياطية السابقة إذا تعذر تثبيت الإعداد.
-echo "تفعيل دايرة لاقينو في قاعدة بيانات الإنتاج..."
-docker compose exec -T app python -c "import os,sqlite3; p=os.environ.get('LAQINO_DB','/data/laqino.db'); c=sqlite3.connect(p); c.execute(\"INSERT INTO settings(key,value) VALUES('community_enabled','1') ON CONFLICT(key) DO UPDATE SET value='1'\"); c.commit(); v=c.execute(\"SELECT value FROM settings WHERE key='community_enabled'\").fetchone()[0]; c.close(); assert str(v).lower() in ('1','true'); print('community_enabled='+str(v))"
-docker compose exec -T app python -c "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/community/status',timeout=5)); assert d.get('enabled') is True; print('Community status: enabled')"
-
 trap - ERR
 echo "تم النشر بنجاح: $(git rev-parse --short HEAD)"

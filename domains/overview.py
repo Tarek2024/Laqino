@@ -1,7 +1,12 @@
 # لاقينو — نظرة عامة للإدارة (المرحلة 7). وحدة مستقلة بنمط svc.py/chat.py: لا تستورد server.py، وتُربط بسطرين.
 #   إدارة/موظف: GET /api/admin/overview  ->  {pending: {<key>: n}, total_pending, totals: {<key>: n}, at}
 # قراءة فقط: لا تكتب في أي جدول ولا تُرجع أي بيانات شخصية (أعداد فقط). كل عدّاد استعلام مستقل؛ جدول مفقود يُعطي 0 لا خطأ 500.
+# إدارة فقط: GET /api/admin/db/indexes -> {expected, present, missing} — تشخيص فهارس المسار الساخن (core/indexes.py)، قراءة واحدة على sqlite_master.
 import time
+
+from core.indexes import INDEXES as _HOT_INDEXES
+
+INDEX_NAMES = tuple(n for n, _t in _HOT_INDEXES)
 
 # (المفتاح، التسمية، تبويب الإدارة الذي يفتحه، الاستعلام) — المفتاح = اسم الحقل في الاستجابة.
 PENDING = (
@@ -33,12 +38,32 @@ def _count(c, sql, args=()):
         import sys; sys.stderr.write("overview count failed: %r\n" % (e,)); return 0
 
 
+def _index_names(c):
+    """أسماء كل الفهارس في القاعدة (قراءة فقط). None لو تعذرت القراءة."""
+    try:
+        return {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='index'").fetchall()}
+    except Exception as e:
+        import sys; sys.stderr.write("index diag failed: %r\n" % (e,)); return None
+
+
 def handle(h, c, u, method, path, q):
     """True إن عالج الطلب."""
-    if path != "/api/admin/overview": return False
+    if path not in ("/api/admin/overview", "/api/admin/db/indexes"): return False
     if not u: h.send(401, {"error": "سجّل الدخول أولًا"}); return True
-    if u["role"] not in ("admin", "staff"): h.send(403, {"error": "غير مسموح"}); return True
+    if path == "/api/admin/db/indexes":
+        # تشخيص قراءة فقط: أسماء الفهارس المتوقعة من core/indexes.py والموجود فعليًا والناقص.
+        # أدمن فقط (مش موظف): ده كشف سكيمة، ومحتاجه للإدارة التقنية بس.
+        if u["role"] != "admin": h.send(403, {"error": "غير مسموح"}); return True
+    elif u["role"] not in ("admin", "staff"): h.send(403, {"error": "غير مسموح"}); return True
     if method != "GET": h.send(404, {"error": "غير موجود"}); return True
+    if path == "/api/admin/db/indexes":
+        have = _index_names(c)
+        if have is None: h.send(500, {"error": "تعذر قراءة السكيمة"}); return True
+        h.send(200, {"expected": list(INDEX_NAMES),
+                     "present": [n for n in INDEX_NAMES if n in have],
+                     "missing": [n for n in INDEX_NAMES if n not in have],
+                     "indexes_total": len(have)})
+        return True
     now = int(time.time()); since = now - 86400  # آخر 24 ساعة (لا «اليوم» كي لا يتأثر بالمنطقة الزمنية)
     pend = {k: _count(c, sql) for k, _, _, sql in PENDING}
     tot = {k: _count(c, sql, (since,) if "?" in sql else ()) for k, sql in TOTALS}
