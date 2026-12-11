@@ -16,5 +16,12 @@ check('medicine inquiry history labels pharmacy replies and shows request date',
 check('medicine search keeps its existing search action', "api('/medical/search?q='+encodeURIComponent(sq)+'&region_id='+R)" in html and 'async function rxAsk()' in html)
 check('doctor search remains available through the services grid and tabs', "MT('dr','dr','الأطباء',mt=='dr')" in html and 'async function docs()' in html)
 check('labs tab/card appear only when a lab is published (admin controls visibility)', "${LON?MT('lab','lab','المعامل',mt=='lab'):''}" in html and "${LON?msc('lab'" in html)
-check('medical view polls for new replies only while idle, preserving active form state', "tab===4&&mt==='rx'&&T&&!document.hidden&&!typing()&&!msg&&(!n||!n.value.trim())&&(!q||q.value.trim()===String(window.ms||''))&&!rxChosen.length" in html)
+# الحارس ده كان بيدوّر على النص الحرفي جوه setInterval. من 11 ديسمبر 2026 نفس الشروط اتنقلت جوه rxPollTick()،
+# فالفحص بقى بيتأكد من كل شرط في مكانه الجديد — نفس الشروط بالحرف، مش أقل.
+check('medical view polls for new replies only while idle, preserving active form state',
+      "function rxPollTick()" in html
+      and "if(!(tab===4&&mt==='rx'&&T)||document.hidden||typingNow()||msg||rxChosen.length||mview)return;" in html
+      and "if(n&&n.value.trim())return;" in html
+      and "if(q&&q.value.trim()!==String(window.ms||''))return;" in html
+      and "setInterval(()=>{rxPollTick().catch(()=>{})},15000)" in html)
 print('ALL PASSED')
