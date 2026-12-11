@@ -43,6 +43,11 @@ fails = []
 
 KW = {"select", "values", "set", "if", "not", "exists", "table", "view", "temp", "temporary", "main", "with", "recursive", "on", "of"}
 SKIP_TABLES = {"sqlite_master", "sqlite_sequence", "sqlite_temp_master"}
+# استثناء ضيق بالأسماء بالظبط (مش أي حاجة بتبدأ بـpragma_): دي دوال جدولية مدمجة في SQLite بتقرا
+# وصف السكيما، مش جداول. server.py بيستخدم pragma_table_info في استعلام واحد بدل استعلام لكل جدول
+# (قايمة نقاط التعليق ١٠ ديسمبر ٢٠٢٦). أي اسم تاني — حتى لو بيبدأ بـpragma_ — يفضل محكوم عليه بالفحص.
+PRAGMA_FUNCS = {"pragma_table_info", "pragma_table_list", "pragma_index_list",
+                "pragma_foreign_key_list", "pragma_database_list"}
 TABLE_REF = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|REFERENCES|TABLE)\s+[\"'`\[]?([A-Za-z_][A-Za-z0-9_]*)", re.I)
 CTE_DEF = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*(?:\([^()]*\))?\s+AS\s*\(", re.I)
 COL_REF = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\b")
@@ -58,7 +63,7 @@ def refs_in(sql):
     for m in TABLE_REF.findall(sql):
         n = m.lower()
         if n in KW or n in ctes or len(n) == 1: continue  # حرف واحد = alias (r/s/t/a)، مش اسم جدول
-        if n.startswith("pragma_"): continue  # 11 ديسمبر 2026: pragma_table_info دالة جدولية مدمجة في SQLite (تقرا أعمدة الجدول اللي بتتمرر لها)، مش جدول في السكيما — server.py بيستخدمها في استعلام واحد بدل استعلام لكل جدول
+        if n in PRAGMA_FUNCS: continue  # 11 ديسمبر 2026: دوال جدولية مدمجة في SQLite، مش جداول في السكيما
         out.add(n)
     return out
 
