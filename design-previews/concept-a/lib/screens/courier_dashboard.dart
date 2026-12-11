@@ -652,6 +652,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1200);
     if (picked == null || !mounted) return;
     final bytes = await picked.readAsBytes();
+    if (!mounted) return; // الشاشة اتقفلت خلال قراءة الصورة
     if (bytes.length > 4000000) {
       showAppSnack(context, 'الصورة كبيرة (الحد 4 ميجابايت)');
       return;
@@ -729,7 +730,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   void _suggestFare() {
-    final v = int.tryParse(_fareController.text.trim()) ?? 0;
+    final v = parseNumInput(_fareController.text)?.toInt() ?? 0;
     if (v <= 0) {
       showAppSnack(context, 'اكتب أجرة صحيحة أكبر من صفر');
       return;
@@ -754,7 +755,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   }
 
   void _topUp() {
-    final v = int.tryParse(_topupController.text.trim()) ?? 0;
+    final v = parseNumInput(_topupController.text)?.toInt() ?? 0;
     if (v <= 0) {
       showAppSnack(context, 'اكتب مبلغ صحيح أكبر من صفر');
       return;
@@ -1367,7 +1368,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
       ),
     );
     if (ok != true || !mounted) return;
-    final fee = double.tryParse(ctl.text.trim()) ?? 0;
+    final fee = parseNumInput(ctl.text) ?? 0;
     if (fee <= 0 || fee > 5000) {
       showAppSnack(context, 'اكتب أجرة صحيحة أكبر من صفر');
       return;
@@ -1936,7 +1937,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                     ? null
                     : () {
                         final v =
-                            int.tryParse(_fareController.text.trim()) ?? 0;
+                            parseNumInput(_fareController.text)?.toInt() ?? 0;
                         if (v <= 0) {
                           showAppSnack(
                               context, 'اكتب أجرة صحيحة أكبر من صفر');
@@ -2468,7 +2469,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                       ? null
                       : () {
                           final v =
-                              int.tryParse(_topupController.text.trim()) ??
+                              parseNumInput(_topupController.text)?.toInt() ??
                                   0;
                           final ref = _topupRefController.text.trim();
                           if (v <= 0) {

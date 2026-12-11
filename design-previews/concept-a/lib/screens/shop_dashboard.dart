@@ -66,6 +66,16 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
   bool _liveMode = false;
   String? _liveNote;
   bool _busy = false;
+
+  /// [_busy] بيتقرا في الواجهة (زرار معطّل)، فكل تغيير لازم يعدّي من هنا عشان
+  /// يعمل rebuild. قبل كده كان بيتكتب عادي فالواجهة مش بتتحدّث.
+  void _setBusy(bool v) {
+    if (!mounted) {
+      _busy = v;
+      return;
+    }
+    setState(() => _busy = v);
+  }
   List<Restaurant> _liveShops = [];
   List<int> _liveShopIds = [];
   List<Set<String>> _featuredByShop = [];
@@ -336,7 +346,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       return;
     }
     if (_busy) return;
-    _busy = true;
+    _setBusy(true);
     final sid = _liveShopIds[_shopIndex];
     try {
       await live.client.ownerShopSetOpen(sid, v);
@@ -348,7 +358,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     } on api.ApiError catch (e) {
       _snack(e.message);
     } finally {
-      _busy = false;
+      _setBusy(false);
     }
   }
 
@@ -473,7 +483,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       return;
     }
     if (_busy) return;
-    _busy = true;
+    _setBusy(true);
     try {
       final r = await live.client
           .ownerShopAddCategory(_liveShopIds[_shopIndex], name);
@@ -486,7 +496,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     } on api.ApiError catch (e) {
       _snack(e.message);
     } finally {
-      _busy = false;
+      _setBusy(false);
     }
   }
 
@@ -667,11 +677,11 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       ),
     );
     final name = nameC.text.trim();
-    final price = double.tryParse(priceC.text.trim().replaceAll(',', '.')) ?? 0;
+    final price = parseNumInput(priceC.text) ?? 0;
     final desc = descC.text.trim();
     // مفيش dispose: الديالوج لسه بيقفل بأنيميشن وبيستخدم الكنترولرز
     if (ok != true || _busy) return;
-    _busy = true;
+    _setBusy(true);
     try {
       final ids = imgs.map((e) => e.$1).toList();
       if (editing) {
@@ -701,7 +711,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         _snack(e.message);
       }
     } finally {
-      _busy = false;
+      _setBusy(false);
     }
   }
 
@@ -834,7 +844,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       return;
     }
     if (_busy) return;
-    _busy = true;
+    _setBusy(true);
     try {
       final r = await live.client.ownerShopAddItem(
         _liveShopIds[_shopIndex],
@@ -855,7 +865,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     } on api.ApiError catch (e) {
       _snack(e.message);
     } finally {
-      _busy = false;
+      _setBusy(false);
     }
   }
 
@@ -981,7 +991,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       return;
     }
     if (_busy) return;
-    _busy = true;
+    _setBusy(true);
     try {
       await live.client.ownerShopEditItem(
         _liveShopIds[_shopIndex],
@@ -1002,7 +1012,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     } on api.ApiError catch (e) {
       _snack(e.message);
     } finally {
-      _busy = false;
+      _setBusy(false);
     }
   }
 
@@ -1022,7 +1032,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
       return;
     }
     if (_busy) return;
-    _busy = true;
+    _setBusy(true);
     try {
       await live.client
           .ownerShopDeleteItem(_liveShopIds[_shopIndex], int.parse(p.id));
@@ -1035,7 +1045,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     } on api.ApiError catch (e) {
       _snack(e.message);
     } finally {
-      _busy = false;
+      _setBusy(false);
     }
   }
 
@@ -1096,7 +1106,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
               ? 'ready'
               : null;
       if (action == null) return; // الاستلام بيسجله المندوب مش المحل
-      _busy = true;
+      _setBusy(true);
       try {
         await live.client
             .ownerShopOrderAction(_liveShopIds[_shopIndex], oid, action);
@@ -1116,7 +1126,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
         _snack(e.message);
         await _loadShopData(_shopIndex);
       } finally {
-        _busy = false;
+        _setBusy(false);
       }
       return;
     }

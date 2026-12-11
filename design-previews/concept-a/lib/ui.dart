@@ -33,6 +33,32 @@ String normalizeDigits(String s) {
   return b.toString();
 }
 
+/// رقم من خانة إدخال المستخدم (سعر/كمية/أجرة).
+///
+/// أرقام عربي/فارسي (٠١٢ / ۰۱۲) والفاصلة العشرية العربية (٫) وفاصل الآلاف (٬)
+/// بتتحوّل قبل القراءة: `double.tryParse` لوحده بيرجّع null على «٠١٢»، فسعر
+/// الصنف كان بيتخزن 0 من غير أي رسالة.
+/// «1,500» = 1500 و«40,5» = 40.5. أكتر من فاصل واحد = نص ملخبط → null بدل ما
+/// نقرا رقم غلط. NaN و Infinity → null.
+double? parseNumInput(String raw) {
+  var s = normalizeDigits(raw)
+      .replaceAll('\u066C', '') // فاصل آلاف عربي
+      .replaceAll('\u066B', '.') // فاصلة عشرية عربي
+      .replaceAll(RegExp(r'\s+'), '')
+      .trim();
+  if (s.isEmpty) return null;
+  final commas = ','.allMatches(s).length;
+  final dots = '.'.allMatches(s).length;
+  if (commas + dots > 1) return null;
+  if (commas == 1) {
+    final parts = s.split(',');
+    s = parts[1].length == 3 ? parts.join('') : '${parts[0]}.${parts[1]}';
+  }
+  final v = double.tryParse(s);
+  if (v == null || !v.isFinite) return null;
+  return v;
+}
+
 /// فورماتر للأرقام: بيحوّل العربي لـASCII الأول وبعدين بيرمي أي حاجة مش رقم.
 /// `FilteringTextInputFormatter.digitsOnly` لوحده بيرمي الأرقام العربية كلها،
 /// فالمستخدم بيكتب وما بيدخلش حاجة.

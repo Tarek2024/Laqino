@@ -68,23 +68,9 @@ String normalizeFareDigits(String raw) {
 }
 
 /// أجرة من نص المندوب: أرقام عربي/إنجليزي، فاصلة عشرية أو فاصل آلاف.
-/// «1,500» = 1500 (٣ أرقام بعد الفاصلة) | «40,5» = 40.5 | «40٫5» = 40.5.
-/// أكتر من فاصل واحد (أو فاصلة ونقطة مع بعض) = نص ملخبط → null، بدل ما نقرا
-/// «1,5,0» أو «1.500.000» رقم غلط. NaN و Infinity بيرجعوا null كمان.
-double? parseFareText(String raw) {
-  var s = normalizeFareDigits(raw).trim();
-  if (s.isEmpty) return null;
-  final commas = ','.allMatches(s).length;
-  final dots = '.'.allMatches(s).length;
-  if (commas + dots > 1) return null;
-  if (commas == 1) {
-    final parts = s.split(',');
-    s = parts[1].length == 3 ? parts.join('') : '${parts[0]}.${parts[1]}';
-  }
-  final v = double.tryParse(s);
-  if (v == null || !v.isFinite) return null;
-  return v;
-}
+/// القاعدة نفسها بقت في [parseNumInput] (ui.dart) عشان السعر والكمية والأجرة
+/// كلهم يمشوا على نفس القراءة؛ الدالة دي بقت واجهة للاسم القديم بس.
+double? parseFareText(String raw) => parseNumInput(raw);
 
 /// الوقت الباقي للمندوب عشان يرد على الأجرة المعدّلة (السيرفر بيسجّل expires_at).
 String _counterLeftLabel(int expiresAt) {

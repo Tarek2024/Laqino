@@ -13,6 +13,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import '../data.dart';
 import '../live.dart';
+import '../safe_async.dart';
 import '../page.dart';
 import '../theme.dart';
 
@@ -36,6 +37,15 @@ String rxSectionTitle(List rxs) =>
     rxs.every((r) => (r as Map)['my_status'] != null)
         ? 'روشتات اتقدم لها عرض سعر'
         : 'روشتات بانتظار عرض سعر';
+
+/// طلب «طلبات التوصيل» في اللوحة: مفتاح التفعيل + القايمة، بنوع واحد صريح
+/// عشان القيمة البديلة تبقى من نفس النوع.
+typedef PdRequest = ({bool enabled, List items});
+
+Future<PdRequest> pdRequest(api.LaqinoApi c) async {
+  final m = await c.providerDeliveryRequests();
+  return (enabled: m['enabled'] == true, items: (m['items'] as List?) ?? const []);
+}
 
 class PharmacyDashboardScreen extends StatefulWidget {
   /// التاب اللي اللوحة بتتفتح عليه (3 = توصيلات، 4 = سوق الصيدليات).
@@ -164,16 +174,18 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       _loadError = false;
     });
     final c = live.client;
+    // كل عنصر في الـwait ليه قيمة بديلة من نفس النوع عبر orFallback: الـcatchError
+    // كان بيرمي ArgumentError من الـhandler نفسه لما النوع يختلف، فكان أي فشل
+    // واحد بيحوّل اللوحة كلها لشاشة خطأ. النداءات الثلاثة الأساسية مالهاش بديل:
+    // فشلها معناه إن مفيش لوحة أصلًا، وبيتعامل معاه تحت بالتفصيل.
     Future.wait<dynamic>([
       c.providerInquiries(),
       c.providerPrescriptions(),
       c.providerDeliveries(),
-      c.providerStockList().catchError((_) => <dynamic>[]),
-      c.providerDeliveryRequests()
-          .then((m) => [m['enabled'] == true, (m['items'] as List?) ?? const []])
-          .catchError((_) => <dynamic>[false, const []]),
+      orFallback(c.providerStockList(), <dynamic>[]),
+      orFallback(pdRequest(c), (enabled: false, items: <dynamic>[])),
       // فشل قراءة الهوية مايوقفش اللوحة؛ البلوك بيظهر من غير صور.
-      c.providerIdentityInfo().catchError((_) => <String, dynamic>{}),
+      orFallback(c.providerIdentityInfo(), <dynamic, dynamic>{}),
     ]).then((r) {
       if (!mounted) return;
       setState(() {
@@ -184,8 +196,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             r[0].where((q) => (q as Map)['my_status'] == null).toList();
         _liveRxs = r[1];
         _liveDeliveries = r[2];
-        _pdEnabled = (r[4] as List)[0] == true;
-        _liveRequests = (r[4] as List)[1] as List;
+        _pdEnabled = (r[4] as PdRequest).enabled;
+        _liveRequests = (r[4] as PdRequest).items;
         _identityFrom(r[5] as Map);
         _loading = false;
         _firstLoad = false;
@@ -194,8 +206,22 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       if (widget.focusRxId != null) _loadFocus();
     }).catchError((e) {
       if (!mounted) return;
-      if (e is api.ApiError &&
-          (e.status == 401 || e.status == 403 || e.status == 404)) {
+      // 401 = الجلسة اتلغت، مش «الحساب مش صيدلية معتمدة». الخروج نفسه بيتعمل من
+      // استقبال 401 العام في live؛ هنا بنسيب اللوحة على حالة خطأ صريحة بسبب
+      // مفهوم بدل رسالة مضللة عن التسجيل.
+      if (e is api.ApiError && e.status == 401) {
+        // جلسة منتهية: نفس مسار «مش صيدلية» في العرض (ملاحظة صريحة)، بس بالسبب
+        // الحقيقي. الخروج والرجوع لشاشة الدخول بيتعملوا من استقبال 401 العام.
+        setState(() {
+          _liveMode = false;
+          _liveNote = 'انتهت الجلسة، سجّل الدخول تاني.';
+          _loading = false;
+          _firstLoad = false;
+        });
+        _restoreDemoLists(silent: true);
+        return;
+      }
+      if (e is api.ApiError && (e.status == 403 || e.status == 404)) {
         // مش صيدلية معتمدة → عرض تجريبي بملاحظة صادقة.
         setState(() {
           _liveMode = false;
@@ -231,27 +257,26 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   Future<void> _refreshLive() async {
     if (!_liveMode) return;
     final c = live.client;
-    try {
-      final r = await Future.wait([
-        c.providerInquiries().catchError((_) => <dynamic>[]),
-        c.providerPrescriptions().catchError((_) => <dynamic>[]),
-        c.providerDeliveries().catchError((_) => <dynamic>[]),
-        c.providerStockList().catchError((_) => <dynamic>[]),
-        c.providerDeliveryRequests()
-            .then((m) => [m['enabled'] == true, (m['items'] as List?) ?? const []])
-            .catchError((_) => <dynamic>[false, const []]),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _setStockFromServer(r[3]);
-        _liveInquiries =
-            r[0].where((q) => (q as Map)['my_status'] == null).toList();
-        _liveRxs = r[1];
-        _liveDeliveries = r[2];
-        _pdEnabled = (r[4] as List)[0] == true;
-        _liveRequests = (r[4] as List)[1] as List;
-      });
-    } catch (_) {}
+    // نفس قاعدة _load: بدائل من نفس النوع، ففشل نداء واحد مايوقفش التحديث كله
+    // (قبل كده كان بيوقع في catch (_) {} ومافيش تحديث خالص). الجلسة المنتهية
+    // (401) بتتعامل من استقبال 401 العام في live.
+    final r = await Future.wait<dynamic>([
+      orFallback(c.providerInquiries(), <dynamic>[]),
+      orFallback(c.providerPrescriptions(), <dynamic>[]),
+      orFallback(c.providerDeliveries(), <dynamic>[]),
+      orFallback(c.providerStockList(), <dynamic>[]),
+      orFallback(pdRequest(c), (enabled: false, items: <dynamic>[])),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _setStockFromServer(r[3]);
+      _liveInquiries =
+          r[0].where((q) => (q as Map)['my_status'] == null).toList();
+      _liveRxs = r[1];
+      _liveDeliveries = r[2];
+      _pdEnabled = (r[4] as PdRequest).enabled;
+      _liveRequests = (r[4] as PdRequest).items;
+    });
     if (widget.focusRxId != null) {
       _focusTried = false;
       await _loadFocus();
