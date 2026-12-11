@@ -18,7 +18,33 @@ import 'push.dart';
 /// logo on the login screen), so the APK does not need a rebuild when the
 /// test server address changes.
 class Live extends ChangeNotifier {
-  api.LaqinoApi client = api.LaqinoApi();
+  api.LaqinoApi? _client;
+
+  /// العميل الحالي. كل عميل بيتوصّل باستقبال 401 العام [_onSessionExpired] هنا
+  /// في مكان واحد، فمافيش مسار (إعادة بناء للعميل في init أو في الاختبارات)
+  /// بيسيبه من غير استقبال.
+  api.LaqinoApi get client => _client ??= _wired(api.LaqinoApi());
+  set client(api.LaqinoApi c) => _client = _wired(c);
+
+  api.LaqinoApi _wired(api.LaqinoApi c) {
+    c.onUnauthorized = _onSessionExpired;
+    return c;
+  }
+
+  bool _unauthHandling = false;
+
+  /// 401 على أي نداء محمي = الجلسة اتلغت. بنخرج محليًا (من غير نداء شبكة: logout
+  /// نفسه هيرجع 401) ونبلّغ الواجهة ترجّع العميل لشاشة الدخول. قبل كده كان
+  /// الاستقبال موجود في 3 مواضع بس، فأي 401 من شاشة تانية كان بيسيب المستخدم
+  /// على التابات بلا جلسة.
+  void _onSessionExpired() {
+    if (_unauthHandling || !active) return;
+    _unauthHandling = true;
+    _dropSession().whenComplete(() {
+      _unauthHandling = false;
+      bumpUnauthorized();
+    });
+  }
   bool active = false; // true after a successful real login
 
   /// وضع الزائر (قرار المالك 8 ديسمبر 2026): التطبيق مفتوح من غير حساب.
@@ -693,29 +719,36 @@ class Live extends ChangeNotifier {
   Future<String?> login(String phone, String password) async {
     try {
       await client.login(phone.trim(), password);
-      try {
-        final t = client.token;
-        if (t != null) {
-          (await SharedPreferences.getInstance()).setString(_kTok, t);
-        }
-      } catch (_) {}
-      await _loadAfterAuth();
-      notifyListeners();
-      return null;
     } catch (e) {
+      // فشل الدخول نفسه (رقم/كلمة سر غلط أو شبكة مقطوعة): ده اللي يتعرض.
       return _err(e);
     }
+    try {
+      final t = client.token;
+      if (t != null) {
+        (await SharedPreferences.getInstance()).setString(_kTok, t);
+      }
+    } catch (_) {}
+    // من هنا الدخول نجح والتوكن اتحفظ. تحميل قوايم ما بعد الدخول مش شرط للدخول:
+    // قبل كده فشل /shops واحد كان بيرجّع «تعذّر الاتصال» والمستخدم برّه الحساب
+    // وهو داخل فعلًا والتوكن على الجهاز. كل شاشة بتعرض حالتها وبتعيد المحاولة.
+    await _loadAfterAuth();
+    notifyListeners();
+    return null;
   }
 
-  /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوائم الحية.
+  /// ما بعد تسجيل الدخول/استرجاع الجلسة: بيانات الحساب + القوايم الحية.
+  /// كل خطوة هنا «أحسن محاولة»: فشل أي قايمة ممنوع يفشّل الدخول.
   Future<void> _loadAfterAuth() async {
     active = true;
     guest = false; // الدخول بينهى وضع الزائر
     await refreshAccount();
-    // مزامنة التفضيلات مش شرط للدخول: بتجري في الخلفية بعد ما الحساب يتحمّل،
+    // مزامنة التفضيلات مش شرط للدخول: بتجري في الخلفية بعد ما الحساب يتحمل،
     // فالدخول مش بيستنى نداء شبكة زيادة.
     syncPrefsFromAccount();
-    await loadShops();
+    try {
+      await loadShops();
+    } catch (_) {}
     try {
       await loadMarket();
     } catch (_) {}
