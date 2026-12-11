@@ -664,6 +664,16 @@ def handle(h, c, u, method, path, q):
         opts = [_int(x) for x in opts]
         if any(x is None or x < 1 for x in opts) or len(set(opts)) != len(opts): return err(400, "بيانات الاختيارات غير صالحة")
         okey = ",".join(str(x) for x in sorted(opts))
+        # 11 ديسمبر 2026 (بند ١٨): الشيل (qty=0) قبل فحص المحل — نفس اللي اتعمل لمسار الصيدلية
+        # في 8 ديسمبر. محل اتوقف أو اتحذف كان بيرجّع 404، والعميل عالق مع 409 عند الدفع
+        # («شيلها») ومش قادر يشيلها. الشيل مش محتاج المحل يكون شغال.
+        if qty == 0:
+            cart0 = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
+            if cart0:
+                c.execute("DELETE FROM cart_items WHERE cart_id=? AND kind='shop' AND source_id=? AND item_id=? AND option_key=?", (cart0["id"], sid, iid, okey))
+                if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=?", (cart0["id"],)).fetchone() and not cart_rx.count_stops(c, cart0["id"]): c.execute("UPDATE carts SET region_id=NULL WHERE id=?", (cart0["id"],))
+                c.execute("UPDATE carts SET updated_at=? WHERE id=?", (now, cart0["id"])); c.commit()
+            return ok({"ok": True})
         s = c.execute("SELECT * FROM shops WHERE id=? AND status='approved'", (sid,)).fetchone()
         # المنطقة الحاكمة = اللي التطبيق بيبعتها مع الطلب، وإلا منطقة الحساب. محل برّا شجرتها = 403 OUT_OF_REGION (بدل 404 مبهم).
         # قرار المالك (6 ديسمبر): منطقة الطلب = منطقة المحل نفسه؛ region_id في الجسم متجاهَل.
@@ -675,19 +685,16 @@ def handle(h, c, u, method, path, q):
         c.execute("INSERT OR IGNORE INTO carts(customer_id,region_id,updated_at) VALUES(?,?,?)", (u["id"], s["region_id"], now))
         cart = c.execute("SELECT * FROM carts WHERE customer_id=?", (u["id"],)).fetchone()
         have = {r[0] for r in c.execute("SELECT DISTINCT source_id FROM cart_items WHERE cart_id=? AND kind='shop'", (cart["id"],))}
-        if qty == 0:
-            c.execute("DELETE FROM cart_items WHERE cart_id=? AND kind='shop' AND source_id=? AND item_id=? AND option_key=?", (cart["id"], sid, iid, okey))
-        else:
-            oc = old_cart_region(cart, bool(have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])))
-            if oc: return oc
-            if cart["region_id"] and (have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])) and cart["region_id"] != s["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
-            if sid not in have and len(have) + cart_rx.count_stops(c, cart["id"]) + cart_products.count_stops(c, cart["id"]) >= max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
-            if c.execute("SELECT COUNT(*) FROM cart_items WHERE cart_id=? AND kind='shop' AND source_id=?", (cart["id"], sid)).fetchone()[0] >= MAX_LINES and not c.execute("SELECT 1 FROM cart_items WHERE cart_id=? AND source_id=? AND item_id=? AND option_key=?", (cart["id"], sid, iid, okey)).fetchone(): return err(400, "أقصى عدد أصناف من المحل الواحد %d" % MAX_LINES)
-            lines, _t = _price_lines(c, sid, [{"item_id": iid, "qty": qty, "option_ids": opts}], True)
-            if lines is None: return err(400 if "غير" in _t and "متاح" not in _t else 409, _t)
-            c.execute("INSERT INTO cart_items(cart_id,kind,source_id,item_id,qty,option_key,options_json,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(cart_id,kind,source_id,item_id,option_key) DO UPDATE SET qty=excluded.qty",
-                      (cart["id"], "shop", sid, iid, qty, okey, json.dumps(sorted(opts)), now))
-            if not cart["region_id"]: c.execute("UPDATE carts SET region_id=? WHERE id=?", (s["region_id"], cart["id"]))
+        oc = old_cart_region(cart, bool(have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])))
+        if oc: return oc
+        if cart["region_id"] and (have or cart_rx.count_stops(c, cart["id"]) or cart_products.count_stops(c, cart["id"])) and cart["region_id"] != s["region_id"]: return err(409, "كل محلات السلة لازم تكون في نفس المنطقة")
+        if sid not in have and len(have) + cart_rx.count_stops(c, cart["id"]) + cart_products.count_stops(c, cart["id"]) >= max_stops(c): return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
+        if c.execute("SELECT COUNT(*) FROM cart_items WHERE cart_id=? AND kind='shop' AND source_id=?", (cart["id"], sid)).fetchone()[0] >= MAX_LINES and not c.execute("SELECT 1 FROM cart_items WHERE cart_id=? AND source_id=? AND item_id=? AND option_key=?", (cart["id"], sid, iid, okey)).fetchone(): return err(400, "أقصى عدد أصناف من المحل الواحد %d" % MAX_LINES)
+        lines, _t = _price_lines(c, sid, [{"item_id": iid, "qty": qty, "option_ids": opts}], True)
+        if lines is None: return err(400 if "غير" in _t and "متاح" not in _t else 409, _t)
+        c.execute("INSERT INTO cart_items(cart_id,kind,source_id,item_id,qty,option_key,options_json,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(cart_id,kind,source_id,item_id,option_key) DO UPDATE SET qty=excluded.qty",
+                  (cart["id"], "shop", sid, iid, qty, okey, json.dumps(sorted(opts)), now))
+        if not cart["region_id"]: c.execute("UPDATE carts SET region_id=? WHERE id=?", (s["region_id"], cart["id"]))
         if not c.execute("SELECT 1 FROM cart_items WHERE cart_id=?", (cart["id"],)).fetchone() and not cart_rx.count_stops(c, cart["id"]): c.execute("UPDATE carts SET region_id=NULL WHERE id=?", (cart["id"],))
         c.execute("UPDATE carts SET updated_at=? WHERE id=?", (now, cart["id"])); c.commit(); return ok({"ok": True})
 
