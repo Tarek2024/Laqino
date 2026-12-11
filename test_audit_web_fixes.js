@@ -631,6 +631,35 @@ const settled = async (ms) => { for (let i = 0; i < (ms || 6); i++) await sleep(
     ok('index: الطلب الحي بيتسحب كل 4 ثواني وبيتحدّث لما حالته تتغير (بند ١٠)', first === 1 && second === 2 && before !== after, 'دورات: ' + first + '/' + second + ' تحديث=' + (before !== after));
   }
 
+  // 27) تغيير الحالة وقت الفوكس على زرار/ملخص ما بيضيعش — بيترجع في الدورة اللي بعدها
+  {
+    let status = 'assigned';
+    const S = makeSandbox('static/js/index.js', {
+      autoEls: true, storage: [['t', 'tok'], ['rg', '3']],
+      route: (u, init) => {
+        if (u === '/api/delivery/orders') return { body: [{ id: 1, status, fee: 20, fare_status: 'approved', pickup_text: 'أ', dropoff_text: 'ب' }] };
+        if (u.indexOf('/api/me') === 0) return { body: { id: 1, name: 'م', region_id: 3 } };
+        if (u.indexOf('/api/my/applications') === 0) return { body: { courier: null, pharmacy: null } };
+        if (u.indexOf('/api/notifications') === 0) return { body: { items: [], unread: 0 } };
+        return { body: {} };
+      }
+    });
+    await settled(14);
+    await S.ctx.go(3); await settled(14);
+    const cbs = S.intervals.map(i => i.f);
+    const cards = S.doc.getElementById('mine-active-orders').innerHTML;
+    status = 'heading_pickup';
+    S.doc.activeElement = { tagName: 'BUTTON', closest: () => true };  // فوكس على زرار جوه #v
+    for (const f of cbs) { try { f(); } catch (e) { } }
+    await settled(10);
+    const deferred = S.doc.getElementById('mine-active-orders').innerHTML === cards;
+    S.doc.activeElement = { tagName: 'BODY' };
+    for (const f of cbs) { try { f(); } catch (e) { } }
+    await settled(14);
+    const applied = S.doc.getElementById('mine-active-orders').innerHTML !== cards;
+    ok('index: تحديث مؤجل بسبب الفوكس ما بيضيعش (بيترجع بعد ما الفوكس يتشال)', deferred && applied, 'اتأجل=' + deferred + ' رجع=' + applied);
+  }
+
   console.log('\n== ' + pass + ' ناجح، ' + fail + ' فاشل ==');
   if (fail) { console.log('الفاشلة:\n - ' + failed.join('\n - ')); process.exit(1); }
 })();
