@@ -592,11 +592,28 @@ def handle(h, c, u, method, path, q):
         except ValueError as ex:
             return err(400, str(ex))
         now = int(time.time())
-        c.execute("DELETE FROM shop_item_options WHERE shop_id=? AND item_id=?", (shop["id"], iid))
+        # إصلاح 11 ديسمبر 2026 (السبب الجذري): كان الحفظ بيمسح صفوف الاختيارات ويعيد إدخالها،
+        # وSQLite بيرجّع نفس الـid بعد المسح، والسلة بتخزّن option_id — فالعميل اللي اختار «كبير +10»
+        # كان ممكن يدفع وهو شايل «صغير» بعد أي تعديل منيو. الصفوف ما بتتمسحش: الموجود بيتحدّث بنفس الـid،
+        # واللي اتشال بيتعطّل (is_active=0) — والقراءة والسلة بيفلتروا is_active=1 أصلًا.
+        existing = {}
+        for r in c.execute("SELECT id,group_name,option_name,is_active FROM shop_item_options WHERE shop_id=? AND item_id=? ORDER BY is_active DESC, id DESC", (shop["id"], iid)):
+            existing.setdefault((r["group_name"], r["option_name"]), r["id"])
+        keep = set()
         for group in parsed:
             for value in group["values"]:
-                c.execute("INSERT INTO shop_item_options(shop_id,item_id,group_name,group_kind,option_name,price_delta,is_required,group_sort,sort,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                          (shop["id"], iid, group["name_ar"], group["kind"], value["name_ar"], value["price_delta"], int(group["required"]), group["sort"], value["sort"], now, now))
+                key = (group["name_ar"], value["name_ar"])
+                keep.add(key)
+                oid = existing.get(key)
+                if oid:
+                    c.execute("UPDATE shop_item_options SET group_kind=?,price_delta=?,is_required=?,group_sort=?,sort=?,is_active=1,updated_at=? WHERE id=?",
+                              (group["kind"], value["price_delta"], int(group["required"]), group["sort"], value["sort"], now, oid))
+                else:
+                    c.execute("INSERT INTO shop_item_options(shop_id,item_id,group_name,group_kind,option_name,price_delta,is_required,group_sort,sort,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                              (shop["id"], iid, group["name_ar"], group["kind"], value["name_ar"], value["price_delta"], int(group["required"]), group["sort"], value["sort"], now, now))
+        for key, oid in existing.items():
+            if key not in keep:
+                c.execute("UPDATE shop_item_options SET is_active=0,updated_at=? WHERE id=? AND is_active=1", (now, oid))
         audit("shopitem.options", iid, {"shop": shop["id"], "groups": len(parsed), "values": total_values})
         c.commit()
         return ok({"groups": _item_options(c, shop["id"], [iid]).get(iid, [])})
