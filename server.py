@@ -768,6 +768,10 @@ LIMITS = {"orders": 5, "inquiries": 10, "prescriptions": 5, "files": 20}  # per-
 # الحد هنا زمني ومش مربوط بحالة الملف، فمفيش ربط يقدر يصفّره.
 UPLOAD_BURST, UPLOAD_BURST_WINDOW = 30, 300      # 30 صورة في 5 دقايق
 UPLOAD_DAY, UPLOAD_DAY_WINDOW = 120, 86400       # 120 صورة في اليوم
+# قرار ١١ ديسمبر 2026 (مراجعة كريم): صيدلية أو محل بيرفع صور أصنافه بالجملة (استيراد Excel)
+# كان بياخد 429 على الحد العادي. الحد الأعلى لمين عنده صيدلية أو محل بس — حد العميل العادي
+# (30/5 دقايق و120/يوم) زي ما هو بالحرف.
+UPLOAD_BURST_BULK, UPLOAD_DAY_BULK = 300, 1200   # 300 صورة في 5 دقايق و1200 في اليوم لصيدلية/محل
 PICKUP_KINDS = (provider_delivery.KIND, shop_delivery.PICKUP)  # طلبات «استلام من مؤسسة»: بلا أجرة، قبول مباشر، وتمتد حتى التسليم للعميل (صيدلية أو محل)
 # م79: «المحل يطلب مندوب» صار بنفس مسار الصيدلية (provider_delivery.NEXT): للمحل ← استلم ← للعميل ← سلّم؛ ينتهي عند التسليم للعميل والعمولة عند الاستلام
 OPEN_ORDERS = "('searching','assigned','heading_pickup','picked_up','heading_customer','arrived','awaiting_confirmation')"
@@ -797,6 +801,16 @@ COUNT_SQL = {
         " AND id NOT IN (SELECT logo_file_id FROM providers WHERE logo_file_id IS NOT NULL)"
         " AND id NOT IN (SELECT cover_file_id FROM providers WHERE cover_file_id IS NOT NULL)"
 }
+def bulk_uploader(c, uid):
+    """حساب بيرفع صور بالجملة: صيدلية معتمدة أو محل معتمد (صاحب محل). حد الرفع بيبقى أعلى."""
+    try:
+        if c.execute("SELECT 1 FROM providers WHERE user_id=? AND status='approved'", (uid,)).fetchone(): return True
+        if c.execute("SELECT 1 FROM shops WHERE owner_id=? AND status='approved'", (uid,)).fetchone(): return True
+    except sqlite3.Error:
+        return False
+    return False
+
+
 def check_limit(c, what, uid, msg):
     if c.execute(COUNT_SQL[what], (uid,)).fetchone()[0] >= LIMITS[what]: raise E(429, msg)
 
@@ -3848,7 +3862,9 @@ class H(BaseHTTPRequestHandler):
                 self.need(u)
                 if u["role"] not in ("admin", "staff"):  # الأدمن/الستاف بيرفعوا صور الأطباء والمعامل بكميات
                     _kb, _kd = "up|u|%d" % u["id"], "upd|u|%d" % u["id"]
-                    if throttled(c, _kb, UPLOAD_BURST, UPLOAD_BURST_WINDOW) or throttled(c, _kd, UPLOAD_DAY, UPLOAD_DAY_WINDOW):
+                    # صيدلية/محل بيرفعوا أصنافهم بالجملة — حد أعلى. العميل العادي على الحد الأصلي.
+                    _burst, _day = (UPLOAD_BURST_BULK, UPLOAD_DAY_BULK) if bulk_uploader(c, u["id"]) else (UPLOAD_BURST, UPLOAD_DAY)
+                    if throttled(c, _kb, _burst, UPLOAD_BURST_WINDOW) or throttled(c, _kd, _day, UPLOAD_DAY_WINDOW):
                         raise E(429, "رفعت صور كتير في وقت قصير، استنى شوية وجرّب تاني")
                     note_fail(c, _kb); note_fail(c, _kd)
                 d = self.body(6_000_000)
