@@ -16,9 +16,16 @@ ok("قاعدة .sb b بتحدد لون صريح (مش وارث من button{color
 col = (cm.group(1) if cm else "").lower()
 ok("اللون مش أبيض ولا #fff (%s)" % col, col not in ("#fff", "#ffffff", "white") and col != "")
 
-css = pathlib.Path("static/app.css").read_text(encoding="utf-8")
-ok("سبب العيب لسه موجود (button{color:#fff} في app.css) — يعني الحارس بيقيس الحاجة الصح",
-   bool(re.search(r"button\{[^}]*color:#fff", css)))
+# مصدر الأبيض الحقيقي: shops.html مش بيحمّل app.css خالص، بيحمّل theme.css وpanel.css،
+# وقاعدة button{...color:#fff} اللي بتورّث اللون موجودة في panel.css. الحارس لازم يقيس
+# الملف اللي الصفحة بتحمّله فعلًا، وإلا بيقيس حاجة مالهاش علاقة بالصفحة.
+links = re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', html)
+ok("shops.html بيحمّل panel.css (مصدر قاعدة الزر البيضا)", "/panel.css" in links)
+ok("shops.html مش بيحمّل app.css (فالقياس عليها كان غلط)", "/app.css" not in links)
+
+panel = pathlib.Path("static/panel.css").read_text(encoding="utf-8")
+ok("سبب العيب لسه موجود (button{...color:#fff} في panel.css) — يعني الحارس بيقيس الحاجة الصح",
+   bool(re.search(r"button\{[^}]*color:#fff", panel)))
 
 js = pathlib.Path("static/js/shops.js").read_text(encoding="utf-8")
 ok("ماركب الكارت لسه بيرسم اسم المحل من name_ar", "<b>${esc(s.name_ar)}</b>" in js)
