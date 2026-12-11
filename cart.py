@@ -1095,7 +1095,7 @@ def handle(h, c, u, method, path, q):
                 # 11 ديسمبر 2026 (بند ٢٠): القاومة المعلّقة بتتقفل مع الطلب اللي المندوب سابه. كانت بتفضل
                 # pending، والفهرس الفريد (قاومة واحدة لكل طلب) كان بيرفض قاومة العميل مع المندوب اللي بعده
                 # بـ409 بلا مخرج غير الانتظار. إغلاق القاومة بس — حساب الأجرة ما اتلمسش.
-                c.execute("UPDATE fare_counters SET status='declined' WHERE kind='cart' AND order_id=? AND status='pending'", (oid,))
+                c.execute("UPDATE fare_counters SET status='declined' WHERE kind='cart' AND order_id=? AND courier_id=? AND status='pending'", (oid, u["id"]))
                 ref = _H["region_fee"](c, o["region_id"])
                 c.execute("UPDATE cart_orders SET status='searching',courier_id=NULL,fare_status='none',fee=?,updated_at=?,search_started_at=? WHERE id=?", (ref["fee"] if ref else o["fee"], now, now, oid))
                 c.execute("DELETE FROM cart_offers WHERE cart_order_id=? AND status!='rejected'", (oid,)); _ev(c, oid, u["id"], "released")
