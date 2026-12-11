@@ -220,22 +220,24 @@ with sync_playwright() as playwright:
     else:
         print("INFO courier application section is not available to this test account")
 
-    # Keep keyboard focus on an accordion summary while the 8-second account
-    # refresh interval elapses; the user must not lose the active control.
+    # Keep keyboard focus on an accordion summary while one full account-refresh
+    # interval elapses; the user must not lose the active control.
+    # 11 ديسمبر 2026: الكادنس بقى 30 ثانية (كان 8) — بنقراه من الصفحة نفسها بدل ما نثبّت رقم هنا.
     archive_summary = page.locator("#mine-fold-archive > summary")
     archive_summary.focus()
     page.evaluate("window.__accountFoldNodes = [...document.querySelectorAll('#v details.account-fold')]; window.__archiveSummaryNode = document.querySelector('#mine-fold-archive > summary')")
     with sqlite3.connect(DB) as db:
         db.execute("UPDATE delivery_orders SET status='completed' WHERE id=?", (ids["disputed"],))
         db.commit()
-    page.wait_for_timeout(8500)
+    _poll_ms = page.evaluate("window.MINE_DELIVERY_POLL_MS || 30000")
+    page.wait_for_timeout(_poll_ms + 1500)
     check("automatic account refresh does not steal focus from the active summary",
           page.evaluate("document.activeElement === document.querySelector('#mine-fold-archive > summary')"))
     check("archive remains open after the automatic refresh interval",
           page.locator("#mine-fold-archive").evaluate("(el) => el.open"))
     check("automatic delivery refresh keeps the same accordion DOM nodes",
           page.evaluate("window.__accountFoldNodes.every(el => el.isConnected && document.getElementById(el.id) === el) && window.__archiveSummaryNode === document.querySelector('#mine-fold-archive > summary')"))
-    check("pharmacy and market sections remain open after the 8-second refresh",
+    check("pharmacy and market sections remain open after the refresh interval",
           page.evaluate("['#mine-fold-pharmacy','#mine-fold-market'].every(id => document.querySelector(id)?.open === true)"))
     check("delivery status refreshes while an accordion summary keeps keyboard focus",
           page.evaluate("document.querySelectorAll('#mine-active-orders > .card.od').length === 0 && document.querySelectorAll('#mine-archive-orders > .card.od').length === 4"))
