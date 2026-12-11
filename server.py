@@ -723,6 +723,11 @@ def contact_guard(c, u, action, target, msg="تجاوزت الحد المسمو�
     if n >= CONTACT_LIMIT: raise E(429, msg)
     audit(c, u["id"], action, t); c.commit()
 LIMITS = {"orders": 5, "inquiries": 10, "prescriptions": 5, "files": 20}  # per-user caps on open items (server-side abuse guard)
+# حد الرفع الزمني (إصلاح 11 ديسمبر 2026): عدّاد الملفات المستقل بيستثني أي ملف مربوط بميزة،
+# فالربط لوحده كان بيرجّع العدّاد صفر وحلقة رفع+ربط كانت بتفضّي القرص بلا أي 429.
+# الحد هنا زمني ومش مربوط بحالة الملف، فمفيش ربط يقدر يصفّره.
+UPLOAD_BURST, UPLOAD_BURST_WINDOW = 30, 300      # 30 صورة في 5 دقايق
+UPLOAD_DAY, UPLOAD_DAY_WINDOW = 120, 86400       # 120 صورة في اليوم
 PICKUP_KINDS = (provider_delivery.KIND, shop_delivery.PICKUP)  # طلبات «استلام من مؤسسة»: بلا أجرة، قبول مباشر، وتمتد حتى التسليم للعميل (صيدلية أو محل)
 # م79: «المحل يطلب مندوب» صار بنفس مسار الصيدلية (provider_delivery.NEXT): للمحل ← استلم ← للعميل ← سلّم؛ ينتهي عند التسليم للعميل والعمولة عند الاستلام
 OPEN_ORDERS = "('searching','assigned','heading_pickup','picked_up','heading_customer','arrived','awaiting_confirmation')"
@@ -3765,7 +3770,13 @@ class H(BaseHTTPRequestHandler):
                     c.execute("UPDATE providers SET distribution_enabled=1 WHERE user_id=?", (int(m[1]),))
                 audit(c, u["id"], "provider." + st, m[1]); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/files":
-                self.need(u); d = self.body(6_000_000)
+                self.need(u)
+                if u["role"] not in ("admin", "staff"):  # الأدمن/الستاف بيرفعوا صور الأطباء والمعامل بكميات
+                    _kb, _kd = "up|u|%d" % u["id"], "upd|u|%d" % u["id"]
+                    if throttled(c, _kb, UPLOAD_BURST, UPLOAD_BURST_WINDOW) or throttled(c, _kd, UPLOAD_DAY, UPLOAD_DAY_WINDOW):
+                        raise E(429, "رفعت صور كتير في وقت قصير، استنى شوية وجرّب تاني")
+                    note_fail(c, _kb); note_fail(c, _kd)
+                d = self.body(6_000_000)
                 try: raw = base64.b64decode(str(d.get("data", "")), validate=True)
                 except Exception: raise E(400, "ملف غير صالح")
                 mime = "image/jpeg" if raw[:3] == b"\xff\xd8\xff" else "image/png" if raw[:4] == b"\x89PNG" else None
