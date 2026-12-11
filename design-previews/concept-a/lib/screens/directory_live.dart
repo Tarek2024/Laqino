@@ -77,6 +77,7 @@ class _DirectoryLivePageState extends State<DirectoryLivePage> {
     });
     try {
       await live.ensureGpsRegion();
+      if (!mounted) return; // الشاشة اتقفلت والنداء لسه شغال
       final rid = live.listRegionId;
       if (live.browsing && rid == null) {
         setState(() {

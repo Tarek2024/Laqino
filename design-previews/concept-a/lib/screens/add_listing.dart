@@ -234,6 +234,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
           .where((c) => c.section == 'souq' && c.parentId != null)
           .toList();
       final roots = await RegionApi(live.client).regions();
+      if (!mounted) return; // الشاشة اتقفلت والنداء لسه شغال
       // Region choice: the user's saved region first (the listing
       // belongs where they are), then the roots.
       final regions = <Region>[

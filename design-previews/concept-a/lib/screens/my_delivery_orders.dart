@@ -67,7 +67,6 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
     ordersTick.addListener(_onPush);
   }
 
-  @override
   void _onPush() {
     if (!mounted) return;
     _poll?.kick();

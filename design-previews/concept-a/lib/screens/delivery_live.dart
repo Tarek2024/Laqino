@@ -301,6 +301,15 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
         builder: (c, sc) => FutureBuilder<Map>(
           future: live.client.courierPublicProfile(cid),
           builder: (c, snap) {
+            // فشل التحميل لازم يبان: قبل كده كان hasData بس، فالشباك كان بيفضل
+            // سبينر أبدي لو النداء فشل.
+            if (snap.hasError) {
+              return Center(
+                  child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text('تعذّر تحميل ملف المندوب',
+                          textAlign: TextAlign.center)));
+            }
             if (!snap.hasData) {
               return const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()));
             }
