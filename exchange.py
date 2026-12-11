@@ -340,6 +340,14 @@ def handle(h, c, u, method, path, q):
             c.execute("UPDATE exchange_deals SET status='sold',updated_at=? WHERE id=? AND status='reserved'", (now, cur["id"])); c.commit(); h.send(200, {"ok": True}); return True
         if act == "report":
             if mine: return err(400, "لا يمكنك الإبلاغ عن إعلانك")
+            # 11 ديسمبر 2026 (بند ٤٢): البلاغ كان بيقبل إعلان بأي حالة (مسودة/مرفوض/منتهي) ومن أي
+            # محافظة، والفرق بين 200 و404 كان بيقول للمُبلّغ إن الإعلان موجود. بقى بنفس شرط اللوحة:
+            # معتمد أو محجوز، لسه ساري، وفي محافظة المُبلّغ — وإلا نفس 404 العام.
+            _rep = c.execute("SELECT region_id FROM providers WHERE user_id=?", (me,)).fetchone()
+            _own = c.execute("SELECT region_id FROM providers WHERE user_id=?", (cur["provider_id"],)).fetchone()
+            if (cur["status"] not in ("approved", "reserved") or str(cur["expiry_date"] or "") < _visible_cut()
+                    or not _rep or not _own or int(_rep[0] or 0) != int(_own[0] or 0)):
+                return err(404, "غير موجود")
             reason = str(h.body().get("reason") or "").strip()[:300]
             if len(reason) < 3: return err(400, "اكتب سبب البلاغ")
             if c.execute("INSERT OR IGNORE INTO exchange_reports(deal_id,reporter_id,reason,created_at) VALUES(?,?,?,?)", (cur["id"], me, reason, now)).rowcount == 0: return err(409, "سبق أن أبلغت عن هذا الإعلان")
