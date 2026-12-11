@@ -4,9 +4,14 @@ const fs=require('fs'),vm=require('vm'),path=require('path');
 const [,, base, tokenArg, hash0, stepsJson, regionArg]=process.argv; const token=tokenArg==='-'?'':tokenArg; const region=regionArg&&regionArg!=='-'?regionArg:'';
 const html=require('./pagesrc').pageText('market');
 const code=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n;\n');  // 9 ديسمبر: الصفحة بقت تضمّن أكتر من سكربت (region-gate + market) — الأول لوحده مش كفاية
-class N{constructor(t){this.tag=t;this.children=[];this.attrs={};this.ls={};this._t='';this.style={};this.value='';this.disabled=false;this.scrollTop=0;this.scrollHeight=0;this.className='';this.maxlength=''}
+class N{constructor(t){this.tag=t;this.children=[];this.parentNode=null;this.attrs={};this.ls={};this._t='';this.style={};this.value='';this.disabled=false;this.scrollTop=0;this.scrollHeight=0;this.className='';this.maxlength=''}
  setAttribute(k,v){this.attrs[k]=v;if(k==='class')this.className=v;if(k==='value')this.value=v}
- appendChild(c){this.children.push(c);return c}
+ appendChild(c){this.children.push(c);c.parentNode=this;return c}
+ /* 11 ديسمبر 2026: الشجرة بقت بتعرف أبوها — كود السوق بيستخدم parentNode/replaceChild/lastChild
+    (إعادة بناء صندوق «طريقة تواصل المشترين» بعد الحفظ) والهارنس كان ناقصها فالتست بيفشل على DOM مش حقيقي. */
+ removeChild(c){const i=this.children.indexOf(c);if(i>=0){this.children.splice(i,1);c.parentNode=null}return c}
+ replaceChild(n,o){const i=this.children.indexOf(o);if(i<0)return o;this.children[i]=n;n.parentNode=this;o.parentNode=null;return o}
+ get firstChild(){return this.children[0]||null} get lastChild(){return this.children[this.children.length-1]||null}
  addEventListener(e,f){(this.ls[e]=this.ls[e]||[]).push(f)}
  set textContent(v){this.children=[];this._t=String(v)} get textContent(){return this._t+this.children.map(c=>c.textContent).join('')}
  click(){(this.ls.click||[]).forEach(f=>f({}))}
