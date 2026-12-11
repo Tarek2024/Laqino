@@ -1092,6 +1092,10 @@ def handle(h, c, u, method, path, q):
                 _ev(c, oid, u["id"], "fare_proposed", {"fee": fee}); audit("cart.fare_propose", str(oid), {"fee": fee}); _note(c, o["customer_id"], "cart.fare", "المندوب اقترح أجرة التوصيل", "راجعها ووافق أو ارفض", "orders", oid); c.commit(); _push([o["customer_id"]], "cart_update", "/", oid=oid); return ok({"fee": fee, "fare_status": "proposed"})
             if act == "release":
                 if o["status"] != "assigned" or _picked_any(c, oid): c.rollback(); return err(409, "لا يمكن التخلي عن الطلب بعد الاستلام")
+                # 11 ديسمبر 2026 (بند ٢٠): القاومة المعلّقة بتتقفل مع الطلب اللي المندوب سابه. كانت بتفضل
+                # pending، والفهرس الفريد (قاومة واحدة لكل طلب) كان بيرفض قاومة العميل مع المندوب اللي بعده
+                # بـ409 بلا مخرج غير الانتظار. إغلاق القاومة بس — حساب الأجرة ما اتلمسش.
+                c.execute("UPDATE fare_counters SET status='declined' WHERE kind='cart' AND order_id=? AND status='pending'", (oid,))
                 ref = _H["region_fee"](c, o["region_id"])
                 c.execute("UPDATE cart_orders SET status='searching',courier_id=NULL,fare_status='none',fee=?,updated_at=?,search_started_at=? WHERE id=?", (ref["fee"] if ref else o["fee"], now, now, oid))
                 c.execute("DELETE FROM cart_offers WHERE cart_order_id=? AND status!='rejected'", (oid,)); _ev(c, oid, u["id"], "released")
