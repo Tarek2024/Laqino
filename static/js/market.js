@@ -51,7 +51,7 @@ function api(path, opt) {
   if (opt.body !== undefined) { hd["Content-Type"] = "application/json"; init.body = JSON.stringify(opt.body); }
   return fetch(path, init).then(function (r) {
     return r.json().catch(function () { return null; }).then(function (d) {
-      if (!r.ok) { var er = new Error((d && d.error) || "تعذّر التحميل"); if (d && d.code) { er.code = d.code; er.status = r.status; er.data = d; } throw er; }
+      if (!r.ok) { var er = new Error((d && d.error) || "تعذّر التحميل"); er.status = r.status; if (d && d.code) { er.code = d.code; er.data = d; } throw er; }  /* كود الرد يتسجل دايمًا — كان بيتسجل بس لما الرد فيه code، فالصفحة ما كانتش تفرّق 404 من عطل اتصال */
       return {data: d, total: parseInt(r.headers.get("X-Total-Count") || "0", 10), scope: r.headers.get("X-Laqino-Scope") || ""};
     });
   });
@@ -101,7 +101,8 @@ function loadFeatured() {
   }).catch(function () {});
 }
 function list(reset) {
-  if (state.busy) return; state.busy = true;
+  if (state.busy) { if (reset) state.pendingReset = true; return; }  /* تغيير فلتر وقت تحميل شغّال كان بيتـرمي بصمت (فلتر جديد ونتايج قديمة) — بقى يتنفذ بعد ما التحميل يخلص */
+  state.busy = true;
   var app = $("app"); if (reset) { state.offset = 0; app.textContent = ""; app.appendChild(h("div", {class: "grid", id: "grid"})); app.appendChild(h("div", {id: "foot"})); }
   api(query(state.offset)).then(function (r) {
     var g = $("grid"); if (!g) return;
@@ -110,7 +111,7 @@ function list(reset) {
     if (!state.total && r.scope === "none") foot.appendChild(h("div", {class: "empty need-region", id: "needRegion"}, [h("b", {text: "اختار منطقتك الأول"}), h("p", {text: "عشان نوريك إعلانات منطقتك. اختار المحافظة من القائمة، أو من الصفحة الرئيسية."}), h("button", {type: "button", class: "pri", text: "اختار منطقتك", onclick: function () { var s = $("reg"); s.scrollIntoView({block: "center"}); s.focus(); try { if (s.showPicker) s.showPicker(); } catch (e) {} }}), h("a", {href: "/", text: "الصفحة الرئيسية", style: "display:block;margin-top:10px"})]));
     else if (!state.total) foot.appendChild(h("div", {class: "empty", text: "لا توجد إعلانات مطابقة"}));
     else if (state.offset < state.total) foot.appendChild(h("button", {id: "more", class: "pri", onclick: function () { list(false); }, text: "عرض المزيد (" + (state.total - state.offset) + ")"}));
-  }).catch(function (e) { var f = $("foot"); if (f) { f.textContent = ""; f.appendChild(h("div", {class: "err", text: e.message})); } }).then(function () { state.busy = false; });
+  }).catch(function (e) { var f = $("foot"); if (f) { f.textContent = ""; f.appendChild(h("div", {class: "err", text: e.message})); } }).then(function () { state.busy = false; if (state.pendingReset) { state.pendingReset = false; list(true); } });
 }
 function needLogin() { const next=location.pathname+location.search+location.hash; return h("div", {class: "m"}, [document.createTextNode("سجّل الدخول أولًا للمتابعة. "), h("a", {href: "/?account=1&next="+encodeURIComponent(next), text: "تسجيل الدخول / إنشاء حساب"})]); }
 function contactBox(d) {
@@ -118,7 +119,7 @@ function contactBox(d) {
   if (d.is_owner) {
     var sel = h("select", {"aria-label": "طريقة تواصل المشترين"}, [h("option", {value: "both", text: "محادثة داخل التطبيق + الرقم"}), h("option", {value: "chat", text: "محادثة داخل التطبيق فقط (الرقم مخفي)"}), h("option", {value: "phone", text: "الرقم فقط"})]);
     sel.value = d.contact_mode || "both"; box.appendChild(h("div", {class: "m", text: "طريقة تواصل المشترين معك:"})); box.appendChild(sel);
-    box.appendChild(h("button", {class: "pri", text: "حفظ", onclick: function () { api("/api/listings/" + d.id + "/contact-mode", {method: "POST", body: {mode: sel.value}}).then(function () { out.textContent = "تم الحفظ"; }).catch(function (e) { out.textContent = e.message; }); }}));
+    box.appendChild(h("button", {class: "pri", text: "حفظ", onclick: function () { var btn = this; btn.disabled = true; api("/api/listings/" + d.id + "/contact-mode", {method: "POST", body: {mode: sel.value}}).then(function () { d.contact_mode = sel.value; var fresh = contactBox(d); if (box.parentNode) box.parentNode.replaceChild(fresh, box); fresh.lastChild.textContent = "تم الحفظ"; }).catch(function (e) { btn.disabled = false; out.textContent = e.message; }); }}));  /* "تم الحفظ" كانت بتطلع والخيارات المعروضة فضلة على الوضع القديم — بنعيد بناء الخيارات من الوضع الجديد */
     box.appendChild(out); return box;
   }
   var mode = d.contact_mode || "both";
@@ -321,18 +322,44 @@ function detail(id) {
     box.appendChild(contactBox(d)); box.appendChild(socialBox(d));
     app.textContent = ""; app.appendChild(h("a", {class: "back", onclick: function () { history.length > 1 ? history.back() : (location.hash = "#/"); }, text: "→ رجوع"})); app.appendChild(box);
     document.title = d.title + " — سوق لاقينو"; window.scrollTo(0, 0);
-  }).catch(function () { app.textContent = ""; app.appendChild(h("div", {class: "err", text: "الإعلان غير موجود أو غير متاح"})); app.appendChild(h("a", {class: "back", onclick: function () { location.hash = "#/"; }, text: "→ كل الإعلانات"})); });
+  }).catch(function (e) {
+    /* كل فشل كان بيقول «الإعلان غير موجود أو غير متاح» — حتّى الشبكة القاطعة أو عطل السيرفر. */
+    var st = e && e.status;
+    var text = st === 404 ? "الإعلان غير موجود أو غير متاح" : st === 403 ? ((e && e.message) || "الإعلان مش متاح لمنطقتك") : "تعذّر تحميل الإعلان — راجع الاتصال وجرّب تاني";
+    app.textContent = ""; app.appendChild(h("div", {class: "err", text: text}));
+    if (st !== 404 && st !== 403) app.appendChild(h("button", {class: "pri", text: "جرّب تاني", onclick: function () { detail(id); }}));
+    app.appendChild(h("a", {class: "back", onclick: function () { location.hash = "#/"; }, text: "→ كل الإعلانات"}));
+  });
 }
 function chrome(show) { var display = show ? "" : "none"; $("filters").style.display = display; $("q").style.display = display; $("mychats").style.display = display; $("myfav").style.display = display; var searchRow = document.querySelector(".market-search-row"); if (searchRow) searchRow.style.display = display; }
-function route() { stopPoll(); var m = /^#\/l\/(\d+)$/.exec(location.hash), ch = /^#\/chat\/(\d+)$/.exec(location.hash); if (m) { chrome(false); detail(m[1]); } else if (ch) { chrome(false); chatView(ch[1]); } else if (location.hash === "#/chats") { chrome(false); chatsView(); } else if (location.hash === "#/fav") { chrome(false); favView(); } else { chrome(true); document.title = "سوق لاقينو"; list(true); } }
+function route() { stopPoll(); var m = /^#\/l\/(\d+)$/.exec(location.hash), ch = /^#\/chat\/(\d+)$/.exec(location.hash); if (m) { chrome(false); detail(m[1]); } else if (ch) { chrome(false); chatView(ch[1]); } else if (location.hash === "#/chats") { chrome(false); chatsView(); } else if (location.hash === "#/fav") { chrome(false); favView(); } else { chrome(true); document.title = "سوق لاقينو"; list(true); loadFeatured(); } }  /* loadFeatured كانت مكتوبة ومش مستدعاة من أي مكان — قسم «إعلانات مميزة» كان ميت في صفحة السوق (محتاج قرار المالك: يظهر ولا يتشال) */
 function fillCats() {
   api("/api/categories?section=souq").then(function (r) {
     r.data.filter(function (c) { return c.parent_id != null; }).forEach(function (c) { $("cat").appendChild(h("option", {value: c.id, text: c.name_ar})); });
   }).catch(function () {});
 }
+var REGIONS_TREE = null;
+function pool(items, limit, fn) {  // تشغيل المهام بالتوازي بحد أقصى limit
+  var i = 0, out = [], runners = [];
+  function next() { if (i >= items.length) return Promise.resolve(); var k = i++; return Promise.resolve(fn(items[k], k)).then(function (v) { out[k] = v; return next(); }); }
+  for (var j = 0; j < Math.min(limit, items.length); j++) runners.push(next());
+  return Promise.all(runners).then(function () { return out; });
+}
+function paintRegions(list) { var sel = $("reg"); if (!sel) return; list.forEach(function (r) { sel.appendChild(h("option", {value: r.id, text: r.label})); }); }
 function fillRegions() {
-  api("/api/regions").then(function (r) { if (!r.data.length) return; return api("/api/regions?parent_id=" + r.data[0].id); }).then(function (r) {
-    if (r) r.data.forEach(function (g) { $("reg").appendChild(h("option", {value: g.id, text: g.name_ar})); });
+  /* فلتر المنطقة كان بيجيب مراكز أول محافظة بس (مستوى واحد) — أي محافظة تانية ما كانتش في الفلتر.
+     بقى الشجرة كاملة: كل المحافظات ومراكزها، 6 طلبات مع بعض، ومرة واحدة وبتتحفظ في الذاكرة. */
+  if (REGIONS_TREE) { paintRegions(REGIONS_TREE); return; }
+  api("/api/regions").then(function (r) {
+    var govs = (r.data || []).filter(function (g) { return g.parent_id != null; });
+    return pool(govs, 6, function (g) { return api("/api/regions?parent_id=" + g.id).then(function (x) { return {g: g, kids: (x && x.data) || []}; }); });
+  }).then(function (groups) {
+    REGIONS_TREE = [];
+    groups.forEach(function (grp) {
+      if (grp.kids.length) grp.kids.forEach(function (k) { REGIONS_TREE.push({id: k.id, label: grp.g.name_ar + " / " + k.name_ar}); });
+      else REGIONS_TREE.push({id: grp.g.id, label: grp.g.name_ar});
+    });
+    paintRegions(REGIONS_TREE);
   }).catch(function () {});
 }
 var timer; function soon() { clearTimeout(timer); timer = setTimeout(function () { if (!/^#\/l\//.test(location.hash)) list(true); }, 350); }
