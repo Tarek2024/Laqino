@@ -20,7 +20,7 @@ from core import guarded_sqlite  # إعادة بناء جدول بأمان (فئ
 from core import indexes  # فهارس ناقصة على أعمدة المسار الساخن (قايمة نقاط التعليق 10 ديسمبر 2026)
 ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
-    E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, norm_search, toint,
+    E, err_code, hp, hpw, pw_check, PBKDF2_PW_ITERS, PBKDF2_PW_ITERS_LEGACY, geo_pair, haversine_km, listing_flags, norm_ar, norm_search, toint,
     wa_to_local, wa_codes, wa_link, _wa_stored, _b64u,
     _exif_orientation, strip_image_metadata, check_admin_password, image_dimensions,
     PHONE, AR_DIGITS, WA_NUMBER, WEAK_ADMIN_PW, _AR,
@@ -684,7 +684,7 @@ def init(admin_phone=None, admin_pw=None):
             c.execute("INSERT INTO categories(section,slug,name_ar,is_active) VALUES(?,?,?,0)", (sec, sec, nm))
     if admin_phone and admin_pw and not c.execute("SELECT 1 FROM users WHERE phone=?", (admin_phone,)).fetchone():
         check_admin_password(admin_pw, admin_phone); s = secrets.token_hex(16)
-        c.execute("INSERT INTO users(phone,name,pw_hash,salt,role,created_at) VALUES(?,?,?,?,?,?)", (admin_phone, "مدير النظام", hp(admin_pw, s), s, "admin", int(time.time())))
+        c.execute("INSERT INTO users(phone,name,pw_hash,salt,role,created_at) VALUES(?,?,?,?,?,?)", (admin_phone, "مدير النظام", hpw(admin_pw, s), s, "admin", int(time.time())))
         community.migrate(c)  # «الدايرة»: إعادة تشغيل idempotent بعد إنشاء المدير ليُضبط community_owner_user_id على أقل admin id
     c.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))  # purge expired sessions at startup
     account.ensure_column(c)  # حذف الحساب (Google Play): users.deleted_at
@@ -1821,7 +1821,7 @@ class H(BaseHTTPRequestHandler):
                     if throttled(c, "reg|" + rip, REG_PER_IP, REG_PER_IP_WINDOW) or throttled(c, "reg|*", REG_GLOBAL, REG_GLOBAL_WINDOW): raise E(429, "محاولات تسجيل كثيرة، حاول لاحقًا")
                     note_fail(c, "reg|" + rip); note_fail(c, "reg|*")
                 s = secrets.token_hex(16)
-                try: c.execute("INSERT INTO users(phone,name,pw_hash,salt,created_at) VALUES(?,?,?,?,?)", (ph, nm, hp(pw, s), s, int(time.time())))
+                try: c.execute("INSERT INTO users(phone,name,pw_hash,salt,created_at) VALUES(?,?,?,?,?)", (ph, nm, hpw(pw, s), s, int(time.time())))
                 except sqlite3.IntegrityError: raise E(409, "الرقم مسجّل بالفعل")
                 c.execute("DELETE FROM phone_verifications WHERE phone=? AND purpose='register'", (ph,)); c.commit(); return self.send(201, {"ok": True})
             if method == "POST" and path == "/api/login":
@@ -1836,13 +1836,17 @@ class H(BaseHTTPRequestHandler):
                                                app_version=d.get("app_version"))  # للسجل بس: مفيش تغيير في رد القفل
                     raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
                 r = c.execute("SELECT * FROM users WHERE phone=?", (str(d.get("phone", "")),)).fetchone()
-                ok = r and hmac.compare_digest(hp(str(d.get("password", "")), r["salt"]), r["pw_hash"])
+                ok, _rehash = pw_check(str(d.get("password", "")), r["salt"], r["pw_hash"]) if r else (False, False)
+                ok = bool(r and ok)
                 if not ok:
                     self._login_attempt = dict(phone=d.get("phone", ""), locked=False, reason="", app_version=d.get("app_version"))  # للسجل بس
                     note_fail(c, key); note_fail(c, gkey); (ikey and note_fail(c, ikey)); raise E(401, "بيانات الدخول غير صحيحة")
                 throttle_reset(c, key); throttle_reset(c, gkey)
                 if r["status"] != "active": raise E(403, "حسابك موقوف، تواصل مع الدعم", "account_suspended")  # بعد التحقق من كلمة المرور: مفيش كشف لحالة الحساب لغريب
                 tok = secrets.token_urlsafe(32)
+                if _rehash:  # هاش قديم (200k) دخل بنجاح: نعيد تخزينه بالتكلفة الحالية (600k) بملح جديد
+                    _sl = secrets.token_hex(16)
+                    c.execute("UPDATE users SET pw_hash=?,salt=? WHERE id=?", (hpw(str(d.get("password", "")), _sl), _sl, r["id"]))
                 c.execute("INSERT INTO sessions VALUES(?,?,?)", (hashlib.sha256(tok.encode()).hexdigest(), r["id"], int(time.time()) + 30 * 86400)); c.commit()
                 return self.send(200, {"token": tok})
             if method == "POST" and path == "/api/password/reset":  # public: phone + one-time code issued by an admin after identity check
@@ -1854,7 +1858,7 @@ class H(BaseHTTPRequestHandler):
                 if d.get("wa") in (1, True):  # self-service: the phone proved ownership by messaging Laqino on WhatsApp (admin accounts excluded, as with admin codes)
                     t = c.execute("SELECT u.id FROM users u WHERE u.phone=? AND u.role!='admin' AND EXISTS(SELECT 1 FROM phone_verifications v WHERE v.phone=u.phone AND v.purpose='reset' AND v.verified_at>?)", (ph, int(time.time()) - WA_DONE_TTL)).fetchone()
                     if not t: [note_fail(c, k) for k in keys]; raise E(400, "لم يتم التحقق من الرقم عبر واتساب أو انتهت صلاحيته")
-                    sl = secrets.token_hex(16); c.execute("UPDATE users SET pw_hash=?,salt=? WHERE id=?", (hp(npw, sl), sl, t["id"])); c.execute("DELETE FROM sessions WHERE user_id=?", (t["id"],)); c.execute("DELETE FROM phone_verifications WHERE phone=? AND purpose='reset'", (ph,))
+                    sl = secrets.token_hex(16); c.execute("UPDATE users SET pw_hash=?,salt=? WHERE id=?", (hpw(npw, sl), sl, t["id"])); c.execute("DELETE FROM sessions WHERE user_id=?", (t["id"],)); c.execute("DELETE FROM phone_verifications WHERE phone=? AND purpose='reset'", (ph,))
                     audit(c, t["id"], "password.reset", str(t["id"]), {"via": "whatsapp"}); c.commit(); [throttle_reset(c, k) for k in keys]; throttle_reset(c, "login|%s|%s" % (self.lip(), ph)); return self.send(200, {"ok": True})
                 r = c.execute("SELECT p.*,u.id uid FROM users u JOIN password_resets p ON p.user_id=u.id WHERE u.phone=?", (ph,)).fetchone()
                 if not r: hp(code, "00" * 16); [note_fail(c, k) for k in keys]; raise bad  # dummy hash: same timing whether or not the phone exists
@@ -1862,7 +1866,7 @@ class H(BaseHTTPRequestHandler):
                 if not hmac.compare_digest(hp(code, r["salt"]), r["code_hash"]):
                     c.execute("UPDATE password_resets SET attempts=attempts+1 WHERE user_id=?", (r["uid"],)); [note_fail(c, k) for k in keys]; raise bad
                 if not c.execute("DELETE FROM password_resets WHERE user_id=? AND code_hash=?", (r["uid"], r["code_hash"])).rowcount: raise bad  # one-time: a concurrent second use loses
-                sl = secrets.token_hex(16); c.execute("UPDATE users SET pw_hash=?,salt=? WHERE id=?", (hp(npw, sl), sl, r["uid"])); c.execute("DELETE FROM sessions WHERE user_id=?", (r["uid"],))
+                sl = secrets.token_hex(16); c.execute("UPDATE users SET pw_hash=?,salt=? WHERE id=?", (hpw(npw, sl), sl, r["uid"])); c.execute("DELETE FROM sessions WHERE user_id=?", (r["uid"],))
                 audit(c, r["uid"], "password.reset", str(r["uid"])); c.commit(); [throttle_reset(c, k) for k in keys]; throttle_reset(c, "login|%s|%s" % (self.lip(), ph)); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/logout":
                 self.need(u); c.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256((self.headers.get("Authorization") or "").removeprefix("Bearer ").encode()).hexdigest(),)); c.commit(); return self.send(200, {"ok": True})
@@ -1881,15 +1885,15 @@ class H(BaseHTTPRequestHandler):
                 self.need(u); d = self.body(); key = "chg|%d" % u["id"]
                 if throttled(c, key, 5, 900): raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
                 old, npw = str(d.get("old_password", "")), str(d.get("new_password", ""))
-                if not hmac.compare_digest(hp(old, u["salt"]), u["pw_hash"]): note_fail(c, key); raise E(403, "كلمة المرور الحالية غير صحيحة")
+                if not pw_check(old, u["salt"], u["pw_hash"])[0]: note_fail(c, key); raise E(403, "كلمة المرور الحالية غير صحيحة")
                 if len(npw) < 8 or npw == old: raise E(400, "كلمة المرور الجديدة 8 أحرف على الأقل ومختلفة عن الحالية")
                 sl = secrets.token_hex(16); cur = hashlib.sha256((self.headers.get("Authorization") or "").removeprefix("Bearer ").encode()).hexdigest()
-                c.execute("UPDATE users SET pw_hash=?,salt=? WHERE id=?", (hp(npw, sl), sl, u["id"])); c.execute("DELETE FROM sessions WHERE user_id=? AND token_hash!=?", (u["id"], cur))  # other devices are logged out
+                c.execute("UPDATE users SET pw_hash=?,salt=? WHERE id=?", (hpw(npw, sl), sl, u["id"])); c.execute("DELETE FROM sessions WHERE user_id=? AND token_hash!=?", (u["id"], cur))  # other devices are logged out
                 audit(c, u["id"], "password.change", str(u["id"])); c.commit(); throttle_reset(c, key); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/me/delete":  # حذف الحساب بإخفاء الهوية (يتطلب كلمة المرور)
                 self.need(u); d = self.body(); key = "del|%d" % u["id"]
                 if throttled(c, key, 5, 900): raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
-                if not hmac.compare_digest(hp(str(d.get("password", "")), u["salt"]), u["pw_hash"]): note_fail(c, key); raise E(403, "كلمة المرور غير صحيحة")
+                if not pw_check(str(d.get("password", "")), u["salt"], u["pw_hash"])[0]: note_fail(c, key); raise E(403, "كلمة المرور غير صحيحة")
                 try: account.check_allowed(c, u)
                 except account.Blocked as e: raise E(e.code, e.msg)
                 paths = account.delete_account(c, u["id"], UP)
@@ -3430,7 +3434,7 @@ class H(BaseHTTPRequestHandler):
                 if role == "admin" or t["role"] == "admin":  # الترقية لأدمن أو تنزيل أدمن: تأكيد بكلمة مرور الأدمن الحالي (بحد معدل)
                     _k = "admrole|%d" % u["id"]
                     if throttled(c, _k, 5, 900): raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
-                    if not hmac.compare_digest(hp(str(d.get("password", "")), u["salt"]), u["pw_hash"]): note_fail(c, _k); raise E(403, "كلمة المرور غير صحيحة")
+                    if not pw_check(str(d.get("password", "")), u["salt"], u["pw_hash"])[0]: note_fail(c, _k); raise E(403, "كلمة المرور غير صحيحة")
                     throttle_reset(c, _k)
                 c.execute("UPDATE users SET role=? WHERE id=?", (role, uid))
                 c.execute("DELETE FROM staff_grants WHERE user_id=?", (uid,))  # تغيير الدور يبدأ من الافتراضي (لا تبقى استثناءات قديمة)

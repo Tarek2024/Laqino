@@ -17,6 +17,7 @@
 """
 import base64
 import hashlib
+import hmac
 import os
 import re
 from urllib.parse import quote
@@ -99,7 +100,30 @@ AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "012345678
 
 _AR = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ؤ": "و", "ئ": "ي"})
 
-def hp(pw, salt): return hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200_000).hex()
+PBKDF2_PW_ITERS = 600_000          # توصية OWASP لـPBKDF2-HMAC-SHA256 — للحسابات الجديدة ولإعادة التخزين
+PBKDF2_PW_ITERS_LEGACY = 200_000    # تكلفة كل الهاشات الموجودة على البرودكشن قبل الترقية (ديسمبر 2026)
+
+def hp(pw, salt, iters=PBKDF2_PW_ITERS_LEGACY):
+    """هاش PBKDF2 عام (أكواد التحقق بتستخدمه بتكلفته القديمة زي ما هي)."""
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), iters).hex()
+
+def hpw(pw, salt, iters=PBKDF2_PW_ITERS):
+    """هاش كلمة مرور بالتكلفة الحالية."""
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), iters).hex()
+
+def pw_check(pw, salt, stored):
+    """يتحقق بكلمة المرور ويعيد (ok, needs_rehash).
+
+    التكلفة القديمة مقبولة (200k) عشان الحسابات الموجودة ما تتقفلش، ولو الهاش
+    القديم هو اللي نجح بنقول للسجل يعيد تخزينه بالتكلفة الجديدة (600k).
+    """
+    if not stored or not salt: return False, False
+    try:
+        if hmac.compare_digest(hpw(pw, salt), stored): return True, False
+        if hmac.compare_digest(hpw(pw, salt, PBKDF2_PW_ITERS_LEGACY), stored): return True, True
+    except (ValueError, TypeError):
+        return False, False
+    return False, False
 
 def geo_pair(lat, lng, required=False):
     """يتحقق من زوج إحداثيات ويعيد (lat, lng) أو (None, None) إن لم يُرسَل؛ خطأ 400 لقيمة غير صالحة أو زوج ناقص."""
