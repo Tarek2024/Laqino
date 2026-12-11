@@ -291,12 +291,12 @@ def handle(h, c, u, method, path, q):
             h.send(200, [dict(x) for x in rows]); return True
         m = re.fullmatch(r"/api/admin/chats/(\d+)/images/(\d+)", path)
         if m and method == "GET":  # صورة رسالة: فقط في محادثة عليها بلاغ، ويُسجَّل الاطلاع
-            if not c.execute("SELECT 1 FROM chat_reports WHERE thread_id=?", (int(m[1]),)).fetchone(): return err(404, "غير موجود")
+            if not c.execute("SELECT 1 FROM chat_reports WHERE thread_id=? AND status='open'", (int(m[1]),)).fetchone(): return err(404, "غير موجود")
             _audit(c, u["id"], "chat.admin_view_image", m[1], {"message_id": int(m[2])}); c.commit()
             return _serve_image(h, c, int(m[1]), int(m[2]))
         m = re.fullmatch(r"/api/admin/chats/(\d+)", path)
-        if m and method == "GET":  # لا تُقرأ محادثة إلا إن وُجد بلاغ عليها
-            if not c.execute("SELECT 1 FROM chat_reports WHERE thread_id=?", (int(m[1]),)).fetchone(): return err(404, "غير موجود")
+        if m and method == "GET":  # لا تُقرأ محادثة إلا إن وُجد بلاغ مفتوح عليها (إصلاح 11 ديسمبر 2026: كان البلاغ المقفول بيفضل يفتح المحادثة للأبد)
+            if not c.execute("SELECT 1 FROM chat_reports WHERE thread_id=? AND status='open'", (int(m[1]),)).fetchone(): return err(404, "غير موجود")
             t = c.execute("SELECT t.id,t.listing_id,t.buyer_id,t.seller_id,ub.name buyer,us.name seller FROM chat_threads t JOIN users ub ON ub.id=t.buyer_id JOIN users us ON us.id=t.seller_id WHERE t.id=?", (int(m[1]),)).fetchone()
             if not t: return err(404, "غير موجود")
             msgs = [{"id": x["id"], "from": "buyer" if x["sender_id"] == t["buyer_id"] else "seller", "body": x["body"], "created_at": x["created_at"], "image": bool(x["file_id"])}
