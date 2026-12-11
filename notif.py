@@ -199,8 +199,10 @@ def uninstall(c):
     c.execute("DROP TABLE IF EXISTS notifications"); c.commit()
 
 def _prune(c, uid):
+    # 11 ديسمبر 2026 (بند ٣٩): الكنس كان بيمسح غير المقروء كمان لو زاد عن السقف أو قدم — يعني
+    # إشعار ما وصلش للعميل بيتشال قبل ما يشوفه. بقى بيمسح المقروء بس؛ غير المقروء بيفضل لحد ما يتقرا.
     now = int(time.time())
-    c.execute("DELETE FROM notifications WHERE user_id=? AND (created_at<? OR id NOT IN (SELECT id FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT ?))", (uid, now - KEEP_DAYS * 86400, uid, KEEP_PER_USER))
+    c.execute("DELETE FROM notifications WHERE user_id=? AND read_at IS NOT NULL AND (created_at<? OR id NOT IN (SELECT id FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT ?))", (uid, now - KEEP_DAYS * 86400, uid, KEEP_PER_USER))
 
 def _applications(c, uid):
     out = {"courier": None, "pharmacy": None}
