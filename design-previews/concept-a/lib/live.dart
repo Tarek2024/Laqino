@@ -38,12 +38,22 @@ class Live extends ChangeNotifier {
   /// الاستقبال موجود في 3 مواضع بس، فأي 401 من شاشة تانية كان بيسيب المستخدم
   /// على التابات بلا جلسة.
   void _onSessionExpired() {
+    _expireSession();
+  }
+
+  /// نقطة واحدة لانتهاء الجلسة: خروج محلي + إشارة واحدة للواجهة.
+  /// النداء المتكرر آمن: أول نداء هو اللي بينفّذ، والباقي بيرجع فورًا — قبل
+  /// كده كان الـ401 الواحد بيطلع إشارتين (الاستقبال العام + المسار القديم في
+  /// refreshAccount) والتستات كانت بتقيس إشارة واحدة.
+  Future<void> _expireSession() async {
     if (_unauthHandling || !active) return;
     _unauthHandling = true;
-    _dropSession().whenComplete(() {
+    try {
+      await _dropSession();
+    } finally {
       _unauthHandling = false;
-      bumpUnauthorized();
-    });
+    }
+    bumpUnauthorized();
   }
   bool active = false; // true after a successful real login
 
@@ -814,8 +824,9 @@ class Live extends ChangeNotifier {
           // 401 زي live.saveRegion بالظبط: الجلسة مش صالحة. بنخرج وبنسيب
           // إشارة للواجهة، مش خروج صامت والعميل قاعد على التابات من غير جلسة.
           if (e.status == 401) {
+            // الإشارة للواجهة بتيجي من _onSessionExpired (استقبال 401 العام) —
+            // إشارة واحدة بس. هنا بس بنسجّل خروج كامل (إلغاء تسجيل البوش).
             await signOut();
-            bumpUnauthorized();
             return;
           }
           // 400/404 = السيرفر رافض المنطقة نهائيًا: بنمسحها محليًا فمافيش
