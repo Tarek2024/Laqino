@@ -69,4 +69,27 @@ finally:
     notif.KEEP_PER_USER = old_keep
 ok("غير المقروء بيفضل بعد الكنس حتى لو بره السقف", all(i in left for i in first5))
 ok("المقروء الزايد عن السقف بيتشال", len(left) == 15)
-print("كل اختبارات الإشعارات (٣٨ و٣٩) نجحت")
+
+# ---- ٣٩ (تكملة): سقف الغير مقروء — الأقدم من ١٨٠ يوم بيتكنس مهما كان، وفوق كده أحدث ٥٠٠ بس
+call("POST", "/register", {"phone": "01095550002", "name": "عميل تاني", "password": "password1"})
+tok2 = call("POST", "/login", {"phone": "01095550002", "password": "password1"})[1]["token"]
+uid2 = call("GET", "/me", None, tok2)[1]["id"]
+NOW = int(time.time())
+c = sqlite3.connect(os.environ["LAQINO_DB"])
+def ins(title, created, read=None):
+    c.execute("INSERT INTO notifications(user_id,kind,title,body,link,ref_type,ref_id,created_at,read_at) VALUES(?,?,?,?,?,?,?,?,?)",
+              (uid2, "test", title, "نص", "", "x", 0, created, read))
+    return c.execute("SELECT MAX(id) FROM notifications WHERE user_id=?", (uid2,)).fetchone()[0]
+old_unread = [ins("قديم غير مقروء %d" % i, NOW - 200 * 86400) for i in range(3)]   # أقدم من ١٨٠ يوم
+recent = [ins("حديث %d" % i, NOW) for i in range(600)]                              # ٦٠٠ غير مقروء حديث
+read_new = [ins("مقروء %d" % i, NOW, NOW) for i in range(5)]                        # مقروء حديث
+c.commit()
+c2 = server.db(); notif._prune(c2, uid2); c2.commit()
+rows2 = c2.execute("SELECT id,read_at FROM notifications WHERE user_id=? ORDER BY id", (uid2,)).fetchall(); c2.close(); c.close()
+left_ids = {r[0] for r in rows2}
+ok("غير المقروء الأقدم من ١٨٠ يوم بيتكنس مهما كان", not any(i in left_ids for i in old_unread))
+unread_left = [i for i in left_ids if i in recent]
+ok("غير المقروء فوق الـ٥٠٠ بيتكنس الأقدم منهم (أحدث ٥٠٠ بس)", len(unread_left) == notif.UNREAD_KEEP and set(unread_left) == set(recent[-notif.UNREAD_KEEP:]))
+ok("الأحدث من الاتنين بيفضل (آخر إشعار غير مقروء لسه موجود)", recent[-1] in left_ids)
+ok("المقروء ما بيتأثرش بسقف الغير مقروء", all(i in left_ids for i in read_new))
+print("كل اختبارات الإشعارات (٣٨ و٣٩ + سقف الغير مقروء) نجحت")

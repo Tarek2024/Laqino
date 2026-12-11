@@ -15,6 +15,10 @@ except Exception: prefs = None
 VERSION = 5
 KEEP_PER_USER = 200          # أقصى عدد إشعارات محفوظة لكل مستخدم
 KEEP_DAYS = 90               # الأقدم من ذلك يُحذف عند أول قراءة
+# 11 ديسمبر 2026 (بند ٣٩، قرار المالك «ظبطهم حسب رؤيتك»): غير المقروء كان بيفضل للأبد بعد ما اتصلح
+# الكنس، فبقى ليه سقف هو كمان — الأقدم من ١٨٠ يوم يتكنس مهما كان، وفوق كده أحدث ٥٠٠ بس لكل مستخدم.
+UNREAD_KEEP = 500            # أقصى عدد إشعارات غير مقروءة محفوظة لكل مستخدم
+UNREAD_DAYS = 180            # غير المقروء الأقدم من ذلك يُحذف
 push_hook = None             # يضبطه server.py لإيقاظ أجهزة الصيدليات عند استفسار دواء جديد
 
 TABLE = """
@@ -200,9 +204,12 @@ def uninstall(c):
 
 def _prune(c, uid):
     # 11 ديسمبر 2026 (بند ٣٩): الكنس كان بيمسح غير المقروء كمان لو زاد عن السقف أو قدم — يعني
-    # إشعار ما وصلش للعميل بيتشال قبل ما يشوفه. بقى بيمسح المقروء بس؛ غير المقروء بيفضل لحد ما يتقرا.
+    # إشعار ما وصلش للعميل بيتشال قبل ما يشوفه. المقروء بيمسح على قاعدته (سقف + مدة)، وغير المقروء
+    # بيفضل لحد ما يتقرا، بس بسقف هو كمان عشان ما يتكدسش للأبد.
     now = int(time.time())
     c.execute("DELETE FROM notifications WHERE user_id=? AND read_at IS NOT NULL AND (created_at<? OR id NOT IN (SELECT id FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT ?))", (uid, now - KEEP_DAYS * 86400, uid, KEEP_PER_USER))
+    c.execute("DELETE FROM notifications WHERE user_id=? AND read_at IS NULL AND created_at<?", (uid, now - UNREAD_DAYS * 86400))
+    c.execute("DELETE FROM notifications WHERE user_id=? AND read_at IS NULL AND id NOT IN (SELECT id FROM notifications WHERE user_id=? AND read_at IS NULL ORDER BY id DESC LIMIT ?)", (uid, uid, UNREAD_KEEP))
 
 def _applications(c, uid):
     out = {"courier": None, "pharmacy": None}
