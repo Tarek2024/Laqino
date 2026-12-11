@@ -193,6 +193,42 @@ class CartShop {
   CartShop(this.shopId, this.name, this.isOpen, this.orderable, this.subtotal, this.lines);
 }
 
+/// سطر منتج صيدلية في سلة السيرفر (cart_products): العرض وسعره الحالي.
+class CartPharmacyLine {
+  final int offerId;
+  final String title;
+  final int qty;
+  final double price;
+  final bool unavailable;
+  final String? problem;
+  CartPharmacyLine(this.offerId, this.title, this.qty, this.price,
+      this.unavailable, this.problem);
+  factory CartPharmacyLine.fromJson(Map j) => CartPharmacyLine(
+      (j['offer_id'] as num?)?.toInt() ?? 0,
+      '${j['title'] ?? ''}',
+      (j['qty'] as num?)?.toInt() ?? 0,
+      (j['price'] as num? ?? 0).toDouble(),
+      j['unavailable'] == true,
+      j['problem'] is String ? j['problem'] as String : null);
+}
+
+/// محطة صيدلية واحدة في سلة السيرفر: منتجاتها وحالتها.
+class CartPharmacyGroup {
+  final int providerId;
+  final String name;
+  final bool orderable;
+  final List<CartPharmacyLine> lines;
+  CartPharmacyGroup(this.providerId, this.name, this.orderable, this.lines);
+  factory CartPharmacyGroup.fromJson(Map j) => CartPharmacyGroup(
+      (j['provider_id'] as num?)?.toInt() ?? 0,
+      '${j['pharmacy_name'] ?? ''}',
+      j['orderable'] == true,
+      [
+        for (final l in (j['lines'] as List? ?? const []))
+          if (l is Map) CartPharmacyLine.fromJson(l)
+      ]);
+}
+
 class Cart {
   final bool enabled;
   final int maxStops;
@@ -205,15 +241,20 @@ class Cart {
   /// الميزة مفعّلة، فغياب المفتاح معناه إنها مقفولة — الشاشات بتخفي زراير
   /// الإضافة للسلة بدل ما تفشل بـ404 من غير سبب واضح.
   final bool rxEnabled;
+  /// سطور منتجات الصيدليات المحفوظة على السيرفر (مفتاح pharmacy_products في
+  /// GET /api/cart). التطبيق بيحفظ سطور الصيدلية محليًا كمان، فالسطور اللي
+  /// بتوصل من الويب أو من جهاز تاني كانت بتتمسح بصمت مع clearCart قبل الطلب.
+  final List<CartPharmacyGroup> pharmacyProducts;
   Cart(this.enabled, this.maxStops, this.itemsTotal, this.referenceFee, this.shops,
-      [this.rxReplies = const [], this.rxEnabled = false]);
+      [this.rxReplies = const [], this.rxEnabled = false, this.pharmacyProducts = const []]);
   factory Cart.fromJson(Map j) => Cart(j['enabled'] == true, j['max_stops'] ?? 3, (j['items_total'] as num? ?? 0).toDouble(),
       (j['reference_fee'] as num?)?.toDouble(), [
         for (final s in (j['shops'] ?? []))
           CartShop(s['shop_id'], s['shop_name'], s['is_open'] == true, s['orderable'] == true, (s['subtotal'] as num).toDouble(), [
             for (final l in s['lines']) CartLine(l['id'], l['name'], (l['price'] as num).toDouble(), l['qty'])
           ])
-      ], [for (final r in (j['rx_replies'] ?? [])) (r as Map)], j.containsKey('rx_replies'));
+      ], [for (final r in (j['rx_replies'] ?? [])) (r as Map)], j.containsKey('rx_replies'),
+      [for (final g in (j['pharmacy_products'] ?? [])) if (g is Map) CartPharmacyGroup.fromJson(g)]);
 }
 
 class CartStop {
@@ -367,6 +408,11 @@ class LaqinoApi {
   /// بيتنده على كل فشل (رد غير 2xx أو انقطاع شبكة) قبل ما الاستثناء يطلع
   /// للشاشة. التطبيق بيوصّله بلوج الأسباب؛ وممنوع يرمي استثناء.
   void Function(ApiFailure)? onFailure;
+  /// بيتنده لما السيرفر يرد 401 على نداء محمي: الجلسة اتلغت أو التوكن انتهى.
+  /// التطبيق بيوصّله بمسار «خروج + رجوع لشاشة الدخول». قبل كده ماكانش فيه أي
+  /// استقبال عام، فالمستخدم كان بيفضل على التابات بلا جلسة لحد ما يعمل حاجة
+  /// بنفسه (3 شاشات بس كانت بتمسك 401 لوحدها). ممنوع يرمي استثناء.
+  void Function()? onUnauthorized;
   LaqinoApi({String? base, http.Client? client, this.token})
       : base = (base ?? kApiBase).replaceFirst(RegExp(r'/+$'), ''),
         _c = client ?? http.Client();
@@ -410,7 +456,10 @@ class LaqinoApi {
           status: 0,
           code: 'NETWORK_UNREACHABLE',
           message: 'تعذّر الاتصال بالسيرفر'));
-      rethrow;
+      // الاستثناء الأصلي (TimeoutException / ClientException / SocketException)
+      // بيتحوّل لـApiError، زي قراءة الجسم تحت بالظبط. قبل كده كان بيطلع زي ما
+      // هو، وكل مكان بيمسك `on api.ApiError` بس ما كانش بيعرض أي رسالة.
+      throw ApiError(0, 'تعذّر الاتصال بالسيرفر', 'NETWORK_UNREACHABLE');
     }
     // قراءة الجسم كمان ليها timeout: الـtimeout اللي فوق بيغطي وصول الهيدرز
     // بس، ولو الاتصال وقف وسط الجسم الـFuture بيفضل معلّق للأبد (شاشة تحميل
@@ -435,9 +484,27 @@ class LaqinoApi {
       final msg = data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}';
       _reportFailure(ApiFailure(
           method: method, path: path, status: res.statusCode, code: code, message: msg));
+      if (res.statusCode == 401) _reportUnauthorized(path);
       throw ApiError(res.statusCode, msg, code, data is Map ? data : null);
     }
     return _Res(data, res.headers);
+  }
+
+  /// مسارات الدخول والتسجيل واستعادة كلمة السر: 401 منها معناه «البيانات غلط»
+  /// مش «الجلسة انتهت»، فممنوع يشغّل خروج المستخدم اللي داخل.
+  static const _kPublicPaths = <String>{
+    '/login',
+    '/register',
+    '/verify/start',
+    '/verify/status',
+    '/password/reset',
+  };
+
+  void _reportUnauthorized(String path) {
+    if (_kPublicPaths.contains(path)) return;
+    try {
+      onUnauthorized?.call();
+    } catch (_) {}
   }
 
   /// اللوج ما يوقفش الطلب: أي استثناء من المستمع بيتاكل.
