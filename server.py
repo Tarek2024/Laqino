@@ -1462,7 +1462,8 @@ def _en_name(v):
     return t
 
 
-ACCESS_LOG = os.environ.get("LAQINO_ACCESS_LOG", "0") == "1"  # لوج وصول اختياري: مسار + IP + User-Agent + user id فقط، بلا body ولا توكن — مقفول افتراضيًا
+ACCESS_LOG = os.environ.get("LAQINO_ACCESS_LOG", "0") == "1"
+REQUEST_LOG = os.environ.get("LAQINO_REQUEST_LOG", "1") == "1"  # سطر لوج لكل طلب: المسار بلا query + كود الحالة + المدة بالمللي — مقفول بـ LAQINO_REQUEST_LOG=0  # لوج وصول اختياري: مسار + IP + User-Agent + user id فقط، بلا body ولا توكن — مقفول افتراضيًا
 def _errlog_write(row):
     """كتابة صف واحد في سجل الأخطاء باتصال مستقل — تُنادى بعد قفل اتصال الطلب فقط."""
     ec = db()
@@ -1501,6 +1502,25 @@ def _client_kind(handler, att=None):
     return kind, ver
 
 
+def _log_event(event, **kw):
+    """سطر حدث واحد (دخول فاشل / قفل محاولات / تحديد معدّل) على stdout.
+    مفتاح الحدث هو معرّف الحساب (users.id) — ممنوع كلمة المرور أو رقم الهاتف الكامل في أي سطر."""
+    try:
+        parts = " ".join("%s=%s" % (k, v) for k, v in kw.items() if v is not None)
+        print("%s EVENT %s %s" % (time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()), event, parts), flush=True)
+    except Exception:
+        pass
+
+
+def _acct_id(c, phone):
+    """معرّف الحساب لسطر اللوج: users.id لو الرقم مسجّل، وإلا '-'. قراءة بس، وأي عطل بيرجع '-'."""
+    try:
+        r = c.execute("SELECT id FROM users WHERE phone=?", (str(phone or ""),)).fetchone()
+        return r["id"] if r else "-"
+    except Exception:
+        return "-"
+
+
 def _errlog_response(handler, code, obj):
     """سجل الأخطاء: كل رد 4xx على مسار API يتسجل بكوده ومساره — نقطة واحدة تغطي كل الرفض
     (سواء جه من E أو من وحدة بترجع (status, obj)). 5xx بيتسجل في معالج الاستثناء مع الـstack.
@@ -1533,6 +1553,7 @@ class H(BaseHTTPRequestHandler):
     server_version, sys_version = "Laqino", ""  # do not advertise the Python/BaseHTTP version in the Server header
     timeout = 30  # seconds: an idle/slow-loris connection is dropped instead of holding a thread forever
     def send(self, code, obj, ctype="application/json", raw=None, extra=None):
+        self._status = int(code)  # كود الحالة في سطر اللوج
         if raw is None and isinstance(obj, (dict, list)): obj = name_en.localize(obj, ar_first=prefs.wants_ar(self.headers))  # الاسم المترجَم: name = name_en وإلا name_ar (name_en يظهر فقط إن حمله الصف)؛ وX-Lang: ar بيقدّم العربي
         if raw is None and isinstance(obj, dict) and code >= 400 and "code" not in obj and any(isinstance(obj.get(k), str) for k in ("error", "message", "msg")):
             obj = {**obj, "code": err_code(code)}  # كل رد خطأ بيحمل كودًا ثابتًا (رسالة عربية كما هي)
@@ -1560,6 +1581,7 @@ class H(BaseHTTPRequestHandler):
                 ua = re.sub(r"\s+", " ", str(self.headers.get("User-Agent") or ""))[:120]
                 print("access %d %s %s %s uid=%s ua=%s" % (int(time.time()), self.command, (self.real_ip() or "-"), self.path.split("?")[0][:200], getattr(self, "_log_uid", None) or "-", ua), flush=True)
             except Exception: pass
+        self.log_message()  # سطر الطلب: مسار + كود الحالة + المدة (مرة واحدة لكل طلب)
     def real_ip(self):
         """Client address. X-Forwarded-For is honoured only when the TCP peer is a local/private proxy (Caddy).
         Returns None for a direct loopback connection (local dev/tests): there is no remote client to limit."""
@@ -1605,6 +1627,7 @@ class H(BaseHTTPRequestHandler):
         except ValueError: raise E(400, "الصورة تالفة أو غير مدعومة، جرّب صورة أخرى")
         return raw, mime
     def route(self, method):
+        self._t0 = time.monotonic(); self._logged = False; self._status = None  # قياس مدة الطلب في سطر اللوج
         p = urlparse(self.path); q = parse_qs(p.query); path = p.path
         if not path.startswith("/api/"):
             share_match = re.fullmatch(r"/share/listing/([0-9]+)", path)
@@ -1782,7 +1805,9 @@ class H(BaseHTTPRequestHandler):
                 d = self.body(); ph, purpose = str(d.get("phone", "")), str(d.get("purpose", "register"))
                 if not PHONE.match(ph) or purpose not in ("register", "reset"): raise E(400, "رقم الهاتف غير صحيح")
                 rip = self.real_ip(); ks = ["wav|" + ph] + (["wav|ip|" + rip] if rip is not None else [])
-                if throttled(c, ks[0], 5, 3600) or (len(ks) > 1 and throttled(c, ks[1], 20, 3600)): raise E(429, "محاولات كثيرة، حاول لاحقًا")
+                if throttled(c, ks[0], 5, 3600) or (len(ks) > 1 and throttled(c, ks[1], 20, 3600)):
+                    _log_event("rate_limit", scope="verify", account=_acct_id(c, ph))
+                    raise E(429, "محاولات كثيرة، حاول لاحقًا")
                 if purpose == "register" and c.execute("SELECT 1 FROM users WHERE phone=?", (ph,)).fetchone(): raise E(409, "الرقم مسجّل بالفعل")
                 for k in ks: note_fail(c, k)
                 code = "%06d" % secrets.randbelow(10 ** 6); now = int(time.time())  # reset: identical answer whether or not the phone has an account (no enumeration)
@@ -1818,7 +1843,9 @@ class H(BaseHTTPRequestHandler):
                 if wa_required() and not wa_is_verified(c, ph, "register"): raise E(403, "تحقق من رقمك عبر واتساب أولًا")
                 rip = self.real_ip()
                 if rip is not None:
-                    if throttled(c, "reg|" + rip, REG_PER_IP, REG_PER_IP_WINDOW) or throttled(c, "reg|*", REG_GLOBAL, REG_GLOBAL_WINDOW): raise E(429, "محاولات تسجيل كثيرة، حاول لاحقًا")
+                    if throttled(c, "reg|" + rip, REG_PER_IP, REG_PER_IP_WINDOW) or throttled(c, "reg|*", REG_GLOBAL, REG_GLOBAL_WINDOW):
+                        _log_event("rate_limit", scope="register", account="-")
+                        raise E(429, "محاولات تسجيل كثيرة، حاول لاحقًا")
                     note_fail(c, "reg|" + rip); note_fail(c, "reg|*")
                 s = secrets.token_hex(16)
                 try: c.execute("INSERT INTO users(phone,name,pw_hash,salt,created_at) VALUES(?,?,?,?,?)", (ph, nm, hpw(pw, s), s, int(time.time())))
@@ -1834,12 +1861,15 @@ class H(BaseHTTPRequestHandler):
                     self._login_attempt = dict(phone=d.get("phone", ""), locked=True,
                                                reason="ip+phone" if lock_ip_phone else ("phone" if lock_phone else "ip"),
                                                app_version=d.get("app_version"))  # للسجل بس: مفيش تغيير في رد القفل
+                    _log_event("rate_limit", scope="login", account=_acct_id(c, d.get("phone", "")),
+                               reason="ip+phone" if lock_ip_phone else ("phone" if lock_phone else "ip"))
                     raise E(429, "محاولات كثيرة، حاول بعد 15 دقيقة")
                 r = c.execute("SELECT * FROM users WHERE phone=?", (str(d.get("phone", "")),)).fetchone()
                 ok, _rehash = pw_check(str(d.get("password", "")), r["salt"], r["pw_hash"]) if r else (False, False)
                 ok = bool(r and ok)
                 if not ok:
                     self._login_attempt = dict(phone=d.get("phone", ""), locked=False, reason="", app_version=d.get("app_version"))  # للسجل بس
+                    _log_event("login_fail", account=(r["id"] if r else "-"), known=("yes" if r else "no"))  # معرّف الحساب بس: مفيش كلمة مرور ولا رقم كامل
                     note_fail(c, key); note_fail(c, gkey); (ikey and note_fail(c, ikey)); raise E(401, "بيانات الدخول غير صحيحة")
                 throttle_reset(c, key); throttle_reset(c, gkey)
                 if r["status"] != "active": raise E(403, "حسابك موقوف، تواصل مع الدعم", "account_suspended")  # بعد التحقق من كلمة المرور: مفيش كشف لحالة الحساب لغريب
@@ -1853,7 +1883,9 @@ class H(BaseHTTPRequestHandler):
                 d = self.body(); ph, code, npw = str(d.get("phone", "")).strip(), str(d.get("code", "")).strip(), str(d.get("new_password", ""))
                 if len(npw) < 8: raise E(400, "كلمة المرور 8 أحرف على الأقل")
                 keys = ("pwr|%s|%s" % (self.lip(), ph), "pwr|" + ph)
-                if throttled(c, keys[0], 5, 900) or throttled(c, keys[1], 10, 3600): raise E(429, "محاولات كثيرة، حاول لاحقًا أو تواصل مع الإدارة")
+                if throttled(c, keys[0], 5, 900) or throttled(c, keys[1], 10, 3600):
+                    _log_event("rate_limit", scope="password_reset", account=_acct_id(c, ph))
+                    raise E(429, "محاولات كثيرة، حاول لاحقًا أو تواصل مع الإدارة")
                 bad = E(400, "الكود غير صحيح أو منتهي، اطلب كودًا جديدًا من الإدارة")
                 if d.get("wa") in (1, True):  # self-service: the phone proved ownership by messaging Laqino on WhatsApp (admin accounts excluded, as with admin codes)
                     t = c.execute("SELECT u.id FROM users u WHERE u.phone=? AND u.role!='admin' AND EXISTS(SELECT 1 FROM phone_verifications v WHERE v.phone=u.phone AND v.purpose='reset' AND v.verified_at>?)", (ph, int(time.time()) - WA_DONE_TTL)).fetchone()
@@ -4241,7 +4273,22 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self): self.route("GET")
     def do_POST(self): self.route("POST")
     def do_DELETE(self): self.route("DELETE")  # «الدايرة»: حذف صور البطاقات (المالك) وحذف عضو فريق
-    def log_message(self, *a): pass
+    def log_message(self, fmt=None, *args):
+        """سطر لوج واحد لكل طلب: المسار بدون query string، كود الحالة، والمدة بالمللي ثانية، ومعرّف الحساب لو مسجّل دخول.
+        بيتنده من send() بعد كتابة الرد؛ وBaseHTTPRequestHandler بينده كمان في حالات الخطأ بتاعته (طلب مشوّه/مهلة)."""
+        try:
+            if getattr(self, "_logged", False): return
+            self._logged = True
+            if not REQUEST_LOG: return
+            path = (getattr(self, "path", "") or "").split("?", 1)[0][:300] or "-"
+            code = getattr(self, "_status", None)
+            t0 = getattr(self, "_t0", None)
+            ms = int((time.monotonic() - t0) * 1000) if t0 else -1
+            uid = getattr(self, "_uid", None) or getattr(self, "_log_uid", None) or "-"
+            print("%s REQ %s %s %s %sms user=%s" % (time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
+                  getattr(self, "command", None) or "-", path, code if code is not None else "-", ms, uid), flush=True)
+        except Exception:
+            pass
 def push_resume():
     """After a restart the in-memory repeat-push loops are gone. Re-arm one loop for every order still searching inside its window (data-less push, a duplicate wake is harmless:
     sw.js asks /api/push/state for the real count), and send ONE sweep push so devices re-check state and drop alerts whose final sweep was lost with the old process. Returns the order ids resumed."""
