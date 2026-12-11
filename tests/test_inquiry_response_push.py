@@ -64,9 +64,11 @@ server._push_to_users = lambda cc, uids, ttl, **kw: calls.append((list(uids), kw
 try:
     ok("pharmacy responds", call("POST", "/provider/inquiries/%d/respond" % iid, {"status": "available", "price": 25}, pharm)[0] == 200)
     time.sleep(0.9)  # medical_push يوقّظ في خيط بعد 0.25 ثانية
-    ok("(أ) رد الصيدلية بيبعت بوش واحد للعميل على مسار البوش الموجود (kind=medical, target=/)",
-       len(calls) == 1 and calls[0][0] == [cust_id] and calls[0][1]["kind"] == "medical" and calls[0][1]["target"] == "/"
-       and calls[0][1].get("oid") is None)
+    # 11 ديسمبر 2026: البوش بقى بيحمل رقم الاستفسار ومساره عشان العميل يفتح الرد نفسه مش شاشة الإشعارات.
+    ok("(أ) رد الصيدلية بيبعت بوش واحد للعميل وبيحمل رقم الاستفسار (kind=medical, oid_kind=inquiry)",
+       len(calls) == 1 and calls[0][0] == [cust_id] and calls[0][1]["kind"] == "medical"
+       and calls[0][1]["target"] == "/"
+       and calls[0][1].get("oid") == iid and calls[0][1].get("oid_kind") == "inquiry")
     ok("(أ) البوش ما بيروحش للصيدلية نفسها", all(u != pid for u, _ in calls))
 
     # ---------- 2) الرد المتكرر بنفس الحالة والسعر: مفيش بوش تاني ----------

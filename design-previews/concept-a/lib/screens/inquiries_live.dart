@@ -8,7 +8,10 @@ String _err(Object e) => apiErrorText(e, fallback: 'تعذّر الاتصال ب
 
 /// استفسار عن دوا (عميل): تسأل، الصيدليات القريبة ترد بالسعر، وتقدر تلغي.
 class MedicineInquiriesPage extends StatefulWidget {
-  const MedicineInquiriesPage({super.key});
+  const MedicineInquiriesPage({super.key, this.focusInquiryId});
+
+  /// رقم الاستفسار اللي البوش فتح الصفحة عشانه (رد صيدلية على استفسار العميل).
+  final int? focusInquiryId;
   @override
   State<MedicineInquiriesPage> createState() => _MedicineInquiriesPageState();
 }
@@ -82,6 +85,9 @@ class _MedicineInquiriesPageState extends State<MedicineInquiriesPage> {
             child: AppCard(
               key: Key('inq_${m['id']}'),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                // الاستفسار اللي البوش جاب العميل عشانه بيتعلّم بشريط بلون البراند (مفيش نص جديد).
+                if (widget.focusInquiryId == m['id'])
+                  Container(key: Key('inq_focus_${m['id']}'), height: 3, color: const Color(0xFFFF6B00)),
                 Row(children: [
                   Expanded(child: Text('${m['medicine_name']}', style: titleSm)),
                   Text(tr('${const {'open': 'مفتوح', 'cancelled': 'اتلغى', 'expired': 'انتهى', 'closed': 'اتقفل'}[m['status']] ?? m['status']}'), style: t(12, weight: FontWeight.w800, color: AppColors.orange)),

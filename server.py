@@ -1127,7 +1127,7 @@ def inquiry_push(uid):
 notif.push_hook = inquiry_push
 
 
-def medical_push(uid, kind="rx.update", rx_id=None):
+def medical_push(uid, kind="rx.update", rx_id=None, inquiry_id=None):
     """Wake the user's devices for an unread medical notification. The payload carries the notification kind and the prescription NUMBER only
     (no medicine names, prices or customer details) so a tap opens that prescription instead of the notifications screen."""
     def run():
@@ -1136,6 +1136,13 @@ def medical_push(uid, kind="rx.update", rx_id=None):
             c = db()
             try:
                 if c.execute("SELECT 1 FROM push_subs WHERE user_id=?", (uid,)).fetchone() or fcm.has_tokens(c, uid):
+                    # رد صيدلية على استفسار دواء (11 ديسمبر 2026): رقم الاستفسار + مسار مخصص عشان
+                    # العميل يفتح الرد نفسه مش شاشة الإشعارات. مسار الروشتات تحت زي ما هو بالحرف.
+                    if inquiry_id:
+                        # نفس شكل بوش الروشتة للعميل: target محايد + oid/oid_kind، والتطبيق بيوجّه بالـoid_kind.
+                        # ممنوع نبعت مسار فيه pharmacy هنا: فرع الصيدلية في التطبيق بيتفعّل بـdata.url قبل غيره.
+                        _push_to_users(c, [uid], 3600, kind="medical", target="/", oid=int(inquiry_id), oid_kind="inquiry")
+                        return
                     # نوع إشعار الروشتة يحدد صاحب الوجهة: عروض/اعتماد الصيدلية مقابل رد العميل.
                     target = ("/pharmacy.html#rx=%d" % int(rx_id)) if kind in ("rx.offer", "rx.approved", "rx.rejected") and rx_id else ("/pharmacy.html" if kind in ("rx.offer", "rx.approved", "rx.rejected") else "/")
                     # oid = رقم الروشتة + oid_kind='prescription': نفس شكل إشعارات الطلبات (oid/oid_kind) عشان التطبيق يفتح الروشتة نفسها.
@@ -3636,7 +3643,8 @@ class H(BaseHTTPRequestHandler):
                 if table == "inquiry_responses" and changed:
                     try:
                         cust = c.execute("SELECT customer_id FROM medicine_inquiries WHERE id=?", (pid_,)).fetchone()
-                        if cust: medical_push(cust["customer_id"])
+                        # رقم الاستفسار بيتمرر عشان البوش يفتح الرد نفسه (11 ديسمبر 2026).
+                        if cust: medical_push(cust["customer_id"], inquiry_id=pid_)
                     except Exception as e:
                         try:
                             errorlog.record(c, "server", path="/api/provider/inquiries/respond", endpoint="/api/provider/inquiries/respond", kind="exception", http_status=200,

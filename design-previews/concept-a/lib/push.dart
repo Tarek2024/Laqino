@@ -7,6 +7,7 @@ import 'package:laqino_api/laqino_api.dart' as api;
 import 'screens/chat_list.dart';
 import 'screens/circle/circle_home.dart';
 import 'screens/courier_dashboard.dart';
+import 'screens/inquiries_live.dart';
 import 'screens/my_delivery_orders.dart';
 import 'screens/my_listings_live.dart';
 import 'screens/notifications.dart';
@@ -152,6 +153,12 @@ class Push {
           push(const PharmacyDashboardScreen(initialTab: 3));
           break;
         }
+        // العميل: رد صيدلية على استفسار دواء → «استعلاماتي» على نفس الاستفسار (مش شاشة الإشعارات).
+        final inqId = medicalInquiryId(data);
+        if (inqId != null && inqId > 0) {
+          push(MedicineInquiriesPage(focusInquiryId: inqId));
+          break;
+        }
         // العميل: رقم الروشتة في data يفتح الروشتة نفسها (زي main).
         final rxId = _medicalRxId(data);
         if (rxId != null && rxId > 0) {
@@ -178,13 +185,21 @@ class Push {
   /// `oid_kind='prescription'`، وبس في إشعارات الروشتة — لما مفيش رقم
   /// الـpayload زي ما كان. وبنقبل أسماء تانية احتياطيًا، وبنستبعد oid لو
   /// جا معاه نوع طلب توصيل/منتجات/محل/سلة (ده مش روشتة).
+  /// رقم استفسار الدواء من بيانات إشعار طبي (رد صيدلية على استفسار).
+  /// السيرفر (domains/fcm.py) بيبعت `oid` = رقم الاستفسار مع `oid_kind='inquiry'`.
+  static int? medicalInquiryId(Map<String, dynamic> data) {
+    if ('${data['oid_kind'] ?? ''}'.toLowerCase() != 'inquiry') return null;
+    final v = int.tryParse('${data['oid'] ?? ''}');
+    return (v != null && v > 0) ? v : null;
+  }
+
   static int? _medicalRxId(Map<String, dynamic> data) {
     final oidKind = '${data['oid_kind'] ?? ''}'.toLowerCase();
     if (oidKind == 'prescription') {
       final v = int.tryParse('${data['oid'] ?? ''}');
       if (v != null && v > 0) return v;
     }
-    final notRx = const {'delivery', 'product', 'shop', 'cart'}.contains(oidKind);
+    final notRx = const {'delivery', 'product', 'shop', 'cart', 'inquiry'}.contains(oidKind);
     for (final key in const ['rx_id', 'prescription_id', 'rx']) {
       final v = int.tryParse('${data[key] ?? ''}');
       if (v != null && v > 0) return v;
