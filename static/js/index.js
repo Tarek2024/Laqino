@@ -502,9 +502,8 @@ window._fareWatch(o);
 const sig=osig(o);
 if(window._sg==null){window._sg=sig}
 else if(sig!==window._sg){
-/* التوقيع مش بيتسجلش قبل الرسم: لو الرسم اتأجل (كتابة أو فوكس على زرار/ملخص) كان التحديث بيضيع
-   لحد ما الحالة تتغير تاني. بقى بيتسجل بعد الرسم الناجح، فالدورة اللي بعدها بتحاول تاني. */
-if(tab===3&&!typing()&&!interacting()){window._pl=1;try{if(window._mineDeliveryRefresh)await window._mineDeliveryRefresh();else await go(3);window._sg=sig}finally{window._pl=0}}
+window._sg=sig;
+if(tab===3&&!typing()&&!interacting()){window._pl=1;try{if(window._mineDeliveryRefresh)await window._mineDeliveryRefresh();else await go(3)}finally{window._pl=0}}
 }
 }catch(e){}
 busy=0
