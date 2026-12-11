@@ -512,7 +512,8 @@ if(tab===3&&!typing()&&!interacting()){window._pl=1;try{if(window._mineDeliveryR
 busy=0
 }
 setInterval(tick,4000);
-setInterval(()=>{if(tab===3&&T&&!document.hidden&&!msg&&!document.querySelector('.market-edit[open]')&&window._mineDeliveryRefresh)window._mineDeliveryRefresh().catch(()=>{})},8000);document.addEventListener('visibilitychange',()=>{last=0;tick()})
+/* قرار ١١ ديسمبر 2026 (مراجعة كريم): كان كل ٨ ثواني — نداء شبكة متكرر طول ما تاب «طلباتي» مفتوح. بقى كل ٣٠ ثانية، وبيتوقف لو التاب مش ظاهر أو فيه نافذة تعديل مفتوحة. */
+window.MINE_DELIVERY_POLL_MS=30000;setInterval(()=>{if(tab===3&&T&&!document.hidden&&!msg&&!document.querySelector('.market-edit[open]')&&window._mineDeliveryRefresh)window._mineDeliveryRefresh().catch(()=>{})},window.MINE_DELIVERY_POLL_MS);document.addEventListener('visibilitychange',()=>{last=0;tick()})
 })();
 window.dl=run(async id=>{if(confirm('حذف الإعلان؟')){await api('/listings/'+id+'/delete',{});go(3)}});
 window.ap=run(async()=>{if(!R)throw 'اختار منطقتك الأول من أعلى الشاشة';const fs=[['id_front_file_id','cf',1],['id_back_file_id','cb',1],['selfie_file_id','cs',0]],body={region_id:R};
