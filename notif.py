@@ -232,8 +232,12 @@ def handle(h, c, u, method, path, q):
         sql = "SELECT id,kind,title,body,link,ref_type,ref_id,created_at,read_at FROM notifications WHERE user_id=? AND id>?"
         args = [uid, after]
         if before: sql += " AND id<?"; args.append(before)
-        sql += " ORDER BY id DESC LIMIT ?"; args.append(lim)
+        # 11 ديسمبر 2026 (بند ٣٨): الاستطلاع بـafter كان بيرجّع الأحدث، فلو وصل أكتر من limit بين
+        # استطلاعين، الأقدم بينهم كان بيضيع للأبد (العميل بيحرّك after لآخر id وصله). بقى بياخد
+        # أقدم دفعة بعد after ويرجّعها بنفس ترتيب الرد القديم (الأحدث الأول) — صفر تغيير في الشكل.
+        sql += (" ORDER BY id ASC LIMIT ?" if after else " ORDER BY id DESC LIMIT ?"); args.append(lim)
         rows = [dict(r) for r in c.execute(sql, tuple(args))]
+        if after: rows.reverse()
         for r in rows: r["read"] = r["read_at"] is not None  # حالة القراءة جاهزة للتطبيق بلا تفسير read_at
         _en = False
         try:
