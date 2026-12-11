@@ -136,7 +136,11 @@ for i in range(260): c.execute("INSERT INTO notifications(user_id,kind,title,cre
 c.execute("INSERT INTO notifications(user_id,kind,title,created_at) VALUES(?,?,?,?)", (uid, "t", "قديم جدًا", 1000))
 # بند ٣٩ (11 ديسمبر 2026): الكنس بقى بيمسح المقروء بس. الصفوف اللي الاختبار بيقيس عليها (السقف والمدة)
 # بتتحسب مقروءة، وفيه صف قديم غير مقروء تحت للتأكد إنه ما بيتشالش.
-c.execute("INSERT INTO notifications(user_id,kind,title,created_at) VALUES(?,?,?,?)", (uid, "t", "قديم غير مقروء", 1000))
+# 11 ديسمبر 2026: تاريخ الصف بقى جوّه الـ180 يوم (كان 1000 = 1970). سقف الغير مقروء الجديد (بند ٣٩،
+# قرار المالك) بيمسح غير المقروء الأقدم من 180 يوم، فالصف القديم ده كان بيتمسح بالقاعدة الجديدة بدل ما
+# يقيس اللي التست عايزه: إن الكنس ما بيمسحش غير المقروء بسبب قاعدة الـ90 يوم بتاعة المقروء.
+# القاعدة الجديدة ليها تأكيد منفصل في tests/test_notif_poll_and_prune.py.
+c.execute("INSERT INTO notifications(user_id,kind,title,created_at) VALUES(?,?,?,?)", (uid, "t", "قديم غير مقروء", int(time.time()) - 100 * 86400))
 c.execute("UPDATE notifications SET read_at=? WHERE user_id=? AND title!='قديم غير مقروء'", (int(time.time()), uid))
 c.commit(); c.close()
 ok("list returns at most the requested limit", len(call("GET", "/notifications?limit=100", None, other)[1]["items"]) == 100)
