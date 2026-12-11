@@ -16,6 +16,7 @@ import re, json, time, secrets, sqlite3, threading, sys
 import shops, cart_rx, cart_products, region_scope
 
 MAX_LINES, MAX_QTY, MAX_OPEN, MAX_PER_HOUR = 20, 50, 5, 10
+STALE_SEARCH = 6 * 3600  # طلب «searching» بلا مندوب أقدم من كده ما بيتحسبش على سقف الطلبات المفتوحة (بند ١٦)
 OPEN_ST = ("searching", "assigned", "collecting", "heading_customer", "arrived")
 RELEASE_COOLDOWN = 120  # ثانية: نفس المندوب ما يقبلش نفس الطلب تاني بعد ما يتخلى عنه فورًا (حلقة accept/release كانت بتغرق العميل بإشعارات)
 _H = {}
@@ -779,7 +780,12 @@ def handle(h, c, u, method, path, q):
             if not by and not rxs and not prs: c.rollback(); return err(400, "السلة فاضية")
             # منطقة الطلب تُشتق من محلات السلة نفسها (تحت)؛ region_id في الجسم متجاهَل (قرار المالك 6 ديسمبر)
             if len(by) + len(rxs) + len(prs) > max_stops(c): c.rollback(); return err(409, "الحد الأقصى %d محلات في السلة" % max_stops(c))
-            if c.execute("SELECT COUNT(*) FROM cart_orders WHERE customer_id=? AND status IN ('searching','assigned','collecting','heading_customer','arrived')", (u["id"],)).fetchone()[0] >= MAX_OPEN: c.rollback(); return err(429, "عندك طلبات سلة مفتوحة كتير، كمّل أو إلغِ بعضها الأول")
+            # 11 ديسمبر 2026 (بند ١٦): طلب فاضل «searching» بلا مندوب ما بينتهيش (المحطة المقبولة بتفضل
+            # مفتوحة)، وكان بيتحسب على سقف الـ5 للأبد فالعميل يتقفل بـ429 ومش قادر يطلب تاني. الطلبات
+            # دي بقت مش محسوبة على السقف بعد STALE_SEARCH ثانية — الحالة نفسها ما اتغيرتش.
+            _cut = int(time.time()) - STALE_SEARCH
+            if c.execute("SELECT COUNT(*) FROM cart_orders WHERE customer_id=? AND status IN ('searching','assigned','collecting','heading_customer','arrived') "
+                         "AND NOT (status='searching' AND courier_id IS NULL AND created_at<?)", (u["id"], _cut)).fetchone()[0] >= MAX_OPEN: c.rollback(); return err(429, "عندك طلبات سلة مفتوحة كتير، كمّل أو إلغِ بعضها الأول")
             if c.execute("SELECT COUNT(*) FROM cart_orders WHERE customer_id=? AND created_at>?", (u["id"], now - 3600)).fetchone()[0] >= MAX_PER_HOUR: c.rollback(); return err(429, "طلبات كتير في ساعة، حاول بعد شوية")
             region = None; stops = []
             for sid, raw in by.items():
