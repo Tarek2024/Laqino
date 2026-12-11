@@ -18,6 +18,7 @@
 # لا تُرجع هذه الوحدة أي رقم هاتف أبدًا. إضافة فقط: جداول chat_* وعمود listings.contact_mode.
 import json, os, re, secrets, time, threading
 import market
+from core.helpers import contains_phone_number as _phone_in  # نفس فحص الروشتات: منع كتابة أرقام في النص
 
 push_hook = None   # server.py يضبطها: دالة(user_id) توقظ أجهزة المستلم (Web Push بلا بيانات؛ sw.js يسأل /api/push/state عن العدد)
 _LAST_PUSH, PUSH_GAP = {}, 30   # أقل فاصل بالثواني بين إيقاظين لنفس المستلم في نفس المحادثة
@@ -134,7 +135,7 @@ def _serve_image(h, c, tid, mid):
 
 def _thread_for(c, u, tid):
     """المحادثة إن كان المستخدم أحد طرفيها، وإلا None (يُعامَل كغير موجود)."""
-    return c.execute("SELECT t.*,l.title listing_title,l.status listing_status,COALESCE(l.anonymous,0) listing_anonymous FROM chat_threads t JOIN listings l ON l.id=t.listing_id "
+    return c.execute("SELECT t.*,l.title listing_title,l.status listing_status,COALESCE(l.anonymous,0) listing_anonymous,COALESCE(l.contact_mode,'both') listing_contact_mode FROM chat_threads t JOIN listings l ON l.id=t.listing_id "
                      "WHERE t.id=? AND (t.buyer_id=? OR t.seller_id=?)", (tid, u["id"], u["id"])).fetchone()
 
 
@@ -258,6 +259,9 @@ def handle(h, c, u, method, path, q):
             if t["listing_status"] != "approved": return err(409, "الإعلان لم يعد متاحًا")
             text = str((h.body() or {}).get("text") or "").strip()
             if not 1 <= len(text) <= MAX_TEXT: return err(400, "الرسالة من 1 إلى %d حرفًا" % MAX_TEXT)
+            # إصلاح 11 ديسمبر 2026: وضع «محادثة فقط» كان بيتكسر بكتابة رقم في الرسالة (الروشتات بتمنعه من زمان).
+            if t["listing_contact_mode"] == "chat" and _phone_in(text):
+                return err(400, "الإعلان ده التواصل فيه عبر المحادثة بس — اكتب رقمك في خانة التواصل لو البائع سمح")
             if c.execute("SELECT COUNT(*) FROM chat_messages WHERE sender_id=? AND created_at>?", (u["id"], now - 60)).fetchone()[0] >= MAX_PER_MIN:
                 return err(429, "رسائل كثيرة، انتظر قليلًا")
             cur = c.execute("INSERT INTO chat_messages(thread_id,sender_id,body,created_at) VALUES(?,?,?,?)", (t["id"], u["id"], text, now))
