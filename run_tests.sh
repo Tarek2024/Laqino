@@ -18,6 +18,11 @@ if [ "$qcount" -gt "$MAX_QUARANTINED" ]; then
   exit 1
 fi
 
+# فحص أولي (11 ديسمبر 2026): ٥٣ ملف فيهم مسار «SKIP playwright not installed» وبيخرجوا بكود صفر.
+# من غير الفحص ده، بيئة ناقصة playwright بتطلّع بوابة خضرا وهي متخطية ربع فحوص الواجهة.
+# الفحص بيفشل البوابة قبل أي اختبار — الفشل يبان، مش يتخطى.
+python3 tool/gate_preflight.py || { echo "البوابة متوقفة: playwright/chromium مش جاهزين." >&2; exit 1; }
+
 total=0; failed=0; quarantined=0
 shopt -s nullglob
 for f in tests/test_*.py; do
