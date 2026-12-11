@@ -7,6 +7,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqino_api/laqino_api.dart' as api;
 import 'package:concept_a/cart.dart';
+import 'package:concept_a/data.dart';
 import 'package:concept_a/live.dart';
 import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/ui.dart';
