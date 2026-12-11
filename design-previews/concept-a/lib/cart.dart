@@ -70,6 +70,14 @@ class CartLine {
       {'name': name, 'name_ar': nameAr, 'name_en': nameEn}, 'name');
 }
 
+/// سقف الكمية في السطر الواحد. السيرفر بيرفض أي كمية أكبر من كده (MAX_QTY=50
+/// في cart.py)، فالتطبيق بيحصر عند نفس الرقم في كل مسار: الإضافة، +/- في السلة،
+/// والسلة المحفوظة على القرص. قبل كده السقف كان في الاسترجاع بس، فزرار «+»
+/// كان بيطلع السطر لـ51 والسيرفر يرفض الطلب كله.
+const int kMaxLineQty = 50;
+
+int _capQty(int q) => q < 1 ? 1 : (q > kMaxLineQty ? kMaxLineQty : q);
+
 class CartModel extends ChangeNotifier {
   /// نفس السلة اللي التطبيق كله شغال عليها (main.dart بيستخدمها)، عشان شاشة
   /// رد الصيدلية تفتح السلة نفسها اللي فيها الأكل مش سلة جديدة.
@@ -446,7 +454,7 @@ class CartModel extends ChangeNotifier {
     if (qty <= 0) {
       _lines.remove(l.key);
     } else {
-      _lines[l.key]?.qty = qty;
+      _lines[l.key]?.qty = _capQty(qty);
     }
     notifyListeners();
   }
@@ -468,7 +476,7 @@ class CartModel extends ChangeNotifier {
           shop: shop, shopId: shopId, itemId: item.id,
           nameAr: item.nameAr, nameEn: item.nameEn);
     } else {
-      line.qty++;
+      line.qty = _capQty(line.qty + 1);
     }
     notifyListeners();
   }
@@ -478,7 +486,7 @@ class CartModel extends ChangeNotifier {
     if (qty <= 0) {
       _lines.remove(k);
     } else {
-      _lines[k]?.qty = qty;
+      _lines[k]?.qty = _capQty(qty);
     }
     notifyListeners();
   }
@@ -563,7 +571,7 @@ class CartModel extends ChangeNotifier {
             providerId: providerId,
             providerName: providerName,
             photo: photo,
-            qty: qty,
+            qty: _capQty(qty),
             icon: Icons.medication_outlined,
             from: const Color(0xFF0E9F6E),
             to: const Color(0xFF047857),
@@ -575,7 +583,7 @@ class CartModel extends ChangeNotifier {
             nameAr: nameAr,
             nameEn: nameEn);
       } else {
-        line.qty = qty;
+        line.qty = _capQty(qty);
         // سطر موجود بيتحدّث اسمه كمان، وإلا سطر قديم يفضل عربي في الإنجليزي.
         line.name = name;
         line.nameAr = nameAr;
