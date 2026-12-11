@@ -400,8 +400,9 @@ def handle(h, c, u, method, path, q):
     if not on: return err(403, "طلب المندوب من الصيدلية غير مفعّل حاليًا")
     if not pv["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لصيدليتك — راجع الإدارة لتفعيله")  # الأدمن يقدر يقفل الزر لكل صيدلية على حدة (الافتراضي مفتوح)
     d = h.body(); rid = pv["region_id"]
-    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)  # احتياطي الإنتاج
-    if not rid: return err(400, "الدليفري غير متاح حاليًا — لا توجد منطقة مفعّلة، راجع الإدارة")
+    # إصلاح 11 ديسمبر 2026 (تنفيذ قرار المالك 8 ديسمبر: مفيش تحويل صامت لمنطقة تانية)
+    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone():
+        return err(409, "خدمة المندوب مش متاحة في منطقة الصيدلية دلوقتي — الصيدلية شغالة، والتوصيل بيتفعّل لما تفتح المنطقة")
     rk = str(d.get("request_key", "")).strip()[:64] or None  # مفتاح من الواجهة لكل ضغطة: الضغط المزدوج أو إعادة المحاولة يرجعان نفس الطلب
     if rk:
         dup = c.execute("SELECT id,status FROM delivery_orders WHERE customer_id=? AND request_key=?", (u["id"], rk)).fetchone()

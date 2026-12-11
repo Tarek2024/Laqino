@@ -492,8 +492,10 @@ def handle(h, c, u, method, path, q):
     if not on: return err(403, "طلب المندوب من المحل غير مفعّل حاليًا")
     if not s["delivery_enabled"]: return err(403, "طلب المندوب غير مفعّل لهذا المحل — راجع الإدارة لتفعيله")  # الأدمن يقدر يقفل الزر لكل محل على حدة (الافتراضي مفتوح)
     d = h.body(); rid = s["region_id"]
-    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone(): rid = _H["region"](c)  # احتياطي الإنتاج
-    if not rid: return err(400, "الدليفري غير متاح حاليًا — لا توجد منطقة مفعّلة، راجع الإدارة")
+    # إصلاح 11 ديسمبر 2026 (تنفيذ قرار المالك 8 ديسمبر: مفيش تحويل صامت لمنطقة تانية):
+    # كان الطلب بيتحوّل بصمت لمنطقة افتراضية (الرياض) لو منطقة المحل مقفولة.
+    if not rid or not c.execute("SELECT 1 FROM regions WHERE id=? AND is_active=1", (rid,)).fetchone():
+        return err(409, "خدمة المندوب مش متاحة في منطقة المحل دلوقتي — المحل نفسه شغال، والتوصيل بيتفعّل لما تفتح المنطقة")
     _hk = (h.headers.get("Idempotency-Key") or "").strip()
     if _hk and len(_hk) < 8: return err(400, "Idempotency-Key لازم 8 حروف على الأقل")
     rk = str(d.get("request_key") or _hk or "").strip()[:64] or None
