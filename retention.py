@@ -121,9 +121,12 @@ def plan(c, now):
     if _has_table(c, "delivery_orders"):
         out["orders"]["ids"] = _ids(c, "SELECT id FROM delivery_orders WHERE status IN ('completed','cancelled') AND updated_at<?", (cut,))
 
-    # 5) معاملات مالية أقدم من ٥ سنوات
-    if _has_table(c, "wallet_entries"):
-        out["wallet"]["ids"] = _ids(c, "SELECT id FROM wallet_entries WHERE created_at<?", (cut,))
+    # 5) المعاملات المالية: ما بتتمسحش أبدًا.
+    # رصيد المندوب نفسه محسوب من صفوف wallet_entries (server.py wallet_free)، فمسح صفوف قديمة
+    # بيغيّر الرصيد فعليًا — يعني «تنظيف» بيخصم فلوس. سجل مالي مطلوب للسياسة ٥ سنين على الأقل،
+    # وما ينفعش يتقلم من غير صف رصيد مُرحّل يحافظ على نفس الناتج (شغل تصميمي بقرار المالك).
+    # فالقايمة بتفضل فاضية دايمًا، ومفتاح التقرير موجود زي ما هو عشان شكل الرد ما يتغيّرش.
+    out["wallet"]["ids"] = []
 
     # 6) سجل أمان أقدم من ٢٤ شهرًا
     if _has_table(c, "audit_log"):
@@ -197,10 +200,7 @@ def apply(c, p, upload_dir=None, limit=MAX_ROWS_PER_CATEGORY):
         c.execute("DELETE FROM delivery_orders WHERE id IN (%s)" % m, orders)
     done["finished_orders"] = len(orders)
 
-    wallet = p["wallet"]["ids"][:limit]
-    if wallet:
-        c.execute("DELETE FROM wallet_entries WHERE id IN (%s)" % _marks(len(wallet)), wallet)
-    done["wallet_entries"] = len(wallet)
+    done["wallet_entries"] = 0  # المعاملات المالية ما بتتمسحش (شوف تعليق plan): الرصيد محسوب منها
 
     audit = p["audit"]["ids"][:limit]
     if audit:

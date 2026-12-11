@@ -120,7 +120,7 @@ ok("plan counts old prescription images only", s["prescription_images"] == 1 and
 ok("plan keeps an active approved courier's ID photo", s["courier_documents"] == 2)
 ok("plan deletes only the stale chat thread", s["chat_threads"] == 1)
 ok("plan deletes only finished orders older than five years", s["finished_orders"] == 1)
-ok("plan deletes only wallet entries older than five years", s["wallet_entries"] == 1)
+ok("plan never plans to delete wallet entries (the balance is computed from them)", s["wallet_entries"] == 0)
 ok("plan deletes only audit rows older than 24 months", s["audit_rows"] == 1)
 ok("a prescription touched in the last year keeps its image although it was created 400 days ago",
    q("SELECT file_id FROM prescriptions WHERE id=7003")[0][0] == touched_img and touched_img not in p["rx_images"]["files"])
@@ -135,11 +135,12 @@ ok("nothing was deleted while the flag is off",
    q("SELECT COUNT(*) FROM rx_images")[0][0] == 2 and q("SELECT COUNT(*) FROM chat_threads")[0][0] == 2
    and q("SELECT COUNT(*) FROM delivery_orders")[0][0] == 3)
 
+before_balance = server.wallet_free(c, cour)  # الرصيد قبل التنظيف
 os.environ["LAQINO_RETENTION"] = "1"
 done, paths = retention.apply(c, p, UP); c.commit(); retention.remove_paths(paths)
 ok("apply deletes exactly the planned rows",
    done == {"prescription_images": 1, "courier_documents": 2, "chat_threads": 1,
-            "finished_orders": 1, "wallet_entries": 1, "audit_rows": 1})
+            "finished_orders": 1, "wallet_entries": 0, "audit_rows": 1})
 ok("old prescription images are gone, the new one stays",
    q("SELECT COUNT(*) FROM rx_images")[0][0] == 0 and q("SELECT file_id FROM prescriptions WHERE id=7002")[0][0] == new_rx_img
    and q("SELECT file_id FROM prescriptions WHERE id=7001")[0][0] is None)
@@ -152,8 +153,11 @@ ok("old finished order and its children deleted, open and fresh orders kept",
    q("SELECT COUNT(*) FROM delivery_orders WHERE id=9001")[0][0] == 0 and q("SELECT COUNT(*) FROM ratings WHERE order_id=9001")[0][0] == 0
    and q("SELECT COUNT(*) FROM order_offers WHERE order_id=9001")[0][0] == 0
    and q("SELECT COUNT(*) FROM delivery_orders WHERE id IN (9002,9003)")[0][0] == 2)
-ok("old wallet entry deleted, the fresh one kept",
-   q("SELECT COUNT(*) FROM wallet_entries")[0][0] == 1 and q("SELECT ref_id FROM wallet_entries")[0][0] == 9002)
+# إصلاح ١١ ديسمبر ٢٠٢٦: رصيد المندوب محسوب من صفوف wallet_entries نفسها (server.py wallet_free)،
+# فمسح الصفوف القديمة بيغيّر الرصيد. الصح: الصفوف كلها تفضل، والرصيد قبل التنظيف = بعده.
+ok("wallet ledger untouched: both entries still there", q("SELECT COUNT(*) FROM wallet_entries")[0][0] == 2)
+ok("courier balance identical before and after cleanup",
+   server.wallet_free(c, cour) == before_balance)
 ok("old audit row deleted, the fresh one kept",
    q("SELECT COUNT(*) FROM audit_log")[0][0] == 1 and q("SELECT action FROM audit_log")[0][0] == "phone.verified")
 ok("deleted image files removed from disk",

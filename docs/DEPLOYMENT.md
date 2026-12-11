@@ -39,10 +39,12 @@ docker compose exec -T app env LAQINO_RETENTION=1 python3 retention.py --apply  
 
 ```cron
 # كل يوم ٤:١٠ صباحًا بعد النسخة الاحتياطية. شيل -e LAQINO_RETENTION=1 وترجع تجربة جافة.
-10 4 * * * cd /srv/laqino && docker compose exec -T -e LAQINO_RETENTION=1 app python3 retention.py --scheduled >> /var/log/laqino-retention.log 2>&1
+10 4 * * * cd /srv/laqino && docker compose exec -T app python3 retention.py --scheduled >> /var/log/laqino-retention.log 2>&1
 ```
 
-أول تشغيل من غير المتغير، وراجع `retention.log` قبل التفعيل.
+أول تشغيل من غير المتغير، وراجع `retention.log` قبل التفعيل. سطر الكرون فوق **ما بيفعّلش** المسح: التفعيل بمتغير `LAQINO_RETENTION=1` وانت اللي بتحطه بعد ما تراجع التقرير. (السطر القديم كان فيه المتغير نفسه، فأي حد ينسخ التوثيق كان بيشغّل مسح فعلي على السيرفر.)
+
+المعاملات المالية (`wallet_entries`) **ما بتتمسحش** في أي وضع: رصيد المندوب محسوب منها، ومسحها بيغيّر الرصيد.
 
 صور الروشتات بتتحسب على آخر نشاط على الروشتة (إنشاء، رد صيدلية، صنف، حجز، عرض، أو طلب توصيل مرتبط)، مش على تاريخ إنشائها بس — فلو الروشتة قديمة بس اشتغل عليها حد الشهر اللي فات، صورتها بتفضل.
 
