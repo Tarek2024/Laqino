@@ -356,7 +356,10 @@ def handle(h, c, u, method, path, q):
         # can trace push hijack/denial reports. Behavior is unchanged: the token follows the signed-in user.
         c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)",
                   (u["id"], "fcm.token.transfer", str(prev["user_id"]), json.dumps({"note": "device token reassigned to a new owner"}, ensure_ascii=False), now))
-    # الجديد: التوكن يتسجل للحساب ده من غير ما يتشال من حساب تاني على نفس الجهاز.
+    # 11 ديسمبر 2026 (بند ٤٠): التوكن بيتشال من أي حساب تاني سجّل على نفس الجهاز — قبل كده كل حساب
+    # دخل على الجهاز كان بيفضل مربوط بالتوكن وبيستلم إشعاراته على جهاز مش بتاعه. نفس سلوك الجدول
+    # القديم (التوكن بيتبع الحساب اللي داخل دلوقتي)، والتحويل بيتسجل في audit_log فوق.
+    c.execute("DELETE FROM fcm_tokens_user WHERE token=? AND user_id!=?", (tok, u["id"]))
     c.execute("INSERT INTO fcm_tokens_user(user_id,token,platform,created_at,updated_at) VALUES(?,?,'android',?,?) "
               "ON CONFLICT(user_id,token) DO UPDATE SET updated_at=excluded.updated_at", (u["id"], tok, now, now))
     c.execute("INSERT INTO fcm_tokens(token,user_id,platform,created_at,updated_at) VALUES(?,?,'android',?,?) "
