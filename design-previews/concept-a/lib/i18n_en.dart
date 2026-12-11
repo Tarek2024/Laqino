@@ -6,12 +6,6 @@ const Map<String, String> enStrings = {
   'تم التسليم — أكّد الاستلام': 'Delivered - confirm receipt',
   'عليه اعتراض': 'Disputed',
   'انتهت الجلسة، سجّل الدخول تاني.': 'Your session ended, sign in again.',
-  'الكمية القصوى للصنف 50': 'Max quantity per item is 50',
-  'في أصناف صيدلية في سلة حسابك مش ظاهرة هنا':
-      'Your account cart has pharmacy items that are not shown here',
-  '{0} × {1} — صيدلية {2}': '{0} × {1} - pharmacy {2}',
-  'استمر من غيرها': 'Continue without them',
-  'ضيفها للطلب': 'Add them to the order',
   'تعذّر تحميل ملف المندوب': 'Couldn\'t load the courier profile',
   'من الإشعار': 'From the notification',
   'الروشتة #{0} مش متاحة في قايمتك دلوقتي — ممكن تكون اتقفلت أو اتحجزت لصيدلية تانية.': 'Prescription #{0} is not available in your list right now - it may have been closed or booked by another pharmacy.',

@@ -326,41 +326,6 @@ class _LiveCartPageState extends State<LiveCartPage> {
         icon: Icons.check_circle_outline);
   }
 
-  /// أصناف صيدلية على سلة السيرفر مش في سلة التطبيق. بنسأل العميل: تضاف للطلب
-  /// ولا يكمل من غيرها؟ (true = ضيفها)
-  Future<bool> _askExtraPharmacyLines(
-      List<(api.CartPharmacyGroup, api.CartPharmacyLine)> extra) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('في أصناف صيدلية في سلة حسابك مش ظاهرة هنا'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (g, l) in extra)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(trArgs(
-                    '{0} × {1} — صيدلية {2}', ['${l.qty}', l.title, g.name])),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              key: const Key('extra_ph_skip'),
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('استمر من غيرها')),
-          FilledButton(
-              key: const Key('extra_ph_add'),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('ضيفها للطلب')),
-        ],
-      ),
-    );
-    return ok == true;
-  }
-
   Future<void> _checkout() async {
     final cart = widget.cart;
     if (_busy) return;
@@ -381,13 +346,6 @@ class _LiveCartPageState extends State<LiveCartPage> {
           throw api.ApiError(400, trArgs('الصنف {0} مش من السيرفر. امسح السلة وضيف من المطاعم', [l.displayName]));
         }
       }
-      // سقف الكمية: السيرفر بيرفض أي كمية أكبر من kMaxLineQty. الفحص هنا قبل
-      // clearCart عشان ما نفضّيش سلة السيرفر على طلب مرفوض من الأول.
-      for (final l in cart.lines) {
-        if (l.qty < 1 || l.qty > kMaxLineQty) {
-          throw api.ApiError(400, trArgs('الكمية القصوى للصنف 50', []));
-        }
-      }
       // قرار المالك (10:45 ص): كل الطلبات بتمر على السلة — محل واحد أو أكتر =
       // طلب واحد بتوصيلة واحدة ومندوب واحد وأجرة واحدة (محطة لكل محل).
       // مسار main (POST /shops/<id>/order) بيفضل زي ما هو على السيرفر ويُستعمل
@@ -398,33 +356,9 @@ class _LiveCartPageState extends State<LiveCartPage> {
       // قبل الطلب لازم نرجّع ردود الصيدليات بعدها، وإلا محطة الصيدلية تضيع
       // والطلب يطلع من غير الدوا خالص.
       var rxKeep = _rxReplies;
-      var serverPh = const <api.CartPharmacyGroup>[];
       try {
-        final sc = await live.client.cart();
-        rxKeep = sc.rxReplies;
-        serverPh = sc.pharmacyProducts;
+        rxKeep = (await live.client.cart()).rxReplies;
       } catch (_) {/* السلة على السيرفر مش متاحة: بنكمل باللي في الحالة */}
-      // سطور صيدلية محفوظة على السيرفر ومش في سلة التطبيق (اتضافت من الويب أو
-      // من جهاز تاني). clearCart بيمسح سلة السيرفر، فكانت بتضيع من غير ما حد
-      // يحس إن صنف ناقص من الطلب. بنعرضهم ونسأل العميل قبل ما نكمل.
-      final localPhKeys = {
-        for (final l in cart.pharmacyLines) '${l.providerId}:${l.offerId}'
-      };
-      final extraPh = <(api.CartPharmacyGroup, api.CartPharmacyLine)>[
-        for (final g in serverPh)
-          for (final l in g.lines)
-            if (l.unavailable != true &&
-                !localPhKeys.contains('${g.providerId}:${l.offerId}'))
-              (g, l),
-      ];
-      var includeExtra = false;
-      if (extraPh.isNotEmpty) {
-        if (!mounted) return;
-        setState(() => _busy = false); // الديالوج مش جزء من الإرسال
-        includeExtra = await _askExtraPharmacyLines(extraPh);
-        if (!mounted) return;
-        setState(() => _busy = true);
-      }
       try {
         await live.client.clearCart();
         for (final l in cart.shopLines) {
@@ -440,12 +374,6 @@ class _LiveCartPageState extends State<LiveCartPage> {
         for (final l in cart.pharmacyLines) {
           await live.client.cartPharmacyItem(l.providerId, l.offerId,
               qty: l.qty, regionId: live.activeRegionId);
-        }
-        if (includeExtra) {
-          for (final (g, l) in extraPh) {
-            await live.client.cartPharmacyItem(g.providerId, l.offerId,
-                qty: l.qty, regionId: live.activeRegionId);
-          }
         }
         for (final rx in rxKeep) {
           final rid = (rx['prescription_id'] as num?)?.toInt();
