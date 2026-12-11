@@ -17,6 +17,7 @@ import community
 import gsearch, products, product_orders, provider_delivery, shops, shop_delivery, cart, shop_delivery_stats, rx, chat, overview, fcm, exchange, lsocial, bulk_import, shop_bulk_import, push_broadcast
 from core.rebuild import rebuild_table
 from core import guarded_sqlite  # إعادة بناء جدول بأمان (فئة عيب 8 ديسمبر 2026)
+from core import indexes  # فهارس ناقصة على أعمدة المسار الساخن (قايمة نقاط التعليق 10 ديسمبر 2026)
 ORDER_OFFER_COLUMNS = ("order_id", "courier_id", "status", "offered_at", "responded_at", "rounds")
 from core.helpers import (
     E, err_code, hp, geo_pair, haversine_km, listing_flags, norm_ar, norm_search, toint,
@@ -254,23 +255,61 @@ def _rowflag(u, key):
     """قراءة علم اختياري من صف sqlite3.Row أو من dict (النسخة المرفوعة لطلب واحد من staffperms)."""
     try: return bool(u[key])
     except (IndexError, KeyError, TypeError): return False
+_FILE_REFS_CACHE = None  # (بصمة المخطط, [(جدول, عمود), ...]) — شوف _file_ref_columns
+
+
+def _schema_signature(c):
+    """بصمة المخطط: كل جداول/فهارس/triggers/views ونص تعريفها. أي جدول أو عمود جديد بيغيّر نص
+    تعريف الجدول، فالبصمة بتتغيّر — والكاش مايخفيش مرجع جديد (ده الفرق بين توفير وقت وبين مسح ملف لسه مستخدم).
+
+    ليه مش PRAGMA schema_version: القفل في core/guarded_sqlite.py بيرفضه على أي اتصال عادي
+    (اتصال الطلبات)، والاعتماد عليه كان بيخلي فحص المراجع يفشل في الطلبات الحقيقية (عيب ١٠ ديسمبر ٢٠٢٦).
+    قراءة sqlite_master مسموحة على الاتصال المقفول، واستعلام واحد رخيص.
+    """
+    rows = c.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('table','index','trigger','view')").fetchall()
+    return hashlib.md5(repr(sorted((r[0] or "", r[1] or "") for r in rows)).encode("utf-8")).hexdigest()
+
+
+def _file_ref_columns(c):
+    """أعمدة الملفات في المخطط: أي عمود اسمه file_id أو بينتهي بـ_file_id في أي جدول.
+
+    استعلام واحد (sqlite_master مع pragma_table_info كدالة جدولية) بدل استعلام لكل جدول،
+    والنتيجة متكاشة على بصمة المخطط. شغال على اتصال الطلبات المقفول وعلى اتصال الإقلاع.
+    """
+    global _FILE_REFS_CACHE
+    sig = _schema_signature(c)
+    if _FILE_REFS_CACHE is not None and _FILE_REFS_CACHE[0] == sig:
+        return _FILE_REFS_CACHE[1]
+    rows = c.execute("""SELECT m.name, p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p
+                          WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%'""").fetchall()
+    pairs = [(r[0], r[1]) for r in rows if r[1] == "file_id" or str(r[1]).endswith("_file_id")]
+    _FILE_REFS_CACHE = (sig, pairs)
+    return pairs
+
+
 def file_refs(c, fid):
     """كل الأعمدة اللي لسه بتشاور على الملف ده — مكتشفة من الـschema نفسها (أي عمود
-    اسمه file_id أو بينتهي بـ_file_id في أي جدول)، فأي جدول جديد بيتحسب تلقائيًا."""
-    refs = []
+    اسمه file_id أو بينتهي بـ_file_id في أي جدول)، فأي جدول جديد بيتحسب تلقائيًا.
+
+    استعلام واحد (UNION ALL على كل الأعمدة المكتشفة) بدل استعلام لكل جدول في القاعدة:
+    قبل كده كان بيعمل ~٢٤٠ استعلام لكل حذف ملف، وكله في خيط الطلب (قايمة نقاط التعليق ١٠ ديسمبر ٢٠٢٦).
+    """
     # fail-closed: لو الفحص ما اكتملش (قاعدة مقفولة/جدول مش مقروء) بنرجع None (مش معروف)،
     # مش قايمة فاضية — لأن القايمة الفاضية معناها «مفيش مراجع» وده بيسمح بمسح ملف ممكن يكون مستخدم.
-    try: tabs = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
-    except Exception: return None
-    for t in tabs:
-        try: cols = [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)]
-        except Exception: return None
-        for col in cols:
-            if col == "file_id" or col.endswith("_file_id"):
-                try:
-                    if c.execute("SELECT 1 FROM %s WHERE %s=? LIMIT 1" % (t, col), (fid,)).fetchone(): refs.append("%s.%s" % (t, col))
-                except Exception: return None
-    return refs
+    try:
+        pairs = _file_ref_columns(c)
+        if not pairs:
+            return []
+        lit = lambda v: "'" + str(v).replace("'", "''") + "'"
+        # كل فرع في subquery عشان LIMIT مسموح في subquery بس (مش قبل UNION ALL)
+        q = " UNION ALL ".join(
+            'SELECT %s AS ref FROM (SELECT 1 FROM "%s" WHERE "%s"=? LIMIT 1)'
+            % (lit("%s.%s" % (t, col)), str(t).replace('"', '""'), str(col).replace('"', '""'))
+            for t, col in pairs
+        )
+        return [r[0] for r in c.execute(q, (fid,) * len(pairs))]
+    except Exception:
+        return None
 
 
 def drop_file(c, fid):
@@ -672,6 +711,7 @@ def init(admin_phone=None, admin_pw=None):
     try: c.execute("ALTER TABLE listings ADD COLUMN anonymous INTEGER NOT NULL DEFAULT 0 CHECK(anonymous IN (0,1))")  # تحديث السوق المعزول: إظهار الاسم أو إخفاؤه
     except sqlite3.OperationalError: pass
     ensure_fts(c)  # المرحلة 30: فهرس بحث trigram للإعلانات (اختياري)
+    indexes.ensure(c)  # فهارس ناقصة (إضافة فقط): السلة، الملفات، الإشعارات، دور المستخدم، أصل طلب الدليفري
     chat.install(c)  # Phase 4: chat_* tables + listings.contact_mode (idempotent; after market.migrate)
     fcm.install(c)  # Phase 8: fcm_tokens (Android push; idempotent, inert until LAQINO_FCM_SERVICE_ACCOUNT is set)
     fcm.db_factory = db  # إشعارات الإدارة بتتبعت في ثريد مستقل، فبيفتح اتصال خاص بيه
@@ -1598,38 +1638,35 @@ class H(BaseHTTPRequestHandler):
                 finally:
                     c.close()
             if method == "GET" and path in ("/download", "/download/"):
-                # Proxy the stable release asset server-side so the visitor receives the APK directly,
-                # with no browser-visible redirect to GitHub.
+                # تنزيل التطبيق: ملف محلي على السيرفر إن وُجد (LAQINO_APK_PATH أو static/laqino.apk)،
+                # وإلا تحويل مباشر لمكان الإصدار. قبل كده كان الملف بيتسحب من GitHub جوه معالج الطلب
+                # بمهلة ٦٠ ثانية، فكل زائر بيحتجز خيط سيرفر كامل طول التنزيل (قايمة نقاط التعليق 10 ديسمبر 2026).
                 asset_url = "https://github.com/Tarek2024/Laqino/releases/download/android-latest/laqino.apk"
-                try:
-                    upstream = urlopen(asset_url, timeout=60)
-                except (HTTPError, URLError, TimeoutError, OSError) as exc:
-                    print("APK download proxy failed:", repr(exc), file=sys.stderr)
-                    return self.send(503, {"error": "تعذّر تحميل التطبيق حاليًا، حاول مرة أخرى لاحقًا"})
-                with upstream:
-                    if getattr(upstream, "status", 200) != 200:
-                        return self.send(503, {"error": "ملف التطبيق غير متاح حاليًا، حاول مرة أخرى لاحقًا"})
-                    length = upstream.headers.get("Content-Length")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/vnd.android.package-archive")
-                    if length and length.isdigit():
-                        self.send_header("Content-Length", length)
-                    self.send_header("Content-Disposition", 'attachment; filename="laqino.apk"')
-                    self.send_header("Cache-Control", "no-store")
-                    self.send_header("X-Content-Type-Options", "nosniff")
-                    self.send_header("X-Frame-Options", "DENY")
-                    self.send_header("Referrer-Policy", "same-origin")
-                    self.send_header("Content-Security-Policy", CSP)
-                    self.end_headers()
+                local_apk = os.environ.get("LAQINO_APK_PATH") or os.path.join(ROOT, "static", "laqino.apk")
+                if os.path.isfile(local_apk):
                     try:
-                        while True:
-                            chunk = upstream.read(64 * 1024)
-                            if not chunk:
-                                break
-                            self.wfile.write(chunk)
+                        size = os.path.getsize(local_apk)
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/vnd.android.package-archive")
+                        self.send_header("Content-Length", str(size))
+                        self.send_header("Content-Disposition", 'attachment; filename="laqino.apk"')
+                        self.send_header("Cache-Control", "public, max-age=300")
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        self.send_header("X-Frame-Options", "DENY")
+                        self.send_header("Referrer-Policy", "same-origin")
+                        self.send_header("Content-Security-Policy", CSP)
+                        self.end_headers()
+                        with open(local_apk, "rb") as fh:
+                            while True:
+                                chunk = fh.read(256 * 1024)
+                                if not chunk:
+                                    break
+                                self.wfile.write(chunk)
                     except (BrokenPipeError, ConnectionResetError, OSError) as exc:
                         print("APK download client disconnected:", repr(exc), file=sys.stderr)
                     return
+                # مفيش ملف محلي: تحويل 302 (المتصفح بيكمّل التنزيل بنفسه — السيرفر مش بيسحب ولا بيحتجز خيط)
+                return self.send(302, None, raw=b"", extra={"Location": asset_url, "Cache-Control": "no-store"})
             if path == "/healthz":
                 try: c = db(); c.execute("SELECT 1").fetchone(); c.close()
                 except sqlite3.Error: return self.send(503, {"ok": False})
@@ -4229,6 +4266,53 @@ def rx_claim_worker(stop_event=None, interval=None, db_factory=None):
             except Exception: pass
         if stop_event.wait(interval): break
 
+class CappedHTTPServer(ThreadingHTTPServer):
+    """سيرفر متعدد الخيوط بسقف واضح.
+
+    قبل كده: خيط جديد لكل اتصال بلا حد، وطابور استقبال ٥ اتصالات (الافتراضي في بايثون). أي بطء
+    (استعلام بطيء أو قفل كتابة) كان بيخلّي الخيوط تتراكم والاتصالات الجديدة تترفض — تعليق جماعي.
+    دلوقتي: طابور استقبال 128، وسقف خيوط متزامنة LAQINO_MAX_WORKERS (افتراضي 64)، والزائد بياخد
+    503 فورًا مع Retry-After بدل ما يستنى في طابور مفتوح. كل طلب عادي بيفتح اتصال قاعدة واحد ويقفله،
+    فـ64 خيط كفاية لحمولتنا الحالية وأعلى منها بمسافة.
+    """
+    daemon_threads = True
+    request_queue_size = 128
+    def __init__(self, *args, max_workers=None, **kwargs):
+        self.max_workers = int(max_workers or os.environ.get("LAQINO_MAX_WORKERS") or 64)
+        self._slots = threading.BoundedSemaphore(self.max_workers)
+        self.rejected = 0
+        super().__init__(*args, **kwargs)
+    def _reject(self, request):
+        """رد 503 سريع. بنقرا الطلب اللي في السوكيت الأول (قراءة مهملة) قبل الإغلاق،
+        لأن الإغلاق وعنده بيانات مقروءة بيبعت RST للمتصفح بدل الرد."""
+        body = json.dumps({"error": "الخادم مشغول حاليًا، جرّب بعد لحظات", "code": "server_busy"}, ensure_ascii=False).encode()
+        try:
+            request.settimeout(0.05)
+            try: request.recv(8192)
+            except OSError: pass
+            request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json; charset=utf-8\r\n"
+                            b"Retry-After: 2\r\nConnection: close\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+            try: request.shutdown(1)  # SHUT_WR: بنقول للمتصفح الرد خلص
+            except OSError: pass
+        except OSError:
+            pass
+        finally:
+            try: request.close()
+            except OSError: pass
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.rejected += 1
+            return self._reject(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release(); raise
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
 if __name__ == "__main__":
     _boot_n = _boot_mark()
     print(
@@ -4243,4 +4327,4 @@ if __name__ == "__main__":
     except Exception as e: print("search expiry at boot failed:", e, file=sys.stderr)
     threading.Thread(target=search_expiry_worker, name="delivery-search-expiry", daemon=True).start()
     threading.Thread(target=rx_claim_worker, name="rx-claim-deadlines", daemon=True).start()
-    ThreadingHTTPServer((os.environ.get("HOST", "0.0.0.0"), int(os.environ.get("PORT", 8000))), H).serve_forever()
+    CappedHTTPServer((os.environ.get("HOST", "0.0.0.0"), int(os.environ.get("PORT", 8000))), H).serve_forever()

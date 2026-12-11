@@ -1,3 +1,4 @@
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
 /* phase-83 (م2): هوية المحل في لوحة صاحب المحل — لوجو + غلاف (اختياريين) + تنبيه الأصناف بلا صور + أداة تصغير/معاينة الصور في المتصفح.
    الاستعمال في shop.html (تبويب «المحل»): <div id="shop-identity" data-shop-id="12"></div> ثم <script src="/shop-identity.js" defer></script>
    أو يدويًا: LqShopIdentity.mount(el, shopId). نفس الأداة متاحة لرفع صور الأصناف: LqImg.pick(file,{max:1280}) ← {blob,dataUrl,w,h}، وLqImg.upload(prepared) ← id ملف. */
@@ -5,7 +6,7 @@
   var T = function () { return localStorage.getItem('t') || ''; };
   var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var api = function (p, b) {
-    return fetch('/api' + p, { method: b === undefined ? 'GET' : 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, T() ? { Authorization: 'Bearer ' + T() } : {}), body: b === undefined ? undefined : JSON.stringify(b) })
+    return fetch('/api' + p, { method: b === undefined ? 'GET' : 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, T() ? { Authorization: 'Bearer ' + T() } : {}), body: b === undefined ? undefined : JSON.stringify(b), signal: __apiSig(__API_MS) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'تعذّر التنفيذ'); return j; }); });
   };
   /* تصغير الصورة في المتصفح (يحترم اتجاه الصورة) ثم JPEG؛ الصور الأصغر من الحد لا تُكبَّر. الخادم يقبل JPG/PNG حتى 4 ميجا ويمسح الـEXIF. */

@@ -1,3 +1,4 @@
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
 /* لاقينو — تفضيلات اللغة والوضع: حفظها على الحساب (GET/POST /api/me/prefs) + أزرار التبديل (الهيدر، حسابي، الصفحات الأخرى، الأدمن).
    مستقل تمامًا: لو أي حاجة هنا فشلت التطبيق يكمل عادي. الأزرار تُحقن في الـDOM ولا تغيّر ملفات الشاشات. */
 (function () {
@@ -8,7 +9,7 @@
   var isAdmin = /\/admin(\.html)?$/.test(location.pathname);
   function call(method, body, tk) {
     tk = tk || token(); if (!tk) return Promise.resolve(null);
-    return fetch('/api/me/prefs', { method: method, headers: Object.assign({ Authorization: 'Bearer ' + tk }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined })
+    return fetch('/api/me/prefs', { method: method, headers: Object.assign({ Authorization: 'Bearer ' + tk }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined, signal: __apiSig(__API_MS) })
       .then(function (r) {
         /* 401 = توكن ميت. لو سيبنا ه في التخزين، كل تحميل صفحة بيضرب 401 تاني
            ويرجّع في سجل الأخطاء (عاصفة 401 — 10 ديسمبر 2026). بنشيله مرة واحدة.

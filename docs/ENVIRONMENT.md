@@ -17,6 +17,8 @@
 | `LAQINO_RX_CLAIM_SWEEP_SECONDS` | `15` (أدنى 5) | مهلة كنس مطالبات الروشتات | إنتاج |
 | `LAQINO_SEARCH_EXPIRY_SWEEP_SECONDS` | `60` (أدنى 5) | كل كام ثانية يفحص اللي بيكنس طلبات الدليفري اللي عدّت نافذة بحثها ولسه `searching` فيلغيها | إنتاج |
 | `LAQINO_AUTO_BACKUP` | `1` | نسخة تلقائية عند الإقلاع؛ `0` تعطّلها | كل |
+| `LAQINO_MAX_WORKERS` | `64` | سقف خيوط الطلبات المتزامنة في السيرفر. الزايد بياخد 503 فورًا مع `Retry-After` بدل ما يتكدّس؛ زوّده لو حمولتك أكبر ومعه راقب الذاكرة | إنتاج |
+| `LAQINO_APK_PATH` | `static/laqino.apk` | مسار ملف الـAPK اللي `/download` بيقدّمه من السيرفر نفسه. لو الملف مش موجود، المسار بيرجّع تحويل 302 لمكان الإصدار على GitHub بدل ما يسحب الملف جوه الطلب | اختياري |
 | `LAQINO_VAPID_SUBJECT` | `mailto:admin@example.com` (قيمة وهمية افتراضية؛ **يجب ضبطه في الإنتاج على عنوان mailto: الرسمي**، يُكتب في `.env` فقط وليس في الكود) | موضوع Web Push. `release_check.py` و`server-deploy.sh` يطبعان تنبيهًا (لا يوقفان) لو غير مضبوط | إنتاج |
 | `LAQINO_PUSH_ALLOW_ANY` / `LAQINO_FCM_ALLOW_ANY` / `LAQINO_FCM_BASE` / `LAQINO_TEST_PRESENCE` | غير مضبوطة | **للاختبارات فقط**، لا تُضبط في الإنتاج | اختبار |
 | `DOMAIN` | — | نطاق Caddy في `deploy/env.example` | نشر |

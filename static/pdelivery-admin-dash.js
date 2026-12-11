@@ -1,3 +1,4 @@
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
 // لاقينو — م4 (phase-77): لوحة الإدارة لدليفري الصيدليات (كل الصيدليات). ملف مستقل بلا اعتماد على globals الصفحة: التوكن من sessionStorage['at'] (كما في notif.js).
 // التركيب: سطر واحد في admin.html:  <script src="/pdelivery-admin-dash.js" defer></script>  — يضيف زر «📊 دليفري الصيدليات» عائمًا؛ أو استدعِ window.pdaOpen() من أي زر/قسم.
 (()=>{
@@ -7,7 +8,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const mn=s=>s==null?'—':s<60?'< دقيقة':Math.round(s/60)+' د',pc=v=>v==null?'—':v+'%';
 const tok=()=>{try{return sessionStorage.getItem('at')||''}catch(e){return ''}};
 const q$=o=>Object.keys(o).filter(k=>o[k]!=='').map(k=>k+'='+encodeURIComponent(o[k])).join('&');
-async function get(p,o){const r=await fetch('/api/admin/provider-delivery/'+p+'?'+q$(o),{headers:{Authorization:'Bearer '+tok()},cache:'no-store'});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.error||('خطأ '+r.status));return j}
+async function get(p,o){const r=await fetch('/api/admin/provider-delivery/'+p+'?'+q$(o),{headers:{Authorization:'Bearer '+tok()},cache:'no-store',signal:__apiSig(__API_MS)});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.error||('خطأ '+r.status));return j}
 let R='today',FR='',TO='',SORT='orders',box=null;
 const g=(s)=>`<div class="pda-g"><div><b>${s.total}</b>أوردر</div><div><b>${s.completed}</b>مكتمل</div><div><b>${s.cancelled}</b>ملغي (${pc(s.cancel_pct)})</div><div><b>${s.abandoned}</b>تخلّي مندوب</div><div><b>${esc(s.price_sum)}</b>إجمالي القيم (ج)</div><div><b>${esc(s.commission)}</b>عمولات محصّلة (ج)</div><div><b>${mn(s.avg_accept_secs)}</b>متوسط القبول</div><div><b>${mn(s.avg_leg_secs)}</b>متوسط التوصيل</div><div><b>${mn(s.avg_total_secs)}</b>متوسط الإجمالي</div><div><b>${pc(s.late_pct)}</b>نسبة التأخير</div><div><b>${s.pharmacies}</b>صيدلية نشطة</div><div><b>${s.couriers}</b>مندوب</div></div>`;
 const tbl=(h,rows)=>rows.length?`<div class="pda-t"><table><thead><tr>${h.map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`:'<small>لا بيانات في هذه الفترة</small>';

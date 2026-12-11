@@ -28,6 +28,7 @@ let API_ERR_STATUS = 0; // حالة آخر خطأ API (لرسائل 409/423 ال
 const el = id => document.getElementById(id);
 
 /* طبقة API — نفس نمط الموقع: Bearer من localStorage['t'] والخطأ نص عربي */
+  var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
 const api = async (p, body) => {
   API_ERR_STATUS = 0;
   let r;
@@ -35,9 +36,10 @@ const api = async (p, body) => {
     r = await fetch('/api/community' + p, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + T() },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: __apiSig(__API_MS)
     });
-  } catch (e) { throw 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'; }
+  } catch (e) { if (e && e.name === 'AbortError') throw 'الطلب اتأخر عن الرد، جرّب تاني'; throw 'لا يوجد اتصال بالإنترنت، حاول مرة أخرى'; }
   let j = null;
   try { j = await r.json(); } catch (e) { /* رد فاضي */ }
   if (!r.ok) { API_ERR_STATUS = r.status; throw (j && (j.error && j.error.message || j.error)) || 'خطأ ' + r.status; }
@@ -48,6 +50,7 @@ const api = async (p, body) => {
 const uploadImage = async (b64, kind) => {
   const r = await fetch('/api/community/' + (kind === 'report' ? 'report-upload' : 'id-docs-upload'), {
     method: 'POST',
+    signal: __apiSig(120000),  /* رفع صورة: مهلة أطول */
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + T() },
     body: JSON.stringify({ data: b64 })
   });

@@ -3,7 +3,8 @@
 const T=localStorage.getItem('t'),m=document.getElementById('m'),$=i=>document.getElementById(i);let R=+localStorage.getItem('rg')||0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rgHdr=()=>{try{const g=localStorage.getItem('rg');return g?{'X-Region-Id':g}:{}}catch(e){return {}}};
-const api=async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'تعذّر التنفيذ');if(j.code){e.code=j.code;e.status=r.status;e.data=j}throw e}return j};
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
+const api=async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...rgHdr(),...(T?{Authorization:'Bearer '+T}:{})},body:b===undefined?undefined:JSON.stringify(b),signal:__apiSig(__API_MS)}).catch(e=>{throw(e&&e.name==='AbortError')?new Error('الطلب اتأخر عن الرد، جرّب تاني'):e});const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'تعذّر التنفيذ');if(j.code){e.code=j.code;e.status=r.status;e.data=j}throw e}return j};
 /* بوابة المنطقة (region-gate.js): تفاصيل المحل — البروفايل والمنيو — لو رجعت REGION_REQUIRED أو OUT_OF_REGION
    بتفتح اختيار المنطقة وبتعيد نفس الطلب تلقائيًا بعد ما المستخدم يختار، من غير ريفريش. */
 const apiGate=window.LaqRegionGate?LaqRegionGate.guard(api):api;

@@ -1,3 +1,4 @@
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
 /* لاقينو — إدارة الدايرة (الحزمة C، خطة خ15، عقد الواجهات v1.1). ملف جديد بالكامل؛ لا يعدّل أي ملف قائم.
    يعتمد على globals من admin.js: api, esc, fail, okm, dt (مع بدائل محلية عند غيابها).
    الدمج (على المدمج فقط):
@@ -12,7 +13,7 @@
 'use strict';
 const P='/admin/community';
 const _esc=(typeof esc=='function')?esc:x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const _api=(typeof api=='function')?api:async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});const j=await r.json();if(!r.ok){const e=new Error(typeof j.error==='string'?j.error:('خطأ '+r.status));e.code=j.code;e.status=r.status;throw e}return j};
+const _api=(typeof api=='function')?api:async(p,b)=>{const r=await fetch('/api'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b),signal:__apiSig(__API_MS)});const j=await r.json();if(!r.ok){const e=new Error(typeof j.error==='string'?j.error:('خطأ '+r.status));e.code=j.code;e.status=r.status;throw e}return j};
 const _dt=t=>{if(t==null||t==='')return '—';if(typeof t=='string'&&/^\d{4}-\d{2}-\d{2}/.test(t)){const d=new Date(t.replace(' ','T').slice(0,19)+'Z');return isNaN(d)?t.slice(0,16):d.toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'})}return (typeof dt=='function')?dt(t):new Date((+t>1e12?+t:+t*1000)).toLocaleString('ar-EG')};
 const _fail=m=>{const x=document.getElementById('err');if(x){x.className='';x.textContent=String((m&&m.message)||m)}};
 const _okm=m=>{const x=document.getElementById('err');if(x){x.className='good';x.textContent=String(m)}};

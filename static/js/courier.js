@@ -1,6 +1,9 @@
 
 let T=localStorage.getItem('t')||'',HOLD=false;const m=document.getElementById('m');
-const api=async(p,o={})=>{const r=await fetch('/api'+p,{...o,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T}});const j=await r.json();if(!r.ok)throw j.error;return j};
+/* مهلة افتراضية لكل نداء: أي رد مايجيش في 30 ثانية يتلغى بدل ما الشاشة تفضل معلقة (قايمة نقاط التعليق — 10 ديسمبر 2026).
+   مفيش مكتبة مشتركة لسه: كل ملف بيستخدم المساعد ده، ومساره ج1 هيوحّده في static/core/. */
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
+const api=async(p,o={})=>{const r=await fetch('/api'+p,{...o,signal:o.signal||__apiSig(__API_MS),headers:{'Content-Type':'application/json',Authorization:'Bearer '+T}}).catch(e=>{throw(e&&e.name==='AbortError')?new Error('الطلب اتأخر عن الرد، جرّب تاني'):e});const j=await r.json();if(!r.ok)throw j.error;return j};
 const pc=x=>x==null?'—':Math.round(x*100)+'%',v=x=>x==null?'—':x;
 const esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // قرار المالك (7 ديسمبر 2026): كود التسليم يقبل أرقام عربية-هندية (٦٩٩٥٢٢) وإنجليزية (699522).

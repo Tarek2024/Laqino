@@ -1,3 +1,4 @@
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
 /* لاقينو — جرس الإشعارات (مهمة 4). ملف واحد مستقل، بلا مكتبات.
    يعتمد على: GET /api/notifications/count ، GET /api/notifications?after=&limit= ، POST /api/notifications/read
    التوكن من localStorage 't'. يُركَّب في #ph-end (اللوحتان) أو زرّ عائم أعلى الشاشة (التطبيق). */
@@ -9,7 +10,7 @@
   var tok = function () { try { return (ADM ? sessionStorage.getItem('at') : localStorage.getItem('t')) || ''; } catch (e) { return ''; } };
   var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var api = function (p, body) {
-    return fetch('/api' + p, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + T }, body: body === undefined ? undefined : JSON.stringify(body) })
+    return fetch('/api' + p, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + T }, body: body === undefined ? undefined : JSON.stringify(body), signal: __apiSig(__API_MS) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw j.error || r.status; return j; }); });
   };
   var num = function (j) { if (typeof j === 'number') return j; j = j || {}; var v = j.unread != null ? j.unread : j.count != null ? j.count : j.n != null ? j.n : j.unread_count; return +v || 0; };

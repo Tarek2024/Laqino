@@ -44,12 +44,13 @@ function favView() {
   }).catch(function (e) { app.appendChild(h("div", {class: "err", text: e.message})); });
 }
 var TOKEN = ""; try { TOKEN = localStorage.getItem("t") || ""; } catch (e) {}
+var __API_MS=30000,__apiSig=function(ms){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)return AbortSignal.timeout(ms);if(typeof AbortController!=='undefined'){var c=new AbortController();setTimeout(function(){c.abort()},ms);return c.signal}}catch(e){}return undefined};
 function api(path, opt) {
   opt = opt || {}; var hd = {Accept: "application/json"}; if (TOKEN) hd.Authorization = "Bearer " + TOKEN;
   try { var _rg = localStorage.getItem("rg"); if (_rg) hd["X-Region-Id"] = _rg; } catch (e) {}
-  var init = {method: opt.method || "GET", headers: hd};
+  var init = {method: opt.method || "GET", headers: hd, signal: opt.signal || __apiSig(__API_MS)};
   if (opt.body !== undefined) { hd["Content-Type"] = "application/json"; init.body = JSON.stringify(opt.body); }
-  return fetch(path, init).then(function (r) {
+  return fetch(path, init).catch(function (e) { if (e && e.name === "AbortError") throw new Error("الطلب اتأخر عن الرد، جرّب تاني"); throw e; }).then(function (r) {
     return r.json().catch(function () { return null; }).then(function (d) {
       if (!r.ok) { var er = new Error((d && d.error) || "تعذّر التحميل"); er.status = r.status; if (d && d.code) { er.code = d.code; er.data = d; } throw er; }  /* كود الرد يتسجل دايمًا — كان بيتسجل بس لما الرد فيه code، فالصفحة ما كانتش تفرّق 404 من عطل اتصال */
       return {data: d, total: parseInt(r.headers.get("X-Total-Count") || "0", 10), scope: r.headers.get("X-Laqino-Scope") || ""};
