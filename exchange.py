@@ -263,7 +263,15 @@ def handle(h, c, u, method, path, q):
     if not pv: return err(403, "سوق الصيدليات متاح للصيدليات المعتمدة فقط")
     me = u["id"]; _lapse(c)
     m = re.fullmatch(r"/api/provider/exchange/(\d+)/images/(\d+)", path)
-    if method == "GET" and m: return send_img(int(m[1]), int(m[2]), lambda r: r["provider_id"] == me or r["status"] in ("approved", "reserved"))
+    if method == "GET" and m:
+        # إصلاح 11 ديسمبر 2026: كانت صورة إعلان أي محافظة بتتقرأ من أي صيدلية. الصورة بتتاح لصاحب الإعلان،
+        # ولمين حجزه، وللصيدليات في نفس محافظة الإعلان بس (نفس قاعدة اللوحة والحجز).
+        def _img_allowed(r):
+            if r["provider_id"] == me or r["reserved_by"] == me: return True
+            if r["status"] not in ("approved", "reserved"): return False
+            _sr = c.execute("SELECT region_id FROM providers WHERE user_id=?", (r["provider_id"],)).fetchone()
+            return bool(_sr) and int(_sr[0] or 0) == int(pv["region_id"] or 0)
+        return send_img(int(m[1]), int(m[2]), _img_allowed)
     if method == "GET" and path == "/api/provider/exchange":
         qt = (q.get("q", [""])[0] or "").strip()[:80]
         # نطاق الطالب بنفس قاعدة كل القوايم (region_scope.list_region): منطقة حساب الصيدلية المحفوظة أولًا؛
