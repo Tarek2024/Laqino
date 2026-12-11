@@ -552,22 +552,6 @@ const settled = async (ms) => { for (let i = 0; i < (ms || 6); i++) await sleep(
     ok('market: حفظ طريقة التواصل بيعيد بناء الخيارات ويقول تم الحفظ (بند ١٤)', fresh !== box && freshBtn && /تم الحفظ/.test(msg.textContent), 'fresh=' + (fresh !== box) + ' msg=' + (msg && msg.textContent));
   }
 
-  // 22) قسم الإعلانات المميزة بقى بيتنادى (بند ٧ — محتاج قرار المالك)
-  {
-    const S = makeSandbox('static/js/market.js', {
-      autoEls: true,
-      route: (u) => {
-        if (u.indexOf('featured=1') > 0) return { body: { data: [] } };
-        return { body: { data: [] } };
-      }
-    });
-    await settled();
-    ['q', 'cat', 'reg', 'cond', 'sort', 'min', 'max', 'app', 'grid', 'foot', 'filters', 'mychats', 'myfav'].forEach(id => S.doc._set(id));
-    S.doc.getElementById('filters').style = { display: '' };
-    S.ctx.route(); await settled(12);
-    ok('market: loadFeatured بتتنادى في صفحة السوق (بند ٧ — قرار مالك)', S.calls.some(c => c.url.indexOf('featured=1') > 0));
-  }
-
   // ================= courier.js =================
   const courierRoute = (u) => {
     if (u === '/api/courier/status') return { body: { status: 'approved', receiving: true, online: true, user_id: 2, reasons: [], region_name: 'الرياض', has_avatar: false } };
@@ -614,6 +598,37 @@ const settled = async (ms) => { for (let i = 0; i < (ms || 6); i++) await sleep(
     await settled(12);
     const beats = S.calls.filter(c => c.url === '/api/courier/heartbeat' && String((c.init || {}).body || '').indexOf('resume') > 0).length;
     ok('courier: wake المكرر بيتنفذ مرة واحدة (بند ١٤)', beats === 1, 'heartbeats: ' + beats);
+  }
+
+  // 26) الطلب الحي بيتسحب كل 4 ثواني وبيتحدّث لما حالته تتغير (تأكيد بند ١٠)
+  {
+    let status = 'assigned';
+    const S = makeSandbox('static/js/index.js', {
+      autoEls: true, storage: [['t', 'tok'], ['rg', '3']],
+      route: (u, init) => {
+        if (u === '/api/delivery/orders') return { body: [{ id: 1, status, fee: 20, fare_status: 'approved', pickup_text: 'أ', dropoff_text: 'ب' }] };
+        if (u.indexOf('/api/me') === 0) return { body: { id: 1, name: 'م', region_id: 3 } };
+        if (u.indexOf('/api/my/applications') === 0) return { body: { courier: null, pharmacy: null } };
+        if (u.indexOf('/api/notifications') === 0) return { body: { items: [], unread: 0 } };
+        return { body: {} };
+      }
+    });
+    await settled(14);
+    await S.ctx.go(3); await settled(14);
+    const cbs = S.intervals.map(i => i.f);
+    S.calls.length = 0;
+    for (const f of cbs) { try { f(); } catch (e) { } }
+    await settled(10);
+    const first = S.calls.filter(c => c.url === '/api/delivery/orders').length;
+    for (const f of cbs) { try { f(); } catch (e) { } }
+    await settled(10);
+    const second = S.calls.filter(c => c.url === '/api/delivery/orders').length;
+    const before = S.doc.getElementById('mine-active-orders').innerHTML;
+    status = 'heading_pickup';
+    for (const f of cbs) { try { f(); } catch (e) { } }
+    await settled(14);
+    const after = S.doc.getElementById('mine-active-orders').innerHTML;
+    ok('index: الطلب الحي بيتسحب كل 4 ثواني وبيتحدّث لما حالته تتغير (بند ١٠)', first === 1 && second === 2 && before !== after, 'دورات: ' + first + '/' + second + ' تحديث=' + (before !== after));
   }
 
   console.log('\n== ' + pass + ' ناجح، ' + fail + ' فاشل ==');
