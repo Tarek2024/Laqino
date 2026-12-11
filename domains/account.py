@@ -12,9 +12,17 @@ class Blocked(Exception):
     def __init__(self, code, msg): super().__init__(msg); self.code, self.msg = code, msg
 
 
+# إصلاح 11 ديسمبر 2026: كان أي OperationalError بيتبلع (قفل قاعدة، قرص، I/O)، فالحذف كان ممكن يقف
+# نص الطريق والمستخدم ياخد «تم الحذف» وهو ما اتمسحش. دلوقتي بنتخطى بس «جدول/عمود مش موجود» في قاعدة قديمة،
+# وأي عطل تاني بيطلع للأعلى ويتعالج كفشل.
+_MISSING = ("no such table", "no such column", "duplicate column name")
+
+
 def _x(c, sql, *a):
     try: return c.execute(sql, a)
-    except sqlite3.OperationalError: return None  # جدول/عمود غير موجود في قاعدة قديمة جدًا: نتخطاه
+    except sqlite3.OperationalError as e:
+        if any(m in str(e).lower() for m in _MISSING): return None
+        raise
 
 
 def ensure_column(c):
@@ -44,7 +52,11 @@ def delete_account(c, uid, upload_dir):
         _x(c, "UPDATE chat_messages SET file_id=NULL WHERE file_id=?", fid)
         _x(c, "UPDATE doctors SET photo_file_id=NULL WHERE photo_file_id=?", fid)
         _x(c, "UPDATE labs SET photo_file_id=NULL WHERE photo_file_id=?", fid)
-        _x(c, "UPDATE couriers SET avatar_file_id=NULL WHERE avatar_file_id=?", fid)  # صورة بروفايل المندوب (المرحلة 38)
+        _x(c, "UPDATE couriers SET avatar_file_id=NULL WHERE avatar_file_id=?", fid)
+        _x(c, "UPDATE providers SET logo_file_id=NULL WHERE logo_file_id=?", fid)
+        _x(c, "UPDATE providers SET cover_file_id=NULL WHERE cover_file_id=?", fid)
+        _x(c, "UPDATE shops SET logo_file_id=NULL WHERE logo_file_id=?", fid)
+        _x(c, "UPDATE shops SET cover_file_id=NULL WHERE cover_file_id=?", fid)  # صورة بروفايل المندوب (المرحلة 38)
         c.execute("DELETE FROM files WHERE id=?", (fid,))
     # 1.5) المحتوى الطبي: أسماء الأدوية والكميات وردود الصيدليات وأسعارها بتتمسح مع الحساب (وعد سياسة الخصوصية).
     # محصور في الروشتات والاستفسارات اللي المستخدم عميل فيها، عشان حذف حساب صيدلية/مزوّد
@@ -57,8 +69,14 @@ def delete_account(c, uid, upload_dir):
     _x(c, "DELETE FROM inquiry_responses WHERE inquiry_id IN (SELECT id FROM medicine_inquiries WHERE customer_id=?)", uid)
     _x(c, "UPDATE medicine_inquiries SET medicine_name=?, note=NULL, status='cancelled' WHERE customer_id=?", TXT, uid)
     # 2) بيانات الدخول والتنبيهات
-    for t in ("sessions", "push_subs", "password_resets", "notifications", "listing_favorites"):
+    for t in ("sessions", "push_subs", "password_resets", "notifications", "listing_favorites", "fcm_tokens_user"):
         _x(c, "DELETE FROM %s WHERE user_id=?" % t, uid)
+    # توكنات الإشعارات في الجدول القديم (توكن واحد مربوط بأول حساب دخل عليه)
+    _x(c, "DELETE FROM fcm_tokens WHERE user_id=?", uid)
+    # آخر موقع GPS للمندوب: بيانات موقع شخصية، ووعد السياسة إنها تروح مع الحساب
+    _x(c, "DELETE FROM courier_locations WHERE courier_id=?", uid)
+    # حجوزات الروشتات اللي هو صاحبها (صيدلية) — تتشال عشان ما تفضلش معلّقة باسمه
+    _x(c, "DELETE FROM rx_reservations WHERE provider_id=?", uid)
     _x(c, "DELETE FROM phone_verifications WHERE phone=?", u["phone"])
     # 3) النصوص الحرة والعناوين
     _x(c, "UPDATE delivery_orders SET pickup_text=?,dropoff_text=?,details=NULL,dropoff_lat=NULL,dropoff_lng=NULL,delivery_code=NULL WHERE customer_id=?", TXT, TXT, uid)
