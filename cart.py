@@ -608,6 +608,10 @@ def handle(h, c, u, method, path, q):
         if len(why) < 3: return err(400, "اكتب سبب/ملاحظة التسليم من المحل")
         if o["status"] != "searching" or o["courier_id"]: return err(409, "«توصيل من المحل» متاح للطلب اللي لسه بيتحث عن مندوب فقط")
         if not c.execute("UPDATE cart_orders SET status='completed',updated_at=? WHERE id=? AND status='searching' AND courier_id IS NULL", (now, oid)).rowcount: return err(409, "تغيّرت حالة الطلب، حدّث الصفحة")
+        # 11 ديسمبر 2026 (بند ٢١): الطلب كان بيقفل completed والمحطات تفضل new، فلوحة المحل بترسم
+        # «قبلت الطلب» وبترجع 409 على طلب خلص. المحطات اللي لسه new بتتسجل «مقبولة» مع التسليم من المحل.
+        for _t in ("cart_stops", "cart_rx_stops", "cart_product_stops"):
+            c.execute("UPDATE " + _t + " SET stop_status='accepted' WHERE cart_order_id=? AND stop_status='new'", (oid,))
         _ev(c, oid, u["id"], "shop_delivery", {"by": "admin", "reason": why[:200]})
         audit("cart.admin_shop_delivery", str(oid), {"reason": why, "commission": 0})
         _note(c, o["customer_id"], "cart.completed", "طلبك اتسلّم من المحل", None, "orders", oid)
@@ -644,7 +648,7 @@ def handle(h, c, u, method, path, q):
             s = c.execute("SELECT id,name_ar,name_en,region_id,is_open,status FROM shops WHERE id=?", (sid,)).fetchone()
             lines, total = _price_lines(c, sid, raw, False)
             ok_shop = bool(s and s["status"] == "approved" and s["is_open"])
-            groups.append({"shop_id": sid, "shop_name": ((s["name_en"] or s["name_ar"]) if s else None), "shop_name_en": (s["name_en"] if s else None), "is_open": bool(s and s["is_open"]), "orderable": ok_shop, "lines": lines, "subtotal": total}); grand += total
+            groups.append({"shop_id": sid, "shop_name": ((s["name_en"] or s["name_ar"]) if s else None), "shop_name_en": (s["name_en"] if s else None), "is_open": bool(s and s["is_open"]), "orderable": bool(ok_shop and not any(l.get("unavailable") for l in lines)), "lines": lines, "subtotal": total}); grand += total
         rid = cart["region_id"] if cart else None; f = _H["region_fee"](c, rid) if rid else None
         out = {"enabled": True, "max_stops": max_stops(c), "shops": groups, "items_total": round(grand, 2), "reference_fee": f["fee"] if f else None}
         # القراءة دايمًا (مراجعة 8 ديسمبر 2026): لو الفلاج اتقفل بعد ما العميل ضاف،
