@@ -175,19 +175,21 @@ def board(c, me, qtext, rid, limit, offset):
     import gsearch
     w, a = ["d.status IN ('approved','reserved')", "d.expiry_date>=?", "p.status='approved'"], [_visible_cut()]
     if rid: w.append("p.region_id=?"); a.append(rid)  # مطابقة المنطقة بالحرف: اللوحة مش بتتوسّع للمحافظة
-    # 11 ديسمبر 2026 (بند ٤١): كان بيقرا أول SCAN صف (1000) وبيفلتر في بايثون، فمافوق 1000 إعلان
-    # النتيجة كانت بتتقص في صمت (إعلان موجود ومش ظاهر في البحث). بقى بيكمّل القراءة على دفعات
-    # بنفس الترتيب لحد آخر صف — النتيجة كاملة والعدد اللي بيرجع صح.
+    # 11 ديسمبر 2026 (بند ٤١ ثم مراجعة كريم): كان بيقرا أول SCAN صف (1000) وبيفلتر في بايثون، فمافوق
+    # 1000 إعلان النتيجة كانت بتتقص في صمت. الحل الأول كان لوب LIMIT/OFFSET بيقرا اللوحة كلها في
+    # الذاكرة — ده كان بيسيب السقف مكانه بدل ما يفلتر. دلوقتي الفلترة نفسها في SQL (gsearch.sql_match:
+    # تطبيع عربي على العنوان/العنوان الإنجليزي/التفاصيل) والعدّ والقراءة بياخدوا الصفحة المطلوبة بس.
     toks = gsearch.norm(qtext).split()
-    hit, off = [], 0
-    while True:
-        rows = c.execute(SEL + "WHERE " + " AND ".join(w) + " ORDER BY d.expiry_date ASC,d.id DESC LIMIT ? OFFSET ?", (*a, SCAN, off)).fetchall()
-        hit.extend(_row(r, me) for r in rows if not toks or gsearch._match(toks, r["title"], r["title_en"], r["details"]))  # title_en داخل البحث
-        if len(rows) < SCAN: break
-        off += SCAN
-    page = hit[offset:offset + limit]; imgs = images_for(c, [r["id"] for r in page])
+    if toks:
+        m, ma = gsearch.sql_match(c, toks, "d.title", "d.title_en", "d.details")  # title_en داخل البحث
+        w.append(m); a += ma
+    where = " AND ".join(w)
+    total = c.execute("SELECT COUNT(*) FROM exchange_deals d JOIN providers p ON p.user_id=d.provider_id WHERE " + where, a).fetchone()[0]
+    rows = c.execute(SEL + "WHERE " + where + " ORDER BY d.expiry_date ASC,d.id DESC LIMIT ? OFFSET ?", (*a, limit, offset)).fetchall()
+    page = [_row(r, me) for r in rows]
+    imgs = images_for(c, [r["id"] for r in page])
     for r in page: r["images"] = imgs[r["id"]]
-    return page, len(hit)
+    return page, total
 
 
 def _contact(c, uid):
