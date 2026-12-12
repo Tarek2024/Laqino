@@ -84,7 +84,10 @@ with sync_playwright() as p:
     pg.goto(BASE + "/market.html"); pg.wait_for_selector("#grid .card")
     # market redesign (a87726e): featured listings are gold-marked cards inside the grid; the separate strip (loadFeatured) is no longer invoked
     ok("featured listings are marked in the grid (.featured-card), exactly the 2 featured", pg.locator("#grid .card.featured-card").count() == 2)
-    ok("no separate featured strip is rendered", pg.locator("#feat").count() == 0)
+    # قرار المالك (12 ديسمبر 2026): رف «إعلانات مميزة» بقى مستدعى في صفحة السوق، فالتأكيد القديم
+    # (مفيش رف منفصل) انقلب لـ«رف واحد فيه نفس الإعلانات المميزة» — أقوى من الأول لأنه بيعدّ كروت الرف.
+    pg.wait_for_selector("#feat .fc", timeout=15000)
+    ok("featured rail is rendered exactly once with the featured listings", pg.locator("#feat").count() == 1 and pg.locator("#feat .fc").count() == 2)
     ok("featured cards show the gold badge (labelled «إعلان» since the redesign)", "إعلان" in pg.inner_text("#grid .card.featured-card .gold >> nth=0"))
     ok("grid card of a featured listing carries the gold badge", pg.locator("#grid .card .gold").count() >= 1)
     pg.click("#grid .card.featured-card"); pg.wait_for_selector(".det"); ok("featured card opens the detail page", "/l/" in pg.url and "مميز" in pg.inner_text(".det"))
