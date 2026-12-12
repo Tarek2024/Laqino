@@ -80,6 +80,7 @@ class _RxPharmacyStatusUnknownState extends State<RxPharmacyStatusUnknown> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context); // dependency: النصوص بتمشي على اللغة الحالية
     return Scaffold(
       appBar: AppBar(title: Text(tr('الروشتة'))),
       body: Center(
