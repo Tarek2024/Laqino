@@ -693,12 +693,13 @@ class _FareCourierCardState extends State<FareCourierCard> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final name = '${_p?['name'] ?? widget.name}'.trim();
     final hasPhoto = _p?['has_photo'] == true;
     final avg = (_p?['rating_avg'] as num?)?.toDouble();
     final cnt = (_p?['rating_count'] as num?)?.toInt() ?? 0;
     final done = (_p?['completed'] as num?)?.toInt() ?? 0;
-    final initial = name.isEmpty ? '؟' : name.substring(0, 1);
+    final initial = avatarInitialOrNull(name);
     final ratingText = avg != null
         ? trArgs('{0} ({1} تقييم)', [avg.toStringAsFixed(1), cnt])
         : (_failed ? 'التقييم مش متاح دلوقتي' : 'لسه مفيش تقييمات');
@@ -745,10 +746,13 @@ class _FareCourierCardState extends State<FareCourierCard> {
     );
   }
 
-  Widget _fallback(String initial) => Container(
+  Widget _fallback(String? initial) => Container(
         color: AppColors.cream,
         alignment: Alignment.center,
-        child: Text(initial,
-            style: t(20, weight: FontWeight.w800, color: AppColors.orange)),
+        child: initial == null
+            ? const Icon(Icons.person_outline,
+                size: 26, color: AppColors.orange)
+            : Text(initial,
+                style: t(20, weight: FontWeight.w800, color: AppColors.orange)),
       );
 }

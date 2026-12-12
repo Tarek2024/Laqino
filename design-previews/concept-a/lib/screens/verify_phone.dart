@@ -82,6 +82,7 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final r = _r;
     return Scaffold(
       backgroundColor: AppColors.bg,

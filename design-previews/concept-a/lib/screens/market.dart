@@ -1079,6 +1079,7 @@ class _ProductPageState extends State<ProductPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

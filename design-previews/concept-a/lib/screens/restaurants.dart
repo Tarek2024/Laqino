@@ -216,10 +216,13 @@ class _RestaurantsTabState extends State<RestaurantsTab> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: live,
-        builder: (context, _) => _buildTab(context),
-      );
+  Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    return ListenableBuilder(
+      listenable: live,
+      builder: (context, _) => _buildTab(context),
+    );
+  }
 
   Widget _buildTab(BuildContext context) {
     final list = _list;

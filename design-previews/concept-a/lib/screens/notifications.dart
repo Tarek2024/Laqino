@@ -402,6 +402,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final hasUnread = _items.any((i) => i.unread);
     return PageScaffold(
       child: Column(

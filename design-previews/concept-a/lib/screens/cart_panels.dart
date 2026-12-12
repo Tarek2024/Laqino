@@ -380,6 +380,7 @@ class _ShopCartStopsSectionState extends State<ShopCartStopsSection> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final live_ = _visibleCartStops(_stops);
     if (live_.isEmpty) return const SizedBox.shrink();
     return Column(

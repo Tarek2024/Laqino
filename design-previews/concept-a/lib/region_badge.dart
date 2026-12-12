@@ -14,6 +14,7 @@ class RegionBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return Container(
       key: const Key('out_of_region_badge'),
       padding: EdgeInsets.symmetric(

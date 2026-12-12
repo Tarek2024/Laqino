@@ -75,6 +75,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
@@ -952,6 +953,7 @@ class _ProviderApplyPageState extends State<ProviderApplyPage>
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return formShell(
         context,
         'طلب انضمام صيدلية',

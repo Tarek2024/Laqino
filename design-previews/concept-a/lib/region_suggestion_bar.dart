@@ -12,6 +12,7 @@ class RegionSuggestionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final current = live.activeRegion?.localizedName ?? '';
     return Material(
       key: const Key('region_suggestion_banner'),
@@ -61,6 +62,7 @@ class RegionRevertBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return Material(
       key: const Key('region_revert_banner'),
       color: AppColors.navy2,

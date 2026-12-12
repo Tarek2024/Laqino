@@ -18,7 +18,8 @@ class CircleDeliveryCodeLive extends StatefulWidget {
 class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
   final _codeCtl = TextEditingController();
   String? _code;
-  String? _note;
+  String? _noteTpl;
+  String? _noteArg;
   String _status = '';
   bool _busy = false;
 
@@ -31,18 +32,24 @@ class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
   Future<void> _refreshStatus() async {
     try {
       final r = await live.client.circleRequest(widget.requestId);
-      if (mounted) setState(() { _status = '${r['status']}'; _note = null; });
+      if (mounted) setState(() { _status = '${r['status']}'; _noteTpl = null;
+        _noteArg = null; });
     } catch (e) {
-      if (mounted) setState(() => _note = trArgs('مقدرناش نحدّث حالة الطلب: {0}', [circleErr(e)]));
+      if (mounted) {
+        setState(() {
+          _noteTpl = 'مقدرناش نحدّث حالة الطلب: {0}';
+          _noteArg = circleErr(e);
+        });
+      }
     }
   }
 
   Future<void> _run(Future<void> Function() fn) async {
-    setState(() { _busy = true; _note = null; });
+    setState(() { _busy = true; _noteTpl = null; _noteArg = null; });
     try {
       await fn();
     } catch (e) {
-      if (mounted) setState(() => _note = circleErr(e));
+      if (mounted) setState(() { _noteTpl = '{0}'; _noteArg = circleErr(e); });
     }
     if (mounted) setState(() => _busy = false);
     _refreshStatus();
@@ -107,7 +114,7 @@ class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
               if (_status == 'confirmed')
                 Text('تم التسليم والتأكيد.', style: t(13, weight: FontWeight.w700, color: AppColors.green)),
             ],
-            if (_note != null) ...[const SizedBox(height: 12), Text(_note!, key: const Key('circle_dc_note'), style: t(13, weight: FontWeight.w700, color: AppColors.red))],
+            if (_noteTpl != null) ...[const SizedBox(height: 12), Text(trArgs(_noteTpl!, [_noteArg]), key: const Key('circle_dc_note'), style: t(13, weight: FontWeight.w700, color: AppColors.red))],
           ]),
         ),
       ]),

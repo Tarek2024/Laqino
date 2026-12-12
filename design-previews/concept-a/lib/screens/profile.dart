@@ -164,6 +164,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -193,10 +194,12 @@ class _ProfileTabState extends State<ProfileTab> {
                     child: Center(
                         child: live.active &&
                                 (live.userName ?? '').isNotEmpty
-                            ? Text(live.userName!.characters.first,
+                            ? AvatarInitial(live.userName!,
                                 style: t(30,
                                     weight: FontWeight.w900,
-                                    color: Colors.white))
+                                    color: Colors.white),
+                                fallbackSize: 34,
+                                fallbackColor: Colors.white)
                             : const Icon(Icons.person_outline,
                                 size: 34, color: Colors.white)),
                   ),
@@ -226,14 +229,22 @@ class _ProfileTabState extends State<ProfileTab> {
                             ],
                           ],
                         ),
-                        Text(
-                            live.active
-                                ? '${live.userPhone ?? ''} • ${tr(_roleLabel())}'
-                                : tr('تصفح بدون حساب — سجّل دخولك عشان تطلب وتشتري'),
-                            key: const Key('profile_subtitle'),
-                            style: t(12,
-                                weight: FontWeight.w600,
-                                color: Colors.white70)),
+                        // RichTextT بيترجم كل جزء وقت الرسم: التركيب
+                        // «رقم • دور» مش مفتاح قاموس، فلو اتبنى وقت build
+                        // بيفضل بلغة قديمة بعد التبديل.
+                        RichTextT(
+                            TextSpan(
+                              style: t(12,
+                                  weight: FontWeight.w600,
+                                  color: Colors.white70),
+                              text: live.active
+                                  ? '${live.userPhone ?? ''} • '
+                                  : 'تصفح بدون حساب — سجّل دخولك عشان تطلب وتشتري',
+                              children: live.active
+                                  ? [TextSpan(text: _roleLabel())]
+                                  : null,
+                            ),
+                            key: const Key('profile_subtitle')),
                       ],
                     ),
                   ),

@@ -678,6 +678,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return RefreshIndicator(
       color: AppColors.orange,
       onRefresh: _refresh,
@@ -1136,6 +1137,7 @@ class _RxReservations extends StatelessWidget {
   const _RxReservations({required this.rxId});
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return FutureBuilder<Map>(
       future: live.client.prescriptionReservation(rxId),
       builder: (context, snap) {

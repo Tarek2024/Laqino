@@ -150,8 +150,11 @@ void main() {
 
       for (var i = 0; i < lines.length; i++) {
         final l = lines[i];
-        if (!propRe.hasMatch(l)) continue;
-        if (!l.contains('tr(') && !l.contains('trArgs(')) continue;
+        // trArgs: الناتج نص مركّب مش مفتاح قاموس، فإعادة الترجمة في ui.Text
+        // مش هتلحقه — لازم الـbuild نفسه يبقى dependent.
+        final isComposite = l.contains('trArgs(');
+        if (!propRe.hasMatch(l) && !isComposite) continue;
+        if (!isComposite && !l.contains('tr(') && !l.contains('trArgs(')) continue;
         final b = enclosing(builds, i);
         if (b != null) {
           if (!lines.sublist(b[0], b[1] + 1).join('\n').contains('AppLangScope.of(')) {

@@ -875,6 +875,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: Column(children: [
         const PageHeader(title: 'طلباتي من الصيدليات', subtitle: 'طلبات المنتجات اللي بعتها للصيدليات'),

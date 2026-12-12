@@ -224,6 +224,7 @@ class _CircleHomePageState extends State<CircleHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: NotificationListener<ScrollNotification>(
         onNotification: _onScroll,

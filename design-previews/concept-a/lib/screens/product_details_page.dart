@@ -94,6 +94,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final photos = _photos;
     final brand = '${widget.product['brand'] ?? ''}'.trim();
     final desc = '${widget.product['description'] ?? ''}'.trim();

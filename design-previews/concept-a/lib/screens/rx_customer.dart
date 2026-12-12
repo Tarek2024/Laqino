@@ -537,6 +537,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final rx = _rx;
     final q = _q;
     final closed = rx?.status == 'closed';
@@ -966,6 +967,7 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final x = widget.quote;
     final items = [...((x['items'] as List?) ?? const [])];
     int ik(Map i) => i['item_status'] == 'available' ? 0 : i['item_status'] == 'needs_confirmation' ? 1 : 2;

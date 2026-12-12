@@ -254,3 +254,43 @@ class RichTextT extends m.StatelessWidget {
 /// flutter_map) — بترجم برضه.
 m.Text plainText(String data, {m.TextStyle? style}) =>
     m.Text(tr(data), style: style);
+
+final _avatarAr = RegExp(r'[\u0600-\u06FF]');
+
+/// حرف الأفاتار من اسم شخص. الاسم بيانات (بيفضل عربي زي ما هو)، بس حرف عربي
+/// واحد في واجهة إنجليزية شكل غلط — فبنرجع null وقتها والودجت بيرسم أيقونة.
+String? avatarInitialOrNull(String name) {
+  final n = name.trim();
+  if (n.isEmpty) return null;
+  final ch = n.substring(0, 1);
+  if (!AppSettings.instance.isArabic && _avatarAr.hasMatch(ch)) return null;
+  return ch;
+}
+
+/// أفاتار بحرف الاسم، وأيقونة بدل الحرف لما الاسم عربي والواجهة إنجليزية.
+class AvatarInitial extends StatelessWidget {
+  const AvatarInitial(
+    this.name, {
+    super.key,
+    required this.style,
+    this.fallback = m.Icons.person_outline,
+    this.fallbackSize = 34,
+    this.fallbackColor,
+  });
+
+  final String name;
+  final TextStyle style;
+  final m.IconData fallback;
+  final double fallbackSize;
+  final Color? fallbackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    final ch = avatarInitialOrNull(name);
+    if (ch == null) {
+      return Icon(fallback, size: fallbackSize, color: fallbackColor);
+    }
+    return Text(ch, style: style);
+  }
+}

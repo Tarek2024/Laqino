@@ -79,6 +79,7 @@ class _TrustPointsScreenState extends State<TrustPointsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return AppDirectionality(child: Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(
