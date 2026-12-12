@@ -1463,7 +1463,7 @@ def _en_name(v):
 
 
 ACCESS_LOG = os.environ.get("LAQINO_ACCESS_LOG", "0") == "1"
-REQUEST_LOG = os.environ.get("LAQINO_REQUEST_LOG", "1") == "1"  # سطر لوج لكل طلب: المسار بلا query + كود الحالة + المدة بالمللي — مقفول بـ LAQINO_REQUEST_LOG=0  # لوج وصول اختياري: مسار + IP + User-Agent + user id فقط، بلا body ولا توكن — مقفول افتراضيًا
+REQUEST_LOG = os.environ.get("LAQINO_REQUEST_LOG", "1") == "1"  # سطر لوج لكل طلب: المسار بلا query + كود الحالة + المدة بالمللي — مقفول بـ LAQINO_REQUEST_LOG=0
 def _errlog_write(row):
     """كتابة صف واحد في سجل الأخطاء باتصال مستقل — تُنادى بعد قفل اتصال الطلب فقط."""
     ec = db()
@@ -3419,7 +3419,7 @@ class H(BaseHTTPRequestHandler):
                 code = "%08d" % secrets.randbelow(10 ** 8); rsl = secrets.token_hex(16)
                 try:
                     c.execute("INSERT INTO users(phone,name,pw_hash,salt,role,created_at) VALUES(?,?,?,?, 'customer', ?)",
-                              (ph, nm, hp(unknown_pw, sl), sl, now))
+                              (ph, nm, hpw(unknown_pw, sl), sl, now))
                 except sqlite3.IntegrityError:
                     raise E(409, "يوجد حساب بهذا الرقم بالفعل")
                 uid = c.execute("SELECT id FROM users WHERE phone=?", (ph,)).fetchone()["id"]
