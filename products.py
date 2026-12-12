@@ -431,7 +431,7 @@ def handle(h, c, u, method, path, q):
         if method == "GET" and path == "/api/admin/products":
             st = q.get("status", ["pending"])[0]
             if st not in ("pending", "approved", "rejected"): return err(400, "حالة غير صالحة")
-            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.description,o.description_en,o.brand,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,k.name_ar category,k.name_en category_en,p.name_ar pharmacy,p.name_en pharmacy_en,p.status pharmacy_status "
+            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.description,o.description_en,o.brand,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,o.category_id,k.name_ar category,k.name_en category_en,p.name_ar pharmacy,p.name_en pharmacy_en,p.status pharmacy_status "
                                                "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id WHERE o.status=? ORDER BY o.id LIMIT 200", (st,))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
@@ -469,6 +469,21 @@ def handle(h, c, u, method, path, q):
             c.execute("UPDATE product_offers SET " + ",".join(sets) + ",updated_at=? WHERE id=?", tuple(vals) + (int(time.time()), int(m[1])))
             c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "product.en_fields", m[1], json.dumps({k: d.get(k) for k in ("title_en", "description_en") if k in d}, ensure_ascii=False), int(time.time())))
             c.commit(); h.send(200, {"ok": True}); return True
+        m = re.fullmatch(r"/api/admin/products/(\d+)/category", path)
+        if method == "POST" and m:  # تغيير قسم منتج قائم (١٢ ديسمبر ٢٠٢٦): الحقل الوحيد اللي بيتكتب هو category_id، بلا لمس الاسم/السعر/الحالة
+            d = h.body()
+            raw = d.get("category_id") if isinstance(d, dict) else None
+            try: cid = int(raw)
+            except (TypeError, ValueError): return err(400, "اختر القسم الجديد")
+            if isinstance(raw, bool) or not _med_category(c, cid): return err(400, "القسم غير موجود أو غير متاح")  # قسم فرعي طبي فعلي وسلسلة أسلافه نشطة
+            pid = int(m[1])
+            cur = c.execute("SELECT category_id FROM product_offers WHERE id=?", (pid,)).fetchone()
+            if not cur: return err(404, "المنتج غير موجود")
+            old_cid = int(cur["category_id"] or 0)
+            if old_cid == cid: h.send(200, {"ok": True, "category_id": cid, "changed": False}); return True  # نفس القسم: مفيش كتابة ولا سطر في السجل
+            c.execute("UPDATE product_offers SET category_id=?,updated_at=? WHERE id=?", (cid, int(time.time()), pid))
+            c.execute("INSERT INTO audit_log(actor_id,action,target,detail,at) VALUES(?,?,?,?,?)", (u["id"], "product.category", m[1], json.dumps({"from": old_cid, "to": cid}, ensure_ascii=False), int(time.time())))
+            c.commit(); h.send(200, {"ok": True, "category_id": cid, "changed": True}); return True
         return err(404, "غير موجود")
 
     m = re.fullmatch(r"/api/provider/identity/images/(\d{1,9})", path)
