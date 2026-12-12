@@ -500,8 +500,9 @@ def handle(h, c, u, method, path, q):
         return err(404, "غير موجود")
     if path.startswith("/api/provider/products"):
         if not u: return err(401, "سجّل الدخول أولًا")
-        pv = c.execute("SELECT * FROM providers WHERE user_id=? AND status='approved'", (u["id"],)).fetchone()
-        if not pv: return err(403, "حساب الصيدلية غير معتمد")
+        pv = c.execute("SELECT * FROM providers WHERE user_id=?", (u["id"],)).fetchone()
+        if not pv: return err(403, "ليس لديك صلاحية")
+        if pv["status"] != "approved": return err(403, "حساب الصيدلية غير معتمد")
         pid, now = u["id"], int(time.time())
         if method == "GET" and path == "/api/provider/products":
             autoseed(c)

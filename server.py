@@ -2615,7 +2615,7 @@ class H(BaseHTTPRequestHandler):
                 courier(); c.execute("DELETE FROM push_subs WHERE endpoint=? AND user_id=?", (str(self.body().get("endpoint", "")), u["id"])); c.commit(); return self.send(200, {"ok": True})
             if method == "GET" and path == "/api/courier/status":
                 self.need(u); cr = c.execute("SELECT * FROM couriers WHERE user_id=?", (u["id"],)).fetchone()
-                if not cr: raise E(404, "لا يوجد طلب انضمام")
+                if not cr: raise E(403, "لا يوجد طلب انضمام")
                 bal, free = wallet_free(c, u["id"]); why = []
                 if cr["status"] != "approved": why.append({"pending": "حسابك قيد المراجعة", "suspended": "حسابك موقوف", "rejected": "طلب انضمامك مرفوض"}[cr["status"]])
                 else:

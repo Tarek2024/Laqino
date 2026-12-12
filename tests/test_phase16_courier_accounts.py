@@ -30,7 +30,7 @@ rv = lambda t, st, **k: call("POST", f"/admin/couriers/{me(t)}/review", {"status
 # ---------- API ----------
 a = user("01011111111")
 _st0, _b0 = ST(a)
-ok("no application yet => 404 'لا يوجد طلب انضمام' (the page keys on this)", _st0 == 404 and _b0.get("error") == "لا يوجد طلب انضمام")  # الرد بقى بيحمل كودًا ثابتًا code جنب الرسالة (إضافة)، والصفحة بتفتح على الرسالة
+ok("no application yet => 403 'لا يوجد طلب انضمام' (the page keys on the message, not the status)", _st0 == 403 and _b0.get("error") == "لا يوجد طلب انضمام")  # الرد بقى بيحمل كودًا ثابتًا code جنب الرسالة (إضافة)، والصفحة بتفتح على الرسالة
 ok("apply with documents => pending, has_documents, no reason", apply_docs(call, a)[0] == 201 and (lambda s: s["status"] == "pending" and s["has_documents"] is True and s["review_reason"] is None)(ST(a)[1]))
 ok("reject WITH reason => shown to the courier", rv(a, "rejected", reason="  صورة البطاقة غير واضحة ")[0] == 200 and ST(a)[1]["status"] == "rejected" and ST(a)[1]["review_reason"] == "صورة البطاقة غير واضحة")
 ok("reason is audited", any(x["action"] == "courier.rejected" and "غير واضحة" in x["detail"] for x in call("GET", "/admin/audit", None, at)[1]))
