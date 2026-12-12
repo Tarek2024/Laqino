@@ -362,6 +362,7 @@ class _PharmacyProductsTabState extends State<PharmacyProductsTab> {
   @override
   Widget build(BuildContext context) {
     AppLangScope.of(context);
+    AppLangScope.of(context);
     if (_loading) return Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: AppColors.orange)));
     if (_error != null) return AppCard(child: Text(_error!, style: caption));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

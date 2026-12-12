@@ -8,7 +8,11 @@ import 'package:flutter/material.dart' as m;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:concept_a/i18n.dart';
+import 'package:concept_a/cart.dart';
+import 'package:concept_a/data.dart';
+import 'package:concept_a/live.dart';
 import 'package:concept_a/page.dart';
+import 'package:concept_a/screens/live_screens.dart';
 import 'package:concept_a/screens/search_live.dart';
 import 'package:concept_a/theme.dart';
 import 'package:concept_a/ui.dart';
@@ -79,13 +83,12 @@ void main() {
   });
 
   test('حارس: كل hintText/labelText/tooltip مترجم لازم الـbuild بتاعه يقرا النطاق', () {
-    const props = [
-      'hintText:', 'labelText:', 'tooltip:', 'helperText:', 'errorText:',
-      'semanticLabel:',
-    ];
-    // استثناء معلن: المالك طلب عدم لمس live_screens.dart في الجولة دي
-    // (فيه مسار الطلب). المتبقي فيه معروف ومحصور ومكتوب في التقرير.
-    const allow = {'lib/screens/live_screens.dart'};
+    // أي خاصية نصية مش بترندرها Text بتاعتنا: لازم قيمتها تتحسب في build
+    // dependent على النطاق. (label/title/text/message كمان: بتتمرر لودجت
+    // بيحسبها في build الأب.)
+    final propRe = RegExp(
+        r'(^|[\s,(])(hintText|labelText|helperText|errorText|semanticLabel|semanticsLabel|tooltip|label|title|text|message)\s*:');
+    const allow = <String>{}; // مفيش استثناءات مدفونة في التست
     final bad = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart')) continue;
@@ -147,7 +150,7 @@ void main() {
 
       for (var i = 0; i < lines.length; i++) {
         final l = lines[i];
-        if (!props.any(l.contains)) continue;
+        if (!propRe.hasMatch(l)) continue;
         if (!l.contains('tr(') && !l.contains('trArgs(')) continue;
         final b = enclosing(builds, i);
         if (b != null) {

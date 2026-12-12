@@ -529,6 +529,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     // dependency على نطاق اللغة: فيه خاصية نص هنا مش Text (tooltip/labelText)
     // فمش بتترجم وقت الرسم، لازم الـbuild نفسه يتنفذ تاني.
     AppLangScope.of(context);

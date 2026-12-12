@@ -236,6 +236,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     AppLangScope.of(context);
+    AppLangScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SingleChildScrollView(

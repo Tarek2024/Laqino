@@ -244,6 +244,7 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
   @override
   Widget build(BuildContext context) {
     AppLangScope.of(context);
+    AppLangScope.of(context);
     final rows = _visibleCartStops(_stops);
     if (rows.isEmpty) return const SizedBox.shrink();
     return Column(

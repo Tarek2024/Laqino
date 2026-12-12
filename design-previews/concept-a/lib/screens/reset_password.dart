@@ -95,6 +95,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     AppLangScope.of(context);
+    AppLangScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(

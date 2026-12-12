@@ -547,6 +547,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   @override
   Widget build(BuildContext context) {
     AppLangScope.of(context);
+    AppLangScope.of(context);
     return PageScaffold(
       child: Column(
         children: [

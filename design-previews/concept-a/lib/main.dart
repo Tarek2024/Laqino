@@ -79,6 +79,7 @@ class LaqinoConceptA extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final s = AppSettings.instance;
     // النطاق فوق MaterialApp: كل الشجرة (وكل route مفتوح) جواه.
     return AppLangScope(

@@ -227,12 +227,16 @@ class RichTextT extends m.StatelessWidget {
   const RichTextT(this.span,
       {super.key, this.textAlign, this.maxLines, this.overflow});
   @override
-  m.Widget build(BuildContext context) => m.Text.rich(
-        _translate(span),
-        textAlign: textAlign,
-        maxLines: maxLines,
-        overflow: overflow,
-      );
+  m.Widget build(BuildContext context) {
+    // dependency على النطاق: الترجمة بتحصل هنا (_translate) مش في Text بتاعتنا.
+    AppLangScope.of(context);
+    return m.Text.rich(
+      _translate(span),
+      textAlign: textAlign,
+      maxLines: maxLines,
+      overflow: overflow,
+    );
+  }
 
   static m.InlineSpan _translate(m.InlineSpan s) {
     if (s is m.TextSpan) {

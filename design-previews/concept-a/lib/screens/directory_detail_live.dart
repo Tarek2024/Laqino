@@ -162,6 +162,7 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final d = _d ?? const {};
     return PageScaffold(
       child: Column(children: [
