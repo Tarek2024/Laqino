@@ -74,12 +74,21 @@
     return r;
   }
 
+  // العملة: الشاشات بترسم السعر + «ج». في العربي بتظهر «ج.م» وفي الإنجليزي «EGP».
+  // مكان واحد مركزي بدل تعديل كل شاشة على حدة (نصوص بس، مفيش تغيير تصميم).
+  function cur(s) {
+    if (s.indexOf('\u062C') < 0) return s;
+    return s.replace(/(^|[\s(\u00A0])ج(\s*)$/, function (_, a, b) {
+      return a + (lang === 'en' ? 'EGP' : 'ج.م') + b;
+    });
+  }
+
   var tracked = new WeakMap();  // node -> {o: الأصل, t: المترجَم}
   function doText(n) {
     var v = n.nodeValue; if (!v) return;
     var rec = tracked.get(n);
     if (rec && rec.t === v) return;            // ده اللي كتبناه إحنا
-    var t = trText(v);
+    var t = cur(trText(v));
     if (t !== v) { tracked.set(n, { o: v, t: t }); n.nodeValue = t; } else if (rec) tracked.delete(n);
   }
   function doAttrs(el) {
