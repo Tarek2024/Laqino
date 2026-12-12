@@ -150,7 +150,9 @@ ok("مفيش أخطاء JS في الشاشة", not (out.get("errs") or []))
 
 # 9) تحويل category_id صارم: عشري أو نص عشري مرفوض، النص الرقمي الصحيح مقبول (مراجعة هالة ١٢ ديسمبر)
 c0.execute("UPDATE product_offers SET category_id=? WHERE id=?", (cat_a, offer)); c0.commit()
-for name, val in (("رقم عشري 3.9", 3.9), ("نص عشري \"3.9\"", "3.9"), ("رقم عشري كنص مع مسافة", " 3.9 "),
+# الكسر فوق قسم صالح فعلًا: الكود القديم int(cat_b+0.9) بيرجّع cat_b ويقبلها، فالتأكيد بيمسك الإصلاح مش مصادفة.
+for name, val in (("كسر فوق قسم صالح %d.9" % cat_b, cat_b + 0.9), ("نص كسر \"%d.9\"" % cat_b, "%d.9" % cat_b),
+                  ("نص كسر بمسافات \" %d.9 \"" % cat_b, " %d.9 " % cat_b),
                   ("true منطقي", True), ("قايمة", [cat_b])):
     st, _ = call("POST", "/admin/products/%d/category" % offer, {"category_id": val}, at)
     ok("مرفوض بصمت صفر: " + name + " → 400", st == 400)
