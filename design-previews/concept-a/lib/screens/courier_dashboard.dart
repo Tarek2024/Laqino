@@ -1042,10 +1042,11 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
                     errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
                   )
                 : Center(
-                    child: Text(
-                        (live.userName ?? 'م').characters.first,
-                        style:
-                            t(26, weight: FontWeight.w900, color: Colors.white)),
+                    child: AvatarInitial(live.userName ?? 'م',
+                        style: t(26,
+                            weight: FontWeight.w900, color: Colors.white),
+                        fallbackSize: 30,
+                        fallbackColor: Colors.white),
                   ),
           ),
           const SizedBox(width: 12),

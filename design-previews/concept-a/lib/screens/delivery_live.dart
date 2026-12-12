@@ -337,7 +337,14 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
             }
             return ListView(controller: sc, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
               Row(children: [
-                CircleAvatar(radius: 26, backgroundColor: AppColors.cream, child: Text('${p['name'] ?? ''}'.isEmpty ? (AppSettings.instance.isArabic ? '؟' : '?') : '${p['name']}'.trim()[0], style: t(20, weight: FontWeight.w800, color: AppColors.orange))),
+                CircleAvatar(
+                    radius: 26,
+                    backgroundColor: AppColors.cream,
+                    child: AvatarInitial('${p['name'] ?? ''}',
+                        style: t(20,
+                            weight: FontWeight.w800, color: AppColors.orange),
+                        fallbackSize: 22,
+                        fallbackColor: AppColors.orange)),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${p['name'] ?? 'المندوب'}', key: const Key('courier_profile_name'), style: titleMd),

@@ -46,7 +46,10 @@ class NavyHero extends StatelessWidget {
           AppLangScope.of(ctx);
           // اسم حقيقي للحساب بس — الزائر ميشوفش اسم وهمي (قرار المالك 8 ديسمبر).
           final name = live.active ? (live.userName ?? '') : '';
-          final initial = name.isEmpty ? (AppSettings.instance.isArabic ? 'ل' : 'M') : name.characters.first;
+          // حرف الأفاتار: اسم عربي في واجهة إنجليزية بيرسم أيقونة بدل حرف عربي.
+          final initial = name.isEmpty
+              ? (AppSettings.instance.isArabic ? 'ل' : 'M')
+              : avatarInitialOrNull(name);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -57,8 +60,12 @@ class NavyHero extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: const BoxDecoration(
                       color: AppColors.orange, shape: BoxShape.circle),
-                  child: Text(initial,
-                      style: t(17, weight: FontWeight.w800, color: Colors.white)),
+                  child: initial == null
+                      ? const Icon(Icons.person_outline,
+                          size: 22, color: Colors.white)
+                      : Text(initial,
+                          style: t(17,
+                              weight: FontWeight.w800, color: Colors.white)),
                 ),
                 const SizedBox(width: 10),
                 Column(

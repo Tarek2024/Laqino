@@ -559,6 +559,8 @@ Future<void> _boot(WidgetTester t,
   live.active = liveMode;
   live.guest = false;
   live.userRole = 'customer';
+  live.userName = null;
+  live.userPhone = null;
   live.activeRegion = const Region(7, 'الجيزة', level: 1);
   live.gpsRegionTried = true;
   live.communityEnabled = true;
@@ -715,6 +717,12 @@ void main() {
     _Case('MedicalProductsPage', () => const MedicalProductsPage()),
     _Case('MyDeliveryOrdersPage', () => const MyDeliveryOrdersPage()),
     _Case('MyListingsPage', () => const MyListingsPage()),
+    _Case('NavyHeroArabicName', () {
+      // اسم مستخدم عربي (بيانات): الأفاتار ممنوع يرسم حرف عربي في وضع إنجليزي.
+      live.active = true;
+      live.userName = 'علي حسن';
+      return NavyHero(title: 'الرئيسية', subtitle: 'أهلاً بيك');
+    }, callerData: const ['علي حسن', 'أهلاً بيك']),
     _Case('NavyHero',
         () => NavyHero(title: 'الرئيسية', subtitle: 'أهلاً بيك'),
         callerData: ['الرئيسية', 'أهلاً بيك']),
