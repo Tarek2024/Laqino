@@ -298,6 +298,9 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
 
   /// ملف المندوب للعميل — نفس بيانات ملف الويب في main (تقييم + سجل + تعليقات).
   Future<void> _showCourierProfile(int cid) async {
+    // النداء بره الـbuilder: الـsheet بقى بيتبني تاني مع تبديل اللغة، وكان
+    // بيعمل GET زيادة كل تبديل.
+    final profileFuture = live.client.courierPublicProfile(cid);
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -305,7 +308,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
       builder: (c) => DraggableScrollableSheet(
         expand: false, initialChildSize: 0.55, maxChildSize: 0.9,
         builder: (c, sc) => FutureBuilder<Map>(
-          future: live.client.courierPublicProfile(cid),
+          future: profileFuture,
           builder: (c, snap) {
             AppLangScope.of(c);
             // فشل التحميل لازم يبان: قبل كده كان hasData بس، فالشباك كان بيفضل

@@ -251,7 +251,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
             child: Text(rx.note, style: caption),
           ),
-        _RxReservations(rxId: rx.id),
+        RxReservations(rxId: rx.id),
         if (rx.offers.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -1132,14 +1132,38 @@ class _PharmacyTabState extends State<PharmacyTab> {
 
 /// Shows pharmacies that reserved the medicine for the customer on this
 /// prescription (GET /api/medical/prescriptions/<id>/reservations).
-class _RxReservations extends StatelessWidget {
+class RxReservations extends StatefulWidget {
   final int rxId;
-  const _RxReservations({required this.rxId});
+  const RxReservations({super.key, required this.rxId});
+  @override
+  State<RxReservations> createState() => _RxReservationsState();
+}
+
+class _RxReservationsState extends State<RxReservations> {
+  /// الطلب بيتعمل مرة واحدة — مش جوه build. النداء مش بيعتمد على اللغة،
+  /// فتبديل اللغة مايعملش طلب GET زيادة (كان بيحصل قبل كده).
+  late Future<Map> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = live.client.prescriptionReservation(widget.rxId);
+  }
+
+  @override
+  void didUpdateWidget(covariant RxReservations old) {
+    super.didUpdateWidget(old);
+    if (old.rxId != widget.rxId) {
+      _future = live.client.prescriptionReservation(widget.rxId);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     AppLangScope.of(context);
+    final rxId = widget.rxId;
     return FutureBuilder<Map>(
-      future: live.client.prescriptionReservation(rxId),
+      future: _future,
       builder: (context, snap) {
         if (snap.hasError) {
           return Padding(

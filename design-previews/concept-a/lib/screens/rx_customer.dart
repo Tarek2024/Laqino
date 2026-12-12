@@ -126,6 +126,8 @@ class RxUploadScreen extends StatefulWidget {
 class _RxUploadScreenState extends State<RxUploadScreen> {
   late String _kind = widget.initialKind;
   final List<XFile> _files = [];
+  /// قراءة البايتات مرة لكل ملف — كانت بتتعمل في build فبتتكرر مع كل إعادة بناء.
+  final Map<XFile, Future<Uint8List>> _fileBytes = {};
   final _note = TextEditingController();
   bool _busy = false;
 
@@ -233,7 +235,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
               ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: FutureBuilder(
-                      future: _files[i].readAsBytes(),
+                      future: _fileBytes.putIfAbsent(_files[i], () => _files[i].readAsBytes()),
                       builder: (_, s) => s.hasData
                           ? SquareImage.memory(s.data!, width: 90, height: 90, )
                           : const SizedBox(width: 90, height: 90))),
