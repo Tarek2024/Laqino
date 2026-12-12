@@ -37,7 +37,10 @@ class Live extends ChangeNotifier {
   /// نفسه هيرجع 401) ونبلّغ الواجهة ترجّع العميل لشاشة الدخول. قبل كده كان
   /// الاستقبال موجود في 3 مواضع بس، فأي 401 من شاشة تانية كان بيسيب المستخدم
   /// على التابات بلا جلسة.
-  void _onSessionExpired() {
+  void _onSessionExpired(String? failedToken) {
+    // 401 من طلب بتوكن قديم (جلسة سابقة أو وضع الضيف) ممنوع يطرد الجلسة
+    // الحالية: المقارنة بالتوكن الحالي، مش بمجرد وصول 401.
+    if (failedToken != client.token) return;
     _expireSession();
   }
 

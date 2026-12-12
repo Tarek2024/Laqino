@@ -20,12 +20,23 @@ class _LoginApi extends api.LaqinoApi {
     return {'id': 5, 'name': 'تست', 'role': 'customer'};
   }
 
+  // region_id لازم: من غيره refreshAccount بيروح لمسار حفظ المنطقة،
+  // والسيرفر بيرفضه (400) فيتصفّر activeRegion و loadShops ما بتوصلش
+  // لنداء shops خالص.
   @override
-  Future<Map> me() async => {'id': 5, 'name': 'تست', 'role': 'customer'};
+  Future<Map> me() async =>
+      {'id': 5, 'name': 'تست', 'role': 'customer', 'region_id': 7};
+
+  /// عدّاد: التست لازم يتأكد إن النداء ده حصل فعلًا. لو المنطقة مش متحددة،
+  /// _loadShopsImpl بترجع قبل ما تنادي shops، والتست بيبقى فاضي (بيمرّ على
+  /// الكود القديم والجديد زي ما هو).
+  int shopsCalls = 0;
 
   @override
-  Future<List<api.Shop>> shops({int? typeId, String? q, int? regionId}) async =>
-      throw const SocketLikeError();
+  Future<List<api.Shop>> shops({int? typeId, String? q, int? regionId}) async {
+    shopsCalls++;
+    throw const SocketLikeError();
+  }
 
   @override
   Future<List> shopTypes() async => const [];
@@ -36,6 +47,8 @@ class SocketLikeError implements Exception {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('سقف الكمية 50: setQtyLine و setPharmacyQty و + ما يعدّوش السقف', () {
     final c = CartModel();
     c.add(const MenuItem('صنف', 'وصف', 10, Icons.fastfood,
@@ -83,8 +96,16 @@ void main() {
   });
 
   test('فشل تحميل المحلات بعد الدخول ما يرجّعش خطأ دخول', () async {
-    live.client = _LoginApi();
+    // منطقة محددة: من غيرها _loadShopsImpl بترجع قبل نداء shops، فالفشل اللي
+    // التست بيتكلم عنه ما بيحصلش أصلاً (كان بيعدّي على الكود القديم كمان).
+    live.activeRegion = const Region(7, 'الجيزة', level: 1);
+    // GPS اتجرّب خلاص: ensureGpsRegion بترجع فورًا بدل ما تنادي Geolocator
+    // (مفيش plugin في التست)، فالاختبار بيوصل لنداء shops فعلًا.
+    live.gpsRegionTried = true;
+    final fake = _LoginApi();
+    live.client = fake;
     final err = await live.login('01000000000', 'pass');
+    expect(fake.shopsCalls, 1, reason: 'قايمة المحلات اتحاولت فعلًا وفشلت');
     expect(err, isNull, reason: 'الدخول نجح والتوكن اتخفظ');
     expect(live.active, isTrue);
   });
