@@ -15,7 +15,7 @@ export 'package:flutter/material.dart' hide Text;
 
 // الترجمة متاحة لأي شاشة بتستورد ui.dart
 export 'i18n.dart'
-    show tr, trArgs, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, entityTitle, notifKindText, installApiErrorLocalizer, pickName;
+    show tr, trArgs, AppLangScope, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, entityTitle, notifKindText, installApiErrorLocalizer, pickName;
 
 /// أرقام عربية-هندية (٠-٩) وفارسية (۰-۹) → أرقام ASCII.
 /// قرار المالك (7 ديسمبر 2026): كود التسليم لازم يقبل ٦٩٩٥٢٢ و699522 زي بعض.
@@ -160,7 +160,7 @@ class AppDirectionality extends StatelessWidget {
       Directionality(textDirection: AppSettings.instance.direction, child: child);
 }
 
-class Text extends m.StatefulWidget {
+class Text extends m.StatelessWidget {
   final String data;
   final m.TextStyle? style;
   final m.StrutStyle? strutStyle;
@@ -195,48 +195,25 @@ class Text extends m.StatefulWidget {
   });
 
   @override
-  m.State<Text> createState() => _TextState();
-}
-
-/// كل Text بيسمع لإعدادات التطبيق بنفسه: تغيير اللغة يعيد بناء النص في مكانه،
-/// حتى لو الشاشة مفتوحة كـroute أو الـwidget الأب مخزّن نسخة ثابتة (const) —
-/// في الحالتين الشجرة مش بتتبني تاني وحدها، والنص كان بيفضل بلغة قديمة
-/// (عيب 12 ديسمبر 2026: شاشة «عن التطبيق» بتفضل عربي بعد التبديل).
-class _TextState extends m.State<Text> {
-  @override
-  void initState() {
-    super.initState();
-    AppSettings.instance.addListener(_onSettings);
-  }
-
-  @override
-  void dispose() {
-    AppSettings.instance.removeListener(_onSettings);
-    super.dispose();
-  }
-
-  void _onSettings() {
-    if (mounted) setState(() {});
-  }
-
-  @override
   m.Widget build(BuildContext context) {
-    final w = widget;
+    // القراءة من النطاق بتسجّل الـText كـdependent: تغيير اللغة بيعيد بناءه
+    // في مكانه، حتى لو الأب const أو الشاشة مفتوحة كـroute.
+    AppLangScope.of(context);
     return m.Text(
-        tr(w.data),
-        style: w.style,
-        strutStyle: w.strutStyle,
-        textAlign: w.textAlign,
-        textDirection: w.textDirection,
-        locale: w.locale,
-        softWrap: w.softWrap,
-        overflow: w.overflow,
-        textScaler: w.textScaler,
-        maxLines: w.maxLines,
-        semanticsLabel: w.semanticsLabel,
-        textWidthBasis: w.textWidthBasis,
-        textHeightBehavior: w.textHeightBehavior,
-        selectionColor: w.selectionColor,
+      tr(data),
+      style: style,
+      strutStyle: strutStyle,
+      textAlign: textAlign,
+      textDirection: textDirection,
+      locale: locale,
+      softWrap: softWrap,
+      overflow: overflow,
+      textScaler: textScaler,
+      maxLines: maxLines,
+      semanticsLabel: semanticsLabel,
+      textWidthBasis: textWidthBasis,
+      textHeightBehavior: textHeightBehavior,
+      selectionColor: selectionColor,
     );
   }
 }

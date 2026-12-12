@@ -523,6 +523,9 @@ class _RxProviderBodyState extends State<RxProviderBody> {
 
   @override
   Widget build(BuildContext context) {
+    // dependency على نطاق اللغة: فيه خاصية نص هنا مش Text (tooltip/labelText)
+    // فمش بتترجم وقت الرسم، لازم الـbuild نفسه يتنفذ تاني.
+    AppLangScope.of(context);
     final images = ((rx['images'] as List?)?.isNotEmpty == true ? rx['images'] as List : [rx['file_id']]).whereType<num>().map((e) => e.toInt()).toList();
     final children = <Widget>[
       if (_msg.isNotEmpty)

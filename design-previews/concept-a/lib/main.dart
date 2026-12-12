@@ -80,7 +80,10 @@ class LaqinoConceptA extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppSettings.instance;
-    return AnimatedBuilder(
+    // النطاق فوق MaterialApp: كل الشجرة (وكل route مفتوح) جواه.
+    return AppLangScope(
+      settings: s,
+      child: AnimatedBuilder(
       animation: s,
       builder: (context, _) {
         // الألوان بتتظبط قبل بناء الشجرة، فكل الشاشات بتقرأ الوضع الحالي.
@@ -112,6 +115,7 @@ class LaqinoConceptA extends StatelessWidget {
           home: const RootShell(),
         );
       },
+      ),
     );
   }
 }
@@ -575,9 +579,11 @@ class AppBottomNav extends StatelessWidget {
       ];
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: AppSettings.instance,
-        builder: (context, _) => NavigationBar(
+  Widget build(BuildContext context) {
+    // dependency على النطاق: اللابلات بتحسب بـtr جوه build، فلازم الشريط
+    // يتبني تاني لما اللغة تتغير.
+    AppLangScope.of(context);
+    return NavigationBar(
           selectedIndex: selectedIndex,
           onDestinationSelected: onSelect,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -588,6 +594,6 @@ class AppBottomNav extends StatelessWidget {
                     label: item.label,
                   ))
               .toList(),
-        ),
-      );
+        );
+  }
 }

@@ -205,6 +205,30 @@ class AppSettings extends ChangeNotifier {
 
 /// ترجمة نص عربي للإنجليزي. لو النص مش في القاموس بيرجع زي ما هو
 /// (عشان أسماء المنتجات والصيدليات والداتا الجاية من السيرفر تفضل زي ما هي).
+/// نطاق اللغة: InheritedNotifier فوق MaterialApp.
+///
+/// أي widget بيقرا منه بـ[of] بيتسجل كـdependent عند الـInheritedWidget، فتغيير
+/// اللغة بيوصل له في نفس اللحظة — حتى لو الشاشة مفتوحة كـroute أو الـwidget
+/// const ومش بيتبني من جديد مع الشجرة. من غير أي listener يدوي ولا setState
+/// على الجذر.
+class AppLangScope extends InheritedNotifier<AppSettings> {
+  const AppLangScope({
+    super.key,
+    required AppSettings settings,
+    required super.child,
+  }) : super(notifier: settings);
+
+  /// اللغة الحالية + تسجيل dependency (بتتنادى جوه build).
+  static AppLang? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppLangScope>()?.notifier?.lang;
+
+  /// اللغة الحالية بدون تسجيل dependency (للاستخدام بره build).
+  static AppLang? peek(BuildContext context) => context
+      .getInheritedWidgetOfExactType<AppLangScope>()
+      ?.notifier
+      ?.lang;
+}
+
 String tr(String ar) {
   if (AppSettings.instance.isArabic) return ar;
   return enStrings[ar] ?? ar;

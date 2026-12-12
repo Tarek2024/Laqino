@@ -100,6 +100,9 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
 
   @override
   Widget build(BuildContext context) {
+    // dependency على نطاق اللغة: فيه خاصية نص هنا مش Text (tooltip/labelText)
+    // فمش بتترجم وقت الرسم، لازم الـbuild نفسه يتنفذ تاني.
+    AppLangScope.of(context);
     final tpl = _tpl;
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [

@@ -45,7 +45,9 @@ class _Fake extends api.LaqinoApi {
 }
 
 /// نفس بنية التطبيق: MaterialApp + AppSettingsScope + Directionality + route.
-Widget app(Widget home) => AnimatedBuilder(
+Widget app(Widget home) => AppLangScope(
+      settings: AppSettings.instance,
+      child: AnimatedBuilder(
       animation: AppSettings.instance,
       builder: (context, _) => MaterialApp(
         locale: AppSettings.instance.locale,
@@ -53,6 +55,7 @@ Widget app(Widget home) => AnimatedBuilder(
         builder: (context, child) => Directionality(
             textDirection: AppSettings.instance.direction, child: child!),
         home: home,
+      ),
       ),
     );
 
