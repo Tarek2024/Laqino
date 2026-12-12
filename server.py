@@ -1462,7 +1462,11 @@ def wa_is_verified(c, ph, purpose): return bool(c.execute("SELECT 1 FROM phone_v
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "
        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
-LEGAL_PAGES = {"/privacy": "privacy.html", "/terms": "terms.html", "/delete-account": "delete-account.html", "/contact": "contact.html"}
+LEGAL_PAGES = {"/privacy": "privacy.html", "/terms": "terms.html", "/delete-account": "delete-account.html", "/contact": "contact.html",
+               # نفس الصفحات بامتداد .html (روابط register والفوتر): كانت بتتقدم كملف ساكن من غير استبدال،
+               # فالمستخدم كان بيشوف {{UPDATED}} و{{CONTACT_NAME}} على صفحة قانونية (١٢ ديسمبر ٢٠٢٦).
+               "/privacy.html": "privacy.html", "/terms.html": "terms.html",
+               "/delete-account.html": "delete-account.html", "/contact.html": "contact.html"}
 # تاريخ «آخر تحديث»: مصدره وسم <!-- updated: YYYY-MM-DD --> جوه الصفحة نفسها، مش نص ثابت في الكود،
 # فمستحيل يتفرّق عن نص الصفحة. لو الوسم مش موجود بنرجع لتاريخ تعديل الملف على القرص.
 LEGAL_UPDATED_RE = re.compile(r"<!--\s*updated:\s*(\d{4})-(\d{2})-(\d{2})\s*-->")
@@ -1471,28 +1475,36 @@ AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو",
 AR_DIGITS_OUT = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 _LEGAL_UPDATED = {}
 def ar_date(d, mo, y): return "%s %s %s" % (str(d).translate(AR_DIGITS_OUT), AR_MONTHS[mo - 1], str(y).translate(AR_DIGITS_OUT))
-def legal_updated(fname):
-    """تاريخ آخر تحديث لصفحة قانونية بالعربي، من الوسم اللي جوه الملف، وإلا من تاريخ تعديل الملف.
+def legal_updated_parts(fname):
+    """(سنة، شهر، يوم) آخر تحديث لصفحة قانونية: من وسم <!-- updated: YYYY-MM-DD --> جوه الملف، وإلا من تاريخ تعديل الملف.
     الكاش مفتاحه (الملف، وقت التعديل) عشان ما نقراش الملف كل طلب وما نعرضش تاريخ قديم بعد تعديل."""
     path = os.path.join(ROOT, fname)
     try: stamp = os.path.getmtime(path)
-    except OSError: return ""
+    except OSError: return None
     key = (fname, stamp)
     if key in _LEGAL_UPDATED: return _LEGAL_UPDATED[key]
-    out = ""
+    out = None
     try:
         m = LEGAL_UPDATED_RE.search(open(path, encoding="utf-8").read())
-        if m and 1 <= int(m.group(2)) <= 12: out = ar_date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        if m and 1 <= int(m.group(2)) <= 12: out = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
     except OSError: pass
     if not out:
-        t = time.localtime(stamp); out = ar_date(t.tm_mday, t.tm_mon, t.tm_year)
+        t = time.localtime(stamp); out = (t.tm_year, t.tm_mon, t.tm_mday)
     _LEGAL_UPDATED[key] = out
     return out
+def legal_updated(fname):
+    """تاريخ آخر تحديث بالعربي (زي ما بيتعرض في الصفحة)."""
+    y, mo, d = legal_updated_parts(fname) or (0, 0, 0)
+    return ar_date(d, mo, y) if y else ""
+def legal_updated_iso(fname):
+    """نفس التاريخ بشكل ISO (YYYY-MM-DD) عشان الواجهة الإنجليزية تعرضه بالإنجليزي بدون أسماء شهور عربية في الكود."""
+    y, mo, d = legal_updated_parts(fname) or (0, 0, 0)
+    return "%04d-%02d-%02d" % (y, mo, d) if y else ""
 def LEGAL_VARS(page="privacy.html"):
     digits = re.sub(r"\D", "", WA_NUMBER)
     national = digits[2:] if digits.startswith("20") and len(digits) == 12 else digits.lstrip("0")
     display = "+20 " + (national[:2] + " " + national[2:6] + " " + national[6:] if len(national) == 10 else national)
-    return {"CONTACT_NAME": os.environ.get("LAQINO_CONTACT_NAME", "Laqino"), "SUPPORT_EMAIL": os.environ.get("LAQINO_SUPPORT_EMAIL", "Laqino100@gmail.com"), "SUPPORT_WA": WA_NUMBER, "SUPPORT_WA_LINK": "20" + national, "SUPPORT_WA_INTL": display, "UPDATED": legal_updated(page)}
+    return {"CONTACT_NAME": os.environ.get("LAQINO_CONTACT_NAME", "Laqino"), "SUPPORT_EMAIL": os.environ.get("LAQINO_SUPPORT_EMAIL", "Laqino100@gmail.com"), "SUPPORT_WA": WA_NUMBER, "SUPPORT_WA_LINK": "20" + national, "SUPPORT_WA_INTL": display, "UPDATED": legal_updated(page), "UPDATED_ISO": legal_updated_iso(page)}
 def _en_name(v):
     """اسم إنجليزي اختياري (nullable) للكيانات: null أو فاضي = مفيش اسم إنجليزي، وإلا نص مشذّب بحد 60 حرفًا.
     ما يمسش الاسم العربي؛ التطبيق بيقع على العربي لو مفيش إنجليزي."""

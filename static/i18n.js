@@ -10,6 +10,9 @@
   var get = function () { try { return localStorage.getItem(KEY) === 'en' ? 'en' : 'ar'; } catch (e) { return 'ar'; } };
   var lang = get();
   var HAS_AR = /[\u0600-\u06FF]/, HAS_DIG = /[\u0660-\u0669\u06F0-\u06F9]/, AR_DIG = /[\u0660-\u0669\u06F0-\u06F9]/g;
+  // HAS_AR بيشمل خانات الأرقام العربية (U+0660-0669) كمان، فكان بيخلّي القيمة الرقمية جوه «{} ج» تروح لمسار
+  // الترجمة بدل تحويل الأرقام، والسعر يفضل «١٬٥٠٠ EGP». ده بيختبر حروف عربية بس (١٢ ديسمبر ٢٠٢٦).
+  var HAS_LETTER = /[\u0621-\u064A\u0671-\u06D3]/;
   var ORIG_ATTR = ['placeholder', 'title', 'aria-label', 'alt'];
   var SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, CODE: 1, PRE: 1 };
 
@@ -27,7 +30,10 @@
     });
     return true;
   }
-  var latin = function (s) { return s.replace(AR_DIG, function (d) { var c = d.charCodeAt(0); return String.fromCharCode(c >= 0x6F0 ? c - 0x6F0 + 48 : c - 0x660 + 48); }); };
+  // فاصل الآلاف «٬» (U+066C) والفاصلة العشرية «٫» (U+066B) بيتحولوا كمان: الأرقام لوحدها كانت بتتحول
+  // والباقي لأ، فالسعر كان بيطلع «1٬500 EGP» في الوضع الإنجليزي (١٢ ديسمبر ٢٠٢٦).
+  var AR_SEP = { "\u066C": ",", "\u066B": "." };
+  var latin = function (s) { return s.replace(AR_DIG, function (d) { var c = d.charCodeAt(0); return String.fromCharCode(c >= 0x6F0 ? c - 0x6F0 + 48 : c - 0x660 + 48); }).replace(/[\u066C\u066B]/g, function (c) { return AR_SEP[c]; }); };
   var cache = {};
   function tr(s) {
     if (lang !== 'en' || !s) return s;
@@ -45,7 +51,7 @@
           var norm = latin(core);
           for (var i = 0; i < pats.length && hit === null; i++) {
             var m = pats[i].re.exec(core) || pats[i].re.exec(norm);
-            if (m) { var k = 0; hit = pats[i].en.replace(/\{\}/g, function () { var g = m[++k] || ''; return HAS_AR.test(g) ? tr(g) : latin(g); }); }
+            if (m) { var k = 0; hit = pats[i].en.replace(/\{\}/g, function () { var g = m[++k] || ''; return HAS_LETTER.test(g) ? tr(g) : latin(g); }); }
           }
           // ثلاث محاولات خفيفة: نص فيه أسطر، أو سطر واحد مترجم
           if (hit === null && core.indexOf('\n') > -1) {
@@ -164,9 +170,23 @@
     try { window.dispatchEvent(new CustomEvent('lq-lang', { detail: 'ar' })); } catch (e) { }
   }
 
+  /* التواريخ في الصفحات القانونية: <time class="lq-upd" datetime="YYYY-MM-DD"> بنص عربي جوه.
+     في الإنجليزي بنعرض نفس التاريخ بصيغة إنجليزية — من غير أسماء شهور عربية في الكود. */
+  function fmtDates() {
+    var els = document.querySelectorAll('time.lq-upd[datetime]');
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (e.__lqAr == null) e.__lqAr = e.textContent;
+      if (lang === 'en') {
+        var d = new Date(e.getAttribute('datetime') + 'T00:00:00');
+        e.textContent = isNaN(d.getTime()) ? e.__lqAr : d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+      } else { e.textContent = e.__lqAr; }
+    }
+  }
   function applyAll() {
     setDir();
     if (lang === 'en') { prepare(); walk(root); } else { restore(root); }
+    fmtDates();
     var ev; try { ev = new CustomEvent('lq-lang', { detail: lang }); window.dispatchEvent(ev); } catch (e) { }
   }
 
@@ -220,7 +240,7 @@
   setDir();
   observe();
   function ready() {
-    if (lang === 'en') { ensureAssets(); loadDict(function () { prepare(); walk(root); }); }
+    if (lang === 'en') { ensureAssets(); loadDict(function () { prepare(); walk(root); fmtDates(); }); }
     var s = document.createElement('script'); s.src = '/lq-prefs.js?v=1'; s.defer = true; document.head.appendChild(s);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
