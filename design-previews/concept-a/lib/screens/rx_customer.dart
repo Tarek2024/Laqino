@@ -203,6 +203,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final n = _files.length;
     final isItem = _kind == 'item';
     return Scaffold(
@@ -783,7 +784,10 @@ class _MissingDialogState extends State<_MissingDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AppDirectionality(child: AlertDialog(
+  Widget build(BuildContext context) {
+    // dependency على نطاق اللغة: نص الـdialog بيتحسب هنا وبيتبعت كخاصية.
+    AppLangScope.of(context);
+    return AppDirectionality(child: AlertDialog(
           title: const Text('الأصناف الناقصة'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -851,6 +855,7 @@ class _MissingDialogState extends State<_MissingDialog> {
           ],
         ),
       );
+  }
 }
 
 // ───────────────────────── one pharmacy's quote ─────────────────────────

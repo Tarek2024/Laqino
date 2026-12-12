@@ -110,6 +110,7 @@ class _ShopItemOptionsScreenState extends State<ShopItemOptionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

@@ -73,6 +73,7 @@ class _MedicalProductsPageState extends State<MedicalProductsPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
         const PageHeader(title: 'منتجات الصيدليات', subtitle: 'ابحث في عروض الصيدليات'),

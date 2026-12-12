@@ -270,6 +270,7 @@ class _DeliveryDashboardPageState extends State<DeliveryDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final d = _d;
     final custom = _from != null || _to != null;
     return PageScaffold(

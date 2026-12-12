@@ -65,6 +65,7 @@ class _MedicineInquiriesPageState extends State<MedicineInquiriesPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
         const PageHeader(title: 'اسأل عن دوا'),

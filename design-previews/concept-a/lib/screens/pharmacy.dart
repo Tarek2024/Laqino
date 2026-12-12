@@ -43,7 +43,9 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
   final ctl = TextEditingController();
   final addr = await showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) {
+      AppLangScope.of(ctx);
+      return AlertDialog(
       key: const Key('rx_delivery_dialog'),
       title: Text(trArgs('التوصيل من {0}', [pharmacy])),
       content: TextField(
@@ -64,7 +66,8 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
           child: const Text('اطلب التوصيل'),
         ),
       ],
-    ),
+    );
+    },
   );
   if (addr == null || addr.length < 3) {
     if (addr != null) showAppSnack(context, 'اكتب عنوان التسليم بالتفصيل', icon: Icons.info_outline);

@@ -59,6 +59,7 @@ class _CircleJoinFormState extends State<CircleJoinForm> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -825,6 +825,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     if (_showGate) return _notCourierView();
     return AppDirectionality(child: PageScaffold(
         child: RefreshIndicator(
@@ -1344,7 +1345,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
     final ctl = TextEditingController(text: offerFee != null ? offerFee.round().toString() : '');
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(
         title: const Text('اقبل بأجرة مختلفة'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           if (offerFee != null)
@@ -1365,7 +1368,8 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('رجوع')),
           TextButton(key: Key('counter_fare_ok'), onPressed: () => Navigator.pop(c, true), child: const Text('اقبل وابعت الأجرة')),
         ],
-      ),
+      );
+      },
     );
     if (ok != true || !mounted) return;
     final fee = parseNumInput(ctl.text) ?? 0;
@@ -1878,11 +1882,14 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> with Wi
   Future<bool> _confirmDelivered() async {
     final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AppDirectionality(
+        builder: (ctx) {
+          AppLangScope.of(ctx);
+          return AppDirectionality(
             child: AlertDialog(content: Text('تأكيد: سلّمت الأوردر للعميل؟'), actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('إلغاء')),
               FilledButton(key: const Key('courier_confirm_delivered'), onPressed: () => Navigator.pop(ctx, true), child: Text('تأكيد')),
-            ])));
+            ]));
+        });
     return ok == true;
   }
 

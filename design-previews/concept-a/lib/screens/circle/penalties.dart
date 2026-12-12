@@ -101,6 +101,7 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return AppDirectionality(child: Scaffold(
         backgroundColor: AppColors.bg,
         appBar: AppBar(

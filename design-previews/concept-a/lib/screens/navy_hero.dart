@@ -42,7 +42,8 @@ class NavyHero extends StatelessWidget {
       ),
       child: ListenableBuilder(
         listenable: live,
-        builder: (_, __) {
+        builder: (ctx, __) {
+          AppLangScope.of(ctx);
           // اسم حقيقي للحساب بس — الزائر ميشوفش اسم وهمي (قرار المالك 8 ديسمبر).
           final name = live.active ? (live.userName ?? '') : '';
           final initial = name.isEmpty ? (AppSettings.instance.isArabic ? 'ل' : 'M') : name.characters.first;

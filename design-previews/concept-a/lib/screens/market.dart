@@ -493,6 +493,7 @@ class _MarketTabState extends State<MarketTab> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final list = _list;
     return Column(
       children: [
@@ -567,8 +568,10 @@ class _MarketTabState extends State<MarketTab> {
                       final published =
                           await Navigator.of(context).push<bool>(
                               MaterialPageRoute(
-                                  builder: (_) =>
-                                      const AddListingScreen()));
+                                  builder: (ctx) {
+                                    AppLangScope.of(ctx);
+                                    return const AddListingScreen();
+                                  }));
                       // Published → demo: the new ad is already at
                       // the top of marketAds; live: reload listings.
                       if (published == true && mounted) {

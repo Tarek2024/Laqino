@@ -137,12 +137,29 @@ TextStyle get captionBold => t(12, weight: FontWeight.w700, color: AppColors.mut
 
 /// Price text, Latin numerals + "ج" (أو "$" في الإنجليزي حسب اللغة).
 Widget priceText(num value,
-    {double size = 15,
-    FontWeight weight = FontWeight.w800,
-    Color? color,
-    String? suffix}) {
-  return Text('${_fmt(value)}${suffix ?? moneySuffix()}',
-      style: t(size, weight: weight, color: color));
+        {double size = 15,
+        FontWeight weight = FontWeight.w800,
+        Color? color,
+        String? suffix}) =>
+    _PriceText(value,
+        size: size, weight: weight, color: color, suffix: suffix);
+
+/// السعر: `moneySuffix()` بيتحسب وقت البناء، فلازم الـbuild يبقى dependent على
+/// نطاق اللغة عشان «ج» تقلب EGP لحظة التبديل.
+class _PriceText extends StatelessWidget {
+  const _PriceText(this.value,
+      {this.size = 15, this.weight = FontWeight.w800, this.color, this.suffix});
+  final num value;
+  final double size;
+  final FontWeight weight;
+  final Color? color;
+  final String? suffix;
+  @override
+  Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    return Text('${_fmt(value)}${suffix ?? moneySuffix()}',
+        style: t(size, weight: weight, color: color));
+  }
 }
 
 String _fmt(num v) => fmtNum(v);

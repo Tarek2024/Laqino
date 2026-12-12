@@ -119,10 +119,13 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   Future<void> _decline() async {
     final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AppDirectionality(child: AlertDialog(content: Text('الاعتذار عن هذا الطلب؟ لن يظهر لصيدليتك مرة أخرى.'), actions: [
+        builder: (ctx) {
+          AppLangScope.of(ctx);
+          return AppDirectionality(child: AlertDialog(content: Text('الاعتذار عن هذا الطلب؟ لن يظهر لصيدليتك مرة أخرى.'), actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('إلغاء')),
               FilledButton(key: Key('rx_decline_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('موافق')),
-            ])));
+            ]));
+        });
     if (ok != true) return;
     await _act(() async {
       await live.client.providerRxDecline(id);
@@ -239,7 +242,9 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   /// الفرق بين «كاملة» و«المتاح فقط» — كان ExpansionTile طويل، بقى خلف أيقونة info.
   Future<void> _showHelp() => showDialog<void>(
       context: context,
-      builder: (ctx) => AppDirectionality(
+      builder: (ctx) {
+        AppLangScope.of(ctx);
+        return AppDirectionality(
             child: AlertDialog(
               title: const Text('كاملة ولا المتاح فقط؟'),
               content: const Text(
@@ -251,7 +256,8 @@ class _RxProviderBodyState extends State<RxProviderBody> {
                     child: const Text('فهمت'))
               ],
             ),
-          ));
+          );
+      });
 
   /// كارت لكل بند: ليبلات واضحة + إجمالي السطر + حذف.
   Widget _rowCard(int i) {

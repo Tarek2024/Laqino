@@ -171,10 +171,13 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   Future<bool> _confirm(String msg) async {
     final r = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(content: Text(msg), actions: [
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(content: Text(msg), actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
         TextButton(key: Key('confirm_yes'), onPressed: () => Navigator.pop(c, true), child: const Text('أيوه')),
-      ]),
+      ]);
+      },
     );
     return r == true;
   }
@@ -266,7 +269,9 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     final ctrl = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(
         title: Text('اعتراض على التسليم'),
         content: TextField(
           key: Key('dispute_reason'),
@@ -283,7 +288,8 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
             child: const Text('ابعت الاعتراض'),
           ),
         ],
-      ),
+      );
+      },
     );
     ctrl.dispose();
     if (reason == null || !mounted) return;
@@ -301,6 +307,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
         builder: (c, sc) => FutureBuilder<Map>(
           future: live.client.courierPublicProfile(cid),
           builder: (c, snap) {
+            AppLangScope.of(c);
             // فشل التحميل لازم يبان: قبل كده كان hasData بس، فالشباك كان بيفضل
             // سبينر أبدي لو النداء فشل.
             if (snap.hasError) {
@@ -442,6 +449,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final o = _o;
     final st = '${o?['status'] ?? ''}';
     final lat = (_loc?['lat'] as num?)?.toDouble();

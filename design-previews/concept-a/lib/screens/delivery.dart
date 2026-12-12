@@ -375,7 +375,9 @@ class _DeliveryPageState extends State<DeliveryPage> {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(
         key: const Key('region_mismatch_notice'),
         title: Text(tr('منطقة التوصيل')),
         content: Text(selected.isEmpty || gps.isEmpty
@@ -389,7 +391,8 @@ class _DeliveryPageState extends State<DeliveryPage> {
               onPressed: () => Navigator.pop(c),
               child: Text(tr('تمام'))),
         ],
-      ),
+      );
+      },
     );
   }
 
@@ -436,6 +439,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

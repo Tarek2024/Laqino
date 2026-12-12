@@ -77,7 +77,9 @@ class _ProfileTabState extends State<ProfileTab> {
     final o = TextEditingController(), n = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(
         title: Text('تغيير كلمة السر'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(key: Key('old_pw'), controller: o, obscureText: true, decoration: InputDecoration(labelText: tr('الحالية'))),
@@ -87,7 +89,8 @@ class _ProfileTabState extends State<ProfileTab> {
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('تغيير')),
         ],
-      ),
+      );
+      },
     );
     if (ok != true || !mounted) return;
     try {
@@ -102,14 +105,17 @@ class _ProfileTabState extends State<ProfileTab> {
     final p = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(
         title: Text('حذف الحساب نهائيًا؟'),
         content: TextField(key: Key('del_pw'), controller: p, obscureText: true, decoration: InputDecoration(labelText: tr('اكتب كلمة السر للتأكيد'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
         ],
-      ),
+      );
+      },
     );
     if (ok != true || !mounted) return;
     try {
@@ -666,7 +672,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         if (!requireLogin(context, action: tr('محادثاتي'))) return;
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                              builder: (_) => const ChatListScreen()),
+                              builder: (ctx) => const ChatListScreen()),
                         );
                       },
                     );
@@ -680,12 +686,15 @@ class _ProfileTabState extends State<ProfileTab> {
                 // (اتجاه + نصوص) وبيتحفظ في AppSettings.
                 AnimatedBuilder(
                   animation: AppSettings.instance,
-                  builder: (_, __) => _setting(
+                  builder: (ctx, __) {
+                    AppLangScope.of(ctx);
+                    return _setting(
                     Icons.language_outlined,
                     'اللغة',
                     AppSettings.instance.isArabic ? 'العربية' : 'English',
                     onTap: _pickLanguage,
-                  ),
+                  );
+                  },
                 ),
                 _divider(),
                 // الوضع الليلي: نفس السويتش في مكانه، مربوط بـAppSettings

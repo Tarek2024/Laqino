@@ -850,6 +850,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final r0 = widget.restaurant;
     final pf = _prof;
     final r = pf == null

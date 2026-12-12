@@ -50,6 +50,7 @@ class _CircleDeliveryCodeLiveState extends State<CircleDeliveryCodeLive> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final owner = widget.isOwner;
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [

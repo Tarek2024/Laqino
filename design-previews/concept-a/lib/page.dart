@@ -99,6 +99,7 @@ class DarkBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return IconButton(
       // arrow_back_outlined بيتقلب لوحده في RTL (matchTextDirection)،
       // فسهم الرجوع بيشاور صح في العربي والإنجليزي من غير شرط لغة.

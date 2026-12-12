@@ -152,7 +152,6 @@ class _RootShellState extends State<RootShell> {
   final Set<int> _visited = {0};
   final CartModel _cart = CartModel.shared;
 
-  List<({String label, IconData icon})> get _nav => AppBottomNav.labels;
 
   // الوضع/اللغة اتغيروا: الشجرة تحت RootShell لازم تتبني تاني، وإلا الشاشة
   // اللي انت واقف عليها تفضل بألوان الوضع القديم (const RootShell مش بيتبني).

@@ -41,6 +41,7 @@ class _NewCircleRequestPageState extends State<NewCircleRequestPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     if (live.active) return const NewCircleRequestLive();
     return PageScaffold(
       child: ListView(

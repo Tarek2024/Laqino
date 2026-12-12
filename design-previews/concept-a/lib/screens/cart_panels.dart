@@ -187,7 +187,9 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
     final ctl = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) {
+        AppLangScope.of(ctx);
+        return AlertDialog(
         key: const Key('ph_stop_reject_dialog'),
         title: Text(tr('رفض محطة الصيدلية')),
         content: TextField(
@@ -206,7 +208,8 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
               style: FilledButton.styleFrom(backgroundColor: AppColors.red),
               child: Text(tr('ارفض'))),
         ],
-      ),
+      );
+      },
     );
     if (reason == null) return; // رجع: مفيش رفض
     await _act(stopId, 'reject', src: 'product', reason: reason);
@@ -240,6 +243,7 @@ class _PharmacyCartStopsSectionState extends State<PharmacyCartStopsSection> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final rows = _visibleCartStops(_stops);
     if (rows.isEmpty) return const SizedBox.shrink();
     return Column(
@@ -625,6 +629,7 @@ class _CourierCartPanelState extends State<CourierCartPanel> with WidgetsBinding
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     if (_orders.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
