@@ -80,6 +80,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
   String? _liveNote;
   List<dynamic> _liveInquiries = [];
   List<dynamic> _liveRxs = [];
+  // فشل تحميل الروشتات (شبكة/5xx): ممنوع يتحول لليستة فاضية — الليستة القديمة
+  // تفضل زي ما هي، والشاشة تقول إن التحديث فشل مع إعادة محاولة.
+  bool _liveRxsFailed = false;
   // روشتة الإشعار لو مش في القايمة المحمّلة (اتقفلت/اتخفت/خلصت عند الصيدلية).
   Map? _focusRx;
   bool _focusFailed = false;
@@ -195,6 +198,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         _liveInquiries =
             r[0].where((q) => (q as Map)['my_status'] == null).toList();
         _liveRxs = r[1];
+        _liveRxsFailed = false;
         _liveDeliveries = r[2];
         _pdEnabled = (r[4] as PdRequest).enabled;
         _liveRequests = (r[4] as PdRequest).items;
@@ -260,9 +264,19 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     // نفس قاعدة _load: بدائل من نفس النوع، ففشل نداء واحد مايوقفش التحديث كله
     // (قبل كده كان بيوقع في catch (_) {} ومافيش تحديث خالص). الجلسة المنتهية
     // (401) بتتعامل من استقبال 401 العام في live.
+    // الروشتات بتتعامل لوحدها: فشلها مش «صفر روشتات»، والليستة القديمة بتتحفظ.
+    var rxsFailed = false;
+    Future<List<dynamic>> rxCall() async {
+      try {
+        return (await c.providerPrescriptions()).cast<dynamic>();
+      } catch (_) {
+        rxsFailed = true;
+        return <dynamic>[];
+      }
+    }
     final r = await Future.wait<dynamic>([
       orFallback(c.providerInquiries(), <dynamic>[]),
-      orFallback(c.providerPrescriptions(), <dynamic>[]),
+      rxCall(),
       orFallback(c.providerDeliveries(), <dynamic>[]),
       orFallback(c.providerStockList(), <dynamic>[]),
       orFallback(pdRequest(c), (enabled: false, items: <dynamic>[])),
@@ -272,7 +286,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       _setStockFromServer(r[3]);
       _liveInquiries =
           r[0].where((q) => (q as Map)['my_status'] == null).toList();
-      _liveRxs = r[1];
+      _liveRxsFailed = rxsFailed;
+      if (!rxsFailed) _liveRxs = r[1];  // فشل التحديث ما يمسحش الليستة اللي على الشاشة
       _liveDeliveries = r[2];
       _pdEnabled = (r[4] as PdRequest).enabled;
       _liveRequests = (r[4] as PdRequest).items;
@@ -1667,8 +1682,37 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     return list;
   }
 
+  /// فشل تحديث الروشتات: رسالة صريحة + «إعادة المحاولة» (مش «مفيش روشتات»).
+  Widget _rxRefreshFailedCard() {
+    return AppCard(
+      child: Column(
+        children: [
+          Icon(Icons.wifi_off_outlined, color: AppColors.muted, size: 40),
+          const SizedBox(height: 8),
+          Text('تعذّر تحديث الروشتات', style: titleSm),
+          const SizedBox(height: 4),
+          Text('الاتصال بالسيرفر فشل. الليستة اللي على الشاشة زي ما هي — جرّب تاني.',
+              style: caption, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 44,
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: _refreshLive,
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: AppColors.orange),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text('إعادة المحاولة', style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _liveRxTab() {
-    if (_liveRxs.isEmpty && _focusRx == null && !_focusFailed) {
+    if (_liveRxs.isEmpty && _focusRx == null && !_focusFailed && !_liveRxsFailed) {
       if (widget.focusRxId != null) {
         // فيه روشتة مستهدفة لسه بتتحمّل — منعرضش «مفيش روشتات» في اللحظة دي.
         return const Padding(
@@ -1684,6 +1728,11 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (_liveRxsFailed) ...[
+          // فشل تحديث: رسالة صريحة + إعادة محاولة. الليستة القديمة تفضل تحت.
+          _rxRefreshFailedCard(),
+          const SizedBox(height: 12),
+        ],
         if (_focusRx != null) ...[
           AppCard(
             key: Key('rx_focus_${widget.focusRxId}'),

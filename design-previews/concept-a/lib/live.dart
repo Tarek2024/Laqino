@@ -101,6 +101,9 @@ class Live extends ChangeNotifier {
   // تعذّر تحميل /my/applications (شبكة أو 5xx): الحالة مش معروفة، مش «مش صيدلية».
   // الواجهة اللي بتعتمد على canPharmacy لازم تفرّق بين الحالتين وتعرض إعادة محاولة.
   bool pharmacyAppsLoadFailed = false;
+  // فشل /me (شبكة أو 5xx): الدور نفسه مش معروف. طول ما هو كده ممنوع أي
+  // مسار يفتح شاشة عميل أو يبعت نداء روشتات — بنعرض حالة «مش معروفة» وإعادة محاولة.
+  bool accountLoadFailed = false;
   bool canShop = false;
   // محل لسه تحت المراجعة: نعرض كارت «طلبك تحت المراجعة» بدل ما تبان فاضية.
   bool shopPending = false;
@@ -804,7 +807,16 @@ class Live extends ChangeNotifier {
   Future<void> refreshAccount() async {
     if (!active) return;
     try {
-      final me = await client.me();
+      Map me;
+      try {
+        me = await client.me();
+        accountLoadFailed = false;
+      } catch (_) {
+        // الدور مش معروف: بنوقف هنا بدل ما نكمل بصلاحيات وهمية.
+        accountLoadFailed = true;
+        notifyListeners();
+        return;
+      }
       // السلة بتتعلق بالحساب: لو الجهاز كان عليه سلة حساب تاني بتتمسح
       // (بند عمرو المانع: حساب B يلاقي سلة A ويبعتها باسمه).
       final _meId = me['id'];
@@ -1205,6 +1217,7 @@ class Live extends ChangeNotifier {
     pharmacyPending = false;
     pharmacyAppsLoadFailed = false;
     canShop = false;
+    accountLoadFailed = false;
     shopPending = false;
     communityEnabled = _testBuild;
     // a7 — region: clear the saved region too.

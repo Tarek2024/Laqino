@@ -26,10 +26,10 @@ void openRxReplies(BuildContext context, int rxId) {
             child: PharmacyDashboardScreen(initialTab: 2, focusRxId: rxId))));
     return;
   }
-  // قرار المالك 12 ديسمبر 2026: لو تحميل طلبات الصيدلية فشل (شبكة أو 5xx) canPharmacy
-  // بيفضل false، فالصيدلية كانت بتشوف شاشة العميل. هنا بنقول الحقيقة ونعرض إعادة
-  // محاولة — من غير أي لمس لمنطق توزيع الروشتة.
-  if (live.pharmacyAppsLoadFailed) {
+  // قرار هندسي (12 ديسمبر 2026): لو تحميل /me أو طلبات الصيدلية فشل (شبكة أو 5xx)
+  // فالدور أو حالة الصيدلية مش معروفة — ممنوع نفتح شاشة عميل أو نبعت نداء روشتات
+  // بدور مجهول. بنعرض حالة محايدة مع إعادة محاولة، من غير أي لمس لمنطق التوزيع.
+  if (live.accountLoadFailed || live.pharmacyAppsLoadFailed) {
     Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => AppDirectionality(child: RxPharmacyStatusUnknown(rxId: rxId))));
     return;
@@ -38,42 +38,72 @@ void openRxReplies(BuildContext context, int rxId) {
       builder: (_) => AppDirectionality(child: RxDetailScreen(id: rxId))));
 }
 
-/// شاشة الحالة الغير معروفة: بتظهر بس لما نداء /my/applications نفسه يفشل.
-/// زر «إعادة المحاولة» بيعيد تحميل الحساب؛ لو الصيدلية اتأكدت بيفتح لوحة الصيدلية
-/// على نفس الروشتة، ولو لسه فاشل بيفضل على نفس الشاشة (مفيش شاشة فاضية).
-class RxPharmacyStatusUnknown extends StatelessWidget {
+/// شاشة «الحالة مش معروفة»: بتظهر لما نداء /me أو /my/applications يفشل (شبكة/5xx).
+/// الرسالة محايدة لأي حساب — مش بتفترض إن الحساب صيدلية. زر «إعادة المحاولة» بيعيد
+/// تحميل الحساب: لو صيدلية → لوحة الصيدلية على نفس الروشتة، لو عميل → شاشة روشتته،
+/// ولو لسه مش معروف بيفضل على الشاشة دي مع إعادة تمكين الزر (مفيش دوسة من غير نتيجة).
+class RxPharmacyStatusUnknown extends StatefulWidget {
   const RxPharmacyStatusUnknown({super.key, required this.rxId});
   final int rxId;
 
   @override
+  State<RxPharmacyStatusUnknown> createState() =>
+      _RxPharmacyStatusUnknownState();
+}
+
+class _RxPharmacyStatusUnknownState extends State<RxPharmacyStatusUnknown> {
+  bool _busy = false;
+
+  Future<void> _retry() async {
+    if (_busy) return; // الدوسة المزدوجة ما تكررش النداء
+    setState(() => _busy = true);
+    try {
+      await live.refreshAccount();
+      if (!mounted) return;
+      if (live.canPharmacy) {
+        Navigator.of(context).pushReplacement(MaterialPageRoute(
+            builder: (_) => AppDirectionality(
+                child: PharmacyDashboardScreen(
+                    initialTab: 2, focusRxId: widget.rxId))));
+        return;
+      }
+      if (!live.accountLoadFailed && !live.pharmacyAppsLoadFailed) {
+        Navigator.of(context).pushReplacement(MaterialPageRoute(
+            builder: (_) =>
+                AppDirectionality(child: RxDetailScreen(id: widget.rxId))));
+        return;
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الروشتة')),
+      appBar: AppBar(title: Text(tr('الروشتة'))),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('تعذّر تحميل حالة الصيدلية',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text(tr('مش قادرين نحمّل بياناتك'),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
-            const Text('الاتصال بالسيرفر فشل، فمش قادرين نتأكد إن الحساب صيدلية. جرّب تاني.',
+            Text(tr('الاتصال بالسيرفر فشل. جرّب تاني.'),
                 textAlign: TextAlign.center),
             const SizedBox(height: 16),
             SizedBox(
               height: 48,
               width: double.infinity,
               child: FilledButton(
-                onPressed: () async {
-                  await live.refreshAccount();
-                  if (!context.mounted) return;
-                  if (live.canPharmacy) {
-                    Navigator.of(context).pushReplacement(MaterialPageRoute(
-                        builder: (_) => AppDirectionality(
-                            child: PharmacyDashboardScreen(initialTab: 2, focusRxId: rxId))));
-                  }
-                },
+                onPressed: _busy ? null : _retry,
                 style: FilledButton.styleFrom(backgroundColor: AppColors.orange),
-                child: const Text('إعادة المحاولة'),
+                child: _busy
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(tr('إعادة المحاولة')),
               ),
             ),
           ]),
