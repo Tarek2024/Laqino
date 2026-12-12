@@ -11,6 +11,7 @@
 | `LAQINO_WA_VERIFY` | `1` | تحقق الهاتف عبر واتساب إلزامي. `0` للتطوير/الاختبارات فقط | إنتاج=1 |
 | `LAQINO_WA_NUMBER` | `01017011170` | رقم واتساب لاقينو الذي يُرسل له العميل الكود | إنتاج |
 | `LAQINO_WA_VERIFY_TOKEN` / `LAQINO_WA_APP_SECRET` | فارغ | ربط WhatsApp Cloud API (webhook `/api/wa/webhook`) | اختياري |
+| `LAQINO_LOG_HMAC_KEY` | فارغ (البصمة ترجع لـsha256 بلا مفتاح) | مفتاح سري لبصمة رقم الحساب في `error_log` (HMAC-SHA256). بدونه رقم الموبايل في السجل يمكن كسره بجدول جاهز لأن مساحة الأرقام صغيرة | إنتاج (مستحسن) |
 | `LAQINO_FCM_SERVICE_ACCOUNT` | فارغ (الإشعارات معطلة) | مسار ملف حساب خدمة Firebase داخل `/data`، خارج git | اختياري |
 | `LAQINO_CONTACT_NAME` / `LAQINO_SUPPORT_EMAIL` | `Laqino` / `Laqino100@gmail.com` | صفحات الخصوصية والشروط | إنتاج |
 | `LAQINO_REG_PER_HOUR` / `LAQINO_REG_PER_DAY` | `5` / `200` | حدود التسجيل لكل IP وعامة | إنتاج |

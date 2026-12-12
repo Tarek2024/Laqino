@@ -6,7 +6,7 @@
 request_id, message (message_ar), stack (والبصمة stack_hash), payload مختصر, severity.
 لا تُخزَّن أي بيانات حساسة: الرسائل والـstack بتتنضّف من التوكنات وأرقام الموبايل والإيميلات.
 """
-import hashlib, re, sqlite3, time
+import hashlib, hmac, os, re, sqlite3, time
 
 SOURCES = ("server", "app")
 STATUSES = ("new", "seen", "fixed")
@@ -72,9 +72,21 @@ def acct_mask(phone):
 
 
 def acct_hash(phone):
-    """بصمة ثابتة للرقم: نفس الحساب = نفس القيمة في كل الصفوف، ومن غير ما نخزّن الرقم نفسه."""
+    """بصمة ثابتة للرقم: نفس الحساب = نفس القيمة في كل الصفوف، ومن غير ما نخزّن الرقم نفسه.
+
+    أمان (١٢ ديسمبر ٢٠٢٦): مساحة أرقام الموبايل صغيرة، فـsha256 بمِلح ثابت بيتكسر بجدول جاهز.
+    لو `LAQINO_LOG_HMAC_KEY` مضبوط في البيئة، البصمة بقت HMAC-SHA256 بمفتاح سري — مفيش جدول
+    جاهز يفكها من غير المفتاح. لو المفتاح مش مضبوط، بنرجع للسلوك القديم عشان الصفوف القديمة
+    تفضل متطابقة ومايتكسرش أي حاجة (التنبيه بإن المفتاح ناقص بيطلع من release_check).
+    """
     d = re.sub(r"\D", "", str(phone or ""))
-    return hashlib.sha256(("laqino-acct|" + d).encode("utf-8")).hexdigest()[:12] if d else None
+    if not d:
+        return None
+    msg = ("laqino-acct|" + d).encode("utf-8")
+    key = os.environ.get("LAQINO_LOG_HMAC_KEY", "").strip()
+    if key:
+        return hmac.new(key.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:12]
+    return hashlib.sha256(msg).hexdigest()[:12]
 
 
 def fingerprint(source, code, method, endpoint, kind, message, stack, extra=None):

@@ -1740,13 +1740,19 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if path == "/health":
                 # صحّة العملية: uptime وهوية الإقلاع وعدّاد التشغيل — تكشف إعادة تشغيل العملية من غيره
+                # قفل أمني (١٢ ديسمبر ٢٠٢٦): التفاصيل دي مكشوفة للعام كانت (boot_id/uptime/pid) — بقت للأدمن بس.
+                # /healthz فوق بيفضل مفتوح كفحص حياة بسيط ({ok:true}) للنشر والمراقبة.
                 db_ok = True
+                _u = None
                 try:
                     c = db()
                     c.execute("SELECT 1").fetchone()
+                    _u = self.user(c)
                     c.close()
                 except sqlite3.Error:
                     db_ok = False
+                if not _u or _u["role"] != "admin":
+                    return self.send(401, {"error": "سجّل الدخول أولًا"})
                 try:
                     boot_count = int(open(os.path.join(DATA_DIR, "boot_count"), encoding="utf-8").read().strip())
                 except (OSError, ValueError):
