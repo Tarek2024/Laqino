@@ -321,6 +321,7 @@ const Map<String, String> enStrings = {
   'إضافة صنف جديد': 'Add new item',
   'المحل غير موجود': 'Shop not found',
   'إعادة المحاولة': 'Try again',
+  'بدون قسم': 'Uncategorized',
   'مش قادرين نحمّل بياناتك': "We can't load your data",
   'الاتصال بالسيرفر فشل. جرّب تاني.': 'The server connection failed. Try again.',
   'تعذّر تحديث الروشتات': "Couldn't refresh the prescriptions",
