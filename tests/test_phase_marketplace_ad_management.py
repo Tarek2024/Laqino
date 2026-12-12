@@ -116,7 +116,10 @@ ok("market listing cards keep only publisher metadata", 'class: "seller-only"' i
 ok("homepage market metadata keeps the publisher name only", 'class="meta market-seller-only"' in idx)
 ok("edit form can clear product condition when selecting no condition", "body.condition=cond||null" in idx)
 ok("edit form includes category, region, and dynamic fields", "id=" + chr(34) + "ek${x.id}" + chr(34) in idx and "id=" + chr(34) + "er${x.id}" + chr(34) in idx and "data-ek" in idx and "category_id,region_id,fields" in idx)
-ok("standalone market uses individual cards, not featured shelf", "loadFeatured();" not in market_html and ".grid>.card" in css)
+# قرار المالك (12 ديسمبر 2026): رف «إعلانات مميزة» بقى متوصل فوق نفس شبكة الكروت الفردية، فالتأكيد القديم
+# (مفيش رف) اتقسم لتأكيدين أقوى: الشبكة فضلت كروت فردية، والرف بيتنادى مرة واحدة بس في كل عرض للصفحة.
+ok("standalone market keeps individual cards in the grid", ".grid>.card" in css and 'class: "card" + (isFeatured(x) ? " featured-card" : "")' in market_html)
+ok("standalone market wires the featured rail exactly once per view", "function loadFeatured()" in market_html and market_html.count("loadFeatured();") == 1)
 ok("featured listings receive a dedicated card class from server-provided featured flag", 'isFeatured(x) ? " featured-card" : ""' in market_html)
 ok("gold featured treatment is scoped to featured cards, not every listing", ".grid>.card.featured-card .gold" in css and "linear-gradient(135deg,#fff0b5" in css and "content:none;" in css)
 ok("featured badge says ad and appears only when server marks listing featured", 'class: "gold", text: "إعلان"' in market_html and 'isFeatured(x) ? " featured-card" : ""' in market_html)
