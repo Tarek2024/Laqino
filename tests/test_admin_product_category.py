@@ -148,4 +148,30 @@ ok("تغيير قسم منتج منشور من الشاشة بيحفظ فعلً�
 ok("الفلتر فضل على «منشور» بعد الحفظ", ('<option value="approved" selected>' in (out.get("v") or "")))
 ok("مفيش أخطاء JS في الشاشة", not (out.get("errs") or []))
 
+# 9) تحويل category_id صارم: عشري أو نص عشري مرفوض، النص الرقمي الصحيح مقبول (مراجعة هالة ١٢ ديسمبر)
+c0.execute("UPDATE product_offers SET category_id=? WHERE id=?", (cat_a, offer)); c0.commit()
+for name, val in (("رقم عشري 3.9", 3.9), ("نص عشري \"3.9\"", "3.9"), ("رقم عشري كنص مع مسافة", " 3.9 "),
+                  ("true منطقي", True), ("قايمة", [cat_b])):
+    st, _ = call("POST", "/admin/products/%d/category" % offer, {"category_id": val}, at)
+    ok("مرفوض بصمت صفر: " + name + " → 400", st == 400)
+ok("الرفض ما كتبش حاجة (القسم لسه A)", q1("SELECT category_id FROM product_offers WHERE id=?", offer)["category_id"] == cat_a)
+st, r = call("POST", "/admin/products/%d/category" % offer, {"category_id": str(cat_b)}, at)
+ok("نص رقمي صحيح مقبول", st == 200 and r.get("changed") is True and q1("SELECT category_id FROM product_offers WHERE id=?", offer)["category_id"] == cat_b)
+
+# 10) صلاحيات الموظف: staffperms حارس عام في server.py قبل التوزيع، مش جوه products.py
+call("POST", "/register", {"phone": "01099990033", "name": "staff33", "password": "password1"})
+sid = call("POST", "/login", {"phone": "01099990033", "password": "password1"})[1]["token"]
+staff_id = call("GET", "/me", None, sid)[1]["id"]
+c0.execute("UPDATE users SET role='staff' WHERE id=?", (staff_id,)); c0.commit()
+staff = call("POST", "/login", {"phone": "01099990033", "password": "password1"})[1]["token"]
+st, r = call("POST", "/admin/products/%d/category" % offer, {"category_id": cat_a}, staff)
+ok("موظف بلا منح صريح: بيمشي زي باقي مسارات تبويب المنتجات (200)", st == 200 and r.get("changed") is True)
+st, _ = call("POST", "/admin/staff-perms/%d" % staff_id, {"key": "products", "mode": "write", "allowed": False}, at)
+ok("الأدمن منع منح الكتابة على تبويب المنتجات", st == 200)
+st, r = call("POST", "/admin/products/%d/category" % offer, {"category_id": cat_b}, staff)
+ok("موظف بلا منح كتابة على المنتجات → 403 وبدون تغيير", st == 403 and q1("SELECT category_id FROM product_offers WHERE id=?", offer)["category_id"] == cat_a)
+call("POST", "/admin/staff-perms/%d" % staff_id, {"key": "products", "mode": "write", "allowed": True}, at)
+st, r = call("POST", "/admin/products/%d/category" % offer, {"category_id": cat_b}, staff)
+ok("بمنح الكتابة → 200 والتغيير اتم", st == 200 and q1("SELECT category_id FROM product_offers WHERE id=?", offer)["category_id"] == cat_b)
+
 print("ALL PASS")

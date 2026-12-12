@@ -474,9 +474,12 @@ def handle(h, c, u, method, path, q):
         if method == "POST" and m:  # تغيير قسم منتج قائم (١٢ ديسمبر ٢٠٢٦): الحقل الوحيد اللي بيتكتب هو category_id، بلا لمس الاسم/السعر/الحالة
             d = h.body()
             raw = d.get("category_id") if isinstance(d, dict) else None
-            try: cid = int(raw)
-            except (TypeError, ValueError): return err(400, "اختر القسم الجديد")
-            if isinstance(raw, bool) or not _med_category(c, cid): return err(400, "القسم غير موجود أو غير متاح")  # قسم فرعي طبي فعلي وسلسلة أسلافه نشطة
+            # صارم: عدد صحيح أو نص رقمي صحيح بس. int(3.9) كان بيقصّها لـ3 بصمت فيحوّل المنتج لقسم غلط (مراجعة هالة ١٢ ديسمبر).
+            if isinstance(raw, bool): return err(400, "اختر القسم الجديد")
+            if isinstance(raw, int): cid = raw
+            elif isinstance(raw, str) and re.fullmatch(r"\s*\d{1,18}\s*", raw): cid = int(raw.strip())
+            else: return err(400, "اختر القسم الجديد")
+            if not _med_category(c, cid): return err(400, "القسم غير موجود أو غير متاح")  # قسم فرعي طبي فعلي وسلسلة أسلافه نشطة
             pid = int(m[1])
             cur = c.execute("SELECT category_id FROM product_offers WHERE id=?", (pid,)).fetchone()
             if not cur: return err(404, "المنتج غير موجود")
