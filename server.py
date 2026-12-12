@@ -407,6 +407,34 @@ REGION_LEVELS = ('country', 'governorate', 'markaz')  # قرار المالك 6 
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
 RESOLVE_RADIUS_KM = (("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
+def _qa_phone_set():
+    """أرقام حسابات التست المسموح لها تختار منطقة تجربة — من متغير البيئة LAQINO_QA_PHONES فقط.
+
+    قرار المالك 12 ديسمبر 2026: الـQA على منطقة التجربة كان مستحيل (REGION_TEST بيرفض أي حساب).
+    مفيش أي رقم مكتوب في الكود: المتغير مفصول بفاصلة، ومقارنة بالأرقام فقط وآخر ١٠ أرقام
+    (عشان 0100... و2010... يتحسبوا نفس الرقم). المتغير مش موجود أو فاضي = مجموعة فاضية = السلوك القديم.
+    """
+    raw = os.environ.get("LAQINO_QA_PHONES", "")
+    out = set()
+    for p in raw.split(","):
+        d = re.sub(r"\D", "", p or "")
+        if d:
+            out.add(d[-10:])
+    return out
+
+
+def _qa_phone_allowed(c, u):
+    allowed = _qa_phone_set()
+    if not allowed:
+        return False
+    try:
+        row = c.execute("SELECT phone FROM users WHERE id=?", (u["id"],)).fetchone()
+    except Exception:
+        return False
+    d = re.sub(r"\D", "", (row["phone"] if row else "") or "")
+    return bool(d) and d[-10:] in allowed
+
+
 def resolve_info(c, lat, lng):
     """نتيجة التحديد كاملة: {region, distance_km, state, governorate}.
 
@@ -1949,7 +1977,8 @@ class H(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "صف الدولة مش اختيار — اختار محافظة أو مركز", "code": "REGION_LEVEL"})
                 # قرار المالك 8 ديسمبر 2026: مناطق التجربة تخرج من كل المسارات، مش من التحديد بالـGPS بس.
                 if region_rules.is_test_region(r) or region_rules.is_test_chain(region_rules.load_tree(c), rid):
-                    return self.send(400, {"error": "دي منطقة تجربة — مش متاحة للحسابات", "code": "REGION_TEST"})
+                    if not _qa_phone_allowed(c, u):  # استثناء حسابات التست من LAQINO_QA_PHONES (12 ديسمبر 2026)
+                        return self.send(400, {"error": "دي منطقة تجربة — مش متاحة للحسابات", "code": "REGION_TEST"})
                 c.execute("UPDATE users SET region_id=? WHERE id=?", (rid, u["id"])); c.commit(); return self.send(200, {"ok": True})
             if method == "POST" and path == "/api/location/resolve":  # بلا تسجيل دخول (التطبيق يطلب الموقع عند الفتح)؛ لا يُخزَّن شيء ولا يُسجَّل في audit_log
                 d = self.body(); la, ln = geo_pair(d.get("lat"), d.get("lng"), required=True)
