@@ -98,6 +98,9 @@ class Live extends ChangeNotifier {
   // طلب صيدلية لسه تحت المراجعة (من /my/applications).
   bool pharmacyPending = false;
   bool canPharmacy = false;
+  // تعذّر تحميل /my/applications (شبكة أو 5xx): الحالة مش معروفة، مش «مش صيدلية».
+  // الواجهة اللي بتعتمد على canPharmacy لازم تفرّق بين الحالتين وتعرض إعادة محاولة.
+  bool pharmacyAppsLoadFailed = false;
   bool canShop = false;
   // محل لسه تحت المراجعة: نعرض كارت «طلبك تحت المراجعة» بدل ما تبان فاضية.
   bool shopPending = false;
@@ -868,12 +871,20 @@ class Live extends ChangeNotifier {
         final apps = await client.myApplications();
         canPharmacy = (apps['pharmacy'] as Map?)?['status'] == 'approved';
         pharmacyPending = (apps['pharmacy'] as Map?)?['status'] == 'pending';
+        pharmacyAppsLoadFailed = false;
       } on api.ApiError catch (e) {
         if (e.status >= 400 && e.status < 500) {
           canPharmacy = false;
           pharmacyPending = false;
+          pharmacyAppsLoadFailed = false;
+        } else {
+          // 5xx = السيرفر وقع في النداء نفسه، مش إجابة «مش صيدلية».
+          pharmacyAppsLoadFailed = true;
         }
-      } catch (_) {}
+      } catch (_) {
+        // فشل شبكة: الحالة مش معروفة — مش معناها إن الحساب مش صيدلية.
+        pharmacyAppsLoadFailed = true;
+      }
       try {
         final shops = await client.ownerShops();
         canShop = shops.any((s) => s is Map && s['status'] == 'approved');
@@ -1192,6 +1203,7 @@ class Live extends ChangeNotifier {
     courierPending = false;
     canPharmacy = false;
     pharmacyPending = false;
+    pharmacyAppsLoadFailed = false;
     canShop = false;
     shopPending = false;
     communityEnabled = _testBuild;
