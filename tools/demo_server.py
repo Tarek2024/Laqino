@@ -6,7 +6,7 @@
 
 مفيش بيانات حقيقية ولا أسرار: قاعدة مؤقتة في /tmp بتتمسح مع إعادة التشغيل.
 """
-import os, sys, json, threading, time, tempfile, urllib.request, urllib.error
+import os, sys, json, threading, time, tempfile, secrets, urllib.request, urllib.error
 
 ROOT = "/home/sandbox/laqino-work"
 sys.path.insert(0, ROOT)
@@ -24,7 +24,8 @@ import server
 from testutil import apply_docs, seed_zones
 from http.server import ThreadingHTTPServer
 
-server.init("01000000000", "AdminPass123")
+ADMIN_PASSWORD = os.environ.get("LAQINO_DEMO_ADMIN_PASSWORD") or secrets.token_urlsafe(24)
+server.init("01000000000", ADMIN_PASSWORD)
 PORT = int(os.environ.get("DEMO_PORT", "8099"))
 BASE = "http://127.0.0.1:%d" % PORT
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT), server.H).serve_forever, daemon=True).start()
@@ -54,7 +55,7 @@ def user(ph, name=None):
     return t, call("GET", "/me", None, t)[1]["id"]
 
 
-at = call("POST", "/login", {"phone": "01000000000", "password": "AdminPass123"})[1]["token"]
+at = call("POST", "/login", {"phone": "01000000000", "password": ADMIN_PASSWORD})[1]["token"]
 seed_zones()
 Z = {r["name_ar"]: r["id"] for r in call("GET", "/regions?parent_id=3")[1]}
 Z2 = Z["المجد 55"]
@@ -142,6 +143,6 @@ ps1 = call("GET", "/cart/pharmacy/stops", None, P1["t"])[1]
 ps2 = call("GET", "/cart/pharmacy/stops", None, P2["t"])[1]
 print("محطات صيدلية 1:", len(ps1), "صيدلية 2:", len(ps2))
 
-print("READY shop=%s pass=password1 shopB=%s pharm=%s pharm2=%s" % ("01093000001", "01093000002", "01093000011", "01093000012"), flush=True)
+print("READY shop=%s pass=password1 shopB=%s pharm=%s pharm2=%s admin=01000000000/%s" % ("01093000001", "01093000002", "01093000011", "01093000012", ADMIN_PASSWORD), flush=True)
 while True:
     time.sleep(3600)
