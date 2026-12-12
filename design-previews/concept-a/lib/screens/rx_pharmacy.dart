@@ -282,7 +282,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
             if (_rows.length > 1)
               IconButton(
                 key: Key('rx_q_del_$id\_$i'),
-                tooltip: 'حذف البند',
+                tooltip: tr('حذف البند'),
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.delete_outline,
                     size: 20, color: AppColors.red),
@@ -391,7 +391,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
         const Expanded(child: SectionHeader(title: 'بنود التسعير')),
         IconButton(
             key: Key('rx_q_info_$id'),
-            tooltip: 'كاملة ولا المتاح فقط؟',
+            tooltip: tr('كاملة ولا المتاح فقط؟'),
             icon: const Icon(Icons.info_outline, size: 20),
             onPressed: _showHelp),
       ]),

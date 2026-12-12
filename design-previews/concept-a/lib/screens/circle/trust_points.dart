@@ -5,6 +5,12 @@ import 'circle_live.dart';
 
 /// شاشة نقاط الثقة — دائرة الجيران.
 /// إجمالي النقاط مع سجل بالسبب والتاريخ والزيادة أو الخصم.
+/// لابل اللقب في سلّم الألقاب.
+/// النص المركّب «جار • لقبك الحالي» مش مفتاح قاموس، فلو اتبعت للـText كوحدة
+/// واحدة «جار» بيفضل عربي في وضع en. بنترجم كل جزء لوحده قبل التركيب.
+String trustTitleLabel(String title, bool isCurrent) =>
+    tr(title) + (isCurrent ? ' • ${tr('لقبك الحالي')}' : '');
+
 class TrustPointsScreen extends StatefulWidget {
   const TrustPointsScreen({super.key});
   @override
@@ -207,11 +213,8 @@ class _TrustPointsScreenState extends State<TrustPointsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                row.$1 +
-                                    (isCurrent ? ' • ${tr('لقبك الحالي')}' : ''),
-                                style: titleSm,
-                              ),
+                              Text(trustTitleLabel(row.$1, isCurrent),
+                                  style: titleSm),
                               const SizedBox(height: 2),
                               Text(trArgs('من {0} نقطة', [row.$2]), style: caption),
                             ],

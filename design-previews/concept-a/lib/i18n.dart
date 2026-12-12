@@ -228,7 +228,14 @@ String joinList(Iterable<Object?> items) => items.join(sep());
 /// بيرجّع '$e' فالسطر الخام كان بيظهر للعميل:
 /// «ClientException with SocketException: Connection refused ... uri=...».
 String apiErrorText(Object e, {String fallback = 'حصل خطأ، جرّب تاني'}) {
-  if (e is api.ApiError) return e.message; // متترجم بالكود جوّه ApiError
+  if (e is api.ApiError) {
+    // رسالة عامة من طبقة الـAPI ("خطأ 400") مش مفتاح قاموس، فكانت بتطلع
+    // عربي في وضع en على أي خطأ سيرفر من غير رسالة. بنترجمها بـplaceholder.
+    if (e.status != 0 && RegExp(r'^خطأ \d+$').hasMatch(e.message)) {
+      return trArgs('خطأ {0}', ['${e.status}']);
+    }
+    return e.message; // متترجم بالكود جوّه ApiError
+  }
   if (AppSettings.instance.isArabic) return e is String ? e : fallback;
   return tr(fallback);
 }

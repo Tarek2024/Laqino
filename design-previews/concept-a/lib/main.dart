@@ -148,23 +148,22 @@ class _RootShellState extends State<RootShell> {
   final Set<int> _visited = {0};
   final CartModel _cart = CartModel.shared;
 
-  static const _navItems = [
-    ('الرئيسية', Icons.home_outlined),
-    ('المحلات', Icons.restaurant_outlined),
-    ('السوق', Icons.storefront_outlined),
-    ('الصحة', Icons.health_and_safety_outlined),
-    ('حسابي', Icons.person_outlined),
-  ];
-  List<({String label, IconData icon})> get _nav => [
-        for (final n in _navItems) (label: tr(n.$1), icon: n.$2),
-      ];
+  List<({String label, IconData icon})> get _nav => AppBottomNav.labels;
 
   // الوضع/اللغة اتغيروا: الشجرة تحت RootShell لازم تتبني تاني، وإلا الشاشة
   // اللي انت واقف عليها تفضل بألوان الوضع القديم (const RootShell مش بيتبني).
+  bool? _paletteDark;
   void _onSettings() {
     // البالِت لازم يتظبط قبل إعادة البناء: لو استنينا AnimatedBuilder اللي
     // فوق، الشجرة دي ممكن تتبني الأول بالألوان القديمة وتفضل كده.
-    AppColors.use(AppSettings.instance.dark ? darkPalette : lightPalette);
+    final dark = AppSettings.instance.dark;
+    AppColors.use(dark ? darkPalette : lightPalette);
+    // تغيير اللغة مش محتاج setState هنا: النصوص بقت تتابع AppSettingsScope
+    // وبتعيد بناء نفسها في مكانها (حتى جوه route مفتوح)، وشريط التابس
+    // عنده AnimatedBuilder خاص بيه. إعادة بناء كل التابات المفتوحة كانت
+    // بتكلف 87ms في تاب السوق من غير داعي. الوضع (ألوان) لسه محتاجها.
+    if (_paletteDark == dark) return;
+    _paletteDark = dark;
     if (mounted) setState(() {});
   }
 
@@ -532,21 +531,12 @@ class _RootShellState extends State<RootShell> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(33),
-              child: NavigationBar(
+              child: AppBottomNav(
                 selectedIndex: _tab,
-                onDestinationSelected: (i) => setState(() {
-                      _tab = i;
-                      _visited.add(i);
-                    }),
-                labelBehavior:
-                    NavigationDestinationLabelBehavior.alwaysShow,
-                destinations: _nav
-                    .map((item) => NavigationDestination(
-                          icon: Icon(item.icon),
-                          selectedIcon: Icon(item.icon),
-                          label: item.label,
-                        ))
-                    .toList(),
+                onSelect: (i) => setState(() {
+                  _tab = i;
+                  _visited.add(i);
+                }),
               ),
             ),
           ),
@@ -555,4 +545,49 @@ class _RootShellState extends State<RootShell> {
       ),
     );
   }
+}
+
+/// شريط التابس السفلي.
+/// اللابلات بتحسب بـtr في الـbuild، وNavigationDestination بياخد نص جاهز مش
+/// Text مترجم، فالشريط بيعيد بناء نفسه لوحده عند تغيير اللغة عن طريق
+/// AnimatedBuilder — بدل setState على الجذر اللي كان بيعيد بناء كل التابات
+/// المفتوحة (87ms في تاب السوق).
+class AppBottomNav extends StatelessWidget {
+  const AppBottomNav({
+    super.key,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
+
+  static const items = [
+    ('الرئيسية', Icons.home_outlined),
+    ('المحلات', Icons.restaurant_outlined),
+    ('السوق', Icons.storefront_outlined),
+    ('الصحة', Icons.health_and_safety_outlined),
+    ('حسابي', Icons.person_outlined),
+  ];
+
+  static List<({String label, IconData icon})> get labels => [
+        for (final n in items) (label: tr(n.$1), icon: n.$2),
+      ];
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: AppSettings.instance,
+        builder: (context, _) => NavigationBar(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: onSelect,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          destinations: labels
+              .map((item) => NavigationDestination(
+                    icon: Icon(item.icon),
+                    selectedIcon: Icon(item.icon),
+                    label: item.label,
+                  ))
+              .toList(),
+        ),
+      );
 }
