@@ -412,7 +412,12 @@ class LaqinoApi {
   /// التطبيق بيوصّله بمسار «خروج + رجوع لشاشة الدخول». قبل كده ماكانش فيه أي
   /// استقبال عام، فالمستخدم كان بيفضل على التابات بلا جلسة لحد ما يعمل حاجة
   /// بنفسه (3 شاشات بس كانت بتمسك 401 لوحدها). ممنوع يرمي استثناء.
-  void Function()? onUnauthorized;
+  ///
+  /// [failedToken] = التوكن اللي الطلب ده اتبنى بيه. المستمع لازم يتأكد إنه
+  /// نفس التوكن الحالي قبل ما يعمل خروج: رد 401 متأخر من طلب بتوكن جلسة قديمة
+  /// (أو من وضع الضيف بلا توكن) مش معناه إن الجلسة الحالية انتهت — من غيره طلب
+  /// واحد قديم بيطرد المستخدم اللي لسه داخل ويصفّر سلته.
+  void Function(String? failedToken)? onUnauthorized;
   LaqinoApi({String? base, http.Client? client, this.token})
       : base = (base ?? kApiBase).replaceFirst(RegExp(r'/+$'), ''),
         _c = client ?? http.Client();
@@ -439,6 +444,9 @@ class LaqinoApi {
     final req = http.Request(method, Uri.parse('$base/api$path'));
     req.headers['Content-Type'] = 'application/json';
     if (headers != null) headers.forEach((k, v) => req.headers[k] = v);
+    // التوكن اللي الطلب ده اتبنى بيه: لو الرد 401 بعد ما الجلسة اتغيرت،
+    // المستمع بيعرف إن الـ401 من جلسة قديمة مش من الجلسة الحالية.
+    final usedTok = token;
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
     // لغة الواجهة مع كل طلب: السيرفر بيختار اسم التخصص/المنطقة على حسبها
     // (اختيار الاسم بس، مفيش تغيير في الداتا ولا في شكل الرد).
@@ -484,7 +492,7 @@ class LaqinoApi {
       final msg = data is Map && data['error'] != null ? '${data['error']}' : 'خطأ ${res.statusCode}';
       _reportFailure(ApiFailure(
           method: method, path: path, status: res.statusCode, code: code, message: msg));
-      if (res.statusCode == 401) _reportUnauthorized(path);
+      if (res.statusCode == 401) _reportUnauthorized(path, usedTok);
       throw ApiError(res.statusCode, msg, code, data is Map ? data : null);
     }
     return _Res(data, res.headers);
@@ -500,10 +508,10 @@ class LaqinoApi {
     '/password/reset',
   };
 
-  void _reportUnauthorized(String path) {
+  void _reportUnauthorized(String path, String? failedToken) {
     if (_kPublicPaths.contains(path)) return;
     try {
-      onUnauthorized?.call();
+      onUnauthorized?.call(failedToken);
     } catch (_) {}
   }
 

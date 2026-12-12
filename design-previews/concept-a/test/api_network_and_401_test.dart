@@ -43,15 +43,25 @@ void main() {
     test('401 على نداء محمي بينبّه onUnauthorized', () async {
       final c = api.LaqinoApi(base: base, token: 'bad');
       var hits = 0;
-      c.onUnauthorized = () => hits++;
+      c.onUnauthorized = (_) => hits++;
       await expectLater(c.me(), throwsA(isA<api.ApiError>()));
       expect(hits, 1);
+    });
+
+    test('401 من طلب بتوكن قديم بيعرّف التوكن اللي فشل', () async {
+      // المستمع بياخد التوكن اللي الطلب اتبنى بيه، عشان يقدر يفرّق بين 401
+      // جلسة حالية و401 متأخر من جلسة قديمة.
+      final c = api.LaqinoApi(base: base, token: 'old-token');
+      final seen = <String?>[];
+      c.onUnauthorized = (t) => seen.add(t);
+      await expectLater(c.me(), throwsA(isA<api.ApiError>()));
+      expect(seen, ['old-token']);
     });
 
     test('401 على /login (بيانات غلط) ما بينبّهش onUnauthorized', () async {
       final c = api.LaqinoApi(base: base);
       var hits = 0;
-      c.onUnauthorized = () => hits++;
+      c.onUnauthorized = (_) => hits++;
       await expectLater(c.login('01000000000', 'wrong'), throwsA(isA<api.ApiError>()));
       expect(hits, 0, reason: 'اللي بيدخل بباسورد غلط مش «جلسة منتهية»');
     });
