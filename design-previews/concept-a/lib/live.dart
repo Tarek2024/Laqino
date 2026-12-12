@@ -812,8 +812,10 @@ class Live extends ChangeNotifier {
         me = await client.me();
         accountLoadFailed = false;
       } catch (_) {
-        // الدور مش معروف: بنوقف هنا بدل ما نكمل بصلاحيات وهمية.
+        // الدور مش معروف: بنوقف هنا بدل ما نكمل بصلاحيات وهمية — بس تسجيل
+        // البوش لازم يحصل زي المسار العادي، وإلا فشل /me بيسيب الجلسة من غير بوش.
         accountLoadFailed = true;
+        Push.register(client);
         notifyListeners();
         return;
       }

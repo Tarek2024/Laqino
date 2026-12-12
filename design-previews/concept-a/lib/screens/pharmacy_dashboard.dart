@@ -1689,9 +1689,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
         children: [
           Icon(Icons.wifi_off_outlined, color: AppColors.muted, size: 40),
           const SizedBox(height: 8),
-          Text('تعذّر تحديث الروشتات', style: titleSm),
+          Text(tr('تعذّر تحديث الروشتات'), style: titleSm),
           const SizedBox(height: 4),
-          Text('الاتصال بالسيرفر فشل. الليستة اللي على الشاشة زي ما هي — جرّب تاني.',
+          Text(tr('الاتصال بالسيرفر فشل. الليستة اللي على الشاشة زي ما هي — جرّب تاني.'),
               style: caption, textAlign: TextAlign.center),
           const SizedBox(height: 16),
           SizedBox(
