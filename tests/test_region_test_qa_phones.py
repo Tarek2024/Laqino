@@ -99,6 +99,37 @@ os.environ["LAQINO_QA_PHONES"] = " , "
 st, j = call("POST", "/api/me/region", {"region_id": test_rid}, tok=AT)
 ok("blank env var: back to the old behaviour", st == 400 and j.get("code") == "REGION_TEST", (st, j))
 
+# إعداد قاعدة البيانات qa_phones هو المصدر الأول (قرار المالك 12 ديسمبر 2026): مفيش وصول لـ.env على السيرفر.
+def set_db(val):
+    c = sqlite3.connect(os.environ["LAQINO_DB"])
+    c.execute("INSERT INTO settings VALUES('qa_phones',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (val,))
+    c.commit()
+    c.close()
+
+
+os.environ.pop("LAQINO_QA_PHONES", None)
+set_db("01066660022")
+st, j = call("POST", "/api/me/region", {"region_id": test_rid}, tok=BT)
+ok("DB setting alone (no env var): listed phone accepted", st == 200, (st, j))
+st, j = call("POST", "/api/me/region", {"region_id": test_rid}, tok=AT)
+ok("DB setting alone: other phone still REGION_TEST", st == 400 and j.get("code") == "REGION_TEST", (st, j))
+
+os.environ["LAQINO_QA_PHONES"] = "01066660021"
+st, j = call("POST", "/api/me/region", {"region_id": test_rid}, tok=AT)
+ok("DB setting wins over the env var", st == 400 and j.get("code") == "REGION_TEST", (st, j))
+st, j = call("POST", "/api/me/region", {"region_id": test_rid}, tok=BT)
+ok("DB setting still the accepted one while env lists another phone", st == 200, (st, j))
+
+set_db(" , ")
+os.environ["LAQINO_QA_PHONES"] = "01066660021"
+st, j = call("POST", "/api/me/region", {"region_id": test_rid}, tok=AT)
+ok("blank DB setting falls back to the env var", st == 200, (st, j))
+
+set_db("")
+os.environ.pop("LAQINO_QA_PHONES", None)
+st, j = call("POST", "/api/me/region", {"region_id": test_rid}, tok=AT)
+ok("neither DB setting nor env var: old behaviour", st == 400 and j.get("code") == "REGION_TEST", (st, j))
+
 ok("no phone numbers hardcoded in the helper", "01066660021" not in open(os.path.join(_R, "server.py"), encoding="utf-8").read())
 
 print("== %d checks, %d failed ==" % (N[0], len(F)))

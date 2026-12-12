@@ -407,24 +407,37 @@ REGION_LEVELS = ('country', 'governorate', 'markaz')  # قرار المالك 6 
 # ---- الموقع الموحد (المرحلة 22) ----
 # السيرفر لا يخزّن موقع المستخدم أبدًا إلا إذا أرفقه صراحةً بطلب توصيل (يراه المندوب بعد قبول الطلب فقط).
 RESOLVE_RADIUS_KM = (("zone", 10.0), ("markaz", 40.0))  # المناطق الفرعية تُطابق جغرافيًا، لكن فروع مركز الرياض تُحوّل إلى المركز الموحد
-def _qa_phone_set():
-    """أرقام حسابات التست المسموح لها تختار منطقة تجربة — من متغير البيئة LAQINO_QA_PHONES فقط.
+def _qa_phone_set(c=None):
+    """أرقام حسابات التست المسموح لها تختار منطقة تجربة — إعداد قاعدة البيانات qa_phones الأول، وبعدها متغير البيئة LAQINO_QA_PHONES.
 
-    قرار المالك 12 ديسمبر 2026: الـQA على منطقة التجربة كان مستحيل (REGION_TEST بيرفض أي حساب).
-    مفيش أي رقم مكتوب في الكود: المتغير مفصول بفاصلة، ومقارنة بالأرقام فقط وآخر ١٠ أرقام
-    (عشان 0100... و2010... يتحسبوا نفس الرقم). المتغير مش موجود أو فاضي = مجموعة فاضية = السلوك القديم.
+    قرار المالك 12 ديسمبر 2026: الـQA على منطقة التجربة كان مستحيل (REGION_TEST بيرفض أي حساب)،
+    ومفيش وصول لـ.env على السيرفر — فالإعداد في القاعدة بيبقى المصدر الأول (يتغير من غير نشر)،
+    والمتغير بديل لو الإعداد مش موجود، والاتنين مش موجودين = السلوك القديم.
+    مفيش أي رقم مكتوب في الكود: القايمة مفصولة بفاصلة، ومقارنة بالأرقام فقط وآخر ١٠ أرقام
+    (عشان 0100... و2010... يتحسبوا نفس الرقم).
     """
-    raw = os.environ.get("LAQINO_QA_PHONES", "")
+    def parse(raw):
+        got = set()
+        for p in (raw or "").split(","):
+            d = re.sub(r"\D", "", p or "")
+            if d:
+                got.add(d[-10:])
+        return got
+
     out = set()
-    for p in raw.split(","):
-        d = re.sub(r"\D", "", p or "")
-        if d:
-            out.add(d[-10:])
+    if c is not None:
+        try:
+            row = c.execute("SELECT value FROM settings WHERE key='qa_phones'").fetchone()
+            out = parse(row[0] if row else "")
+        except Exception:
+            out = set()
+    if not out:  # الإعداد مش موجود أو مفيش فيه أرقام → متغير البيئة
+        out = parse(os.environ.get("LAQINO_QA_PHONES", ""))
     return out
 
 
 def _qa_phone_allowed(c, u):
-    allowed = _qa_phone_set()
+    allowed = _qa_phone_set(c)
     if not allowed:
         return False
     try:
