@@ -1703,7 +1703,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
                 side: const BorderSide(color: AppColors.orange),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
-              child: Text('إعادة المحاولة', style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
+              child: Text(tr('إعادة المحاولة'), style: t(13, weight: FontWeight.w800, color: AppColors.orange)),
             ),
           ),
         ],

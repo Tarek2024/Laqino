@@ -54,6 +54,26 @@ with tempfile.TemporaryDirectory() as tmp:
                         expect(row).to_be_visible()
                         if os.environ.get('QA_SHOTS'): page.screenshot(path=os.environ['QA_SHOTS']+'/menu-page1-filter-ok.png')
                         print('PASS first-page NULL appears in All and after clicking Uncategorized')
+                    # ── حالة المراجعة التالتة (7:46م): الزرار لازم يفضل ظاهر جوّه قسم،
+                    # وده المسار اللي المالك اشتكى منه: «بدون قسم» كان بيختفي أول دوسة قسم.
+                    page.goto(f'{base}/shops.html#s91'); page.reload()
+                    expect(page.locator('.gi')).to_have_count(40,timeout=10000)
+                    chip=page.locator('button[data-category="-1"]'); row=page.locator('#it9100')
+                    assert chip.count()==1, 'زرار «بدون قسم» مش موجود في «الكل»'
+                    cat_chip=page.locator('button[data-category]:not([data-category="0"]):not([data-category="-1"])').first
+                    with page.expect_response(lambda r:'/menu?' in r.url and 'category_id=' in r.url) as req:
+                        cat_chip.click()
+                    assert 'category_id=' in req.value.url
+                    expect(page.locator('#it9120')).to_be_visible(timeout=5000)
+                    if chip.count()!=1:
+                        failures.append('جوّه القسم: زرار «بدون قسم» اختفى (العميل بيتقفل عليه)')
+                    else:
+                        with page.expect_response(lambda r:'/menu?' in r.url) as r2:
+                            chip.click()
+                        assert 'category_id=' not in r2.value.url
+                        expect(page.locator('.gi')).to_have_count(1)
+                        expect(row).to_be_visible(timeout=5000)
+                        print('PASS inside a category the Uncategorized chip stays and brings the item back')
                     assert not errors,errors
                     for reason in failures: print('FAIL',reason)
                     assert not failures,failures

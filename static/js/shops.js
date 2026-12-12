@@ -117,7 +117,10 @@ function drawMenu(){const d=window.MENU;if(!d)return;const can=!!window.MENU_CAN
 const host=$('menu-tools-host'),results=$('menu-results');/* شريط الأقسام بيوصف منيو المحل مش نتائج البحث: بنحدّثه من النداءات اللي مش بحث بس،
    عشان البحث ما يغيّرش الأقسام. وإعادة البناء بتمس قائمة الأقسام لوحدها — الخانة
    والبحث بره، فالتركيز والكيبورد ما يضيعوش. */
-if(host&&!host.dataset.ready){host.innerHTML=tools;host.dataset.ready='1';host.dataset.uncat=all.some(x=>!+x.category_id)?'1':'0';bindMenuSwipe()}else if(host){if(!MENU_Q.trim()){const uncatKey=all.some(x=>!+x.category_id)?'1':'0';if(host.dataset.uncat!==uncatKey){const strip=host.querySelector('.menu-cats');if(strip)strip.innerHTML=menuCatsHtml(cats,all);host.dataset.uncat=uncatKey}}updateMenuCategoryUI()}if(results){results.innerHTML=top+pop+list+more;results.classList.remove('is-loading');const grid=results.querySelector('.menu-grid');if(grid&&MENU_SWIPE_CLASS)grid.classList.add(MENU_SWIPE_CLASS);MENU_SWIPE_CLASS=''}}
+if(host&&!host.dataset.ready){host.innerHTML=tools;host.dataset.ready='1';host.dataset.uncat=all.some(x=>!+x.category_id)?'1':'0';bindMenuSwipe()}else if(host){/* حالة «فيه صنف من غير قسم» بتتحسب من نداء «الكل» بس: بعد اختيار قسم
+     الرد بيستبدل MENU.items بأصناف القسم، فالحساب هنا كان بيخفي الزرار وانت
+     جوّه قسم. الزرار لازم يفضل ظاهر على كل التابات. */
+if(MENU_CAT<=0&&!MENU_Q.trim()){const uncatKey=all.some(x=>!+x.category_id)?'1':'0';if(host.dataset.uncat!==uncatKey){const strip=host.querySelector('.menu-cats');if(strip)strip.innerHTML=menuCatsHtml(cats,all);host.dataset.uncat=uncatKey}}updateMenuCategoryUI()}if(results){results.innerHTML=top+pop+list+more;results.classList.remove('is-loading');const grid=results.querySelector('.menu-grid');if(grid&&MENU_SWIPE_CLASS)grid.classList.add(MENU_SWIPE_CLASS);MENU_SWIPE_CLASS=''}}
 window.focusItem=id=>{const el=$('it'+id);if(el)el.scrollIntoView({behavior:'smooth',block:'center'})};
 const total=()=>money(Object.values(CART).reduce((a,x)=>a+x.p*x.q,0));
 const cartQty=id=>Object.values(CART).filter(x=>+x.item_id===+id).reduce((a,x)=>a+x.q,0);
