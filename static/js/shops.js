@@ -54,15 +54,31 @@ async function loadMenuItems(reset=false){
  MENU_LOADING=true;
  const results=$('menu-results');if(results)results.classList.add('is-loading');
  const offset=reset?0:MENU_OFFSET,params=new URLSearchParams({limit:String(MENU_PAGE),offset:String(offset)});
- if(MENU_CAT)params.set('category_id',String(MENU_CAT));
+ if(MENU_CAT>0)params.set('category_id',String(MENU_CAT));  // -1 = «بدون قسم»: بنجيب الكل ونفلتر محليًا، مفيش category_id للسيرفر
  if(MENU_Q.trim())params.set('q',MENU_Q.trim());
  try{
   const d=await api('/shops/'+SID+'/menu?'+params.toString());
   if(requestId!==MENU_REQUEST_ID)return;
-  const incoming=d.items||[];
+  let incoming=d.items||[];
+  /* «بدون قسم» بيتفلتر محليًا (مفيش category_id=-1 للسيرفر)، فلو وقفنا على أول صفحة
+     الصنف من غير قسم ممكن يكون في صفحة تانية والفلتر يطلع فاضي. هنا بنكمّل الصفحات
+     لحد ما كل أصناف المحل تتحمّل، وبعدها بنرسم مرة واحدة. */
+  if(MENU_CAT<0){
+    const acc=incoming.slice();let next=offset+incoming.length,total=+d.total_items||0,guard=0;
+    while((!!d.has_more||next<total)&&guard++<25){
+      const p2=new URLSearchParams({limit:String(MENU_PAGE),offset:String(next)});
+      if(MENU_Q.trim())p2.set('q',MENU_Q.trim());
+      const d2=await api('/shops/'+SID+'/menu?'+p2.toString());
+      if(requestId!==MENU_REQUEST_ID)return;
+      const inc2=d2.items||[];if(!inc2.length)break;
+      inc2.forEach(x=>acc.push(x));next+=inc2.length;total=+d2.total_items||total;
+      if(!(!!d2.has_more||next<total))break;
+    }
+    incoming=acc;
+  }
   incoming.forEach(x=>MENU_ITEM_CACHE[+x.id]=x);
   window.MENU.items=reset?incoming:(window.MENU.items||[]).concat(incoming);
-  MENU_TOTAL=+d.total_items||0;MENU_OFFSET=offset+incoming.length;MENU_HAS_MORE=!!d.has_more||MENU_OFFSET<MENU_TOTAL;
+  MENU_TOTAL=+d.total_items||0;MENU_OFFSET=offset+incoming.length;MENU_HAS_MORE=MENU_CAT<0?false:(!!d.has_more||MENU_OFFSET<MENU_TOTAL);
   drawMenu();
 
  }catch(e){if(requestId===MENU_REQUEST_ID){const results=$('menu-results');if(results)results.classList.remove('is-loading');let err=$('menu-load-error');if(!err&&results){err=document.createElement('p');err.id='menu-load-error';err.className='e';results.prepend(err)}if(err)err.textContent=e.message||'تعذّر تحميل الأصناف'}}
@@ -80,8 +96,31 @@ function menuSwipeEnd(e){const s=MENU_SWIPE_START;if(!s||e.pointerId!==s.id)retu
 function menuSwipeClickGuard(e){if(!MENU_SUPPRESS_SWIPE_CLICK)return;const t=MENU_SUPPRESS_SWIPE_TARGET;if(!t||t===e.target||t.contains(e.target)||e.target.contains(t)){MENU_SUPPRESS_SWIPE_CLICK=false;MENU_SUPPRESS_SWIPE_TARGET=null;e.preventDefault();e.stopPropagation();if(e.stopImmediatePropagation)e.stopImmediatePropagation();}}
 function bindMenuSwipe(){const el=$('menu-products');if(!el||el.dataset.swipeBound)return;el.dataset.swipeBound='1';el.addEventListener('pointerdown',menuSwipeStart,{passive:true});window.addEventListener('pointermove',menuSwipeMove,{passive:true});window.addEventListener('pointerup',menuSwipeEnd,{passive:false});window.addEventListener('pointercancel',()=>{MENU_SWIPE_START=null},{passive:true});document.addEventListener('click',menuSwipeClickGuard,true);}
 
-function drawMenu(){const d=window.MENU;if(!d)return;const can=!!window.MENU_CAN,cats=d.categories||[],all=d.items||[],q=MENU_Q.trim().toLocaleLowerCase();const featured=!MENU_CAT&&!q?all.filter(x=>x.is_featured).slice(0,20):[];const rows=all.filter(x=>(!MENU_CAT||+x.category_id===MENU_CAT)&&(!q||String((x.name_ar||'')+' '+(x.name_en||'')+' '+(x.name||'')+' '+(x.description||'')).toLocaleLowerCase().includes(q))&&(MENU_CAT||q||!x.is_featured));const popular=!MENU_CAT&&!q?all.filter(x=>x.orders_count>0&&!x.is_featured).sort((a,b)=>b.orders_count-a.orders_count).slice(0,4):[];const swipeHint=cats.length>0?'<div class="menu-swipe-hint">اسحب يمين أو شمال للتنقل بين الأقسام</div>':'';const tools='<div class="menu-tools"><input id="menu-search" value="'+esc(MENU_Q)+'" oninput="mq(this.value)" placeholder="ابحث عن صنف..." aria-label="بحث في الأصناف"><div class="menu-cats"><button type="button" data-category="0" class="'+(!MENU_CAT?'on':'')+'" aria-pressed="'+(!MENU_CAT?'true':'false')+'" onclick="mcat(0)">الكل</button>'+cats.map(c=>'<button type="button" data-category="'+(+c.id)+'" class="'+(MENU_CAT==c.id?'on':'')+'" aria-pressed="'+(MENU_CAT==c.id?'true':'false')+'" onclick="mcat('+c.id+')">'+esc(nm(c))+'</button>').join('')+'</div>'+swipeHint+'</div>';const list=rows.length?'<div class="grid" style="display:block"><div class="menu-grid '+MENU_SWIPE_CLASS+'">'+rows.map((x,i)=>itemRow(x,can,i)).join('')+'</div></div>':(featured.length?'':'<div class="card"><small>لا توجد أصناف مطابقة في القسم أو البحث.</small></div>');const top=featured.length?'<div class="popular-wrap"><b>اختيارات المحل</b><div class="menu-grid">'+featured.map((x,i)=>itemRow(x,can,i)).join('')+'</div></div>':'';const pop=popular.length?'<div class="popular-wrap"><b>الأكثر طلبًا</b><div class="popular-row">'+popular.map(x=>'<button onclick="focusItem('+x.id+')"><b>'+esc(nm(x))+'</b><small>'+esc(money(x.price))+' ج · '+x.orders_count+' طلب</small></button>').join('')+'</div></div>':'';const more=MENU_HAS_MORE?'<div class="menu-more-wrap"><button type="button" id="menu-more" '+(MENU_LOADING?'disabled':'')+' onclick="loadMoreMenu()">'+(MENU_LOADING?'جاري تحميل الأصناف…':'عرض المزيد من الأصناف')+'</button></div>':'';
-const host=$('menu-tools-host'),results=$('menu-results');if(host&&!host.dataset.ready){host.innerHTML=tools;host.dataset.ready='1';bindMenuSwipe()}else if(host){updateMenuCategoryUI()}if(results){results.innerHTML=top+pop+list+more;results.classList.remove('is-loading');const grid=results.querySelector('.menu-grid');if(grid&&MENU_SWIPE_CLASS)grid.classList.add(MENU_SWIPE_CLASS);MENU_SWIPE_CLASS=''}}
+// قرار هندسي 12 ديسمبر 2026: الأصناف اللي من غير قسم ما تختفيش لما تختار قسم.
+// MENU_CAT: 0 = الكل، رقم موجب = قسم، -1 = «بدون قسم». الصنف من غير قسم بيظهر
+// تحت «بدون قسم» (وفي «الكل»)، ومابيتحسبش في أي قسم تاني.
+// شريط الأقسام بيتبني من كل الأصناف المحمّلة (مش أول صفحة): الأصناف اللي من غير
+// قسم ممكن تظهر في صفحة تانية بعد أول رسم، فالزر لازم يظهر وقتها — قبل كده
+// host.dataset.ready كان بيخلي الرسومات اللي بعدها تحدّث الاختيار من غير ما
+// تعيد بناء الأزرار، فالزر ما كانش يظهر خالص.
+function menuCatsHtml(cats,all){
+ const uncat=all.some(x=>!+x.category_id);
+ return '<button type="button" data-category="0" class="'+(!MENU_CAT?'on':'')+'" aria-pressed="'+(!MENU_CAT?'true':'false')+'" onclick="mcat(0)">الكل</button>'
+  +cats.map(c=>'<button type="button" data-category="'+(+c.id)+'" class="'+(MENU_CAT==c.id?'on':'')+'" aria-pressed="'+(MENU_CAT==c.id?'true':'false')+'" onclick="mcat('+c.id+')">'+esc(nm(c))+'</button>').join('')
+  +(uncat?'<button type="button" data-category="-1" class="'+(MENU_CAT==-1?'on':'')+'" aria-pressed="'+(MENU_CAT==-1?'true':'false')+'" onclick="mcat(-1)">بدون قسم</button>':'');
+}
+function menuToolsHtml(cats,all,swipeHint){
+ return '<div class="menu-tools"><input id="menu-search" value="'+esc(MENU_Q)+'" oninput="mq(this.value)" placeholder="ابحث عن صنف..." aria-label="بحث في الأصناف"><div class="menu-cats">'+menuCatsHtml(cats,all)+'</div>'+swipeHint+'</div>';
+}
+function menuRowMatch(x){return !MENU_CAT||(MENU_CAT<0?!+x.category_id:+x.category_id===MENU_CAT);}
+function drawMenu(){const d=window.MENU;if(!d)return;const can=!!window.MENU_CAN,cats=d.categories||[],all=d.items||[],q=MENU_Q.trim().toLocaleLowerCase();const featured=!MENU_CAT&&!q?all.filter(x=>x.is_featured).slice(0,20):[];const rows=all.filter(x=>menuRowMatch(x)&&(!q||String((x.name_ar||'')+' '+(x.name_en||'')+' '+(x.name||'')+' '+(x.description||'')).toLocaleLowerCase().includes(q))&&(MENU_CAT||q||!x.is_featured));const popular=!MENU_CAT&&!q?all.filter(x=>x.orders_count>0&&!x.is_featured).sort((a,b)=>b.orders_count-a.orders_count).slice(0,4):[];const swipeHint=cats.length>0?'<div class="menu-swipe-hint">اسحب يمين أو شمال للتنقل بين الأقسام</div>':'';const tools=menuToolsHtml(cats,all,swipeHint);const list=rows.length?'<div class="grid" style="display:block"><div class="menu-grid '+MENU_SWIPE_CLASS+'">'+rows.map((x,i)=>itemRow(x,can,i)).join('')+'</div></div>':(featured.length?'':'<div class="card"><small>لا توجد أصناف مطابقة في القسم أو البحث.</small></div>');const top=featured.length?'<div class="popular-wrap"><b>اختيارات المحل</b><div class="menu-grid">'+featured.map((x,i)=>itemRow(x,can,i)).join('')+'</div></div>':'';const pop=popular.length?'<div class="popular-wrap"><b>الأكثر طلبًا</b><div class="popular-row">'+popular.map(x=>'<button onclick="focusItem('+x.id+')"><b>'+esc(nm(x))+'</b><small>'+esc(money(x.price))+' ج · '+x.orders_count+' طلب</small></button>').join('')+'</div></div>':'';const more=MENU_HAS_MORE?'<div class="menu-more-wrap"><button type="button" id="menu-more" '+(MENU_LOADING?'disabled':'')+' onclick="loadMoreMenu()">'+(MENU_LOADING?'جاري تحميل الأصناف…':'عرض المزيد من الأصناف')+'</button></div>':'';
+const host=$('menu-tools-host'),results=$('menu-results');/* شريط الأقسام بيوصف منيو المحل مش نتائج البحث: بنحدّثه من النداءات اللي مش بحث بس،
+   عشان البحث ما يغيّرش الأقسام. وإعادة البناء بتمس قائمة الأقسام لوحدها — الخانة
+   والبحث بره، فالتركيز والكيبورد ما يضيعوش. */
+if(host&&!host.dataset.ready){host.innerHTML=tools;host.dataset.ready='1';host.dataset.uncat=all.some(x=>!+x.category_id)?'1':'0';bindMenuSwipe()}else if(host){/* حالة «فيه صنف من غير قسم» بتتحسب من نداء «الكل» بس: بعد اختيار قسم
+     الرد بيستبدل MENU.items بأصناف القسم، فالحساب هنا كان بيخفي الزرار وانت
+     جوّه قسم. الزرار لازم يفضل ظاهر على كل التابات. */
+if(MENU_CAT<=0&&!MENU_Q.trim()){const uncatKey=all.some(x=>!+x.category_id)?'1':'0';if(host.dataset.uncat!==uncatKey){const strip=host.querySelector('.menu-cats');if(strip)strip.innerHTML=menuCatsHtml(cats,all);host.dataset.uncat=uncatKey}}updateMenuCategoryUI()}if(results){results.innerHTML=top+pop+list+more;results.classList.remove('is-loading');const grid=results.querySelector('.menu-grid');if(grid&&MENU_SWIPE_CLASS)grid.classList.add(MENU_SWIPE_CLASS);MENU_SWIPE_CLASS=''}}
 window.focusItem=id=>{const el=$('it'+id);if(el)el.scrollIntoView({behavior:'smooth',block:'center'})};
 const total=()=>money(Object.values(CART).reduce((a,x)=>a+x.p*x.q,0));
 const cartQty=id=>Object.values(CART).filter(x=>+x.item_id===+id).reduce((a,x)=>a+x.q,0);

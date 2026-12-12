@@ -587,6 +587,9 @@ class _RestaurantPageState extends State<RestaurantPage> {
   // أقسام المنيو الحقيقية من السيرفر، والاختيار الحالي (0 = الكل)، والبحث.
   List<({int id, String label})> _cats = const [];
   int _cat = 0;
+  /// فيه صنف واحد على الأقل من غير قسم (categoryId=0): بنعرض شريحة «بدون قسم».
+  /// بتتحسب بس لما بنحمّل كل الأصناف (قسم 0 أو -1) عشان ما تختفيش لما نختار قسم.
+  bool _hasUncat = false;
   String _q = '';
   bool _menuLoading = false;
   bool _menuFailed = false; // فشل تحميل المنيو (شبكة أو سيرفر)
@@ -628,15 +631,23 @@ class _RestaurantPageState extends State<RestaurantPage> {
     setState(() => _menuLoading = true);
     try {
       final loader = RestaurantPage.debugMenuLoader;
+      // -1 = «بدون قسم»: مفيش category_id للسيرفر، بنجيب الكل ونفلتر محليًا
+      // (نفس سلوك الويب في shops.js) عشان الصنف من غير قسم ما يختفيش.
+      final serverCat = cat > 0 ? cat : null;
       final r = loader == null
           ? await live.menuWithCats(widget.restaurant.id,
-              categoryId: cat == 0 ? null : cat, q: query)
+              categoryId: serverCat, q: query)
           : await loader(widget.restaurant.id,
-              categoryId: cat == 0 ? null : cat, q: query);
+              categoryId: serverCat, q: query);
       if (!mounted || seq != _menuSeq) return;
+      var items = _filterByQuery(r.items, query);
+      if (cat < 0) {
+        items = [for (final m in items) if (m.categoryId == 0) m];
+      }
       setState(() {
-        _liveMenu = _filterByQuery(r.items, query);
+        _liveMenu = items;
         _cats = [for (final c in r.categories) (id: c.id, label: c.name)];
+        if (cat <= 0) _hasUncat = r.items.any((m) => m.categoryId == 0);
         _menuLoading = false;
         _menuFailed = false;
         _shopMissing = false;
@@ -721,6 +732,7 @@ class _RestaurantPageState extends State<RestaurantPage> {
     final items = <({int id, String label})>[
       (id: 0, label: 'الكل'),
       ..._cats,
+      if (_hasUncat) (id: -1, label: 'بدون قسم'),
     ];
     return ListView.separated(
       scrollDirection: Axis.horizontal,
