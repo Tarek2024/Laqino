@@ -430,9 +430,10 @@ def handle(h, c, u, method, path, q):
         if u["role"] not in ("admin", "staff"): return err(403, "ليس لديك صلاحية")
         if method == "GET" and path == "/api/admin/products":
             st = q.get("status", ["pending"])[0]
-            if st not in ("pending", "approved", "rejected"): return err(400, "حالة غير صالحة")
-            rows = [dict(r) for r in c.execute("SELECT o.id,o.title,o.title_en,o.description,o.description_en,o.brand,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,o.category_id,k.name_ar category,k.name_en category_en,p.name_ar pharmacy,p.name_en pharmacy_en,p.status pharmacy_status "
-                                               "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id WHERE o.status=? ORDER BY o.id LIMIT 200", (st,))]
+            if st not in ("pending", "approved", "rejected", "all"): return err(400, "حالة غير صالحة")  # all = كل الحالات (فلتر التبويب، ١٢ ديسمبر ٢٠٢٦)
+            _sel = ("SELECT o.id,o.title,o.title_en,o.description,o.description_en,o.brand,o.price,o.old_price,o.available,o.status,o.reject_reason,o.created_at,o.category_id,k.name_ar category,k.name_en category_en,p.name_ar pharmacy,p.name_en pharmacy_en,p.status pharmacy_status "
+                    "FROM product_offers o JOIN providers p ON p.user_id=o.provider_id JOIN categories k ON k.id=o.category_id ")
+            rows = [dict(r) for r in (c.execute(_sel + "ORDER BY o.id LIMIT 200") if st == "all" else c.execute(_sel + "WHERE o.status=? ORDER BY o.id LIMIT 200", (st,)))]
             imgs = images_for(c, [r["id"] for r in rows])
             for r in rows: r["images"] = imgs[r["id"]]
             h.send(200, rows); return True

@@ -109,4 +109,43 @@ ui([{"js": "tab='products';shell()", "wait": 1200},
 ok("الضغط على «تغيير القسم» بيحفظ فعلًا", q1("SELECT category_id FROM product_offers WHERE id=?", offer)["category_id"] == cat_b)
 ok("الشاشة ما رميتش أخطاء JS", not (out.get("errs") or []))
 
+# 7) منتج منشور: فلتر الحالة في التبويب + نفس المسار بنفس التحقق والتدقيق
+appr = c0.execute("INSERT INTO product_offers(provider_id,category_id,title,price,available,status,created_at,updated_at,confirmed_at) "
+                  "VALUES(960,?,'شامبو منشور',80,1,'approved',?,?,?)", (cat_a, now, now, now)).lastrowid
+c0.commit()
+st, rows = call("GET", "/admin/products?status=all", None, at)
+ids = {x["id"]: x for x in rows}
+ok("status=all بيرجّع القيد والمنشور مع بعض", st == 200 and offer in ids and appr in ids)
+ok("كل صف في status=all معاه حالته", ids.get(appr, {}).get("status") == "approved" and ids.get(offer, {}).get("status") == "pending")
+st, rows = call("GET", "/admin/products?status=approved", None, at)
+ok("status=approved بيرجّع المنشور بس", st == 200 and [x["id"] for x in rows] == [appr])
+st, _ = call("GET", "/admin/products?status=bogus", None, at)
+ok("حالة غير معروفة → 400", st == 400)
+before_a = dict(q1("SELECT * FROM product_offers WHERE id=?", appr))
+st, r = call("POST", "/admin/products/%d/category" % appr, {"category_id": cat_b}, at)
+ok("تغيير قسم منتج منشور: 200 و changed=true", st == 200 and r.get("changed") is True)
+after_a = dict(q1("SELECT * FROM product_offers WHERE id=?", appr))
+ok("المنتج المنشور فضل منشور ونفس بياناته", after_a["category_id"] == cat_b and after_a["status"] == "approved"
+   and all(after_a[k] == before_a[k] for k in ("title", "price", "available", "provider_id", "confirmed_at")))
+ok("سطر تدقيق لتغيير قسم المنتج المنشور", q1("SELECT COUNT(*) c FROM audit_log WHERE action='product.category' AND target=?", str(appr))["c"] == 1)
+st, _ = call("POST", "/admin/products/%d/category" % appr, {"category_id": 999999}, at)
+ok("منتج منشور + قسم مش موجود → 400 وبدون تغيير", st == 400 and q1("SELECT category_id FROM product_offers WHERE id=?", appr)["category_id"] == cat_b)
+
+# 8) الواجهة: فلتر الحالة
+c0.execute("UPDATE product_offers SET category_id=? WHERE id IN (?,?)", (cat_a, offer, appr)); c0.commit()
+out = ui([{"js": "window.PST='pending';tab='products';shell()", "wait": 1500, "snap": "v"}])
+html = out.get("v") or ""
+ok("الفلتر موجود والافتراضي «قيد المراجعة»", ('id="pst"' in html) and ('<option value="pending" selected>' in html))
+ok("الافتراضي بيعرض القيد مش المنشور", ('id="pkc%d"' % offer) in html and ('id="pkc%d"' % appr) not in html)
+ok("المنتج القيد معاه زرا النشر/الرفض", ('/admin/products/%d/review' % offer) in html)
+out = ui([{"js": "tab='products';shell()", "wait": 900}, {"js": "pset('approved')", "wait": 1500, "snap": "v"}])
+html = out.get("v") or ""
+ok("«منشور» بيعرض المنتج المنشور باختيار قسمه", ('id="pkc%d"' % appr) in html and ('<option value="approved" selected>' in html))
+ok("المنتج المنشور من غير أزرار نشر/رفض", ('/admin/products/%d/review' % appr) not in html)
+out = ui([{"js": "tab='products';shell()", "wait": 900}, {"js": "pset('approved')", "wait": 1200},
+          {"js": "document.getElementById('pkc%d').value='%d';pcat(%d)" % (appr, cat_b, appr), "wait": 1500, "snap": "v"}])
+ok("تغيير قسم منتج منشور من الشاشة بيحفظ فعلًا", q1("SELECT category_id FROM product_offers WHERE id=?", appr)["category_id"] == cat_b)
+ok("الفلتر فضل على «منشور» بعد الحفظ", ('<option value="approved" selected>' in (out.get("v") or "")))
+ok("مفيش أخطاء JS في الشاشة", not (out.get("errs") or []))
+
 print("ALL PASS")
