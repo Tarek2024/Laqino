@@ -119,10 +119,13 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   Future<void> _decline() async {
     final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AppDirectionality(child: AlertDialog(content: Text('الاعتذار عن هذا الطلب؟ لن يظهر لصيدليتك مرة أخرى.'), actions: [
+        builder: (ctx) {
+          AppLangScope.of(ctx);
+          return AppDirectionality(child: AlertDialog(content: Text('الاعتذار عن هذا الطلب؟ لن يظهر لصيدليتك مرة أخرى.'), actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('إلغاء')),
               FilledButton(key: Key('rx_decline_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('موافق')),
-            ])));
+            ]));
+        });
     if (ok != true) return;
     await _act(() async {
       await live.client.providerRxDecline(id);
@@ -239,7 +242,9 @@ class _RxProviderBodyState extends State<RxProviderBody> {
   /// الفرق بين «كاملة» و«المتاح فقط» — كان ExpansionTile طويل، بقى خلف أيقونة info.
   Future<void> _showHelp() => showDialog<void>(
       context: context,
-      builder: (ctx) => AppDirectionality(
+      builder: (ctx) {
+        AppLangScope.of(ctx);
+        return AppDirectionality(
             child: AlertDialog(
               title: const Text('كاملة ولا المتاح فقط؟'),
               content: const Text(
@@ -251,7 +256,8 @@ class _RxProviderBodyState extends State<RxProviderBody> {
                     child: const Text('فهمت'))
               ],
             ),
-          ));
+          );
+      });
 
   /// كارت لكل بند: ليبلات واضحة + إجمالي السطر + حذف.
   Widget _rowCard(int i) {
@@ -282,7 +288,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
             if (_rows.length > 1)
               IconButton(
                 key: Key('rx_q_del_$id\_$i'),
-                tooltip: 'حذف البند',
+                tooltip: tr('حذف البند'),
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.delete_outline,
                     size: 20, color: AppColors.red),
@@ -391,7 +397,7 @@ class _RxProviderBodyState extends State<RxProviderBody> {
         const Expanded(child: SectionHeader(title: 'بنود التسعير')),
         IconButton(
             key: Key('rx_q_info_$id'),
-            tooltip: 'كاملة ولا المتاح فقط؟',
+            tooltip: tr('كاملة ولا المتاح فقط؟'),
             icon: const Icon(Icons.info_outline, size: 20),
             onPressed: _showHelp),
       ]),
@@ -523,6 +529,10 @@ class _RxProviderBodyState extends State<RxProviderBody> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    // dependency على نطاق اللغة: فيه خاصية نص هنا مش Text (tooltip/labelText)
+    // فمش بتترجم وقت الرسم، لازم الـbuild نفسه يتنفذ تاني.
+    AppLangScope.of(context);
     final images = ((rx['images'] as List?)?.isNotEmpty == true ? rx['images'] as List : [rx['file_id']]).whereType<num>().map((e) => e.toInt()).toList();
     final children = <Widget>[
       if (_msg.isNotEmpty)

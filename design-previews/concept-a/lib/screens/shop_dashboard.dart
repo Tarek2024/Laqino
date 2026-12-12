@@ -433,7 +433,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
     final nameController = TextEditingController();
     final added = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (ctx) => AlertDialog(
         title: Text('أضف قسم', style: titleSm),
         content: TextField(
           controller: nameController,
@@ -1162,6 +1162,7 @@ class _ShopDashboardScreenState extends State<ShopDashboardScreen> with WidgetsB
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     if (_shops.isEmpty) {
       return AppDirectionality(child: PageScaffold(
           child: ListView(

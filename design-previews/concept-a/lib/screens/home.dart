@@ -537,6 +537,7 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return RefreshIndicator(
       onRefresh: _refresh,
       color: AppColors.orange,
@@ -718,7 +719,10 @@ class _HomeTabState extends State<HomeTab> {
             child: InkWell(
               onTap: () => live.browsing
                   ? Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const SearchLivePage()))
+                      builder: (ctx) {
+                        AppLangScope.of(ctx);
+                        return const SearchLivePage();
+                      }))
                   : showAppSnack(context, 'اكتب اللي بتدوّر عليه',
                       icon: Icons.search_outlined),
               borderRadius: BorderRadius.circular(16),

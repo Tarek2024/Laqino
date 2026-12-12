@@ -829,7 +829,7 @@ class _DirStripState extends State<_DirStrip> {
         child: SectionHeader(
           title: widget.title,
           action: widget.all,
-          onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DirectoryLivePage(kind: widget.kind))),
+          onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => DirectoryLivePage(kind: widget.kind))),
         ),
       ),
       if (_loading)
@@ -850,7 +850,7 @@ class _DirStripState extends State<_DirStrip> {
               TextButton(
                 key: const Key('dir_strip_need_region_btn'),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => RegionScreen(
+                    builder: (ctx) => RegionScreen(
                           changeMode: true,
                           onSaved: () {
                             Navigator.of(context).maybePop();
@@ -878,7 +878,8 @@ class _DirStripState extends State<_DirStrip> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: _items.length,
             separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (_, i) {
+            itemBuilder: (ctx, i) {
+              AppLangScope.of(ctx);
               final m = _items[i] as Map;
               final name = entityName(m);
               final sub = isDoc

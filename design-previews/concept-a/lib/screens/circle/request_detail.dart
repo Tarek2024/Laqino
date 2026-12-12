@@ -144,6 +144,7 @@ class _CircleRequestDetailPageState extends State<CircleRequestDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     if (live.active && widget.requestId != null) {
       return CircleRequestLivePage(requestId: widget.requestId!);
     }

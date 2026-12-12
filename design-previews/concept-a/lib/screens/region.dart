@@ -348,6 +348,7 @@ class _RegionScreenState extends State<RegionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

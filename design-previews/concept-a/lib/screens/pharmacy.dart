@@ -43,7 +43,9 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
   final ctl = TextEditingController();
   final addr = await showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) {
+      AppLangScope.of(ctx);
+      return AlertDialog(
       key: const Key('rx_delivery_dialog'),
       title: Text(trArgs('التوصيل من {0}', [pharmacy])),
       content: TextField(
@@ -64,7 +66,8 @@ Future<void> _pharmacyDeliveryTap(BuildContext context,
           child: const Text('اطلب التوصيل'),
         ),
       ],
-    ),
+    );
+    },
   );
   if (addr == null || addr.length < 3) {
     if (addr != null) showAppSnack(context, 'اكتب عنوان التسليم بالتفصيل', icon: Icons.info_outline);
@@ -160,6 +163,10 @@ class _PharmacyTabState extends State<PharmacyTab> {
     }
   }
 
+  /// عدّاد إعادة تحميل: بيزيد مع كل سحب-للتحديث، وبيتبعت للحجوزات عشان تعيد
+  /// النداء — الـid لوحده مش كفاية (نفس الروشتة، بس البيانات على السيرفر اتغيرت).
+  int _reloadSeq = 0;
+
   Future<void> _refresh() async {
     if (live.active) {
       try {
@@ -169,7 +176,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
       await Future.delayed(const Duration(milliseconds: 600));
     }
     if (!mounted) return;
-    setState(() {});
+    setState(() => _reloadSeq++);
   }
 
   static const _stageLabels = {
@@ -248,7 +255,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
             child: Text(rx.note, style: caption),
           ),
-        _RxReservations(rxId: rx.id),
+        RxReservations(rxId: rx.id, reload: _reloadSeq),
         if (rx.offers.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -675,6 +682,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return RefreshIndicator(
       color: AppColors.orange,
       onRefresh: _refresh,
@@ -1128,13 +1136,41 @@ class _PharmacyTabState extends State<PharmacyTab> {
 
 /// Shows pharmacies that reserved the medicine for the customer on this
 /// prescription (GET /api/medical/prescriptions/<id>/reservations).
-class _RxReservations extends StatelessWidget {
+class RxReservations extends StatefulWidget {
   final int rxId;
-  const _RxReservations({required this.rxId});
+
+  /// بيتغير مع كل سحب-للتحديث في الأب: نفس الروشتة بس بيانات جديدة.
+  final int reload;
+  const RxReservations({super.key, required this.rxId, this.reload = 0});
+  @override
+  State<RxReservations> createState() => _RxReservationsState();
+}
+
+class _RxReservationsState extends State<RxReservations> {
+  /// الطلب بيتعمل مرة واحدة — مش جوه build. النداء مش بيعتمد على اللغة،
+  /// فتبديل اللغة مايعملش طلب GET زيادة (كان بيحصل قبل كده).
+  late Future<Map> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = live.client.prescriptionReservation(widget.rxId);
+  }
+
+  @override
+  void didUpdateWidget(covariant RxReservations old) {
+    super.didUpdateWidget(old);
+    if (old.rxId != widget.rxId || old.reload != widget.reload) {
+      _future = live.client.prescriptionReservation(widget.rxId);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    final rxId = widget.rxId;
     return FutureBuilder<Map>(
-      future: live.client.prescriptionReservation(rxId),
+      future: _future,
       builder: (context, snap) {
         if (snap.hasError) {
           return Padding(

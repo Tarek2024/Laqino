@@ -757,6 +757,7 @@ class _LiveCartPageState extends State<LiveCartPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListenableBuilder(
         listenable: widget.cart,
@@ -1408,6 +1409,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage>
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final o = _o;
     final done = o != null && (o.status == 'completed' || o.status == 'cancelled' || o.status == 'canceled');
     return PageScaffold(

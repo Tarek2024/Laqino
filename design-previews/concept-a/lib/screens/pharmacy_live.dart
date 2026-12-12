@@ -570,6 +570,7 @@ class _LivePharmacyPageState extends State<LivePharmacyPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final q = _search.text.trim();
     // أقسام الصيدلية: من مصفوفة categories في رد السيرفر (مرتبة بالـsort)،
     // وإلا من تصنيف المنتجات نفسها. القسم الفاضي مش بيظهر.
@@ -874,6 +875,7 @@ class _MyProductOrdersPageState extends State<MyProductOrdersPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: Column(children: [
         const PageHeader(title: 'طلباتي من الصيدليات', subtitle: 'طلبات المنتجات اللي بعتها للصيدليات'),

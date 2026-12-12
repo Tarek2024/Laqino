@@ -273,6 +273,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
         const PageHeader(title: 'تعديل الإعلان', subtitle: 'بعد الحفظ الإعلان بيرجع للمراجعة'),

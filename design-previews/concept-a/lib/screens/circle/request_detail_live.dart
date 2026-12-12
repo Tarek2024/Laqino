@@ -152,7 +152,9 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
       isScrollControlled: true,
       backgroundColor: AppColors.card,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => SafeArea(
+        builder: (ctx, set) {
+          AppLangScope.of(ctx);
+          return SafeArea(
           child: Padding(
             padding: EdgeInsets.only(left: 16, right: 16, top: 16, bottom: MediaQuery.of(ctx).viewInsets.bottom + 16),
             child: SingleChildScrollView(
@@ -181,7 +183,8 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
               ]),
             ),
           ),
-        ),
+        );
+        },
       ),
     );
     if (go == true && picked != null) {
@@ -203,6 +206,7 @@ class _CircleRequestLivePageState extends State<CircleRequestLivePage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final r = _r;
     final mine = r?['is_mine'] == true;
     final acceptedByMe = r?['accepted_by_me'] == true;

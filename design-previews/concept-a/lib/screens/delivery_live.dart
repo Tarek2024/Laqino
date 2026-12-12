@@ -171,10 +171,13 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
   Future<bool> _confirm(String msg) async {
     final r = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(content: Text(msg), actions: [
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(content: Text(msg), actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: Text('لأ')),
         TextButton(key: Key('confirm_yes'), onPressed: () => Navigator.pop(c, true), child: const Text('أيوه')),
-      ]),
+      ]);
+      },
     );
     return r == true;
   }
@@ -266,7 +269,9 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
     final ctrl = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(
         title: Text('اعتراض على التسليم'),
         content: TextField(
           key: Key('dispute_reason'),
@@ -283,7 +288,8 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
             child: const Text('ابعت الاعتراض'),
           ),
         ],
-      ),
+      );
+      },
     );
     ctrl.dispose();
     if (reason == null || !mounted) return;
@@ -292,6 +298,9 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
 
   /// ملف المندوب للعميل — نفس بيانات ملف الويب في main (تقييم + سجل + تعليقات).
   Future<void> _showCourierProfile(int cid) async {
+    // النداء بره الـbuilder: الـsheet بقى بيتبني تاني مع تبديل اللغة، وكان
+    // بيعمل GET زيادة كل تبديل.
+    final profileFuture = live.client.courierPublicProfile(cid);
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -299,8 +308,9 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
       builder: (c) => DraggableScrollableSheet(
         expand: false, initialChildSize: 0.55, maxChildSize: 0.9,
         builder: (c, sc) => FutureBuilder<Map>(
-          future: live.client.courierPublicProfile(cid),
+          future: profileFuture,
           builder: (c, snap) {
+            AppLangScope.of(c);
             // فشل التحميل لازم يبان: قبل كده كان hasData بس، فالشباك كان بيفضل
             // سبينر أبدي لو النداء فشل.
             if (snap.hasError) {
@@ -327,7 +337,14 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
             }
             return ListView(controller: sc, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
               Row(children: [
-                CircleAvatar(radius: 26, backgroundColor: AppColors.cream, child: Text('${p['name'] ?? ''}'.isEmpty ? (AppSettings.instance.isArabic ? '؟' : '?') : '${p['name']}'.trim()[0], style: t(20, weight: FontWeight.w800, color: AppColors.orange))),
+                CircleAvatar(
+                    radius: 26,
+                    backgroundColor: AppColors.cream,
+                    child: AvatarInitial('${p['name'] ?? ''}',
+                        style: t(20,
+                            weight: FontWeight.w800, color: AppColors.orange),
+                        fallbackSize: 22,
+                        fallbackColor: AppColors.orange)),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${p['name'] ?? 'المندوب'}', key: const Key('courier_profile_name'), style: titleMd),
@@ -442,6 +459,7 @@ class _DeliveryLiveTrackingPageState extends State<DeliveryLiveTrackingPage> wit
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final o = _o;
     final st = '${o?['status'] ?? ''}';
     final lat = (_loc?['lat'] as num?)?.toDouble();
@@ -685,12 +703,13 @@ class _FareCourierCardState extends State<FareCourierCard> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final name = '${_p?['name'] ?? widget.name}'.trim();
     final hasPhoto = _p?['has_photo'] == true;
     final avg = (_p?['rating_avg'] as num?)?.toDouble();
     final cnt = (_p?['rating_count'] as num?)?.toInt() ?? 0;
     final done = (_p?['completed'] as num?)?.toInt() ?? 0;
-    final initial = name.isEmpty ? '؟' : name.substring(0, 1);
+    final initial = avatarInitialOrNull(name);
     final ratingText = avg != null
         ? trArgs('{0} ({1} تقييم)', [avg.toStringAsFixed(1), cnt])
         : (_failed ? 'التقييم مش متاح دلوقتي' : 'لسه مفيش تقييمات');
@@ -737,10 +756,13 @@ class _FareCourierCardState extends State<FareCourierCard> {
     );
   }
 
-  Widget _fallback(String initial) => Container(
+  Widget _fallback(String? initial) => Container(
         color: AppColors.cream,
         alignment: Alignment.center,
-        child: Text(initial,
-            style: t(20, weight: FontWeight.w800, color: AppColors.orange)),
+        child: initial == null
+            ? const Icon(Icons.person_outline,
+                size: 26, color: AppColors.orange)
+            : Text(initial,
+                style: t(20, weight: FontWeight.w800, color: AppColors.orange)),
       );
 }

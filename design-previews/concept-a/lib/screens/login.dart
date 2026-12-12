@@ -138,7 +138,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _productionBlockedDialog() async {
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) {
+        AppLangScope.of(ctx);
+        return AlertDialog(
         key: const Key('production_blocked_dialog'),
         title: Text(tr('مش مسموح')),
         content: Text(tr(
@@ -147,7 +149,8 @@ class _LoginScreenState extends State<LoginScreen> {
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: Text(tr('حسنًا'))),
         ],
-      ),
+      );
+      },
     );
   }
 
@@ -232,6 +235,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    AppLangScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SingleChildScrollView(

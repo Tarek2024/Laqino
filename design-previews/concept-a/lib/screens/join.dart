@@ -75,6 +75,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
@@ -146,7 +147,7 @@ class _JoinApplicationsPageState extends State<JoinApplicationsPage> {
 
   Future<void> _open(Widget page) async {
     final done = await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => page));
+        .push(MaterialPageRoute(builder: (ctx) => page));
     if (done == true) _load();
   }
 
@@ -326,7 +327,7 @@ class _RegionPickerFieldState extends State<RegionPickerField> {
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => const _RegionSheet(),
+      builder: (ctx) => const _RegionSheet(),
     );
     if (picked != null) widget.onPicked(picked);
   }
@@ -552,7 +553,8 @@ class _RegionSheetState extends State<_RegionSheet> {
                           )
                         : ListView.builder(
                         itemCount: _items!.length,
-                        itemBuilder: (_, i) {
+                        itemBuilder: (ctx, i) {
+                          AppLangScope.of(ctx);
                           final r = _items![i];
                           return ListTile(
                             title: Text(r.name,
@@ -842,6 +844,7 @@ class _CourierApplyPageState extends State<CourierApplyPage>
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return formShell(
         context,
         'طلب انضمام مندوب',
@@ -950,6 +953,7 @@ class _ProviderApplyPageState extends State<ProviderApplyPage>
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return formShell(
         context,
         'طلب انضمام صيدلية',
@@ -1053,6 +1057,7 @@ class _ShopApplyPageState extends State<ShopApplyPage> with _ApplyFormState {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return formShell(
         context,
         'طلب انضمام محل',

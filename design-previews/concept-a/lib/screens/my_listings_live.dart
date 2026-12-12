@@ -95,6 +95,7 @@ class _MyListingsPageState extends State<MyListingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final rows = _rows;
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [

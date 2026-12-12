@@ -162,6 +162,7 @@ class _DrugSearchPageState extends State<DrugSearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final query = _q.text.trim();
     final results = live.browsing ? const <DrugAvailability>[] : searchDrugAvailability(query);
     return PageScaffold(

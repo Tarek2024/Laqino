@@ -205,6 +205,30 @@ class AppSettings extends ChangeNotifier {
 
 /// ترجمة نص عربي للإنجليزي. لو النص مش في القاموس بيرجع زي ما هو
 /// (عشان أسماء المنتجات والصيدليات والداتا الجاية من السيرفر تفضل زي ما هي).
+/// نطاق اللغة: InheritedNotifier فوق MaterialApp.
+///
+/// أي widget بيقرا منه بـ[of] بيتسجل كـdependent عند الـInheritedWidget، فتغيير
+/// اللغة بيوصل له في نفس اللحظة — حتى لو الشاشة مفتوحة كـroute أو الـwidget
+/// const ومش بيتبني من جديد مع الشجرة. من غير أي listener يدوي ولا setState
+/// على الجذر.
+class AppLangScope extends InheritedNotifier<AppSettings> {
+  const AppLangScope({
+    super.key,
+    required AppSettings settings,
+    required super.child,
+  }) : super(notifier: settings);
+
+  /// اللغة الحالية + تسجيل dependency (بتتنادى جوه build).
+  static AppLang? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppLangScope>()?.notifier?.lang;
+
+  /// اللغة الحالية بدون تسجيل dependency (للاستخدام بره build).
+  static AppLang? peek(BuildContext context) => context
+      .getInheritedWidgetOfExactType<AppLangScope>()
+      ?.notifier
+      ?.lang;
+}
+
 String tr(String ar) {
   if (AppSettings.instance.isArabic) return ar;
   return enStrings[ar] ?? ar;
@@ -228,7 +252,14 @@ String joinList(Iterable<Object?> items) => items.join(sep());
 /// بيرجّع '$e' فالسطر الخام كان بيظهر للعميل:
 /// «ClientException with SocketException: Connection refused ... uri=...».
 String apiErrorText(Object e, {String fallback = 'حصل خطأ، جرّب تاني'}) {
-  if (e is api.ApiError) return e.message; // متترجم بالكود جوّه ApiError
+  if (e is api.ApiError) {
+    // رسالة عامة من طبقة الـAPI ("خطأ 400") مش مفتاح قاموس، فكانت بتطلع
+    // عربي في وضع en على أي خطأ سيرفر من غير رسالة. بنترجمها بـplaceholder.
+    if (e.status != 0 && RegExp(r'^خطأ \d+$').hasMatch(e.message)) {
+      return trArgs('خطأ {0}', ['${e.status}']);
+    }
+    return e.message; // متترجم بالكود جوّه ApiError
+  }
   if (AppSettings.instance.isArabic) return e is String ? e : fallback;
   return tr(fallback);
 }

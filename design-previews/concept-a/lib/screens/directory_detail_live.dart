@@ -110,12 +110,13 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
 
   Widget _photo(Map d) {
     final url = '${d['photo_url'] ?? ''}';
-    final initial = widget.name.isEmpty ? '' : widget.name.characters.first;
     final fallback = CircleAvatar(
       radius: 34,
       backgroundColor: AppColors.bg,
-      child: Text(initial,
-          style: t(24, weight: FontWeight.w900, color: AppColors.orange)),
+      child: AvatarInitial(widget.name,
+          style: t(24, weight: FontWeight.w900, color: AppColors.orange),
+          fallbackSize: 30,
+          fallbackColor: AppColors.orange),
     );
     if (url.isEmpty) return fallback;
     // صورة البروفايل نفسها تفتح العارض ملء الشاشة — القايمة بقت بتفتح
@@ -162,6 +163,7 @@ class _DirectoryDetailPageState extends State<DirectoryDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final d = _d ?? const {};
     return PageScaffold(
       child: Column(children: [

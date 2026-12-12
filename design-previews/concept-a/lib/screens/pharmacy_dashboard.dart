@@ -443,6 +443,7 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return AppDirectionality(child: PageScaffold(
         child: ListView(
           padding: EdgeInsets.zero,
@@ -745,7 +746,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => AppDirectionality(child: Padding(
+        builder: (ctx, setSheet) {
+          AppLangScope.of(ctx);
+          return AppDirectionality(child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('صورة الصيدلية', style: titleSm),
@@ -756,7 +759,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
             const SizedBox(height: 12),
             _identityCard('cover', setSheet),
           ]),
-        )),
+        ));
+        },
       ),
     );
   }
@@ -1861,7 +1865,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     final price = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) {
+        AppLangScope.of(ctx);
+        return AlertDialog(
         title: const Text('اطلب مندوب'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
@@ -1890,7 +1896,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
               onPressed: () => Navigator.of(ctx).pop(true),
               child: const Text('اطلب')),
         ],
-      ),
+      );
+      },
     );
     if (ok != true) return;
     if (addr.text.trim().length < 3) {
@@ -2312,7 +2319,9 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
     final ctrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) {
+        AppLangScope.of(ctx);
+        return AlertDialog(
         title: Text('بلاغ على الإعلان', style: titleSm),
         content: TextField(
           controller: ctrl,
@@ -2327,7 +2336,8 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('إرسال')),
         ],
-      ),
+      );
+      },
     );
     if (ok != true) return;
     _runLive(() async {
@@ -2652,14 +2662,17 @@ class _PharmacyDashboardScreenState extends State<PharmacyDashboardScreen> {
               TextButton(
                 key: const Key('exchange_need_region_btn'),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => RegionScreen(
+                    builder: (ctx) {
+                      AppLangScope.of(ctx);
+                      return RegionScreen(
                           changeMode: true,
                           onSaved: () {
                             Navigator.of(context).maybePop();
                             _loadExchange();
                           },
                           onUnauthorized: () => Navigator.of(context).maybePop(),
-                        ))),
+                        );
+                    })),
                 child: Text('اختار منطقتك',
                     style: t(12, weight: FontWeight.w800, color: AppColors.orange)),
               ),

@@ -296,7 +296,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => Container(
+      builder: (sheetCtx) {
+        AppLangScope.of(sheetCtx);
+        return Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         decoration: BoxDecoration(
           color: AppColors.card,
@@ -354,7 +356,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
             ),
           ],
         ),
-      ),
+      );
+      },
     );
   }
 
@@ -606,6 +609,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: Column(
         children: [

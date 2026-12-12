@@ -60,8 +60,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final ok = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
-            builder: (_) => AppDirectionality(child: VerifyPhoneScreen(
-                    phone: _phone.text.trim(), purpose: 'reset'))));
+            builder: (ctx) {
+              AppLangScope.of(ctx);
+              return AppDirectionality(child: VerifyPhoneScreen(
+                    phone: _phone.text.trim(), purpose: 'reset'));
+            }));
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
     final err = await live.resetPassword(_phone.text, _pass.text);
@@ -91,6 +94,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    AppLangScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(

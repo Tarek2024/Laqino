@@ -100,6 +100,9 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
 
   @override
   Widget build(BuildContext context) {
+    // dependency على نطاق اللغة: فيه خاصية نص هنا مش Text (tooltip/labelText)
+    // فمش بتترجم وقت الرسم، لازم الـbuild نفسه يتنفذ تاني.
+    AppLangScope.of(context);
     final tpl = _tpl;
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
@@ -131,7 +134,7 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
                   DropdownButtonFormField<String>(
                     key: Key('circle_f_${f['key']}'),
                     initialValue: _sel['${f['key']}'],
-                    decoration: InputDecoration(labelText: '${f['label']}${f['required'] == true ? ' *' : ''}'),
+                    decoration: InputDecoration(labelText: '${tr('${f['label']}')}${f['required'] == true ? ' *' : ''}'),
                     items: [for (final o in ((f['options'] as List?) ?? const [])) DropdownMenuItem(value: '$o', child: Text('$o'))],
                     onChanged: (v) => setState(() => _sel['${f['key']}'] = v ?? ''),
                   )
@@ -141,7 +144,7 @@ class _NewCircleRequestLiveState extends State<NewCircleRequestLive> {
                     controller: _ctl['${f['key']}'],
                     keyboardType: f['type'] == 'number' ? TextInputType.number : TextInputType.text,
                     maxLines: f['type'] == 'textarea' ? 4 : 1,
-                    decoration: InputDecoration(labelText: '${f['label']}${f['required'] == true ? ' *' : ''}'),
+                    decoration: InputDecoration(labelText: '${tr('${f['label']}')}${f['required'] == true ? ' *' : ''}'),
                   ),
                 const SizedBox(height: 12),
               ],

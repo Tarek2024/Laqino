@@ -77,7 +77,9 @@ class _ProfileTabState extends State<ProfileTab> {
     final o = TextEditingController(), n = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(
         title: Text('تغيير كلمة السر'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(key: Key('old_pw'), controller: o, obscureText: true, decoration: InputDecoration(labelText: tr('الحالية'))),
@@ -87,7 +89,8 @@ class _ProfileTabState extends State<ProfileTab> {
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('تغيير')),
         ],
-      ),
+      );
+      },
     );
     if (ok != true || !mounted) return;
     try {
@@ -102,14 +105,17 @@ class _ProfileTabState extends State<ProfileTab> {
     final p = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) {
+        AppLangScope.of(c);
+        return AlertDialog(
         title: Text('حذف الحساب نهائيًا؟'),
         content: TextField(key: Key('del_pw'), controller: p, obscureText: true, decoration: InputDecoration(labelText: tr('اكتب كلمة السر للتأكيد'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('احذف')),
         ],
-      ),
+      );
+      },
     );
     if (ok != true || !mounted) return;
     try {
@@ -158,6 +164,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -187,10 +194,12 @@ class _ProfileTabState extends State<ProfileTab> {
                     child: Center(
                         child: live.active &&
                                 (live.userName ?? '').isNotEmpty
-                            ? Text(live.userName!.characters.first,
+                            ? AvatarInitial(live.userName!,
                                 style: t(30,
                                     weight: FontWeight.w900,
-                                    color: Colors.white))
+                                    color: Colors.white),
+                                fallbackSize: 34,
+                                fallbackColor: Colors.white)
                             : const Icon(Icons.person_outline,
                                 size: 34, color: Colors.white)),
                   ),
@@ -220,14 +229,22 @@ class _ProfileTabState extends State<ProfileTab> {
                             ],
                           ],
                         ),
-                        Text(
-                            live.active
-                                ? '${live.userPhone ?? ''} • ${tr(_roleLabel())}'
-                                : tr('تصفح بدون حساب — سجّل دخولك عشان تطلب وتشتري'),
-                            key: const Key('profile_subtitle'),
-                            style: t(12,
-                                weight: FontWeight.w600,
-                                color: Colors.white70)),
+                        // RichTextT بيترجم كل جزء وقت الرسم: التركيب
+                        // «رقم • دور» مش مفتاح قاموس، فلو اتبنى وقت build
+                        // بيفضل بلغة قديمة بعد التبديل.
+                        RichTextT(
+                            TextSpan(
+                              style: t(12,
+                                  weight: FontWeight.w600,
+                                  color: Colors.white70),
+                              text: live.active
+                                  ? '${live.userPhone ?? ''} • '
+                                  : 'تصفح بدون حساب — سجّل دخولك عشان تطلب وتشتري',
+                              children: live.active
+                                  ? [TextSpan(text: _roleLabel())]
+                                  : null,
+                            ),
+                            key: const Key('profile_subtitle')),
                       ],
                     ),
                   ),
@@ -666,7 +683,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         if (!requireLogin(context, action: tr('محادثاتي'))) return;
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                              builder: (_) => const ChatListScreen()),
+                              builder: (ctx) => const ChatListScreen()),
                         );
                       },
                     );
@@ -680,12 +697,15 @@ class _ProfileTabState extends State<ProfileTab> {
                 // (اتجاه + نصوص) وبيتحفظ في AppSettings.
                 AnimatedBuilder(
                   animation: AppSettings.instance,
-                  builder: (_, __) => _setting(
+                  builder: (ctx, __) {
+                    AppLangScope.of(ctx);
+                    return _setting(
                     Icons.language_outlined,
                     'اللغة',
                     AppSettings.instance.isArabic ? 'العربية' : 'English',
                     onTap: _pickLanguage,
-                  ),
+                  );
+                  },
                 ),
                 _divider(),
                 // الوضع الليلي: نفس السويتش في مكانه، مربوط بـAppSettings

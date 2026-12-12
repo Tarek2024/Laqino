@@ -64,6 +64,7 @@ class _PharmacyStorefrontPageState extends State<PharmacyStorefrontPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final ph = widget.pharmacy;
     // كل جزء بيتترجم لوحده: الترجمة كانت بمفتاح واحد كامل، واسم المنطقة
     // الجاي من السيرفر بيكسر المفتاح فيظهر عربي في وضع الإنجليزي.

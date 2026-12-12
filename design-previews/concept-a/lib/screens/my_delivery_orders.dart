@@ -137,6 +137,7 @@ class _MyDeliveryOrdersPageState extends State<MyDeliveryOrdersPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final active = [for (final o in _orders) if (_active.contains('${o['status']}')) o];
     final past = [for (final o in _orders) if (!_active.contains('${o['status']}')) o];
     return PageScaffold(

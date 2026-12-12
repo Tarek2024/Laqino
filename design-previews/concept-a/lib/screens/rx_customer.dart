@@ -126,6 +126,8 @@ class RxUploadScreen extends StatefulWidget {
 class _RxUploadScreenState extends State<RxUploadScreen> {
   late String _kind = widget.initialKind;
   final List<XFile> _files = [];
+  /// قراءة البايتات مرة لكل ملف — كانت بتتعمل في build فبتتكرر مع كل إعادة بناء.
+  final Map<XFile, Future<Uint8List>> _fileBytes = {};
   final _note = TextEditingController();
   bool _busy = false;
 
@@ -203,6 +205,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final n = _files.length;
     final isItem = _kind == 'item';
     return Scaffold(
@@ -232,7 +235,7 @@ class _RxUploadScreenState extends State<RxUploadScreen> {
               ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: FutureBuilder(
-                      future: _files[i].readAsBytes(),
+                      future: _fileBytes.putIfAbsent(_files[i], () => _files[i].readAsBytes()),
                       builder: (_, s) => s.hasData
                           ? SquareImage.memory(s.data!, width: 90, height: 90, )
                           : const SizedBox(width: 90, height: 90))),
@@ -536,6 +539,7 @@ class _RxDetailScreenState extends State<RxDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final rx = _rx;
     final q = _q;
     final closed = rx?.status == 'closed';
@@ -783,7 +787,10 @@ class _MissingDialogState extends State<_MissingDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AppDirectionality(child: AlertDialog(
+  Widget build(BuildContext context) {
+    // dependency على نطاق اللغة: نص الـdialog بيتحسب هنا وبيتبعت كخاصية.
+    AppLangScope.of(context);
+    return AppDirectionality(child: AlertDialog(
           title: const Text('الأصناف الناقصة'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -851,6 +858,7 @@ class _MissingDialogState extends State<_MissingDialog> {
           ],
         ),
       );
+  }
 }
 
 // ───────────────────────── one pharmacy's quote ─────────────────────────
@@ -961,6 +969,7 @@ class _RxQuoteDetailScreenState extends State<RxQuoteDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final x = widget.quote;
     final items = [...((x['items'] as List?) ?? const [])];
     int ik(Map i) => i['item_status'] == 'available' ? 0 : i['item_status'] == 'needs_confirmation' ? 1 : 2;

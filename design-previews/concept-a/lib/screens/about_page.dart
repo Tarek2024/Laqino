@@ -51,6 +51,7 @@ class _AboutPageState extends State<AboutPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final v = _ver;
     return AppDirectionality(
       child: Scaffold(

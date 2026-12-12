@@ -147,6 +147,7 @@ class _SearchLivePageState extends State<SearchLivePage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     final empty = _error == null && _r != null && const ['medicines', 'pharmacies', 'doctors', 'labs', 'shop_items', 'listings', 'specialties', 'products'].every((k) => ((_r![k] as List?) ?? const []).isEmpty);
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [

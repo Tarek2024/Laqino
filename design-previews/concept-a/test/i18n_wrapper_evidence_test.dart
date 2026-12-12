@@ -12,7 +12,7 @@ import 'package:concept_a/ui.dart';
 void main() {
   test('السطور المذكورة: Text(...) من ui.dart + مفتاح موجود في enStrings', () {
     const sites = <String, List<int>>{
-      'lib/screens/profile.dart': [49, 81, 87, 88],
+      'lib/screens/profile.dart': [49, 83, 89, 90],
       'lib/screens/market.dart': [44],
     };
     final lit = RegExp(r"Text\(\s*'([^']+)'");

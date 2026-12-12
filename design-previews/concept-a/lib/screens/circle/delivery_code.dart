@@ -82,6 +82,7 @@ class _CircleDeliveryCodePageState extends State<CircleDeliveryCodePage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     if (live.active && widget.requestId != null) {
       return CircleDeliveryCodeLive(requestId: widget.requestId!, isOwner: widget.isOwner);
     }

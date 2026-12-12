@@ -15,7 +15,7 @@ export 'package:flutter/material.dart' hide Text;
 
 // الترجمة متاحة لأي شاشة بتستورد ui.dart
 export 'i18n.dart'
-    show tr, trArgs, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, entityTitle, notifKindText, installApiErrorLocalizer, pickName;
+    show tr, trArgs, AppLangScope, moneySuffix, fmtNum, sep, joinList, apiErrorText, entityName, entityTitle, notifKindText, installApiErrorLocalizer, pickName;
 
 /// أرقام عربية-هندية (٠-٩) وفارسية (۰-۹) → أرقام ASCII.
 /// قرار المالك (7 ديسمبر 2026): كود التسليم لازم يقبل ٦٩٩٥٢٢ و699522 زي بعض.
@@ -195,22 +195,27 @@ class Text extends m.StatelessWidget {
   });
 
   @override
-  m.Widget build(BuildContext context) => m.Text(
-        tr(data),
-        style: style,
-        strutStyle: strutStyle,
-        textAlign: textAlign,
-        textDirection: textDirection,
-        locale: locale,
-        softWrap: softWrap,
-        overflow: overflow,
-        textScaler: textScaler,
-        maxLines: maxLines,
-        semanticsLabel: semanticsLabel,
-        textWidthBasis: textWidthBasis,
-        textHeightBehavior: textHeightBehavior,
-        selectionColor: selectionColor,
-      );
+  m.Widget build(BuildContext context) {
+    // القراءة من النطاق بتسجّل الـText كـdependent: تغيير اللغة بيعيد بناءه
+    // في مكانه، حتى لو الأب const أو الشاشة مفتوحة كـroute.
+    AppLangScope.of(context);
+    return m.Text(
+      tr(data),
+      style: style,
+      strutStyle: strutStyle,
+      textAlign: textAlign,
+      textDirection: textDirection,
+      locale: locale,
+      softWrap: softWrap,
+      overflow: overflow,
+      textScaler: textScaler,
+      maxLines: maxLines,
+      semanticsLabel: semanticsLabel,
+      textWidthBasis: textWidthBasis,
+      textHeightBehavior: textHeightBehavior,
+      selectionColor: selectionColor,
+    );
+  }
 }
 
 /// نص فيه أجزاء ملوّنة/بولد — بيترجم كل جزء لوحده.
@@ -222,12 +227,16 @@ class RichTextT extends m.StatelessWidget {
   const RichTextT(this.span,
       {super.key, this.textAlign, this.maxLines, this.overflow});
   @override
-  m.Widget build(BuildContext context) => m.Text.rich(
-        _translate(span),
-        textAlign: textAlign,
-        maxLines: maxLines,
-        overflow: overflow,
-      );
+  m.Widget build(BuildContext context) {
+    // dependency على النطاق: الترجمة بتحصل هنا (_translate) مش في Text بتاعتنا.
+    AppLangScope.of(context);
+    return m.Text.rich(
+      _translate(span),
+      textAlign: textAlign,
+      maxLines: maxLines,
+      overflow: overflow,
+    );
+  }
 
   static m.InlineSpan _translate(m.InlineSpan s) {
     if (s is m.TextSpan) {
@@ -245,3 +254,43 @@ class RichTextT extends m.StatelessWidget {
 /// flutter_map) — بترجم برضه.
 m.Text plainText(String data, {m.TextStyle? style}) =>
     m.Text(tr(data), style: style);
+
+final _avatarAr = RegExp(r'[\u0600-\u06FF]');
+
+/// حرف الأفاتار من اسم شخص. الاسم بيانات (بيفضل عربي زي ما هو)، بس حرف عربي
+/// واحد في واجهة إنجليزية شكل غلط — فبنرجع null وقتها والودجت بيرسم أيقونة.
+String? avatarInitialOrNull(String name) {
+  final n = name.trim();
+  if (n.isEmpty) return null;
+  final ch = n.substring(0, 1);
+  if (!AppSettings.instance.isArabic && _avatarAr.hasMatch(ch)) return null;
+  return ch;
+}
+
+/// أفاتار بحرف الاسم، وأيقونة بدل الحرف لما الاسم عربي والواجهة إنجليزية.
+class AvatarInitial extends StatelessWidget {
+  const AvatarInitial(
+    this.name, {
+    super.key,
+    required this.style,
+    this.fallback = m.Icons.person_outline,
+    this.fallbackSize = 34,
+    this.fallbackColor,
+  });
+
+  final String name;
+  final TextStyle style;
+  final m.IconData fallback;
+  final double fallbackSize;
+  final Color? fallbackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    final ch = avatarInitialOrNull(name);
+    if (ch == null) {
+      return Icon(fallback, size: fallbackSize, color: fallbackColor);
+    }
+    return Text(ch, style: style);
+  }
+}

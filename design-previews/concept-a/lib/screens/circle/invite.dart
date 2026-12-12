@@ -103,6 +103,7 @@ class _CircleInvitePageState extends State<CircleInvitePage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

@@ -212,7 +212,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Container(
+        builder: (ctx, setSheetState) {
+          AppLangScope.of(ctx);
+          return Container(
           padding: EdgeInsets.fromLTRB(
               20, 12, 20, 28 + MediaQuery.of(sheetCtx).viewInsets.bottom),
           decoration: BoxDecoration(
@@ -287,7 +289,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               ),
             ],
           ),
-        ),
+        );
+        },
       ),
     );
   }
@@ -543,6 +546,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    AppLangScope.of(context);
     return PageScaffold(
       child: Column(
         children: [

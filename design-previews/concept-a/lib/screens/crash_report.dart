@@ -46,6 +46,7 @@ class _CrashReportScreenState extends State<CrashReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return AppDirectionality(
       child: Scaffold(
         backgroundColor: AppColors.bg,

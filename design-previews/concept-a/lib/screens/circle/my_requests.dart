@@ -73,6 +73,7 @@ class _MyCircleRequestsPageState extends State<MyCircleRequestsPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
     return PageScaffold(
       child: ListView(
         padding: EdgeInsets.zero,

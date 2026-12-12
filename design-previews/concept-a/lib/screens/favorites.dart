@@ -145,6 +145,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLangScope.of(context);
+    AppLangScope.of(context);
     final rows = _rows;
     return PageScaffold(
       child: ListView(padding: EdgeInsets.zero, children: [
