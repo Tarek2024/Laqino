@@ -16,12 +16,13 @@ import 'package:concept_a/ui.dart';
 class _CountingApi extends api.LaqinoApi {
   _CountingApi() : super(base: 'http://127.0.0.1:9');
   int calls = 0;
+  String pharmacy = 'صيدلية رقم 1';
   @override
   Future<Map> prescriptionReservation(int id) async {
     calls++;
     return {
       'items': [
-        {'pharmacy': 'صيدلية النور', 'expires_at': 9999999999}
+        {'pharmacy': pharmacy, 'expires_at': 9999999999}
       ]
     };
   }
@@ -66,14 +67,27 @@ void main() {
     }
     expect(fake.calls, 1, reason: 'التبديل مايعملش طلبات زيادة: ${fake.calls}');
 
-    // نفس المعرّف في rebuild جديد: مفيش نداء زيادة
+    // نفس المعرّف بدون reload في rebuild جديد: مفيش نداء زيادة
     await t.pumpWidget(_app(const RxReservations(rxId: 7)));
     await t.pump(const Duration(milliseconds: 100));
     expect(fake.calls, 1, reason: 'نفس المعرّف: ${fake.calls}');
 
-    // معرّف مختلف: نداء واحد جديد
-    await t.pumpWidget(_app(const RxReservations(rxId: 8)));
+    // سحب للتحديث: نفس الـid + reload جديد = نداء جديد والنص بيتحدث
+    fake.pharmacy = 'صيدلية رقم 2';
+    await t.pumpWidget(_app(const RxReservations(rxId: 7, reload: 1)));
     await t.pump(const Duration(milliseconds: 100));
-    expect(fake.calls, 2, reason: 'معرّف جديد: ${fake.calls}');
+    expect(fake.calls, 2, reason: 'reload جديد لازم يعمل نداء: ${fake.calls}');
+    expect(
+        t
+            .widgetList<m.Text>(find.byType(m.Text))
+            .map((w) => w.data ?? '')
+            .any((x) => x.contains('رقم 2')),
+        isTrue,
+        reason: 'لوحة الحجوزات لازم تتعرض بالبيانات الجديدة');
+
+    // معرّف مختلف: نداء واحد جديد
+    await t.pumpWidget(_app(const RxReservations(rxId: 8, reload: 1)));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(fake.calls, 3, reason: 'معرّف جديد: ${fake.calls}');
   });
 }

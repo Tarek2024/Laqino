@@ -163,6 +163,10 @@ class _PharmacyTabState extends State<PharmacyTab> {
     }
   }
 
+  /// عدّاد إعادة تحميل: بيزيد مع كل سحب-للتحديث، وبيتبعت للحجوزات عشان تعيد
+  /// النداء — الـid لوحده مش كفاية (نفس الروشتة، بس البيانات على السيرفر اتغيرت).
+  int _reloadSeq = 0;
+
   Future<void> _refresh() async {
     if (live.active) {
       try {
@@ -172,7 +176,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
       await Future.delayed(const Duration(milliseconds: 600));
     }
     if (!mounted) return;
-    setState(() {});
+    setState(() => _reloadSeq++);
   }
 
   static const _stageLabels = {
@@ -251,7 +255,7 @@ class _PharmacyTabState extends State<PharmacyTab> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
             child: Text(rx.note, style: caption),
           ),
-        RxReservations(rxId: rx.id),
+        RxReservations(rxId: rx.id, reload: _reloadSeq),
         if (rx.offers.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -1134,7 +1138,10 @@ class _PharmacyTabState extends State<PharmacyTab> {
 /// prescription (GET /api/medical/prescriptions/<id>/reservations).
 class RxReservations extends StatefulWidget {
   final int rxId;
-  const RxReservations({super.key, required this.rxId});
+
+  /// بيتغير مع كل سحب-للتحديث في الأب: نفس الروشتة بس بيانات جديدة.
+  final int reload;
+  const RxReservations({super.key, required this.rxId, this.reload = 0});
   @override
   State<RxReservations> createState() => _RxReservationsState();
 }
@@ -1153,7 +1160,7 @@ class _RxReservationsState extends State<RxReservations> {
   @override
   void didUpdateWidget(covariant RxReservations old) {
     super.didUpdateWidget(old);
-    if (old.rxId != widget.rxId) {
+    if (old.rxId != widget.rxId || old.reload != widget.reload) {
       _future = live.client.prescriptionReservation(widget.rxId);
     }
   }
