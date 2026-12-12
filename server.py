@@ -413,6 +413,7 @@ def _qa_phone_set(c=None):
     قرار المالك 12 ديسمبر 2026: الـQA على منطقة التجربة كان مستحيل (REGION_TEST بيرفض أي حساب)،
     ومفيش وصول لـ.env على السيرفر — فالإعداد في القاعدة بيبقى المصدر الأول (يتغير من غير نشر)،
     والمتغير بديل لو الإعداد مش موجود، والاتنين مش موجودين = السلوك القديم.
+    إعداد موجود وفاضي = مفيش استثناء خالص (المتغير بيتجاهل)، مش معناها الكل.
     مفيش أي رقم مكتوب في الكود: القايمة مفصولة بفاصلة، ومقارنة بالأرقام فقط وآخر ١٠ أرقام
     (عشان 0100... و2010... يتحسبوا نفس الرقم).
     """
@@ -428,12 +429,11 @@ def _qa_phone_set(c=None):
     if c is not None:
         try:
             row = c.execute("SELECT value FROM settings WHERE key='qa_phones'").fetchone()
-            out = parse(row[0] if row else "")
+            if row is not None:  # الإعداد موجود → هو المرجع، حتى لو فاضي (فاضي = مفيش استثناء خالص)
+                return parse(row[0])
         except Exception:
-            out = set()
-    if not out:  # الإعداد مش موجود أو مفيش فيه أرقام → متغير البيئة
-        out = parse(os.environ.get("LAQINO_QA_PHONES", ""))
-    return out
+            pass
+    return parse(os.environ.get("LAQINO_QA_PHONES", ""))
 
 
 def _qa_phone_allowed(c, u):
@@ -2992,6 +2992,26 @@ class H(BaseHTTPRequestHandler):
                 raise E(405, "طريقة غير مدعومة")
             if method == "POST" and path == "/api/admin/settings":
                 self.need(u, "admin"); d = self.body()
+                if "qa_phones" in d:  # قرار المالك 12 ديسمبر 2026: أرقام الـQA تتضبط من اللوحة (مفيش وصول لـ.env على السيرفر)
+                    raw = d.get("qa_phones")
+                    if raw is None:
+                        raw = []
+                    if not isinstance(raw, (str, list)):
+                        raise E(400, "قيمة المفتاح غير صالحة")
+                    nums = []
+                    for x in (raw if isinstance(raw, list) else str(raw).split(",")):
+                        dg = re.sub(r"\D", "", str(x or ""))
+                        if not dg:
+                            continue
+                        if len(dg) < 10:
+                            raise E(400, "رقم غير صالح: " + str(x))
+                        n = dg[-10:]
+                        if n not in nums:
+                            nums.append(n)
+                    val = ",".join(nums)
+                    c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", ("qa_phones", val))
+                    audit(c, u["id"], "settings.qa_phones", None, {"count": len(nums), "phones": nums}); c.commit()
+                    return self.send(200, {"ok": True, "qa_phones": val, "count": len(nums)})
                 if "rx_partial_delivery" in d:
                     fv = d.get("rx_partial_delivery")
                     if fv not in (True, False, 0, 1): raise E(400, "قيمة المفتاح غير صالحة")
